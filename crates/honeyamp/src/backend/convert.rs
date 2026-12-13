@@ -411,6 +411,7 @@ pub(crate) fn album_details(
         found.fields.iter().map(|field| SharedString::from(field.to_string())).collect()
     });
     let details = AlbumDetails {
+        layout: Default::default(),
         meta,
         tracks: tracks
             .iter()
@@ -521,17 +522,23 @@ pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Opt
             }
             detail.push(format::duration(seconds(length)));
             QueueAlbum {
+                playlist: block.playlist,
                 missing_cover: block.cover.is_none(),
                 id: block.id.0,
                 title: block.title.clone().into(),
-                artist: block.artist.clone().into(),
+                artist: if block.playlist {
+                    honeyamp_i18n::tr("queue-playlist").into()
+                } else {
+                    block.artist.clone().into()
+                },
                 detail: detail.join(" · ").into(),
                 colors: colors(block.cover_colour, place),
                 cover: None,
                 tracks: block
                     .tracks
                     .iter()
-                    .map(|track| {
+                    .enumerate()
+                    .map(|(index, track)| {
                         let upcoming = order.get(&track.entry).copied();
                         if track.current {
                             time.current = track.duration;
@@ -541,13 +548,21 @@ pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Opt
                         QueueTrack {
                             id: track.entry.0,
                             upcoming,
-                            number: track.number.map(|number| number.to_string()).unwrap_or_default().into(),
-                            title: track.title.clone().into(),
+                            number: if block.playlist {
+                                (index + 1).to_string().into()
+                            } else {
+                                track.number.map(|number| number.to_string()).unwrap_or_default().into()
+                            },
+                            title: if block.playlist && !track.artist.is_empty() {
+                                format!("{} — {}", track.artist, track.title).into()
+                            } else {
+                                track.title.clone().into()
+                            },
                             duration: format::duration(seconds(track.duration)).into(),
                         }
                     })
                     .collect(),
-                whole: block.whole,
+                whole: block.whole || block.playlist,
             }
         })
         .collect();
@@ -776,6 +791,8 @@ mod tests {
 
     fn track(entry: u64, seconds: u64, current: bool) -> CoreTrack {
         CoreTrack {
+            album: None,
+            album_title: None,
             remote: None,
             file: None,
             entry: EntryId(entry),
@@ -791,6 +808,7 @@ mod tests {
 
     fn block(id: u64, tracks: Vec<CoreTrack>) -> CoreBlock {
         CoreBlock {
+            playlist: false,
             id: EntryId(id),
             album: None,
             title: "Album".into(),
@@ -819,6 +837,20 @@ mod tests {
         let find = |path: &str| current_block_entry(&view, "song", std::path::Path::new(path));
         assert_eq!(find("song.opus"), Some(EntryId(4)));
         assert_eq!(find("other.opus"), None);
+    }
+
+    #[test]
+    fn queue_playlist_has_its_own_positions_and_track_artists() {
+        let row = CoreTrack { artist: "Sky".into(), ..track(7, 42, true) };
+        let mix = CoreBlock { playlist: true, title: "Mix".into(), year: None, ..block(7, vec![row]) };
+        let view = QueueView { albums: vec![mix, block(8, vec![track(8, 1, false)])], ..QueueView::default() };
+        let (albums, playing, _) = queue(&view, &[]);
+        assert_eq!(playing, Some((7, 0)));
+        assert_eq!(albums[0].title.as_ref(), "Mix");
+        assert_eq!(albums[0].tracks[0].number.as_ref(), "1");
+        assert_eq!(albums[0].tracks[0].title.as_ref(), "Sky — Track 7");
+        assert_eq!(albums[1].tracks[0].number.as_ref(), "8");
+        assert_eq!(albums[1].tracks[0].title.as_ref(), "Track 8");
     }
 
     #[test]

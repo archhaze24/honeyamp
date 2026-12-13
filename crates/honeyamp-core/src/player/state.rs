@@ -257,9 +257,11 @@ pub struct QueueView {
     pub duration: Duration,
 }
 
-/// Tracks of one album that follow each other in the queue.
+/// Consecutive tracks from one album or one insertion of a playlist.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueueAlbum {
+    /// True for a named playlist block, which may span many albums.
+    pub playlist: bool,
     /// The entry of the block's first track: stable while the block exists, so it can
     /// identify the block in the interface.
     pub id: EntryId,
@@ -285,6 +287,10 @@ pub struct QueueAlbum {
 /// A track of a [`QueueAlbum`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueueTrack {
+    /// Source album for artwork and navigation within a playlist.
+    pub album: Option<AlbumKey>,
+    /// Original album title for a row in a playlist.
+    pub album_title: Option<String>,
     /// Provider metadata for a remote track, without credentials or a stream URL.
     pub remote: Option<std::sync::Arc<crate::net::playback::Remote>>,
     /// The entry: what [`Request::JumpTo`](super::Request::JumpTo) and
@@ -318,12 +324,20 @@ impl QueueView {
             track_count: queue.len(),
             ..QueueView::default()
         };
-        let mut previous_group = None;
         for (index, track) in queue.tracks().enumerate() {
             let Some(entry) = queue.entry_id(index) else { continue };
             let found = catalog.queued(track);
             let album = found.and_then(|(_, t)| library.album(t.album));
+            let playlist = queue.playlist(index);
+            let album_title = || {
+                album
+                    .map(|album| album.title.clone())
+                    .or_else(|| track.remote.as_ref().map(|r| r.album.clone()))
+                    .unwrap_or_default()
+            };
             let mut queue_track = QueueTrack {
+                album: album.map(|a| a.key),
+                album_title: playlist.map(|_| album_title()),
                 remote: track.remote.clone(),
                 entry,
                 key: track.key.clone(),
@@ -344,16 +358,25 @@ impl QueueView {
                 queue_track.duration = Duration::from_millis(remote.duration_ms);
             }
             view.duration += queue_track.duration;
-            let group = (track.album_key.as_str(), queue.group(index).map(|g| g.id));
-            match view.albums.last_mut() {
-                Some(block) if previous_group == Some(group) => block.tracks.push(queue_track),
+            match (view.albums.last_mut(), playlist) {
+                (Some(block), _) if queue.same_block(index - 1, index) => block.tracks.push(queue_track),
+                (_, Some(playlist)) => view.albums.push(QueueAlbum {
+                    playlist: true,
+                    id: entry,
+                    album: None,
+                    title: playlist.name.to_string(),
+                    artist: String::new(),
+                    year: None,
+                    cover_colour: album.and_then(|album| album.cover.as_ref()).and_then(|cover| cover.colour),
+                    cover: album.and_then(|album| album.cover.as_ref()).map(|cover| cover.key),
+                    tracks: vec![queue_track],
+                    whole: false,
+                }),
                 _ => view.albums.push(QueueAlbum {
+                    playlist: false,
                     id: entry,
                     album: album.map(|album| album.key),
-                    title: album
-                        .map(|album| album.title.clone())
-                        .or_else(|| track.remote.as_ref().map(|r| r.album.clone()))
-                        .unwrap_or_default(),
+                    title: album_title(),
                     artist: album
                         .map(|album| album.artist.clone())
                         .or_else(|| track.remote.as_ref().map(|r| r.artist.clone()))
@@ -365,7 +388,6 @@ impl QueueView {
                     whole: false,
                 }),
             }
-            previous_group = Some(group);
         }
         for block in &mut view.albums {
             block.whole = block.album.and_then(|key| catalog.album(key)).is_some_and(|id| {
@@ -383,6 +405,64 @@ mod tests {
     use super::*;
     use crate::queue::Placement;
     use crate::testlib::{AlbumSpec, library};
+
+    #[test]
+    fn playlist_copies_keep_order_metadata_and_boundaries_across_restore() {
+        use crate::queue::Selection;
+        let catalog = library(&[
+            AlbumSpec::new("One", "A", 2000).tracks(&["1"]),
+            AlbumSpec::new("Two", "B", 2001).tracks(&["2"]),
+        ]);
+        let ids = catalog.albums();
+        let first = catalog.queue_tracks(ids[0]);
+        let second = catalog.queue_tracks(ids[1]);
+        let mix = || Selection::Playlist("Mix".into(), vec![first[0].clone(), second[0].clone(), first[0].clone()]);
+        let mut queue = Queue::new();
+        queue.apply_selection(vec![mix()], None);
+        queue.insert_album(first.clone(), Placement::End).unwrap();
+        queue.apply_selection(vec![mix()], Some(Placement::Next));
+        let mut queue = Queue::from_snapshot(queue.snapshot(), fastrand::Rng::new()).unwrap();
+        queue.apply_selection(vec![mix()], Some(Placement::End));
+        queue.apply_selection(vec![mix()], Some(Placement::End));
+        let view = QueueView::new(&queue, &catalog, Some(1));
+        let lengths: Vec<_> = view.albums.iter().map(|b| b.tracks.len()).collect();
+        assert_eq!(lengths, [1, 3, 2, 1, 3, 3]);
+        assert!(view.albums[3].whole && !view.albums[3].playlist);
+        let block = &view.albums[1];
+        assert!(block.playlist && !block.whole && block.album.is_none());
+        assert_eq!(block.title, "Mix");
+        assert!(block.tracks[0].current);
+        assert_eq!(block.tracks[1].album_title.as_deref(), Some("Two"));
+        assert_eq!(block.tracks[0].key, block.tracks[2].key);
+        assert_ne!(block.tracks[0].entry, block.tracks[2].entry);
+        assert_eq!(queue.gain_mode(1, crate::gain::GainSetting::Auto), Some(GainMode::Track));
+        assert_eq!(queue.gain_mode(6, crate::gain::GainSetting::Auto), Some(GainMode::Album));
+    }
+
+    #[test]
+    fn playlist_streams_share_the_local_tracks_block() {
+        let catalog = library(&[AlbumSpec::new("One", "A", 2000).tracks(&["1"])]);
+        let mut tracks = catalog.queue_tracks(catalog.albums()[0]);
+        let remote = crate::net::playback::Remote {
+            provider: "example.music".into(),
+            digest: [1; 32],
+            id: "stream".into(),
+            title: "Song".into(),
+            artist: "Sky".into(),
+            album: "Night".into(),
+            duration_ms: 42000,
+            extension: "flac".into(),
+        };
+        tracks.push(Arc::new(remote).queued());
+        let mut queue = Queue::new();
+        queue.apply_selection(vec![crate::queue::Selection::Playlist("Mixed".into(), tracks)], None);
+        let view = QueueView::new(&queue, &catalog, Some(1));
+        assert_eq!(view.albums.len(), 1);
+        let row = &view.albums[0].tracks[1];
+        assert!(row.current && row.remote.is_some());
+        assert_eq!(row.artist, "Sky");
+        assert_eq!(row.album_title.as_deref(), Some("Night"));
+    }
 
     #[test]
     fn blocks_say_whether_they_hold_the_whole_album() {

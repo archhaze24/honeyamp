@@ -290,9 +290,10 @@ impl MainWindow {
         let queue = self.queue.read(cx);
         let title = match target {
             QueueMenuTarget::Panel => Some((honeyamp_i18n::tr("app-queue").into(), honeyamp_i18n::tr("app-actions"))),
-            QueueMenuTarget::Album(entry) => {
-                queue.menu_album(entry).map(|(album, _)| (album.title.clone(), honeyamp_i18n::tr("app-album")))
-            }
+            QueueMenuTarget::Album(entry) => queue.menu_album(entry).map(|(album, _)| {
+                let kind = if album.playlist { "queue-playlist" } else { "app-album" };
+                (album.title.clone(), honeyamp_i18n::tr(kind))
+            }),
             QueueMenuTarget::Track { entry, track } => queue
                 .menu_album(entry)
                 .and_then(|(album, _)| album.tracks.get(track))
@@ -324,7 +325,12 @@ impl MainWindow {
             QueueMenuTarget::Album(_) | QueueMenuTarget::Track { .. } => {
                 let (entry, pick, label, play) = match target {
                     QueueMenuTarget::Album(entry) => {
-                        (entry, Pick::QueueAlbum { entry }, honeyamp_i18n::tr("app-play-album"), None)
+                        let label = if queue.menu_album(entry).is_some_and(|(block, _)| block.playlist) {
+                            honeyamp_i18n::tr("playlist-play")
+                        } else {
+                            honeyamp_i18n::tr("app-play-album")
+                        };
+                        (entry, Pick::QueueAlbum { entry }, label, None)
                     }
                     QueueMenuTarget::Track { entry, track } => (
                         entry,
@@ -335,6 +341,8 @@ impl MainWindow {
                     QueueMenuTarget::Panel => unreachable!(),
                 };
                 let expanded = queue.menu_album(entry).and_then(|(_, expanded)| expanded);
+                let playlist_header = matches!(target, QueueMenuTarget::Album(_))
+                    && queue.menu_album(entry).is_some_and(|(block, _)| block.playlist);
                 let Some(entries) = player::with(cx, |player, _| player.queue_menu_entries(entry)) else { return };
                 let entries: Rc<[u64]> = entries.into();
                 let action =
@@ -359,15 +367,17 @@ impl MainWindow {
                         }),
                     );
                 }
-                items.extend([
-                    MenuItem::separator(),
-                    action(
-                        honeyamp_i18n::tr("app-show-album"),
-                        Some(Command::GotoCursor(Facet::Album)),
-                        Action::ShowInWindow(pick, Some(Facet::Album)),
-                    ),
-                    action(honeyamp_i18n::tr("app-folder"), Some(Command::OpenFolder), Action::OpenFolder(pick)),
-                ]);
+                if !playlist_header {
+                    items.extend([
+                        MenuItem::separator(),
+                        action(
+                            honeyamp_i18n::tr("app-show-album"),
+                            Some(Command::GotoCursor(Facet::Album)),
+                            Action::ShowInWindow(pick, Some(Facet::Album)),
+                        ),
+                        action(honeyamp_i18n::tr("app-folder"), Some(Command::OpenFolder), Action::OpenFolder(pick)),
+                    ]);
+                }
                 let remove = action(honeyamp_i18n::tr("app-remove"), Some(Command::QueueRemove), Action::Remove(pick));
                 let track = match target {
                     QueueMenuTarget::Track { track, .. } => Some(track),

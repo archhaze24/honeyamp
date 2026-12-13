@@ -356,6 +356,7 @@ impl MainWindow {
         let views = config.tab_names().into_iter().map(SharedString::from).collect();
 
         let grid = cx.new(|cx| AlbumGrid::new(Vec::new(), cx));
+        let grid_focus = grid.read(cx).focus_handle(cx);
         let filter = cx.new(|cx| TextInput::new(honeyamp_i18n::tr("app-filter"), window, cx));
         let command = cx.new(|cx| TextInput::new("", window, cx));
         let queue = cx.new(QueueView::new);
@@ -412,7 +413,8 @@ impl MainWindow {
         cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
             let action = match *event {
                 QueueEvent::CoverWindow { start, end } => {
-                    let ready = covers::with(cx, |provider, _| provider.queue_covers(start..end));
+                    let rows = this.queue.read(cx).playlist_rows().to_vec();
+                    let ready = covers::with(cx, |provider, _| provider.queue_covers(start..end, rows));
                     if let Some(ready) = ready {
                         this.queue.update(cx, |queue, cx| {
                             queue.retain_covers(start..end, cx);
@@ -549,7 +551,7 @@ impl MainWindow {
             palette_content: PaletteContent::default(),
             about: false,
             welcome: Self::initial_setup(cx),
-            playlists: playlists::Board::new(window, cx),
+            playlists: playlists::Board::new(window, grid_focus, cx),
             source: Default::default(),
             settings: None,
             about_shown: Tween::fixed(0.0),

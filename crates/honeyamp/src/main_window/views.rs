@@ -686,7 +686,6 @@ impl Render for CenterView {
             let selection = self.selection.render(&grid, &frame, window, cx);
             return div()
                 .size_full()
-                .track_focus(&self.grid.read(cx).focus_handle(cx))
                 .flex()
                 .flex_col()
                 .child(div().flex_1().min_h_0().w_full().child(grid.cached(StyleRefinement::default().size_full())))

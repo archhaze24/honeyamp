@@ -77,6 +77,7 @@ pub struct Track {
 /// A library selection, keeping whole albums distinct from individually chosen tracks.
 pub(crate) enum Selection {
     Album(Vec<Track>),
+    Playlist(String, Vec<Track>),
     Track(Track),
 }
 
@@ -167,6 +168,15 @@ pub struct AlbumGroup {
     pub size: usize,
 }
 
+/// A single insertion of a playlist, independent of later edits to the source.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlaylistGroup {
+    /// Unique within the queue, even for repeated copies of one playlist.
+    pub id: u64,
+    /// The name at enqueue time.
+    pub name: Arc<str>,
+}
+
 /// A track of a [`QueueSnapshot`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SnapshotEntry {
@@ -174,6 +184,8 @@ pub struct SnapshotEntry {
     pub track: Track,
     /// The album it was queued with, if it was queued as part of one.
     pub group: Option<AlbumGroup>,
+    /// The playlist it was queued with, if any.
+    pub playlist: Option<PlaylistGroup>,
 }
 
 /// Everything needed to rebuild a queue, for session restore.
@@ -219,6 +231,7 @@ struct Entry {
     id: EntryId,
     track: Arc<Track>,
     group: Option<AlbumGroup>,
+    playlist: Option<PlaylistGroup>,
 }
 
 /// The play queue. See the [module documentation](self).
@@ -267,7 +280,11 @@ impl Queue {
     fn new_entry(&mut self, track: Track, group: Option<AlbumGroup>) -> Entry {
         let id = EntryId(self.next_entry);
         self.next_entry += 1;
-        Entry { id, track: Arc::new(track), group }
+        Entry { id, track: Arc::new(track), group, playlist: None }
+    }
+
+    pub(crate) fn playlist(&self, index: usize) -> Option<&PlaylistGroup> {
+        self.entries.get(index)?.playlist.as_ref()
     }
 
     /// The id of the entry at an index.
@@ -395,6 +412,15 @@ impl Queue {
                     let group = Some(self.new_group(album.len()));
                     entries.extend(album.into_iter().map(|track| self.new_entry(track, group)));
                 }
+                Selection::Playlist(name, tracks) => {
+                    let playlist = PlaylistGroup { id: self.next_group, name: name.into() };
+                    self.next_group += 1;
+                    entries.extend(tracks.into_iter().map(|track| {
+                        let mut entry = self.new_entry(track, None);
+                        entry.playlist = Some(playlist.clone());
+                        entry
+                    }));
+                }
                 Selection::Track(track) => entries.push(self.new_entry(track, None)),
             }
         }
@@ -521,10 +547,12 @@ impl Queue {
         }
     }
 
-    /// Whether the entries at two indices belong to one album block: the same album, queued
-    /// together (or both alone).
-    fn same_block(&self, a: usize, b: usize) -> bool {
+    /// A playlist insertion spans album boundaries, without implying album gain.
+    pub(crate) fn same_block(&self, a: usize, b: usize) -> bool {
         let (a, b) = (&self.entries[a], &self.entries[b]);
+        if a.playlist.is_some() || b.playlist.is_some() {
+            return a.playlist == b.playlist;
+        }
         a.track.album_key == b.track.album_key && a.group.map(|g| g.id) == b.group.map(|g| g.id)
     }
 
@@ -657,10 +685,9 @@ impl Queue {
         let split = self.split();
         let mut moving = vec![index];
         if self.shuffle == Shuffle::Albums {
-            let album = &self.entries[index].track.album_key;
             let mut next = index + 1;
             while next < len
-                && &self.entries[next].track.album_key == album
+                && self.same_shuffle_run(index, next)
                 && self.position_of(next).is_some_and(|position| position >= split)
             {
                 moving.push(next);
@@ -916,16 +943,22 @@ impl Queue {
         self.order.extend(upcoming);
     }
 
+    fn same_shuffle_run(&self, a: usize, b: usize) -> bool {
+        if self.playlist(a).is_some() || self.playlist(b).is_some() {
+            return self.same_block(a, b);
+        }
+        self.entries[a].track.album_key == self.entries[b].track.album_key
+    }
+
     /// Shuffles runs of tracks that are adjacent in the list and share an album, keeping the
     /// rest of the current album first.
     fn shuffle_albums(&mut self, mut upcoming: Vec<usize>) -> Vec<usize> {
         upcoming.sort_unstable();
         let mut first = Vec::new();
         if let Some(current) = self.current_index() {
-            let album = &self.entries[current].track.album_key;
             let mut expected = current + 1;
             while let Some(found) = upcoming.iter().position(|&i| i == expected) {
-                if &self.entries[expected].track.album_key != album {
+                if !self.same_shuffle_run(current, expected) {
                     break;
                 }
                 first.push(upcoming.remove(found));
@@ -936,9 +969,7 @@ impl Queue {
         for index in upcoming {
             match runs.last_mut() {
                 Some(run)
-                    if run.last().is_some_and(|&last| {
-                        last + 1 == index && self.entries[last].track.album_key == self.entries[index].track.album_key
-                    }) =>
+                    if run.last().is_some_and(|&last| last + 1 == index && self.same_shuffle_run(last, index)) =>
                 {
                     run.push(index);
                 }
@@ -963,11 +994,9 @@ impl Queue {
         self.shuffle == saved.shuffle
             && self.order == saved.order
             && self.entries.len() == saved.entries.len()
-            && self
-                .entries
-                .iter()
-                .zip(&saved.entries)
-                .all(|(entry, old)| entry.group == old.group && *entry.track == old.track)
+            && self.entries.iter().zip(&saved.entries).all(|(entry, old)| {
+                entry.group == old.group && entry.playlist == old.playlist && *entry.track == old.track
+            })
     }
 
     pub(crate) fn cursor(&self) -> Cursor {
@@ -990,7 +1019,11 @@ impl Queue {
             entries: self
                 .entries
                 .iter()
-                .map(|entry| SnapshotEntry { track: (*entry.track).clone(), group: entry.group })
+                .map(|entry| SnapshotEntry {
+                    track: (*entry.track).clone(),
+                    group: entry.group,
+                    playlist: entry.playlist.clone(),
+                })
                 .collect(),
             order: self.order.clone(),
             cursor: self.cursor,
@@ -1052,12 +1085,18 @@ impl Queue {
                 broken.insert(group.id);
             }
         }
-        let next_group = groups.iter().map(|g| g.id).max().map_or(Some(0), |id| id.checked_add(1));
+        let playlists = snapshot.entries.iter().filter_map(|entry| entry.playlist.as_ref().map(|p| p.id));
+        let next_group = groups.iter().map(|g| g.id).chain(playlists).max().map_or(Some(0), |id| id.checked_add(1));
         let entries: Vec<Entry> = snapshot
             .entries
             .into_iter()
             .zip(0..)
-            .map(|(entry, id)| Entry { id: EntryId(id), track: Arc::new(entry.track), group: entry.group })
+            .map(|(entry, id)| Entry {
+                id: EntryId(id),
+                track: Arc::new(entry.track),
+                group: entry.group,
+                playlist: entry.playlist,
+            })
             .collect();
         Ok(Queue {
             next_entry: entries.len() as u64,
@@ -1733,6 +1772,17 @@ mod tests {
         assert!(q.retain_tracks(|track| track.key != "a-2"), "the current track went");
         assert_eq!(q.next(QueueEndPolicy::Stop), Advance::Play(0));
         assert_eq!(current_key(&q), Some("a-4"));
+    }
+
+    #[test]
+    fn album_shuffle_keeps_a_playlist_together_after_a_jump() {
+        let mut q = queue();
+        q.play_album(album("a", 3), None).unwrap();
+        let mix = vec![single("first", "a"), single("second", "b"), single("third", "c")];
+        q.apply_selection(vec![Selection::Playlist("Mix".into(), mix)], Some(Placement::End));
+        q.set_shuffle(Shuffle::Albums);
+        q.jump_to(3).unwrap();
+        assert_eq!(play_out(&mut q), ["first", "second", "third", "a-2", "a-3"]);
     }
 
     #[test]

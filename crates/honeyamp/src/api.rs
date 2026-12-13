@@ -190,7 +190,7 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
                 let prepare = playlist_resolver(cx);
                 let job = cx.background_spawn(async move {
                     let request: Play = params(input)?;
-                    let tracks = playlists::playback(&mut playlist_store()?, enabled, request.id)?;
+                    let (name, tracks) = playlists::playback(&mut playlist_store()?, enabled, request.id)?;
                     let tracks = prepare(tracks)
                         .ok_or_else(|| ApiError::new("unavailable", "A playlist track is unavailable."))?;
                     let mut keys = Vec::with_capacity(tracks.len());
@@ -212,10 +212,10 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
                     if keys.is_empty() {
                         return Err(ApiError::invalid("The playlist is empty."));
                     }
-                    Ok(keys)
+                    Ok((name, keys))
                 });
                 cx.spawn(async move |cx: &mut AsyncApp| {
-                    let result = job.await.and_then(|tracks| {
+                    let result = job.await.and_then(|(name, tracks)| {
                         cx.update(|cx| {
                             if !app::state(cx).config.library.playlists {
                                 return Err(ApiError::new("disabled", "Playlists are turned off."));
@@ -228,7 +228,7 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
                                 return Err(ApiError::new("unavailable", "A playlist track is unavailable."));
                             }
                             player::with(cx, |player, _| {
-                                player.source_request(honeyamp_core::player::Request::Playlist(tracks, None))
+                                player.source_request(honeyamp_core::player::Request::Playlist(name, tracks, None))
                             });
                             Ok(json!({"accepted":true,"track_count":count}))
                         })

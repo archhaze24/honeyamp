@@ -223,9 +223,6 @@ pub trait Player: 'static {
         None
     }
 
-    /// Replace the queue with a validated local playlist.
-    fn play_tracks(&mut self, _tracks: Vec<honeyamp_core::library::TrackKey>) {}
-
     /// Forward a provider selection or a change to its live permissions.
     fn source_request(&mut self, _request: honeyamp_core::player::Request) {}
 

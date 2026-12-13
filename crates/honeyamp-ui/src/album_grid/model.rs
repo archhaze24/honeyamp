@@ -230,6 +230,9 @@ impl AlbumBody {
     /// How the album's content is laid out `width` wide, with the large cover beside
     /// the list where it fits.
     pub fn geometry(&self, width: f32) -> PanelGeometry {
+        if matches!(self.details.layout, panel::PanelLayout::Playlist(_)) {
+            return PanelGeometry::playlist(width, self.lines.len());
+        }
         PanelGeometry::new(width, &self.lines, !self.details.reasons.is_empty()).with_meta_open(self.meta_open)
     }
 }
@@ -434,6 +437,7 @@ pub(super) struct Prepared {
 }
 
 pub(super) struct Model {
+    requested_track_art: HashSet<AlbumKey>,
     pub albums: Vec<GridAlbum>,
     /// Where each key is in `albums`.
     index: HashMap<AlbumKey, usize>,
@@ -530,6 +534,7 @@ impl Model {
     pub fn new(albums: Vec<GridAlbum>) -> Self {
         Self {
             index: key_index(&albums),
+            requested_track_art: HashSet::new(),
             collage_keys: collage_keys(&albums),
             albums,
             metrics: GridMetrics::default(),
@@ -686,6 +691,7 @@ impl Model {
     pub fn wants_cover(&self, key: AlbumKey) -> bool {
         self.index.contains_key(&key)
             || self.collage_keys.contains(&key)
+            || self.requested_track_art.contains(&key)
             || self
                 .panels
                 .iter()
@@ -1355,7 +1361,12 @@ impl Model {
 
     /// Half the track lines that fit the viewport, for paging through a long album.
     pub fn half_track_page(&self) -> isize {
-        ((self.viewport.1 / panel::LINE / 2.0).floor() as isize).max(1)
+        let (height, pitch) = self
+            .open_panel()
+            .and_then(|p| p.album_frame(self.panel_width()))
+            .filter(|(_, g)| g.playlist)
+            .map_or((self.viewport.1, panel::LINE), |(_, g)| (self.viewport.1 - g.list_top(), g.pitch));
+        ((height / pitch / 2.0).floor() as isize).max(1)
     }
 
     /// Moves the cursor of the open album by `delta` tracks, stopping at the first
@@ -1398,8 +1409,16 @@ impl Model {
         };
         let Some(line) = body.cursor_line() else { return };
         let (_, row) = geometry.place(line);
-        let top = album_top + geometry.list_top() + row as f32 * panel::LINE;
-        self.reveal_in_panel(top, panel::LINE, panel::LINE, clock, now);
+        let top = album_top + geometry.list_top() + row as f32 * geometry.pitch;
+        // Reserve the pinned header when moving back up through a playlist.
+        let header = if geometry.playlist { geometry.list_top() } else { 0.0 };
+        self.reveal_in_panel(
+            top - header,
+            geometry.pitch + header,
+            if geometry.playlist { 0.0 } else { geometry.pitch },
+            clock,
+            now,
+        );
     }
 
     /// Scrolls so that the title and its line of the open album are in view.
@@ -1499,6 +1518,14 @@ impl Model {
             .cursor_band(&layout)
             .unwrap_or_else(|| (layout.row_top(layout.row_of(self.selected), true), layout.cover));
         let center = top + height * 0.5 - current;
+        if self.focus() == GridFocus::Tracks
+            && let Some((_, geometry)) = self.open_panel().and_then(|p| p.album_frame(self.panel_width()))
+            && geometry.playlist
+            && center < geometry.list_top()
+        {
+            self.reveal_track_cursor(clock, now);
+            return true;
+        }
         if (0.0..=layout.clear_height()).contains(&center) {
             return false;
         }
@@ -1577,7 +1604,7 @@ impl Model {
             GridFocus::Tracks => {
                 let (body, (album_top, geometry)) = (panel.album_body()?, panel.album_frame(width)?);
                 let (_, row) = geometry.place(body.cursor_line()?);
-                (album_top + geometry.list_top() + row as f32 * panel::LINE, panel::LINE)
+                (album_top + geometry.list_top() + row as f32 * geometry.pitch, geometry.pitch)
             }
             GridFocus::Meta => {
                 let (album_top, _) = panel.album_frame(width)?;
@@ -2204,6 +2231,9 @@ impl Model {
             body.refresh(details.clone());
             found = true;
         }
+        if found && matches!(details.layout, panel::PanelLayout::Playlist(_)) {
+            self.ranges = None;
+        }
         if found && self.focus() == GridFocus::Tracks && self.selection_on_screen && cursor != self.track_cursor() {
             self.reveal_cursor(clock, clock.now());
         }
@@ -2494,9 +2524,21 @@ impl Model {
                 .and_then(Panel::group)
                 .map(|group| group.details.albums[strip_range.clone()].iter().map(|album| album.key).collect())
                 .unwrap_or_default();
+            self.requested_track_art = self
+                .open_panel()
+                .and_then(Panel::album_body)
+                .and_then(|body| match &body.details.layout {
+                    panel::PanelLayout::Playlist(sources) => sources.get(strip_range.clone()),
+                    _ => None,
+                })
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|row| row.cover)
+                .collect();
             let keys = self
                 .cover_keys(on_screen.clone(), now)
                 .chain(strip_keys)
+                .chain(self.requested_track_art.iter().copied())
                 .chain(self.cover_keys(around.start..on_screen.start, now))
                 .chain(self.cover_keys(on_screen.end.max(around.start)..around.end, now))
                 .filter(|key| seen.insert(*key))
@@ -2691,9 +2733,16 @@ impl Model {
         let strip_nearby = self
             .open_panel()
             .and_then(|panel| {
-                let group = panel.group()?;
                 let slot = layout.panels.iter().find(|slot| self.panels.get(slot.panel).is_some_and(|p| !p.closing))?;
                 let top = layout.panel_top(slot.row, false) - scroll;
+                if let Content::Album(body) = &panel.content
+                    && matches!(body.details.layout, panel::PanelLayout::Playlist(_))
+                {
+                    let geometry = body.geometry(panel_width);
+                    let rows = geometry.visible_rows(top, slot.height_now, height);
+                    return Some(rows.start.saturating_sub(3)..(rows.end + 3).min(geometry.rows));
+                }
+                let group = panel.group()?;
                 let geometry = group.geometry(panel_width);
                 let rows = geometry.visible_rows(top, slot.height_now, height, NEARBY_INNER_ROWS);
                 Some((rows.start * geometry.cols).min(geometry.count)..(rows.end * geometry.cols).min(geometry.count))
@@ -2824,6 +2873,7 @@ mod tests {
 
     fn details(tracks: usize) -> AlbumDetails {
         AlbumDetails {
+            layout: Default::default(),
             meta: vec![MetaPart::link("Artist", 1), MetaPart::link("1991", 2), MetaPart::text("9 tracks")],
             tracks: (0..tracks)
                 .map(|number| AlbumTrack {

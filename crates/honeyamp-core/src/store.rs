@@ -95,6 +95,8 @@ CREATE TABLE key_moves(
     playlists::MIGRATION,
     "ALTER TABLE session_entries ADD COLUMN remote_json TEXT;
      ALTER TABLE playlist_entries ADD COLUMN remote_json TEXT;",
+    "ALTER TABLE session_entries ADD COLUMN playlist_id INTEGER;
+     ALTER TABLE session_entries ADD COLUMN playlist_name TEXT;",
 ];
 
 /// The settings key of the output delay correction of a device: the prefix and the device's
@@ -829,8 +831,8 @@ impl UserStore {
         )?;
         {
             let mut insert = transaction.prepare(
-                "INSERT INTO session_entries(list_index, play_position, track_key, album_key, path, group_id, group_size, remote_json) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                "INSERT INTO session_entries(list_index, play_position, track_key, album_key, path, group_id, group_size, \
+                 remote_json, playlist_id, playlist_name) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             )?;
             for (index, (entry, position)) in queue.entries.iter().zip(&play_positions).enumerate() {
                 let position = position.ok_or(StoreError::CorruptSession("the play order misses a track"))?;
@@ -854,7 +856,9 @@ impl UserStore {
                         .as_deref()
                         .map(serde_json::to_string)
                         .transpose()
-                        .map_err(|_| StoreError::CorruptSession("invalid source metadata"))?
+                        .map_err(|_| StoreError::CorruptSession("invalid source metadata"))?,
+                    entry.playlist.as_ref().map(|p| to_i64_u64(p.id)).transpose()?,
+                    entry.playlist.as_ref().map(|p| p.name.as_ref()),
                 ])?;
             }
         }
@@ -898,7 +902,8 @@ impl UserStore {
             u64::try_from(position_ms).map_err(|_| StoreError::CorruptSession("negative playback position"))?;
 
         let mut statement = transaction.prepare(
-            "SELECT list_index, play_position, track_key, album_key, path, group_id, group_size, remote_json \
+            "SELECT list_index, play_position, track_key, album_key, path, group_id, group_size, remote_json, \
+             playlist_id, playlist_name \
              FROM session_entries ORDER BY list_index",
         )?;
         let rows = statement.query_map([], |row| {
@@ -914,12 +919,14 @@ impl UserStore {
                 row.get::<_, Option<i64>>(5)?,
                 row.get::<_, Option<i64>>(6)?,
                 row.get::<_, Option<String>>(7)?,
+                row.get::<_, Option<i64>>(8)?,
+                row.get::<_, Option<String>>(9)?,
             ))
         })?;
         let mut entries = Vec::new();
         let mut play_positions = Vec::new();
         for (expected, row) in rows.enumerate() {
-            let (index, play_position, mut track, group_id, group_size, remote) = row?;
+            let (index, play_position, mut track, group_id, group_size, remote, playlist_id, name) = row?;
             if let Some(json) = remote {
                 let item: crate::net::playback::Remote =
                     serde_json::from_str(&json).map_err(|_| StoreError::CorruptSession("invalid source metadata"))?;
@@ -942,7 +949,15 @@ impl UserStore {
                 }),
                 _ => return Err(StoreError::CorruptSession("half an album group")),
             };
-            entries.push(SnapshotEntry { track, group });
+            let playlist = match (playlist_id, name) {
+                (None, None) => None,
+                (Some(id), Some(name)) if group.is_none() => Some(crate::queue::PlaylistGroup {
+                    id: u64::try_from(id).map_err(|_| StoreError::CorruptSession("negative playlist group"))?,
+                    name: name.into(),
+                }),
+                _ => return Err(StoreError::CorruptSession("invalid playlist group")),
+            };
+            entries.push(SnapshotEntry { track, group, playlist });
             play_positions.push(play_position);
         }
         let mut order = vec![None; entries.len()];
@@ -1117,9 +1132,21 @@ mod tests {
         Session {
             queue: QueueSnapshot {
                 entries: vec![
-                    SnapshotEntry { track: track("h:01", "mb:a"), group: Some(AlbumGroup { id: 4, size: 2 }) },
-                    SnapshotEntry { track: track("h:02", "mb:a"), group: Some(AlbumGroup { id: 4, size: 2 }) },
-                    SnapshotEntry { track: track("h:03", "mb:b"), group: None },
+                    SnapshotEntry {
+                        track: track("h:01", "mb:a"),
+                        group: Some(AlbumGroup { id: 4, size: 2 }),
+                        playlist: None,
+                    },
+                    SnapshotEntry {
+                        track: track("h:02", "mb:a"),
+                        group: Some(AlbumGroup { id: 4, size: 2 }),
+                        playlist: None,
+                    },
+                    SnapshotEntry {
+                        track: track("h:03", "mb:b"),
+                        group: None,
+                        playlist: Some(crate::queue::PlaylistGroup { id: 5, name: "Mix".into() }),
+                    },
                 ],
                 order: vec![0, 2, 1],
                 cursor: Cursor::At(1),
@@ -1489,8 +1516,13 @@ mod tests {
         raw.pragma_update(None, "application_id", APPLICATION_ID).expect("marked");
         raw.pragma_update(None, "user_version", 1).expect("versioned");
         raw.execute("INSERT INTO lyric_offsets VALUES ('t', 250)", []).expect("row");
+        raw.execute("INSERT INTO session VALUES (1, 'at', 0, 'off', 42)", []).unwrap();
+        raw.execute("INSERT INTO session_entries VALUES (0, 0, 'track', 'album', 'file', 1, 1)", []).unwrap();
         drop(raw);
-        let store = UserStore::open(&path).expect("opens");
+        let mut store = UserStore::open(&path).expect("opens");
+        let saved = store.load_session().unwrap().unwrap();
+        assert_eq!(saved.queue.entries[0].playlist, None);
+        assert_eq!(saved.queue.entries[0].group, Some(AlbumGroup { id: 1, size: 1 }));
         assert_eq!(store.lyric_offset("t").expect("offset"), 250);
         let timestamp: i64 = store
             .conn

@@ -41,11 +41,11 @@ use honeyamp_i18n::tr;
 
 pub use layout::{GridLayout, GridMetrics, PanelSlot};
 use model::{AlbumBody, Content, GroupBody, Model, Panel, Place};
-pub use panel::{AlbumDetails, AlbumTrack, GroupAlbum, GroupDetails, MetaPart, TrackMark};
+pub use panel::{AlbumDetails, AlbumTrack, GroupAlbum, GroupDetails, MetaPart, PanelLayout, TrackMark, TrackSource};
 use panel::{GroupGeometry, PanelGeometry, PanelLine, ink};
 
 use crate::{
-    controls::{Button, ButtonStyle, IconButton, button_surface, hover_surface},
+    controls::{Button, ButtonStyle, button_surface, hover_surface},
     icon::{Icon, icon},
     images::ImageStore,
     marquee,
@@ -517,8 +517,6 @@ type InitialCovers = Box<dyn FnOnce(&[AlbumKey], &mut App) -> Vec<(AlbumKey, Arc
 /// Editing requests from the open playlist.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlaylistEvent {
-    /// Open the track picker.
-    Add,
     /// Move a row to a gap numbered before removal of the source.
     Drag {
         /// Index of the row being moved.
@@ -622,7 +620,8 @@ impl AlbumGrid {
 
     /// Use playlist actions and allow reordering the tracks of an open tile.
     /// The reserved key `AlbumKey(u64::MAX)` shows a plus for creating a playlist.
-    pub fn enable_playlist_editing(&mut self) {
+    pub fn enable_playlist_editing(&mut self, shared_focus: FocusHandle) {
+        self.focus = shared_focus;
         self.playlist_editing = true;
     }
 
@@ -1946,10 +1945,11 @@ impl AlbumGrid {
         let meta_id: SharedString = format!("meta-{}-{}", panel_key.0, key.0).into();
         let track_id: SharedString = format!("track-{}-{}", panel_key.0, key.0).into();
 
+        let pin = geometry.pinned_header(at.screen_top);
         if geometry.cover > 0.0 {
             let tile = &self.model.albums[panel.album];
             let side = geometry.cover;
-            let cover = if self.playlist_editing {
+            let cover = if geometry.playlist {
                 let (art, fading) = self.tile_art(tile, side, frame.now, white(0.07));
                 settling |= fading;
                 div().size(px(side)).child(art)
@@ -1965,7 +1965,7 @@ impl AlbumGrid {
                 cover
                     .absolute()
                     .left(px(at.left + panel::PAD))
-                    .top(px(at.top + panel::PAD))
+                    .top(px(at.top + panel::PAD + pin))
                     .on_mouse_down(MouseButton::Right, right_click_menu(album_menu, cx))
                     .into_any_element(),
             );
@@ -1973,7 +1973,7 @@ impl AlbumGrid {
 
         let text_left = at.left + geometry.text_left();
         let title = self.album_title(key, place.slot);
-        let empty_playlist = self.playlist_editing && body.details.tracks.is_empty();
+        let empty_playlist = geometry.playlist && body.details.tracks.is_empty();
         let mut actions = div().flex().flex_none().gap(px(6.0));
         if !empty_playlist {
             actions = actions.child(
@@ -1982,19 +1982,7 @@ impl AlbumGrid {
                     .style(ButtonStyle::Primary)
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Play(key)))),
             );
-            if self.playlist_editing && geometry.all_actions {
-                actions = actions.child(
-                    Button::new(("add-tracks", id_base), tr("playlist-add-tracks"))
-                        .style(ButtonStyle::Secondary)
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(PlaylistEvent::Add))),
-                );
-            } else if self.playlist_editing {
-                actions = actions.child(
-                    IconButton::new(("add-tracks", id_base), Icon::Add)
-                        .tooltip(tr("playlist-add-tracks"))
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(PlaylistEvent::Add))),
-                );
-            } else if geometry.all_actions {
+            if geometry.all_actions {
                 actions = actions
                     .child(
                         Button::new(("next", id_base), tr("ui-play-next-short"))
@@ -2005,6 +1993,13 @@ impl AlbumGrid {
                             .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Enqueue(key)))),
                     );
             }
+        }
+        if geometry.playlist {
+            actions = actions.child(Button::new(("playlist-menu", id_base), "•••").on_click(cx.listener(
+                move |_, _, window, cx| {
+                    cx.emit(GridEvent::ContextMenu { target: album_menu, position: window.mouse_position() })
+                },
+            )));
         }
         // The line under the title: text and links between dots. Its first and last
         // parts (artist and year; tracks and length) always show; the foldable parts
@@ -2164,35 +2159,36 @@ impl AlbumGrid {
             .text_color(white(ink::META))
             .child(first)
             .children(second);
-        children.push(
-            div()
-                .absolute()
-                .left(px(text_left))
-                .w(px((at.width - geometry.text_left() - panel::PAD).max(0.0)))
-                .top(px(at.top + panel::PAD))
-                .opacity(appear(0.0))
-                .flex()
+        let heading = div()
+            .min_w_0()
+            .h(px(panel::TITLE))
+            .font_family(frame.display_font.clone())
+            .font_weight(FontWeight::BOLD)
+            .text_size(px(text::HEADING.size))
+            .line_height(px(text::HEADING.line))
+            .child(marquee::marquee(("panel-title", id_base), title));
+        let header = div()
+            .absolute()
+            .left(px(text_left))
+            .w(px((at.width - geometry.text_left() - panel::PAD).max(0.0)))
+            .top(px(at.top + panel::PAD + pin))
+            .opacity(appear(0.0))
+            .flex()
+            .on_mouse_down(MouseButton::Right, right_click_menu(album_menu, cx));
+        let header = if geometry.playlist {
+            header
+                .items_center()
+                .gap(px(12.0))
+                .child(div().flex_1().min_w_0().flex().flex_col().child(heading.w_full()).child(meta.overflow_hidden()))
+                .child(actions.flex_none())
+        } else {
+            header
                 .flex_col()
-                .on_mouse_down(MouseButton::Right, right_click_menu(album_menu, cx))
-                .child(
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(px(12.0))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .h(px(panel::TITLE))
-                                .font_family(frame.display_font.clone())
-                                .font_weight(FontWeight::BOLD)
-                                .text_size(px(text::HEADING.size))
-                                .line_height(px(text::HEADING.line))
-                                .child(marquee::marquee(("panel-title", id_base), title)),
-                        )
-                        .child(actions),
-                )
+                .child(div().flex().items_start().gap(px(12.0)).child(heading.flex_1()).child(actions))
                 .child(meta)
+        };
+        children.push(
+            header
                 .when(geometry.reasons, |header| {
                     header.child(
                         div()
@@ -2212,20 +2208,23 @@ impl AlbumGrid {
         // A track's grey number and duration stand on the baseline of its title.
         let dim = theme::TextSize { size: text::SMALL.size, line: text::BODY.line };
         let dim_shift = theme::baseline_shift(window, &frame.font, text::BODY, dim);
-        let list_width = at.width - geometry.text_left() - panel::PAD;
+        let row_start = children.len();
+        let list_left = if geometry.playlist { panel::PAD } else { geometry.text_left() };
+        let list_width = at.width - list_left - panel::PAD;
         let columns = geometry.columns as f32;
         let column_width = (list_width - (columns - 1.0) * panel::COLUMN_GAP) / columns;
-        let column_left = |column: usize| text_left - 8.0 + column as f32 * (column_width + panel::COLUMN_GAP);
+        let column_left =
+            |column: usize| at.left + list_left - 8.0 + column as f32 * (column_width + panel::COLUMN_GAP);
         let opacity_at = |row: usize| appear(LINES_DELAY + row as f32 * stagger);
         let line_top = |row: usize| {
-            at.top + geometry.list_top() + shift + row as f32 * panel::LINE + (1.0 - opacity_at(row)) * 6.0
+            at.top + geometry.list_top() + shift + row as f32 * geometry.pitch + (1.0 - opacity_at(row)) * 6.0
         };
         // Keep the destination while scrolling virtualizes the row, clipped to
         // the part of the panel that has unfolded.
         if in_tracks && let Some(line) = body.cursor_line() {
             let (column, row) = geometry.place(line);
             let top = line_top(row);
-            let height = (at.shown - top).min(panel::LINE);
+            let height = (at.shown - top).min(geometry.pitch);
             if height > 0.0 {
                 let shape = cursor::Shape::ring(Bounds::default(), radius::ROW, 1.0, 0.72, 0.0);
                 children.push(
@@ -2251,7 +2250,7 @@ impl AlbumGrid {
                     .left(px(column_left(column)))
                     .top(px(line_top(row)))
                     .w(px(column_width + 16.0))
-                    .h(px(panel::LINE))
+                    .h(px(geometry.pitch))
                     .opacity(opacity_at(row))
                     .px(px(9.0))
                     .flex()
@@ -2278,6 +2277,31 @@ impl AlbumGrid {
                         // While the cursor glides in, its stand-in is the outline.
                         let drawn = cursor && !morphing;
                         let marked = self.visual_track_alpha(key, track_index, frame.now);
+                        let source = match &body.details.layout {
+                            PanelLayout::Playlist(rows) => rows.get(track_index),
+                            PanelLayout::Album => None,
+                        };
+                        let info = source.map(|source| {
+                            let mut cover = div().flex_none().size(px(36.)).rounded(px(5.)).bg(white(0.08));
+                            if let Some(art) = source.cover.and_then(|key| self.model.covers.get(&key)) {
+                                let opacity = art.opacity(frame.now);
+                                settling |= opacity < 1.;
+                                cover = cover.child(
+                                    img(art.image.clone())
+                                        .size_full()
+                                        .rounded(px(5.))
+                                        .object_fit(ObjectFit::Cover)
+                                        .opacity(opacity),
+                                );
+                            } else {
+                                cover = crate::fades::missing_art(
+                                    cover,
+                                    36.,
+                                    self.model.albums[panel.album].colors.primary,
+                                );
+                            }
+                            (source, cover, column_width)
+                        });
                         let mut line = track_line(
                             line,
                             body,
@@ -2286,6 +2310,7 @@ impl AlbumGrid {
                             self.bars_frame,
                             dim_shift,
                             palette,
+                            info,
                         );
                         if self.playlist_editing && self.open_album() == Some(key) && self.visual_count().is_none() {
                             line = line.on_mouse_down(
@@ -2307,7 +2332,7 @@ impl AlbumGrid {
                                         px(place.left + column_left(column) + 1.0),
                                         px(place.top + line_top(row) + 1.0),
                                     );
-                                let size = gpui::size(px(column_width + 16.0), px(panel::LINE));
+                                let size = gpui::size(px(column_width + 16.0), px(geometry.pitch));
                                 line =
                                     self.playlist_drop_target(line, track_index, Bounds::new(origin, size), window, cx);
                             }
@@ -2344,6 +2369,23 @@ impl AlbumGrid {
             }
         }
 
+        if geometry.playlist {
+            // Use one continuous scroll surface. Only the rows pass behind the
+            // pinned header, including during momentum and keyboard scrolling.
+            let clip = geometry.list_top() + pin;
+            let lines = children.split_off(row_start);
+            children.push(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top(px(clip))
+                    .w_full()
+                    .h(px((at.shown - clip).max(0.)))
+                    .overflow_hidden()
+                    .child(div().absolute().top(px(-clip)).left_0().w_full().h(px(geometry.height)).children(lines))
+                    .into_any_element(),
+            );
+        }
         let notes_moving = !body.notes_shown.done(frame.now);
         if !notes.is_empty() && (body.notes_shown.value(frame.now) > 0.0 || notes_moving) {
             let column = (at.width - geometry.text_left() - panel::PAD).max(0.0);
@@ -2378,7 +2420,7 @@ impl AlbumGrid {
             && bounds.contains(&pointer)
             && press.gap(index, below(pointer.y)).is_some()
         {
-            let y = if below(pointer.y) { panel::LINE } else { 0.0 };
+            let y = if below(pointer.y) { f32::from(bounds.size.height) } else { 0.0 };
             line = line.child(
                 div()
                     .absolute()
@@ -2709,6 +2751,7 @@ fn reason_chip(text: SharedString, palette: &Palette) -> Div {
 
 /// A line of the track list showing a track: number or playing mark, title with the
 /// filter's mark, duration.
+#[allow(clippy::too_many_arguments)]
 fn track_line(
     line: gpui::Stateful<Div>,
     body: &AlbumBody,
@@ -2717,6 +2760,7 @@ fn track_line(
     bars: [f32; playing_bars::BARS],
     dim_shift: f32,
     palette: &Palette,
+    info: Option<(&TrackSource, Div, f32)>,
 ) -> gpui::Stateful<Div> {
     let white = |alpha: f32| palette.white(alpha);
     let track = &body.details.tracks[track_index];
@@ -2759,6 +2803,36 @@ fn track_line(
                 .into_any_element(),
         ),
     };
+    let content = if let Some((source, cover, width)) = info {
+        let secondary = |label: SharedString| {
+            div()
+                .min_w_0()
+                .truncate()
+                .text_size(px(text::SMALL.size))
+                .line_height(px(text::SMALL.line))
+                .text_color(white(ink::META))
+                .child(label)
+        };
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(cover)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(title.flex_none().w_full().font_weight(FontWeight::SEMIBOLD))
+                    .when(!source.artist.is_empty(), |d| d.child(secondary(source.artist.clone()))),
+            )
+            .when(width >= 560., |d| d.child(secondary(source.album.clone()).w(px(width * 0.3))))
+    } else {
+        title
+    };
     line.cursor_pointer()
         // Every line has the border, so that the cursor moves nothing.
         .border_1()
@@ -2780,7 +2854,7 @@ fn track_line(
         })
         .child(number)
         .children(mark)
-        .child(title)
+        .child(content)
         .child(
             div()
                 .flex_none()

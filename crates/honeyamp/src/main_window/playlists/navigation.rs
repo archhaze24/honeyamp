@@ -55,8 +55,6 @@ impl MainWindow {
                 Action::Delete
             }
             (m, Key::Char('d')) if m == shift => Action::Delete,
-            (m, Key::Char('+')) if m == shift || m == Modifiers::NONE => Action::AddTracks,
-            (m, Key::Char('=')) if m == shift => Action::AddTracks,
             (m, Key::Char('z')) if (m.cmd || m.ctrl) && !m.alt && !m.shift => Action::Undo,
             (m, Key::Up | Key::Down) if m == shift => {
                 if order {
@@ -100,6 +98,7 @@ impl MainWindow {
             Command::PlayAlbum | Command::PlaySelection => self.playlist_action(Action::PlayAll, window, cx),
             Command::PlayNext | Command::QueueAdd => self.send_playlist(
                 None,
+                false,
                 Some(if matches!(cmd, Command::PlayNext) { Placement::Next } else { Placement::End }),
                 cx,
             ),

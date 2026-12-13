@@ -88,11 +88,16 @@ pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
         "queue.list" => page(
             state.queue.albums.iter().flat_map(|album| album.tracks.iter().map(move |track| (album, track))),
             input,
-            |(album, t), q| contains(&t.title, q) || contains(&t.artist, q) || contains(&album.title, q),
+            |(album, t), q| {
+                contains(&t.title, q)
+                    || contains(&t.artist, q)
+                    || contains(&album.title, q)
+                    || t.album_title.as_ref().is_some_and(|title| contains(title, q))
+            },
             |(album, t)| {
                 track_identity(
                     t.remote.as_deref(),
-                    json!({"entry_id":t.entry.0,"source":"local","id":t.key,"album":album.title,
+                    json!({"entry_id":t.entry.0,"source":"local","id":t.key,"album":t.album_title.as_ref().unwrap_or(&album.title),
                 "artist":t.artist,"title":t.title,"duration_ms":t.duration.as_millis() as u64,"current":t.current}),
                 )
             },

@@ -56,10 +56,10 @@ pub(super) enum Action {
     Close,
     Rename,
     Delete,
-    AddTracks,
     Focus(usize),
     Play(usize),
     PlayAll,
+    Whole(Option<Placement>),
     Remove,
     Mark(usize),
     Drag(usize, usize),
@@ -324,7 +324,7 @@ impl MainWindow {
         let mut items = Vec::new();
         let mut item = |label: &'static str, key: &str, action: Action| {
             let owner = cx.weak_entity();
-            items.push(MenuItem::new(tr(label), Some(key.to_string().into()), move |w, cx| {
+            items.push(MenuItem::new(tr(label), (!key.is_empty()).then(|| key.to_string().into()), move |w, cx| {
                 let _ = owner.update(cx, |this, cx| this.playlist_action(action.clone(), w, cx));
             }));
         };
@@ -336,8 +336,11 @@ impl MainWindow {
             item("playlist-down", "⇧↓", Action::Move(true));
             item("playlist-remove", "x", Action::Remove);
         } else {
-            item("playlist-play", "p", Action::PlayAll);
-            item("playlist-add-tracks", "+", Action::AddTracks);
+            if self.playlists.current().is_some_and(|list| !list.entries.is_empty()) {
+                item("playlist-play", "p", Action::Whole(None));
+                item("ui-play-next-short", "", Action::Whole(Some(Placement::Next)));
+                item("ui-enqueue-short", "", Action::Whole(Some(Placement::End)));
+            }
             item("playlist-rename", "r", Action::Rename);
             item("playlist-delete", "⇧D", Action::Delete);
         }
@@ -345,13 +348,23 @@ impl MainWindow {
         cx.notify();
     }
 
-    fn send_playlist(&mut self, from: Option<usize>, placement: Option<Placement>, cx: &mut Context<Self>) {
-        let mut tracks = self.playlists.selected(from);
+    fn send_playlist(
+        &mut self,
+        from: Option<usize>,
+        whole: bool,
+        placement: Option<Placement>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(list) = self.playlists.current() else { return };
+        let name = list.summary.name.clone();
+        let mut tracks =
+            if whole { list.entries.iter().map(|e| e.track.clone()).collect() } else { self.playlists.selected(from) };
         if tracks.is_empty() {
             self.notify_error(tr("playlist-empty").to_owned(), cx);
             return;
         }
-        if placement.is_some()
+        if !whole
+            && placement.is_some()
             && self.playlists.in_tracks(cx)
             && let Some(e) = &self.playlists.editor
             && e.marks().is_empty()
@@ -388,7 +401,7 @@ impl MainWindow {
                         return;
                     };
                     player::with(cx, |p, _| {
-                        p.source_request(honeyamp_core::player::Request::Playlist(tracks, placement))
+                        p.source_request(honeyamp_core::player::Request::Playlist(name, tracks, placement))
                     });
                     if let Some(place) = placement {
                         this.show_feedback(super::feedback::queued(place, None), cx);
@@ -403,28 +416,13 @@ impl MainWindow {
             .detach();
             return;
         }
-        let mut keys = vec![];
-        let mut picks = vec![];
-        for track in tracks {
-            if let PlaylistTrack::Local(key) = track
-                && let Some((index, t)) = catalog.track_in_album(key)
-                && let Some(album) = catalog.library().album(t.album)
-            {
-                keys.push(key);
-                picks.push(Pick::AlbumTrack { album: crate::backend::keys::grid_key(&album.key), track: index });
-            } else {
-                self.notify_error(tr("playlist-missing").to_owned(), cx);
-                return;
-            }
+        if !tracks.iter().all(|track| matches!(track, PlaylistTrack::Local(key) if catalog.track(*key).is_some())) {
+            self.notify_error(tr("playlist-missing").to_owned(), cx);
+            return;
         }
-        if let Some(where_to) = placement {
-            if let Err(e) = player::with(cx, |p, cx| p.selection(picks, Some(where_to), cx)) {
-                self.notify_error(e.to_string(), cx);
-                return;
-            }
-            self.show_feedback(super::feedback::queued(where_to, None), cx);
-        } else {
-            player::with(cx, |p, _| p.play_tracks(keys));
+        player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Playlist(name, tracks, placement)));
+        if let Some(place) = placement {
+            self.show_feedback(super::feedback::queued(place, None), cx);
         }
         if let Some(e) = &mut self.playlists.editor {
             e.clear();
@@ -500,10 +498,11 @@ impl MainWindow {
                         g.select(i, cx);
                     });
                 }
-                self.send_playlist(None, None, cx);
+                self.send_playlist(None, false, None, cx);
             }
-            Action::Play(i) => self.send_playlist(Some(i), None, cx),
-            Action::PlayAll => self.send_playlist(None, None, cx),
+            Action::Play(i) => self.send_playlist(Some(i), false, None, cx),
+            Action::Whole(placement) => self.send_playlist(None, true, placement, cx),
+            Action::PlayAll => self.send_playlist(None, false, None, cx),
             Action::AddTo => {
                 let mut tracks = board.selected(None);
                 if board.in_tracks(cx)
@@ -516,13 +515,9 @@ impl MainWindow {
                     self.open_playlist_dialog(Kind::AddTo(tracks), window, cx);
                 }
             }
-            Action::Rename | Action::Delete | Action::AddTracks => {
+            Action::Rename | Action::Delete => {
                 let Some(s) = board.current().map(|l| l.summary.clone()) else { return };
-                let kind = match action {
-                    Action::Rename => Kind::Rename(s),
-                    Action::Delete => Kind::Delete(s),
-                    _ => Kind::AddTracks(s),
-                };
+                let kind = if matches!(action, Action::Rename) { Kind::Rename(s) } else { Kind::Delete(s) };
                 self.open_playlist_dialog(kind, window, cx);
             }
             other => {

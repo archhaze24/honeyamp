@@ -71,7 +71,11 @@ pub trait CoverProvider: 'static {
 
     /// Replace the range of queue blocks needing covers. Providers that
     /// supply all artwork inline leave it alone by returning `None`.
-    fn queue_covers(&mut self, _range: std::ops::Range<usize>) -> Option<Vec<QueueCover>> {
+    fn queue_covers(
+        &mut self,
+        _range: std::ops::Range<usize>,
+        _rows: Vec<(usize, usize, u64)>,
+    ) -> Option<Vec<QueueCover>> {
         None
     }
 

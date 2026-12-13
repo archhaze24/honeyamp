@@ -21,8 +21,29 @@ fn request(visible: Range<usize>, count: usize, previous: Option<&Range<usize>>)
 }
 
 impl QueueView {
-    pub(super) fn request_covers(&mut self, visible: Range<usize>, cx: &mut Context<Self>) {
-        if let Some(range) = request(visible, self.albums.len(), self.cover_window.as_ref()) {
+    /// Block, row and stable entry for the visible playlist artwork.
+    pub fn playlist_rows(&self) -> &[(usize, usize, u64)] {
+        &self.playlist_rows
+    }
+
+    pub(super) fn request_covers(&mut self, visible: Range<usize>, scroll: f32, height: f32, cx: &mut Context<Self>) {
+        let mut rows = Vec::new();
+        for index in visible.clone() {
+            let album = &self.albums[index];
+            if album.playlist {
+                for row in self.geometry.visible_rows(index, scroll, height) {
+                    // The first row already shares the header's artwork.
+                    if row > 0 {
+                        rows.push((index, row, album.tracks[row].id));
+                    }
+                }
+            }
+        }
+        let blocks = request(visible, self.albums.len(), self.cover_window.as_ref());
+        if blocks.is_some() || rows != self.playlist_rows {
+            self.playlist_covers.retain(|entry, _| rows.iter().any(|(_, _, id)| id == entry));
+            self.playlist_rows = rows;
+            let range = blocks.or_else(|| self.cover_window.clone()).unwrap_or_default();
             cx.emit(QueueEvent::CoverWindow { start: range.start, end: range.end });
             self.cover_window = Some(range);
         }
@@ -45,6 +66,10 @@ impl QueueView {
 
     /// Apply a cached image only if the requested block still occupies this slot.
     pub fn set_cover_at(&mut self, index: usize, entry: u64, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
+        if self.playlist_rows.iter().any(|&(block, _, id)| block == index && id == entry) {
+            self.set_cover(entry, cover, cx);
+            return;
+        }
         let Some(album) = self.albums.get_mut(index) else { return };
         if album.id != entry || album.cover.as_ref().is_some_and(|image| Arc::ptr_eq(image, &cover)) {
             return;

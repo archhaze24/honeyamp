@@ -1,15 +1,10 @@
 //! Playlist prompts keep the displayed revision and the order in which tracks were picked.
-use std::{cell::RefCell, collections::HashMap, ops::Range, sync::Arc};
+use std::ops::Range;
 
 use gpui::{prelude::*, *};
-use honeyamp_core::{
-    catalog::Catalog,
-    keys::Key,
-    library::{TrackKey, ids::fold_name},
-};
+use honeyamp_core::keys::Key;
 use honeyamp_i18n::tr;
 use honeyamp_ui::{
-    album_grid::AlbumKey,
     controls::hover_surface,
     motion::{Clock, Motion, Tween},
     text_input::{SelectAll, TextInput, TextInputEvent},
@@ -18,7 +13,7 @@ use honeyamp_ui::{
 };
 
 use super::{Change, MainWindow, PlaylistSummary, PlaylistTrack};
-use crate::{backend::keys::grid_key, keyseq, main_window::popup_motion::PopupMotion};
+use crate::{keyseq, main_window::popup_motion::PopupMotion};
 
 const ROW: f32 = 36.0;
 const MAX_ROWS: usize = 8;
@@ -28,7 +23,6 @@ pub(super) enum Kind {
     Rename(PlaylistSummary),
     Delete(PlaylistSummary),
     AddTo(Vec<PlaylistTrack>),
-    AddTracks(PlaylistSummary),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,34 +31,6 @@ enum Focus {
     Row(usize),
     Cancel,
     Confirm,
-}
-
-struct Song {
-    key: TrackKey,
-    album: AlbumKey,
-    title: String,
-    search: String,
-}
-
-fn songs(catalog: &Catalog) -> Vec<Song> {
-    let library = catalog.library();
-    let mut songs = Vec::new();
-    for album in catalog.albums().iter().filter_map(|&id| library.album(id)) {
-        let album_key = grid_key(&album.key);
-        for id in album.track_ids() {
-            let Some(track) = library.track(id) else { continue };
-            if catalog.track(track.key) != Some(id) {
-                continue;
-            }
-            songs.push(Song {
-                key: track.key,
-                album: album_key,
-                title: format!("{} · {} · {}", track.title, track.artist, album.title).replace(['\n', '\r'], " "),
-                search: fold_name(&format!("{} {} {} {}", track.title, track.artist, album.title, album.artist)),
-            });
-        }
-    }
-    songs
 }
 
 pub(in crate::main_window) struct Dialog {
@@ -76,12 +42,6 @@ pub(in crate::main_window) struct Dialog {
     // Keep the count visible while the save already owns the tracks and the card fades out.
     pick_count: usize,
     destinations: Vec<PlaylistSummary>,
-    loading: Option<Task<()>>,
-    songs: Vec<Song>,
-    visible: Vec<usize>,
-    first: usize,
-    covers: RefCell<HashMap<AlbumKey, Arc<RenderImage>>>,
-    selected: Vec<usize>,
     scroll: UniformListScrollHandle,
     motion: PopupMotion,
     shown: Tween,
@@ -89,38 +49,8 @@ pub(in crate::main_window) struct Dialog {
 }
 
 impl Dialog {
-    // The board and the dialog share one set of pinned thumbnails. Include
-    // one extra row for a partially scrolled viewport.
-    pub(super) fn track_covers(&self) -> Vec<AlbumKey> {
-        self.visible.iter().skip(self.first).take(MAX_ROWS + 1).map(|&id| self.songs[id].album).collect()
-    }
-
-    pub(super) fn set_covers(&self, images: &HashMap<AlbumKey, Arc<RenderImage>>) {
-        let mut covers = self.covers.borrow_mut();
-        covers.clear();
-        for key in self.track_covers() {
-            if let Some(image) = images.get(&key) {
-                covers.insert(key, image.clone());
-            }
-        }
-    }
-
-    fn filter(&mut self, cx: &App) {
-        let query = fold_name(self.input.read(cx).text());
-        let words: Vec<_> = query.split_whitespace().collect();
-        self.visible = self
-            .songs
-            .iter()
-            .enumerate()
-            .filter(|(_, song)| words.iter().all(|word| song.search.contains(word)))
-            .map(|(index, _)| index)
-            .collect();
-        self.first = 0;
-        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
-    }
-
     fn has_input(&self) -> bool {
-        matches!(self.kind, Kind::New(_) | Kind::Rename(_) | Kind::AddTracks(_))
+        matches!(self.kind, Kind::New(_) | Kind::Rename(_))
     }
 
     fn ready(&self, cx: &App) -> bool {
@@ -130,7 +60,6 @@ impl Dialog {
                 !name.is_empty() && !name.contains('\0')
             }
             Kind::AddTo(_) => false,
-            Kind::AddTracks(_) => !self.selected.is_empty(),
             Kind::Delete(_) => true,
         }
     }
@@ -138,7 +67,6 @@ impl Dialog {
     fn rows(&self) -> usize {
         match self.kind {
             Kind::AddTo(_) => self.destinations.len() + 1,
-            Kind::AddTracks(_) => self.visible.len(),
             _ => 0,
         }
     }
@@ -168,11 +96,8 @@ impl Dialog {
         let last = if self.ready(cx) { Focus::Confirm } else { Focus::Cancel };
         match (self.focus, backward) {
             (Focus::Input, true) => last,
-            (Focus::Input, false) if rows > 0 => Focus::Row(0),
-            (Focus::Row(_), false) if tab && self.ready(cx) => Focus::Confirm,
             (Focus::Row(i), false) if !tab && i + 1 < rows => Focus::Row(i + 1),
             (Focus::Row(i), true) if !tab && i > 0 => Focus::Row(i - 1),
-            (Focus::Row(_), true) if self.has_input() => Focus::Input,
             (Focus::Row(_), true) => last,
             (Focus::Cancel, true) if rows > 0 => Focus::Row(rows - 1),
             (Focus::Cancel, true) if self.has_input() => Focus::Input,
@@ -187,18 +112,12 @@ impl Dialog {
 impl MainWindow {
     pub(super) fn open_playlist_dialog(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
         let prior = window.focused(cx);
-        let search = matches!(kind, Kind::AddTracks(_));
-        let placeholder = tr(if search { "playlist-search" } else { "playlist-name" });
-        let input = cx.new(|cx| TextInput::new(placeholder, window, cx));
+        let input = cx.new(|cx| TextInput::new(tr("playlist-name"), window, cx));
         cx.subscribe_in(&input, window, |this, input, event: &TextInputEvent, _, cx| {
             if *event == TextInputEvent::Changed
-                && let Some(dialog) = &mut this.playlists.dialog
+                && let Some(dialog) = &this.playlists.dialog
                 && &dialog.input == input
             {
-                if matches!(dialog.kind, Kind::AddTracks(_)) {
-                    dialog.filter(cx);
-                    this.center.update(cx, |_, cx| cx.notify());
-                }
                 cx.notify();
             }
         })
@@ -219,12 +138,6 @@ impl MainWindow {
             input,
             focus: Focus::Cancel,
             destinations,
-            loading: None,
-            songs: Vec::new(),
-            visible: Vec::new(),
-            first: 0,
-            covers: RefCell::default(),
-            selected: Vec::new(),
             scroll: UniformListScrollHandle::new(),
             motion: PopupMotion::default(),
             shown: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
@@ -238,22 +151,6 @@ impl MainWindow {
                     handle.dispatch_action(&SelectAll, window, cx);
                 }
             });
-        }
-        if search && let Some(catalog) = self.playlists.catalog.clone() {
-            let job = cx.background_spawn(async move { songs(&catalog) });
-            dialog.loading = Some(cx.spawn(async move |view, cx| {
-                let songs = job.await;
-                view.update(cx, |view, cx| {
-                    if let Some(dialog) = &mut view.playlists.dialog {
-                        dialog.songs = songs;
-                        dialog.filter(cx);
-                        dialog.loading = None;
-                        view.center.update(cx, |_, cx| cx.notify());
-                        cx.notify();
-                    }
-                })
-                .ok();
-            }));
         }
         let first = match dialog.kind {
             Kind::Delete(_) => Focus::Cancel,
@@ -286,16 +183,6 @@ impl MainWindow {
                     let Some(list) = dialog.destinations.get(index - 1) else { return };
                     Some(Change::Append(list.clone(), std::mem::take(tracks)))
                 }
-                Kind::AddTracks(_) => {
-                    let Some(&song) = dialog.visible.get(index) else { return };
-                    if let Some(place) = dialog.selected.iter().position(|&i| i == song) {
-                        dialog.selected.remove(place);
-                    } else {
-                        dialog.selected.push(song);
-                    }
-                    dialog.focus(focus, window, cx);
-                    return;
-                }
                 _ => return,
             },
             Focus::Confirm if dialog.ready(cx) => {
@@ -304,10 +191,6 @@ impl MainWindow {
                     Kind::New(tracks) => Change::Create(name, std::mem::take(tracks)),
                     Kind::Rename(list) => Change::Rename(list.clone(), name),
                     Kind::Delete(list) => Change::Delete(list.clone()),
-                    Kind::AddTracks(list) => Change::Append(
-                        list.clone(),
-                        dialog.selected.iter().map(|&i| PlaylistTrack::Local(dialog.songs[i].key)).collect(),
-                    ),
                     Kind::AddTo(_) => return,
                 })
             }
@@ -341,11 +224,7 @@ impl MainWindow {
         let mut action = None;
         match stroke.key {
             Key::Escape => action = Some(Focus::Cancel),
-            Key::Enter if (mods.ctrl || mods.cmd) && matches!(dialog.kind, Kind::AddTracks(_)) => {
-                action = Some(Focus::Confirm);
-            }
             _ if mods.ctrl || mods.cmd || mods.alt => return,
-            Key::Enter if typing && matches!(dialog.kind, Kind::AddTracks(_)) => {}
             Key::Enter if typing => action = Some(Focus::Confirm),
             Key::Enter => action = Some(dialog.focus),
             Key::Tab => focus = Some(dialog.step(mods.shift, true, cx)),
@@ -406,7 +285,6 @@ impl MainWindow {
             Kind::Rename(_) => ("playlist-rename", "playlist-save"),
             Kind::Delete(_) => ("playlist-delete", "playlist-delete"),
             Kind::AddTo(_) => ("playlist-add", ""),
-            Kind::AddTracks(_) => ("playlist-add-tracks", "playlist-add-tracks"),
         };
         let viewport = window.viewport_size();
         let width = (f32::from(viewport.width) - 24.0).clamp(1.0, 460.0);
@@ -432,7 +310,7 @@ impl MainWindow {
                     .child(tr(heading).trim_end_matches('…')),
             );
         let target = match &dialog.kind {
-            Kind::Delete(list) | Kind::AddTracks(list) => Some(list.name.clone()),
+            Kind::Delete(list) => Some(list.name.clone()),
             Kind::AddTo(_) | Kind::New(_) if dialog.pick_count > 0 => Some(count(dialog.pick_count)),
             _ => None,
         };
@@ -465,45 +343,27 @@ impl MainWindow {
                     .child(dialog.input.clone()),
             );
         }
-        if matches!(dialog.kind, Kind::AddTo(_) | Kind::AddTracks(_)) {
+        if matches!(dialog.kind, Kind::AddTo(_)) {
             let rows = dialog.rows();
-            let height = (f32::from(viewport.height) - 250.0).clamp(ROW, ROW * MAX_ROWS as f32);
-            let height = if dialog.has_input() { height } else { height.min(rows as f32 * ROW) };
-            if rows == 0 {
-                let empty = if dialog.loading.is_some() { "app-loading" } else { "app-no-match" };
-                card = card.child(
-                    div().h(px(56.)).flex().items_center().justify_center().text_color(palette.text_3).child(tr(empty)),
-                );
-            } else {
-                card = card.child(
-                    uniform_list(
-                        "playlist-dialog-choices",
-                        rows,
-                        cx.processor(move |this, range: Range<usize>, window, cx| {
-                            let Some(dialog) = &mut this.playlists.dialog else { return Vec::new() };
-                            // Measurement also requests row zero, even when scrolled.
-                            let first = (-f32::from(dialog.scroll.0.borrow().base_handle.offset().y) / ROW) as usize;
-                            if !dialog.songs.is_empty() && first != dialog.first {
-                                dialog.first = first;
-                                this.center.update(cx, |_, cx| cx.notify());
-                                cx.notify();
-                            }
-                            range.filter_map(|index| dialog.row(index, palette, window, cx)).collect()
-                        }),
-                    )
-                    .track_scroll(&dialog.scroll)
-                    .w_full()
-                    .h(px(height)),
-                );
-            }
+            let height = (f32::from(viewport.height) - 250.0).clamp(ROW, ROW * rows.min(MAX_ROWS) as f32);
+            card = card.child(
+                uniform_list(
+                    "playlist-dialog-choices",
+                    rows,
+                    cx.processor(move |this, range: Range<usize>, window, cx| {
+                        let Some(dialog) = &this.playlists.dialog else { return Vec::new() };
+                        range.filter_map(|index| dialog.row(index, palette, window, cx)).collect()
+                    }),
+                )
+                .track_scroll(&dialog.scroll)
+                .w_full()
+                .h(px(height)),
+            );
         }
         let mut actions = div().flex().gap(px(8.0)).justify_end().flex_wrap();
         actions = actions.child(dialog.button(Focus::Cancel, tr("ui-cancel").to_owned(), palette, cx));
         if !label.is_empty() {
-            let mut text = tr(label).trim_end_matches('…').to_owned();
-            if !dialog.selected.is_empty() {
-                text.push_str(&format!(" ({})", dialog.selected.len()));
-            }
+            let text = tr(label).trim_end_matches('…').to_owned();
             actions = actions.child(dialog.button(Focus::Confirm, text, palette, cx));
         }
         div()
@@ -547,28 +407,15 @@ impl Dialog {
         cx: &mut Context<MainWindow>,
     ) -> Option<Stateful<Div>> {
         let focus = Focus::Row(index);
-        let (title, meta, song) = match self.kind {
-            Kind::AddTo(_) if index == 0 => (format!("+  {}", tr("playlist-new")), None, None),
-            Kind::AddTo(_) => {
-                let list = self.destinations.get(index - 1)?;
-                (list.name.clone(), Some(count(list.entry_count)), None)
-            }
-            Kind::AddTracks(_) => {
-                let &id = self.visible.get(index)?;
-                let place = self.selected.iter().position(|&i| i == id);
-                (self.songs[id].title.clone(), place.map(|n| format!("✓ {}", n + 1)), Some(id))
-            }
-            _ => return None,
-        };
-        let id = song.unwrap_or(index);
-        let (row, hover) = hover_surface(("playlist-dialog-row", id), window, cx, |_, _, _| {});
-        let fill = if song.is_some() {
-            let amount = self.motion.value(format!("selected-{id}"), meta.is_some());
-            palette.white(0.18 * amount + 0.08 * hover)
+        let (title, meta) = if index == 0 {
+            (format!("+  {}", tr("playlist-new")), None)
         } else {
-            let amount = self.motion.value(format!("choice-{index}"), self.focus == focus);
-            honeyamp_ui::tint::mix(palette.accent_wash(0.12 * amount), white(0.08), hover)
+            let list = self.destinations.get(index - 1)?;
+            (list.name.clone(), Some(count(list.entry_count)))
         };
+        let (row, hover) = hover_surface(("playlist-dialog-row", index), window, cx, |_, _, _| {});
+        let amount = self.motion.value(format!("choice-{index}"), self.focus == focus);
+        let fill = honeyamp_ui::tint::mix(palette.accent_wash(0.12 * amount), white(0.08), hover);
         Some(
             row.relative()
                 .flex()
@@ -582,19 +429,6 @@ impl Dialog {
                 .child(div().absolute().inset_0().rounded(px(radius::ROW - 1.0)).bg(fill))
                 .cursor_pointer()
                 .when(self.focus == focus, |row| row.child(self.motion.marker()))
-                .children(song.map(|id| {
-                    let tile = div()
-                        .flex_none()
-                        .size(px(28.0))
-                        .rounded(px(radius::KEY))
-                        .overflow_hidden()
-                        .bg(palette.white(0.07));
-                    if let Some(image) = self.covers.borrow().get(&self.songs[id].album) {
-                        tile.child(img(image.clone()).size_full().rounded(px(radius::KEY)).object_fit(ObjectFit::Cover))
-                    } else {
-                        tile.flex().items_center().justify_center().text_color(palette.text_3).child("♪")
-                    }
-                }))
                 .child(div().flex_1().min_w_0().truncate().child(title))
                 .children(meta.map(|info| div().flex_none().text_size(px(12.0)).child(info)))
                 .on_click(cx.listener(move |this, _, window, cx| this.playlist_dialog_action(focus, window, cx))),

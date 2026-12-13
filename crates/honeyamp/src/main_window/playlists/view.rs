@@ -4,8 +4,8 @@ use crate::backend::keys::grid_key;
 use honeyamp_core::library::{Album, Track};
 use honeyamp_ui::{
     album_grid::{
-        AlbumDetails, AlbumTrack, GridAlbum, GridEvent, GridMenuTarget, MetaPart, PlaylistEvent, VisualChanged,
-        fallback_colors,
+        AlbumDetails, AlbumTrack, GridAlbum, GridEvent, GridMenuTarget, MetaPart, PanelLayout, PlaylistEvent,
+        TrackSource, VisualChanged, fallback_colors,
     },
     format::duration,
     motion::{Clock, Spring},
@@ -77,16 +77,15 @@ impl Board {
             .collect()
     }
 
-    pub(in crate::main_window) fn new(window: &mut Window, cx: &mut Context<MainWindow>) -> Self {
+    pub(in crate::main_window) fn new(window: &mut Window, focus: FocusHandle, cx: &mut Context<MainWindow>) -> Self {
         let grid = cx.new(|cx| {
             let mut grid = AlbumGrid::new(vec![], cx);
-            grid.enable_playlist_editing();
+            grid.enable_playlist_editing(focus);
             grid
         });
         cx.subscribe_in(&grid, window, MainWindow::playlist_grid_event).detach();
         cx.subscribe_in(&grid, window, |this, _, event: &PlaylistEvent, window, cx| {
             let action = match *event {
-                PlaylistEvent::Add => Action::AddTracks,
                 PlaylistEvent::Focus(i) => Action::Focus(i),
                 PlaylistEvent::Drag { from, gap } => Action::Drag(from, gap),
             };
@@ -123,9 +122,6 @@ impl Board {
     pub(in crate::main_window) fn sync_covers(&self, rows: std::ops::Range<usize>, cx: &mut App) {
         let Some(grid) = &self.grid else { return };
         let mut keys = self.nearby.clone();
-        if let Some(dialog) = &self.dialog {
-            keys.extend(dialog.track_covers());
-        }
         // The collapsed preview and the scrolled order list can show different tracks.
         for range in [0..6, rows] {
             keys.extend(
@@ -133,9 +129,6 @@ impl Board {
             );
         }
         let images = crate::covers::with(cx, |provider, _| provider.visual_covers(&keys));
-        if let Some(dialog) = &self.dialog {
-            dialog.set_covers(&images);
-        }
         grid.update(cx, |grid, cx| {
             for &key in &self.nearby {
                 if !grid.has_cover(key)
@@ -168,40 +161,48 @@ impl Board {
 
     pub(super) fn details(&self, list: &Playlist) -> AlbumDetails {
         let mut total = Some(0_u64);
+        let mut sources = Vec::with_capacity(list.entries.len());
         let tracks = list
             .entries
             .iter()
             .enumerate()
             .map(|(i, entry)| {
                 let info = match &entry.track {
-                    PlaylistTrack::Stream(t) => Some((t.artist.as_str(), t.duration_ms)),
-                    _ => self.metadata(&entry.track).map(|(t, _, _)| (t.artist.as_str(), u64::from(t.duration_ms))),
+                    PlaylistTrack::Stream(t) => Some((t.artist.as_str(), t.album.as_str(), t.duration_ms)),
+                    _ => self
+                        .metadata(&entry.track)
+                        .map(|(t, album, _)| (t.artist.as_str(), album.title.as_str(), u64::from(t.duration_ms))),
                 };
-                total = total.and_then(|sum| sum.checked_add(info?.1));
-                let mut title = self.title(&entry.track);
-                if let Some((artist, _)) = info
-                    && !artist.is_empty()
-                {
-                    title.push_str(" · ");
-                    title.push_str(&label(artist));
-                }
+                total = total.and_then(|sum| sum.checked_add(info?.2));
+                sources.push(TrackSource {
+                    artist: label(info.map_or("", |t| t.0)).into(),
+                    album: label(info.map_or("", |t| t.1)).into(),
+                    cover: self.key(&entry.track),
+                });
                 AlbumTrack {
                     id: entry.id as u128,
                     disc: 1,
                     number: (i + 1).to_string().into(),
-                    title: title.into(),
-                    duration: info.map_or_else(String::new, |(_, ms)| duration(ms as f32 / 1000.)).into(),
+                    title: self.title(&entry.track).into(),
+                    duration: info.map_or_else(String::new, |(_, _, ms)| duration(ms as f32 / 1000.)).into(),
                     mark: Default::default(),
                 }
             })
             .collect();
         let mut meta = vec![MetaPart::text(count(list.entries.len()))];
         if list.entries.is_empty() {
-            meta = vec![MetaPart::text(tr("playlist-empty")), MetaPart::link(tr("playlist-add-tracks"), 0)];
+            meta = vec![MetaPart::text(tr("playlist-empty")), MetaPart::text(tr("playlist-empty-hint"))];
         } else if let Some(ms) = total {
             meta.push(MetaPart::text(duration(ms as f32 / 1000.)));
         }
-        AlbumDetails { meta, tracks, playing: None, reasons: vec![], notes: vec![] }
+        AlbumDetails {
+            layout: PanelLayout::Playlist(sources),
+            meta,
+            tracks,
+            playing: None,
+            reasons: vec![],
+            notes: vec![],
+        }
     }
 
     pub(super) fn reload(&self, cx: &mut App) {
@@ -290,7 +291,6 @@ impl MainWindow {
                 }
                 return;
             }
-            GridEvent::LinkActivated { .. } => Action::AddTracks,
             GridEvent::OpenRequested(NEW) | GridEvent::Play(NEW) => Action::New,
             GridEvent::OpenRequested(key) => {
                 let Some(i) = grid.read(cx).index_of(key) else { return };
@@ -305,12 +305,13 @@ impl MainWindow {
             }
             GridEvent::Play(key) => {
                 let Some(i) = grid.read(cx).index_of(key) else { return };
-                if grid.read(cx).open_album() == Some(key) { Action::PlayAll } else { Action::PlayTile(i) }
+                if grid.read(cx).open_album() == Some(key) { Action::Whole(None) } else { Action::PlayTile(i) }
             }
             GridEvent::TrackActivated { track, .. } => Action::Play(track),
             GridEvent::PlayNext(_) | GridEvent::Enqueue(_) => {
                 self.send_playlist(
                     None,
+                    true,
                     Some(if matches!(event, GridEvent::PlayNext(_)) { Placement::Next } else { Placement::End }),
                     cx,
                 );

@@ -374,6 +374,7 @@ fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
         .map(|(index, entry)| {
             let album = &state.albums[entry.album];
             QueueAlbum {
+                playlist: false,
                 missing_cover: false,
                 id: entry.id,
                 title: album.title.clone().into(),
@@ -710,6 +711,7 @@ impl Player for DemoPlayer {
         let record = state.albums.get(index)?;
         let playing = state.playing_track().filter(|(playing, _)| *playing == index).map(|(_, track)| track);
         Some(AlbumDetails {
+            layout: Default::default(),
             meta: vec![
                 MetaPart::text(record.artist.clone()),
                 MetaPart::text(record.year.to_string()),

@@ -144,13 +144,12 @@ Choose a playlist or create one. Tracks are added in selection order, including 
 To start with an empty playlist, press `,` then `n` in the grid.
 
 Press Command+5 on macOS or Alt+5 on Windows and Linux to open **Playlists** with the default tab order. Press Enter to open a playlist. The cursor stays on its cover.
-Press `j` or ↓ to move to the first track, or to **Add tracks** if the playlist is empty.
+Press `j` or ↓ to move to the first track. The playlist name stays visible as you scroll.
 Press Esc to close the playlist. Browsing leaves the queue alone.
 Press Enter on a track to replace the queue and play from there to the end.
 Press `p` to play the whole playlist, or just the tracks you've marked.
+With the cursor on the cover, press `a` to append the playlist or `i` to play it next.
 
-- Press `+` to find tracks. Use ↓ to reach the results and Enter to mark tracks.
-  Press Tab then Enter to add them.
 - Mark with `v` or select a range with `V`. Shift+↑ and Shift+↓ move a track or a continuous
   block in the playlist. Moves are saved automatically. To change only the order of the marked tracks,
   press Shift+Space, use Shift+↑ or Shift+↓, then press Esc. Press Esc again to clear the marks.
@@ -245,6 +244,8 @@ Right-click a synced lyric line to seek to it, adjust lyric timing or switch ful
 Press `gq` to open the queue at the playing track. Ctrl+L moves focus to the queue.
 If the queue is empty, press Enter or click **Browse library** to return to the grid.
 
+Each time you play or queue a playlist, its tracks appear together under the playlist name. Editing the saved playlist leaves the queue unchanged.
+
 Whole albums start folded. The playing album and albums with only some tracks queued start open.
 Click the arrow or the space
 beside the album details to show or hide the tracks. With nothing marked, Enter on a header does the same.
@@ -266,7 +267,7 @@ With nothing marked, Enter on a track plays it and `dd`, `x` or Delete removes t
 [Playback](playback.md#playing-and-the-queue).
 
 Use the [same marking keys and mouse shortcuts](#selecting-several-albums-or-tracks) in the queue.
-Start on an album header to mark whole albums, or on a track to mark tracks.
+Start on an album or playlist header to mark whole blocks, or on a track to mark tracks.
 You can mix whole albums and individual tracks.
 While **Range** is visible, ↑ and ↓ or `k` and `j` extend the range. Track ranges cross
 album boundaries and unfold albums as you enter them. With no cursor outline,

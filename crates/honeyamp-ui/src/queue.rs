@@ -48,6 +48,8 @@ fn paint_order(range: Range<usize>, lifted: impl Fn(usize) -> bool + Copy) -> im
 /// An album in the queue.
 #[derive(Clone)]
 pub struct QueueAlbum {
+    /// A named playlist has no album links and shows cover art on each track.
+    pub playlist: bool,
     /// No album artwork exists, as opposed to a thumbnail still loading.
     pub missing_cover: bool,
     /// Identifies this entry of the queue; events name the entry by it. An album
@@ -65,7 +67,7 @@ pub struct QueueAlbum {
     pub cover: Option<Arc<RenderImage>>,
     /// The tracks in playing order.
     pub tracks: Vec<QueueTrack>,
-    /// Whether the whole album is queued, in album order: it is then folded to one
+    /// Whether a whole album or a playlist is queued: it is then folded to one
     /// row unless it plays or the user unfolds it.
     pub whole: bool,
 }
@@ -481,6 +483,8 @@ pub struct QueueView {
     cursor_ring: Option<CursorRing>,
     albums: Vec<QueueAlbum>,
     cover_window: Option<Range<usize>>,
+    playlist_rows: Vec<(usize, usize, u64)>,
+    playlist_covers: HashMap<u64, Arc<RenderImage>>,
     covered: HashSet<usize>,
     /// The playing track as `(entry id, track)`.
     playing: Option<(u64, usize)>,
@@ -554,6 +558,8 @@ impl QueueView {
             cursor_ring: None,
             albums: Vec::new(),
             cover_window: None,
+            playlist_rows: Vec::new(),
+            playlist_covers: HashMap::new(),
             covered: Default::default(),
             playing: None,
             remaining: SharedString::default(),
@@ -642,6 +648,8 @@ impl QueueView {
             });
         if changed {
             self.cover_window = None;
+            self.playlist_rows.clear();
+            self.playlist_covers.clear();
             self.capture(cx);
             self.match_blocks(&albums);
             self.cancel_drag(cx);
@@ -1001,6 +1009,12 @@ impl QueueView {
 
     /// Sets the cover of the entry with this id.
     pub fn set_cover(&mut self, entry: u64, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
+        if self.playlist_rows.iter().any(|&(_, _, id)| id == entry) {
+            ImageStore::track(cx, &cover);
+            self.playlist_covers.insert(entry, cover);
+            cx.notify();
+            return;
+        }
         // Most asynchronous deliveries target a known, small window even
         // when the queue contains thousands of blocks.
         let nearby = self.cover_window.clone().and_then(|mut range| range.find(|&i| self.albums[i].id == entry));
@@ -1200,7 +1214,7 @@ impl QueueView {
             flow.candidates(&self.geometry, scroll, height)
         } else {
             let visible = self.geometry.visible_blocks(scroll, height);
-            self.request_covers(visible.clone(), cx);
+            self.request_covers(visible.clone(), scroll, height, cx);
             visible
         };
         let lifted = self.lifted(now);
@@ -1252,11 +1266,13 @@ impl QueueView {
                     }));
                 HoverTint::new(target, palette.white(0.0), palette.white(0.12))
             };
-            let cover = cover.child(link(
-                "queue-cover-link",
-                QueueLink::Album,
-                div().absolute().inset_0().rounded(px(radius::COVER_SMALL)),
-            ));
+            let cover = cover.when(!album.playlist, |cover| {
+                cover.child(link(
+                    "queue-cover-link",
+                    QueueLink::Album,
+                    div().absolute().inset_0().rounded(px(radius::COVER_SMALL)),
+                ))
+            });
             // Fade from album details to the current track halfway through a fold.
             let summary = playing
                 .filter(|(index, _)| *index == block && layout.summary > 0.5)
@@ -1295,7 +1311,11 @@ impl QueueView {
                             div().absolute().inset_0().child(marquee_when("queue-link-label", text, title_moves)),
                         ),
                     );
-                link(id, destination, label)
+                if album.playlist && !matches!(destination, QueueLink::Track(_)) {
+                    label.into_any_element()
+                } else {
+                    link(id, destination, label).into_any_element()
+                }
             };
             let title = div().flex().h(px(text::BODY.line)).font_weight(FontWeight::SEMIBOLD).child(name(
                 "queue-title",
@@ -1511,6 +1531,19 @@ impl QueueView {
                             }
                         }))
                         .child(number)
+                        .when(album.playlist, |line| {
+                            let picture =
+                                if row == 0 { album.cover.as_ref() } else { self.playlist_covers.get(&track.id) };
+                            line.child(crate::fades::thumbnail(
+                                ("queue-track-cover", track.id),
+                                Some(crate::fades::CoverPicture::new(picture.cloned(), album.colors.primary)),
+                                album.colors.primary,
+                                20.0,
+                                px(3.0),
+                                window,
+                                cx,
+                            ))
+                        })
                         .child(
                             div()
                                 .flex_1()

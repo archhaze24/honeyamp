@@ -207,6 +207,7 @@ struct Shared {
     /// still needs its own first copy, even when playback hasn't changed.
     shown_queue: Option<Arc<honeyamp_core::player::QueueView>>,
     queue_window: std::ops::Range<usize>,
+    playlist_rows: Vec<(usize, usize, u64)>,
     queue_time: convert::QueueTime,
     /// The images of the playing album, once loaded, and the album being loaded.
     art: Option<((LibraryKey, CoverKey), Art)>,
@@ -287,6 +288,7 @@ impl Shared {
             position: Duration::ZERO,
             shown_queue: None,
             queue_window: 0..0,
+            playlist_rows: Vec::new(),
             queue_time: Default::default(),
             art: None,
             art_loading: None,
@@ -392,7 +394,9 @@ impl Shared {
             }
         }
         for cover in self.queue_thumbnails(queue, range) {
-            albums[cover.index].cover = Some(cover.image);
+            if albums[cover.index].id == cover.entry {
+                albums[cover.index].cover = Some(cover.image);
+            }
         }
         (albums, playing)
     }
@@ -405,10 +409,16 @@ impl Shared {
         self.queue_window = range.clone();
         self.thumbs.queue.clear();
         let mut ready = Vec::new();
-        for index in range {
-            let Some(block) = queue.albums.get(index) else { break };
-            let Some(source) = block.album.as_ref().and_then(|key| self.cover_source(key)) else { continue };
-            let entry = block.id.0;
+        let headers = range.filter_map(|index| {
+            let block = queue.albums.get(index)?;
+            Some((index, block.id.0, block.tracks.first()?.album?))
+        });
+        let rows = self.playlist_rows.iter().filter_map(|&(index, row, entry)| {
+            let track = queue.albums.get(index)?.tracks.get(row)?;
+            (track.entry.0 == entry).then_some((index, entry, track.album?))
+        });
+        for (index, entry, key) in headers.chain(rows) {
+            let Some(source) = self.cover_source(&key) else { continue };
             if let Some(thumb) = self.thumbs.for_row(source.key) {
                 ready.push(QueueCover { index, entry, image: thumb.image.clone() });
             }
@@ -1796,7 +1806,8 @@ impl Player for LivePlayer {
                 let queued = block.tracks.get(track)?;
                 let path = queued.file.clone()?;
                 let id = queued.key.parse().ok().and_then(|key| view.catalog.track_at_file(key, &path));
-                return audio(path, id, &queued.title, &queued.artist, &block.title);
+                let album = queued.album_title.as_deref().unwrap_or(&block.title);
+                return audio(path, id, &queued.title, &queued.artist, album);
             }
             Pick::QueueAlbum { entry } => {
                 let block = shared.queue_block(entry).filter(|block| block.whole)?;
@@ -1961,10 +1972,6 @@ impl Player for LivePlayer {
         Some(crate::player::Snapshot { state, catalog, position })
     }
 
-    fn play_tracks(&mut self, tracks: Vec<honeyamp_core::library::TrackKey>) {
-        self.shared.borrow().send(Request::PlayTracks(tracks));
-    }
-
     fn source_request(&mut self, request: Request) {
         self.shared.borrow().send(request);
     }
@@ -2034,12 +2041,17 @@ impl CoverProvider for LiveCovers {
         ready
     }
 
-    fn queue_covers(&mut self, range: std::ops::Range<usize>) -> Option<Vec<QueueCover>> {
+    fn queue_covers(
+        &mut self,
+        range: std::ops::Range<usize>,
+        rows: Vec<(usize, usize, u64)>,
+    ) -> Option<Vec<QueueCover>> {
         let mut shared = self.shared.borrow_mut();
         let queue = shared.shown_queue.clone()?;
-        if shared.queue_window == range {
+        if shared.queue_window == range && shared.playlist_rows.is_empty() && rows.is_empty() {
             return Some(Vec::new());
         }
+        shared.playlist_rows = rows;
         let ready = shared.queue_thumbnails(&queue, range);
         shared.request_thumbs();
         Some(ready)

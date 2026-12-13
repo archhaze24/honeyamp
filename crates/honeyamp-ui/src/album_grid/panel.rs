@@ -176,9 +176,32 @@ impl MetaLayout {
     }
 }
 
+/// The information shown below a track title and next to its artwork.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrackSource {
+    /// Artist on the second line.
+    pub artist: SharedString,
+    /// Album name shown in wide panels.
+    pub album: SharedString,
+    /// The key to request when this row approaches the viewport.
+    pub cover: Option<AlbumKey>,
+}
+
+/// Albums share one cover. A playlist has one source per track, in playback order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum PanelLayout {
+    /// Compact columns beside a shared cover.
+    #[default]
+    Album,
+    /// A vertical list with a pinned header and individual covers.
+    Playlist(Vec<TrackSource>),
+}
+
 /// What the panel of an open album shows besides the album's title and cover.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlbumDetails {
+    /// How to arrange the tracks.
+    pub layout: PanelLayout,
     /// The line under the title, in pieces shown with ` · ` between them: artist,
     /// year, genres, track count, duration.
     pub meta: Vec<MetaPart>,
@@ -263,6 +286,8 @@ pub(crate) const META: f32 = 20.0;
 pub(crate) const LIST_GAP: f32 = 12.0;
 /// Height of a line of the track list.
 pub(crate) const LINE: f32 = 28.0;
+/// Align the heading with the track title after the number, gaps and thumbnail.
+const PLAYLIST_TITLE_INSET: f32 = -8.0 + 1.0 + 9.0 + 16.0 + 9.0 + 36.0 + 10.0;
 /// Space between the columns of the track list.
 pub(crate) const COLUMN_GAP: f32 = 18.0;
 /// The narrowest list that is split into two columns.
@@ -308,6 +333,8 @@ pub(crate) struct PanelGeometry {
     /// Columns of the track list: one, two where there is room, three for a long
     /// album where there is room for that.
     pub columns: usize,
+    pub pitch: f32,
+    pub playlist: bool,
     /// Lines in the longest column.
     pub rows: usize,
     /// The first line of each column, and the number of lines after the last one.
@@ -349,6 +376,8 @@ impl PanelGeometry {
         let text = TITLE + META + reasons_height + LIST_GAP + rows as f32 * LINE;
         Self {
             columns,
+            pitch: LINE,
+            playlist: false,
             rows,
             starts,
             cover,
@@ -357,6 +386,29 @@ impl PanelGeometry {
             reasons,
             meta_open: false,
         }
+    }
+
+    pub fn playlist(width: f32, rows: usize) -> Self {
+        let pitch = 50.0;
+        Self {
+            columns: 1,
+            rows,
+            pitch,
+            playlist: true,
+            starts: [0, rows, rows, rows],
+            cover: TITLE + META,
+            height: 2.0 * PAD + TITLE + META + LIST_GAP + rows as f32 * pitch,
+            all_actions: width >= 560.0,
+            reasons: false,
+            meta_open: false,
+        }
+    }
+
+    pub fn pinned_header(&self, top: f32) -> f32 {
+        if !self.playlist {
+            return 0.0;
+        }
+        (-top).clamp(0.0, (self.height - self.list_top() - PAD).max(0.0))
     }
 
     /// The geometry with a second line under the title for the parts that fold away
@@ -369,7 +421,13 @@ impl PanelGeometry {
 
     /// Left edge of the text block, from the left edge of the panel.
     pub fn text_left(&self) -> f32 {
-        if self.cover > 0.0 { PAD + self.cover + COVER_GAP } else { PAD }
+        if self.playlist {
+            PAD + PLAYLIST_TITLE_INSET
+        } else if self.cover > 0.0 {
+            PAD + self.cover + COVER_GAP
+        } else {
+            PAD
+        }
     }
 
     /// Top edge of the track list, from the top edge of the panel.
@@ -396,8 +454,9 @@ impl PanelGeometry {
     pub fn visible_rows(&self, panel_top: f32, shown: f32, viewport: f32) -> Range<usize> {
         let list_top = panel_top + self.list_top();
         let visible_bottom = (panel_top + shown).min(viewport);
-        let first = ((0.0 - list_top) / LINE).floor().max(0.0) as usize;
-        let end = ((visible_bottom - list_top) / LINE).ceil().max(0.0) as usize;
+        let first =
+            ((if self.playlist { self.list_top() } else { 0.0 } - list_top) / self.pitch).floor().max(0.0) as usize;
+        let end = ((visible_bottom - list_top) / self.pitch).ceil().max(0.0) as usize;
         first.min(self.rows)..end.min(self.rows)
     }
 
@@ -637,6 +696,20 @@ mod tests {
         assert_eq!(double[2], PanelLine::Disc("Disc 2".into()));
         assert_eq!(double[4], PanelLine::Track(2));
         assert!(lines(&[]).is_empty());
+    }
+
+    #[test]
+    fn playlist_rows_scroll_below_the_pinned_header_at_any_width() {
+        for width in [360., 800., 1600.] {
+            let g = PanelGeometry::playlist(width, 120);
+            assert_eq!(g.columns, 1);
+            assert_eq!(g.place(119), (0, 119));
+            assert_eq!(g.pinned_header(10.), 0.);
+            let scroll = 31. * g.pitch;
+            assert_eq!(g.pinned_header(-scroll), scroll);
+            assert_eq!(g.visible_rows(-scroll, g.height, g.list_top() + 5. * g.pitch), 31..36);
+            assert_eq!(g.visible_rows(-g.height, g.height, 500.), 120..120);
+        }
     }
 
     #[test]

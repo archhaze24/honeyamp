@@ -767,6 +767,7 @@ impl Gallery {
         meta.push(MetaPart::text(format!("{} tracks", album.tracks.len())));
         meta.push(MetaPart::text(format::duration(album.duration())));
         let details = AlbumDetails {
+            layout: Default::default(),
             meta,
             tracks: album
                 .tracks
@@ -903,6 +904,7 @@ impl Gallery {
                 }
                 detail.push(format::duration(album.duration()));
                 QueueAlbum {
+                    playlist: false,
                     missing_cover: false,
                     id: queue_id(place, *index),
                     title: album.title.clone().into(),
