@@ -144,9 +144,17 @@ impl View<'_> {
                 .when(focused, |el| el.child(self.state.motion.marker()))
                 .child(label.text_color(self.palette.accent_soft))
                 .child(icon(Icon::Link, 12., self.palette.accent_soft));
-            line = line.child(link).when(row_index == Some(self.state.index) && self.focused(Focus::Row), |line| {
+            line = line.child(link).when(row_index.is_some(), |line| {
+                let active = row_index == Some(self.state.index) && self.focused(Focus::Row);
                 line.child(
-                    small().px(px(4.)).rounded(px(4.)).border_1().border_color(white(0.14)).bg(white(0.05)).child("a"),
+                    small()
+                        .opacity(self.effects.value(format!("author-key-{row_index:?}"), active))
+                        .px(px(4.))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(white(0.14))
+                        .bg(white(0.05))
+                        .child("a"),
                 )
             });
             if row_index.is_none() {
@@ -156,6 +164,11 @@ impl View<'_> {
             line = line.child(label);
         }
         Some(line)
+    }
+
+    fn button_marker(&self) -> Div {
+        let edge = px(-4.0);
+        div().absolute().left(edge).top(edge).right(edge).bottom(edge).child(self.state.motion.marker())
     }
 
     fn button(&self, id: &'static str, index: usize, event: Event, focused: bool) -> Stateful<Div> {
@@ -172,7 +185,7 @@ impl View<'_> {
             .when(primary, |button| button.text_color(mix(rgb(INK), self.palette.ink, amount)))
             .border_1()
             .border_color(white(0.09))
-            .when(focused, |button| button.child(self.state.motion.marker()))
+            .when(focused, |button| button.child(self.button_marker()))
     }
 
     fn search(&self) -> Div {
@@ -213,7 +226,7 @@ impl View<'_> {
         let state = self.state;
         let count = state.rows.fields.iter().filter(|field| field.modified()).count();
         let config = self
-            .button("settings-config", 0, Event::Config, false)
+            .button("settings-config", 0, Event::Config, self.focused(Focus::Config))
             .child(if self.narrow { "TOML" } else { tr("settings-open-config") })
             .child(icon(Icon::Link, 12.0, rgb(DIM)));
         if self.narrow {
@@ -539,6 +552,7 @@ impl View<'_> {
             self.effects.dimension(format!("modified-{}", field.key), f32::from(field.resettable()))
         };
         let link_button = field.key == "link-add" || field.key.starts_with("link-remove:");
+        let toggle = !detail && matches!(field.kind, PreferenceKind::Toggle);
         let name = if detail {
             tr(if field.checked() { "settings-plugin-enabled" } else { "settings-plugin-disabled" }).into()
         } else {
@@ -554,8 +568,9 @@ impl View<'_> {
             .min_w_0()
             .gap(px(3.0))
             .when(!link_button, |label| {
-                label.child(row().child(bold().min_w_0().child(name)).when(modified > 0.0, |line| {
-                    line.child(modified_dot(self.palette, modified).ml(px(7.0 * modified)))
+                label.child(row().child(bold().min_w_0().child(name)).when(toggle || modified > 0.0, |line| {
+                    let space = if toggle { 13.0 } else { 13.0 * modified };
+                    line.child(modified_dot(self.palette, modified).ml(px(space - 6.0 * modified)))
                 }))
             })
             .child(small().child(if detail { tr("settings-bundled").into() } else { field.info.clone() }));
@@ -565,9 +580,10 @@ impl View<'_> {
         if modified > 0.0 {
             label = label.child(
                 small()
-                    .mt(px(-3.0 * (1.0 - modified)))
-                    .h(px(17.0 * modified))
-                    .overflow_hidden()
+                    // Fade the full line into the bottom padding. Plugin rows
+                    // have an author below it, so stay inside the growing gap.
+                    .when(!plugin, |line| line.mb(px(-20.0 * (1.0 - modified))).h(px(17.0)))
+                    .when(plugin, |line| line.mt(px(-3.0 * (1.0 - modified))).h(px(17.0 * modified)))
                     .truncate()
                     .opacity(modified)
                     .text_color(self.palette.accent_soft)
@@ -601,6 +617,7 @@ impl View<'_> {
             .justify_end()
             .gap(px(7.0))
             .when(editable, |controls| controls.w(px(self.editor_space(field) + 34.0)))
+            .when(toggle, |controls| controls.w(px(34.0 + 34.0)))
             .when(modified > 0.0, |line| {
                 line.child(
                     self.click("settings-reset", index, Event::Reset(index))
@@ -727,12 +744,13 @@ impl View<'_> {
         let width = (self.viewport.0 - 20.0).clamp(1.0, 202.0);
         let left = (f32::from(anchor.right()) - width).min(self.viewport.0 - width - 8.0).max(8.0);
         let search_height = if menu.languages.is_some() { 36.0 } else { 0.0 };
-        let count = menu.languages.as_ref().unwrap_or(&menu.choices).len();
+        let count = menu.choices.len().max(1);
         let desired = (count as f32 * 30.0 + 12.0).min(248.0) + search_height;
         let above = f32::from(anchor.top()) - 12.0;
         let below = self.viewport.1 - f32::from(anchor.bottom()) - 12.0;
-        let up = below < desired && above > below;
-        let height = (if up { above } else { below }).max(64.0).min(desired);
+        let up = below < if menu.languages.is_some() { 248.0 + search_height } else { desired } && above > below;
+        let available = (if up { above } else { below }).max(64.0);
+        let height = self.effects.dimension("choice-height".into(), desired.min(available)).min(available);
         let top = if up { f32::from(anchor.top()) - height - 4.0 } else { f32::from(anchor.bottom()) + 4.0 };
         let options = menu.choices.iter().map(String::as_str).enumerate().map(|(index, option)| {
             let text = if menu.sections { state.rows.title(option) } else { state.visible[state.index].label(option) };
@@ -813,7 +831,9 @@ impl View<'_> {
                             .min_h_0()
                             .w_full()
                             .when(menu.choices.is_empty(), |list| {
-                                list.child(div().p(px(8.)).text_color(rgb(DIM)).child(tr("app-empty")))
+                                list.child(
+                                    row().size_full().justify_center().text_color(rgb(DIM)).child(tr("app-empty")),
+                                )
                             })
                             .overflow_y_scroll()
                             .track_scroll(&menu.scroll)
@@ -871,6 +891,7 @@ impl View<'_> {
                         .child(icon(Icon::Close, 14.0, rgb(DIM)))
                 });
                 content = content
+                    .p(px(4.0))
                     .max_h(px(375.0))
                     .child(
                         column()
@@ -952,7 +973,7 @@ impl View<'_> {
             .child(
                 self.button("settings-ok", 0, Event::Dialog(cancel + 1), dialog.index > cancel && remaining == 0)
                     .when(remaining > 0, |button| {
-                        button.opacity(0.65).when(dialog.index > cancel, |button| button.child(state.motion.marker()))
+                        button.opacity(0.65).when(dialog.index > cancel, |button| button.child(self.button_marker()))
                     })
                     .child(if remaining > 0 {
                         format!("{} · {remaining} {}", tr(confirm), tr("plugins-seconds"))
@@ -1024,6 +1045,9 @@ impl MainWindow {
         let now = frame.now;
         let opened = *state.opened.get_or_insert(now);
         let amount = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(now);
+        if amount < 1.0 || state.closing.is_some() {
+            state.motion.align();
+        }
         let transition = |seconds| {
             state
                 .changed

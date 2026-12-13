@@ -47,6 +47,7 @@ pub(super) struct Extra {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Focus {
     Sidebar,
+    Config,
     Search,
     Row,
     Edit,
@@ -347,6 +348,10 @@ impl Settings {
         self.rows.sections.iter().position(|name| *name == self.section).unwrap_or_default()
     }
 
+    fn sidebar_index(&self) -> usize {
+        if self.focus == Focus::Config { self.rows.sections.len() } else { self.section_index() }
+    }
+
     fn reveal(&self) {
         // The title is the first child. Each following child holds one
         // navigable row together with any heading that precedes it.
@@ -582,7 +587,7 @@ impl Settings {
                 self.edit_input(&self.query, window, cx);
             }
             Event::Config => {
-                self.focus = Focus::Sidebar;
+                self.focus = Focus::Config;
                 return Some(Action::OpenConfig);
             }
             Event::Sections => {
@@ -590,7 +595,7 @@ impl Settings {
                 self.menu = Some(Menu::new(self.rows.sections.clone(), Some(self.section_index()), true));
             }
             Event::Section(index) => {
-                if self.section_index().abs_diff(index) > 1 {
+                if self.sidebar_index().abs_diff(index) > 1 {
                     self.motion.jump();
                 }
                 if self.section != self.rows.sections[index] || !self.query.is_empty() {
@@ -684,7 +689,7 @@ impl Settings {
             }
         }
         if repeat && (vertical || left || right) {
-            self.motion.jump();
+            self.motion.follow();
         }
         if key == Key::Space {
             return (false, None);
@@ -785,9 +790,21 @@ impl Settings {
             return handled;
         } else if key == Key::Char('c') {
             Event::Config
-        } else if self.focus == Focus::Sidebar {
+        } else if matches!(self.focus, Focus::Sidebar | Focus::Config) {
             if vertical {
-                Event::Section(destination(self.section_index(), self.rows.sections.len(), key, shift))
+                let config = self.rows.sections.len();
+                let current = self.sidebar_index();
+                let next = destination(current, config + 1, key, shift);
+                if next == config {
+                    if current.abs_diff(next) > 1 {
+                        self.motion.jump();
+                    }
+                    self.focus = Focus::Config;
+                    return handled;
+                }
+                Event::Section(next)
+            } else if activate && self.focus == Focus::Config {
+                Event::Config
             } else if right || activate || key == Key::Tab {
                 Event::Row(0)
             } else {

@@ -38,6 +38,7 @@ struct State {
     now: Time,
     reduced: bool,
     moving: bool,
+    following: bool,
     layer: u8,
     opacity: f32,
     target: Option<Bounds<Pixels>>,
@@ -47,7 +48,8 @@ struct State {
 
 impl State {
     fn value(&mut self, key: String, active: bool) -> f32 {
-        self.animate(key, f32::from(active), Motion::FADE, true)
+        let motion = if self.following { Motion { seconds: 0.045, ..Motion::FADE } } else { Motion::FADE };
+        self.animate(key, f32::from(active), motion, true)
     }
 
     fn animate(&mut self, key: String, target: f32, motion: Motion, highlight: bool) -> f32 {
@@ -78,12 +80,14 @@ impl State {
             return None;
         };
         let edges = [target.left(), target.top(), target.right(), target.bottom()].map(f32::from);
+        let stiffness = if self.following { 112.0 } else { Spring::RING };
+        self.following = false;
         let springs = self.ring.get_or_insert_with(|| edges.map(Spring::rest));
         for (spring, edge) in springs.iter_mut().zip(edges) {
             if self.reduced {
                 spring.snap(edge);
             } else if spring.target() != edge {
-                spring.retarget(self.now, edge, Spring::RING);
+                spring.retarget(self.now, edge, stiffness);
             }
             self.moving |= spring.settle(self.now);
         }
@@ -104,12 +108,21 @@ impl PopupMotion {
         state.target = None;
     }
 
-    /// Held navigation and wrapping skip intermediate rows. Keep the ring and
+    /// Finish most of a step within one repeat interval, preserving velocity.
+    pub(super) fn follow(&self) {
+        self.0.borrow_mut().following = true;
+    }
+
+    /// Wrapping skips intermediate rows. Keep the ring and
     /// the row highlight together, without interrupting unrelated transitions.
     pub(super) fn jump(&self) {
         let mut state = self.0.borrow_mut();
         state.ring = None;
         state.values.retain(|_, change| !change.highlight);
+    }
+
+    pub(super) fn align(&self) {
+        self.0.borrow_mut().ring = None;
     }
 
     pub(super) fn layer(&self, layer: u8) {
@@ -187,7 +200,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn repeat_reanchors_the_ring_and_highlight_without_cancelling_resize() {
+    fn wrapping_reanchors_the_ring_and_highlight_without_cancelling_resize() {
         let motion = PopupMotion::default();
         let target = |y| Some(Bounds::new(point(px(10.), px(y)), size(px(40.), px(20.))));
         motion.0.borrow_mut().target = target(0.);
@@ -199,6 +212,24 @@ mod tests {
         assert_eq!(motion.0.borrow_mut().bounds(), target(90.));
         assert_eq!(motion.value("option", true), 1.);
         assert_eq!(motion.dimension("control".into(), 60.), 24.);
+    }
+
+    #[test]
+    fn held_cursor_interpolates_and_keeps_up_with_repeats() {
+        let mut state = State::default();
+        for i in 0..24 {
+            let y = i as f32 * 30.;
+            state.target = Some(Bounds::new(point(px(0.), px(y)), size(px(30.), px(30.))));
+            state.following = true;
+            let start = state.bounds().unwrap().top();
+            state.now = state.now.after(0.016);
+            let mid = state.bounds().unwrap().top();
+            if i > 0 {
+                assert!(start < mid && mid < px(y));
+            }
+            state.now = state.now.after(0.017);
+            assert!((state.bounds().unwrap().top() - px(y)).abs() < px(5.));
+        }
     }
 
     #[test]
