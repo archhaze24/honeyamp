@@ -1,0 +1,188 @@
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+
+use super::{Error, Registry, Result, disable_dependents};
+use crate::Package;
+use crate::catalog::{Release, SourceTrust, VerifiedCatalog, download_url};
+
+#[derive(Clone, Debug)]
+pub struct Source {
+    pub id: String,
+    pub url: String,
+    pub public_key: [u8; 32],
+    /// Revision and expiry are zero until the first successful refresh.
+    pub revision: u64,
+    pub expires: u64,
+    pub releases: Vec<Release>,
+}
+
+fn encode(trust: &SourceTrust) -> Result<Vec<u8>> {
+    serde_json::to_vec(trust).map_err(|e| Error::Invalid(e.to_string()))
+}
+
+fn decode(id: &str, bytes: &[u8]) -> Result<SourceTrust> {
+    let trust: SourceTrust = serde_json::from_slice(bytes).map_err(|e| Error::Invalid(e.to_string()))?;
+    if trust.source != id {
+        return Err(Error::Changed);
+    }
+    Ok(trust)
+}
+
+fn cached(trust: &mut SourceTrust, row: &Row<'_>) -> Result<VerifiedCatalog> {
+    let metadata: Vec<u8> = row.get("metadata")?;
+    let signature: Vec<u8> = row.get("signature")?;
+    trust.cached(&metadata, &signature).map_err(Error::Invalid)
+}
+
+pub(super) fn check_digest(conn: &Connection, plugin: &str, digest: [u8; 32]) -> Result<()> {
+    let mut statement =
+        conn.prepare("SELECT s.id,s.active,s.trust FROM sources s JOIN packages p ON p.source=s.id WHERE p.id=?1")?;
+    let mut rows = statement.query([plugin])?;
+    if let Some(row) = rows.next()? {
+        let trust = decode(&row.get::<_, String>(0)?, &row.get::<_, Vec<u8>>(2)?)?;
+        if !row.get::<_, bool>(1)? || trust.is_revoked(&digest) {
+            return Err(Error::Disabled);
+        }
+    }
+    Ok(())
+}
+
+impl Registry {
+    /// A removed source keeps its identity and checkpoint even after all packages are uninstalled.
+    pub fn pin_source(&mut self, id: &str, url: &str, public_key: [u8; 32]) -> Result<()> {
+        let tx = self.0.transaction()?;
+        Self::pin(&tx, id, url, public_key)?;
+        Ok(tx.commit()?)
+    }
+
+    /// Pin only after validating the first signed catalog. Reconnecting cannot
+    /// reactivate a source if its checkpoint or signature check fails.
+    pub fn connect_source(
+        &mut self,
+        url: &str,
+        public_key: [u8; 32],
+        metadata: &[u8],
+        signature: &[u8],
+        now: u64,
+    ) -> Result<()> {
+        #[derive(serde::Deserialize)]
+        struct Header {
+            source: String,
+        }
+        if metadata.len() > crate::MAX_MESSAGE {
+            return Err(Error::Changed);
+        }
+        let header: Header = serde_json::from_slice(metadata).map_err(|e| Error::Invalid(e.to_string()))?;
+        let tx = self.0.transaction()?;
+        Self::pin(&tx, &header.source, url, public_key)?;
+        Self::refresh(tx, &header.source, metadata, signature, now)
+    }
+
+    fn pin(tx: &Transaction<'_>, id: &str, url: &str, public_key: [u8; 32]) -> Result<()> {
+        if matches!(id, "local" | "bundled" | "official")
+            || !download_url(url)
+            || !url.ends_with(".json")
+            || url.contains('?')
+        {
+            return Err(Error::Invalid("reserved source or invalid catalog URL".into()));
+        }
+        let trust = SourceTrust::new(id.into(), public_key).map_err(Error::Invalid)?;
+        let existing = tx
+            .query_row("SELECT url,trust FROM sources WHERE id=?1", [id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
+            })
+            .optional()?;
+        if let Some((saved_url, bytes)) = existing {
+            if saved_url != url || decode(id, &bytes)?.public_key != public_key {
+                return Err(Error::Invalid("source URL or signing key has changed".into()));
+            }
+            tx.execute("UPDATE sources SET active=1 WHERE id=?1", [id])?;
+        } else {
+            if tx.prepare("SELECT 1 FROM packages WHERE source=?1")?.exists([id])? {
+                return Err(Error::Conflict);
+            }
+            tx.execute(
+                "INSERT INTO sources(id,url,trust,active) VALUES(?1,?2,?3,1)",
+                params![id, url, encode(&trust)?],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Cached releases remain visible after expiry for offline browsing.
+    pub fn sources(&self) -> Result<Vec<Source>> {
+        let mut statement = self.0.prepare("SELECT * FROM sources WHERE active=1 ORDER BY id")?;
+        let mut rows = statement.query([])?;
+        let mut sources = Vec::new();
+        while let Some(row) = rows.next()? {
+            let id: String = row.get("id")?;
+            let mut trust = decode(&id, &row.get::<_, Vec<u8>>("trust")?)?;
+            let (expires, releases) = if trust.revision == 0 {
+                (0, Vec::new())
+            } else {
+                let catalog = cached(&mut trust, row)?;
+                (catalog.expires, catalog.releases)
+            };
+            sources.push(Source {
+                id,
+                url: row.get("url")?,
+                public_key: trust.public_key,
+                revision: trust.revision,
+                expires,
+                releases,
+            });
+        }
+        Ok(sources)
+    }
+
+    pub fn refresh_source(&mut self, id: &str, metadata: &[u8], signature: &[u8], now: u64) -> Result<()> {
+        Self::refresh(self.0.transaction()?, id, metadata, signature, now)
+    }
+
+    fn refresh(tx: Transaction<'_>, id: &str, metadata: &[u8], signature: &[u8], now: u64) -> Result<()> {
+        let bytes: Vec<u8> = tx
+            .query_row("SELECT trust FROM sources WHERE id=?1 AND active=1", [id], |r| r.get(0))
+            .optional()?
+            .ok_or(Error::Disabled)?;
+        let mut trust = decode(id, &bytes)?;
+        trust.verify(metadata, signature, now).map_err(Error::Invalid)?;
+        tx.execute(
+            "UPDATE sources SET trust=?2,metadata=?3,signature=?4 WHERE id=?1",
+            params![id, encode(&trust)?, metadata, signature],
+        )?;
+        // A catalog can only revoke its own packages.
+        for installed in super::list(&tx)? {
+            if installed.source == id && installed.enabled && trust.is_revoked(&installed.digest) {
+                tx.execute("UPDATE packages SET approved=NULL WHERE id=?1", [installed.manifest.id])?;
+            }
+        }
+        disable_dependents(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Recheck the reviewed release under the same transaction that installs it disabled.
+    pub fn install_release(&mut self, id: &str, selected: &Release, package: &Package, now: u64) -> Result<()> {
+        let tx = self.0.transaction()?;
+        {
+            let mut statement =
+                tx.prepare("SELECT * FROM sources WHERE id=?1 AND active=1 AND metadata IS NOT NULL")?;
+            let mut rows = statement.query([id])?;
+            let row = rows.next()?.ok_or(Error::Disabled)?;
+            let mut trust = decode(id, &row.get::<_, Vec<u8>>("trust")?)?;
+            let catalog = cached(&mut trust, row)?;
+            trust.check_package(&catalog, selected, package, now).map_err(Error::Invalid)?;
+        }
+        Self::store(tx, package, id)
+    }
+
+    pub fn remove_source(&mut self, id: &str) -> Result<()> {
+        let tx = self.0.transaction()?;
+        if tx.execute("UPDATE sources SET active=0 WHERE id=?1 AND active=1", [id])? != 1 {
+            return Err(Error::Disabled);
+        }
+        tx.execute("UPDATE packages SET approved=NULL WHERE source=?1", [id])?;
+        disable_dependents(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+}

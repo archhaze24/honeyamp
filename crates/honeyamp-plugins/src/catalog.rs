@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use crate::Package;
 use crate::manifest::{domain, identifier};
 
-#[derive(Debug, Deserialize, Serialize, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Release {
     pub id: String,
@@ -35,9 +35,9 @@ struct Metadata {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceTrust {
-    source: String,
-    public_key: [u8; 32],
-    revision: u64,
+    pub(crate) source: String,
+    pub(crate) public_key: [u8; 32],
+    pub(crate) revision: u64,
     metadata_digest: [u8; 32],
     revoked: BTreeSet<[u8; 32]>,
 }
@@ -46,8 +46,8 @@ pub struct SourceTrust {
 pub struct VerifiedCatalog {
     public_key: [u8; 32],
     metadata_digest: [u8; 32],
-    expires: u64,
-    releases: Vec<Release>,
+    pub(crate) expires: u64,
+    pub(crate) releases: Vec<Release>,
 }
 
 impl VerifiedCatalog {
@@ -56,7 +56,7 @@ impl VerifiedCatalog {
     }
 }
 
-fn download_url(url: &str) -> bool {
+pub(crate) fn download_url(url: &str) -> bool {
     let Some((host, path)) = url.strip_prefix("https://").and_then(|s| s.split_once('/')) else {
         return false;
     };
@@ -74,6 +74,14 @@ impl SourceTrust {
 
     pub fn is_revoked(&self, digest: &[u8; 32]) -> bool {
         self.revoked.contains(digest)
+    }
+
+    /// Browsing may use expired metadata. Only a refresh can advance the checkpoint.
+    pub(crate) fn cached(&mut self, metadata: &[u8], signature: &[u8]) -> Result<VerifiedCatalog, String> {
+        if self.metadata_digest != <[u8; 32]>::from(Sha256::digest(metadata)) {
+            return Err("catalog cache does not match the saved checkpoint".into());
+        }
+        self.verify(metadata, signature, 0)
     }
 
     /// Times are Unix seconds. Persist the updated trust state before using

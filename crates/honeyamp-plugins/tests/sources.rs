@@ -1,0 +1,180 @@
+use ed25519_dalek::{Signer, SigningKey};
+use honeyamp_plugins::{Manifest, Package, Registry, catalog::Release, registry::Error};
+use serde_json::json;
+
+const URL: &str = "https://example.org/plugins.json";
+
+fn package(version: &str) -> Package {
+    let manifest = json!({
+        "api": 1, "id": "one", "name": "One", "version": version, "runtime": "wasm",
+        "provides": { "lyrics": "1.0.0" }
+    });
+    let manifest = Manifest::parse(&serde_json::to_vec(&manifest).unwrap()).unwrap();
+    Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap()
+}
+
+fn refresh(
+    registry: &mut Registry,
+    signer: &SigningKey,
+    revision: u64,
+    package: &Package,
+    revoked: &[[u8; 32]],
+) -> Result<(), Error> {
+    let release = Release {
+        id: package.manifest().id.clone(),
+        version: package.manifest().version.clone(),
+        url: "https://example.org/one.hamp".into(),
+        size: package.bytes().len() as u64,
+        sha256: package.digest(),
+    };
+    let bytes = serde_json::to_vec(&json!({
+        "schema": 1, "source": "example", "revision": revision, "expires": 100,
+        "releases": [release], "revoked": revoked
+    }))
+    .unwrap();
+    registry.refresh_source("example", &bytes, &signer.sign(&bytes).to_bytes(), 50)
+}
+
+#[test]
+fn pins_cannot_claim_reserved_or_installed_identities() -> Result<(), Error> {
+    let mut registry = Registry::open(":memory:".as_ref())?;
+    let key = SigningKey::from_bytes(&[1; 32]).verifying_key().to_bytes();
+    registry.install(&package("1.0.0"), "taken")?;
+    for id in ["taken", "local", "bundled", "official", "../invalid"] {
+        assert!(registry.pin_source(id, URL, key).is_err());
+    }
+    for url in ["http://example.org/a.json", "https://example.org/a", "https://user@example.org/a.json"] {
+        assert!(registry.pin_source("example", url, key).is_err());
+    }
+    assert!(registry.pin_source("example", URL, [0; 32]).is_err());
+    assert!(registry.sources()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn failed_connection_leaves_no_new_pin_or_reactivation() -> Result<(), Error> {
+    let mut registry = Registry::open(":memory:".as_ref())?;
+    let signer = SigningKey::from_bytes(&[3; 32]);
+    let key = signer.verifying_key().to_bytes();
+    let data = br#"{"schema":1,"source":"example","revision":2,"expires":100,"releases":[],"revoked":[]}"#;
+    let sig = signer.sign(data).to_bytes();
+    assert!(registry.connect_source(URL, key, data, &[0; 64], 50).is_err());
+    assert!(registry.sources()?.is_empty());
+    registry.connect_source(URL, key, data, &sig, 50)?;
+    assert_eq!(registry.sources()?[0].revision, 2);
+    registry.remove_source("example")?;
+    assert!(registry.connect_source(URL, key, data, &sig, 100).is_err());
+    assert!(registry.sources()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn checks_current_signed_metadata_at_install_even_after_restart() -> Result<(), Error> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut registry = Registry::open(&path)?;
+    let signer = SigningKey::from_bytes(&[1; 32]);
+    let key = signer.verifying_key().to_bytes();
+    registry.pin_source("example", URL, key)?;
+    assert_eq!(registry.sources()?[0].revision, 0);
+    let old = package("1.0.0");
+    let new = package("2.0.0");
+    assert!(registry.install(&old, "example").is_err());
+    refresh(&mut registry, &signer, 1, &old, &[])?;
+    let selected = registry.sources()?.remove(0).releases.remove(0);
+    drop(registry);
+
+    let mut registry = Registry::open(&path)?;
+    assert!(refresh(&mut registry, &SigningKey::from_bytes(&[2; 32]), 2, &new, &[]).is_err());
+    let source = registry.sources()?.remove(0);
+    assert_eq!(source.public_key, key);
+    assert_eq!(source.url, URL);
+    assert_eq!((source.revision, source.expires), (1, 100));
+    assert_eq!(source.releases.as_slice(), std::slice::from_ref(&selected));
+    assert!(registry.install_release("example", &selected, &old, 100).is_err());
+    assert!(registry.install_release("example", &selected, &new, 50).is_err());
+    refresh(&mut registry, &signer, 2, &new, &[])?;
+    assert!(registry.install_release("example", &selected, &old, 50).is_err());
+    assert!(registry.list()?.is_empty());
+    let current = &registry.sources()?[0].releases[0];
+    registry.install_release("example", current, &new, 50)?;
+    assert!(!registry.get("one")?.enabled);
+    registry.approve("one", new.digest())?;
+    registry.remove_source("example")?;
+    assert!(!registry.get("one")?.enabled);
+    assert!(registry.approve("one", new.digest()).is_err());
+    assert!(registry.install_release("example", &selected, &old, 50).is_err());
+    Ok(())
+}
+
+#[test]
+fn revocation_disables_dependents_and_survives_removal_and_omission() -> Result<(), Error> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut registry = Registry::open(&path)?;
+    let signer = SigningKey::from_bytes(&[1; 32]);
+    let key = signer.verifying_key().to_bytes();
+    registry.pin_source("example", URL, key)?;
+    let old = package("1.0.0");
+    refresh(&mut registry, &signer, 1, &old, &[])?;
+    registry.install_release("example", &registry.sources()?[0].releases[0], &old, 50)?;
+    registry.approve("one", old.digest())?;
+    let caller = Manifest::parse(
+        br#"{"api":1,"id":"viewer","name":"Viewer","version":"1.0.0","runtime":"wasm",
+        "requires":{"lyrics":{"version":"^1"}},"permissions":[{"interface":"lyrics"}]}"#,
+    )
+    .unwrap();
+    let caller = Package::build(&caller, b"\0asm\x01\0\0\0").unwrap();
+    registry.install(&caller, "local")?;
+    registry.approve("viewer", caller.digest())?;
+    refresh(&mut registry, &signer, 2, &old, &[old.digest(), caller.digest()])?;
+    assert!(registry.resolution()?.activation_order().is_empty());
+    assert!(registry.approve("one", old.digest()).is_err());
+    registry.remove_source("example")?;
+    assert!(registry.sources()?.is_empty());
+    drop(registry);
+
+    let mut registry = Registry::open(&path)?;
+    let new = package("2.0.0");
+    assert!(registry.install(&new, "example").is_err());
+    assert!(refresh(&mut registry, &signer, 3, &new, &[]).is_err());
+    assert!(registry.pin_source("example", URL, SigningKey::from_bytes(&[2; 32]).verifying_key().to_bytes()).is_err());
+    assert!(registry.pin_source("example", "https://other.org/a.json", key).is_err());
+    registry.pin_source("example", URL, key)?;
+    assert!(refresh(&mut registry, &signer, 1, &old, &[]).is_err());
+    refresh(&mut registry, &signer, 3, &old, &[])?;
+    assert!(registry.sources()?[0].releases.is_empty());
+    assert!(registry.approve("one", old.digest()).is_err());
+    refresh(&mut registry, &signer, 4, &new, &[])?;
+    registry.install_release("example", &registry.sources()?[0].releases[0], &new, 50)?;
+    assert!(registry.rollback("one", old.digest()).is_err());
+    registry.approve("one", new.digest())?;
+    assert!(!registry.get("viewer")?.enabled);
+    registry.approve("viewer", caller.digest())
+}
+
+#[test]
+fn rechecks_cached_signature_and_commits_revocations_with_checkpoint() -> Result<(), Error> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut registry = Registry::open(&path)?;
+    let signer = SigningKey::from_bytes(&[1; 32]);
+    registry.pin_source("example", URL, signer.verifying_key().to_bytes())?;
+    let one = package("1.0.0");
+    refresh(&mut registry, &signer, 1, &one, &[])?;
+    let selected = &registry.sources()?[0].releases[0];
+    let db = rusqlite::Connection::open(&path)?;
+    db.execute("UPDATE sources SET signature=zeroblob(64)", [])?;
+    assert!(registry.install_release("example", selected, &one, 50).is_err());
+    refresh(&mut registry, &signer, 1, &one, &[])?;
+    registry.install_release("example", selected, &one, 50)?;
+    registry.approve("one", one.digest())?;
+    db.execute_batch(
+        "CREATE TRIGGER fail_update BEFORE UPDATE OF approved ON packages
+        BEGIN SELECT RAISE(ABORT, 'update failed'); END;",
+    )?;
+    assert!(refresh(&mut registry, &signer, 2, &one, &[one.digest()]).is_err());
+    assert_eq!(registry.sources()?[0].revision, 1);
+    assert!(registry.get("one")?.enabled);
+    Ok(())
+}

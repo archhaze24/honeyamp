@@ -1,4 +1,4 @@
-//! Transactional local packages. Approval is bound to the exact package bytes.
+//! Transactional plugin packages. Approval is bound to the exact package bytes.
 //! This store is private to the profile and is never imported with listening history.
 
 use std::{collections::BTreeMap, path::Path};
@@ -6,6 +6,9 @@ use std::{collections::BTreeMap, path::Path};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{Manifest, Package, interfaces};
+
+mod sources;
+pub use sources::Source;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -47,7 +50,11 @@ impl Registry {
             id TEXT PRIMARY KEY NOT NULL, source TEXT NOT NULL, binary BLOB NOT NULL,
             digest BLOB NOT NULL, manifest BLOB NOT NULL, approved BLOB, previous BLOB
         );
-        CREATE TABLE IF NOT EXISTS selections(interface TEXT PRIMARY KEY NOT NULL, provider TEXT NOT NULL);",
+        CREATE TABLE IF NOT EXISTS selections(interface TEXT PRIMARY KEY NOT NULL, provider TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS sources(
+            id TEXT PRIMARY KEY NOT NULL, url TEXT NOT NULL, trust BLOB NOT NULL,
+            active INTEGER NOT NULL, metadata BLOB, signature BLOB
+        );",
         )?;
         Ok(Self(connection))
     }
@@ -60,10 +67,17 @@ impl Registry {
         self.list()?.into_iter().find(|p| p.manifest.id == id).ok_or(Error::Missing)
     }
 
-    /// The caller verifies the catalog before supplying a source identity.
+    /// Local packages cannot claim an identity reserved by a pinned catalog.
     /// A new install is disabled. A replacement needs fresh approval.
     pub fn install(&mut self, package: &Package, source: &str) -> Result<()> {
         let tx = self.0.transaction()?;
+        if tx.prepare("SELECT 1 FROM sources WHERE id=?1")?.exists([source])? {
+            return Err(Error::Conflict);
+        }
+        Self::store(tx, package, source)
+    }
+
+    fn store(tx: rusqlite::Transaction<'_>, package: &Package, source: &str) -> Result<()> {
         let m = package.manifest();
         let installed = list(&tx)?;
         if let Some(old) = installed.iter().find(|p| p.manifest.id == m.id) {
@@ -90,6 +104,7 @@ impl Registry {
         if tx.execute("UPDATE packages SET approved=digest WHERE id=?1 AND digest=?2", params![id, reviewed])? != 1 {
             return Err(Error::Changed);
         }
+        sources::check_digest(&tx, id, reviewed)?;
         resolve(&tx)?;
         tx.commit()?;
         Ok(())
@@ -163,13 +178,14 @@ impl Registry {
         Package::parse(bytes).map_err(Error::Invalid)
     }
 
-    /// Only roll back after checking the previous digest against current revocations.
+    /// Roll back only to a reviewed package still allowed by its source.
     pub fn rollback(&mut self, id: &str, checked: [u8; 32]) -> Result<()> {
         let package = self.previous(id)?;
         if package.manifest().id != id || package.digest() != checked {
             return Err(Error::Changed);
         }
         let tx = self.0.transaction()?;
+        sources::check_digest(&tx, id, checked)?;
         let manifest = serde_json::to_vec(package.manifest()).map_err(|e| Error::Invalid(e.to_string()))?;
         if tx.execute("UPDATE packages SET binary=previous,previous=NULL,manifest=?2,digest=?3,approved=NULL WHERE id=?1 AND previous=?4",
             params![id,manifest,checked,package.bytes()])?!=1{return Err(Error::Changed)}
