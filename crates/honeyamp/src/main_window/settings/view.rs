@@ -540,7 +540,12 @@ impl View<'_> {
         let name = if detail {
             tr(if field.checked() { "settings-plugin-enabled" } else { "settings-plugin-disabled" }).into()
         } else {
-            field.name.clone()
+            match item {
+                Item::Permission(i) => {
+                    format!("{} · {}", field.name, honeyamp_core::net::bundled_provider(i == 1).version).into()
+                }
+                _ => field.name.clone(),
+            }
         };
         let mut label = column()
             .flex_1()
