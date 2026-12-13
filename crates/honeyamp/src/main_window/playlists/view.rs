@@ -120,13 +120,18 @@ impl Board {
         self.key(&self.editor.as_ref()?.playlist.entries.get(index)?.track)
     }
 
-    pub(in crate::main_window) fn sync_covers(&self, cx: &mut App) {
+    pub(in crate::main_window) fn sync_covers(&self, rows: std::ops::Range<usize>, cx: &mut App) {
         let Some(grid) = &self.grid else { return };
         let mut keys = self.nearby.clone();
         if let Some(dialog) = &self.dialog {
             keys.extend(dialog.track_covers());
         }
-        keys.extend(grid.read(cx).visual_preview(0..6).iter().filter_map(|(_, index, _)| self.track_art((*index)?)));
+        // The collapsed preview and the scrolled order list can show different tracks.
+        for range in [0..6, rows] {
+            keys.extend(
+                grid.read(cx).visual_preview(range).iter().filter_map(|(_, index, _)| self.track_art((*index)?)),
+            );
+        }
         let images = crate::covers::with(cx, |provider, _| provider.visual_covers(&keys));
         if let Some(dialog) = &self.dialog {
             dialog.set_covers(&images);

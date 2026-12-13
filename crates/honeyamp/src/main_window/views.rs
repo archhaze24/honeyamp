@@ -678,8 +678,9 @@ impl Render for CenterView {
         }
         let frame = Frame::begin(window, cx);
         if let Some(owner) = self.playlists.as_ref().and_then(|owner| owner.upgrade()) {
-            owner.update(cx, |this, cx| this.playlists.sync_covers(cx));
             let grid = self.active_grid(cx);
+            let rows = self.selection.visible_order_rows(grid.read(cx));
+            owner.update(cx, |this, cx| this.playlists.sync_covers(rows, cx));
             let selection = self.selection.render(&grid, &frame, window, cx);
             return div()
                 .size_full()

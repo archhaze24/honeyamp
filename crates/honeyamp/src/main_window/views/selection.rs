@@ -230,6 +230,15 @@ impl SelectionBar {
         self.outgoing.map(|(count, fade)| (count, fade.value(now)))
     }
 
+    pub(super) fn visible_order_rows(&self, grid: &AlbumGrid) -> std::ops::Range<usize> {
+        if self.cursor.is_none() && self.list_height.target() == 0.0 {
+            return 0..0;
+        }
+        let count = grid.visual_count().map_or(0, |selection| selection.count);
+        let first = first_visible(count, -f32::from(self.scroll.offset().y));
+        first..(first + MAX_ROWS + 1).min(count)
+    }
+
     pub(super) fn render(
         &mut self,
         grid: &Entity<AlbumGrid>,
