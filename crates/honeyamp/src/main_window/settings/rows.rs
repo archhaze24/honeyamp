@@ -443,10 +443,27 @@ impl Rows {
                     continue;
                 }
                 items.push(Item::Plugin(index));
+                if !query.is_empty() {
+                    continue;
+                }
                 if entry.rollback {
                     items.push(Item::RollbackPlugin(index));
                 }
                 items.push(Item::RemovePlugin(index));
+            }
+        }
+        if !query.is_empty() {
+            for (n, source) in self.sources.iter().enumerate() {
+                let matches = source.id.contains(&query) || source.url.to_lowercase().contains(&query);
+                if matches {
+                    items.push(Item::RefreshSource(n));
+                }
+                items.extend(
+                    super::catalog::available(source, &self.installed)
+                        .into_iter()
+                        .filter(|&j| matches || source.releases[j].id.contains(&query))
+                        .map(|j| Item::Release(n, j)),
+                );
             }
         }
         if query.is_empty() {
@@ -492,6 +509,8 @@ mod tests {
             rollback: false,
             settings: [("case".into(), Value::from("Uppercase"))].into(),
         }]);
+        assert!(rows.visible("general", "archhaze24").contains(&Item::Plugin(0)));
+        assert!(!rows.visible("general", "archhaze24").contains(&Item::RemovePlugin(0)));
         let item = Item::PluginSetting(0, 0);
         assert_eq!(rows.visible("plugin:example.echo", ""), [item]);
         assert_eq!(rows.visible("general", "letter case"), [item]);
@@ -506,6 +525,26 @@ mod tests {
         assert!(!rows.sections.iter().any(|id| id.starts_with("plugin:")));
     }
 
+    #[test]
+    fn search_includes_cached_catalog_packages() {
+        let mut rows = Rows::new(&Config::default(), [false; 2], vec![]);
+        rows.sources.push(honeyamp_plugins::registry::Source {
+            id: "test.catalog".into(),
+            url: "https://example.org/plugins.json".into(),
+            revision: 1,
+            expires: u64::MAX,
+            public_key: [0; 32],
+            releases: vec![honeyamp_plugins::catalog::Release {
+                id: "example.cloud".into(),
+                version: "1.0.0".parse().unwrap(),
+                url: "https://example.org/cloud.hamp".into(),
+                size: 123,
+                sha256: [0; 32],
+            }],
+        });
+        assert_eq!(rows.visible("general", "EXAMPLE.CLOUD"), [Item::Release(0, 0)]);
+        assert_eq!(rows.visible("general", "test.catalog"), [Item::RefreshSource(0), Item::Release(0, 0)]);
+    }
     #[test]
     fn search_includes_config_paths_and_omits_actions() {
         let rows = Rows::new(&Config::default(), [false; 2], vec![]);
