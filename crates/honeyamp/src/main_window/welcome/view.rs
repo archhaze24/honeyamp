@@ -415,7 +415,7 @@ impl Card<'_> {
             })
     }
 
-    fn footer(&self) -> Div {
+    fn footer(&self, window: &Window, family: SharedString) -> Div {
         let state = self.state;
         let active = self.focused(Control::Primary);
         let gold = active || state.mouse;
@@ -425,15 +425,49 @@ impl Card<'_> {
             Page::Network if state.network => "welcome-confirm",
             _ => "welcome-continue",
         };
-        let primary = self
+        let size = if self.narrow { 11.0 } else { 13.0 };
+        let mut font = gpui::font(family);
+        font.weight = FontWeight::SEMIBOLD;
+        let run = gpui::TextRun {
+            len: tr(next).len(),
+            font,
+            color: rgb(INK).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let text_width = window.text_system().shape_line(tr(next).into(), px(size), &[run], None).width;
+        let padding = if self.narrow { 9.0 } else { 18.0 };
+        let enter = state.page == Page::Ready && gold;
+        let icon_amount = state.motion.dimension("primary-enter".into(), f32::from(enter));
+        let width = f32::from(text_width).ceil() + 2.0 * (padding + 1.0) + if enter { 21.0 } else { 0.0 };
+        let mut primary = self
             .button(Control::Primary)
+            .relative()
+            .overflow_hidden()
+            .w(px(state.motion.dimension("primary-width".into(), width)))
             .h(px(37.0))
-            .px(px(if self.narrow { 9.0 } else { 18.0 }))
             .font_weight(FontWeight::SEMIBOLD)
             .bg(mix(rgb(0x2b2b2e), rgb(GOLD), amount))
-            .text_color(mix(rgb(INK), rgb(DARK), amount))
-            .child(tr(next))
-            .when(gold && state.page == Page::Ready, |button| button.child(icon(Icon::Enter, 13.0, rgb(DARK))));
+            .text_color(mix(rgb(INK), rgb(DARK), amount));
+        for key in ["welcome-continue", "welcome-confirm", "welcome-open"] {
+            let alpha = state.motion.dimension(key.into(), f32::from(next == key));
+            if alpha > 0.5 {
+                primary = primary.child(
+                    row()
+                        .absolute()
+                        .inset_0()
+                        .justify_center()
+                        .whitespace_nowrap()
+                        .opacity(2.0 * alpha - 1.0)
+                        .child(tr(key))
+                        .when(key == "welcome-open" && icon_amount > 0.0, |label| {
+                            let glyph = icon(Icon::Enter, 13.0, rgb(DARK));
+                            label.child(row().justify_end().w(px(21.0 * icon_amount)).opacity(icon_amount).child(glyph))
+                        }),
+                );
+            }
+        }
         let quiet = |control, label| {
             self.button(control)
                 .h(px(37.0))
@@ -452,7 +486,7 @@ impl Card<'_> {
             .border_color(white(0.09))
             .py(px(11.0))
             .px(px(if self.narrow { 7.0 } else { 16.0 }))
-            .text_size(px(if self.narrow { 11.0 } else { 13.0 }))
+            .text_size(px(size))
             .when(state.back().is_some(), |footer| footer.child(quiet(Control::Back, "platform-back")))
             .child(div().flex_1())
             .when(state.page != Page::Ready, |footer| footer.child(quiet(Control::Skip, "welcome-skip")))
@@ -474,7 +508,9 @@ impl Card<'_> {
         let above = f32::from(anchor.top()) - 12.0;
         let below = viewport.1 - f32::from(anchor.bottom()) - 12.0;
         let up = below < 248.0 && above > below;
-        let height = (if up { above } else { below }).clamp(80.0, 248.0);
+        let available = (if up { above } else { below }).clamp(80.0, 248.0);
+        let content = 48.0 + picker.choices.len().max(1) as f32 * 30.0;
+        let height = self.state.motion.dimension("language-height".into(), content.min(available)).min(available);
         let top = if up { f32::from(anchor.top()) - height - 4.0 } else { f32::from(anchor.bottom()) + 4.0 };
         let entity = self.entity.clone();
         let active = picker.editor.is_some();
@@ -572,7 +608,14 @@ impl Card<'_> {
                                     .overflow_y_scroll()
                                     .track_scroll(&picker.scroll)
                                     .when(picker.choices.is_empty(), |list| {
-                                        list.child(small().px(px(8.0)).child(tr("app-empty")))
+                                        list.child(
+                                            small()
+                                                .size_full()
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .child(tr("app-empty")),
+                                        )
                                     })
                                     .children(choices),
                             )
@@ -649,6 +692,17 @@ impl MainWindow {
             Page::Network => card.network(),
             Page::Ready => card.ready(),
         };
+        // Keep the logo glow and step dots in the same clip on the first page.
+        let start = state.page == Page::Start;
+        let content = column()
+            .min_h(gpui::relative(1.0))
+            .relative()
+            .when(start, |content| content.child(card.header().absolute().top_0().left_0().w_full()))
+            .justify_center()
+            .px(px(width * 0.05))
+            .pt(px(if start { 65.0 } else { 12.0 }))
+            .pb(px(22.0))
+            .child(body.relative().left(px(slide * (1.0 - progress))).opacity(progress));
         let popup = column()
             .w(px(width))
             .h(px(height))
@@ -660,27 +714,22 @@ impl MainWindow {
             .border_color(white(0.19))
             .shadow(shadow)
             .bg(rgb(if hero { 0x171719 } else { 0x1b1b1d }))
-            .child(card.header())
+            .when(!start, |popup| popup.child(card.header()))
             .child(
-                div().id("setup-body").flex_1().min_h_0().overflow_y_scroll().track_scroll(&state.body_scroll).child(
-                    column()
-                        .min_h(px((height - 184.0).max(0.0)))
-                        .justify_center()
-                        .px(px(width * 0.05))
-                        .pt(px(12.0))
-                        .pb(px(22.0))
-                        .relative()
-                        .left(px(slide * (1.0 - progress)))
-                        .opacity(progress)
-                        .child(body),
-                ),
+                div()
+                    .id("setup-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&state.body_scroll)
+                    .child(content),
             )
             .when_some(state.error.clone(), |popup, error| {
                 popup.child(small().text_center().text_color(rgb(GOLD)).px(px(14.0)).pb(px(6.0)).child(error))
             })
             .child(div().flex_none().h(px(32.0)).px(px(width * 0.05)).children(scan))
             .child(help())
-            .child(card.footer());
+            .child(card.footer(window, frame.font.clone()));
         row()
             .absolute()
             .inset_0()

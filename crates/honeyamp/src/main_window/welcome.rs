@@ -359,7 +359,7 @@ impl Welcome {
         self.mouse = false;
         self.anchor = Some(pointer);
         if repeat {
-            self.motion.jump();
+            self.motion.follow();
         }
         if let Some(picker) = &mut self.picker {
             match key {
