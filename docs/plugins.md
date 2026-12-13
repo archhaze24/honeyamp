@@ -18,7 +18,9 @@ It requests no permissions.
   "api": 1,
   "id": "example.echo",
   "name": "Echo",
-  "version": "1.2.0",
+  "version": "1.2.1",
+  "author": "archhaze24",
+  "author_link": "https://github.com/archhaze24",
   "runtime": "wasm",
   "license": "GPL-3.0-or-later",
   "repository": "https://github.com/archhaze24/honeyamp",
@@ -37,12 +39,17 @@ It requests no permissions.
 }
 ```
 
+Both author fields are optional. Set `author` to a name (up to 128 characters).
+Add `author_link` to make the name clickable in Settings and during installation.
+Use an HTTPS profile URL such as `https://github.com/archhaze24`. A link requires a name.
+These fields are supplied by the plugin and do not verify the author's identity.
+
 To start a separate plugin, create a Rust binary crate. In its `Cargo.toml`, add
 `honeyamp-plugin-sdk = { path = "../honeyamp/crates/honeyamp-plugin-sdk" }` under
 `[dependencies]`, adjusting the path to your checkout. Copy the example into `src/main.rs`.
 For a crate named `demo`, run `cargo build --target wasm32-unknown-unknown` in its directory.
 Copy the JSON above to `demo.json`, change the ID to `example.demo`, and set the plugin name,
-license and repository. From the honeyamp root, run
+author, license and repository. Remove the example profile link or replace it with yours. From the honeyamp root, run
 
 ```sh
 cargo run -p honeyamp-plugins --example pack -- ../demo/demo.json ../demo/target/wasm32-unknown-unknown/debug/demo.wasm demo.hamp
@@ -207,9 +214,23 @@ The caller receives the result through `resume`.
 pins a revision of that repository in Cargo.toml, links both handlers into the application and checks their network permissions before
 each request. Enable network access in Settings → Network and choose a provider in Settings → Plugins. Run
 `:lyrics-fetch` while a song plays or run `:artist-pictures on` and open Artists to load missing photos.
-These linked copies are private to the player. Only installed packages satisfy `requires`.
+Only installed packages satisfy `requires`.
 
-To run the same handlers as WebAssembly plugins against sample responses,
+To try a local build, [build the modules](https://github.com/archhaze24/honeyamp-plugins#build-and-test)
+and [stage the packages](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog)
+in that repository. Install the desired `.hamp` from `target/staging/catalog/packages/`
+and enable it. In **Settings → Plugins**, leave the LRCLIB or Artist Pictures switch on
+and select the installed ID in the **Provider** row for `honeyamp.lyrics` or
+`honeyamp.artist-picture`. Choose **Built-in** to switch back. Cached results stay in
+place. Use `:lyrics-fetch` to request fresh lyrics for the current song.
+
+A replacement must use Wasm, leave `requires` empty and request exactly the network
+permissions in the [LRCLIB](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/lrclib/plugin.json)
+or [Artist Pictures](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/artist-pictures/plugin.json)
+manifest. For an existing ID, match or exceed the bundled version shown in Settings → Plugins.
+To replace an installed package, use a strictly newer version from the same source.
+
+To test the player's pinned versions as WebAssembly plugins against sample responses,
 install the `wasm32-unknown-unknown` target as above and run these commands from the player repository root.
 
 ```sh
@@ -217,7 +238,7 @@ cargo build -p honeyamp-bundled --examples --target wasm32-unknown-unknown
 cargo test -p honeyamp-plugins --test guest portable_metadata_providers -- --ignored
 ```
 
-Both version 1.0.0 providers receive `interface.call` with `params.method` set to `lookup` and lookup fields in `params.params`. The lyrics provider
+Both providers implement interface version 1.0.0 and receive `interface.call` with `params.method` set to `lookup` and lookup fields in `params.params`. The lyrics provider
 (`honeyamp.lyrics`) takes `artist`, `title`, `album` and `duration_s` (whole seconds or
 `null`). It returns LRC timestamps (minutes and seconds) in `{"kind":"synced","text":"[00:01.00]Rain"}`, plain text with
 `kind` set to `plain`, or just a `kind` of `instrumental` or `nothing`.
@@ -229,8 +250,8 @@ artist ID or `null`). It returns `{"kind":"nothing"}` or a result like this one.
 {"kind":"picture","mbid":"0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0","blob":"image-1"}
 ```
 
-Only the photo lookup host and its test fixture support `http.blob`. Ordinary installed plugin calls cannot use it. It takes the same parameters and domain permission as
-`http.get`. The bundled provider can follow redirects between `commons.wikimedia.org`
+Both built-in and selected photo providers can call `http.blob` during lookups. It is unavailable through `plugins.call`. It takes the same parameters and domain permission as
+`http.get`. Both can follow redirects between `commons.wikimedia.org`
 and `upload.wikimedia.org`. Pass the string from `{"status":200,"blob":"image-1"}`
 back to the player unchanged. Ignore the handle on other HTTP statuses. A transport
 error ends the lookup. Only the player holds the image bytes, and the handle expires
