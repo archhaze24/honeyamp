@@ -1,6 +1,8 @@
 //! Run guest code on a dedicated worker. Host calls return to the existing
 //! event pump, which can still handle playback and UI while a guest waits.
 
+pub(super) mod notifications;
+
 use std::{
     sync::mpsc::SyncSender,
     time::{Duration, Instant},
@@ -217,6 +219,7 @@ impl gpui::Global for Directory {}
 const TRANSPORT: &str = "honeyamp.transport";
 
 pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, String>, cx: &mut App) {
+    notifications::sync(list, cx);
     let directory = cx.default_global::<Directory>();
     directory.actions.clear();
     directory.transport = None;

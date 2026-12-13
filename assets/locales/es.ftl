@@ -551,6 +551,7 @@ plugins-native = ⚠️ El código nativo se ejecuta con todos los permisos de t
 plugins-local = Archivo local · Editor sin verificar
 plugins-none = No se solicitan permisos.
 plugins-player-read = Consultar el estado de reproducción y la cola
+plugins-player-events = Recibir en segundo plano los cambios en la reproducción y la cola
 plugins-playback-control = Controlar la reproducción
 plugins-library-read = Consultar la biblioteca de música
 plugins-playlist-read = Consultar las listas de reproducción

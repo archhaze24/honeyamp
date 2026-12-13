@@ -548,6 +548,7 @@ plugins-native = ⚠️ Native code runs with yer account’s full access, inclu
 plugins-local = Local file · Publisher not verified
 plugins-none = No permissions requested.
 plugins-player-read = Read playback status and queue
+plugins-player-events = Receive playback and queue changes in the background
 plugins-playback-control = Control playback
 plugins-library-read = Read the music in yer hold
 plugins-playlist-read = Read playlists

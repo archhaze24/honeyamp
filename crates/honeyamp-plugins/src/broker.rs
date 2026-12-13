@@ -276,11 +276,24 @@ impl Registry {
     /// Invoke on a worker thread. Every continuation and nested call shares
     /// the same execution budget and rechecks the original approvals.
     pub fn invoke(&self, id: &str, method: &str, params: Value, host: &mut dyn Host) -> Result<Value, String> {
+        if method == "player.changed" {
+            return Err("reserved player event".into());
+        }
         if method == "action.run" {
             return Err("use invoke_action for plugin actions".into());
         }
         let package = self.authorized(id).map_err(|e| e.to_string())?;
         self.invoke_package(&package, method, params, None, host)
+    }
+
+    /// Deliver only to the same approved build that subscribed. A notification
+    /// queued before an update must never reach the replacement package.
+    pub fn notify_player(&self, id: &str, digest: [u8; 32], event: Value, host: &mut dyn Host) -> Result<(), String> {
+        let package = self.authorized(id).map_err(|e| e.to_string())?;
+        if package.digest() != digest || !package.manifest().permissions.contains(&Permission::PlayerEvents) {
+            return Err("unavailable event subscriber".into());
+        }
+        self.invoke_package(&package, "player.changed", event, None, host).map(|_| ())
     }
 
     pub fn invoke_action(&self, id: &str, action: &str, host: &mut dyn Host) -> Result<Value, String> {

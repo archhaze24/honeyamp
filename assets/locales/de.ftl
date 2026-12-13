@@ -548,6 +548,7 @@ plugins-native = ⚠️ Nativer Code läuft mit allen Rechten deines Kontos, ein
 plugins-local = Lokale Datei · Herausgeber nicht verifiziert
 plugins-none = Keine Berechtigungen angefordert.
 plugins-player-read = Wiedergabestatus und Warteschlange lesen
+plugins-player-events = Änderungen an Wiedergabe und Warteschlange im Hintergrund empfangen
 plugins-playback-control = Wiedergabe steuern
 plugins-library-read = Mediathek lesen
 plugins-playlist-read = Wiedergabelisten lesen

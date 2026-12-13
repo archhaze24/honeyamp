@@ -545,6 +545,7 @@ plugins-native = ⚠️ Kode native berjalan dengan semua hak akses akun Anda, t
 plugins-local = Berkas lokal · Penerbit belum diverifikasi
 plugins-none = Tidak ada izin yang diminta.
 plugins-player-read = Membaca status pemutaran dan antrean
+plugins-player-events = Menerima pembaruan status pemutaran dan antrean di latar belakang
 plugins-playback-control = Mengontrol pemutaran
 plugins-library-read = Membaca koleksi musik
 plugins-playlist-read = Membaca daftar putar

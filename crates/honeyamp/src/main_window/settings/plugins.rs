@@ -126,6 +126,7 @@ impl Review {
         }
         for permission in &manifest.permissions {
             let label = match permission {
+                Permission::PlayerEvents => tr("plugins-player-events").to_owned(),
                 Permission::PlayerRead => tr("plugins-player-read").to_owned(),
                 Permission::PlaybackControl => tr("plugins-playback-control").to_owned(),
                 Permission::LibraryRead => tr("plugins-library-read").to_owned(),

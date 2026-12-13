@@ -44,7 +44,7 @@ fn approved_packages_are_invoked_through_the_broker() {
         if runtime == Runtime::Native {
             m.permissions.insert(Permission::NativeCode);
         }
-        let package = Package::build(&m, &std::fs::read(file).unwrap()).unwrap();
+        let package = Package::build(&m, &std::fs::read(&file).unwrap()).unwrap();
         let mut registry = Registry::open(":memory:".as_ref()).unwrap();
         registry.install(&package, "local").unwrap();
         let params = serde_json::json!({"song":1});
@@ -61,7 +61,20 @@ fn approved_packages_are_invoked_through_the_broker() {
             .unwrap()
             .unwrap();
         assert_eq!(reply["command"], "next-album");
+        let event = serde_json::json!({"seq":1});
+        assert!(registry.notify_player(&m.id, package.digest(), event.clone(), &mut NoHost).is_err());
+        let mut subscriber = m.clone();
+        subscriber.version.patch += 1;
+        subscriber.permissions.insert(Permission::PlayerEvents);
+        let update = Package::build(&subscriber, &std::fs::read(file).unwrap()).unwrap();
+        registry.install(&update, "local").unwrap();
+        assert!(registry.notify_player(&m.id, update.digest(), event.clone(), &mut NoHost).is_err());
+        registry.approve(&m.id, update.digest()).unwrap();
+        assert!(registry.invoke(&m.id, "player.changed", event.clone(), &mut NoHost).is_err());
+        assert!(registry.notify_player(&m.id, package.digest(), event.clone(), &mut NoHost).is_err());
+        registry.notify_player(&m.id, update.digest(), event.clone(), &mut NoHost).unwrap();
         registry.revoke(&m.id).unwrap();
+        assert!(registry.notify_player(&m.id, update.digest(), event, &mut NoHost).is_err());
         assert!(
             registry
                 .invoke_selected("honeyamp.transport", "resolve", serde_json::json!({"command":"next"}), &mut NoHost)

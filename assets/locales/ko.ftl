@@ -545,6 +545,7 @@ plugins-native = ⚠️ 네이티브 코드는 파일 및 네트워크 접근 �
 plugins-local = 로컬 파일 · 게시자 미확인
 plugins-none = 요청한 권한이 없습니다.
 plugins-player-read = 재생 상태 및 대기열 읽기
+plugins-player-events = 백그라운드에서 재생 상태 및 대기열 변경 사항 수신
 plugins-playback-control = 재생 제어
 plugins-library-read = 음악 보관함 읽기
 plugins-playlist-read = 플레이리스트 읽기

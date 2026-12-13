@@ -124,7 +124,14 @@ struct Events {
 impl Global for Events {}
 
 pub(crate) fn record(state: &PlayerState, cx: &mut App) {
-    cx.default_global::<Events>().record(state);
+    let events = cx.default_global::<Events>();
+    let before = events.sequence;
+    events.record(state);
+    if events.sequence != before
+        && let Some(event) = events.items.back().cloned()
+    {
+        super::plugins::notifications::send(event, cx);
+    }
 }
 
 impl Events {

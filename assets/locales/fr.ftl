@@ -551,6 +551,7 @@ plugins-native = ⚠️ Le code natif dispose de tous les droits de votre compte
 plugins-local = Fichier local · Éditeur non vérifié
 plugins-none = Aucune autorisation demandée.
 plugins-player-read = Lire l’état de la lecture et la file d’attente
+plugins-player-events = Recevoir en arrière-plan les changements de lecture et de file d’attente
 plugins-playback-control = Contrôler la lecture
 plugins-library-read = Consulter la bibliothèque musicale
 plugins-playlist-read = Consulter les listes de lecture

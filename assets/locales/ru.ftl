@@ -559,6 +559,7 @@ plugins-native = ⚠️ Нативный код получает все прав
 plugins-local = Локальный файл · Издатель не проверен
 plugins-none = Плагин не запрашивает разрешений.
 plugins-player-read = Читать состояние воспроизведения и очередь
+plugins-player-events = Получать уведомления об изменениях воспроизведения и очереди в фоне
 plugins-playback-control = Управлять воспроизведением
 plugins-library-read = Читать музыкальную библиотеку
 plugins-playlist-read = Читать плейлисты

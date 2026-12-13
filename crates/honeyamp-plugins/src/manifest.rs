@@ -18,6 +18,7 @@ pub enum Runtime {
 #[serde(rename_all = "snake_case")]
 pub enum Permission {
     PlayerRead,
+    PlayerEvents,
     PlaybackControl,
     LibraryRead,
     PlaylistRead,

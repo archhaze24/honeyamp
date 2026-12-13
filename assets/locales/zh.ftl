@@ -545,6 +545,7 @@ plugins-native = ⚠️ 原生代码以你账户的全部权限运行，包括�
 plugins-local = 本地文件 · 发布者未经验证
 plugins-none = 未请求任何权限。
 plugins-player-read = 读取播放状态和队列
+plugins-player-events = 在后台接收播放状态和队列的变更通知
 plugins-playback-control = 控制播放
 plugins-library-read = 读取音乐库
 plugins-playlist-read = 读取播放列表

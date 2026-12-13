@@ -545,6 +545,7 @@ plugins-native = ⚠️ ネイティブコードは、ファイルやネット�
 plugins-local = ローカルファイル · 発行元未確認
 plugins-none = 権限の要求はありません。
 plugins-player-read = 再生状態とキューの読み取り
+plugins-player-events = バックグラウンドで再生状態とキューの変更を受信
 plugins-playback-control = 再生の制御
 plugins-library-read = 音楽ライブラリの読み取り
 plugins-playlist-read = プレイリストの読み取り

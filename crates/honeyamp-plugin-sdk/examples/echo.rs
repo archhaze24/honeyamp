@@ -2,6 +2,8 @@ use honeyamp_plugin_sdk::{Request, Value, export};
 
 fn handle(request: Request) -> Result<Value, String> {
     match request.method.as_str() {
+        // The integration test opts into background notifications separately.
+        "player.changed" if request.params["seq"].is_u64() => Ok(Value::Null),
         "echo" => Ok(request.params),
         "action.run" if request.params["action"] == "hello" => Ok(serde_json::json!({"message":"Hello!"})),
         "interface.call"

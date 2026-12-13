@@ -548,6 +548,7 @@ plugins-native = ⚠️ Yerel kod, dosya ve ağ erişimi dahil hesabınızın t�
 plugins-local = Yerel dosya · Yayımcı doğrulanmadı
 plugins-none = İzin istenmiyor.
 plugins-player-read = Çalma durumunu ve kuyruğu okuma
+plugins-player-events = Çalma durumu ve kuyruktaki değişiklikleri arka planda alma
 plugins-playback-control = Çalmayı denetleme
 plugins-library-read = Müzik kitaplığını okuma
 plugins-playlist-read = Çalma listelerini okuma
