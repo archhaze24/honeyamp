@@ -254,6 +254,11 @@ impl ArtistKey {
 }
 
 impl AlbumKey {
+    /// Group tracks from the same music source without matching a local album.
+    pub fn from_source(provider: &str, artist: &str, album: &str) -> Self {
+        Self(StableKey::hash("source-album", &[provider, artist, album]))
+    }
+
     /// The key of a release known by MusicBrainz ID.
     pub fn from_mbid(id: Mbid) -> AlbumKey {
         AlbumKey(StableKey::Mbid(id))
@@ -271,6 +276,11 @@ impl AlbumKey {
 }
 
 impl TrackKey {
+    /// An opaque ID scoped to a music source, independent of expiring URLs.
+    pub fn from_source(provider: &str, id: &str) -> Self {
+        Self(StableKey::hash("source-track", &[provider, id]))
+    }
+
     /// The key of a track known by its MusicBrainz release-track ID.
     pub fn from_mbid(release_track: Mbid) -> TrackKey {
         TrackKey(StableKey::Mbid(release_track))
