@@ -18,8 +18,12 @@ impl Host for Player {
 
 // Each guest returns an effect until it receives the expected continuation.
 fn guest(effect: Value, repeat: bool) -> Vec<u8> {
+    expecting(effect, repeat, json!(true))
+}
+
+fn expecting(effect: Value, repeat: bool, result: Value) -> Vec<u8> {
     let reply = json!({"result":{"$call":effect}}).to_string();
-    let resume = json!({"api":1,"method":"resume","params":{"state":7,"result":true}}).to_string();
+    let resume = json!({"api":1,"method":"resume","params":{"state":7,"result":result}}).to_string();
     let done = json!({"result":true}).to_string();
     wat::parse_str(format!(
         r#"(module
@@ -44,6 +48,34 @@ fn guest(effect: Value, repeat: bool) -> Vec<u8> {
         size = reply.len(),
     ))
     .unwrap()
+}
+
+#[test]
+fn settings_are_scoped_to_the_current_guest_even_in_nested_calls() {
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let settings = json!({"compact":{
+        "label":"Compact", "description":"Use a shorter format", "kind":{"type":"bool"}, "default":false
+    }});
+    let effect = json!({"method":"settings.get","params":{},"state":7});
+    let provider = expecting(effect, false, json!({"compact":true}));
+    install(&mut registry, json!({"id":"provider","provides":{"status":"1.0.0"},"settings":settings}), &provider);
+    registry.set_setting("provider", "compact", Some(json!(true))).unwrap();
+    let caller = guest(json!({"interface":"status","method":"read","params":{},"state":7}), false);
+    install(
+        &mut registry,
+        json!({"id":"caller","settings":settings,"requires":{"status":{"version":"^1"}},
+            "permissions":[{"interface":"status"}]}),
+        &caller,
+    );
+    let mut host = Player::default();
+    assert_eq!(registry.invoke("caller", "start", json!({}), &mut host), Ok(json!(true)));
+    let other = guest(json!({"method":"settings.get","params":{"id":"provider"},"state":7}), false);
+    install(&mut registry, json!({"id":"other"}), &other);
+    assert_eq!(
+        registry.invoke("other", "start", json!({}), &mut host).unwrap_err(),
+        "settings.get takes no parameters"
+    );
+    assert_eq!(host.calls, 0);
 }
 
 fn install(registry: &mut Registry, mut manifest: Value, module: &[u8]) {

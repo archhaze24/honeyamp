@@ -126,6 +126,15 @@ impl Session<'_> {
                 let target = self.routes.provider(id, &interface).ok_or("no authorized interface provider")?.to_owned();
                 self.check(Some(&Permission::Interface(interface.clone())))?;
                 self.call(&target, "interface.call", json!({"interface":interface,"method":method,"params":params}))?
+            } else if method == "settings.get" {
+                if params != json!({}) {
+                    return Err("settings.get takes no parameters".into());
+                }
+                let current = self.registry.get(id).map_err(|e| e.to_string())?;
+                if !current.enabled || current.digest != package.digest() {
+                    return Err("plugin permission denied".into());
+                }
+                json!(current.settings)
             } else {
                 self.check(Some(&permission(&method, &params)?))?;
                 self.host.call(&method, params)?

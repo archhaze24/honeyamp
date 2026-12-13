@@ -9,6 +9,8 @@ pub mod manifest;
 pub mod native;
 pub mod wasm;
 pub use manifest::{Dependency, Manifest, Permission, Runtime};
+mod settings;
+pub use settings::{Setting, SettingKind};
 pub mod package;
 pub use package::Package;
 pub mod catalog;

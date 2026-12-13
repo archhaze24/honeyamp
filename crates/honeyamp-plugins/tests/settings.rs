@@ -1,0 +1,121 @@
+use honeyamp_plugins::{Manifest, Package, Registry, registry::Error};
+use serde_json::{Value, json};
+
+fn manifest() -> Value {
+    json!({
+        "id":"example","version":"1.0.0","name":"Example","runtime":"wasm","api":1,
+        "settings":{
+            "compact":{"label":"Compact","description":"Short format","kind":{"type":"bool"},"default":false},
+            "limit":{"label":"Limit","description":"Results per page",
+                "kind":{"type":"integer","min":1,"max":10},"default":5},
+            "prefix":{"label":"Prefix","description":"Start each line with this text",
+                "kind":{"type":"string","max_length":2},"default":""},
+            "sort":{"label":"Sort","description":"Choose the first column",
+                "kind":{"type":"choice","options":["Album","Artist"]},"default":"Album"}
+        }
+    })
+}
+
+fn parse(value: &Value) -> Result<Manifest, String> {
+    Manifest::parse(&serde_json::to_vec(value).unwrap())
+}
+
+fn package(value: &Value) -> Package {
+    Package::build(&parse(value).unwrap(), b"\0asm\x01\0\0\0").unwrap()
+}
+
+#[test]
+fn rejects_malformed_schemas_and_defaults() {
+    for (field, invalid) in [
+        ("/settings/limit/default", json!(0)),
+        ("/settings/limit/kind/min", json!(11)),
+        ("/settings/prefix/kind/max_length", json!(257)),
+        ("/settings/prefix/default", json!("\n")),
+        ("/settings/sort/kind/options", json!(["Album", "Album"])),
+        ("/settings/sort/kind/options", json!(["Album", "  "])),
+        ("/settings/sort/default", json!("Date")),
+        ("/settings/compact/label", json!("")),
+        ("/settings/compact/description", json!("  ")),
+        ("/settings/compact/default", json!("false")),
+        ("/settings/compact/kind/type", json!("secret")),
+    ] {
+        let mut m = manifest();
+        *m.pointer_mut(field).unwrap() = invalid;
+        assert!(parse(&m).is_err(), "{field}");
+    }
+    let mut m = manifest();
+    m["settings"]["bad key"] = m["settings"]["compact"].clone();
+    assert!(parse(&m).is_err());
+}
+
+#[test]
+fn validates_before_writing_and_resets_to_defaults() -> Result<(), Error> {
+    let mut registry = Registry::open(":memory:".as_ref())?;
+    registry.install(&package(&manifest()), "local")?;
+    let defaults = registry.get("example")?.settings;
+    for (key, valid, invalid) in [
+        ("compact", json!(true), json!(1)),
+        ("prefix", json!("字ñ"), json!("abc")),
+        ("limit", json!(10), json!(11)),
+        ("limit", json!(1), json!(1.5)),
+        ("sort", json!("Artist"), json!("Unknown")),
+    ] {
+        registry.set_setting("example", key, Some(valid.clone()))?;
+        assert!(registry.set_setting("example", key, Some(invalid)).is_err());
+        assert_eq!(registry.get("example")?.settings[key], valid);
+        registry.set_setting("example", key, None)?;
+        assert_eq!(registry.get("example")?.settings, defaults);
+    }
+    assert!(registry.set_setting("example", "unknown", None).is_err());
+    assert!(matches!(registry.set_setting("missing", "compact", None), Err(Error::Missing)));
+    Ok(())
+}
+
+#[test]
+fn corrupt_values_never_reach_guests() -> Result<(), Error> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut registry = Registry::open(&path)?;
+    registry.install(&package(&manifest()), "local")?;
+    let db = rusqlite::Connection::open(path)?;
+    let bytes = br#"{"compact":true,"prefix":"too long","limit":-1,"unknown":42}"#;
+    db.execute("INSERT INTO settings VALUES ('example',?1)", [bytes.as_slice()])?;
+    let mut expected = json!({"compact":true,"prefix":"","limit":5,"sort":"Album"});
+    assert_eq!(json!(registry.get("example")?.settings), expected);
+    db.execute("UPDATE settings SET overrides=?1", [b"{".as_slice()])?;
+    expected["compact"] = json!(false);
+    assert_eq!(json!(registry.get("example")?.settings), expected);
+    Ok(())
+}
+
+#[test]
+fn only_compatible_overrides_survive_replacement() -> Result<(), Error> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut registry = Registry::open(&path)?;
+    let original = package(&manifest());
+    registry.install(&original, "local")?;
+    registry.set_setting("example", "compact", Some(json!(true)))?;
+    registry.set_setting("example", "prefix", Some(json!("!")))?;
+    registry.set_setting("example", "limit", Some(json!(10)))?;
+    drop(registry);
+    let mut registry = Registry::open(&path)?;
+    assert_eq!(registry.get("example")?.settings["limit"], 10);
+    let mut newer = manifest();
+    newer["version"] = json!("2.0.0");
+    newer["settings"].as_object_mut().unwrap().remove("prefix");
+    newer["settings"]["limit"]["kind"]["max"] = json!(6);
+    newer["settings"]["sort"]["default"] = json!("Artist");
+    registry.install(&package(&newer), "local")?;
+    assert!(matches!(
+        registry.set_reviewed_setting("example", original.digest(), "compact", None),
+        Err(Error::Changed)
+    ));
+    assert_eq!(json!(registry.get("example")?.settings), json!({"compact":true, "limit":5, "sort":"Artist"}));
+    registry.rollback("example", original.digest())?;
+    assert_eq!(json!(registry.get("example")?.settings), json!({"compact":true,"prefix":"","limit":5,"sort":"Album"}));
+    registry.uninstall("example")?;
+    registry.install(&original, "other")?;
+    assert_eq!(registry.get("example")?.settings["compact"], false);
+    Ok(())
+}

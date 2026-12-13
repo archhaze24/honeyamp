@@ -4,6 +4,7 @@
 use std::{collections::BTreeMap, path::Path};
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::Value;
 
 use crate::{Manifest, Package, interfaces};
 
@@ -35,6 +36,8 @@ pub struct Registry(Connection);
 #[derive(Clone, Debug)]
 pub struct Installed {
     pub manifest: Manifest,
+    /// Validated values, including defaults for settings without an override.
+    pub settings: BTreeMap<String, Value>,
     pub digest: [u8; 32],
     pub enabled: bool,
     pub source: String,
@@ -51,6 +54,7 @@ impl Registry {
             digest BLOB NOT NULL, manifest BLOB NOT NULL, approved BLOB, previous BLOB
         );
         CREATE TABLE IF NOT EXISTS selections(interface TEXT PRIMARY KEY NOT NULL, provider TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS settings(id TEXT PRIMARY KEY NOT NULL, overrides BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS sources(
             id TEXT PRIMARY KEY NOT NULL, url TEXT NOT NULL, trust BLOB NOT NULL,
             active INTEGER NOT NULL, metadata BLOB, signature BLOB
@@ -65,6 +69,36 @@ impl Registry {
 
     pub fn get(&self, id: &str) -> Result<Installed> {
         self.list()?.into_iter().find(|p| p.manifest.id == id).ok_or(Error::Missing)
+    }
+
+    /// Pass None to restore the manifest default. Only the player can write preferences.
+    pub fn set_setting(&mut self, id: &str, key: &str, value: Option<Value>) -> Result<()> {
+        self.write_setting(id, None, key, value)
+    }
+
+    /// Reject changes made against a settings page from a different package.
+    pub fn set_reviewed_setting(&mut self, id: &str, digest: [u8; 32], key: &str, value: Option<Value>) -> Result<()> {
+        self.write_setting(id, Some(digest), key, value)
+    }
+
+    fn write_setting(&mut self, id: &str, digest: Option<[u8; 32]>, key: &str, value: Option<Value>) -> Result<()> {
+        let tx = self.0.transaction()?;
+        let mut plugin = list(&tx)?.into_iter().find(|p| p.manifest.id == id).ok_or(Error::Missing)?;
+        if digest.is_some_and(|expected| expected != plugin.digest) {
+            return Err(Error::Changed);
+        }
+        let setting = plugin.manifest.settings.get(key).ok_or_else(|| Error::Invalid("unknown setting".into()))?;
+        if let Some(value) = value {
+            if !setting.accepts(&value) {
+                return Err(Error::Invalid("invalid setting value".into()));
+            }
+            plugin.settings.insert(key.to_owned(), value);
+        } else {
+            plugin.settings.remove(key);
+        }
+        save_overrides(&tx, &plugin.manifest, plugin.settings)?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Local packages cannot claim an identity reserved by a pinned catalog.
@@ -84,6 +118,7 @@ impl Registry {
             if old.source != source || m.version.cmp_precedence(&old.manifest.version).is_le() {
                 return Err(Error::Conflict);
             }
+            migrate_settings(&tx, m)?;
         } else if installed.len() >= 256 {
             return Err(Error::Invalid("too many installed plugins".into()));
         }
@@ -125,6 +160,7 @@ impl Registry {
         if tx.execute("DELETE FROM packages WHERE id=?1", [id])? != 1 {
             return Err(Error::Missing);
         }
+        tx.execute("DELETE FROM settings WHERE id=?1", [id])?;
         // Keep explicit provider selections pinned. Removing a provider must
         // not silently route its calls to a different package.
         disable_dependents(&tx)?;
@@ -186,6 +222,7 @@ impl Registry {
         }
         let tx = self.0.transaction()?;
         sources::check_digest(&tx, id, checked)?;
+        migrate_settings(&tx, package.manifest())?;
         let manifest = serde_json::to_vec(package.manifest()).map_err(|e| Error::Invalid(e.to_string()))?;
         if tx.execute("UPDATE packages SET binary=previous,previous=NULL,manifest=?2,digest=?3,approved=NULL WHERE id=?1 AND previous=?4",
             params![id,manifest,checked,package.bytes()])?!=1{return Err(Error::Changed)}
@@ -195,15 +232,54 @@ impl Registry {
     }
 }
 
+fn overrides(bytes: &[u8]) -> BTreeMap<String, Value> {
+    serde_json::from_slice(bytes).unwrap_or_default()
+}
+
+fn migrate_settings(conn: &Connection, manifest: &Manifest) -> Result<()> {
+    let bytes: Option<Vec<u8>> =
+        conn.query_row("SELECT overrides FROM settings WHERE id=?1", [&manifest.id], |r| r.get(0)).optional()?;
+    if let Some(bytes) = bytes {
+        save_overrides(conn, manifest, overrides(&bytes))?;
+    }
+    Ok(())
+}
+
+fn save_overrides(conn: &Connection, manifest: &Manifest, mut values: BTreeMap<String, Value>) -> Result<()> {
+    values.retain(|key, value| {
+        manifest.settings.get(key).is_some_and(|setting| setting.accepts(value) && value != &setting.default)
+    });
+    if values.is_empty() {
+        conn.execute("DELETE FROM settings WHERE id=?1", [&manifest.id])?;
+    } else {
+        let bytes = serde_json::to_vec(&values).map_err(|e| Error::Invalid(e.to_string()))?;
+        conn.execute("INSERT OR REPLACE INTO settings(id,overrides) VALUES(?1,?2)", params![manifest.id, bytes])?;
+    }
+    Ok(())
+}
+
 fn list(conn: &Connection) -> Result<Vec<Installed>> {
-    let mut statement = conn
-        .prepare("SELECT manifest,digest,approved IS digest,source,previous IS NOT NULL FROM packages ORDER BY id")?;
+    let mut statement = conn.prepare(
+        "SELECT manifest,digest,approved IS digest,source,previous IS NOT NULL,overrides
+         FROM packages LEFT JOIN settings USING(id) ORDER BY id",
+    )?;
     let mut cursor = statement.query([])?;
     let mut plugins = Vec::new();
     while let Some(row) = cursor.next()? {
+        let manifest = Manifest::parse(row.get_ref(0)?.as_blob().map_err(|e| Error::Invalid(e.to_string()))?)
+            .map_err(Error::Invalid)?;
+        let mut saved = row.get_ref(5)?.as_blob().map(overrides).unwrap_or_default();
+        let settings = manifest
+            .settings
+            .iter()
+            .map(|(key, setting)| {
+                let value = saved.remove(key).filter(|v| setting.accepts(v)).unwrap_or_else(|| setting.default.clone());
+                (key.clone(), value)
+            })
+            .collect();
         plugins.push(Installed {
-            manifest: Manifest::parse(row.get_ref(0)?.as_blob().map_err(|e| Error::Invalid(e.to_string()))?)
-                .map_err(Error::Invalid)?,
+            manifest,
+            settings,
             digest: row.get(1)?,
             enabled: row.get(2)?,
             source: row.get(3)?,

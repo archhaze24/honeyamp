@@ -51,6 +51,8 @@ pub struct Manifest {
     pub provides: BTreeMap<String, Version>,
     #[serde(default)]
     pub requires: BTreeMap<String, Dependency>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub settings: BTreeMap<String, crate::Setting>,
 }
 
 pub(crate) fn identifier(name: &str) -> bool {
@@ -113,6 +115,17 @@ impl Manifest {
         }
         if self.provides.keys().chain(self.requires.keys()).any(|key| !identifier(key)) {
             return Err("invalid interface name".into());
+        }
+        if self.settings.len() > 64 {
+            return Err("too many plugin settings".into());
+        }
+        for (key, setting) in &self.settings {
+            if !identifier(key) {
+                return Err("invalid plugin setting key".into());
+            }
+            if !setting.valid() {
+                return Err(format!("invalid plugin setting: {key}"));
+            }
         }
         for (key, dep) in &self.requires {
             if self.provides.contains_key(key)
