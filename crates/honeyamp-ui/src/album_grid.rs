@@ -2948,6 +2948,7 @@ fn track_line(
                 .into_any_element(),
         ),
     };
+    let album_column = info.as_ref().is_some_and(|(_, _, width)| *width >= 560.);
     let content = if let Some((source, cover, width)) = info {
         let secondary = |label: SharedString| {
             div()
@@ -2974,7 +2975,7 @@ fn track_line(
                     .child(title.flex_none().w_full().font_weight(FontWeight::SEMIBOLD))
                     .when(!source.artist.is_empty(), |d| d.child(secondary(source.artist.clone()))),
             )
-            .when(width >= 560., |d| d.child(secondary(source.album.clone()).w(px(width * 0.3))))
+            .when(album_column, |d| d.child(secondary(source.album.clone()).w(px(width * 0.3))))
     } else {
         title
     };
@@ -3003,6 +3004,8 @@ fn track_line(
         .child(
             div()
                 .flex_none()
+                // Keep the album column aligned across m:ss, mm:ss and h:mm:ss.
+                .when(album_column, |d| d.w(px(64.)).text_right())
                 .text_size(px(text::SMALL.size))
                 .relative()
                 .top(px(dim_shift))
