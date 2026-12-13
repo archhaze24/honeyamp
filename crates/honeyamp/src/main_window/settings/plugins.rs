@@ -289,6 +289,25 @@ impl MainWindow {
     }
 
     pub(super) fn present_package(view: &mut Settings, review: Review, cx: &mut Context<Self>) {
+        if let Some(old) = view.rows.installed.iter().find(|p| p.manifest.id == review.manifest.id) {
+            let reason = if old.source != review.source {
+                let origin = if old.source == "local" {
+                    tr("plugins-add").to_owned()
+                } else {
+                    format!("{} → {}", old.source, tr("plugins-source-refresh"))
+                };
+                Some(format!("{} · {origin}", tr("plugins-other-source")))
+            } else if review.manifest.version.cmp_precedence(&old.manifest.version).is_le() {
+                Some(tr("plugins-already-installed").to_owned())
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                view.error = Some(format!("{} · {} · {reason}", old.manifest.name, old.manifest.version));
+                cx.notify();
+                return;
+            }
+        }
         let started = review.started;
         view.review_plugin(review);
         cx.spawn(async move |this, cx| {
