@@ -18,6 +18,7 @@
 pub(crate) mod lrclib;
 pub(crate) mod lyrics;
 pub(crate) mod pictures;
+pub mod plugin_http;
 pub(crate) mod wikimedia;
 
 pub use pictures::{ArtistWish, Picture, cached_picture, load_picture, load_picture_thumbnail};
@@ -83,19 +84,22 @@ impl std::fmt::Debug for dyn Http {
     }
 }
 
-/// The HTTP client of the player: HTTPS through rustls with the Mozilla roots, gzip,
-/// redirects followed, the player's [`USER_AGENT`], a timeout per request.
-pub fn default_client() -> Arc<dyn Http> {
+fn tls_config() -> ureq::tls::TlsConfig {
     // ring has no post-quantum key exchange, which rustls now marks; for public lyrics
     // and pictures that is fine, and ring builds far more easily than aws-lc.
     #[allow(deprecated)]
     let crypto = Arc::new(rustls::crypto::ring::default_provider());
-    let tls = ureq::tls::TlsConfig::builder()
+    ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::Rustls)
         .unversioned_rustls_crypto_provider(crypto)
-        .build();
+        .build()
+}
+
+/// The HTTP client of the player: HTTPS through rustls with the Mozilla roots, gzip,
+/// redirects followed, the player's [`USER_AGENT`], a timeout per request.
+pub fn default_client() -> Arc<dyn Http> {
     let agent = ureq::Agent::config_builder()
-        .tls_config(tls)
+        .tls_config(tls_config())
         .user_agent(USER_AGENT)
         .timeout_global(Some(REQUEST_TIMEOUT))
         .http_status_as_error(false)

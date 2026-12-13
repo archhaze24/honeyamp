@@ -1,0 +1,225 @@
+//! HTTPS requests for plugin catalogs and plugin code. Each request gets a fresh
+//! agent so no connection or cookie can carry over from another grant.
+
+use std::io::Read;
+use std::net::IpAddr;
+
+use ureq::config::Config;
+use ureq::http::Uri;
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+
+const INVALID_URL: &str = "expected an HTTPS URL with a public DNS name on port 443";
+const DENIED: &str = "network access denied";
+
+/// Returns the lowercase DNS name to show when requesting permission.
+///
+/// # Errors
+/// Rejects IP literals, credentials, fragments and nonstandard ports.
+pub fn domain(url: &str) -> Result<String, String> {
+    target(url).map(|(_, host)| host)
+}
+
+fn target(url: &str) -> Result<(Uri, String), String> {
+    let uri = url.parse::<Uri>().map_err(|_| INVALID_URL)?;
+    let authority = uri.authority().ok_or(INVALID_URL)?.as_str();
+    let host = authority.strip_suffix(":443").unwrap_or(authority).to_ascii_lowercase();
+    let valid_label = |label: &str| {
+        (1..=63).contains(&label.len())
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    // Validate the entire authority so even empty userinfo or a malformed
+    // port cannot disappear when extracting the hostname.
+    if uri.scheme_str() != Some("https")
+        || url.contains(['#', '\\'])
+        || host.len() > 253
+        || !host.split('.').all(valid_label)
+        || !host.rsplit_once('.').is_some_and(|(_, tld)| tld.bytes().all(|b| b.is_ascii_alphabetic()))
+        || [".localhost", ".local", ".internal", ".home.arpa"].iter().any(|suffix| host.ends_with(suffix))
+        || host == "home.arpa"
+    {
+        return Err(INVALID_URL.into());
+    }
+    Ok((uri, host))
+}
+
+fn public_address(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            !v4.is_private()
+                && !v4.is_loopback()
+                && !v4.is_link_local()
+                && !v4.is_documentation()
+                && !matches!(
+                    v4.octets(),
+                    [0 | 224..=255, ..] | [100, 64..=127, ..] | [192, 0, 0, _] | [192, 88, 99, _] | [198, 18..=19, ..]
+                )
+        }
+        IpAddr::V6(v6) => {
+            // Only ordinary global unicast. Exclude protocol assignments,
+            // documentation and 6to4 tunnels within 2000::/3.
+            matches!(v6.segments(), [0x2000..=0x3fff, ..])
+                && !matches!(v6.segments(), [0x2001, 0..=0x1ff | 0xdb8, ..] | [0x2002, ..] | [0x3fff, 0..=0xfff, ..])
+        }
+    }
+}
+
+#[derive(Debug)]
+struct PublicResolver;
+
+impl Resolver for PublicResolver {
+    fn resolve(&self, uri: &Uri, config: &Config, timeout: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        // Check the addresses handed to the connector. A separate DNS check
+        // would let the host change its answer before the connection.
+        let addresses = DefaultResolver::default().resolve(uri, config, timeout)?;
+        if addresses.iter().any(|addr| addr.port() != 443 || !public_address(addr.ip())) {
+            return Err(ureq::Error::HostNotFound);
+        }
+        Ok(addresses)
+    }
+}
+
+/// Fetches one resource on the exact approved host without following redirects.
+///
+/// # Errors
+/// Returns an error on permission loss, invalid URLs, failed requests, non-success
+/// responses or bodies exceeding `max_bytes`. Errors never include the URL.
+pub fn fetch(url: &str, host: &str, max_bytes: usize, allowed: impl Fn() -> bool) -> Result<Vec<u8>, String> {
+    fetch_for(url, host, max_bytes, super::REQUEST_TIMEOUT, allowed)
+}
+
+/// Fetch within the caller's remaining execution budget.
+///
+/// # Errors
+/// Returns the same errors as [`fetch`] or rejects an expired deadline.
+pub fn fetch_for(
+    url: &str,
+    host: &str,
+    max_bytes: usize,
+    timeout: std::time::Duration,
+    allowed: impl Fn() -> bool,
+) -> Result<Vec<u8>, String> {
+    if timeout.is_zero() {
+        return Err(DENIED.into());
+    }
+    let (uri, name) = target(url)?;
+    if !name.eq_ignore_ascii_case(host) {
+        return Err("host does not match the approved domain".into());
+    }
+    let config = ureq::Agent::config_builder()
+        .tls_config(super::tls_config())
+        .user_agent(super::USER_AGENT)
+        .timeout_global(Some(timeout.min(super::REQUEST_TIMEOUT)))
+        .proxy(None)
+        .https_only(true)
+        .max_redirects(0)
+        .accept_encoding("identity")
+        .http_status_as_error(false)
+        .build();
+    let agent = ureq::Agent::with_parts(config, DefaultConnector::default(), PublicResolver);
+    if !allowed() {
+        return Err(DENIED.into());
+    }
+    let response = agent.get(uri).call().map_err(|_| "HTTPS request failed")?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP status {}", response.status().as_u16()));
+    }
+    read_body(response.into_body().into_reader(), max_bytes, allowed)
+}
+
+fn read_body(mut reader: impl Read, max_bytes: usize, allowed: impl Fn() -> bool) -> Result<Vec<u8>, String> {
+    let mut body = Vec::new();
+    let mut buffer = [0; 8192];
+    loop {
+        if !allowed() {
+            return Err(DENIED.into());
+        }
+        let count = reader.read(&mut buffer).map_err(|_| "failed to read HTTPS response")?;
+        if count == 0 {
+            return if allowed() { Ok(body) } else { Err(DENIED.into()) };
+        }
+        if count > max_bytes - body.len() {
+            return Err("HTTPS response too large".into());
+        }
+        body.extend_from_slice(&buffer[..count]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn validates_the_whole_authority() {
+        assert_eq!(domain("https://API.example.org:443/path?q=a%20b").unwrap(), "api.example.org");
+        for url in [
+            "http://example.org",
+            "https://example.org:8443",
+            "https://example.org:",
+            "https://example.org:99999",
+            "https://user:secret@example.org/",
+            "https://@example.org",
+            "https://example.org#fragment",
+            "https://localhost",
+            "https://service.local",
+            "https://example.org.",
+            "https://test..org",
+            "https://127.1",
+            "https://0x7f.0x1",
+            "https://[::1]",
+            "https://8.8.8.8",
+        ] {
+            assert_eq!(domain(url).unwrap_err(), INVALID_URL, "{url}");
+        }
+    }
+
+    #[test]
+    fn checks_host_and_consent_before_sending() {
+        let url = "https://api.example.org/private";
+        assert!(fetch(url, "example.org", 1, || panic!("wrong host")).is_err());
+        assert_eq!(fetch(url, "api.example.org", 1, || false).unwrap_err(), DENIED);
+    }
+
+    #[test]
+    fn restricts_dns_answers_to_public_addresses() {
+        for ip in [
+            "0.1.2.3",
+            "10.0.0.1",
+            "100.64.0.1",
+            "127.0.0.1",
+            "169.254.169.254",
+            "172.31.0.1",
+            "192.0.0.1",
+            "192.0.2.1",
+            "192.168.1.1",
+            "198.18.0.1",
+            "224.0.0.1",
+            "255.255.255.255",
+            "::1",
+            "::ffff:7f00:1",
+            "64:ff9b::1",
+            "2001::1",
+            "2001:db8::1",
+            "2002::1",
+            "3fff::1",
+            "fc00::1",
+            "fe80::1",
+            "ff02::1",
+        ] {
+            assert!(!public_address(ip.parse().unwrap()), "{ip}");
+        }
+        assert!(public_address("8.8.8.8".parse().unwrap()));
+        assert!(public_address("2606:4700:4700::1111".parse().unwrap()));
+    }
+
+    #[test]
+    fn rejects_truncation_and_revocation() {
+        assert_eq!(read_body(&b"abc"[..], 3, || true).unwrap(), b"abc");
+        assert!(read_body(&b"abcd"[..], 3, || true).is_err());
+        let granted = Cell::new(true);
+        assert_eq!(read_body(&b"abc"[..], 3, || granted.replace(false)).unwrap_err(), DENIED);
+    }
+}

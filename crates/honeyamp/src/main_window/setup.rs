@@ -1,4 +1,11 @@
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use gpui::{App, Context, Global, PathPromptOptions};
 use honeyamp_core::{
@@ -14,7 +21,29 @@ use super::{
 };
 use crate::app;
 
+/// Workers keep the token for one period of uninterrupted network consent.
+#[derive(Clone, Default)]
+pub(crate) struct Online(Arc<AtomicBool>);
+impl Online {
+    pub(crate) fn allowed(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+    fn set(&mut self, allow: bool) {
+        if allow && !self.allowed() {
+            self.0 = Arc::new(AtomicBool::new(true))
+        }
+        if !allow {
+            self.0.store(false, Ordering::Release)
+        }
+    }
+}
+
+pub(crate) fn plugin_network(cx: &App) -> Online {
+    cx.try_global::<Setup>().map(|s| s.online.clone()).unwrap_or_default()
+}
+
 struct Setup {
+    online: Online,
     path: PathBuf,
     status: Option<SetupStatus>,
     preview: Option<honeyamp_i18n::Language>,
@@ -23,7 +52,7 @@ struct Setup {
 impl Global for Setup {}
 
 pub(crate) fn initialize(options: &PlayerOptions, cx: &mut App) {
-    cx.set_global(Setup { path: options.user_store.clone(), status: None, preview: None });
+    cx.set_global(Setup { online: Online::default(), path: options.user_store.clone(), status: None, preview: None });
 }
 
 pub(crate) fn sync(state: &PlayerState, cx: &mut App) -> (bool, bool) {
@@ -32,6 +61,7 @@ pub(crate) fn sync(state: &PlayerState, cx: &mut App) -> (bool, bool) {
     if first || matches!(state.setup, Some(SetupStatus::Complete { .. })) {
         setup.status = state.setup;
     }
+    setup.online.set(state.ui.network && matches!(state.setup, Some(SetupStatus::Complete { .. })));
     let language = setup.preview.unwrap_or(state.ui.language);
     let config = &mut cx.global_mut::<app::AppState>().config;
     config.appearance.language = state.ui.language;
@@ -214,4 +244,23 @@ fn finish(state: &Welcome, skip: bool, cx: &mut App) -> Result<(), String> {
     store.finish_setup(lyrics, pictures).map_err(|e| e.to_string())?;
     cx.global_mut::<Setup>().status = Some(SetupStatus::Complete { lyrics, pictures });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn permission_tokens_do_not_revive_after_going_offline() {
+        let mut current = Online::default();
+        let startup = current.clone();
+        current.set(true);
+        assert!(!startup.allowed());
+        let job = current.clone();
+        current.set(true);
+        assert!(job.allowed());
+        current.set(false);
+        current.set(true);
+        assert!(!job.allowed());
+        assert!(current.allowed());
+    }
 }
