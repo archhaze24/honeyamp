@@ -30,6 +30,7 @@ struct Lookup<'a> {
     grant: u64,
     network: u64,
     blob: Blob,
+    requested: bool,
     installed: Option<(Registry, String, String, [u8; 32])>,
 }
 
@@ -41,6 +42,7 @@ impl<'a> Lookup<'a> {
             grant: gate.permissions.for_service(service).0.load(Ordering::Acquire),
             network: gate.switch.0.load(Ordering::Acquire),
             blob: None,
+            requested: false,
             installed: None,
         }
     }
@@ -83,9 +85,18 @@ impl<'a> Lookup<'a> {
                 let digest = entry.digest;
                 let live = Registry::open(path).map_err(|e| HttpError::Transport(e.to_string()))?;
                 self.installed = Some((live, interface.to_owned(), id, digest));
-                installed = db
-                    .invoke_selected_matching(interface, "lookup", params.clone(), self, |_, hash| hash == digest)
-                    .map_err(HttpError::Transport)?;
+                let response =
+                    db.invoke_selected_matching(interface, "lookup", params.clone(), self, |_, hash| hash == digest);
+                // Never re-send a request after the guest has reached the network.
+                // A broken guest that failed before I/O can safely yield to the bundled handler.
+                if !self.allowed() || !self.current() {
+                    return Err(HttpError::Offline);
+                }
+                installed = match response {
+                    Ok(value) => value,
+                    Err(_) if !self.requested => None,
+                    Err(e) => return Err(HttpError::Transport(e)),
+                };
                 if installed.is_none() {
                     self.installed = None;
                 }
@@ -122,6 +133,7 @@ impl Host for Lookup<'_> {
         if (service == Service::Lrclib) != (self.service == Service::Lrclib) {
             return Err("wrong grant".into());
         }
+        self.requested = true;
         let response = self
             .gate
             .get_while(service, &format!("https://{host}{path}"), &|| self.current())
@@ -189,6 +201,25 @@ mod tests {
     }
 
     #[test]
+    fn guest_failure_before_network_io_falls_back_to_bundled_provider() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("plugins.sqlite");
+        let mut db = Registry::open(&path).unwrap();
+        let fixtures = Arc::new(Fixtures::default());
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true)).with_registry(Some(path));
+        let manifest = honeyamp_lrclib::MANIFEST;
+        let mut m = Manifest::parse(manifest).unwrap();
+        m.id = "example.broken".into();
+        let package = Package::build(&m, b"\0asm\x01\0\0\0").unwrap();
+        db.install(&package, "local").unwrap();
+        db.approve(&m.id, package.digest()).unwrap();
+        db.select("honeyamp.lyrics", Some(&m.id)).unwrap();
+        let reply = Lookup::new(&gate, Service::Lrclib).run(manifest, fallback, "honeyamp.lyrics", json!({})).unwrap();
+        assert_eq!(reply["kind"], "fallback");
+        assert!(fixtures.asked().is_empty());
+    }
+
+    #[test]
     #[ignore = "build the Wasm examples first"]
     fn installed_metadata_packages_take_over_only_after_selection() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -199,7 +230,7 @@ mod tests {
         let db_path = tmp.path().join("plugins.sqlite");
         let mut db = Registry::open(&db_path).unwrap();
         let fixtures = Arc::new(Fixtures::default());
-        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true)).with_registry(Some(db_path));
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true)).with_registry(Some(db_path.clone()));
         fixtures.answer("https://lrclib.net/api/get", 200, r#"{"instrumental":true}"#);
         fixtures.answer("https://www.wikidata.org/w/api.php?action=query", 200, r#"{"query":{"search":[]}}"#);
         for (service, manifest, interface, example, params, expected) in [
@@ -236,6 +267,14 @@ mod tests {
             assert_eq!(run(), "fallback");
             db.select(interface, Some(&m.id)).unwrap();
             assert_eq!(run(), expected);
+            if service == Service::Lrclib {
+                let outage = Arc::new(Fixtures::default());
+                outage.answer("https://lrclib.net/api/get", 503, "");
+                let unavailable =
+                    Gate::unspaced(outage.clone(), NetworkSwitch::new(true)).with_registry(Some(db_path.clone()));
+                assert!(Lookup::new(&unavailable, service).run(manifest, fallback, interface, params.clone()).is_err());
+                assert_eq!(outage.asked().len(), 1);
+            }
             db.revoke(&m.id).unwrap();
             assert_eq!(run(), "fallback");
         }
