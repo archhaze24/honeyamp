@@ -20,7 +20,7 @@ pub fn domain(url: &str) -> Result<String, String> {
     target(url).map(|(_, host)| host)
 }
 
-fn target(url: &str) -> Result<(Uri, String), String> {
+pub(super) fn target(url: &str) -> Result<(Uri, String), String> {
     let uri = url.parse::<Uri>().map_err(|_| INVALID_URL)?;
     let authority = uri.authority().ok_or(INVALID_URL)?.as_str();
     let host = authority.strip_suffix(":443").unwrap_or(authority).to_ascii_lowercase();
@@ -108,17 +108,7 @@ pub fn fetch_for(
     if !name.eq_ignore_ascii_case(host) {
         return Err("host does not match the approved domain".into());
     }
-    let config = ureq::Agent::config_builder()
-        .tls_config(super::tls_config())
-        .user_agent(super::USER_AGENT)
-        .timeout_global(Some(timeout.min(super::REQUEST_TIMEOUT)))
-        .proxy(None)
-        .https_only(true)
-        .max_redirects(0)
-        .accept_encoding("identity")
-        .http_status_as_error(false)
-        .build();
-    let agent = ureq::Agent::with_parts(config, DefaultConnector::default(), PublicResolver);
+    let agent = agent(timeout);
     if !allowed() {
         return Err(DENIED.into());
     }
@@ -129,7 +119,25 @@ pub fn fetch_for(
     read_body(response.into_body().into_reader(), max_bytes, allowed)
 }
 
-fn read_body(mut reader: impl Read, max_bytes: usize, allowed: impl Fn() -> bool) -> Result<Vec<u8>, String> {
+pub(super) fn agent(timeout: std::time::Duration) -> ureq::Agent {
+    let config = ureq::Agent::config_builder()
+        .tls_config(super::tls_config())
+        .user_agent(super::USER_AGENT)
+        .timeout_global(Some(timeout.min(super::REQUEST_TIMEOUT)))
+        .proxy(None)
+        .https_only(true)
+        .max_redirects(0)
+        .accept_encoding("identity")
+        .http_status_as_error(false)
+        .build();
+    ureq::Agent::with_parts(config, DefaultConnector::default(), PublicResolver)
+}
+
+pub(super) fn read_body(
+    mut reader: impl Read,
+    max_bytes: usize,
+    allowed: impl Fn() -> bool,
+) -> Result<Vec<u8>, String> {
     let mut body = Vec::new();
     let mut buffer = [0; 8192];
     loop {
