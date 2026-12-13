@@ -37,6 +37,16 @@ The queue and library methods return `items`, `total`, `offset` and `limit`. The
 matches part of the artist, title or album name, ignoring case. Filtering happens before paging.
 For all paged methods, `offset` starts at 0 and `limit` defaults to 100 (1–500).
 
+## Plugins
+
+`plugins.list` returns `items` and `total`. Optionally pass `offset`, `limit` or a `query` matching the plugin ID or name.
+Each entry in `items` includes the manifest, source, approval status
+(`enabled`) and rollback availability. Pass `manifest.id` as `id` to `plugins.call`.
+See the plugin's documentation for its methods and parameters.
+For the [SDK example](plugins.md), run `honeyamp api plugins.call '{"id":"example.echo","method":"echo","params":{"id":7}}'`.
+`plugins.review` takes an absolute `path` to a `.hamp` plugin package and opens Settings for review.
+A script cannot grant permissions through this API.
+
 ## Watch for changes
 
 Poll `honeyamp api events.read` and pass the returned `result.cursor` as `after` on the next call,
