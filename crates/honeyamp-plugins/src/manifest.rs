@@ -54,6 +54,10 @@ pub struct Manifest {
     pub runtime: Runtime,
     pub license: Option<String>,
     pub repository: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_link: Option<String>,
     #[serde(default)]
     pub permissions: BTreeSet<Permission>,
     #[serde(default)]
@@ -86,6 +90,16 @@ pub(crate) fn domain(name: &str) -> bool {
         && name.rsplit('.').next().is_some_and(|s| s.bytes().all(|c| c.is_ascii_lowercase()))
 }
 
+fn profile_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    url.len() <= 1024
+        && domain(host)
+        && !url.contains(['\\', '"', '<', '>'])
+        && !url.contains(char::is_whitespace)
+        && !url.contains(char::is_control)
+}
+
 impl Manifest {
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() > 64 * 1024 || !bytes.trim_ascii_start().starts_with(b"{") {
@@ -106,6 +120,19 @@ impl Manifest {
             || self.name.chars().any(char::is_control)
         {
             return Err("invalid plugin identity".into());
+        }
+        if self.author.as_ref().is_some_and(|s| {
+            !valid_text(s, 128)
+                || s.trim() != s
+                || s.contains([
+                    '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}',
+                    '\u{2069}',
+                ])
+        }) {
+            return Err("invalid plugin author".into());
+        }
+        if self.author_link.as_deref().is_some_and(|url| self.author.is_none() || !profile_url(url)) {
+            return Err("an author link requires an author and an HTTPS URL".into());
         }
         if self.license.as_ref().is_some_and(|s| s.len() > 128 || s.chars().any(char::is_control)) {
             return Err("invalid license".into());
@@ -199,6 +226,36 @@ mod tests {
         assert!(parse(&m).is_ok());
         m["actions"]["extra"] = action;
         assert!(parse(&m).is_err());
+    }
+
+    #[test]
+    fn author_is_optional_and_links_require_an_https_destination() {
+        let mut m = json!({"api":1,"id":"example","name":"Example","version":"1.0.0","runtime":"wasm"});
+        let read = |v: &serde_json::Value| Manifest::parse(&serde_json::to_vec(v).unwrap());
+        let old = serde_json::to_value(read(&m).unwrap()).unwrap();
+        assert!(old.get("author").is_none() && old.get("author_link").is_none());
+        m["author_link"] = json!("https://example.org");
+        assert!(read(&m).is_err());
+        m["author"] = json!("Мария");
+        assert!(read(&m).is_ok());
+        m["author_link"] = json!(null);
+        assert!(read(&m).is_ok());
+        for url in [
+            "file:///etc",
+            "http://example.org",
+            "https://user@example.org",
+            "https://example.org\\other",
+            "https://example.org/\n",
+            "https://127.0.0.1",
+        ] {
+            m["author_link"] = json!(url);
+            assert!(read(&m).is_err());
+        }
+        m["author_link"] = json!("https://example.org/users/me");
+        for name in ["", "  ", "A\nB", "A\u{202e}B", &"a".repeat(129)] {
+            m["author"] = json!(name);
+            assert!(read(&m).is_err());
+        }
     }
 
     #[test]
