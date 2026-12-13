@@ -11,6 +11,8 @@ publish = false
 workspace = true
 
 [dependencies]
+honeyamp-bundled = { path = "../honeyamp-bundled" }
+honeyamp-plugins = { path = "../honeyamp-plugins" }
 honeyamp-i18n = { path = "../honeyamp-i18n" }
 chrono = { version = "0.4", default-features = false }
 honeyamp-audio = { path = "../honeyamp-audio" }

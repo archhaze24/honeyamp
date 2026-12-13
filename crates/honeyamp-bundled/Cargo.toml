@@ -1,0 +1,19 @@
+[package]
+name = "honeyamp-bundled"
+description = "Portable lyrics and artist picture providers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+honeyamp-plugin-sdk = { path = "../honeyamp-plugin-sdk" }
+honeyamp-lrc = { path = "../honeyamp-lrc" }
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-normalization = "0.1"

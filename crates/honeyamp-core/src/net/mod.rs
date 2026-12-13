@@ -19,6 +19,7 @@ pub(crate) mod lrclib;
 pub(crate) mod lyrics;
 pub(crate) mod pictures;
 pub mod plugin_http;
+mod providers;
 pub(crate) mod wikimedia;
 
 pub use pictures::{ArtistWish, Picture, cached_picture, load_picture, load_picture_thumbnail};
@@ -76,6 +77,20 @@ pub trait Http: Send + Sync {
     fn get_with_retry_after(&self, url: &str) -> Result<(HttpResponse, Option<Duration>), HttpError> {
         self.get(url).map(|response| (response, None))
     }
+
+    /// Check consent again before following a redirect.
+    /// # Errors
+    /// Returns an error when permission expires or the request fails.
+    fn get_checked(
+        &self,
+        url: &str,
+        allowed: &dyn Fn() -> bool,
+    ) -> Result<(HttpResponse, Option<Duration>), HttpError> {
+        if !allowed() {
+            return Err(HttpError::Offline);
+        }
+        self.get_with_retry_after(url)
+    }
 }
 
 impl std::fmt::Debug for dyn Http {
@@ -96,11 +111,13 @@ fn tls_config() -> ureq::tls::TlsConfig {
 }
 
 /// The HTTP client of the player: HTTPS through rustls with the Mozilla roots, gzip,
-/// redirects followed, the player's [`USER_AGENT`], a timeout per request.
+/// redirects restricted to Commons image delivery, the player's [`USER_AGENT`], a timeout per request.
 pub fn default_client() -> Arc<dyn Http> {
     let agent = ureq::Agent::config_builder()
         .tls_config(tls_config())
         .user_agent(USER_AGENT)
+        .https_only(true)
+        .max_redirects(0)
         .timeout_global(Some(REQUEST_TIMEOUT))
         .http_status_as_error(false)
         .build()
@@ -110,13 +127,45 @@ pub fn default_client() -> Arc<dyn Http> {
 
 struct UreqClient(ureq::Agent);
 
+fn image_redirect(url: &str, location: &str) -> bool {
+    let commons =
+        |s: &str| matches!(plugin_http::domain(s).as_deref(), Ok("commons.wikimedia.org" | "upload.wikimedia.org"));
+    commons(url) && commons(location)
+}
+
 impl Http for UreqClient {
     fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
         self.get_with_retry_after(url).map(|(response, _)| response)
     }
 
     fn get_with_retry_after(&self, url: &str) -> Result<(HttpResponse, Option<Duration>), HttpError> {
-        let response = self.0.get(url).call().map_err(|error| HttpError::Transport(error.to_string()))?;
+        self.get_checked(url, &|| true)
+    }
+
+    fn get_checked(
+        &self,
+        url: &str,
+        allowed: &dyn Fn() -> bool,
+    ) -> Result<(HttpResponse, Option<Duration>), HttpError> {
+        let mut next = url.to_owned();
+        let mut redirects = 0;
+        let response = loop {
+            if !allowed() {
+                return Err(HttpError::Offline);
+            }
+            let response = self.0.get(&next).call().map_err(|_| HttpError::Transport("HTTPS request failed".into()))?;
+            if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+                break response;
+            }
+            let location = response
+                .headers()
+                .get("location")
+                .and_then(|v| v.to_str().ok())
+                .filter(|to| redirects < 4 && image_redirect(&next, to))
+                .ok_or_else(|| HttpError::Transport("unexpected redirect".into()))?;
+            next = location.to_owned();
+            redirects += 1;
+        };
         let status = response.status().as_u16();
         let retry_after = response
             .headers()
@@ -127,9 +176,12 @@ impl Http for UreqClient {
         response
             .into_body()
             .into_reader()
-            .take(MAX_BODY)
+            .take(MAX_BODY + 1)
             .read_to_end(&mut body)
             .map_err(|error| HttpError::Transport(error.to_string()))?;
+        if body.len() as u64 > MAX_BODY {
+            return Err(HttpError::Transport("response too large".into()));
+        }
         Ok((HttpResponse { status, body }, retry_after))
     }
 }
@@ -318,7 +370,13 @@ impl Gate {
         // A later grant never revives a request from before revocation.
         let grant = &self.permissions.for_service(service).0;
         let generation = grant.load(Ordering::Acquire);
-        let allowed = || generation % 2 == 1 && grant.load(Ordering::Acquire) == generation && self.is_on();
+        let epoch = self.switch.0.load(Ordering::Acquire);
+        let allowed = || {
+            epoch == self.switch.0.load(Ordering::Acquire)
+                && generation % 2 == 1
+                && grant.load(Ordering::Acquire) == generation
+                && self.is_on()
+        };
         let spacing =
             if service == Service::Lrclib && self.build.is_some() { BULK_LYRICS_SPACING } else { service.spacing() };
         loop {
@@ -344,7 +402,7 @@ impl Gate {
         if !allowed() {
             return Err(HttpError::Offline);
         }
-        let (response, retry_after) = self.http.get_with_retry_after(url)?;
+        let (response, retry_after) = self.http.get_checked(url, &allowed)?;
         if let Some(retry_at) = retry_after.and_then(|delay| Instant::now().checked_add(delay)) {
             let mut timings = self.timing.lock().unwrap_or_else(PoisonError::into_inner);
             let timing = timings.entry(service).or_default();
@@ -380,15 +438,6 @@ pub(crate) fn write_atomically(path: &std::path::Path, bytes: &[u8]) -> std::io:
     std::fs::write(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, path)).inspect_err(|_| {
         let _ = std::fs::remove_file(&temporary);
     })
-}
-
-/// What [`encode`] leaves as it is: letters, digits and the unreserved `-._~`.
-const UNRESERVED: &percent_encoding::AsciiSet =
-    &percent_encoding::NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_').remove(b'~');
-
-/// Percent-encodes a query value or a part of a path.
-pub(crate) fn encode(value: &str) -> String {
-    percent_encoding::utf8_percent_encode(value, UNRESERVED).to_string()
 }
 
 /// Answers from fixtures, for tests: never the network.
@@ -528,6 +577,22 @@ mod tests {
         assert_eq!(gate.get(Service::Lrclib, "https://lrclib.net/api/get"), Err(HttpError::Offline));
         assert_eq!(gate.get(Service::Lrclib, "https://lrclib.net/api/search"), Err(HttpError::Offline));
         assert_eq!(asked.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn image_delivery_stays_inside_the_grant() {
+        let src = "https://commons.wikimedia.org/wiki/Special:FilePath/Photo.jpg";
+        let dst = "https://upload.wikimedia.org/Photo.jpg";
+        assert!(image_redirect(src, dst));
+        assert!(!image_redirect("https://lrclib.net/api/get", dst));
+        for other in [
+            "http://upload.wikimedia.org/a",
+            "https://upload.wikimedia.org.example.org/a",
+            "https://other.example@commons.wikimedia.org/a",
+            "https://musicbrainz.org/a",
+        ] {
+            assert!(!image_redirect(src, other));
+        }
     }
 
     #[test]

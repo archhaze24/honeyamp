@@ -23,7 +23,7 @@
 
 /// Version of the parser. Raise it whenever the same file parses differently: stored
 /// results of the old parser are then thrown away.
-pub(crate) const PARSER_VERSION: u32 = 3;
+pub const PARSER_VERSION: u32 = 3;
 
 /// Words that, alone on a line (in any case, with any brackets or punctuation around),
 /// mark an instrumental part rather than lyrics.
@@ -104,7 +104,7 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Lrc, LrcEncodingError> {
     decode_bytes(bytes).map(|text| parse(&text))
 }
 
-pub(crate) fn decode_bytes(bytes: &[u8]) -> Result<std::borrow::Cow<'_, str>, LrcEncodingError> {
+pub fn decode_bytes(bytes: &[u8]) -> Result<std::borrow::Cow<'_, str>, LrcEncodingError> {
     let utf16 = |bytes: &[u8], decode: fn([u8; 2]) -> u16| {
         let (pairs, remainder) = bytes.as_chunks::<2>();
         if !remainder.is_empty() {
@@ -209,7 +209,7 @@ fn collapse_spaces(text: &str) -> String {
 /// Local files and tags can also contain ordinary text. Keep verse breaks, but
 /// never treat a header-only file as lyrics or invent timestamps for seeking.
 #[derive(Default)]
-pub(crate) struct LocalLyrics {
+pub struct LocalLyrics {
     pub timed: bool,
     pub lyrics: Lrc,
 }

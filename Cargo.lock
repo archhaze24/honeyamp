@@ -2816,6 +2816,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "honeyamp-bundled"
+version = "0.4.0"
+dependencies = [
+ "honeyamp-lrc",
+ "honeyamp-plugin-sdk",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "honeyamp-core"
 version = "0.4.0"
 dependencies = [
@@ -2823,8 +2835,10 @@ dependencies = [
  "dirs 6.0.0",
  "fastrand",
  "honeyamp-audio",
+ "honeyamp-bundled",
  "honeyamp-i18n",
  "honeyamp-library",
+ "honeyamp-plugins",
  "honeyamp-search",
  "image",
  "percent-encoding",
@@ -2860,6 +2874,7 @@ version = "0.4.0"
 dependencies = [
  "base64",
  "fast_image_resize",
+ "honeyamp-lrc",
  "image",
  "libc",
  "lofty",
@@ -2874,6 +2889,13 @@ dependencies = [
  "unicode-normalization",
  "windows-sys 0.61.2",
  "xxhash-rust",
+]
+
+[[package]]
+name = "honeyamp-lrc"
+version = "0.4.0"
+dependencies = [
+ "thiserror 2.0.21",
 ]
 
 [[package]]

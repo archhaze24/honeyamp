@@ -1,25 +1,7 @@
-//! Asking [LRCLIB](https://lrclib.net) for the lyrics of a track.
-//!
-//! `GET /api/get` with the artist, title, album and duration finds a track when LRCLIB
-//! knows it by those (it takes the duration within two seconds). When it answers that it
-//! does not, or has no synced lyrics, `GET /api/search` by title and artist is tried, and
-//! again with the first credited artist alone for "A feat. B" (LRCLIB often lists only
-//! "A"). A record of a search matches when its title and artist agree, ignoring case,
-//! punctuation and Unicode variants (for the artist the first credited name is enough),
-//! and its duration is within two seconds. Of the matches, synced lyrics come first, then
-//! the closest duration; the album only breaks ties, so a single released on a
-//! compilation still finds its lyrics.
+//! Translate the library's track metadata to the public lyrics interface.
 
-use serde::Deserialize;
-use unicode_normalization::UnicodeNormalization;
-
-use super::{Gate, HttpError, Service, encode};
-
-const BASE: &str = "https://lrclib.net/api";
-
-/// How far the duration of a record may be from the track's, in seconds: LRCLIB's own
-/// rule for `/api/get`.
-const DURATION_SLACK: f64 = 2.0;
+use super::{Gate, HttpError};
+use serde_json::json;
 
 /// The track to find.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,151 +41,27 @@ pub(crate) enum Found {
     Nothing,
 }
 
-/// One record of LRCLIB.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Record {
-    #[serde(default)]
-    track_name: String,
-    #[serde(default)]
-    artist_name: String,
-    #[serde(default)]
-    album_name: String,
-    #[serde(default)]
-    duration: Option<f64>,
-    #[serde(default)]
-    instrumental: bool,
-    #[serde(default)]
-    plain_lyrics: Option<String>,
-    #[serde(default)]
-    synced_lyrics: Option<String>,
-}
-
-impl Record {
-    /// Whether the record has lyrics with times.
-    fn is_synced(&self) -> bool {
-        !self.instrumental
-            && self.synced_lyrics.as_deref().is_some_and(|text| honeyamp_library::lrc::parse(text).is_synced())
-    }
-
-    fn found(self) -> Found {
-        let synced = self.synced_lyrics.filter(|text| honeyamp_library::lrc::parse(text).is_synced());
-        let plain = self.plain_lyrics.filter(|text| !text.trim().is_empty());
-        match (self.instrumental, synced, plain) {
-            (true, _, _) => Found::Instrumental,
-            (false, Some(synced), _) => Found::Synced(synced),
-            (false, None, Some(plain)) => Found::Plain(plain),
-            (false, None, None) => Found::Nothing,
-        }
-    }
-
-    /// How far the record's duration is from the track's, in seconds, when the record is
-    /// a match for `query`; `None` when it is not one. A track of unknown length takes
-    /// any duration, at a distance of 0.
-    fn distance(&self, query: &Query) -> Option<f64> {
-        if normalize(&self.track_name) != normalize(&query.title) || !same_artist(&self.artist_name, &query.artist) {
-            return None;
-        }
-        let Some(wanted) = query.duration_s else { return Some(0.0) };
-        let duration = self.duration.filter(|duration| duration.is_finite() && *duration > 0.0)?;
-        let distance = (duration - f64::from(wanted)).abs();
-        (distance <= DURATION_SLACK).then_some(distance)
-    }
-}
-
-/// A title or a name for comparing: NFKC, lower case, letters and digits only.
-fn normalize(value: &str) -> String {
-    value.nfkc().flat_map(char::to_lowercase).filter(|c| c.is_alphanumeric()).collect()
-}
-
-/// Separators between credited artists, compared in ASCII lower case.
-const ARTIST_SEPARATORS: [&str; 11] =
-    [" feat. ", " feat ", " ft. ", " ft ", " featuring ", " with ", " & ", ", ", " x ", "/", "; "];
-
-/// The first credited artist: "A feat. B", "A & B" and "A, B" all give "A".
-fn primary_artist(artist: &str) -> &str {
-    // ASCII lower case keeps byte offsets, so they are valid in `artist` too.
-    let lower = artist.to_ascii_lowercase();
-    let end = ARTIST_SEPARATORS.iter().filter_map(|separator| lower.find(separator)).min().unwrap_or(artist.len());
-    let primary = artist[..end].trim();
-    if primary.is_empty() { artist } else { primary }
-}
-
-/// The same artist: the whole credit matches, or at least the first credited artist does.
-fn same_artist(record: &str, track: &str) -> bool {
-    normalize(record) == normalize(track) || normalize(primary_artist(record)) == normalize(primary_artist(track))
-}
-
-/// The best match for `query` of a search answer: synced lyrics first, then the closest
-/// duration, then the track's own album; of equals, the first in LRCLIB's order.
-fn best_of(records: Vec<Record>, query: &Query) -> Option<Record> {
-    let album = normalize(&query.album);
-    let mut best: Option<((bool, f64, bool), Record)> = None;
-    for record in records {
-        let Some(distance) = record.distance(query) else { continue };
-        let key = (!record.is_synced(), distance, normalize(&record.album_name) != album);
-        let better = best
-            .as_ref()
-            .is_none_or(|(kept, _)| key.0.cmp(&kept.0).then(key.1.total_cmp(&kept.1)).then(key.2.cmp(&kept.2)).is_lt());
-        if better {
-            best = Some((key, record));
-        }
-    }
-    best.map(|(_, record)| record)
-}
-
-/// Asks LRCLIB for the lyrics of the track.
-///
-/// # Errors
-///
-/// When there was no answer, or an answer that says nothing (a server error, too many
-/// requests): worth asking again later, unlike [`Found::Nothing`].
 pub(crate) fn fetch(gate: &Gate, query: &Query) -> Result<Found, HttpError> {
-    if query.title.trim().is_empty() {
-        return Ok(Found::Nothing);
+    let reply = super::providers::lyrics(
+        gate,
+        json!({
+            "artist":query.artist,"title":query.title,"album":query.album,"duration_s":query.duration_s
+        }),
+    )?;
+    let text = || {
+        reply["text"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| HttpError::Transport("missing lyrics text".into()))
+    };
+    match reply["kind"].as_str() {
+        Some("synced") => Ok(Found::Synced(text()?)),
+        Some("plain") => Ok(Found::Plain(text()?)),
+        Some("nothing") => Ok(Found::Nothing),
+        Some("instrumental") => Ok(Found::Instrumental),
+        _ => Err(HttpError::Transport("unexpected lyrics response".into())),
     }
-    // Plain lyrics or an instrumental mark found on the way, kept while synced lyrics
-    // may still turn up.
-    let mut fallback = Found::Nothing;
-    if let Some(duration) = query.duration_s {
-        let url = format!(
-            "{BASE}/get?artist_name={}&track_name={}&album_name={}&duration={duration}",
-            encode(&query.artist),
-            encode(&query.title),
-            encode(&query.album),
-        );
-        let response = gate.get(Service::Lrclib, &url)?;
-        match response.status {
-            200 => {
-                if let Ok(record) = serde_json::from_slice::<Record>(&response.body) {
-                    match record.found() {
-                        found @ (Found::Synced(_) | Found::Instrumental) => return Ok(found),
-                        found => fallback = found,
-                    }
-                }
-            }
-            404 => {}
-            status => return Err(HttpError::Transport(format!("LRCLIB answered {status}"))),
-        }
-    }
-    let primary = primary_artist(&query.artist);
-    let artists = std::iter::once(query.artist.as_str()).chain((primary.len() < query.artist.len()).then_some(primary));
-    for artist in artists {
-        let url = format!("{BASE}/search?track_name={}&artist_name={}", encode(&query.title), encode(artist));
-        let response = gate.get(Service::Lrclib, &url)?;
-        match response.status {
-            200 => {}
-            404 => continue,
-            status => return Err(HttpError::Transport(format!("LRCLIB answered {status}"))),
-        }
-        let records: Vec<Record> = serde_json::from_slice(&response.body).unwrap_or_default();
-        match best_of(records, query).map(Record::found) {
-            Some(found @ Found::Synced(_)) => return Ok(found),
-            Some(found) if fallback == Found::Nothing => fallback = found,
-            _ => {}
-        }
-    }
-    Ok(fallback)
 }
 
 #[cfg(test)]
@@ -273,43 +131,6 @@ mod tests {
         assert!(
             asked[1].starts_with("https://lrclib.net/api/search?track_name=Lanterns&artist_name=The%20Tin%20Foxes")
         );
-    }
-
-    #[test]
-    fn names_compare_without_case_punctuation_or_width() {
-        assert_eq!(normalize("Ｌanterns (Live!)"), normalize("lanterns live"));
-        assert_eq!(normalize("Sigur Rós"), "sigurrós");
-        assert_eq!(primary_artist("The Tin Foxes feat. Mira"), "The Tin Foxes");
-        assert_eq!(primary_artist("A & B"), "A");
-        assert_eq!(primary_artist("Solo"), "Solo");
-        assert!(same_artist("the tin foxes", "The Tin Foxes feat. Mira"));
-        assert!(same_artist("The Tin Foxes, Mira", "The Tin Foxes feat. Mira"));
-        assert!(!same_artist("Mira", "The Tin Foxes feat. Mira"));
-    }
-
-    #[test]
-    fn the_closest_duration_wins_and_the_album_breaks_ties() {
-        let record = |album: &str, duration: f64, lyrics: &str| Record {
-            track_name: "Lanterns".into(),
-            artist_name: "The Tin Foxes".into(),
-            album_name: album.into(),
-            duration: Some(duration),
-            instrumental: false,
-            plain_lyrics: None,
-            synced_lyrics: Some(format!("[00:01.00] {lyrics}")),
-        };
-        let pick = |records| best_of(records, &query()).map(Record::found);
-        let farther = record("Quiet Water", 202.5, "Farther");
-        let closer = record("Singles", 201.4, "Closer");
-        assert_eq!(pick(vec![farther, closer]), Some(Found::Synced("[00:01.00] Closer".into())));
-        let other = record("Singles", 201.0, "Other album");
-        let own = record("Quiet Water", 201.0, "Own album");
-        assert_eq!(pick(vec![other, own]), Some(Found::Synced("[00:01.00] Own album".into())));
-        let mut plain = record("Quiet Water", 201.0, "");
-        plain.synced_lyrics = None;
-        plain.plain_lyrics = Some("Plain".into());
-        let synced = record("Singles", 202.0, "Synced");
-        assert_eq!(pick(vec![plain, synced]), Some(Found::Synced("[00:01.00] Synced".into())), "synced first");
     }
 
     #[test]

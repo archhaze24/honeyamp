@@ -64,7 +64,7 @@ mod diff;
 mod error;
 pub mod export;
 pub mod ids;
-pub mod lrc;
+pub use honeyamp_lrc as lrc;
 pub mod lyrics;
 pub mod model;
 pub mod mounts;

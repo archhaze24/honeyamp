@@ -1,0 +1,16 @@
+{
+  "api": 1,
+  "id": "honeyamp.artist-pictures",
+  "name": "Artist Pictures",
+  "version": "1.0.0",
+  "runtime": "wasm",
+  "license": "GPL-3.0-or-later",
+  "repository": "https://github.com/archhaze24/honeyamp",
+  "provides": { "honeyamp.artist-picture": "1.0.0" },
+  "permissions": [
+    { "network": "musicbrainz.org" },
+    { "network": "www.wikidata.org" },
+    { "network": "commons.wikimedia.org" },
+    { "network": "upload.wikimedia.org" }
+  ]
+}
