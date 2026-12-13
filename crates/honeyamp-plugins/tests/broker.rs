@@ -101,6 +101,43 @@ fn host_only_calls_explicitly_selected_compatible_providers() {
 }
 
 #[test]
+fn queued_streams_require_the_original_approval_and_exact_host_even_after_switching_sources() {
+    use honeyamp_plugins::source::{PLAYBACK, Playback, Request, SOURCE};
+
+    let module = matching(
+        None,
+        json!({"result":{"stream":{
+            "url":"https://audio.example.org/song", "title":"Rain", "artist":"Cloud",
+            "album":"Sky", "duration_ms":1234, "extension":"mp3"
+        }}}),
+    );
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let mut host = Player::default();
+    let request = Request::Resolve { id: "t".into() };
+    for (id, domain) in [("music", "audio.example.org"), ("other", "example.org")] {
+        let manifest = json!({
+            "id":id, "provides":{(SOURCE):"1.0.0",(PLAYBACK):"1.0.0"}, "permissions":[{"network":domain}]
+        });
+        install(&mut registry, manifest, &module);
+        registry.select(SOURCE, Some(id)).unwrap();
+        let digest = registry.get(id).unwrap().digest;
+        assert_eq!(registry.invoke_source(id, digest, &request, &mut host).is_ok(), id == "music");
+        assert_eq!(registry.resolve_queued(id, digest, "t", &mut host).is_ok(), id == "music");
+    }
+    let digest = registry.get("music").unwrap().digest;
+    assert!(registry.invoke_source("music", digest, &request, &mut host).is_err());
+    let playback = registry.resolve_queued("music", digest, "t", &mut host).unwrap();
+    let Playback::Remote { stream } = playback else { panic!("expected a stream") };
+    let domain = stream.host().unwrap();
+    assert!(registry.stream_allowed("music", digest, domain));
+    assert!(!registry.stream_allowed("music", [0; 32], domain));
+    assert!(registry.resolve_queued("music", [0; 32], "t", &mut host).is_err());
+    registry.revoke("music").unwrap();
+    assert!(!registry.stream_allowed("music", digest, domain));
+    assert!(registry.resolve_queued("music", digest, "t", &mut host).is_err());
+}
+
+#[test]
 fn changing_selection_stops_the_pending_continuation() {
     struct ChangeSelection(Registry, &'static str, Option<&'static str>);
     impl Host for ChangeSelection {

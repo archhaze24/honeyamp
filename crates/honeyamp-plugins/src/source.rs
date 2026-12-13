@@ -1,7 +1,7 @@
-//! Music source and local playback interfaces, version 1. IDs and cursors
+//! Music source and playback interfaces, version 1. IDs and cursors
 //! belong to the selected provider. Discard both when the selection changes.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, fmt};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -95,10 +95,46 @@ pub enum Kind {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Playback {
+#[serde(untagged, deny_unknown_fields)]
+pub enum Playback {
     /// The host must look up this key in its current library before playing.
-    pub track_key: String,
+    Local {
+        track_key: String,
+    },
+    Remote {
+        stream: Stream,
+    },
+}
+
+#[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stream {
+    #[serde(skip_serializing)]
+    pub url: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration_ms: u64,
+    pub extension: String,
+}
+
+impl fmt::Debug for Stream {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Signed URLs can contain credentials.
+        f.debug_struct("Stream")
+            .field("duration_ms", &self.duration_ms)
+            .field("extension", &self.extension)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Stream {
+    pub fn host(&self) -> Result<&str, String> {
+        if self.url.len() > 8192 || !crate::catalog::download_url(&self.url) {
+            return Err("invalid stream URL".into());
+        }
+        Ok(self.url["https://".len()..].split('/').next().unwrap_or_default())
+    }
 }
 
 impl Request {
@@ -197,10 +233,30 @@ impl Request {
                 Ok(Reply::Descriptor(descriptor))
             }
             Self::Resolve { .. } => {
-                let error = "invalid local playback key";
-                let playback: Playback = serde_json::from_value(value).map_err(|_| error)?;
-                if !valid_key(&playback.track_key) {
+                let error = "invalid playback reply";
+                if value.get("stream").is_some_and(|stream| !stream.is_object()) {
                     return Err(error.into());
+                }
+                let playback: Playback = serde_json::from_value(value).map_err(|_| error)?;
+                match &playback {
+                    Playback::Local { track_key } if !valid_key(track_key) => {
+                        return Err("invalid local playback key".into());
+                    }
+                    Playback::Remote { stream } => {
+                        stream.host()?;
+                        if !valid_text(&stream.title, 512)
+                            || !valid_text(&stream.artist, 512)
+                            || !valid_text(&stream.album, 512)
+                            || !(1..=u64::from(u32::MAX)).contains(&stream.duration_ms)
+                            || !matches!(
+                                stream.extension.as_str(),
+                                "mp3" | "flac" | "ogg" | "opus" | "wav" | "m4a" | "aac"
+                            )
+                        {
+                            return Err(error.into());
+                        }
+                    }
+                    Playback::Local { .. } => {}
                 }
                 Ok(Reply::Playback(playback))
             }
@@ -324,6 +380,49 @@ mod tests {
         ] {
             assert!(detail.reply(invalid).is_err());
         }
+    }
+
+    #[test]
+    fn streams_require_secure_urls_and_bounded_metadata_and_keep_urls_private() {
+        let resolve = Request::Resolve { id: "t".into() };
+        let stream = json!({
+            "url":"https://audio.example.org/song?signature=private",
+            "title":"Rain", "artist":"Cloud", "album":"Sky", "duration_ms":1234, "extension":"mp3"
+        });
+        let reply = resolve.reply(json!({"stream":stream})).unwrap();
+        assert!(!format!("{reply:?}").contains("private"));
+        let value = reply.into_value();
+        assert_eq!(value["stream"]["title"], "Rain");
+        assert!(value["stream"].get("url").is_none());
+        for url in [
+            "http://audio.example.org/song",
+            "https://user@audio.example.org/song",
+            "https://audio.example.org:443/song",
+            "https://127.0.0.1/song",
+            "https://[::1]/song",
+            "https://audio.example.org/song#fragment",
+            "https://audio.example.org/song\\path",
+            "https://audio.example.org/song\n",
+            &format!("https://audio.example.org/{}", "a".repeat(8192)),
+        ] {
+            let mut bad = stream.clone();
+            bad["url"] = json!(url);
+            assert!(resolve.reply(json!({"stream":bad})).is_err());
+        }
+        for (field, invalid) in [
+            ("title", json!(" ")),
+            ("artist", json!("a".repeat(513))),
+            ("album", json!("a\nb")),
+            ("duration_ms", json!(0)),
+            ("extension", json!("exe")),
+            ("headers", json!({})),
+        ] {
+            let mut bad = stream.clone();
+            bad[field] = invalid;
+            assert!(resolve.reply(json!({"stream":bad})).is_err());
+        }
+        assert!(resolve.reply(json!({"stream":stream,"track_key":"h:abcdef1234567890abcdef1234567890"})).is_err());
+        assert!(resolve.reply(json!({"stream":[stream["url"],"Rain","Cloud","Sky",1234,"mp3"]})).is_err());
     }
 
     #[test]

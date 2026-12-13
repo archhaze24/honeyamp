@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::{
     MAX_MESSAGE, Manifest, Package, Permission, Registry, Runtime, interfaces::Resolution, native, registry::Error,
-    wasm,
+    source, wasm,
 };
 
 /// The host implements only the public operations allowed below. It checks
@@ -310,20 +310,62 @@ impl Registry {
         &self,
         id: &str,
         digest: [u8; 32],
-        request: &crate::source::Request,
+        request: &source::Request,
         host: &mut dyn Host,
-    ) -> Result<crate::source::Reply, String> {
-        use crate::source::SOURCE;
+    ) -> Result<source::Reply, String> {
+        self.call_source(id, digest, request, Some((source::SOURCE, id)), host)
+    }
+
+    /// Queue entries stay bound to the approved provider even when browsing another source.
+    pub fn resolve_queued(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        track: &str,
+        host: &mut dyn Host,
+    ) -> Result<source::Playback, String> {
+        let request = source::Request::Resolve { id: track.to_owned() };
+        match self.call_source(id, digest, &request, None, host)? {
+            source::Reply::Playback(playback) => Ok(playback),
+            _ => Err("expected playback reply".into()),
+        }
+    }
+
+    /// Recheck each transfer against the live approval without loading the executable.
+    pub fn stream_allowed(&self, id: &str, digest: [u8; 32], domain: &str) -> bool {
+        self.get(id).is_ok_and(|item| {
+            item.enabled
+                && item.digest == digest
+                && provides_v1(&item.manifest, source::SOURCE)
+                && provides_v1(&item.manifest, source::PLAYBACK)
+                && item.manifest.permissions.contains(&Permission::Network(domain.to_owned()))
+        })
+    }
+
+    fn call_source(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        request: &source::Request,
+        selected: Option<(&str, &str)>,
+        host: &mut dyn Host,
+    ) -> Result<source::Reply, String> {
         let package = self.authorized(id).map_err(|e| e.to_string())?;
         if package.digest() != digest
-            || !provides_v1(package.manifest(), SOURCE)
+            || !provides_v1(package.manifest(), source::SOURCE)
             || !provides_v1(package.manifest(), request.interface())
         {
             return Err("unavailable source or playback capability".into());
         }
         let params = interface_request(request.interface(), request.method(), request.params()?)?;
-        let result = self.invoke_package(&package, "interface.call", params, Some((SOURCE, id)), host)?;
-        request.reply(result)
+        let result = self.invoke_package(&package, "interface.call", params, selected, host)?;
+        let reply = request.reply(result)?;
+        if let source::Reply::Playback(source::Playback::Remote { stream }) = &reply
+            && !self.stream_allowed(id, digest, stream.host()?)
+        {
+            return Err("plugin permission denied".into());
+        }
+        Ok(reply)
     }
 
     pub fn invoke_selected(
