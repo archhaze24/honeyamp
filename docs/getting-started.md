@@ -165,6 +165,10 @@ to see which revision of the code you are running.
 Start honeyamp from the application menu or with `honeyamp`. Choose a language and add one or more
 music folders. honeyamp saves and scans each folder as soon as you add it. You can skip the rest of setup without losing those folders.
 
+Open **Language** during setup or in **Settings → General**. Press `/` to search by name or language code.
+Use the arrow keys to select a result and press Enter. During setup, Esc closes the menu or goes back
+one step. Select **Skip setup** to skip the remaining steps.
+
 Choose whether to allow online lookups for lyrics and artist photos. Skipping setup grants neither
 permission. You can change these choices later in **Settings → Plugins**.
 

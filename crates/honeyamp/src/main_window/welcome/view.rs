@@ -152,9 +152,9 @@ impl Card<'_> {
             .justify_center()
             .when(side > 40.0, |logo| {
                 logo.child(div().absolute().size(px(side * 0.79)).rounded(px(side * 0.19)).shadow(theme::glow(
-                    warm(0.34 + 0.36 * flare),
-                    side * (0.23 + 0.07 * flare),
-                    1.0 + side * 0.10 * flare,
+                    warm(0.36 + 0.48 * flare),
+                    side * (0.23 + 0.13 * flare),
+                    1.0 + side * 0.14 * flare,
                 )))
             })
             .when_some(self.image.clone(), |logo, image| logo.child(img(image).size(px(side))))
@@ -373,8 +373,13 @@ impl Card<'_> {
                 .child(div().opacity(amount).relative().top(px(3.0 * (1.0 - amount))).child("✓"));
             permissions = permissions.child(self.permission(Control::Plugin(index), name, description, checkbox));
         }
+        let bounds = self.state.permissions.clone();
         self.intro("welcome-network", "welcome-network-info")
-            .child(permissions)
+            .child(permissions.on_children_prepainted(move |children, _, _| {
+                if let Ok(rows) = children.try_into() {
+                    bounds.set(rows);
+                }
+            }))
             .child(small().mt(px(14.0)).child(tr("welcome-revoke")))
     }
 
@@ -429,14 +434,14 @@ impl Card<'_> {
             .text_color(mix(rgb(INK), rgb(DARK), amount))
             .child(tr(next))
             .when(gold && state.page == Page::Ready, |button| button.child(icon(Icon::Enter, 13.0, rgb(DARK))));
-        let quiet = |control, label, key: &'static str| {
+        let quiet = |control, label| {
             self.button(control)
                 .h(px(37.0))
                 .px(px(if self.narrow { 4.0 } else { 7.0 }))
                 .gap(px(5.0))
                 .text_color(rgb(DIM))
                 .child(tr(label))
-                .child(keycap(key))
+                .when(control == Control::Back, |button| button.child(keycap("Esc")))
         };
         row()
             .flex_none()
@@ -448,9 +453,9 @@ impl Card<'_> {
             .py(px(11.0))
             .px(px(if self.narrow { 7.0 } else { 16.0 }))
             .text_size(px(if self.narrow { 11.0 } else { 13.0 }))
-            .when(state.back().is_some(), |footer| footer.child(quiet(Control::Back, "platform-back", "b")))
+            .when(state.back().is_some(), |footer| footer.child(quiet(Control::Back, "platform-back")))
             .child(div().flex_1())
-            .when(state.page != Page::Ready, |footer| footer.child(quiet(Control::Skip, "welcome-skip", "Esc")))
+            .when(state.page != Page::Ready, |footer| footer.child(quiet(Control::Skip, "welcome-skip")))
             .child(
                 div()
                     .p(px(3.0))
@@ -469,8 +474,32 @@ impl Card<'_> {
         let above = f32::from(anchor.top()) - 12.0;
         let below = viewport.1 - f32::from(anchor.bottom()) - 12.0;
         let up = below < 248.0 && above > below;
-        let height = (if up { above } else { below }).clamp(64.0, 248.0);
+        let height = (if up { above } else { below }).clamp(80.0, 248.0);
         let top = if up { f32::from(anchor.top()) - height - 4.0 } else { f32::from(anchor.bottom()) + 4.0 };
+        let entity = self.entity.clone();
+        let active = picker.editor.is_some();
+        let amount = self.state.motion.value("language-search", active);
+        let search = row()
+            .relative()
+            .h(px(32.0))
+            .px(px(8.0))
+            .mb(px(4.0))
+            .rounded(px(7.0))
+            .bg(white(0.05 + 0.04 * amount))
+            .when_some(picker.editor.as_ref(), |field, (input, _)| {
+                field.child(input.clone()).child(self.state.motion.marker())
+            })
+            .when(!active, |field| {
+                let label = if picker.query.is_empty() { tr("ui-search") } else { &picker.query };
+                field
+                    .cursor_text()
+                    .text_color(rgb(DIM))
+                    .child(div().flex_1().min_w_0().truncate().child(label.to_owned()))
+                    .child("/")
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        entity.update(cx, |this, cx| this.search_languages(window, cx));
+                    })
+            });
         let choices = picker.choices.iter().copied().enumerate().map(|(index, language)| {
             let entity = self.entity.clone();
             row()
@@ -479,16 +508,19 @@ impl Card<'_> {
                 .px(px(10.0))
                 .rounded(px(7.0))
                 .cursor_pointer()
-                .when(!self.state.mouse && index == picker.index, |item| {
-                    item.relative().bg(white(0.08)).child(self.state.motion.marker())
+                .when((active || !self.state.mouse) && index == picker.index, |item| {
+                    item.relative().bg(white(0.08)).when(!active, |item| item.child(self.state.motion.marker()))
                 })
                 .when(self.state.mouse, |item| item.hover(|style| style.bg(white(0.07))))
                 .child(language.name())
                 .child(div().flex_1())
                 .when(language == self.state.language, |item| item.text_color(rgb(GOLD)).child("✓"))
-                .on_click(move |_, _, cx| {
+                .on_click(move |_, window, cx| {
                     entity.update(cx, |this, cx| {
                         if let Some(state) = this.welcome.as_mut() {
+                            if let Some(picker) = &mut state.picker {
+                                picker.blur(window, cx);
+                            }
                             let action = state.choose(language);
                             this.welcome_action(action, cx);
                             cx.notify();
@@ -497,15 +529,18 @@ impl Card<'_> {
                 })
         });
         let entity = self.entity.clone();
+        let list_height = height - 48.0;
         let thumb =
-            scrollbar::thumb(height - 12.0, picker.choices.len() as f32 * 30.0, -f32::from(picker.scroll.offset().y));
+            scrollbar::thumb(list_height, picker.choices.len() as f32 * 30.0, -f32::from(picker.scroll.offset().y));
         div()
             .absolute()
             .inset_0()
-            .child(div().absolute().inset_0().occlude().on_mouse_down(MouseButton::Left, move |_, _, cx| {
+            .child(div().absolute().inset_0().occlude().on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 entity.update(cx, |this, cx| {
                     if let Some(state) = this.welcome.as_mut() {
-                        state.picker = None;
+                        if let Some(mut picker) = state.picker.take() {
+                            picker.blur(window, cx);
+                        }
                         cx.notify();
                     }
                 });
@@ -525,15 +560,24 @@ impl Card<'_> {
                     .bg(rgb(0x262527))
                     .shadow(theme::drop_shadow(6.0, 24.0, 0.0, 0.54))
                     .p(px(5.0))
+                    .child(search)
                     .child(
                         div()
-                            .id("setup-language-list")
-                            .size_full()
-                            .overflow_y_scroll()
-                            .track_scroll(&picker.scroll)
-                            .children(choices),
-                    )
-                    .when_some(thumb, |menu, thumb| menu.child(scrollbar::bar(thumb, white(0.28)))),
+                            .relative()
+                            .h(px(list_height))
+                            .child(
+                                div()
+                                    .id("setup-language-list")
+                                    .size_full()
+                                    .overflow_y_scroll()
+                                    .track_scroll(&picker.scroll)
+                                    .when(picker.choices.is_empty(), |list| {
+                                        list.child(small().px(px(8.0)).child(tr("app-empty")))
+                                    })
+                                    .children(choices),
+                            )
+                            .when_some(thumb, |menu, thumb| menu.child(scrollbar::bar(thumb, white(0.28)))),
+                    ),
             )
     }
 }
@@ -573,7 +617,7 @@ impl MainWindow {
         let breathing = state.page == Page::Start && !clock.reduce_motion() && !honeyamp_ui::power::still(cx);
         let breath = if breathing {
             let phase = frame.now.since(entered) * std::f32::consts::TAU / 8.0;
-            0.13 * (1.0 - phase.cos())
+            0.45 * (1.0 - phase.cos())
         } else {
             0.0
         };

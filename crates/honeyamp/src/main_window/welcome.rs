@@ -4,10 +4,13 @@ mod view;
 
 use std::{cell::Cell, path::PathBuf, rc::Rc};
 
-use gpui::{Bounds, Context, Pixels, Point, ScrollHandle, Window};
+use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Point, ScrollHandle, Window, px};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_i18n::Language;
-use honeyamp_ui::motion::Time;
+use honeyamp_ui::{
+    motion::Time,
+    text_input::{TextInput, TextInputEvent},
+};
 
 use super::MainWindow;
 
@@ -44,6 +47,13 @@ struct Picker {
     choices: Vec<Language>,
     index: usize,
     scroll: ScrollHandle,
+    query: String,
+    editor: Option<(Entity<TextInput>, Option<FocusHandle>)>,
+}
+
+pub(super) fn language_matches(language: Language, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    language.name().to_lowercase().contains(&query) || language.code().to_lowercase().contains(&query)
 }
 
 impl Picker {
@@ -52,11 +62,27 @@ impl Picker {
         let index = choices.iter().position(|choice| *choice == language).unwrap_or_default();
         let scroll = ScrollHandle::new();
         scroll.scroll_to_item(index);
-        Self { choices, index, scroll }
+        Self { choices, index, scroll, query: String::new(), editor: None }
+    }
+
+    fn filter(&mut self, query: &str) {
+        self.query = query.into();
+        self.choices = Language::choices().filter(|&lang| language_matches(lang, query)).collect();
+        self.index = 0;
+        self.scroll.set_offset(Default::default());
+    }
+
+    fn blur(&mut self, window: &mut Window, cx: &mut Context<MainWindow>) {
+        if let Some((_, Some(prior))) = self.editor.take() {
+            window.focus(&prior, cx);
+        }
     }
 
     fn navigate(&mut self, key: Key, shift: bool) {
         let count = self.choices.len();
+        if count == 0 {
+            return;
+        }
         self.index = match key {
             Key::Home => 0,
             Key::End => count - 1,
@@ -86,6 +112,7 @@ pub(super) struct Welcome {
     language_bounds: Rc<Cell<Bounds<Pixels>>>,
     folders_scroll: ScrollHandle,
     body_scroll: ScrollHandle,
+    permissions: Rc<Cell<[Bounds<Pixels>; 3]>>,
     mouse: bool,
     anchor: Option<Point<Pixels>>,
     opened: Option<Time>,
@@ -95,6 +122,10 @@ pub(super) struct Welcome {
 }
 
 impl Welcome {
+    pub(super) fn editing_text(&self) -> bool {
+        self.picker.as_ref().is_some_and(|picker| picker.editor.is_some())
+    }
+
     pub(super) fn new(
         language: Language,
         folders: Vec<PathBuf>,
@@ -118,6 +149,7 @@ impl Welcome {
             language_bounds: Rc::default(),
             folders_scroll: ScrollHandle::new(),
             body_scroll: ScrollHandle::new(),
+            permissions: Rc::default(),
             mouse: false,
             anchor: None,
             opened: None,
@@ -246,10 +278,24 @@ impl Welcome {
         match self.cursor {
             Remove(row) => self.folders_scroll.scroll_to_item(row),
             Language if self.page == Page::Start => self.body_scroll.set_offset(-self.body_scroll.max_offset()),
-            Network => self.body_scroll.set_offset(Default::default()),
-            Plugin(_) | Add => self.body_scroll.set_offset(-self.body_scroll.max_offset()),
+            Network => self.reveal_permission(0),
+            Plugin(index) => self.reveal_permission(index + 1),
+            Add => self.body_scroll.set_offset(-self.body_scroll.max_offset()),
             _ => {}
         }
+    }
+
+    fn reveal_permission(&self, index: usize) {
+        let row = self.permissions.get()[index];
+        let viewport = self.body_scroll.bounds();
+        let mut offset = self.body_scroll.offset();
+        if row.top() < viewport.top() {
+            offset.y += viewport.top() - row.top();
+        } else if row.bottom() > viewport.bottom() {
+            offset.y -= row.bottom() - viewport.bottom();
+        }
+        offset.y = offset.y.clamp(-self.body_scroll.max_offset().y, px(0.0));
+        self.body_scroll.set_offset(offset);
     }
 
     fn activate(&mut self, control: Control) -> Option<Action> {
@@ -304,27 +350,36 @@ impl Welcome {
         }
         let moving =
             matches!(key, Key::Up | Key::Down | Key::Left | Key::Right | Key::Tab | Key::Char('h' | 'j' | 'k' | 'l'));
-        if !moving && (repeat || !matches!(key, Key::Escape | Key::Enter | Key::Char('b' | 'g') | Key::Home | Key::End))
-        {
+        if !moving && (repeat || !matches!(key, Key::Escape | Key::Enter | Key::Char('g') | Key::Home | Key::End)) {
+            return None;
+        }
+        if key == Key::Escape && self.picker.is_none() && self.back().is_none() {
             return None;
         }
         self.mouse = false;
         self.anchor = Some(pointer);
+        if repeat {
+            self.motion.jump();
+        }
         if let Some(picker) = &mut self.picker {
             match key {
-                Key::Escape | Key::Char('b' | 'g') => self.picker = None,
+                Key::Escape | Key::Char('g') => self.picker = None,
                 Key::Enter => {
-                    let language = picker.choices[picker.index];
+                    let language = *picker.choices.get(picker.index)?;
                     return Some(self.choose(language));
                 }
-                _ => picker.navigate(key, modifiers.shift),
+                _ => {
+                    let old = picker.index;
+                    picker.navigate(key, modifiers.shift);
+                    if picker.index.abs_diff(old) > 1 {
+                        self.motion.jump();
+                    }
+                }
             }
             return None;
         }
         match key {
-            Key::Escape if self.page == Page::Ready => Some(Action::Finish),
-            Key::Escape => Some(Action::Skip),
-            Key::Char('b') => {
+            Key::Escape => {
                 if let Some(page) = self.back() {
                     self.enter(page);
                 }
@@ -346,13 +401,59 @@ impl Welcome {
 }
 
 impl MainWindow {
-    pub(super) fn welcome_key(&mut self, stroke: KeyStroke, repeat: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn search_languages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(picker) = self.welcome.as_mut().and_then(|state| state.picker.as_mut()) else { return };
+        let prior = window.focused(cx);
+        let input = cx.new(|cx| TextInput::new(honeyamp_i18n::tr("ui-search"), window, cx));
+        input.update(cx, |input, cx| input.set_text(&picker.query, window, cx));
+        cx.subscribe_in(&input, window, |this, input, event: &TextInputEvent, _, cx| {
+            if *event == TextInputEvent::Changed
+                && let Some(state) = this.welcome.as_mut()
+                && let Some(picker) = state.picker.as_mut()
+            {
+                picker.filter(input.read(cx).text());
+                state.motion.jump();
+                cx.notify();
+            }
+        })
+        .detach();
+        window.focus(&input.read(cx).focus_handle(cx), cx);
+        picker.editor = Some((input, prior));
+        cx.notify();
+    }
+
+    pub(super) fn welcome_key(
+        &mut self,
+        stroke: KeyStroke,
+        repeat: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if stroke == KeyStroke::plain(Key::Space) {
+            return false;
+        }
+        if let Some(state) = self.welcome.as_mut()
+            && let Some(picker) = &mut state.picker
+        {
+            if picker.editor.is_some() {
+                match stroke.key {
+                    Key::Escape | Key::Enter if repeat => return true,
+                    Key::Enter if picker.choices.is_empty() => return true,
+                    Key::Escape | Key::Enter | Key::Up | Key::Down | Key::Tab => picker.blur(window, cx),
+                    _ => return false,
+                }
+            } else if stroke == KeyStroke::plain(Key::Char('/')) {
+                self.search_languages(window, cx);
+                return true;
+            }
+        }
         if let Some(state) = self.welcome.as_mut()
             && let Some(action) = state.key(stroke, repeat, window.mouse_position())
         {
             self.welcome_action(action, cx);
         }
         cx.notify();
+        true
     }
 }
 
@@ -436,21 +537,47 @@ mod tests {
         press(&mut state, Key::Down);
         press(&mut state, Key::Enter);
         assert_eq!(state.page, Page::Ready);
-        assert_eq!(press(&mut state, Key::Escape), Some(Action::Finish));
         press(&mut state, Key::Char('b'));
+        assert_eq!(state.page, Page::Ready);
+        assert_eq!(press(&mut state, Key::Escape), None);
         assert_eq!(state.page, Page::Network);
-        assert_eq!(press(&mut state, Key::Escape), Some(Action::Skip));
+        assert_eq!(press(&mut state, Key::Escape), None);
+        assert_eq!(state.page, Page::Library);
+        assert_eq!(press(&mut state, Key::Escape), None);
+        assert_eq!(state.page, Page::Start);
+        assert_eq!(press(&mut state, Key::Escape), None);
+        assert_eq!(state.page, Page::Start);
+        press(&mut state, Key::Char('h'));
+        assert_eq!(press(&mut state, Key::Enter), Some(Action::Skip));
     }
 
     #[test]
     fn upgrade_never_asks_for_folders() {
         let mut state = Welcome::new(Language::default(), vec!["music".into()], false, [false; 2], true, None);
-        press(&mut state, Key::Char('b'));
+        assert_eq!(press(&mut state, Key::Escape), None);
         assert_eq!(state.page, Page::Network);
         press(&mut state, Key::Down);
         press(&mut state, Key::Left);
         press(&mut state, Key::Left);
         assert_eq!(state.cursor, Control::Skip);
+    }
+
+    #[test]
+    fn language_search_matches_native_names_and_codes_and_handles_empty_results() {
+        let mut state = setup();
+        press(&mut state, Key::Char('g'));
+        let picker = state.picker.as_mut().unwrap();
+        picker.filter(" РУСС ");
+        let russian = Language::parse("ru").unwrap();
+        assert_eq!(picker.choices, [russian]);
+        picker.filter("RU");
+        assert!(picker.choices.contains(&russian));
+        picker.filter("missing");
+        assert!(picker.choices.is_empty());
+        assert_eq!(press(&mut state, Key::Down), None);
+        assert_eq!(press(&mut state, Key::Enter), None);
+        state.picker.as_mut().unwrap().filter("рус");
+        assert_eq!(press(&mut state, Key::Enter), Some(Action::Language(russian)));
     }
 
     #[test]
@@ -479,6 +606,8 @@ mod tests {
         assert!(!state.pointer(point(px(3.0), px(4.0)), false));
         assert!(state.pointer(point(px(7.0), px(0.0)), false));
         assert_eq!(state.cursor, Control::Primary);
+        assert_eq!(press(&mut state, Key::Escape), None);
+        assert!(state.mouse);
         state.enter(Page::Library);
         assert!(state.mouse);
         press(&mut state, Key::Down);

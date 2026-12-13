@@ -2172,15 +2172,16 @@ impl MainWindow {
             }
             return;
         }
-        if self.welcome.is_some() {
-            if let Some((stroke, _)) = keyseq::read(&event.keystroke, keyseq::layout(cx), false) {
-                if stroke == honeyamp_core::keys::KeyStroke::plain(honeyamp_core::keys::Key::Space) {
+        if let Some(welcome) = &self.welcome {
+            let editing = welcome.editing_text();
+            if let Some((stroke, _)) = keyseq::read(&event.keystroke, keyseq::layout(cx), editing) {
+                if !editing && stroke == honeyamp_core::keys::KeyStroke::plain(honeyamp_core::keys::Key::Space) {
                     self.handle_key(&event.keystroke, event.is_held, KeyContext::Grid, window, cx);
-                } else {
-                    self.welcome_key(stroke, event.is_held, window, cx);
+                    cx.stop_propagation();
+                } else if self.welcome_key(stroke, event.is_held, window, cx) {
+                    cx.stop_propagation();
                 }
             }
-            cx.stop_propagation();
             return;
         }
         if self.active_search(cx).is_some() {
