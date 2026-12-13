@@ -228,10 +228,9 @@ impl AlbumBody {
     }
 
     /// How the album's content is laid out `width` wide, with the large cover beside
-    /// the list where it fits (`with_cover`).
-    pub fn geometry(&self, width: f32, with_cover: bool) -> PanelGeometry {
-        PanelGeometry::new(width, &self.lines, with_cover, !self.details.reasons.is_empty())
-            .with_meta_open(self.meta_open)
+    /// the list where it fits.
+    pub fn geometry(&self, width: f32) -> PanelGeometry {
+        PanelGeometry::new(width, &self.lines, !self.details.reasons.is_empty()).with_meta_open(self.meta_open)
     }
 }
 
@@ -291,8 +290,7 @@ impl GroupBody {
     /// How the panel is laid out `width` wide.
     pub fn geometry(&self, width: f32) -> GroupGeometry {
         let reasons = self.details.albums.iter().any(|album| !album.reasons.is_empty());
-        let open =
-            self.open.as_ref().map(|(index, body)| (*index, body.geometry(GroupGeometry::card_width(width), false)));
+        let open = self.open.as_ref().map(|(index, body)| (*index, body.geometry(GroupGeometry::card_width(width))));
         GroupGeometry::new(width, self.aim, self.details.albums.len(), reasons, open)
     }
 
@@ -343,7 +341,7 @@ impl Panel {
     /// The height of the content at rest, for a panel `width` wide.
     pub fn rest_height(&self, width: f32) -> f32 {
         match &self.content {
-            Content::Album(body) => body.geometry(width, true).height,
+            Content::Album(body) => body.geometry(width).height,
             Content::Group(group) => group.geometry(width).height,
         }
     }
@@ -388,7 +386,7 @@ impl Panel {
     /// geometry of that list, for a panel `width` wide.
     pub fn album_frame(&self, width: f32) -> Option<(f32, PanelGeometry)> {
         match &self.content {
-            Content::Album(body) => Some((0.0, body.geometry(width, true))),
+            Content::Album(body) => Some((0.0, body.geometry(width))),
             Content::Group(group) => {
                 let geometry = group.geometry(width);
                 Some((geometry.album_top, geometry.album?))
@@ -738,7 +736,7 @@ impl Model {
         self.events.extend(closed.into_iter().map(GridEvent::Closed));
         let covers = std::mem::take(&mut self.covers);
         self.covers = covers.into_iter().filter(|(key, _)| self.wants_cover(*key)).collect();
-        if self.large_cover.as_ref().is_some_and(|(key, _)| !self.index.contains_key(key)) {
+        if self.large_cover.as_ref().is_some_and(|(key, _)| !self.accepts_large_cover(*key)) {
             self.large_cover = None;
         }
 
@@ -1191,8 +1189,12 @@ impl Model {
         true
     }
 
+    fn accepts_large_cover(&self, key: AlbumKey) -> bool {
+        self.index.contains_key(&key) || self.open_panel().and_then(Panel::album_body).is_some_and(|b| b.key == key)
+    }
+
     pub fn set_large_cover(&mut self, key: AlbumKey, image: Arc<RenderImage>) -> bool {
-        if self.index_of(key).is_none() {
+        if !self.accepts_large_cover(key) {
             return false;
         }
         self.large_cover = Some((key, image));
@@ -1844,7 +1846,9 @@ impl Model {
                     if self.is_group_open() {
                         self.enter_strip(clock, now)
                     } else {
-                        self.enter_tracks_column(false, clock, now) || self.move_by_rows(1, clock, now)
+                        self.enter_tracks_column(false, clock, now)
+                            || self.enter_meta(clock, now)
+                            || self.move_by_rows(1, clock, now)
                     }
                 }
                 _ => self.move_by_rows(1, clock, now),
@@ -3401,7 +3405,7 @@ mod tests {
             model.select(open, &clock, at);
             model.open(AlbumKey(open as u64), details(tracks), &clock, at);
             model.prepare(Time(2.0), width, HEIGHT, 0.0, &clock);
-            let geometry = PanelGeometry::new(model.panel_width(), &panel::lines(&details(tracks).tracks), true, false);
+            let geometry = PanelGeometry::new(model.panel_width(), &panel::lines(&details(tracks).tracks), false);
             assert_eq!(geometry.columns, expected_columns, "{width}");
             for column in 0..cols {
                 let under = ((column as f32 + 0.5) / cols as f32 * geometry.columns as f32) as usize;
@@ -3521,6 +3525,27 @@ mod tests {
         assert_eq!(model.focus(), GridFocus::Strip);
         assert_eq!(model.strip_selection(), Some(AlbumKey(1002)));
         assert!(!model.refresh_group(key, group([999, 1000, 1002]), &clock, Time(6.0)));
+    }
+
+    #[test]
+    fn a_group_album_sizes_its_cover_to_the_card_and_rejects_late_artwork() {
+        let (mut model, clock) = grid();
+        let key = AlbumKey(7);
+        let first = AlbumKey(1000);
+        let second = AlbumKey(1001);
+        model.open_group(key, group(1000..1002), &clock, Time(1.0));
+        assert!(model.open_group_album(key, first, details(1), &clock, Time(2.0)));
+        let group = model.open_panel().unwrap().group().unwrap();
+        for (width, cover) in [(680.0, 200.0), (480.0, 132.0), (479.0, 0.0)] {
+            let card = group.geometry(width).album.unwrap();
+            assert_eq!(card.cover, cover);
+            assert!(card.height >= cover + 2.0 * panel::PAD);
+        }
+        assert!(model.set_large_cover(first, image()));
+        assert!(model.open_group_album(key, second, details(1), &clock, Time(3.0)));
+        assert!(model.set_large_cover(second, image()));
+        assert!(!model.set_large_cover(first, image()));
+        assert_eq!(model.large_cover.unwrap().0, second);
     }
 
     #[test]

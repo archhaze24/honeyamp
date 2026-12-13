@@ -45,7 +45,7 @@ pub use panel::{AlbumDetails, AlbumTrack, GroupAlbum, GroupDetails, MetaPart, Tr
 use panel::{GroupGeometry, PanelGeometry, PanelLine, ink};
 
 use crate::{
-    controls::{Button, ButtonStyle, button_surface, hover_surface},
+    controls::{Button, ButtonStyle, IconButton, button_surface, hover_surface},
     icon::{Icon, icon},
     images::ImageStore,
     marquee,
@@ -514,9 +514,41 @@ const UNMARKED: f32 = 0.45;
 
 type InitialCovers = Box<dyn FnOnce(&[AlbumKey], &mut App) -> Vec<(AlbumKey, Arc<RenderImage>)>>;
 
+/// Editing requests from the open playlist.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaylistEvent {
+    /// Open the track picker.
+    Add,
+    /// Move a row to a gap numbered before removal of the source.
+    Drag {
+        /// Index of the row being moved.
+        from: usize,
+        /// Number of rows above the insertion point.
+        gap: usize,
+    },
+    /// Select a row without starting playback.
+    Focus(usize),
+}
+
+struct PlaylistPress {
+    key: AlbumKey,
+    from: usize,
+    start: Point<Pixels>,
+    dragging: bool,
+}
+
+impl PlaylistPress {
+    fn gap(&self, index: usize, below: bool) -> Option<usize> {
+        let gap = index + usize::from(below);
+        (self.dragging && gap != self.from && gap != self.from + 1).then_some(gap)
+    }
+}
+
 /// The album grid view.
 pub struct AlbumGrid {
     model: Model,
+    playlist_editing: bool,
+    playlist_press: Option<PlaylistPress>,
     visual: visual::Visual,
     swipe: SwipeFeedback,
     initial_covers: Option<InitialCovers>,
@@ -547,6 +579,7 @@ pub struct AlbumGrid {
 }
 
 impl EventEmitter<GridEvent> for AlbumGrid {}
+impl EventEmitter<PlaylistEvent> for AlbumGrid {}
 
 impl Focusable for AlbumGrid {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -567,6 +600,8 @@ impl AlbumGrid {
         crate::spectrum::observe(cx);
         Self {
             model: Model::new(albums),
+            playlist_editing: false,
+            playlist_press: None,
             visual: visual::Visual::default(),
             swipe: SwipeFeedback::content(56.0),
             initial_covers: None,
@@ -582,6 +617,32 @@ impl AlbumGrid {
             cursor_mark: cursor::Mark::default(),
             cursor_target: None,
             morph: None,
+        }
+    }
+
+    /// Use playlist actions and allow reordering the tracks of an open tile.
+    /// The reserved key `AlbumKey(u64::MAX)` shows a plus for creating a playlist.
+    pub fn enable_playlist_editing(&mut self) {
+        self.playlist_editing = true;
+    }
+
+    fn drag_playlist(&mut self, event: &gpui::MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(press) = &mut self.playlist_press else { return };
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.playlist_press = None;
+        } else {
+            let delta = event.position - press.start;
+            if !press.dragging && f32::from(delta.x).hypot(f32::from(delta.y)) < 5.0 {
+                return;
+            }
+            press.dragging = true;
+        }
+        cx.notify();
+    }
+
+    fn release_playlist(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.playlist_press.take().is_some_and(|press| press.dragging) {
+            cx.notify();
         }
     }
 
@@ -1523,7 +1584,10 @@ impl AlbumGrid {
                         .border_1()
                         .border_color(hairline)
                         .shadow(shadow());
-                    if album.missing_cover {
+                    if self.playlist_editing && album.key == AlbumKey(u64::MAX) {
+                        let ink = Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.65 };
+                        cover = cover.flex().items_center().justify_center().child(icon(Icon::Add, side * 0.4, ink));
+                    } else if album.missing_cover {
                         cover = crate::fades::missing_art(cover, side, album.colors.primary);
                     }
                     return (cover.into_any_element(), false);
@@ -1672,7 +1736,7 @@ impl AlbumGrid {
                 window.focus(&this.focus, cx);
                 // The tiles may have changed since this frame: go by the key.
                 let Some(index) = this.model.index_of(key) else { return };
-                if this.visual_click(event, Scope::Tiles, index, cx) {
+                if !this.playlist_editing && this.visual_click(event, Scope::Tiles, index, cx) {
                     return;
                 }
                 if event.click_count() >= 2 {
@@ -1748,15 +1812,8 @@ impl AlbumGrid {
 
         let (children, settling) = match &panel.content {
             Content::Album(body) => {
-                let geometry = body.geometry(width, true);
+                let geometry = body.geometry(width);
                 let mut children = Vec::new();
-                if geometry.cover > 0.0 {
-                    children.push(
-                        self.large_cover(album, geometry.cover)
-                            .on_mouse_down(MouseButton::Right, right_click_menu(GridMenuTarget::Album(panel.key), cx))
-                            .into_any_element(),
-                    );
-                }
                 let frame_in = AlbumFrame { left: 0.0, top: 0.0, width, screen_top: top, shown, viewport };
                 let settling = self.album_content(
                     body,
@@ -1831,8 +1888,7 @@ impl AlbumGrid {
     }
 
     /// The large cover at the left of an album's panel.
-    fn large_cover(&self, album: &GridAlbum, side: f32) -> Div {
-        let GridAlbum { key, colors, .. } = *album;
+    fn large_cover(&self, key: AlbumKey, colors: CoverColors, missing: bool, side: f32) -> Div {
         let image = self
             .model
             .large_cover
@@ -1841,16 +1897,13 @@ impl AlbumGrid {
             .map(|(_, image)| image.clone())
             .or_else(|| self.model.covers.get(&key).map(|cover| cover.image.clone()));
         let mut cover = div()
-            .absolute()
-            .left(px(panel::PAD))
-            .top(px(panel::PAD))
             .size(px(side))
             .rounded(px(radius::COVER))
             .bg(placeholder(colors.primary))
             .shadow(theme::drop_shadow(16.0, 36.0, -10.0, 0.65));
         if let Some(image) = image {
             cover = cover.child(img(image).size(px(side)).rounded(px(radius::COVER)).object_fit(ObjectFit::Cover));
-        } else if album.missing_cover {
+        } else if missing {
             cover = crate::fades::missing_art(cover, side, colors.primary);
         }
         cover
@@ -1881,35 +1934,77 @@ impl AlbumGrid {
         // How far the content has appeared: the header first, then line after line.
         let appear = |delay: f32| if reduce { 1.0 } else { ((age - delay) / LINE_FADE).clamp(0.0, 1.0) };
         let stagger = LINES_STAGGER.min(0.3 / geometry.rows.max(1) as f32);
-        let settling = !reduce && age < LINES_DELAY + geometry.rows as f32 * stagger + LINE_FADE;
+        let mut settling = !reduce && age < LINES_DELAY + geometry.rows as f32 * stagger + LINE_FADE;
         let in_meta = place.focus == Some(GridFocus::Meta);
         let in_tracks = place.focus == Some(GridFocus::Tracks);
         let morphing = self.morph.is_some();
         let id_base = place.slot * 100_000;
         // Panel slots shift as preceding panels finish closing. The same album
         // can also appear in two groups during a transition.
-        let panel_key = self.model.panels[place.slot].key;
+        let panel = &self.model.panels[place.slot];
+        let panel_key = panel.key;
         let meta_id: SharedString = format!("meta-{}-{}", panel_key.0, key.0).into();
         let track_id: SharedString = format!("track-{}-{}", panel_key.0, key.0).into();
 
+        if geometry.cover > 0.0 {
+            let tile = &self.model.albums[panel.album];
+            let side = geometry.cover;
+            let cover = if self.playlist_editing {
+                let (art, fading) = self.tile_art(tile, side, frame.now, white(0.07));
+                settling |= fading;
+                div().size(px(side)).child(art)
+            } else if let Some(group) = panel.group()
+                && let Some((index, _)) = &group.open
+            {
+                let album = &group.details.albums[*index];
+                self.large_cover(key, album.colors, album.missing_cover, side)
+            } else {
+                self.large_cover(key, tile.colors, tile.missing_cover, side)
+            };
+            children.push(
+                cover
+                    .absolute()
+                    .left(px(at.left + panel::PAD))
+                    .top(px(at.top + panel::PAD))
+                    .on_mouse_down(MouseButton::Right, right_click_menu(album_menu, cx))
+                    .into_any_element(),
+            );
+        }
+
         let text_left = at.left + geometry.text_left();
         let title = self.album_title(key, place.slot);
-        let mut actions = div().flex().flex_none().gap(px(6.0)).child(
-            Button::new(("play", id_base + key.0 as usize % 100_000), tr("ui-play"))
-                .icon(Icon::Play)
-                .style(ButtonStyle::Primary)
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Play(key)))),
-        );
-        if geometry.all_actions {
-            actions = actions
-                .child(
-                    Button::new(("next", id_base), tr("ui-play-next-short"))
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::PlayNext(key)))),
-                )
-                .child(
-                    Button::new(("queue", id_base), tr("ui-enqueue-short"))
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Enqueue(key)))),
+        let empty_playlist = self.playlist_editing && body.details.tracks.is_empty();
+        let mut actions = div().flex().flex_none().gap(px(6.0));
+        if !empty_playlist {
+            actions = actions.child(
+                Button::new(("play", id_base + key.0 as usize % 100_000), tr("ui-play"))
+                    .icon(Icon::Play)
+                    .style(ButtonStyle::Primary)
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Play(key)))),
+            );
+            if self.playlist_editing && geometry.all_actions {
+                actions = actions.child(
+                    Button::new(("add-tracks", id_base), tr("playlist-add-tracks"))
+                        .style(ButtonStyle::Secondary)
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(PlaylistEvent::Add))),
                 );
+            } else if self.playlist_editing {
+                actions = actions.child(
+                    IconButton::new(("add-tracks", id_base), Icon::Add)
+                        .tooltip(tr("playlist-add-tracks"))
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(PlaylistEvent::Add))),
+                );
+            } else if geometry.all_actions {
+                actions = actions
+                    .child(
+                        Button::new(("next", id_base), tr("ui-play-next-short"))
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::PlayNext(key)))),
+                    )
+                    .child(
+                        Button::new(("queue", id_base), tr("ui-enqueue-short"))
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Enqueue(key)))),
+                    );
+            }
         }
         // The line under the title: text and links between dots. Its first and last
         // parts (artist and year; tracks and length) always show; the foldable parts
@@ -2183,15 +2278,59 @@ impl AlbumGrid {
                         // While the cursor glides in, its stand-in is the outline.
                         let drawn = cursor && !morphing;
                         let marked = self.visual_track_alpha(key, track_index, frame.now);
-                        track_line(line, body, track_index, (drawn, marked, hover), self.bars_frame, dim_shift, palette)
-                            .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
+                        let mut line = track_line(
+                            line,
+                            body,
+                            track_index,
+                            (drawn, marked, hover),
+                            self.bars_frame,
+                            dim_shift,
+                            palette,
+                        );
+                        if self.playlist_editing && self.open_album() == Some(key) && self.visual_count().is_none() {
+                            line = line.on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, event: &MouseDownEvent, _, _| {
+                                    if !event.modifiers.shift && !toggle_modifier(event.modifiers) {
+                                        this.playlist_press = Some(PlaylistPress {
+                                            key,
+                                            from: track_index,
+                                            start: event.position,
+                                            dragging: false,
+                                        });
+                                    }
+                                }),
+                            );
+                            if let Some(bounds) = self.swipe.bounds().get() {
+                                let origin = bounds.origin
+                                    + point(
+                                        px(place.left + column_left(column) + 1.0),
+                                        px(place.top + line_top(row) + 1.0),
+                                    );
+                                let size = gpui::size(px(column_width + 16.0), px(panel::LINE));
+                                line =
+                                    self.playlist_drop_target(line, track_index, Bounds::new(origin, size), window, cx);
+                            }
+                        }
+                        line.on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                                if this.playlist_press.as_ref().is_some_and(|press| press.dragging) {
+                                    return;
+                                }
                                 let current = this.model.open_panel().and_then(Panel::album_body);
                                 if current
                                     .is_some_and(|body| body.key == key && track_index < body.details.tracks.len())
                                 {
                                     window.focus(&this.focus, cx);
                                     if this.visual_click(event, Scope::Tracks(key), track_index, cx) {
+                                        return;
+                                    }
+                                    if this.playlist_editing && event.click_count() < 2 {
+                                        // Keep a second click on the same row near a viewport edge.
+                                        let scroll = this.model.scroll;
+                                        this.put_track_cursor(track_index, cx);
+                                        this.model.scroll = scroll;
+                                        cx.emit(PlaylistEvent::Focus(track_index));
                                         return;
                                     }
                                     this.put_track_cursor(track_index, cx);
@@ -2223,6 +2362,45 @@ impl AlbumGrid {
             });
         }
         settling || notes_moving || !body.meta_room.done(frame.now)
+    }
+
+    fn playlist_drop_target(
+        &self,
+        mut line: gpui::Stateful<Div>,
+        index: usize,
+        bounds: Bounds<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        let below = move |y| y >= bounds.origin.y + bounds.size.height * 0.5;
+        let pointer = window.mouse_position();
+        if let Some(press) = self.playlist_press.as_ref().filter(|press| Some(press.key) == self.open_album())
+            && bounds.contains(&pointer)
+            && press.gap(index, below(pointer.y)).is_some()
+        {
+            let y = if below(pointer.y) { panel::LINE } else { 0.0 };
+            line = line.child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top(px(y - 2.0))
+                    .w_full()
+                    .h(px(2.0))
+                    .bg(Theme::global(cx).target_palette().accent_soft),
+            );
+        }
+        line.on_mouse_up(
+            MouseButton::Left,
+            cx.listener(move |this, event: &gpui::MouseUpEvent, window, cx| {
+                if let Some(press) = &this.playlist_press
+                    && Some(press.key) == this.open_album()
+                    && let Some(gap) = press.gap(index, below(event.position.y))
+                {
+                    window.focus(&this.focus, cx);
+                    cx.emit(PlaylistEvent::Drag { from: press.from, gap });
+                }
+            }),
+        )
     }
 
     /// The title of an album shown in a panel: its tile's, or its title in the row of
@@ -2400,7 +2578,7 @@ impl AlbumGrid {
             );
         }
 
-        // The card of the opened album, as an album's own panel without the cover.
+        // The opened album uses the same content and cover layout as its own panel.
         if let (Some((open_index, body)), Some(album_geometry)) = (&group.open, geometry.album) {
             let card_width = GroupGeometry::card_width(width);
             // A small notch joins the card to its album, as the panel's joins it to its
@@ -2626,6 +2804,11 @@ impl Render for AlbumGrid {
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
             .size_full()
+            .when(self.playlist_editing, |grid| {
+                grid.on_mouse_move(cx.listener(Self::drag_playlist))
+                    .on_mouse_up(MouseButton::Left, cx.listener(Self::release_playlist))
+                    .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_playlist))
+            })
             .on_action(cx.listener(Self::move_left))
             .on_action(cx.listener(Self::move_right))
             .on_action(cx.listener(Self::move_down))
@@ -2647,4 +2830,20 @@ impl Render for AlbumGrid {
 /// a little lighter or darker by its position so that neighbours differ.
 pub fn fallback_colors(index: usize) -> CoverColors {
     CoverColors::single(Rgb::from_hsl(0.0, 0.0, 0.24 + 0.03 * (index % 3) as f32))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AlbumKey, PlaylistPress};
+
+    #[test]
+    fn playlist_drop_counts_gaps_before_removal_and_skips_no_ops() {
+        let mut press = PlaylistPress { key: AlbumKey(1), from: 2, start: Default::default(), dragging: false };
+        assert_eq!(press.gap(0, false), None);
+        press.dragging = true;
+        assert_eq!(press.gap(0, false), Some(0));
+        assert_eq!(press.gap(1, true), None);
+        assert_eq!(press.gap(3, false), None);
+        assert_eq!(press.gap(3, true), Some(4));
+    }
 }

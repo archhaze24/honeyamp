@@ -327,11 +327,10 @@ pub(crate) struct PanelGeometry {
 
 impl PanelGeometry {
     /// The geometry of a panel `width` wide that lists `lines`, with its large cover
-    /// beside the list where it fits (`with_cover`) or without one, and the row of
+    /// beside the list where it fits, and the row of
     /// the filter's reasons under the title when there are `reasons`.
-    pub fn new(width: f32, lines: &[PanelLine], with_cover: bool, reasons: bool) -> Self {
+    pub fn new(width: f32, lines: &[PanelLine], reasons: bool) -> Self {
         let cover = match width {
-            _ if !with_cover => 0.0,
             width if width >= 640.0 => 200.0,
             width if width >= 440.0 => 132.0,
             _ => 0.0,
@@ -642,34 +641,32 @@ mod tests {
 
     #[test]
     fn panel_is_never_shorter_than_its_cover() {
-        let empty = PanelGeometry::new(764.0, &[], true, false);
+        let empty = PanelGeometry::new(764.0, &[], false);
         assert_eq!(empty.height, 240.0);
         // Ten tracks in two columns are as high as the cover beside them.
-        let ten = PanelGeometry::new(764.0, &plain(10), true, false);
+        let ten = PanelGeometry::new(764.0, &plain(10), false);
         assert_eq!((ten.columns, ten.rows), (2, 5));
         assert!((ten.height - 242.0).abs() < 1.0);
-        assert!(PanelGeometry::new(764.0, &plain(60), true, false).height > ten.height);
+        assert!(PanelGeometry::new(764.0, &plain(60), false).height > ten.height);
     }
 
     #[test]
     fn narrow_panels_use_one_column_and_drop_the_cover() {
-        let medium = PanelGeometry::new(500.0, &plain(9), true, false);
+        let medium = PanelGeometry::new(500.0, &plain(9), false);
         assert_eq!((medium.columns, medium.rows, medium.cover), (1, 9, 132.0));
         assert!(!medium.all_actions);
-        let narrow = PanelGeometry::new(300.0, &plain(9), true, false);
+        let narrow = PanelGeometry::new(300.0, &plain(9), false);
         assert_eq!(narrow.cover, 0.0);
         assert_eq!(narrow.text_left(), PAD);
-        // Without a cover the list takes the room.
-        assert_eq!(PanelGeometry::new(500.0, &plain(9), false, false).columns, 2);
     }
 
     #[test]
     fn long_albums_get_three_columns_where_they_fit() {
-        let wide = PanelGeometry::new(1000.0, &plain(30), true, false);
+        let wide = PanelGeometry::new(1000.0, &plain(30), false);
         assert_eq!((wide.columns, wide.rows), (3, 10));
         // Short albums keep two, and so do panels without the room.
-        assert_eq!(PanelGeometry::new(1000.0, &plain(18), true, false).columns, 2);
-        assert_eq!(PanelGeometry::new(780.0, &plain(30), true, false).columns, 2);
+        assert_eq!(PanelGeometry::new(1000.0, &plain(18), false).columns, 2);
+        assert_eq!(PanelGeometry::new(780.0, &plain(30), false).columns, 2);
     }
 
     #[test]
@@ -679,7 +676,7 @@ mod tests {
         let tracks: Vec<AlbumTrack> = (1..=4).map(|n| track(1, n)).chain((1..=5).map(|n| track(2, n))).collect();
         let lines = lines(&tracks);
         assert_eq!(lines.len(), 11);
-        let geometry = PanelGeometry::new(764.0, &lines, true, false);
+        let geometry = PanelGeometry::new(764.0, &lines, false);
         assert_eq!(geometry.columns, 2);
         let second = geometry.column(1);
         assert_eq!(lines[second.start], PanelLine::Disc("Disc 2".into()), "the separator opens the column");
@@ -691,7 +688,7 @@ mod tests {
     #[test]
     fn only_rows_on_screen_are_listed() {
         // 176 lines in two columns: 88 rows, 2464 px of list.
-        let geometry = PanelGeometry::new(764.0, &plain(176), true, false);
+        let geometry = PanelGeometry::new(764.0, &plain(176), false);
         assert_eq!(geometry.rows, 88);
         let list_top = geometry.list_top();
         // Panel starts 100 px below the top of a 600 px viewport.
@@ -744,7 +741,7 @@ mod tests {
     #[test]
     fn columns_are_filled_one_after_the_other() {
         // Nine lines in two columns: five and four.
-        let geometry = PanelGeometry::new(764.0, &plain(9), true, false);
+        let geometry = PanelGeometry::new(764.0, &plain(9), false);
         assert_eq!(geometry.rows, 5);
         assert_eq!(geometry.lines_in(0, 0..5), 0..5);
         assert_eq!(geometry.lines_in(1, 0..5), 5..9);
@@ -778,7 +775,7 @@ mod tests {
 
     #[test]
     fn an_opened_album_pushes_the_rows_below_it_down() {
-        let card = PanelGeometry::new(GroupGeometry::card_width(900.0), &plain(12), false, false);
+        let card = PanelGeometry::new(GroupGeometry::card_width(900.0), &plain(12), false);
         let closed = GroupGeometry::new(900.0, 150.0, 20, false, None);
         let open = GroupGeometry::new(900.0, 150.0, 20, false, Some((closed.cols + 1, card)));
         assert_eq!(open.open_row, Some(1));
