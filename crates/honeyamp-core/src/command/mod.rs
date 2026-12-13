@@ -768,6 +768,13 @@ pub enum Command {
     About,
     /// Open settings inside the player.
     Settings,
+    /// Run an action declared by an enabled plugin.
+    Plugin {
+        /// Plugin manifest identifier.
+        id: String,
+        /// Action identifier within the plugin.
+        action: String,
+    },
     /// The overlay of frame times and resource use, or a trace to a file.
     Debug(DebugAction),
     /// Quit the player.
@@ -881,6 +888,7 @@ impl Command {
             Command::About => "about",
             Command::Settings => "settings",
             Command::Debug(_) => "debug",
+            Command::Plugin { .. } => "plugin",
             Command::Quit => "quit",
         }
     }
@@ -902,6 +910,7 @@ impl Command {
     /// ```
     pub fn label(&self) -> String {
         let key = match self {
+            Command::Plugin { id, action } => return format!("{id} · {action}"),
             Command::View(name) => {
                 return honeyamp_i18n::format("key-view", &[("name", honeyamp_i18n::view_name(name).into())]);
             }
@@ -1001,6 +1010,7 @@ impl fmt::Display for Command {
         f.write_str(self.name())?;
         match self {
             Command::HistorySyncOff => f.write_str(" off"),
+            Command::Plugin { id, action } => write!(f, " {id} {action}"),
             Command::Seek(change) => write!(f, " {}", args::SeekText(*change)),
             Command::Volume(change) => write!(f, " {}", args::VolumeText(*change)),
             Command::LyricsOffset(change) => write!(f, " {}", args::SecondsText(*change)),

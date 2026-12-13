@@ -109,6 +109,7 @@ pub fn route(command: &Command) -> Route {
         | Command::ShowInWindow(_)
         | Command::PickResult { .. }
         | Command::ReloadConfig
+        | Command::Plugin { .. }
         | Command::Quit
         | Command::Help(_)
         | Command::Search(_)
@@ -371,6 +372,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         Command::ShowWindow
         | Command::PickResult { .. }
         | Command::ReloadConfig
+        | Command::Plugin { .. }
         | Command::Quit
         | Command::Search(_)
         | Command::ToggleSearchPopup
@@ -584,6 +586,9 @@ pub enum DispatchError {
     /// The login item could not be made or removed.
     #[error("{label} · {0}",label=honeyamp_i18n::tr("error-login"))]
     LoginItem(String),
+    /// The plugin action could not be started.
+    #[error("{0}")]
+    Plugin(String),
     /// `help` for a command that does not exist.
     #[error("{0}")]
     Help(command::ParseError),
@@ -689,6 +694,9 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
             }) {
                 with_main_window(cx, |main, cx| main.expect_feedback(topic, cx));
             }
+            if steps == 1 && crate::api::intercept_transport(&command, origin, cx) {
+                return Ok(None);
+            }
             match PlayerCommand::new(command) {
                 Ok(command) => player::with(cx, |player, cx| player.run(command.with_count(steps), cx))
                     .map(|()| None)
@@ -742,6 +750,9 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
         // The popup picks its rows itself; anywhere else there are none.
         Command::PickResult { .. } => Err(DispatchError::NotHere(honeyamp_i18n::tr("app-result"))),
         Command::ReloadConfig => app::reload_config(origin.in_main_window(), cx),
+        Command::Plugin { id, action } => {
+            crate::api::plugin_action(&id, &action, cx).map(|()| None).map_err(DispatchError::Plugin)
+        }
         Command::Quit => {
             app::quit(cx);
             Ok(Some("quitting".into()))
@@ -926,6 +937,7 @@ mod tests {
         let app = [
             Command::ShowWindow,
             Command::ReloadConfig,
+            Command::Plugin { id: "org.example".into(), action: "save-track".into() },
             Command::Quit,
             Command::Help(None),
             Command::Search(None),
@@ -1034,6 +1046,7 @@ mod tests {
             "rescan",
             "output-delay +20",
             "launch-at-login",
+            "plugin org.example save-track",
             "seek-line next",
             "seek-line previous",
         ] {

@@ -4,6 +4,9 @@
 # plural: id
 
 command-settings = Buka pengaturan
+command-plugin = Jalankan tindakan plugin
+command-new-playlist = Buat daftar putar
+command-add-to-playlist = Tambahkan musik terpilih ke daftar putar
 command-play-pause = Jeda atau lanjutkan pemutaran
 command-play = Mulai atau lanjutkan pemutaran
 command-pause = Jeda pemutaran
@@ -500,6 +503,13 @@ welcome-confirm = Konfirmasi
 welcome-open = Buka koleksi
 
 plugins-add = Pasang dari berkas…
+plugins-transport = Lagu berikutnya dan sebelumnya
+plugins-transport-info = Izinkan plugin mengubah cara Anda berpindah lagu. Jika gagal, honeyamp maju atau mundur satu lagu.
+plugins-provider = Penyedia
+plugins-provider-info = Pilih plugin yang menangani permintaan untuk antarmuka ini.
+plugins-provider-default = Otomatis
+plugins-provider-builtin = Bawaan
+plugins-actions = Tindakan
 plugins-source-add = Tambah sumber…
 plugins-source-url = URL katalog (HTTPS)
 plugins-source-key = Kunci publik Ed25519 (64 digit heksadesimal)

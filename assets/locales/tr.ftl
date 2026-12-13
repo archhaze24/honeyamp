@@ -4,6 +4,9 @@
 # plural: tr
 
 command-settings = Ayarları aç
+command-plugin = Eklenti eylemini çalıştır
+command-new-playlist = Çalma listesi oluştur
+command-add-to-playlist = Seçili müziği çalma listesine ekle
 command-play-pause = Çalmayı duraklat veya sürdür
 command-play = Çalmaya başla veya devam et
 command-pause = Çalmayı duraklat
@@ -503,6 +506,13 @@ welcome-confirm = Onayla
 welcome-open = Kitaplığı aç
 
 plugins-add = Dosyadan yükle…
+plugins-transport = Sonraki ve önceki parça
+plugins-transport-info = Bir eklentinin parçalar arasında geçiş şeklini değiştirmesine izin verin. Hata olursa honeyamp bir parça ileri veya geri gider.
+plugins-provider = Sağlayıcı
+plugins-provider-info = Bu arayüze gelen istekleri işleyecek eklentiyi seçin.
+plugins-provider-default = Otomatik
+plugins-provider-builtin = Yerleşik
+plugins-actions = Eylemler
 plugins-source-add = Kaynak ekle…
 plugins-source-url = Katalog URL’si (HTTPS)
 plugins-source-key = Ed25519 açık anahtarı (64 onaltılık basamak)

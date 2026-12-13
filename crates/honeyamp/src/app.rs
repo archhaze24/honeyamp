@@ -221,6 +221,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             tray,
             _hotkey: hotkey,
         });
+        crate::api::load_directory(cx);
         apply_appearance(cx);
         crate::platform::power::install(cx);
         menu::install(cx);

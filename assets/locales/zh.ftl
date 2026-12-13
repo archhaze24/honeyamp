@@ -4,6 +4,9 @@
 # plural: zh
 
 command-settings = 打开设置
+command-plugin = 执行插件操作
+command-new-playlist = 创建播放列表
+command-add-to-playlist = 将所选音乐添加到播放列表
 command-play-pause = 暂停或继续播放
 command-play = 开始或继续播放
 command-pause = 暂停播放
@@ -500,6 +503,13 @@ welcome-confirm = 确认
 welcome-open = 打开音乐库
 
 plugins-add = 从文件安装…
+plugins-transport = 下一首和上一首
+plugins-transport-info = 允许插件更改切歌方式。如果插件出错，honeyamp 会切到下一首或上一首。
+plugins-provider = 提供方
+plugins-provider-info = 选择处理此接口请求的插件。
+plugins-provider-default = 自动
+plugins-provider-builtin = 内置
+plugins-actions = 操作
 plugins-source-add = 添加来源…
 plugins-source-url = 目录网址（HTTPS）
 plugins-source-key = Ed25519 公钥（64 位十六进制数）

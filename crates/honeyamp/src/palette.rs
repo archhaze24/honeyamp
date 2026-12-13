@@ -17,6 +17,7 @@
 //! command used a lot is lifted among those that match alike, and with nothing typed
 //! the commands run most come first.
 
+use std::collections::HashMap;
 use std::time::SystemTime;
 
 use gpui::{App, AppContext, Entity, Global, SharedString};
@@ -119,6 +120,8 @@ pub(crate) enum Taken {
 pub(crate) struct Palette {
     scroll: Option<Entity<PaletteScroll>>,
     suggestions: Vec<Suggestion>,
+    /// Plugin metadata is loaded at runtime, while core suggestions have static descriptions.
+    action_descriptions: HashMap<String, String>,
     /// How many of the suggestions at the top are commands run before.
     recent: usize,
     selected: Option<usize>,
@@ -154,6 +157,7 @@ impl Palette {
         let mut palette = Self {
             scroll: Some(cx.new(|_| PaletteScroll::default())),
             suggestions: Vec::new(),
+            action_descriptions: HashMap::new(),
             recent: 0,
             selected: None,
             context,
@@ -221,11 +225,41 @@ impl Palette {
         }
         let views = app::state(cx).config.tab_names();
         let names: Vec<&str> = views.iter().map(String::as_str).collect();
-        let (found, arguments) = matching(text, &names);
-        let (mut found, recent) = with_usage(cx, |usage| {
-            let recent = if text.trim().is_empty() { recent(usage, now) } else { Vec::new() };
-            (rank(found, usage, now), recent)
-        });
+        let actions = crate::api::plugin_actions(cx);
+        with_usage(cx, |usage| self.list_commands(text, &names, actions, usage, now));
+    }
+
+    fn list_commands(
+        &mut self,
+        text: &str,
+        views: &[&str],
+        actions: Vec<(String, String, String)>,
+        usage: &CommandUsage,
+        now: SystemTime,
+    ) {
+        let (mut found, arguments) = matching(text, views);
+        self.action_descriptions.clear();
+        let typed = text.trim_start();
+        let plugin_args = typed.starts_with("plugin ");
+        // A label like "seek" or "vol 30" must not displace a built-in
+        // command, including an abbreviation with valid arguments.
+        let native = !plugin_args
+            && (typed.split_whitespace().next().and_then(command::find).is_some()
+                || arguments.as_ref().is_some_and(|args| {
+                    found.first().is_some_and(|(_, best)| command::parse(&format!("{} {args}", best.label)).is_ok())
+                }));
+        for (line, label, description) in actions {
+            if let Some((score, action)) = action_match(typed, line, label) {
+                if plugin_args && self.action_descriptions.is_empty() {
+                    // Replace the free-form argument placeholder with actual commands.
+                    found.clear();
+                }
+                self.action_descriptions.insert(action.line.clone(), description);
+                found.push((if native { 0 } else { score }, action));
+            }
+        }
+        let mut found = rank(found, usage, now);
+        let recent = if text.trim().is_empty() { recent(usage, now, &found) } else { Vec::new() };
         found.retain(|suggestion| !recent.iter().any(|known| known.line == suggestion.line));
         self.recent = recent.len();
         self.suggestions = recent.into_iter().chain(found).collect();
@@ -374,7 +408,9 @@ impl Palette {
             .map(|suggestion| {
                 let keys = shortcuts(keymap, self.context, suggestion);
                 let mut item = item(suggestion, keys);
-                if argument_list && !suggestion.line.starts_with("language ") {
+                if let Some(description) = self.action_descriptions.get(&suggestion.line) {
+                    item.description = description.clone().into();
+                } else if argument_list && !suggestion.line.starts_with("language ") {
                     item.description = SharedString::default();
                 }
                 item.state = state_of(suggestion, live, login).map(Into::into);
@@ -390,7 +426,8 @@ impl Palette {
         let (enter, stay_open) = self.enter_hint(text);
         let found = self.suggestions.len() - self.recent;
         let summary: SharedString = if text.trim().is_empty() {
-            honeyamp_i18n::format("app-commands", &[("count", command::commands().len().into())]).into()
+            let count = command::commands().len() + self.action_descriptions.len();
+            honeyamp_i18n::format("app-commands", &[("count", count.into())]).into()
         } else {
             match found {
                 0 => SharedString::default(),
@@ -487,12 +524,15 @@ fn rank(found: Vec<(u32, Suggestion)>, usage: &CommandUsage, now: SystemTime) ->
 }
 
 /// The commands run most and lately, as suggestions of an empty palette.
-fn recent(usage: &CommandUsage, now: SystemTime) -> Vec<Suggestion> {
+fn recent(usage: &CommandUsage, now: SystemTime, available: &[Suggestion]) -> Vec<Suggestion> {
     usage
         .top(RECENT_SHOWN, now)
         .into_iter()
         .filter_map(|line| {
             let command = command::parse(line).ok()?;
+            if matches!(command, Command::Plugin { .. }) {
+                return available.iter().find(|action| action.line == line).cloned();
+            }
             let spec = command::find(command.name())?;
             Some(Suggestion {
                 kind: SuggestionKind::Command,
@@ -635,12 +675,55 @@ fn matching(text: &str, views: &[&str]) -> (Vec<(u32, Suggestion)>, Option<Strin
     (scored(text, views), None)
 }
 
+/// An action supplies all its arguments, even if a multi-word search would
+/// normally pass everything after the first word on to the chosen command.
+fn action_match(typed: &str, line: String, label: String) -> Option<(u32, Suggestion)> {
+    let args = line.strip_prefix("plugin ")?;
+    let (id, _) = args.split_once(' ')?;
+    let (score, ranges) = if let Some(prefix) = typed.strip_prefix("plugin ") {
+        // Once the command is explicit, never substitute another plugin
+        // based on a matching display label.
+        let prefix = prefix.trim_start();
+        if !args.starts_with(prefix) {
+            return None;
+        }
+        let points = if args == prefix { EXACT_MATCH } else { 0 };
+        (points, Vec::new())
+    } else if typed.is_empty() {
+        (0, Vec::new())
+    } else {
+        let by_name = command::command_matches(typed, "", &label);
+        let by_line = command::command_matches(typed, "", args).or_else(|| command::command_matches(typed, "", &line));
+        match (by_name, by_line) {
+            (Some((points, ranges)), other) => {
+                let offset = id.len() + " · ".len();
+                let ranges = ranges.into_iter().map(|r| r.start + offset..r.end + offset).collect();
+                (points.max(other.map_or(0, |hit| hit.0)), ranges)
+            }
+            (None, Some((points, _))) => (points, Vec::new()),
+            (None, None) => return None,
+        }
+    };
+    let suggestion = Suggestion {
+        kind: SuggestionKind::Argument,
+        label: format!("{id} · {label}"),
+        ranges,
+        usage: line.clone(),
+        line,
+        description: "",
+    };
+    Some((score, suggestion))
+}
+
 /// Which suggestion is selected as `text` is typed: the best one, so that Return runs
 /// it, unless nothing is typed or the text is a whole command already (Return runs
 /// what is typed).
 fn first_selected(text: &str, suggestions: &[Suggestion]) -> Option<usize> {
     let typed = text.trim();
-    (!typed.is_empty() && !suggestions.is_empty() && command::parse(typed).is_err()).then_some(0)
+    let best = suggestions.first()?;
+    // A partial action name already parses as a valid identifier.
+    let completing_action = best.line.starts_with("plugin ") && best.line != typed && best.line.starts_with(typed);
+    (!typed.is_empty() && (command::parse(typed).is_err() || completing_action)).then_some(0)
 }
 
 /// The keys that run what `suggestion` stands for, as the keys mode names them, at most
@@ -719,7 +802,13 @@ fn assist(text: &str, suggestions: &[Suggestion], selected: Option<usize>) -> As
     let completion = chosen.line.strip_prefix(typed).unwrap_or_default().trim_end().to_string();
     // Command rows already give the full usage and description. Keep the
     // syntax above argument choices, where the row only names the value.
-    let hint = (chosen.kind == SuggestionKind::Argument).then(|| format!("{}   {}", chosen.usage, chosen.description));
+    let hint = (chosen.kind == SuggestionKind::Argument).then(|| {
+        if chosen.description.is_empty() {
+            chosen.usage.clone()
+        } else {
+            format!("{}   {}", chosen.usage, chosen.description)
+        }
+    });
     Assist { completion, hint }
 }
 
@@ -850,21 +939,65 @@ mod tests {
 
     /// A palette with `text` typed after the commands of `usage` were run.
     fn palette_used(text: &str, usage: &CommandUsage) -> Palette {
-        let (found, arguments) = matching(text, &[]);
-        let suggestions = rank(found, usage, SystemTime::now());
-        let selected = first_selected(text, &suggestions);
-        Palette {
+        let mut palette = Palette {
             scroll: None,
-            suggestions,
+            suggestions: Vec::new(),
+            action_descriptions: HashMap::new(),
             recent: 0,
-            selected,
+            selected: None,
             context: Context::Grid,
             message: None,
-            arguments,
+            arguments: None,
             mode: PaletteMode::Commands,
             rows: Vec::new(),
             chord: None,
+        };
+        palette.list_commands(text, &[], Vec::new(), usage, SystemTime::now());
+        palette
+    }
+
+    #[test]
+    fn plugin_actions_run_by_label_or_command_without_appending_search_words() {
+        let mut palette = palette_for("");
+        let line = "plugin example.echo hello";
+        let expected = Taken::Run(command::parse(line).unwrap());
+        for text in ["plugin ", "plugin example.echo he", line, "example.echo", "hello", "Show greeting"] {
+            let actions = vec![(line.into(), "Show greeting".into(), "Say hello".into())];
+            palette.list_commands(text, &[], actions, &CommandUsage::default(), SystemTime::now());
+            assert_eq!(palette.suggestions[0].label, "example.echo · Show greeting", "{text}");
+            assert_eq!(palette.action_descriptions[line], "Say hello");
+            assert_eq!(palette.take(text), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn plugin_labels_cannot_redirect_commands() {
+        let mut palette = palette_for("");
+        let mut usage = CommandUsage::default();
+        let line = "plugin example.other run";
+        let now = SystemTime::now();
+        usage.record(line, now);
+        for text in ["seek", "vol 30", "plugin example.echo"] {
+            let expected = palette_for(text).take(text);
+            let actions = vec![(line.into(), text.into(), String::new())];
+            palette.list_commands(text, &[], actions, &usage, now);
+            assert_eq!(palette.take(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn plugin_history_uses_the_current_label_and_drops_unavailable_actions() {
+        let mut palette = palette_for("");
+        let mut usage = CommandUsage::default();
+        let line = "plugin example.echo hello";
+        let now = SystemTime::now();
+        usage.record(line, now);
+        let actions = vec![(line.into(), "Greeting".into(), String::new())];
+        palette.list_commands("", &[], actions, &usage, now);
+        assert_eq!(palette.suggestions[0].label, "example.echo · Greeting");
+        assert_eq!(palette.suggestions.iter().filter(|s| s.line == line).count(), 1);
+        palette.list_commands("", &[], Vec::new(), &usage, now);
+        assert!(palette.suggestions.iter().all(|s| s.line != line));
     }
 
     #[test]

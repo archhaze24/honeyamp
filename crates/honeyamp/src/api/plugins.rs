@@ -6,10 +6,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use gpui::App;
+use gpui::{App, AppContext};
+use honeyamp_core::command::Command;
+use honeyamp_plugins::registry::Installed;
 use honeyamp_plugins::{Host, Registry};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 use super::{Answer, ApiError, params, reply};
 use crate::{
@@ -111,6 +114,11 @@ pub(super) fn review(input: Value, cx: &mut App) -> Answer {
     if opened { Ok(json!({"accepted":true})) } else { Err(ApiError::new("busy", "Close settings or setup first.")) }
 }
 
+fn open_registry() -> Result<Registry, String> {
+    let dir = honeyamp_core::paths::data_dir().ok_or("No user profile.")?;
+    Registry::open(&dir.join("plugins.sqlite")).map_err(|e| e.to_string())
+}
+
 fn run(method: &str, input: Value, mut host: PlayerHost) -> Answer {
     let path = honeyamp_core::paths::data_dir()
         .ok_or_else(|| ApiError::new("unavailable", "No user profile."))?
@@ -141,5 +149,190 @@ pub(super) fn answer(id: Value, method: String, input: Value, sender: SyncSender
         let _ = worker.send(reply(&request_id, run(&method, input, host)));
     }) {
         let _ = sender.send(reply(&id, Err(ApiError::new("unavailable", error))));
+    }
+}
+
+/// Cache discovery metadata only. Every invocation checks live grants in the registry.
+#[derive(Default)]
+struct Directory {
+    actions: Vec<(String, String, String)>,
+    transport: Option<String>,
+    running: usize,
+    pending: std::collections::VecDeque<(Command, Instant)>,
+}
+impl gpui::Global for Directory {}
+
+const TRANSPORT: &str = "honeyamp.transport";
+
+pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, String>, cx: &mut App) {
+    let directory = cx.default_global::<Directory>();
+    directory.actions.clear();
+    directory.transport = None;
+    for entry in list.iter().filter(|e| e.enabled) {
+        let manifest = &entry.manifest;
+        if selected.get(TRANSPORT) == Some(&manifest.id)
+            && manifest.provides.get(TRANSPORT).is_some_and(|v| v.major == 1 && v.pre.is_empty())
+        {
+            directory.transport = Some(manifest.id.clone());
+        }
+        directory.actions.extend(manifest.actions.iter().map(|(id, action)| {
+            (format!("plugin {} {id}", manifest.id), action.label.clone(), action.description.clone())
+        }));
+    }
+}
+
+pub(crate) fn load_directory(cx: &mut App) {
+    let job = cx.background_spawn(async move {
+        let registry = open_registry().ok()?;
+        Some((registry.list().ok()?, registry.selections().ok()?))
+    });
+    cx.spawn(async move |cx| {
+        if let Some((list, selections)) = job.await {
+            cx.update(|cx| {
+                if cx.try_global::<Directory>().is_none() {
+                    set_directory(&list, &selections, cx)
+                }
+            });
+        }
+    })
+    .detach();
+}
+
+pub(crate) fn plugin_actions(cx: &App) -> Vec<(String, String, String)> {
+    cx.try_global::<Directory>().map(|d| d.actions.clone()).unwrap_or_default()
+}
+
+pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), String> {
+    let mut host = PlayerHost {
+        online: crate::main_window::setup::plugin_network(cx),
+        events: app::state(cx).events.clone(),
+        started: Instant::now(),
+    };
+    let directory = cx.default_global::<Directory>();
+    if directory.running >= 8 {
+        return Err("Too many plugin actions in progress.".into());
+    }
+    directory.running += 1;
+    let (id, action) = (id.to_owned(), action.to_owned());
+    let label = id.clone();
+    let (tx, rx) = async_channel::bounded(1);
+    if let Err(e) = std::thread::Builder::new().name("ha-action".into()).spawn(move || {
+        let result = open_registry().and_then(|registry| registry.invoke_action(&id, &action, &mut host));
+        let _ = tx.try_send(result);
+    }) {
+        directory.running -= 1;
+        return Err(e.to_string());
+    }
+    cx.spawn(async move |cx| {
+        let result = rx.recv().await.unwrap_or_else(|_| Err("Plugin stopped.".into()));
+        cx.update(|cx| {
+            cx.default_global::<Directory>().running -= 1;
+            if let Some(window) = app::main_window(cx) {
+                let _ = window.update(cx, |main, w, cx| {
+                    let message = match &result {
+                        Ok(v) => v["message"].as_str(),
+                        Err(e) => Some(e.as_str()),
+                    };
+                    if let Some(message) = message {
+                        let text = message.chars().filter(|c| !c.is_control()).take(180).collect::<String>();
+                        let text = format!("{label} · {text}");
+                        if result.is_err() { main.notify_error(text, cx) } else { main.notify_user(text, w, cx) }
+                    }
+                });
+            }
+        });
+    })
+    .detach();
+    Ok(())
+}
+
+// The guest proposes one replacement. It cannot change playback itself here,
+// so failures (including timeouts) cannot cause a second skip.
+struct Transport(Instant);
+impl Host for Transport {
+    fn deadline(&self) -> Option<Instant> {
+        Some(self.0)
+    }
+    fn call(&mut self, _: &str, _: Value) -> Result<Value, String> {
+        Err("Transport decisions cannot call the player.".into())
+    }
+}
+
+fn replacement(value: &Value) -> Option<Command> {
+    Some(match value.get("command")?.as_str()? {
+        "next" => Command::Next,
+        "previous" => Command::Previous,
+        "next-album" => Command::NextAlbum,
+        "previous-album" => Command::PreviousAlbum,
+        _ => return None,
+    })
+}
+
+pub(crate) fn intercept_transport(command: &Command, origin: crate::dispatch::Origin, cx: &mut App) -> bool {
+    if origin == crate::dispatch::Origin::Remote
+        || !matches!(command, Command::Next | Command::Previous)
+        || cx.try_global::<Directory>().is_none_or(|d| d.transport.is_none())
+    {
+        return false;
+    }
+    let directory = cx.default_global::<Directory>();
+    directory.pending.push_back((command.clone(), Instant::now() + Duration::from_millis(350)));
+    if directory.pending.len() > 1 {
+        return true;
+    }
+    decide_transport(cx);
+    true
+}
+
+fn decide_transport(cx: &mut App) {
+    let dir = cx.global::<Directory>();
+    let Some((command, until)) = dir.pending.front() else { return };
+    let name = command.name();
+    let selected = dir.transport.clone();
+    let until = *until;
+    let timer = cx.background_executor().timer(until.saturating_duration_since(Instant::now()));
+    let job = cx.background_spawn(async move {
+        if Instant::now() >= until {
+            return None;
+        }
+        let registry = open_registry().ok()?;
+        let reply =
+            registry.invoke_selected(TRANSPORT, "resolve", json!({"command":name}), &mut Transport(until)).ok()??;
+        replacement(&reply)
+    });
+    cx.spawn(async move |cx| {
+        let proposed = match futures_util::future::select(job, timer).await {
+            futures_util::future::Either::Left((result, _)) => result,
+            _ => None,
+        };
+        cx.update(|cx| {
+            let directory = cx.default_global::<Directory>();
+            let Some((original, _)) = directory.pending.pop_front() else { return };
+            let chosen = proposed
+                .filter(|_| selected.is_some() && selected == directory.transport && Instant::now() < until)
+                .unwrap_or(original);
+            if let Ok(command) = crate::player::PlayerCommand::new(chosen) {
+                let result = crate::player::with(cx, |p, cx| p.run(command, cx));
+                if let Err(e) = result
+                    && let Some(window) = app::main_window(cx)
+                {
+                    let _ = window.update(cx, |main, _, cx| main.notify_error(e.to_string(), cx));
+                }
+            }
+            decide_transport(cx);
+        })
+    })
+    .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn overrides_are_limited_to_track_and_album_navigation() {
+        assert_eq!(replacement(&json!({"command":"next-album"})), Some(Command::NextAlbum));
+        for other in ["quit", "plugin test run", "delete", "network on", "pause"] {
+            assert!(replacement(&json!({"command":other})).is_none());
+        }
     }
 }

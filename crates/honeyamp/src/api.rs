@@ -3,6 +3,7 @@
 
 mod playlists;
 mod plugins;
+pub(crate) use plugins::{intercept_transport, load_directory, plugin_action, plugin_actions, set_directory};
 mod queries;
 pub(crate) use queries::record;
 

@@ -4,6 +4,9 @@
 # plural: es
 
 command-settings = Abrir ajustes
+command-plugin = Ejecutar una acción de un complemento
+command-new-playlist = Crear una lista de reproducción
+command-add-to-playlist = Añadir la música seleccionada a una lista de reproducción
 command-play-pause = Pausar o reanudar la reproducción
 command-play = Iniciar o reanudar la reproducción
 command-pause = Pausar la reproducción
@@ -506,6 +509,13 @@ welcome-confirm = Confirmar
 welcome-open = Abrir biblioteca
 
 plugins-add = Instalar desde un archivo…
+plugins-transport = Siguiente y anterior
+plugins-transport-info = Permite que un complemento cambie cómo pasas de una pista a otra. Si falla, honeyamp avanza o retrocede una pista.
+plugins-provider = Proveedor
+plugins-provider-info = Elige el complemento que procesa las solicitudes de esta interfaz.
+plugins-provider-default = Automático
+plugins-provider-builtin = Integrado
+plugins-actions = Acciones
 plugins-source-add = Añadir fuente…
 plugins-source-url = URL del catálogo (HTTPS)
 plugins-source-key = Clave pública Ed25519 (64 dígitos hexadecimales)

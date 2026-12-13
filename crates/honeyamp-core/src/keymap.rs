@@ -1184,6 +1184,15 @@ mod tests {
     }
 
     #[test]
+    fn plugin_binding_keeps_both_identifiers() {
+        let config = raw(Context::Global, &[("<C-x>", "plugin org.example save-track")]);
+        let keymap = Keymap::from_raw(&config).expect("valid");
+        let command = Command::Plugin { id: "org.example".into(), action: "save-track".into() };
+        assert_eq!(keymap.lookup(Context::Grid, &keys("<C-x>")), KeyMatch::Command(&command));
+        assert_eq!(command.label(), "org.example · save-track");
+    }
+
+    #[test]
     fn config_overrides_adds_and_removes() {
         let keymap =
             Keymap::from_raw(&raw(Context::Grid, &[("j", "move up"), ("<C-x>", "seek +30"), ("o", ""), ("g", "top")]))

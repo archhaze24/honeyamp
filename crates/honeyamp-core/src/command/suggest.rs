@@ -412,6 +412,9 @@ mod tests {
 
     #[test]
     fn arguments_after_the_name() {
+        let plugin = suggest("plugin org.example save-track", &[]);
+        assert_eq!(plugin[0].line, "plugin org.example save-track");
+        assert_eq!(plugin[0].usage, "plugin <ID> <ACTION>");
         let found = suggest("toggle-panel ", &[]);
         assert_eq!(
             found.iter().map(|s| s.line.as_str()).collect::<Vec<_>>(),

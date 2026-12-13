@@ -27,6 +27,7 @@ honeyamp-ui = { path = "../honeyamp-ui" }
 # The same pinned version as the UI crate: GPUI changes its API between minor releases.
 gpui = { package = "gpui-unofficial", version = "=1.30.2" }
 async-channel = "2"
+futures-util = { version = "0.3", default-features = false }
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "wrap_help"] }
 # Decodes the tray icon; the same version as GPUI's image decoding.
 png = "0.18"
@@ -108,7 +109,6 @@ x11rb = "0.13"
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "global_shortcuts"] }
 # Bound the startup call to systemd using the same I/O backend as ashpd.
 async-io = "2"
-futures-util = { version = "0.3", default-features = false }
 # MPRIS on the session bus; its zbus is the one GPUI's notifications use.
 mpris-server = "0.11"
 

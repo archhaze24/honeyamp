@@ -4,6 +4,9 @@
 # plural: ja
 
 command-settings = 設定を開く
+command-plugin = プラグインのアクションを実行
+command-new-playlist = プレイリストを作成
+command-add-to-playlist = 選択した曲をプレイリストに追加
 command-play-pause = 再生を一時停止または再開
 command-play = 再生を開始または再開
 command-pause = 再生を一時停止
@@ -500,6 +503,13 @@ welcome-confirm = 確定
 welcome-open = ライブラリを開く
 
 plugins-add = ファイルからインストール…
+plugins-transport = 次の曲と前の曲
+plugins-transport-info = プラグインで曲のスキップ方法を変更できます。エラーが発生した場合、honeyamp は1曲進むか戻ります。
+plugins-provider = プロバイダー
+plugins-provider-info = このインターフェースへのリクエストを処理するプラグインを選びます。
+plugins-provider-default = 自動
+plugins-provider-builtin = 内蔵
+plugins-actions = アクション
 plugins-source-add = 配布元を追加…
 plugins-source-url = カタログの URL（HTTPS）
 plugins-source-key = Ed25519 公開鍵（16 進数 64 桁）

@@ -4,6 +4,9 @@
 # plural: en
 
 command-settings = Open settings
+command-plugin = Run a plugin action
+command-new-playlist = Make a playlist
+command-add-to-playlist = Stow selected shanties in a playlist
 command-play-pause = Halt or hail the band
 command-play = Strike up!
 command-pause = Rum break!
@@ -503,6 +506,13 @@ welcome-confirm = Confirm
 welcome-open = Open hold
 
 plugins-add = Install from file…
+plugins-transport = Next and previous
+plugins-transport-info = Let a plugin steer between shanties. If it fails, honeyamp skips one shanty.
+plugins-provider = Provider
+plugins-provider-info = Choose the plugin that handles requests for this interface.
+plugins-provider-default = Automatic
+plugins-provider-builtin = Built-in
+plugins-actions = Actions
 plugins-source-add = Add source…
 plugins-source-url = Catalog URL (HTTPS)
 plugins-source-key = Ed25519 public key (64 hex digits)

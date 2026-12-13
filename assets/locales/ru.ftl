@@ -4,6 +4,9 @@
 # plural: ru
 
 command-settings = Открыть настройки
+command-plugin = Выполнить действие плагина
+command-new-playlist = Создать плейлист
+command-add-to-playlist = Добавить выбранную музыку в плейлист
 command-play-pause = Поставить на паузу или продолжить воспроизведение
 command-play = Начать или продолжить воспроизведение
 command-pause = Поставить на паузу
@@ -514,6 +517,13 @@ welcome-confirm = Подтвердить
 welcome-open = Открыть библиотеку
 
 plugins-add = Установить из файла…
+plugins-transport = Следующий и предыдущий трек
+plugins-transport-info = Плагин может изменить порядок переключения треков. При ошибке honeyamp перейдёт на один трек вперёд или назад.
+plugins-provider = Провайдер
+plugins-provider-info = Выберите плагин, который обрабатывает запросы к этому интерфейсу.
+plugins-provider-default = Автоматически
+plugins-provider-builtin = Встроенный
+plugins-actions = Действия
 plugins-source-add = Добавить источник…
 plugins-source-url = Адрес каталога (HTTPS)
 plugins-source-key = Открытый ключ Ed25519 (64 шестнадцатеричные цифры)

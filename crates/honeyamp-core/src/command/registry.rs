@@ -300,6 +300,10 @@ const CACHE_BUILD_ACTIONS: Choices<CacheBuildAction> = &[
 const LYRICS_FETCH_ARG: &[ArgSpec] = &[ArgSpec { name: "scope", forms: "album", optional: true }];
 const LYRICS_FETCH_SCOPES: Choices<LyricsFetchScope> = &[("album", LyricsFetchScope::Album)];
 const LYRICS_SOURCE_ARG: &[ArgSpec] = &[ArgSpec { name: "source", forms: "local|auto", optional: false }];
+const PLUGIN_ARGS: &[ArgSpec] = &[
+    ArgSpec { name: "plugin ID", forms: "ID", optional: false },
+    ArgSpec { name: "action", forms: "ACTION", optional: false },
+];
 const DEBUG_ARGS: &[ArgSpec] = &[
     ArgSpec { name: "action", forms: "on|off|toggle|trace", optional: true },
     ArgSpec { name: "seconds", forms: "1-120", optional: true },
@@ -760,6 +764,9 @@ static COMMANDS: &[CommandSpec] = &[
         |a| Ok(Command::ArtistPictures(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
     ),
     spec("settings", &[], App, NO_ARGS, "Open settings", |_| Ok(Command::Settings)),
+    spec("plugin", &[], App, PLUGIN_ARGS, "Run a plugin action", |a| {
+        Ok(Command::Plugin { id: a.required(args::plugin_identifier)?, action: a.required(args::plugin_identifier)? })
+    }),
     spec("about", &[], App, NO_ARGS, "Show the app version, project links and credits", |_| Ok(Command::About)),
     spec("debug", &[], App, DEBUG_ARGS, "Show performance statistics or record a performance trace", |a| {
         let action = a.optional(|word| match word.to_ascii_lowercase().as_str() {
@@ -940,6 +947,24 @@ mod tests {
 
     fn ok(text: &str) -> Command {
         parse(text).unwrap_or_else(|e| panic!("{text:?}: {e}"))
+    }
+
+    #[test]
+    fn plugin_requires_exactly_two_manifest_identifiers() {
+        assert_eq!(
+            ok("plugin org.example2  library.save-track"),
+            Command::Plugin { id: "org.example2".into(), action: "library.save-track".into() }
+        );
+        for line in ["plugin", "plugin org.example"] {
+            assert!(matches!(parse(line), Err(ParseError::MissingArgument { .. })));
+        }
+        assert!(matches!(parse("plugin a b c"), Err(ParseError::UnexpectedArgument { .. })));
+        assert!(parse(&format!("plugin a {}", "a".repeat(96))).is_ok());
+        for bad in ["A", "a..b", "a.2b", "-a", "a/b", "a_", "é", "\"a\"", &"a".repeat(97)] {
+            for line in [format!("plugin {bad} b"), format!("plugin a {bad}")] {
+                assert!(matches!(parse(&line), Err(ParseError::InvalidArgument { .. })), "{line}");
+            }
+        }
     }
 
     #[test]
@@ -1154,6 +1179,7 @@ mod tests {
             Command::Settings,
             Command::Debug(DebugAction::Overlay(Switch::On)),
             Command::Debug(DebugAction::Trace(30)),
+            Command::Plugin { id: "org.example".into(), action: "save-track".into() },
             Command::OutputDelay(Change::By(-20)),
             Command::OutputDelay(Change::To(-30)),
             Command::OutputDelay(Change::To(140)),
@@ -1176,7 +1202,7 @@ mod tests {
     fn every_command_parses_and_names_itself() {
         let examples = [
             "+1", "50", "off", "down", "up", "grid", "left", "in", "Albums", "query", "0", "seek", "next", "album",
-            "local", "100", "system",
+            "local", "100", "system", "echo run",
         ];
         let mut seen = std::collections::HashSet::new();
         for spec in commands() {

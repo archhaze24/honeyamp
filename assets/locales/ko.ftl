@@ -4,6 +4,9 @@
 # plural: ko
 
 command-settings = 설정 열기
+command-plugin = 플러그인 작업 실행
+command-new-playlist = 플레이리스트 만들기
+command-add-to-playlist = 선택한 음악을 플레이리스트에 추가
 command-play-pause = 재생 일시 정지 또는 재개
 command-play = 재생 시작 또는 이어 듣기
 command-pause = 재생 일시 정지
@@ -500,6 +503,13 @@ welcome-confirm = 확인
 welcome-open = 보관함 열기
 
 plugins-add = 파일에서 설치…
+plugins-transport = 다음 곡과 이전 곡
+plugins-transport-info = 플러그인이 곡을 건너뛰는 방식을 바꿀 수 있도록 합니다. 오류가 발생하면 honeyamp가 한 곡 앞으로 또는 뒤로 이동합니다.
+plugins-provider = 제공자
+plugins-provider-info = 이 인터페이스의 요청을 처리할 플러그인을 선택하세요.
+plugins-provider-default = 자동
+plugins-provider-builtin = 내장
+plugins-actions = 작업
 plugins-source-add = 소스 추가…
 plugins-source-url = 카탈로그 URL(HTTPS)
 plugins-source-key = Ed25519 공개 키(16진수 64자리)

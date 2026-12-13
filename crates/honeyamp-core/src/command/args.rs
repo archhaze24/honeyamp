@@ -8,6 +8,16 @@ use super::{Area, Change, Command, Direction, LineStep, LyricsVisual, Panel, Swi
 /// every millisecond value far from overflowing.
 const MAX_SECONDS: i64 = 999_999_999;
 
+/// Match the manifest grammar without depending on the plugin runtime.
+pub(super) fn plugin_identifier(name: &str) -> Option<String> {
+    let valid = (1..=96).contains(&name.len())
+        && name.split('.').all(|segment| {
+            segment.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+                && segment.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        });
+    valid.then(|| name.to_string())
+}
+
 /// A sign or `=` in front of a number.
 enum Mode {
     Absolute,
