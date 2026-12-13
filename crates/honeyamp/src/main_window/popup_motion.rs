@@ -17,6 +17,7 @@ pub(super) struct PopupMotion(Rc<RefCell<State>>);
 struct Change {
     motion: Motion,
     seen: bool,
+    highlight: bool,
     from: f32,
     to: f32,
     start: Time,
@@ -46,18 +47,25 @@ struct State {
 
 impl State {
     fn value(&mut self, key: String, active: bool) -> f32 {
-        self.animate(key, f32::from(active), Motion::FADE)
+        self.animate(key, f32::from(active), Motion::FADE, true)
     }
 
-    fn animate(&mut self, key: String, target: f32, motion: Motion) -> f32 {
-        let change =
-            self.values.entry(key).or_insert(Change { motion, seen: true, from: target, to: target, start: self.now });
+    fn animate(&mut self, key: String, target: f32, motion: Motion, highlight: bool) -> f32 {
+        let change = self.values.entry(key).or_insert(Change {
+            motion,
+            highlight,
+            seen: true,
+            from: target,
+            to: target,
+            start: self.now,
+        });
         change.seen = true;
         if self.reduced {
             change.from = target;
             change.to = target;
         } else if change.to != target {
-            *change = Change { motion, seen: true, from: change.value(self.now), to: target, start: self.now };
+            *change =
+                Change { motion, highlight, seen: true, from: change.value(self.now), to: target, start: self.now };
         }
         let value = change.value(self.now);
         self.moving |= (value - target).abs() > 0.0001;
@@ -96,6 +104,14 @@ impl PopupMotion {
         state.target = None;
     }
 
+    /// Held navigation and wrapping skip intermediate rows. Keep the ring and
+    /// the row highlight together, without interrupting unrelated transitions.
+    pub(super) fn jump(&self) {
+        let mut state = self.0.borrow_mut();
+        state.ring = None;
+        state.values.retain(|_, change| !change.highlight);
+    }
+
     pub(super) fn layer(&self, layer: u8) {
         let mut state = self.0.borrow_mut();
         if state.layer != layer {
@@ -113,11 +129,11 @@ impl PopupMotion {
     }
 
     pub(super) fn dimension(&self, key: String, target: f32) -> f32 {
-        self.0.borrow_mut().animate(key, target, Motion::SIDEBAR)
+        self.0.borrow_mut().animate(key, target, Motion::SIDEBAR, false)
     }
 
     pub(super) fn editor_width(&self, key: String, target: f32) -> f32 {
-        self.0.borrow_mut().animate(key, target, Motion { seconds: 0.14, ..Motion::REFLOW })
+        self.0.borrow_mut().animate(key, target, Motion { seconds: 0.14, ..Motion::REFLOW }, false)
     }
 
     pub(super) fn marker(&self) -> Canvas<()> {
@@ -169,6 +185,21 @@ impl PopupMotion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeat_reanchors_the_ring_and_highlight_without_cancelling_resize() {
+        let motion = PopupMotion::default();
+        let target = |y| Some(Bounds::new(point(px(10.), px(y)), size(px(40.), px(20.))));
+        motion.0.borrow_mut().target = target(0.);
+        motion.0.borrow_mut().bounds();
+        motion.value("option", false);
+        motion.dimension("control".into(), 24.);
+        motion.jump();
+        motion.0.borrow_mut().target = target(90.);
+        assert_eq!(motion.0.borrow_mut().bounds(), target(90.));
+        assert_eq!(motion.value("option", true), 1.);
+        assert_eq!(motion.dimension("control".into(), 60.), 24.);
+    }
 
     #[test]
     fn retargeting_does_not_jump_and_reduced_motion_snaps() {
