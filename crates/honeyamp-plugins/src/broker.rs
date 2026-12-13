@@ -291,12 +291,47 @@ impl Registry {
         self.invoke_package(&package, "action.run", json!({"action":action}), None, host)
     }
 
+    /// Pin opaque IDs to the exact source the user selected. A separate playback
+    /// capability is optional, but never send one provider's IDs to another.
+    pub fn invoke_source(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        request: &crate::source::Request,
+        host: &mut dyn Host,
+    ) -> Result<crate::source::Reply, String> {
+        use crate::source::SOURCE;
+        let package = self.authorized(id).map_err(|e| e.to_string())?;
+        if package.digest() != digest
+            || !provides_v1(package.manifest(), SOURCE)
+            || !provides_v1(package.manifest(), request.interface())
+        {
+            return Err("unavailable source or playback capability".into());
+        }
+        let params = interface_request(request.interface(), request.method(), request.params()?)?;
+        let result = self.invoke_package(&package, "interface.call", params, Some((SOURCE, id)), host)?;
+        request.reply(result)
+    }
+
     pub fn invoke_selected(
         &self,
         interface: &str,
         method: &str,
         params: Value,
         host: &mut dyn Host,
+    ) -> Result<Option<Value>, String> {
+        self.invoke_selected_matching(interface, method, params, host, |_, _| true)
+    }
+
+    /// Check compatibility on the very package that will receive the request.
+    /// The predicate runs after authorization and before exposing any parameters.
+    pub fn invoke_selected_matching(
+        &self,
+        interface: &str,
+        method: &str,
+        params: Value,
+        host: &mut dyn Host,
+        accept: impl FnOnce(&Manifest, [u8; 32]) -> bool,
     ) -> Result<Option<Value>, String> {
         let selections = self.selections().map_err(|e| e.to_string())?;
         let Some(id) = selections.get(interface) else {
@@ -307,7 +342,7 @@ impl Registry {
             Err(Error::Disabled | Error::Missing) => return Ok(None),
             Err(error) => return Err(error.to_string()),
         };
-        if !provides_v1(package.manifest(), interface) {
+        if !provides_v1(package.manifest(), interface) || !accept(package.manifest(), package.digest()) {
             return Ok(None);
         }
         let request = interface_request(interface, method, params)?;

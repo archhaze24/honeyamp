@@ -16,6 +16,7 @@ pub use package::Package;
 pub mod catalog;
 pub mod interfaces;
 pub mod registry;
+pub mod source;
 pub use registry::Registry;
 pub mod broker;
 pub use broker::{Host, invoke_linked};
