@@ -2,6 +2,7 @@
 //! Plugins must be authorized before calling the shared query handlers.
 
 mod playlists;
+mod plugins;
 mod queries;
 pub(crate) use queries::record;
 
@@ -31,6 +32,9 @@ pub(crate) const METHODS: &[&str] = &[
     "library.tracks",
     "command.run",
     "events.read",
+    "plugins.list",
+    "plugins.call",
+    "plugins.review",
     "playlists.list",
     "playlists.get",
     "playlists.create",
@@ -161,6 +165,11 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
                 .map_err(|e| ApiError::new("command_failed", e))
         }),
         "events.read" => queries::events(input, cx),
+        "plugins.review" => plugins::review(input, cx),
+        "plugins.list" | "plugins.call" => {
+            plugins::answer(id, method, input, sender, cx);
+            return;
+        }
         _ => {
             let enabled = app::state(cx).config.library.playlists;
             let Some(snapshot) = player::with(cx, |player, _| player.snapshot()) else {

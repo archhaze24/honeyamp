@@ -16,7 +16,7 @@ struct Page {
     query: Option<String>,
 }
 
-fn page<T>(
+pub(super) fn page<T>(
     items: impl Iterator<Item = T>,
     input: Value,
     matches: impl Fn(&T, &str) -> bool,

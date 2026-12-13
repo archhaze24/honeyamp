@@ -109,6 +109,7 @@ pub(crate) struct AppState {
     /// The panel of the menu bar icon, while it is shown, and when it last closed.
     panel: Option<WindowHandle<TrayPanel>>,
     panel_closed: Option<Instant>,
+    pub(crate) events: async_channel::Sender<AppEvent>,
     instance: Guard,
     tray: Option<Tray>,
     _hotkey: Option<HotkeyGuard>,
@@ -206,6 +207,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
         let hotkey = hotkey::register(&config.hotkeys, events.clone(), cx);
         cx.set_global(AppState {
             gnome_overlay,
+            events: events.clone(),
             options,
             config,
             config_path,
@@ -274,7 +276,7 @@ fn become_instance(endpoint: &Endpoint, background: bool) -> Result<Option<Prima
 }
 
 /// Hands a request from the control thread to the main thread and waits for the reply.
-fn ask_app(events: &async_channel::Sender<AppEvent>, request: Request) -> Reply {
+pub(crate) fn ask_app(events: &async_channel::Sender<AppEvent>, request: Request) -> Reply {
     let (reply, answer) = mpsc::sync_channel(1);
     if events.send_blocking(AppEvent::Remote { request, reply }).is_err() {
         return Reply::Error("honeyamp is quitting".into());
