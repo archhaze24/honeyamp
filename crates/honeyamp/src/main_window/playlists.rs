@@ -2,6 +2,7 @@
 mod dialog;
 mod editor;
 mod view;
+pub(super) use view::glide;
 
 use super::{CenterView, MainWindow};
 use crate::{

@@ -3,7 +3,10 @@
 
 mod playlists;
 mod plugins;
-pub(crate) use plugins::{intercept_transport, load_directory, plugin_action, plugin_actions, set_directory};
+pub(crate) use plugins::{
+    SourceId, intercept_transport, load_directory, plugin_action, plugin_actions, selected_source, set_directory,
+    source_job,
+};
 mod queries;
 pub(crate) use queries::record;
 
@@ -36,6 +39,11 @@ pub(crate) const METHODS: &[&str] = &[
     "plugins.list",
     "plugins.call",
     "plugins.review",
+    "source.describe",
+    "source.browse",
+    "source.search",
+    "source.detail",
+    "source.resolve",
     "playlists.list",
     "playlists.get",
     "playlists.create",
@@ -167,7 +175,8 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
         }),
         "events.read" => queries::events(input, cx),
         "plugins.review" => plugins::review(input, cx),
-        "plugins.list" | "plugins.call" => {
+        "plugins.list" | "plugins.call" | "source.describe" | "source.browse" | "source.detail" | "source.search"
+        | "source.resolve" => {
             plugins::answer(id, method, input, sender, cx);
             return;
         }

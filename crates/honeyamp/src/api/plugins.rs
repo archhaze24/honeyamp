@@ -9,7 +9,7 @@ use std::{
 use gpui::{App, AppContext};
 use honeyamp_core::command::Command;
 use honeyamp_plugins::registry::Installed;
-use honeyamp_plugins::{Host, Registry};
+use honeyamp_plugins::{Host, Registry, source};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -119,12 +119,63 @@ fn open_registry() -> Result<Registry, String> {
     Registry::open(&dir.join("plugins.sqlite")).map_err(|e| e.to_string())
 }
 
+/// Browsing a source must never mutate playback or the user's library, even
+/// when the plugin has broader permissions for explicit actions.
+struct BrowseHost(PlayerHost);
+
+impl Host for BrowseHost {
+    fn deadline(&self) -> Option<Instant> {
+        self.0.deadline()
+    }
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        match method {
+            "library.tracks" | "library.albums" | "playlists.list" | "playlists.get" | "http.get" => {
+                self.0.call(method, params)
+            }
+            _ => Err("operation unavailable during source browsing".into()),
+        }
+    }
+}
+
+fn source_call(registry: &Registry, method: &str, input: Value, host: PlayerHost) -> Answer {
+    let invalid = |e| ApiError::new("source_unavailable", e);
+    let id = registry
+        .selections()
+        .map_err(|e| invalid(e.to_string()))?
+        .remove(source::SOURCE)
+        .ok_or_else(|| invalid("No music source selected.".to_owned()))?;
+    let item = registry.get(&id).map_err(|e| invalid(e.to_string()))?;
+    let token = item.digest.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let req = if method == "describe" {
+        super::no_params(input)?;
+        source::Request::Describe
+    } else {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Input {
+            source: String,
+            params: Value,
+        }
+        let input: Input = params(input)?;
+        if input.source != token {
+            return Err(invalid("Music source changed.".to_owned()));
+        }
+        let interface = if method == "resolve" { source::PLAYBACK } else { source::SOURCE };
+        source::Request::parse(interface, method, input.params).map_err(ApiError::invalid)?
+    };
+    let reply = registry.invoke_source(&id, item.digest, &req, &mut BrowseHost(host)).map_err(invalid)?;
+    Ok(json!({"source":token,"plugin":id,"result":reply}))
+}
+
 fn run(method: &str, input: Value, mut host: PlayerHost) -> Answer {
     let path = honeyamp_core::paths::data_dir()
         .ok_or_else(|| ApiError::new("unavailable", "No user profile."))?
         .join("plugins.sqlite");
     let error = |e| ApiError::new("plugin_error", e);
     let registry = Registry::open(&path).map_err(error)?;
+    if let Some(method) = method.strip_prefix("source.") {
+        return source_call(&registry, method, input, host);
+    }
     if method == "plugins.list" {
         return super::queries::page(
             registry.list().map_err(error)?.into_iter(),
@@ -157,6 +208,7 @@ pub(super) fn answer(id: Value, method: String, input: Value, sender: SyncSender
 struct Directory {
     actions: Vec<(String, String, String)>,
     transport: Option<String>,
+    source: Option<SourceId>,
     running: usize,
     pending: std::collections::VecDeque<(Command, Instant)>,
 }
@@ -168,8 +220,14 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     let directory = cx.default_global::<Directory>();
     directory.actions.clear();
     directory.transport = None;
+    let previous = directory.source.take();
     for entry in list.iter().filter(|e| e.enabled) {
         let manifest = &entry.manifest;
+        if selected.get(source::SOURCE) == Some(&manifest.id)
+            && manifest.provides.get(source::SOURCE).is_some_and(|v| v.major == 1 && v.pre.is_empty())
+        {
+            directory.source = Some((manifest.id.clone(), entry.digest));
+        }
         if selected.get(TRANSPORT) == Some(&manifest.id)
             && manifest.provides.get(TRANSPORT).is_some_and(|v| v.major == 1 && v.pre.is_empty())
         {
@@ -179,6 +237,32 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
             (format!("plugin {} {id}", manifest.id), action.label.clone(), action.description.clone())
         }));
     }
+    if directory.source != previous {
+        cx.defer(|cx| {
+            if let Some(window) = app::main_window(cx) {
+                let _ = window.update(cx, |main, window, cx| main.sync_source(window, cx));
+            }
+        });
+    }
+}
+
+pub(crate) type SourceId = (String, [u8; 32]);
+
+pub(crate) fn selected_source(cx: &App) -> Option<SourceId> {
+    cx.try_global::<Directory>()?.source.clone()
+}
+
+pub(crate) fn source_job(
+    (id, digest): SourceId,
+    req: source::Request,
+    cx: &App,
+) -> impl FnOnce() -> Result<source::Reply, String> + Send + 'static {
+    let mut host = BrowseHost(PlayerHost {
+        online: crate::main_window::setup::plugin_network(cx),
+        events: app::state(cx).events.clone(),
+        started: Instant::now(),
+    });
+    move || open_registry()?.invoke_source(&id, digest, &req, &mut host)
 }
 
 pub(crate) fn load_directory(cx: &mut App) {

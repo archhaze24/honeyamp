@@ -632,6 +632,12 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
         if changes_view(command) && origin == Origin::Remote && !app::main_window_open(cx) {
             return Err(DispatchError::NoWindow);
         }
+        if changes_view(command)
+            && let Some(main) = app::main_window(cx)
+            && main.update(cx, |main, w, cx| main.source_view(command, w, cx)).unwrap_or(false)
+        {
+            return Ok(None);
+        }
         validate_view(command, cx)?;
         if !origin.in_main_window()
             && (changes_view(command)

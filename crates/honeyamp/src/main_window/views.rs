@@ -37,6 +37,8 @@ mod selection;
 pub(crate) struct TitleView {
     filter: Entity<TextInput>,
     views: Vec<SharedString>,
+    pub(super) source_return: Option<SharedString>,
+    pub(super) source_tabs: Option<(Vec<SharedString>, usize)>,
     current: usize,
     more: Option<More>,
     /// How many tiles the filter matches, and the spelling it corrected the text to.
@@ -70,6 +72,7 @@ impl More {
 
 pub(crate) enum TitleMenu {
     Application(Point<Pixels>),
+    SourceTab(usize),
     More,
 }
 
@@ -80,7 +83,16 @@ impl TitleView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         // The key hint of the field depends on whether it is focused and empty.
         cx.observe(&filter, |_, _, cx| cx.notify()).detach();
-        Self { filter, views, current: 0, more: None, count: None, correction: None }
+        Self {
+            filter,
+            views,
+            source_return: None,
+            source_tabs: None,
+            current: 0,
+            more: None,
+            count: None,
+            correction: None,
+        }
     }
 
     /// Replaces the names of the views; the current one keeps its place if it can.
@@ -99,6 +111,14 @@ impl TitleView {
         }
     }
 
+    fn tab_labels(&self) -> Vec<SharedString> {
+        if let Some((tabs, _)) = &self.source_tabs {
+            return tabs.clone();
+        }
+        let mut tabs = translated_views(&self.views);
+        tabs.extend(self.source_return.clone());
+        tabs
+    }
     pub(crate) fn more_open(&self) -> bool {
         self.more.is_some()
     }
@@ -136,7 +156,13 @@ impl TitleView {
         let selected = more.selected();
         self.close_more(cx);
         if plain(Key::Enter) {
-            if let Some(name) = selected.and_then(|index| self.views.get(index)) {
+            if selected == Some(self.views.len()) && self.source_return.is_some() {
+                cx.emit(TitleMenu::SourceTab(0));
+            } else if let Some(index) = selected
+                && self.source_tabs.is_some()
+            {
+                cx.emit(TitleMenu::SourceTab(index));
+            } else if let Some(name) = selected.and_then(|index| self.views.get(index)) {
                 dispatch::post(Action::Command(Command::View(name.to_string())), Origin::Window, cx);
             }
             return true;
@@ -164,9 +190,9 @@ impl Render for TitleView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let filter = self.filter.clone();
         let names = self.views.clone();
-        let views = translated_views(&names);
+        let views = self.tab_labels();
         let language = crate::app::language_opacity(window, cx);
-        let current = self.current;
+        let current = self.source_tabs.as_ref().map_or(self.current, |(_, i)| *i);
         let menu_room = self.more.as_ref().map(|more| more.room);
         let cursor = self.more.as_ref().and_then(More::selected);
         let scroll = self.more.as_ref().map(|more| more.scroll.clone()).unwrap_or_default();
@@ -230,7 +256,11 @@ impl Render for TitleView {
                 })
                 .on_select(move |index, _, cx| {
                     picked.update(cx, TitleView::close_more);
-                    if let Some(name) = names.get(index) {
+                    if index == names.len() && picked.read(cx).source_return.is_some() {
+                        picked.update(cx, |_, cx| cx.emit(TitleMenu::SourceTab(0)));
+                    } else if picked.read(cx).source_tabs.is_some() {
+                        picked.update(cx, |_, cx| cx.emit(TitleMenu::SourceTab(index)));
+                    } else if let Some(name) = names.get(index) {
                         dispatch::post(Action::Command(Command::View(name.to_string())), Origin::Window, cx);
                     }
                 })
@@ -240,7 +270,13 @@ impl Render for TitleView {
                             this.close_more(cx);
                             return;
                         }
-                        let hidden = Tabs::hidden(&translated_views(&this.views), this.current, tabs_room, window, cx);
+                        let hidden = Tabs::hidden(
+                            &this.tab_labels(),
+                            this.source_tabs.as_ref().map_or(this.current, |(_, i)| *i),
+                            tabs_room,
+                            window,
+                            cx,
+                        );
                         if !hidden.is_empty() {
                             this.more =
                                 Some(More { room: tabs_room, hidden, cursor: None, scroll: Default::default() });
@@ -488,6 +524,7 @@ impl EmptyAction {
 /// library. (The command palette, notes and errors float over the whole window, over
 /// the full-screen lyrics too.)
 pub(crate) struct CenterView {
+    pub(super) source: Option<gpui::WeakEntity<super::MainWindow>>,
     pub(super) playlists: Option<gpui::WeakEntity<super::MainWindow>>,
     grid: Entity<AlbumGrid>,
     selection: selection::SelectionBar,
@@ -546,6 +583,7 @@ impl CenterView {
         Self {
             grid,
             playlists: None,
+            source: None,
             selection: selection::SelectionBar::new(),
             index_visible: false,
             index_shown: Tween::fixed(0.0),
@@ -625,6 +663,12 @@ impl CenterView {
 
 impl Render for CenterView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(owner) = self.source.as_ref().and_then(|owner| owner.upgrade()) {
+            return div()
+                .size_full()
+                .track_focus(&self.grid.read(cx).focus_handle(cx))
+                .child(super::source::render(owner, window, cx));
+        }
         if let Some(owner) = self.playlists.as_ref().and_then(|owner| owner.upgrade()) {
             return div()
                 .size_full()

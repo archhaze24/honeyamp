@@ -192,6 +192,14 @@ pub(super) struct Rows {
     language: Language,
 }
 
+fn provider_default(interface: &str) -> &'static str {
+    tr(match interface {
+        "honeyamp.transport" | "honeyamp.lyrics" | "honeyamp.artist-picture" => "plugins-provider-builtin",
+        "honeyamp.music-source" => "source-local",
+        _ => "plugins-provider-default",
+    })
+}
+
 impl Rows {
     pub fn new(config: &Config, grants: [bool; 2], extras: Vec<Extra>) -> Self {
         let defaults = Config::default();
@@ -267,7 +275,15 @@ impl Rows {
         let mut routes = std::collections::BTreeMap::<String, Vec<String>>::new();
         for p in installed.iter().filter(|p| p.enabled) {
             for (interface, version) in &p.manifest.provides {
-                if interface == "honeyamp.transport" && (version.major != 1 || !version.pre.is_empty()) {
+                if matches!(interface.as_str(), "honeyamp.lyrics" | "honeyamp.artist-picture")
+                    && !honeyamp_core::net::compatible_lookup(interface, &p.manifest)
+                {
+                    continue;
+                }
+                if interface == "honeyamp.playback"
+                    || (matches!(interface.as_str(), "honeyamp.music-source" | "honeyamp.transport")
+                        && (version.major != 1 || !version.pre.is_empty()))
+                {
                     continue;
                 }
                 routes.entry(interface.clone()).or_default().push(p.manifest.id.clone());
@@ -277,15 +293,13 @@ impl Rows {
             routes.entry(interface.clone()).or_default();
         }
         for (interface, providers) in routes {
-            let transport = interface == "honeyamp.transport";
-            let default = tr(if transport { "plugins-provider-builtin" } else { "plugins-provider-default" });
+            let default = provider_default(&interface);
             let current = self.selections.get(&interface).map(String::as_str).unwrap_or(default);
-            let name = if transport {
-                tr("plugins-transport").to_owned()
-            } else {
-                format!("{} · {interface}", tr("plugins-provider"))
+            let (name, info) = match interface.as_str() {
+                "honeyamp.transport" => (tr("plugins-transport").to_owned(), tr("plugins-transport-info")),
+                "honeyamp.music-source" => (tr("plugins-music-source").to_owned(), tr("plugins-music-source-info")),
+                _ => (format!("{} · {interface}", tr("plugins-provider")), tr("plugins-provider-info")),
             };
-            let info = tr(if transport { "plugins-transport-info" } else { "plugins-provider-info" });
             self.fields.push(Field {
                 item: Item::Provider(self.routes.len()),
                 category: "plugins".into(),
@@ -342,11 +356,7 @@ impl Rows {
     pub fn choices(&self, item: Item, default: &[&str]) -> Vec<String> {
         if let Item::Provider(index) = item {
             let (interface, providers) = &self.routes[index];
-            let default = tr(if interface == "honeyamp.transport" {
-                "plugins-provider-builtin"
-            } else {
-                "plugins-provider-default"
-            });
+            let default = provider_default(interface);
             return std::iter::once(default.to_owned()).chain(providers.iter().cloned()).collect();
         }
         if let Item::PluginSetting(i, j) = item

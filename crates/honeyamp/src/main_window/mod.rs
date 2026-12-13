@@ -47,6 +47,7 @@ mod popup_motion;
 mod preferences;
 mod settings;
 pub(crate) mod setup;
+mod source;
 mod surface;
 mod swipe;
 pub(crate) mod tasks;
@@ -246,6 +247,7 @@ pub struct MainWindow {
     /// what its keys chose.
     about: bool,
     welcome: Option<welcome::Welcome>,
+    source: source::Browser,
     playlists: playlists::Board,
     settings: Option<settings::Settings>,
     about_shown: Tween,
@@ -393,6 +395,9 @@ impl MainWindow {
         cx.subscribe_in(&grid, window, Self::on_grid_event).detach();
         cx.subscribe_in(&title, window, |this, _, event: &TitleMenu, window, cx| {
             this.keys.cancel(Clock::global(cx));
+            if let TitleMenu::SourceTab(i) = event {
+                this.source_tab(*i, window, cx);
+            }
             if let TitleMenu::Application(position) = event {
                 this.open_application_menu(*position, window, cx);
             }
@@ -545,6 +550,7 @@ impl MainWindow {
             about: false,
             welcome: Self::initial_setup(cx),
             playlists: playlists::Board::default(),
+            source: Default::default(),
             settings: None,
             about_shown: Tween::fixed(0.0),
             about_state: about::AboutState::default(),
@@ -632,6 +638,7 @@ impl MainWindow {
             this.on_shell_event(*event, window, cx)
         })
         .detach();
+        this.sync_source(window, cx);
         this
     }
 
@@ -947,7 +954,11 @@ impl MainWindow {
         }
         let area = self.area(window, cx);
         let focus = self.grid.read(cx).focus();
-        if self.playlists.active
+        if self.source.active && area == Area::Grid && !self.screen_shown && self.source_command(&command, window, cx) {
+            return Ok(None);
+        }
+        if !self.source.active
+            && self.playlists.active
             && area == Area::Grid
             && !self.screen_shown
             && self.playlist_command(&command, window, cx)
@@ -1100,7 +1111,11 @@ impl MainWindow {
             Command::Filter(query) => {
                 if let Some(query) = query {
                     self.filter.update(cx, |input, cx| input.set_text(&query, window, cx));
-                    player::with(cx, |player, cx| player.filter(&query, cx));
+                    if self.source.active {
+                        self.source_filter(window, cx);
+                    } else {
+                        player::with(cx, |player, cx| player.filter(&query, cx));
+                    }
                 }
                 window.focus(&self.filter.read(cx).focus_handle(cx), cx);
             }
@@ -1986,7 +2001,7 @@ impl MainWindow {
             return KeyContext::LyricsFullscreen;
         }
         match self.area(window, cx) {
-            Area::Grid if self.playlists.active => KeyContext::Grid,
+            Area::Grid if self.playlists.active || self.source.active => KeyContext::Grid,
             Area::Grid if self.grid.read(cx).in_tracks() => KeyContext::Album,
             Area::Grid => KeyContext::Grid,
             Area::Queue => KeyContext::Queue,
@@ -2232,7 +2247,11 @@ impl MainWindow {
             return;
         }
         if matches!(context, KeyContext::Grid | KeyContext::Album) && !self.keys.sequence.is_pending() {
-            if self.playlists.active && !self.screen_shown && self.playlist_key(stroke, held, window, cx) {
+            if !self.source.active
+                && self.playlists.active
+                && !self.screen_shown
+                && self.playlist_key(stroke, held, window, cx)
+            {
                 cx.stop_propagation();
                 return;
             }
@@ -2727,6 +2746,10 @@ impl MainWindow {
     /// the first match; nothing opens.
     fn submit_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_grid(window, cx);
+        if self.source.active {
+            self.source_filter(window, cx);
+            return;
+        }
         // The keyboard lands on the grid: where its cursor is shows as after a jump.
         self.grid.update(cx, |grid, cx| grid.land(false, cx));
     }
@@ -2734,7 +2757,11 @@ impl MainWindow {
     /// Empties the filter field, shows the whole view and gives the grid the keyboard.
     fn clear_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.filter.update(cx, |input, cx| input.set_text("", window, cx));
-        player::with(cx, |player, cx| player.filter("", cx));
+        if self.source.active {
+            self.source_filter(window, cx);
+        } else {
+            player::with(cx, |player, cx| player.filter("", cx));
+        }
         // Clearing from the title bar can bypass field focus entirely. Return
         // the grid to the screen before giving it the keyboard.
         if !self.end_takeover(window, cx) {
@@ -2751,8 +2778,10 @@ impl MainWindow {
     ) {
         match event {
             TextInputEvent::Changed => {
-                let text = input.read(cx).text().to_string();
-                player::with(cx, |player, cx| player.filter(&text, cx));
+                if !self.source.active {
+                    let text = input.read(cx).text().to_string();
+                    player::with(cx, |player, cx| player.filter(&text, cx));
+                }
             }
             TextInputEvent::Submitted => self.submit_filter(window, cx),
             TextInputEvent::Cancelled => {

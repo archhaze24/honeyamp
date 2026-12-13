@@ -107,7 +107,7 @@ fn visible(offset: f32, height: f32, row: f32, len: usize) -> std::ops::Range<us
 }
 
 // Key by occurrence, so duplicates travel independently while reordering.
-fn glide(id: ElementId, target: f32, window: &mut Window, cx: &mut App) -> f32 {
+pub(in crate::main_window) fn glide(id: ElementId, target: f32, window: &mut Window, cx: &mut App) -> f32 {
     let spring = window.use_keyed_state(id, cx, |_, _| Spring::rest(target));
     spring.update(cx, |spring, cx| {
         let clock = Clock::global(cx);
@@ -116,7 +116,7 @@ fn glide(id: ElementId, target: f32, window: &mut Window, cx: &mut App) -> f32 {
             clock.spring_to_at(now, spring, target, Spring::RING);
         }
         if spring.settle(now) {
-            honeyamp_ui::debug::animate(window, cx, "playlist movement");
+            honeyamp_ui::debug::animate(window, cx, "list movement");
         }
         spring.value(now)
     })
