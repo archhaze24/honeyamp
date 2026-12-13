@@ -10,9 +10,9 @@ All notable changes to honeyamp are documented here. The format follows
 
 - Open Settings with Command+, on macOS, Ctrl+, on Windows and Linux, or `:settings`. Search settings, review modified values and reset individual preferences. `:open-config` still opens the file in your editor.
 - First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). When you upgrade, honeyamp asks only about network access and keeps your library.
-
 - Use [the JSON API](docs/api.md) to search your library, control playback, read player events and manage playlists from scripts.
 - [Build plugins in Rust](docs/plugins.md) as WebAssembly modules or native executables. The SDK includes an echo example.
+- Install plugins from local files or [signed catalogs](docs/plugins.md#connect-a-plugin-catalog). Review permissions, check for updates and restore the previous version in Settings.
 
 ### Changed
 

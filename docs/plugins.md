@@ -103,7 +103,11 @@ on the call stack.
 | `playlist_write` | `playlists.create`, `playlists.rename`, `playlists.replace`, `playlists.splice`, `playlists.delete` |
 | `{"network":"api.example.org"}` | `http.get` with that exact lowercase `params.host` |
 
-The desktop host currently rejects `http.get`. The broker checks the required permission for every plugin in the call chain.
+Every plugin in a call chain needs permission for the operation. For `http.get`, pass
+`{"host":"api.example.org","path":"/tracks?q=night"}`. Enable network access in Settings.
+The reply contains `text`, up to 256 KiB of UTF-8. Requests use public HTTPS addresses on
+port 443, with no redirects, custom headers or cookies. A local API call has about six
+seconds for host operations, including downloads.
 
 ## Call another plugin
 
@@ -124,16 +128,55 @@ Include `"interface":"example.lookup"` inside `$call` alongside `method` and `pa
 The provider receives method `interface.call` with all three fields in its `params`.
 The caller receives the result through `resume`.
 
-## Verify catalog packages in a custom host
+## Connect a plugin catalog
 
-Skip this step for local files.
+Enable network access. Under **Settings → Plugins → Add source…**, enter the catalog’s direct HTTPS URL and
+the publisher’s Ed25519 public key (64 hex digits). Check the key through a separate
+channel you trust. Choose **Trust and connect**.
+Review each plugin’s permissions before enabling it.
 
-Pin an independently obtained Ed25519 public key for each source with
-`catalog::SourceTrust::new`. Call `verify` on the exact catalog JSON bytes and detached
-signature, supplying the current Unix time in seconds. Persist the updated trust state
-before using the catalog so rollback checks and revocations survive restarts.
+Use **Check for updates** beside a source to refresh its list. Select a package to
+download and review it. Choose **Install** or **Update**, then **Allow and enable**.
+After an update, **Restore previous version** takes you back one version unless it was revoked. Disconnecting a source disables
+its plugins and their dependents. Reconnecting requires the same URL and key.
 
-Before installation, use `check_package` to check the selected release against the current,
-unexpired catalog, including the package ID, version, byte count and SHA-256 digest.
-Check revocations again before restoring a previous package. The registry leaves these
-checks to the caller. A valid catalog signature does not establish that the code is safe.
+## Publish a catalog
+
+Serve a JSON file such as `https://example.org/plugins.json` and an Ed25519 signature
+over its exact bytes at `https://example.org/plugins.json.sig` (64 raw bytes).
+Use direct HTTPS links without redirects. Catalog URLs must end in `.json` without a query string.
+A raw file URL from a public GitHub repository works.
+
+From the repository root, generate a one-package catalog valid for 30 days.
+Replace `example.music` with a lowercase ID unique among the listener’s sources,
+and use your package’s actual download URL. The example reads the package ID,
+version, byte count and SHA-256 digest directly from the file.
+
+```sh
+cargo run -p honeyamp-plugins --example catalog -- example.music 1 demo.hamp https://example.org/demo.hamp plugins.json
+```
+
+With [OpenSSL 3](https://docs.openssl.org/3.5/man1/openssl-genpkey/) on macOS or Linux,
+create an encrypted key **once**, outside the repository. Use a new filename.
+Keep the key and passphrase private. The second command prints the public key for listeners.
+
+```sh
+openssl genpkey -algorithm ED25519 -aes-256-cbc -out "$HOME/catalog-private.pem"
+openssl pkey -in "$HOME/catalog-private.pem" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'
+```
+
+[Sign](https://docs.openssl.org/3.5/man1/openssl-pkeyutl/) each new catalog with the same key.
+Publish only the JSON file, its signature and the packages.
+
+```sh
+openssl pkeyutl -sign -rawin -inkey "$HOME/catalog-private.pem" -in plugins.json -out plugins.json.sig
+```
+
+For updates, keep the same source ID and increase `revision` (the `1` in the example).
+From the repository root, use `plugins-2.json` as the last argument to the generator.
+Sign with `-in plugins-2.json -out plugins-2.json.sig` and publish both files at the original URLs. Refresh the catalog before expiry even if no packages
+changed. Expiry blocks installation and updates. Installed plugins keep running.
+
+To revoke a build, remove its release and append its entire `sha256` array as one
+element of `revoked`. An empty `releases` list is valid. Keep earlier revocations for new users. Refreshing disables
+revoked builds and any plugins that require them.
