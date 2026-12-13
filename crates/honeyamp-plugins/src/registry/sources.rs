@@ -6,13 +6,17 @@ use crate::catalog::{Release, SourceTrust, VerifiedCatalog, download_url};
 
 // Reserve the official identity even before its first publication. A manually
 // trusted third-party key must never become the official trust root.
-const OFFICIAL_ID: &str = "honeyamp.official";
-const OFFICIAL_URL: &str = "https://raw.githubusercontent.com/archhaze24/honeyamp-plugins/main/catalog/plugins.json";
-const OFFICIAL_KEY: Option<[u8; 32]> = None;
+pub const OFFICIAL_ID: &str = "honeyamp.official";
+pub const OFFICIAL_URL: &str =
+    "https://raw.githubusercontent.com/archhaze24/honeyamp-plugins/main/catalog/plugins.json";
+pub const OFFICIAL_KEY: [u8; 32] = [
+    0x97, 0x5c, 0xb2, 0xca, 0x45, 0x28, 0x2d, 0x3d, 0x92, 0x3a, 0xb0, 0x14, 0xe8, 0x22, 0xfd, 0x32, 0x09, 0x40, 0x95,
+    0xcd, 0x10, 0x4d, 0x0e, 0xee, 0x34, 0x10, 0xf0, 0x5c, 0xd2, 0xf9, 0x91, 0x5f,
+];
 
 fn official_identity(id: &str, url: &str, key: [u8; 32]) -> bool {
     if id == OFFICIAL_ID || url == OFFICIAL_URL {
-        return id == OFFICIAL_ID && url == OFFICIAL_URL && OFFICIAL_KEY == Some(key);
+        return id == OFFICIAL_ID && url == OFFICIAL_URL && OFFICIAL_KEY == key;
     }
     true
 }
@@ -34,7 +38,7 @@ fn encode(trust: &SourceTrust) -> Result<Vec<u8>> {
 
 fn decode(id: &str, bytes: &[u8]) -> Result<SourceTrust> {
     let trust: SourceTrust = serde_json::from_slice(bytes).map_err(|e| Error::Invalid(e.to_string()))?;
-    if trust.source != id || (id == OFFICIAL_ID && OFFICIAL_KEY != Some(trust.public_key)) {
+    if trust.source != id || (id == OFFICIAL_ID && OFFICIAL_KEY != trust.public_key) {
         return Err(Error::Changed);
     }
     Ok(trust)

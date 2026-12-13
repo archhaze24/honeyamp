@@ -36,6 +36,19 @@ fn refresh(
 }
 
 #[test]
+fn official_catalog_requires_all_three_pinned_values() -> Result<(), Error> {
+    use honeyamp_plugins::registry::{OFFICIAL_ID, OFFICIAL_KEY, OFFICIAL_URL};
+    let mut registry = Registry::open(":memory:".as_ref())?;
+    let other = SigningKey::from_bytes(&[1; 32]).verifying_key().to_bytes();
+    assert!(registry.pin_source(OFFICIAL_ID, OFFICIAL_URL, other).is_err());
+    assert!(registry.pin_source(OFFICIAL_ID, URL, OFFICIAL_KEY).is_err());
+    assert!(registry.pin_source("evil", OFFICIAL_URL, OFFICIAL_KEY).is_err());
+    registry.pin_source(OFFICIAL_ID, OFFICIAL_URL, OFFICIAL_KEY)?;
+    assert_eq!(registry.sources()?[0].public_key, OFFICIAL_KEY);
+    Ok(())
+}
+
+#[test]
 fn pins_cannot_claim_reserved_or_installed_identities() -> Result<(), Error> {
     let mut registry = Registry::open(":memory:".as_ref())?;
     let key = SigningKey::from_bytes(&[1; 32]).verifying_key().to_bytes();

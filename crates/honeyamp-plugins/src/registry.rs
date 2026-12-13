@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::{Manifest, Package, interfaces};
 
 mod sources;
-pub use sources::Source;
+pub use sources::{OFFICIAL_ID, OFFICIAL_KEY, OFFICIAL_URL, Source};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
