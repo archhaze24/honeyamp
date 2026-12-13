@@ -174,7 +174,11 @@ impl View<'_> {
                 .when(focused, |el| el.child(self.state.motion.marker()))
                 .child(label.text_color(self.palette.accent_soft))
                 .child(icon(Icon::Link, 12., self.palette.accent_soft));
-            line = line.child(link);
+            line = line.child(link).when(row_index == Some(self.state.index) && self.focused(Focus::Row), |line| {
+                line.child(
+                    small().px(px(4.)).rounded(px(4.)).border_1().border_color(white(0.14)).bg(white(0.05)).child("a"),
+                )
+            });
             if row_index.is_none() {
                 return Some(column().min_w_0().gap(px(2.)).child(line).child(small().child(url.to_owned())));
             }

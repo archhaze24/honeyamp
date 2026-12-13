@@ -704,6 +704,10 @@ impl Settings {
             return handled;
         } else if vertical || key == Key::Tab {
             Event::Row(destination(self.index, self.visible.len(), key, shift))
+        } else if key == Key::Char('a')
+            && matches!(self.visible.get(self.index), Some(Item::Plugin(_) | Item::Permission(_)))
+        {
+            Event::Author(self.index)
         } else if key == Key::Char('r') {
             Event::Reset(self.index)
         } else if right
