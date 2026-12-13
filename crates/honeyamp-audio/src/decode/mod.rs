@@ -46,7 +46,8 @@ mod wavpack;
 use std::fs::File;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use symphonia::core::audio::{Audio, GenericAudioBufferRef};
@@ -61,7 +62,7 @@ use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::well_known::{FORMAT_ID_AIFF, FORMAT_ID_CAF, FORMAT_ID_ISOMP4, FORMAT_ID_WAVE};
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{Duration as TsDuration, TimeBase, Timestamp};
 use symphonia_adapter_libopus::OpusDecoder;
@@ -69,6 +70,35 @@ use symphonia_adapter_libopus::OpusDecoder;
 pub use self::opus::OpusHead;
 pub use self::stereo::StereoMapper;
 use crate::error::DecodeError;
+
+/// A factory for independent, seekable readers of the same encoded audio. Opens, reads
+/// and seeks run on worker threads. Bound all waits and keep credentials out of errors
+/// and debug output.
+pub trait StreamSource: Send + Sync + std::fmt::Debug {
+    /// Open a new reader at byte zero, including when a seek restarts the decoder.
+    fn open(&self) -> std::io::Result<Box<dyn MediaSource>>;
+
+    /// File extension without a leading dot, used as a hint for format detection.
+    fn extension(&self) -> &str;
+
+    /// Recheck permission immediately before playback, including after preloading.
+    /// This runs on the decode thread and must not perform network I/O.
+    fn check_access(&self) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    /// Long-running sources should check this flag while opening and reading. The engine
+    /// sets it when stopped, dropped, given a replacement queue or abandoning a pending open.
+    /// Never set it yourself.
+    fn open_cancellable(&self, _cancelled: Arc<AtomicBool>) -> std::io::Result<Box<dyn MediaSource>> {
+        self.open()
+    }
+}
+
+struct StreamInput {
+    source: Arc<dyn StreamSource>,
+    cancelled: Arc<AtomicBool>,
+}
 
 /// Frames decoded and dropped in front of an Opus seek target. RFC 7845 asks for at least
 /// 80 ms (3840 frames); with one second the decoder state is indistinguishable from a decode
@@ -233,7 +263,15 @@ fn rescale(value: i64, numerator: u64, denominator: u64) -> i64 {
     rounded.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
 }
 
-fn open_file(path: &Path) -> Result<Opened, DecodeError> {
+fn open_input(path: &Path, stream: Option<&StreamInput>) -> Result<Opened, DecodeError> {
+    if let Some(stream) = stream {
+        if stream.cancelled.load(Ordering::Acquire) {
+            return Err(DecodeError::io(path, &std::io::ErrorKind::Interrupted.into()));
+        }
+        let reader =
+            stream.source.open_cancellable(Arc::clone(&stream.cancelled)).map_err(|e| DecodeError::io(path, &e))?;
+        return probe(path, reader, Some(stream.source.extension()), false);
+    }
     if let Some((decoder, info)) = native::Decoder::open(path)? {
         return Ok(Opened {
             end: info.frames.and_then(|n| i64::try_from(n).ok()),
@@ -252,6 +290,15 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
     } else {
         Box::new(file)
     };
+    probe(path, source, extension, true)
+}
+
+fn probe(
+    path: &Path,
+    source: Box<dyn MediaSource>,
+    extension: Option<&str>,
+    local: bool,
+) -> Result<Opened, DecodeError> {
     let mss = MediaSourceStream::new(source, Default::default());
     let mut hint = Hint::new();
     if let Some(ext) = extension {
@@ -360,7 +407,7 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
         .map_err(|e| DecodeError::from_symphonia(path, e))?;
     let (origin, end) = match codec {
         Codec::Aac if container == FORMAT_ID_ISOMP4 => {
-            mp4::playable_range(&mut *format, path, track_id, time_base, sample_rate, end)
+            mp4::playable_range(&mut *format, local.then_some(path), track_id, time_base, sample_rate, end)
                 .map_or((origin, end), |(start, stop)| (start, Some(stop)))
         }
         _ => (origin, end),
@@ -405,6 +452,7 @@ struct Slice {
 /// ```
 pub struct TrackDecoder {
     path: PathBuf,
+    stream: Option<StreamInput>,
     opened: Opened,
     /// Linear factor of the Opus header gain; 1.0 for everything else.
     header_gain: f32,
@@ -422,12 +470,20 @@ pub struct TrackDecoder {
 impl TrackDecoder {
     /// Open a file and read its headers.
     pub fn open(path: &Path) -> Result<Self, DecodeError> {
-        let opened = open_file(path)?;
-        Ok(Self::from_opened(path.to_path_buf(), opened))
+        Self::open_source(path, None)
     }
 
-    fn from_opened(path: PathBuf, opened: Opened) -> Self {
-        Self {
+    pub(crate) fn open_track(track: &crate::Track, cancelled: &Arc<AtomicBool>) -> Result<Self, DecodeError> {
+        let stream = track
+            .stream
+            .as_ref()
+            .map(|source| StreamInput { source: Arc::clone(source), cancelled: Arc::clone(cancelled) });
+        Self::open_source(&track.path, stream)
+    }
+
+    fn open_source(path: &Path, stream: Option<StreamInput>) -> Result<Self, DecodeError> {
+        let opened = open_input(path, stream.as_ref())?;
+        Ok(Self {
             header_gain: opened.info.opus_head.map_or(1.0, |head| head.output_gain_linear()),
             deliver_from: opened.origin,
             decode_from: i64::MIN,
@@ -435,14 +491,19 @@ impl TrackDecoder {
             finished: false,
             decode_errors: 0,
             native_samples: Vec::new(),
-            path,
+            path: path.to_path_buf(),
+            stream,
             opened,
-        }
+        })
     }
 
     /// The file this decoder reads.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub(crate) fn is_stream(&self) -> bool {
+        self.stream.is_some()
     }
 
     /// What the headers say about the track.
@@ -489,7 +550,7 @@ impl TrackDecoder {
         }
         if matches!(self.opened.backend, Backend::Native(_)) {
             if self.finished {
-                self.opened = open_file(&self.path)?;
+                self.opened = open_input(&self.path, self.stream.as_ref())?;
             }
             if let Backend::Native(decoder) = &mut self.opened.backend {
                 if let Err(error) = decoder.seek(frame) {
@@ -525,7 +586,7 @@ impl TrackDecoder {
         if !from_start {
             // Once the MP4 atom iterator reaches EOF, seeking only resets its track cursor.
             if self.finished && matches!(self.opened.info.codec, Codec::Aac | Codec::Alac) {
-                self.opened = open_file(&self.path)?;
+                self.opened = open_input(&self.path, self.stream.as_ref())?;
             }
             if let Backend::Symphonia(backend) = &mut self.opened.backend {
                 let (numerator, denominator) = backend.frames_per_tick;
@@ -540,7 +601,7 @@ impl TrackDecoder {
         }
         if from_start {
             // A fresh demuxer and decoder. The old pair stays in place if the file is gone.
-            self.opened = open_file(&self.path)?;
+            self.opened = open_input(&self.path, self.stream.as_ref())?;
             self.header_gain = self.opened.info.opus_head.map_or(1.0, |head| head.output_gain_linear());
         }
         self.decode_from = decode_from;

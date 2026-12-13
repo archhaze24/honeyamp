@@ -2,10 +2,11 @@
 //!
 //! # Threads
 //!
-//! - The **engine thread** owns everything: the queue, the decoders, the resampler and the
+//! - The **engine thread** owns the queue, the active decoder, the resampler and the
 //!   output. It decodes ahead into a ring buffer, sleeps when the buffer is full and is woken
 //!   by the output when the buffer has drained to half, by a command, or when playback reaches
 //!   a track boundary. It never polls.
+//! - A worker prepares one remote track at a time and wakes the engine when ready.
 //! - The **audio thread** belongs to the device. It copies from the ring buffer, applies the
 //!   pause and seek ramps and the volume, and counts what it played. It never locks, allocates
 //!   or blocks.
@@ -37,6 +38,9 @@
 //! with a gain of 1.0 bit-exact. The volume is a separate, later stage on the audio thread.
 
 mod core;
+mod opening;
+#[cfg(test)]
+mod stream_tests;
 mod timeline;
 
 use std::path::PathBuf;
@@ -46,9 +50,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle, Thread};
 use std::time::Duration;
 
+use self::opening::Cancellation;
 pub use self::timeline::Position;
 use self::timeline::Timeline;
 use crate::analysis::SpectrumTap;
+use crate::decode::StreamSource;
 use crate::error::EngineError;
 use crate::event::Event;
 use crate::output::Output;
@@ -61,22 +67,45 @@ use crate::pipeline::Controls;
 pub struct TrackId(pub u64);
 
 /// One entry of the queue.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Track {
     /// The caller's id, reported back in events.
     pub id: TrackId,
-    /// The file to play.
+    /// The file to play, or a display name for errors when playing a stream.
     pub path: PathBuf,
+    /// An alternative to opening the file at `path`.
+    pub stream: Option<Arc<dyn StreamSource>>,
     /// Linear gain for this track, usually from [`loudness::resolve`](crate::loudness::resolve).
     /// 1.0 leaves the samples untouched, bit for bit. A gain that is not a finite number plays
     /// at unity.
     pub gain: f32,
 }
 
+impl PartialEq for Track {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.gain == other.gain && self.same_source(other)
+    }
+}
+
 impl Track {
     /// A track played without any gain.
     pub fn new(id: u64, path: impl Into<PathBuf>) -> Self {
-        Self { id: TrackId(id), path: path.into(), gain: 1.0 }
+        Self { id: TrackId(id), path: path.into(), stream: None, gain: 1.0 }
+    }
+
+    /// Play a seekable stream. The path is used only in diagnostics.
+    pub fn with_stream(mut self, stream: Arc<dyn StreamSource>) -> Self {
+        self.stream = Some(stream);
+        self
+    }
+
+    fn same_source(&self, other: &Self) -> bool {
+        self.path == other.path
+            && match (&self.stream, &other.stream) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
     }
 
     /// The same track with a linear gain.
@@ -194,13 +223,13 @@ pub(crate) enum Place {
 }
 
 pub(crate) enum Command {
-    Play { tracks: Vec<Track>, start: Option<Place>, paused: bool },
+    Play { tracks: Vec<Track>, start: Option<Place>, paused: bool, cancelled: Arc<Cancellation> },
     SetUpcoming(Vec<Track>),
     Append(Vec<Track>),
     Pause,
     Resume,
     TogglePause,
-    Stop,
+    Stop(Arc<Cancellation>),
     Next,
     JumpTo(TrackId),
     Seek(Place),
@@ -291,6 +320,7 @@ impl Shared {
 /// ```
 pub struct Engine {
     commands: Sender<Command>,
+    cancelled: Mutex<Arc<Cancellation>>,
     thread: Thread,
     shared: Arc<Shared>,
     worker: Option<JoinHandle<()>>,
@@ -312,9 +342,23 @@ impl Engine {
             timeline: Mutex::new(Timeline::default()),
             state: AtomicU8::new(PlaybackState::Stopped as u8),
         });
-        let core = core::Core::new(config, Box::new(output), Box::new(on_event), receiver, Arc::clone(&shared));
+        let cancelled = Arc::default();
+        let core = core::Core::new(
+            config,
+            Box::new(output),
+            Box::new(on_event),
+            receiver,
+            Arc::clone(&shared),
+            Arc::clone(&cancelled),
+        );
         let worker = thread::Builder::new().name("ha-decode".into()).spawn(move || core.run())?;
-        Ok(Self { commands, thread: worker.thread().clone(), shared, worker: Some(worker) })
+        Ok(Self {
+            commands,
+            cancelled: Mutex::new(cancelled),
+            thread: worker.thread().clone(),
+            shared,
+            worker: Some(worker),
+        })
     }
 
     /// Like [`start`](Self::start), with the events delivered through a channel.
@@ -337,16 +381,25 @@ impl Engine {
         }
     }
 
+    // Signal blocked readers from the caller's thread. Serialize replacements so concurrent
+    // callers always cancel the flag sent with the previous queue.
+    fn replace_queue(&self, command: impl FnOnce(Arc<Cancellation>) -> Command) {
+        let mut flag = self.cancelled.lock().unwrap_or_else(PoisonError::into_inner);
+        flag.cancel();
+        *flag = Arc::default();
+        self.send(command(Arc::clone(&flag)));
+    }
+
     /// Drop whatever is playing and queued, and play `tracks` from the first one. What was
     /// playing fades out first.
     pub fn play(&self, tracks: Vec<Track>) {
-        self.send(Command::Play { tracks, start: None, paused: false });
+        self.replace_queue(|cancelled| Command::Play { tracks, start: None, paused: false, cancelled });
     }
 
     /// Like [`play`](Self::play), starting `position` into the first track, and paused if
     /// `paused` is set. This is how a session is restored.
     pub fn play_from(&self, tracks: Vec<Track>, position: Duration, paused: bool) {
-        self.send(Command::Play { tracks, start: Some(Place::Time(position)), paused });
+        self.replace_queue(|cancelled| Command::Play { tracks, start: Some(Place::Time(position)), paused, cancelled });
     }
 
     /// Replace everything that follows the current track. An empty list clears the queue: the
@@ -393,7 +446,7 @@ impl Engine {
     /// Fade out, drop the queue and close the session. The current track is reported as
     /// skipped.
     pub fn stop(&self) {
-        self.send(Command::Stop);
+        self.replace_queue(Command::Stop);
     }
 
     /// Skip to the next track. On the last track, playback ends.
@@ -515,7 +568,7 @@ impl Engine {
     }
 
     /// Wait until the engine thread has worked through every command sent before this call.
-    /// Events caused by those commands have been delivered when it returns.
+    /// Pending remote opens can still complete and deliver events afterwards.
     pub fn sync(&self) {
         let (sender, receiver) = mpsc::sync_channel(1);
         self.send(Command::Sync(sender));
@@ -526,7 +579,7 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        self.send(Command::Shutdown);
+        self.replace_queue(|_| Command::Shutdown);
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }

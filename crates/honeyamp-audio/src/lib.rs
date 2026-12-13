@@ -1,8 +1,7 @@
 //! The playback engine of honeyamp: decoding, loudness, resampling and output.
 //!
 //! The crate plays FLAC, Opus and MP3 files gaplessly on the default output device. It knows
-//! nothing about tags or libraries: the caller passes file paths and the gain to play each
-//! file with.
+//! nothing about tags or libraries: the caller supplies files or seekable streams and their gain.
 //!
 //! - [`Engine`] plays a queue of [`Track`]s into an [`Output`](output::Output) and reports
 //!   [`Event`]s. This is the entry point; its module documentation describes the threads and
@@ -31,6 +30,7 @@ mod resample;
 mod wav;
 
 pub use crate::analysis::{Peaks, SpectrumTap, waveform_peaks};
+pub use crate::decode::StreamSource;
 pub use crate::engine::{
     DeviceChange, Engine, EngineConfig, EngineReading, EngineStats, OutputDelay, PlaybackState, Position, Track,
     TrackId,
@@ -38,3 +38,4 @@ pub use crate::engine::{
 pub use crate::error::{AnalysisError, DecodeError, EngineError, OutputError};
 pub use crate::event::Event;
 pub use crate::wav::WavFormat;
+pub use symphonia::core::io::MediaSource;

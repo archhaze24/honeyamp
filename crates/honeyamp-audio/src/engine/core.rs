@@ -2,10 +2,12 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use super::opening::{Cancellation, Opening, Prepared};
 use super::timeline::{Mark, Position};
 use super::{Command, DeviceChange, EngineConfig, Place, PlaybackState, Shared, Track, TrackId};
 use crate::decode::{StereoMapper, TrackDecoder, TrackInfo, duration_to_frames, frames_to_duration};
@@ -270,13 +272,15 @@ pub(super) struct Core {
     /// Callers of [`Engine::sync`](super::Engine::sync) that wait for an answer.
     syncs: Vec<SyncSender<()>>,
     shared: Arc<Shared>,
+    cancelled: Arc<Cancellation>,
 
     state: PlaybackState,
     upcoming: VecDeque<Queued>,
     flights: VecDeque<Flight>,
     decoding: Option<Decoding>,
     /// The next file, opened ahead of time.
-    preopened: Option<(TrackId, Result<TrackDecoder, DecodeError>)>,
+    preopened: Option<(Track, Result<TrackDecoder, DecodeError>)>,
+    opening: Option<Opening>,
     stream: Option<Stream>,
     /// The output cannot be used until a resume or a device change brings it back.
     device_lost: bool,
@@ -297,6 +301,7 @@ impl Core {
         on_event: Box<dyn FnMut(Event) + Send>,
         commands: Receiver<Command>,
         shared: Arc<Shared>,
+        cancelled: Arc<Cancellation>,
     ) -> Self {
         Self {
             config,
@@ -306,11 +311,13 @@ impl Core {
             inbox: VecDeque::new(),
             syncs: Vec::new(),
             shared,
+            cancelled,
             state: PlaybackState::Stopped,
             upcoming: VecDeque::new(),
             flights: VecDeque::new(),
             decoding: None,
             preopened: None,
+            opening: None,
             stream: None,
             device_lost: false,
             output_failures: 0,
@@ -328,11 +335,12 @@ impl Core {
                 break;
             }
             self.check_output();
+            self.discard_stale_open();
             self.follow_playback();
             self.fill();
             self.follow_playback();
             if self.inbox.is_empty() {
-                // Everything the commands so far caused has happened and was reported.
+                // Commands have been handled. A remote open can still be pending.
                 for waiting in self.syncs.drain(..) {
                     let _ = waiting.send(());
                 }
@@ -343,6 +351,11 @@ impl Core {
     }
 
     fn emit(&mut self, event: Event) {
+        if matches!(event, Event::TrackError { .. } | Event::SeekFailed { .. })
+            && self.cancelled.all.load(Ordering::Acquire)
+        {
+            return;
+        }
         (self.on_event)(event);
     }
 
@@ -355,7 +368,16 @@ impl Core {
     fn sleep(&mut self) {
         let mut deadline = None;
         let can_decode = !self.device_lost && self.state != PlaybackState::Stopped;
-        let work_left = can_decode && (self.decoding.is_some() || !self.upcoming.is_empty());
+        // A remote open or a paused stream waits for an explicit wakeup. An empty
+        // output buffer by itself cannot make either one progress.
+        let work_left = can_decode
+            && match &self.decoding {
+                Some(decoding) => self.state != PlaybackState::Paused || !decoding.decoder.is_stream(),
+                None => self.upcoming.front().is_some_and(|next| {
+                    next.track.stream.is_none()
+                        || (self.state == PlaybackState::Playing && self.opening.as_ref().is_none_or(Opening::ready))
+                }),
+            };
         if let Some(stream) = self.stream.as_mut() {
             if !stream.feeder.pump() {
                 // Audio waits for room: sleep until the buffer has drained to half.
@@ -643,6 +665,9 @@ impl Core {
             && self.flights.is_empty()
             && self.upcoming.is_empty()
             && self.decoding.is_none()
+            // A cancelled open leaves no flight. Let the pending stop or replacement
+            // close the queue instead of reporting that it played to the end.
+            && !self.cancelled.all.load(Ordering::Acquire)
         {
             self.shared.timeline().clear();
             self.set_state(PlaybackState::Stopped);
@@ -685,17 +710,26 @@ impl Core {
     /// Do one unit of decoding work. Returns `false` when there is none.
     fn decode_step(&mut self) -> bool {
         let Some(decoding) = self.decoding.as_mut() else {
-            return match self.upcoming.pop_front() {
-                Some(queued) => {
-                    self.start_track(queued);
-                    true
-                }
-                None => {
-                    self.finish_stream();
-                    false
-                }
+            let Some(next) = self.upcoming.front() else {
+                self.finish_stream();
+                return false;
             };
+            let prepared = if next.track.stream.is_some() {
+                if self.state != PlaybackState::Playing {
+                    return false;
+                }
+                let Some(prepared) = self.poll_remote() else { return false };
+                Some(prepared)
+            } else {
+                None
+            };
+            let queued = self.upcoming.pop_front().expect("next track");
+            self.start_track(queued, prepared);
+            return true;
         };
+        if self.state == PlaybackState::Paused && decoding.decoder.is_stream() {
+            return false;
+        }
         match decoding.decoder.next_block(&mut self.block) {
             Ok(true) => {
                 self.preopen_next();
@@ -709,6 +743,31 @@ impl Core {
         true
     }
 
+    fn discard_stale_open(&mut self) {
+        if let Some(opening) = &self.opening
+            && (self.state != PlaybackState::Playing
+                || self.device_lost
+                || self.upcoming.front().is_none_or(|next| !opening.matches(&next.track, next.start)))
+        {
+            opening.cancel();
+            if opening.ready() {
+                self.opening = None;
+            }
+        }
+    }
+
+    fn poll_remote(&mut self) -> Option<Prepared> {
+        self.discard_stale_open();
+        let next = self.upcoming.front()?;
+        let opening = self.opening.get_or_insert_with(|| Opening::spawn(&next.track, next.start, &self.cancelled));
+        if !opening.matches(&next.track, next.start) {
+            return None;
+        }
+        let prepared = opening.poll()?;
+        self.opening = None;
+        Some(prepared)
+    }
+
     /// Open the next file while the current one still has audio left, so that probing it never
     /// delays the stream.
     fn preopen_next(&mut self) {
@@ -718,7 +777,13 @@ impl Core {
         let (Some(decoding), Some(next)) = (&self.decoding, self.upcoming.front()) else { return };
         let ahead = duration_to_frames(self.config.preopen, decoding.decoder.info().sample_rate);
         if decoding.decoder.frames_left().is_none_or(|left| left <= ahead) {
-            self.preopened = Some((next.track.id, TrackDecoder::open(&next.track.path)));
+            if next.track.stream.is_some() {
+                if self.state == PlaybackState::Playing && self.opening.is_none() {
+                    self.opening = Some(Opening::spawn(&next.track, next.start, &self.cancelled));
+                }
+            } else {
+                self.preopened = Some((next.track.clone(), TrackDecoder::open_track(&next.track, &self.cancelled.all)));
+            }
         }
     }
 
@@ -733,11 +798,25 @@ impl Core {
         }
     }
 
-    fn start_track(&mut self, queued: Queued) {
+    fn start_track(&mut self, queued: Queued, remote: Option<Prepared>) {
         let Queued { track, start, resumed } = queued;
-        let opened = match self.preopened.take() {
-            Some((id, result)) if id == track.id => result,
-            _ => TrackDecoder::open(&track.path),
+        let mut seek_target = None;
+        let opened = if let Some(prepared) = remote {
+            match prepared.seek {
+                Some(Ok(frame)) => seek_target = Some(frame),
+                Some(Err(error)) => self.emit(Event::SeekFailed { id: track.id, error }),
+                None => {}
+            }
+            prepared.opened.and_then(|decoder| {
+                let source = track.stream.as_ref().expect("remote track");
+                source.check_access().map_err(|error| DecodeError::io(&track.path, &error))?;
+                Ok(decoder)
+            })
+        } else {
+            match self.preopened.take() {
+                Some((opened, result)) if opened.id == track.id && opened.same_source(&track) => result,
+                _ => TrackDecoder::open_track(&track, &self.cancelled.all),
+            }
         };
         let prepared = opened.and_then(|decoder| {
             let mapper = decoder.stereo_mapper()?;
@@ -748,8 +827,9 @@ impl Core {
             Err(error) => return self.start_failed(track, resumed, error),
         };
         let info = decoder.info().clone();
-        let mut seek_target = None;
-        if let Some(place) = start {
+        if let Some(place) = start
+            && track.stream.is_none()
+        {
             let frame = match place {
                 Place::Frame(frame) => frame,
                 Place::Time(time) => duration_to_frames(time, info.sample_rate),
@@ -759,7 +839,7 @@ impl Core {
                 Err(error) => {
                     self.emit(Event::SeekFailed { id: track.id, error });
                     // Whatever state the failed seek left behind, a fresh decoder starts clean.
-                    match TrackDecoder::open(&track.path) {
+                    match TrackDecoder::open_track(&track, &self.cancelled.all) {
                         Ok(fresh) => decoder = fresh,
                         Err(error) => return self.start_failed(track, resumed, error),
                     }
@@ -885,14 +965,20 @@ impl Core {
                 },
             };
             match command {
-                Command::Play { tracks, start, paused } => self.play(tracks, start, paused),
+                Command::Play { tracks, start, paused, cancelled } => {
+                    self.cancelled = cancelled;
+                    self.play(tracks, start, paused);
+                }
                 Command::SetUpcoming(tracks) => self.set_upcoming(tracks),
                 Command::Append(tracks) => self.upcoming.extend(tracks.into_iter().map(Queued::fresh)),
                 Command::Pause => self.pause(),
                 Command::Resume => self.resume(),
                 Command::TogglePause if self.state == PlaybackState::Playing => self.pause(),
                 Command::TogglePause => self.resume(),
-                Command::Stop => self.stop(),
+                Command::Stop(cancelled) => {
+                    self.cancelled = cancelled;
+                    self.stop();
+                }
                 Command::Next => self.skip_to(None),
                 Command::JumpTo(id) => self.skip_to(Some(id)),
                 Command::Seek(place) => self.seek(place),
@@ -1061,9 +1147,7 @@ impl Core {
                 self.upcoming.pop_front();
             }
         }
-        if self.preopened.as_ref().is_some_and(|(id, _)| self.upcoming.front().is_none_or(|q| q.track.id != *id)) {
-            self.preopened = None;
-        }
+        self.forget_stale_preopened();
         if self.upcoming.is_empty() && self.state != PlaybackState::Stopped {
             self.set_state(PlaybackState::Stopped);
             self.emit(Event::QueueEnded);
@@ -1095,8 +1179,7 @@ impl Core {
             }
             return;
         };
-        let (id, rate, gain, path) =
-            (front.track.id, front.info.sample_rate, front.track.gain, front.track.path.clone());
+        let (id, rate, gain) = (front.track.id, front.info.sample_rate, front.track.gain);
         let frame = match place {
             Place::Frame(frame) => frame,
             Place::Time(time) => duration_to_frames(time, rate),
@@ -1106,7 +1189,7 @@ impl Core {
         let mut decoding = match self.decoding.take_if(|_| reuse) {
             Some(decoding) => decoding,
             None => {
-                let opened = TrackDecoder::open(&path).and_then(|decoder| {
+                let opened = TrackDecoder::open_track(&front.track, &self.cancelled.all).and_then(|decoder| {
                     let mapper = decoder.stereo_mapper()?;
                     Ok(Decoding::new(decoder, mapper, gain))
                 });
@@ -1137,9 +1220,7 @@ impl Core {
                 self.upcoming.push_front(Queued::fresh(flight.track));
             }
         }
-        if self.preopened.as_ref().is_some_and(|(id, _)| self.upcoming.front().is_none_or(|q| q.track.id != *id)) {
-            self.preopened = None;
-        }
+        self.forget_stale_preopened();
         let Some(stream) = self.stream.as_mut() else { return };
         stream.flush(true, true);
         let begin = match stream.begin_track(rate, &mut self.resampled) {
@@ -1228,8 +1309,12 @@ impl Core {
 
     /// Drop the file opened ahead unless it is the next one to start.
     fn forget_stale_preopened(&mut self) {
-        let next = self.upcoming.iter().find(|queued| !queued.resumed).map(|queued| queued.track.id);
-        if self.preopened.as_ref().is_some_and(|(id, _)| next != Some(*id)) {
+        let next = self.upcoming.iter().find(|queued| !queued.resumed);
+        if self
+            .preopened
+            .as_ref()
+            .is_some_and(|(track, _)| next.is_none_or(|q| q.track.id != track.id || !q.track.same_source(track)))
+        {
             self.preopened = None;
         }
     }

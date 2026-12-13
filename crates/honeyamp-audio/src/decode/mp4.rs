@@ -14,7 +14,7 @@ use super::rescale;
 
 pub(super) fn playable_range(
     format: &mut dyn FormatReader,
-    path: &Path,
+    path: Option<&Path>,
     track_id: u32,
     time_base: TimeBase,
     sample_rate: u32,
@@ -34,7 +34,7 @@ pub(super) fn playable_range(
         return smpb;
     }
 
-    let file = File::open(path).ok()?;
+    let file = File::open(path?).ok()?;
     let file_end = file.metadata().ok()?.len();
     let (media_start, duration, movie_scale) = read_edit(&mut BufReader::new(file), file_end, track_id)?;
     let rate = u64::from(sample_rate);
