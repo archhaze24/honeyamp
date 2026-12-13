@@ -208,6 +208,38 @@ Include `"interface":"example.lookup"` inside `$call` alongside `method` and `pa
 The provider receives method `interface.call` with all three fields in its `params`.
 The caller receives the result through `resume`.
 
+## Music sources
+
+[The Shelf example](../crates/honeyamp-plugin-sdk/examples/shelf.rs) shows local tracks in a
+separate tab. From the repository root, build an optimized module so a full page fits within
+the Wasm instruction limit.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --release -p honeyamp-plugin-sdk --example shelf --target wasm32-unknown-unknown
+cargo run -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examples/shelf.json target/wasm32-unknown-unknown/release/examples/shelf.wasm shelf.hamp
+```
+
+In Settings → Plugins → Install from file…, choose `shelf.hamp`, enable it and grant access to read your library.
+In Settings → Plugins → Music source, select `example.shelf`. Press `/`, type a query and
+press Enter to send it to Shelf. Use `j` and `k` to move and Enter to play the selected track.
+Browsing leaves the queue alone. Playing replaces it with that track.
+Choose **Local library** in the tab bar to switch back for now, or in Settings to make it the default.
+
+To build your own source, declare `honeyamp.music-source` version `1.0.0` under `provides`.
+Handle `interface.call` with these methods. You can [try them from the command line](api.md#music-sources).
+
+- `describe` returns a name, one to twelve tabs with unique IDs, and a boolean indicating search support.
+  For example, return `{"name":"Shelf","tabs":[{"id":"tracks","title":"Tracks"}],"search":true}`.
+- `browse` receives a tab ID in `tab`, `search` receives a `query` and `detail` receives an item ID in `id`.
+  Each returns up to 100 items, for example `{"items":[{"kind":"album","id":"a1","title":"Rain","open":true}]}`.
+  Set `open` to let the user request details. Include a string `next_cursor` for another page.
+  The next request includes that value in `cursor`.
+- To play local tracks, also provide `honeyamp.playback` version `1.0.0` in the same plugin.
+  Set `play: true` on a `track` item. When the user selects it, `resolve` receives its `id`.
+  Return `{"track_key":"…"}` with an ID from `library.tracks`. The player checks that the track
+  still exists. This interface doesn't accept file paths or streaming URLs.
+
 ## Build the bundled providers
 
 [LRCLIB and Artist Pictures](https://github.com/archhaze24/honeyamp-plugins) use the Rust SDK. The player

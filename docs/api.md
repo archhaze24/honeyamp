@@ -35,7 +35,7 @@ The CLI prints one JSON object to standard output with `api`, `id` and either `r
 
 The queue and library methods return `items`, `total`, `offset` and `limit`. The optional `query`
 matches part of the artist, title or album name, ignoring case. Filtering happens before paging.
-For all paged methods, `offset` starts at 0 and `limit` defaults to 100 (1–500).
+For methods that accept `offset` and `limit`, `offset` starts at 0 and `limit` defaults to 100 (1–500).
 
 ## Plugins
 
@@ -46,6 +46,29 @@ See the plugin's documentation for its methods and parameters.
 For the [SDK example](plugins.md), run `honeyamp api plugins.call '{"id":"example.echo","method":"echo","params":{"id":7}}'`.
 `plugins.review` takes an absolute `path` to a `.hamp` plugin package and opens Settings for review.
 A script cannot grant permissions through this API.
+
+## Music sources
+
+Select a [music source](plugins.md#music-sources) in Settings → Plugins first.
+Run `honeyamp api source.describe`. In the response, `result.plugin` identifies the provider,
+`result.source` identifies its installed build and `result.result.tabs` lists the tabs.
+To fetch the first page in a shell with jq, run
+
+```sh
+page=$(honeyamp api source.describe | jq -ec '.result | {source,params:{tab:.result.tabs[0].id}}')
+honeyamp api source.browse "$page"
+```
+
+All calls below take the same `source` value and a `params` object.
+
+- `source.browse` takes a `tab` ID.
+- `source.search` takes a `query` if `result.result.search` is true.
+- `source.detail` takes the `id` of an item with `open: true`.
+- `source.resolve` takes the `id` of a track with `play: true` and returns its local `track_key`. It doesn't start playback.
+
+Sources use cursors instead of `offset` and `limit`. For another page, repeat the same request with `result.result.next_cursor` as `params.cursor`.
+Stop when there's no next cursor. If the provider changes (`source_unavailable`), discard its IDs and cursors and call
+`source.describe` again. The local library methods keep working independently.
 
 ## Watch for changes
 
@@ -118,4 +141,4 @@ request locally. Check `error.code` in scripts.
   change took effect before repeating it.
 - A request must fit in 64 KiB including the `api ` prefix and final newline added by the CLI.
   For `request_too_large`, split playlist edits into smaller `playlists.splice` calls.
-  Replies must fit in 1 MiB. Lower `limit` for `response_too_large`.
+  Replies must fit in 1 MiB. For `response_too_large`, lower `limit` where supported.
