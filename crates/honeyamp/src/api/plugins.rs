@@ -169,18 +169,21 @@ fn source_call(registry: &Registry, method: &str, input: Value, host: PlayerHost
     Ok(json!({"source":token,"plugin":id,"result":reply}))
 }
 
-fn run(method: &str, input: Value, mut host: PlayerHost) -> Answer {
+fn run(method: &str, input: Value, host: PlayerHost) -> Answer {
     let path = honeyamp_core::paths::data_dir()
         .ok_or_else(|| ApiError::new("unavailable", "No user profile."))?
         .join("plugins.sqlite");
-    let error = |e| ApiError::new("plugin_error", e);
-    let registry = Registry::open(&path).map_err(error)?;
+    let registry = Registry::open(&path).map_err(|e| ApiError::new("plugin_error", e))?;
+    dispatch(&registry, method, input, host)
+}
+
+fn dispatch(registry: &Registry, method: &str, input: Value, mut host: PlayerHost) -> Answer {
     if let Some(method) = method.strip_prefix("source.") {
-        return source_call(&registry, method, input, host);
+        return source_call(registry, method, input, host);
     }
     if method == "plugins.list" {
         return super::queries::page(
-            registry.list().map_err(error)?.into_iter(),
+            registry.list().map_err(|e| ApiError::new("plugin_error", e))?.into_iter(),
             input,
             |p, q| p.manifest.id.to_lowercase().contains(q) || p.manifest.name.to_lowercase().contains(q),
             |p| json!({"manifest":p.manifest,"enabled":p.enabled,"source":p.source,"rollback":p.rollback}),
@@ -471,6 +474,92 @@ fn decide_transport(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn host() -> PlayerHost {
+        PlayerHost { events: async_channel::bounded(1).0, started: Instant::now(), online: Default::default() }
+    }
+
+    #[test]
+    fn browsing_cannot_change_playback_or_playlists_even_with_a_live_player() {
+        let (events, rx) = async_channel::bounded(1);
+        let mut browse = BrowseHost(PlayerHost { events, ..host() });
+        for method in ["playback.next", "playlists.delete", "command.run", "plugins.call"] {
+            assert_eq!(browse.call(method, json!({})).unwrap_err(), "operation unavailable during source browsing");
+        }
+        assert!(rx.is_empty());
+        assert!(browse.call("http.get", json!({"host":"example.org","path":"//other"})).is_err());
+        assert!(browse.call("http.get", json!({"host":"example.org","path":"/"})).is_err());
+        browse.0.started -= Duration::from_secs(8);
+        assert!(browse.deadline().unwrap() < Instant::now());
+        assert_eq!(browse.call("library.tracks", json!({})).unwrap_err(), "plugin deadline exceeded");
+    }
+
+    #[test]
+    fn transport_calls_use_fixed_commands_and_forward_player_errors() {
+        let (events, rx) = async_channel::bounded(1);
+        let mut player = PlayerHost { events, ..host() };
+        let worker = std::thread::spawn(move || {
+            for command in ["pause", "play", "next", "previous", "play-pause"] {
+                let AppEvent::Remote { request: Request::Api(text), reply } = rx.recv_blocking().unwrap() else {
+                    panic!()
+                };
+                assert_eq!(
+                    serde_json::from_str::<Value>(&text).unwrap(),
+                    json!({"api":1,"method":"command.run","params":{"command":command}})
+                );
+                let response =
+                    if command == "next" { json!({"error":{"message":"empty queue"}}) } else { json!({"result":true}) };
+                reply.send(Reply::Ok(Some(response.to_string()))).unwrap();
+            }
+        });
+        assert!(player.call("command.run", json!({})).is_err());
+        for method in ["pause", "play", "next", "previous", "toggle"] {
+            let result = player.call(&format!("playback.{method}"), json!({"command":"quit"}));
+            if method == "next" {
+                assert_eq!(result.unwrap_err(), "empty queue")
+            } else {
+                assert_eq!(result.unwrap(), true)
+            }
+        }
+        worker.join().unwrap();
+        assert_eq!(player.call("player.state", json!({})).unwrap_err(), "player unavailable");
+    }
+
+    #[test]
+    fn music_api_checks_selection_and_digest_and_omits_temporary_urls() {
+        use honeyamp_plugins::{Manifest, Package};
+        let mut db = Registry::open(":memory:".as_ref()).unwrap();
+        let reply=json!({"result":{"stream":{"url":"https://audio.example.org/song.wav?temporary=1","title":"Day","artist":"Sky","album":"Blue","duration_ms":1000,"extension":"wav"}}}).to_string();
+        let wasm = wat::parse_str(format!(
+            r#"(module (memory (export "memory") 1)
+            (data (i32.const 0) {reply:?})
+            (func (export "honeyamp_alloc") (param i32) (result i32) i32.const 1024)
+            (func (export "honeyamp_call") (param i32 i32) (result i64) i64.const {}))"#,
+            reply.len()
+        ))
+        .unwrap();
+        let manifest = json!({"api":1,"id":"music","name":"Music","version":"1.0.0","runtime":"wasm",
+            "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":"1.0.0"},
+            "permissions":[{"network":"audio.example.org"}]});
+        let package = Package::build(&Manifest::parse(manifest.to_string().as_bytes()).unwrap(), &wasm).unwrap();
+        db.install(&package, "local").unwrap();
+        let list = dispatch(&db, "plugins.list", json!({"query":"MUS"}), host()).unwrap();
+        assert_eq!(list["items"][0]["enabled"], false);
+        assert!(dispatch(&db, "plugins.call", json!({"id":"music","method":"test"}), host()).is_err());
+        assert!(dispatch(&db, "source.describe", json!({}), host()).is_err());
+        db.approve("music", package.digest()).unwrap();
+        db.select(source::SOURCE, Some("music")).unwrap();
+        let digest = package.digest().iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let mut input = json!({"source":"stale","params":{"id":"song"}});
+        assert_eq!(dispatch(&db, "source.resolve", input.clone(), host()).unwrap_err().code, "source_unavailable");
+        input["source"] = json!(digest);
+        let result = dispatch(&db, "source.resolve", input.clone(), host()).unwrap();
+        assert_eq!(result["result"]["stream"]["title"], "Day");
+        assert!(result["result"]["stream"].get("url").is_none());
+        assert!(!result.to_string().contains("temporary"));
+        db.revoke("music").unwrap();
+        assert!(dispatch(&db, "source.resolve", input, host()).is_err());
+    }
+
     #[test]
     fn overrides_are_limited_to_track_and_album_navigation() {
         assert_eq!(replacement(&json!({"command":"next-album"})), Some(Command::NextAlbum));

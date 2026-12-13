@@ -112,6 +112,9 @@ async-io = "2"
 # MPRIS on the session bus; its zbus is the one GPUI's notifications use.
 mpris-server = "0.11"
 
+[dev-dependencies]
+wat = "1"
+
 [build-dependencies]
 # The icon and the manifest in the Windows executable; `build.rs` uses it only when
 # building for Windows.
