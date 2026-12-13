@@ -60,7 +60,8 @@ work while typing in the filter, command palette or search popup.
 | `-`, `<D-Down>` | `volume -5` | Volume down |
 | `m` | `mute` | Mute or unmute |
 | `s` | `shuffle` | Shuffle: off, tracks, albums, in turn |
-| `r` | `queue-random-album` | Add a random album to the queue |
+| `R` | `repeat` | Cycle through off, the whole queue, the current album or playlist, and one track |
+| `r` | `queue-random-album` | Add a random album to the queue. In the Playlists grid, `r` renames the selected playlist instead |
 | `<leader>x` | `stop` | Stop |
 | `<leader>c` | `queue-clear` | Empty the queue |
 | `u`, ⌘Z (macOS), Ctrl+Z (Windows and Linux) | `undo` | [Undo the last queue edit or song choice](browsing.md#the-queue) |
@@ -87,6 +88,7 @@ work while typing in the filter, command palette or search popup.
 |---|---|---|
 | `gt`, `gT` | `next-view`, `previous-view` | Next or previous view |
 | `ga` `gr` `gy` `gn` `gd` `gh` | `view …` | Albums, Artists, Years, Genres, Recently added, Recently played |
+| `gs` | `view Playlists` | Open Playlists |
 | `<D-1>` to `<D-7>` | `view 1` to `view 7` | The view at that place |
 | `gp`, `<D-l>` | `goto-playing` | Select the playing album in the view |
 | `gA` `gR` `gY` `gN` | `goto-playing album` … `genre` | The playing album in the Albums view, its artist, year, genre |

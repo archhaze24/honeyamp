@@ -7,7 +7,7 @@ use super::{
     Animation, CacheBuildAction, Command, DebugAction, Facet, FilterOrder, FrameRate, LyricsChoice, LyricsFetchScope,
     PowerSetting, Switch,
 };
-use crate::queue::Shuffle;
+use crate::queue::{Repeat, Shuffle};
 
 /// What a group of commands is about, for help screens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,6 +262,7 @@ const SEEK_ARG: &[ArgSpec] = &[ArgSpec { name: "position", forms: "+SECS|-SECS|[
 const VOLUME_ARG: &[ArgSpec] = &[ArgSpec { name: "volume", forms: "0-100|+N|-N", optional: false }];
 const LINE_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "next|previous", optional: false }];
 const SHUFFLE_ARG: &[ArgSpec] = &[ArgSpec { name: "shuffle mode", forms: "off|tracks|albums", optional: true }];
+const REPEAT_ARG: &[ArgSpec] = &[ArgSpec { name: "repeat mode", forms: "off|all|block|one", optional: true }];
 const DIRECTION_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "left|down|up|right", optional: false }];
 const VERTICAL_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "up|down", optional: false }];
 const AREA_ARG: &[ArgSpec] = &[ArgSpec { name: "area", forms: "grid|queue|lyrics|left|right", optional: false }];
@@ -364,6 +365,9 @@ static COMMANDS: &[CommandSpec] = &[
     spec("mute", &[], Playback, NO_ARGS, "Mute or unmute", |_| Ok(Command::ToggleMute)),
     spec("shuffle", &[], Playback, SHUFFLE_ARG, "Set or cycle between track shuffle, album shuffle and off", |a| {
         a.optional(Shuffle::from_name).map(Command::Shuffle)
+    }),
+    spec("repeat", &[], Playback, REPEAT_ARG, "Repeat the queue, current album or playlist, or one track", |a| {
+        a.optional(Repeat::from_name).map(Command::Repeat)
     }),
     spec("play-album", &[], Queue, NO_ARGS, "Replace the queue and play the selected album from the start", |_| {
         Ok(Command::PlayAlbum)
@@ -965,6 +969,20 @@ mod tests {
                 assert!(matches!(parse(&line), Err(ParseError::InvalidArgument { .. })), "{line}");
             }
         }
+    }
+
+    #[test]
+    fn repeat_modes_cycle_and_round_trip() {
+        assert_eq!(ok("repeat"), Command::Repeat(None));
+        let mut mode = Repeat::default();
+        for name in ["all", "block", "one", "off"] {
+            mode = mode.cycled();
+            let command = Command::Repeat(Some(mode));
+            let text = format!("repeat {name}");
+            assert_eq!(ok(&text), command);
+            assert_eq!(command.to_string(), text);
+        }
+        assert!(parse("repeat sometimes").is_err());
     }
 
     #[test]

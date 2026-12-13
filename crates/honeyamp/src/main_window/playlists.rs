@@ -46,6 +46,7 @@ pub(super) struct Board {
     generation: usize,
     saving: bool,
     pending_refresh: bool,
+    pending_open: Option<i64>,
     playback_request: u64,
 }
 
@@ -105,6 +106,14 @@ impl Change {
 }
 
 impl Board {
+    fn open_by_id(&mut self, id: i64) -> bool {
+        let Some(list) = self.lists.iter().find(|list| list.summary.id == id) else { return false };
+        if self.editor.as_ref().is_none_or(|editor| editor.playlist.summary != list.summary) {
+            self.editor = Some(Editor::new(list.clone()));
+        }
+        true
+    }
+
     fn tile(&self, index: usize) -> Option<&Playlist> {
         self.lists.get(*self.visible.get(index)?)
     }
@@ -167,6 +176,18 @@ impl Board {
 }
 
 impl MainWindow {
+    pub(super) fn show_playlist(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = app::state(cx).config.playlist_tab() else { return };
+        self.playlists.pending_open = Some(id);
+        self.playlists.filter.clear();
+        let active = self.playlists.active;
+        self.go_to(super::Place::reveal(view, AlbumKey(id as u64)), window, cx);
+        // Entering the tab already starts a reload. On the same tab, request it here.
+        if active {
+            self.refresh_playlists(cx);
+        }
+    }
+
     pub(super) fn filter_playlists(&mut self, cx: &mut Context<Self>) {
         self.playlists.catalog = player::with(cx, |p, _| p.snapshot()).map(|s| s.catalog);
         self.playlists.refilter();
@@ -205,11 +226,24 @@ impl MainWindow {
                     if this.playlists.generation != generation || !app::state(cx).config.library.playlists {
                         return;
                     }
+                    let pending = this.playlists.pending_open.take();
                     match result {
                         Ok(lists) => {
                             this.playlists.lists = lists;
                             if this.playlists.active {
+                                let opened = pending.is_some_and(|id| this.playlists.open_by_id(id));
+                                if opened {
+                                    this.playlists.clear_marks(cx);
+                                } else if pending.is_some() {
+                                    this.notify_error(tr("playlist-stale").to_owned(), cx);
+                                }
                                 this.filter_playlists(cx);
+                                if opened && let Some(grid) = &this.playlists.grid {
+                                    grid.update(cx, |g, cx| {
+                                        g.focus_tile(this.playlists.cursor, cx);
+                                        g.land(false, cx);
+                                    });
+                                }
                             }
                             if let Some(kind) = dialog
                                 && this.settings.is_none()
@@ -237,6 +271,7 @@ impl MainWindow {
             let (result, change) = job.await;
             let _ = this.update(cx, |this, cx| {
                 this.playlists.saving = false;
+                player::with(cx, |p, _| p.playlists_changed());
                 if !app::state(cx).config.library.playlists {
                     return;
                 }
@@ -267,13 +302,7 @@ impl MainWindow {
                         }
                         if this.playlists.active {
                             if create {
-                                this.playlists.editor = this
-                                    .playlists
-                                    .lists
-                                    .iter()
-                                    .find(|list| list.summary.id == id)
-                                    .cloned()
-                                    .map(Editor::new);
+                                this.playlists.open_by_id(id);
                             }
                             this.filter_playlists(cx);
                         }

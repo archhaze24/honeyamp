@@ -33,7 +33,7 @@ pub mod usage;
 
 use std::fmt;
 
-use crate::queue::Shuffle;
+use crate::queue::{Repeat, Shuffle};
 
 pub use registry::{ArgSpec, Category, CommandSpec, ParseError, commands, complete, find, help_text, parse};
 pub use suggest::{EXACT_MATCH, Suggestion, SuggestionKind, command_matches, suggest, suggest_scored};
@@ -547,6 +547,8 @@ pub enum Command {
     ToggleMute,
     /// Set the shuffle mode, or cycle through the modes when `None`.
     Shuffle(Option<Shuffle>),
+    /// Set the repeat mode, or cycle through the modes when `None`.
+    Repeat(Option<Repeat>),
 
     // Queue.
     /// Play the selected album at once, replacing the queue.
@@ -798,6 +800,7 @@ impl Command {
             Command::Volume(_) => "volume",
             Command::ToggleMute => "mute",
             Command::Shuffle(_) => "shuffle",
+            Command::Repeat(_) => "repeat",
             Command::PlayAlbum => "play-album",
             Command::PlaySelection => "play-selection",
             Command::PlayNext => "play-next",
@@ -1017,6 +1020,7 @@ impl fmt::Display for Command {
             Command::LyricsSource(choice) => write!(f, " {}", choice.name()),
             Command::OutputDelay(change) => write!(f, " {}", args::DelayText(*change)),
             Command::Shuffle(Some(mode)) => write!(f, " {}", mode.name()),
+            Command::Repeat(Some(mode)) => write!(f, " {}", mode.name()),
             Command::Move(direction) => write!(f, " {}", args::direction_name(*direction)),
             Command::SeekLine(step) => write!(f, " {}", args::line_step_name(*step)),
             Command::Page(vertical) | Command::HalfPage(vertical) => write!(f, " {}", args::vertical_name(*vertical)),

@@ -15,6 +15,7 @@ use honeyamp_core::library::{
 };
 use honeyamp_core::player::{AlbumMatch, CurrentLyrics, QueueView, SearchResponse, SectionKind, Target, Waveform};
 use honeyamp_core::queue::{EntryId, Shuffle};
+use honeyamp_core::store::PlaylistSummary;
 use honeyamp_ui::album_grid::{
     AlbumDetails, AlbumKey, AlbumTrack, GridAlbum, GroupAlbum, GroupDetails, MetaPart, TrackMark, fallback_colors,
 };
@@ -644,7 +645,56 @@ fn result_id(section: SectionKind, target: &Target, title: &str) -> u64 {
     if section == SectionKind::Lyrics {
         title.hash(&mut hasher);
     }
-    hasher.finish()
+    hasher.finish() & !PLAYLIST_BIT
+}
+
+// SQLite gives playlists positive signed IDs. Reserve the high bit for them.
+const PLAYLIST_BIT: u64 = 1 << 63;
+
+pub(super) fn playlist_id(id: u64) -> Option<i64> {
+    (id & PLAYLIST_BIT != 0).then_some((id & !PLAYLIST_BIT) as i64)
+}
+
+fn playlist_section(query: &str, lists: &[PlaylistSummary]) -> Option<(SearchSection, usize, bool)> {
+    let mut hits = lists
+        .iter()
+        .filter_map(|list| {
+            let (score, ranges) = honeyamp_core::command::command_matches(query, "", &list.name)?;
+            Some((score, list, ranges))
+        })
+        .collect::<Vec<_>>();
+    hits.sort_by_key(|(score, ..)| std::cmp::Reverse(*score));
+    let total = hits.len();
+    let exact = hits.first()?.1.name.to_lowercase() == query.trim().to_lowercase();
+    let rows = hits
+        .into_iter()
+        .take(20)
+        .enumerate()
+        .map(|(place, (_, list, matches))| SearchRow {
+            id: PLAYLIST_BIT | list.id as u64,
+            title: list.name.clone().into(),
+            matches,
+            subtitle: honeyamp_i18n::format("ui-tracks", &[("count", list.entry_count.into())]).into(),
+            action: honeyamp_i18n::tr("playlist-play").into(),
+            colors: colors(None, place),
+            cover: None,
+            missing_cover: true,
+            artist_picture: None,
+            round: false,
+            stacked: false,
+            meta: SearchMeta::None,
+        })
+        .collect::<Vec<_>>();
+    let count = section_count(total, rows.len());
+    Some((SearchSection { title: honeyamp_i18n::tr("app-playlists").into(), count, rows }, total, exact))
+}
+
+fn section_count(total: usize, shown: usize) -> SharedString {
+    if total > shown {
+        honeyamp_i18n::format("app-out-of", &[("shown", shown.into()), ("total", total.into())]).into()
+    } else {
+        total.to_string().into()
+    }
 }
 
 /// The results of a search for the popup, without covers yet.
@@ -659,12 +709,12 @@ pub(crate) struct Search {
 
 /// The results of a search for the popup, with what each result id stands for and
 /// whose cover it shows.
-pub(crate) fn search(response: &SearchResponse) -> Search {
+pub(crate) fn search(response: &SearchResponse, playlists: &[PlaylistSummary]) -> Search {
     let mut targets = HashMap::new();
     let mut albums = HashMap::new();
     let mut total = 0;
     let mut correction = None;
-    let sections = response
+    let mut sections = response
         .sections
         .iter()
         .map(|section| {
@@ -719,14 +769,19 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
                     }
                 })
                 .collect::<Vec<_>>();
-            let count = if section.total > rows.len() {
-                honeyamp_i18n::format("app-out-of", &[("shown", rows.len().into()), ("total", section.total.into())])
-            } else {
-                section.total.to_string()
-            };
-            SearchSection { title: title.into(), count: count.into(), rows }
+            SearchSection { title: title.into(), count: section_count(section.total, rows.len()), rows }
         })
-        .collect();
+        .collect::<Vec<_>>();
+    if let Some((section, count, exact)) = playlist_section(&response.query, playlists) {
+        total += count;
+        let position = if exact {
+            correction = None;
+            0
+        } else {
+            response.sections.iter().take_while(|s| s.kind != SectionKind::Lyrics).count()
+        };
+        sections.insert(position, section);
+    }
     Search {
         results: SearchResults {
             sections,
@@ -906,9 +961,35 @@ mod tests {
     }
 
     #[test]
+    fn playlist_names_match_cyrillic_and_keep_duplicate_names_distinct() {
+        let list = |id, name: &str| PlaylistSummary { id, name: name.into(), revision: 1, entry_count: 3 };
+        let lists = [list(1, "Белая ночь"), list(2, "Ночь"), list(3, "Ночь"), list(4, "День")];
+        let (section, total, exact) = playlist_section(" нОЧЬ ", &lists).expect("playlist matches");
+        assert!(exact);
+        assert_eq!(total, 3);
+        assert_eq!(section.rows.iter().filter_map(|row| playlist_id(row.id)).collect::<Vec<_>>(), [2, 3, 1]);
+        let last = &section.rows[2];
+        assert_eq!(&last.title[last.matches[0].clone()], "ночь");
+        assert!(playlist_section(" ", &lists).is_none());
+        assert!(playlist_section("ночь", &[]).is_none());
+        assert!(playlist_section("дождь", &lists).is_none());
+    }
+
+    #[test]
+    fn playlist_sections_limit_rows_but_count_every_match() {
+        let lists = (1..=25)
+            .map(|id| PlaylistSummary { id, name: format!("Morning {id}"), revision: 1, entry_count: 0 })
+            .collect::<Vec<_>>();
+        let (section, total, exact) = playlist_section("morn", &lists).expect("playlist matches");
+        assert!(!exact);
+        assert_eq!((section.rows.len(), total), (20, 25));
+    }
+
+    #[test]
     fn result_ids_follow_the_target() {
         let key: TrackKey = "h:0102030405060708090a0b0c0d0e0f10".parse().expect("key");
         let track = Target::Track(key);
+        assert_eq!(playlist_id(result_id(SectionKind::Tracks, &track, "a")), None);
         let lyric = |target: &Target, text: &str| result_id(SectionKind::Lyrics, target, text);
         assert_ne!(result_id(SectionKind::Tracks, &track, "a"), lyric(&track, "a"));
         assert_ne!(lyric(&track, "first"), lyric(&track, "second"));

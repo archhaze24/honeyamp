@@ -117,6 +117,21 @@ struct Place {
 }
 
 impl Place {
+    fn artist_filter(mut self, text: String, config: &honeyamp_core::config::Config) -> Self {
+        // Guest artists may only have a filter link. Search the library even
+        // when the link was followed from a playlist.
+        if config.playlist_tab() == Some(self.view.as_str()) {
+            let views = &config.views;
+            if let Some(view) =
+                views.iter().find(|v| v.group == honeyamp_core::config::GroupBy::None).or_else(|| views.first())
+            {
+                self.view.clone_from(&view.name);
+                self.selected = None;
+            }
+        }
+        Self { filter: text, open: None, inner: None, track: None, scroll: None, ..self }
+    }
+
     /// A filtered-out tile can only be selected after the full view arrives.
     /// Stay in this view and leave the album or group closed.
     fn reveal(view: &str, tile: AlbumKey) -> Self {
@@ -360,7 +375,12 @@ impl MainWindow {
         let filter = cx.new(|cx| TextInput::new(honeyamp_i18n::tr("app-filter"), window, cx));
         let command = cx.new(|cx| TextInput::new("", window, cx));
         let queue = cx.new(QueueView::new);
-        queue.update(cx, set_queue_shortcut);
+        queue.update(cx, |queue, cx| {
+            set_queue_shortcut(queue, cx);
+            queue.set_cover_provider(|range, rows, cx| {
+                covers::with(cx, |provider, _| provider.queue_covers(range, rows))
+            });
+        });
         let player_bar = cx.new(PlayerBar::new);
         let lyrics = cx.new(|cx| LyricsView::new(LyricsStyle::panel(), cx));
         let screen_lyrics = [
@@ -412,19 +432,6 @@ impl MainWindow {
         .detach();
         cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
             let action = match *event {
-                QueueEvent::CoverWindow { start, end } => {
-                    let rows = this.queue.read(cx).playlist_rows().to_vec();
-                    let ready = covers::with(cx, |provider, _| provider.queue_covers(start..end, rows));
-                    if let Some(ready) = ready {
-                        this.queue.update(cx, |queue, cx| {
-                            queue.retain_covers(start..end, cx);
-                            for cover in ready {
-                                queue.set_cover_at(cover.index, cover.entry, cover.image, cx);
-                            }
-                        });
-                    }
-                    return;
-                }
                 QueueEvent::BrowseLibrary => Action::Command(Command::Focus(Area::Grid)),
                 QueueEvent::Link { entry, link } => {
                     let album = Pick::QueueAlbum { entry };
@@ -933,6 +940,8 @@ impl MainWindow {
             PlayerBarEvent::ShowTrack => Command::GotoPlayingIn(Facet::Album),
             PlayerBarEvent::ShowScreen => Command::ToggleLyricsFullscreen,
             PlayerBarEvent::ToggleMute => Command::ToggleMute,
+            PlayerBarEvent::Shuffle => Command::Shuffle(None),
+            PlayerBarEvent::Repeat => Command::Repeat(None),
             PlayerBarEvent::PlayPause => Command::PlayPause,
             PlayerBarEvent::Previous => Command::Previous,
             PlayerBarEvent::Next => Command::Next,
@@ -1307,6 +1316,16 @@ impl MainWindow {
                 self.focus_area(next, window, cx)?;
                 self.show_cursor(next, cx);
             }
+            Command::GotoPlaying if self.playlists.active => {
+                let Some(LinkTarget::Album { view, album, .. }) =
+                    player::with(cx, |player, cx| player.playing_target(Facet::Album, cx))
+                else {
+                    return Err(DispatchError::NothingSelected);
+                };
+                self.end_takeover(window, cx);
+                self.back.push(self.place(cx));
+                self.go_to(Place::reveal(&view, album), window, cx);
+            }
             Command::GotoPlaying => {
                 let tile = if self.view_groups { self.playing_group } else { self.playing_album };
                 let tile = tile.ok_or(DispatchError::NothingSelected)?;
@@ -1544,6 +1563,7 @@ impl MainWindow {
     /// Navigation follows the credited track when the cursor is on a track row.
     fn navigation_pick(&self, area: Area, cx: &App) -> Option<Pick> {
         match area {
+            Area::Grid if self.playlists.active => self.playlists.navigation_pick(cx),
             Area::Grid if self.grid.read(cx).in_tracks() => {
                 let (album, track) = self.grid.read(cx).track_cursor()?;
                 Some(Pick::AlbumTrack { album, track })
@@ -1604,6 +1624,20 @@ impl MainWindow {
     /// Takes the state the toasts speak of, as the player published it: the toast of
     /// a key it answers shows.
     pub(crate) fn set_watched(&mut self, watched: Watched, cx: &mut Context<Self>) {
+        use honeyamp_core::queue::{Repeat, Shuffle};
+        use honeyamp_ui::player_bar::{RepeatMode, ShuffleMode};
+        let shuffle = match watched.shuffle {
+            Shuffle::Off => ShuffleMode::Off,
+            Shuffle::Tracks => ShuffleMode::Tracks,
+            Shuffle::Albums => ShuffleMode::Albums,
+        };
+        let repeat = match watched.repeat {
+            Repeat::Off => RepeatMode::Off,
+            Repeat::All => RepeatMode::All,
+            Repeat::Block => RepeatMode::Block,
+            Repeat::One => RepeatMode::One,
+        };
+        self.player_bar.update(cx, |bar, cx| bar.set_modes(shuffle, repeat, cx));
         self.update_history_card(&watched.history_sync, cx);
         self.queue.update(cx, |queue, cx| queue.set_reorder(watched.shuffle == honeyamp_core::queue::Shuffle::Off, cx));
         if let Some(text) = self.feedback.observe(watched, Instant::now()) {
@@ -2530,6 +2564,7 @@ impl MainWindow {
             self.back.push(here);
         }
         let there = match target {
+            LinkTarget::Playlist(id) => return self.show_playlist(id, window, cx),
             LinkTarget::Unit { view, unit } => {
                 let (selected, open) = (Some(unit), Some(unit));
                 Place {
@@ -2544,17 +2579,15 @@ impl MainWindow {
                 }
             }
             LinkTarget::Album { view, album, track } => {
-                // The current view shows it, unless it is a view of groups.
-                let shown_here = !self.view_groups && self.grid.read(cx).index_of(album).is_some();
+                // Playlists keep the last library grid hidden behind their own.
+                let shown_here =
+                    !self.playlists.active && !self.view_groups && self.grid.read(cx).index_of(album).is_some();
                 let view = if shown_here { self.view_name.clone() } else { view };
                 let filter = if shown_here { self.filter_shown.clone() } else { String::new() };
                 let (selected, open, track) = (Some(album), Some(album), Some(track));
                 Place { view, filter, selected, open, inner: None, track, scroll: None, focus: None }
             }
-            LinkTarget::Filter(text) => {
-                let place = self.place(cx);
-                Place { filter: text, open: None, inner: None, track: None, scroll: None, ..place }
-            }
+            LinkTarget::Filter(text) => self.place(cx).artist_filter(text, &app::state(cx).config),
         };
         self.go_to(there, window, cx);
     }
@@ -2669,6 +2702,12 @@ impl MainWindow {
         if !place.view.eq_ignore_ascii_case(&self.tiles_view)
             || (place.focus.is_none() && place.filter != self.filter_shown)
         {
+            return;
+        }
+        // The playlist grid keeps its own open list, cursor and scroll across
+        // tab changes. Never apply the hidden album grid's state to it.
+        if app::state(cx).config.playlist_tab() == Some(place.view.as_str()) {
+            self.pending_place = None;
             return;
         }
         let known = place.selected.is_some_and(|key| grid.read(cx).index_of(key).is_some());
@@ -3619,6 +3658,16 @@ mod tests {
         keys.cancel(&Clock::new());
         assert!(keys.panel.as_ref().is_some_and(|p| p.closing && p.shown.target() == 0.0));
         assert_eq!(keys.sequence.feed(&map, KeyContext::Queue, d, None), Step::Pending);
+    }
+
+    #[test]
+    fn a_guest_artist_from_a_playlist_filters_the_album_view() {
+        let mut config = honeyamp_core::config::Config::default();
+        config.views.swap(0, 1);
+        config.views[1].name = "Records".into();
+        let here = Place { selected: Some(AlbumKey(9)), track: Some(3), ..place("Playlists") };
+        let filter = "artist:Guest".to_owned();
+        assert_eq!(here.artist_filter(filter.clone(), &config), Place { filter, ..place("Records") });
     }
 
     #[test]

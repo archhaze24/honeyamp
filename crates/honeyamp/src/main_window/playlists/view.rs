@@ -37,6 +37,37 @@ pub(in crate::main_window) fn glide(id: ElementId, target: f32, window: &mut Win
     })
 }
 
+// Sample the same BGRA thumbnails the collage shows. A small, vivid detail
+// should not tint the entire panel, even if it won the album's colour vote.
+fn collage_colors(art: &[AlbumKey], images: &HashMap<AlbumKey, Arc<RenderImage>>) -> CoverColors {
+    let mut sum = [0_u32; 3];
+    let mut area = 0;
+    for (i, key) in art.iter().enumerate() {
+        let Some(bytes) = images.get(key).and_then(|image| image.as_bytes(0)) else { continue };
+        let weight = if art.len() == 3 && i == 0 { 2 } else { 1 };
+        let pixels = bytes.len() / 4;
+        if pixels == 0 {
+            continue;
+        }
+        // Give each tile the same sample count regardless of thumbnail size.
+        for i in 0..1024 {
+            let start = (i * pixels / 1024) * 4;
+            for (channel, &value) in sum.iter_mut().zip(&bytes[start..]) {
+                *channel += u32::from(value) * weight;
+            }
+            area += weight;
+        }
+    }
+    if area == 0 {
+        return fallback_colors(0);
+    }
+    let [b, g, r] = sum.map(|v| (v / area) as u8);
+    let primary = Rgb::new(r, g, b);
+    let [b, g, r] = sum.map(|v| (v * 4 / (area * 5)) as u8);
+    let secondary = Rgb::new(r, g, b);
+    CoverColors { primary, secondary }
+}
+
 impl Board {
     fn title(&self, source: &PlaylistTrack) -> String {
         match source {
@@ -47,7 +78,7 @@ impl Board {
         }
     }
 
-    fn metadata(&self, source: &PlaylistTrack) -> Option<(&Track, &Album, usize)> {
+    pub(super) fn metadata(&self, source: &PlaylistTrack) -> Option<(&Track, &Album, usize)> {
         let PlaylistTrack::Local(key) = source else { return None };
         let catalog = self.catalog.as_ref()?;
         let (at, track) = catalog.track_in_album(*key)?;
@@ -58,7 +89,7 @@ impl Board {
         self.metadata(source).map(|(_, album, _)| grid_key(&album.key))
     }
 
-    fn artwork(&self, playlist: &Playlist) -> Vec<(AlbumKey, Option<CoverColors>)> {
+    fn artwork(&self, playlist: &Playlist) -> Vec<AlbumKey> {
         let mut seen = Vec::with_capacity(4);
         playlist
             .entries
@@ -70,8 +101,7 @@ impl Board {
                     return None;
                 }
                 seen.push(art.key);
-                let tint = art.colour.map(|c| CoverColors::single(Rgb::new(c.r, c.g, c.b)));
-                Some((grid_key(&album.key), tint))
+                Some(grid_key(&album.key))
             })
             .take(4)
             .collect()
@@ -138,23 +168,23 @@ impl Board {
                 }
             }
             grid.trim_covers(&self.nearby, None, cx);
+            if let Some(editor) = &self.editor {
+                let key = AlbumKey(editor.playlist.summary.id as u64);
+                grid.set_colors(key, collage_colors(&self.artwork(&editor.playlist), &images), cx);
+            }
         });
         *self.images.borrow_mut() = images;
     }
 
     fn tile_data(&self, list: &Playlist) -> GridAlbum {
         let art = self.artwork(list);
-        let mut colors = None;
-        for (i, c) in art.iter().filter_map(|(_, c)| *c).enumerate() {
-            colors = Some(colors.map_or(c, |old: CoverColors| old.lerp(c, 1.0 / (i + 1) as f32)));
-        }
         GridAlbum {
             key: AlbumKey(list.summary.id as u64),
             title: label(&list.summary.name).into(),
             artist: count(list.entries.len()).into(),
             missing_cover: art.is_empty(),
-            colors: colors.unwrap_or_else(|| fallback_colors(0)),
-            collage: art.into_iter().map(|(key, _)| key).collect(),
+            colors: collage_colors(&art, &self.images.borrow()),
+            collage: art,
             notes: vec![],
         }
     }
@@ -330,5 +360,20 @@ impl MainWindow {
             _ => return,
         };
         self.playlist_action(action, window, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AlbumKey, Rgb, collage_colors};
+    #[test]
+    fn three_covers_give_half_the_area_to_the_first_image() {
+        let keys = [AlbumKey(1), AlbumKey(2), AlbumKey(3)];
+        let images = keys
+            .into_iter()
+            .zip([[240, 0, 0], [0, 200, 0], [0, 0, 160]])
+            .map(|(key, [r, g, b])| (key, honeyamp_ui::images::render_image(1, 1, vec![r, g, b, 255]).unwrap()))
+            .collect();
+        assert_eq!(collage_colors(&keys, &images).primary, Rgb::new(120, 50, 40));
     }
 }

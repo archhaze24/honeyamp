@@ -111,6 +111,8 @@ impl Pick {
 /// Where a followed link leads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkTarget {
+    /// A saved playlist, identified independently of its name and position.
+    Playlist(i64),
     /// A tile of a view (an artist, a year, a genre), to be selected and opened.
     Unit {
         /// The name of the view.
@@ -357,6 +359,9 @@ pub trait Player: 'static {
 
     /// The search popup closed or became a command palette.
     fn end_search(&mut self) {}
+
+    /// Refresh the popup after an edit or a change to playlist visibility.
+    fn playlists_changed(&mut self) {}
 
     /// Filters the current view by what is typed in the filter field of the main
     /// window, on every keystroke; empty text shows the whole view. The matching tiles

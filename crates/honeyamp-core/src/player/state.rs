@@ -11,7 +11,7 @@ use crate::catalog::Catalog;
 use crate::command::{FilterOrder, FrameRates, LyricsVisual, PowerSetting};
 use crate::config::OutputDelaySetting;
 use crate::gain::GainMode;
-use crate::queue::{EntryId, Queue, Shuffle};
+use crate::queue::{EntryId, Queue, Repeat, Shuffle};
 use crate::store::BrowseState;
 
 /// Whether audio is playing.
@@ -52,10 +52,11 @@ pub struct PlayerState {
     pub paused_at_zero_volume: bool,
     /// The shuffle mode.
     pub shuffle: Shuffle,
+    /// The repeat mode.
+    pub repeat: Repeat,
     /// The queue, grouped by album, for the queue panel.
     pub queue: Arc<QueueView>,
-    /// The entries still to play, in the order they will play: the same as the queue's
-    /// list order unless shuffle is on.
+    /// Upcoming entries in play order, limited to one cycle when repeat is on.
     pub up_next: Arc<Vec<EntryId>>,
     /// Next can finish the current track or choose a new album even
     /// when no other track is queued.

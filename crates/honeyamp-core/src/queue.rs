@@ -24,6 +24,47 @@ use serde::Deserialize;
 
 use crate::gain::{GainMode, GainSetting, choose_gain_mode};
 
+/// What to play again at a natural track boundary.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Repeat {
+    /// Follow the configured queue end policy.
+    #[default]
+    Off,
+    /// Loop the whole queue in play order.
+    All,
+    /// Loop the current album or playlist insertion.
+    Block,
+    /// Loop the current entry.
+    One,
+}
+
+impl Repeat {
+    /// The next mode in the playback controls.
+    pub fn cycled(self) -> Self {
+        match self {
+            Self::Off => Self::All,
+            Self::All => Self::Block,
+            Self::Block => Self::One,
+            Self::One => Self::Off,
+        }
+    }
+
+    /// The command and session spelling of this mode.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::All => "all",
+            Self::Block => "block",
+            Self::One => "one",
+        }
+    }
+
+    /// Reads [`name`](Self::name) back.
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Self::Off, Self::All, Self::Block, Self::One].into_iter().find(|mode| mode.name() == name)
+    }
+}
+
 /// How the queue is shuffled.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Shuffle {
@@ -338,6 +379,23 @@ impl Queue {
     /// The indices of the tracks still to play, in play order.
     pub fn upcoming(&self) -> impl Iterator<Item = usize> + '_ {
         self.order[self.split().min(self.order.len())..].iter().copied()
+    }
+
+    /// At most one cycle, so even a queue of broken tracks can be exhausted.
+    /// A shuffled block may be scattered across the play order.
+    pub(crate) fn successors(&self, repeat: Repeat) -> impl Iterator<Item = usize> + '_ {
+        let current = self.current_index();
+        let split = self.split();
+        let (ahead, wrap) = match (repeat, self.cursor) {
+            (Repeat::Off, _) | (_, Cursor::Gap(_)) => (&self.order[split..], &self.order[..0]),
+            (Repeat::One, Cursor::At(at)) => (&self.order[at..split], &self.order[..0]),
+            _ => (&self.order[split..], &self.order[..split]),
+        };
+        let block = current.filter(|_| repeat == Repeat::Block).map(|at| {
+            let end = (at + 1..self.len()).find(|&i| !self.same_block(at, i)).unwrap_or(self.len());
+            self.block_start_in_list(at)..end
+        });
+        ahead.iter().chain(wrap).copied().filter(move |index| block.as_ref().is_none_or(|range| range.contains(index)))
     }
 
     /// The shuffle mode.
@@ -1772,6 +1830,38 @@ mod tests {
         assert!(q.retain_tracks(|track| track.key != "a-2"), "the current track went");
         assert_eq!(q.next(QueueEndPolicy::Stop), Advance::Play(0));
         assert_eq!(current_key(&q), Some("a-4"));
+    }
+
+    #[test]
+    fn repeat_block_stops_at_the_next_header_even_when_the_album_returns() {
+        let mut q = queue();
+        for track in [single("a1", "a"), single("b", "b"), single("a2", "a")] {
+            q.insert_track(track, Placement::End);
+        }
+        q.move_cursor_to(0);
+        assert_eq!(q.successors(Repeat::Block).collect::<Vec<_>>(), [0]);
+    }
+
+    #[test]
+    fn repeat_follows_play_order_and_keeps_playlist_occurrences_in_their_own_block() {
+        let mut q = queue();
+        let mix = vec![single("first", "a"), single("second", "b"), single("first", "a")];
+        for _ in 0..2 {
+            q.apply_selection(vec![Selection::Playlist("Mix".into(), mix.clone())], Some(Placement::End));
+        }
+        q.move_cursor_to(2);
+        assert_eq!(q.successors(Repeat::Block).collect::<Vec<_>>(), [0, 1, 2]);
+        assert_eq!(q.successors(Repeat::One).collect::<Vec<_>>(), [2]);
+        assert_eq!(q.successors(Repeat::Off).collect::<Vec<_>>(), [3, 4, 5]);
+        q.set_shuffle(Shuffle::Tracks);
+        q.restart();
+        q.move_cursor_to(2);
+        let mut order = q.snapshot().order;
+        let after = order.iter().position(|&i| i == 2).unwrap() + 1;
+        order.rotate_left(after);
+        assert_eq!(q.successors(Repeat::All).collect::<Vec<_>>(), order);
+        order.retain(|&i| i < 3);
+        assert_eq!(q.successors(Repeat::Block).collect::<Vec<_>>(), order);
     }
 
     #[test]

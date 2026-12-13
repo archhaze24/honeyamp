@@ -5,7 +5,9 @@
 //! The bar is told the track, the position and the spectrum levels, and reports
 //! what the user asks for. It drops its less important parts as the window narrows.
 
+mod modes;
 mod transport;
+pub use modes::{RepeatMode, ShuffleMode};
 pub use transport::TransportAvailability;
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
@@ -88,6 +90,10 @@ pub enum PlayerBarEvent {
     Seek(f32),
     /// Set the volume, from 0 to 1.
     Volume(f32),
+    /// Cycle through shuffle modes.
+    Shuffle,
+    /// Cycle through repeat modes.
+    Repeat,
     /// Toggle mute without changing the saved volume.
     ToggleMute,
 }
@@ -117,6 +123,7 @@ pub struct PlayerBar {
     volume: f32,
     volume_drag: bool,
     level: Tween,
+    modes: modes::Modes,
     muted: Tween,
     waveform: Entity<Waveform>,
     spectrum: Entity<Spectrum>,
@@ -214,6 +221,7 @@ impl PlayerBar {
             volume: 1.0,
             volume_drag: false,
             level: Tween::fixed(1.0),
+            modes: modes::Modes::default(),
             muted: Tween::fixed(0.0),
             waveform,
             spectrum: cx.new(|cx| Spectrum::new(SPECTRUM_BARS, cx)),
@@ -774,7 +782,19 @@ impl PlayerBar {
             })
             .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ToggleMute)))
             .child(speaker_icon(mute, palette.text_2));
-        let mut volume_control = div().flex().flex_none().items_center().gap(px(1.0)).ml(px(-6.0)).child(speaker);
+        let mut volume_control = div().flex().flex_none().items_center().gap(px(1.0)).ml(px(-6.0));
+        // Reserve room before revealing the buttons so the seek bar and
+        // background task stay usable at the minimum window width.
+        let modes_room = span(width, 460.0, 520.0);
+        if modes_room > 0.0 {
+            volume_control = volume_control.child(
+                div()
+                    .w(px(58.0 * modes_room))
+                    .opacity(span(width, 520.0, 550.0))
+                    .when(width > 520.0, |row| row.child(self.modes.row(now, &palette, window, cx))),
+            );
+        }
+        volume_control = volume_control.child(speaker);
         if show_slider {
             let (volume, filled, empty) = (self.level.value(now), palette.text, palette.white(0.2));
             let slider = canvas(

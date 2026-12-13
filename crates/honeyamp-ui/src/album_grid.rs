@@ -547,6 +547,7 @@ pub struct AlbumGrid {
     model: Model,
     playlist_editing: bool,
     playlist_press: Option<PlaylistPress>,
+    drag_frame: Option<Time>,
     visual: visual::Visual,
     swipe: SwipeFeedback,
     initial_covers: Option<InitialCovers>,
@@ -600,6 +601,7 @@ impl AlbumGrid {
             model: Model::new(albums),
             playlist_editing: false,
             playlist_press: None,
+            drag_frame: None,
             visual: visual::Visual::default(),
             swipe: SwipeFeedback::content(56.0),
             initial_covers: None,
@@ -642,6 +644,32 @@ impl AlbumGrid {
     fn release_playlist(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         if self.playlist_press.take().is_some_and(|press| press.dragging) {
             cx.notify();
+        }
+    }
+
+    fn scroll_playlist_drag(&mut self, now: Time, bounds: Bounds<Pixels>, window: &Window, cx: &App) {
+        let last = self.drag_frame.take();
+        let Some(press) = self.playlist_press.as_ref().filter(|p| p.dragging) else { return };
+        let pointer = window.mouse_position();
+        if !bounds.contains(&pointer) || self.open_album() != Some(press.key) {
+            return;
+        }
+        let Some(layout) = self.model.layout(now) else { return };
+        let Some(panel) = self.model.open_panel() else { return };
+        let Some(body) = panel.album_body() else { return };
+        let scroll = self.model.scroll.value(now);
+        let top = layout.panel_top(layout.row_of(panel.album), false);
+        let geometry = body.geometry(self.model.panel_width());
+        let y = f32::from(pointer.y - bounds.origin.y);
+        let first = (top - scroll).max(0.0) + geometry.list_top();
+        let bottom = f32::from(bounds.size.height);
+        let speed = ((y - bottom + 40.0).max(0.0) - (first + 40.0 - y).max(0.0)) * 12.0;
+        let limit = (top + geometry.height - bottom).clamp(0.0, layout.max_scroll(false));
+        if (speed > 0.0 && scroll < limit) || (speed < 0.0 && scroll > 0.0 && y >= first - 12.0) {
+            self.drag_frame = Some(now);
+            let elapsed = last.map_or(0.0, |time| now.since(time).min(0.05));
+            self.model.restore_scroll((scroll + speed * elapsed).clamp(0.0, limit), now);
+            crate::debug::animate(window, cx, "playlist drag");
         }
     }
 
@@ -697,8 +725,15 @@ impl AlbumGrid {
             self.swipe.clear();
         }
         self.initial_covers = None;
+        let playlist = self.playlist_editing;
         self.apply(cx, |model, clock| {
-            model.replace_albums(albums, target, clock.now());
+            if let Some(key) =
+                target.filter(|key| playlist && model.index_of(*key).is_none() && !model.albums.is_empty())
+            {
+                model.insert_playlist(albums, key, clock, clock.now());
+            } else {
+                model.replace_albums(albums, target, clock.now());
+            }
             true
         });
     }
@@ -1282,6 +1317,7 @@ impl AlbumGrid {
         let palette = frame.palette;
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let target_width = self.width_hint.target_width(width, window.scale_factor()).unwrap_or(0.0);
+        self.scroll_playlist_drag(now, bounds, window, cx);
         let prepared = self.model.prepare_layout(now, width, height, target_width, Clock::global(cx));
         if width > 0.0
             && height > 0.0
@@ -1358,7 +1394,14 @@ impl AlbumGrid {
             };
             self.cursor_target = target;
         }
-        if clock.reduce_motion() || self.morph.is_some_and(|morph| !morph.moving(now)) {
+        // A reordered track already carries its outline along its own path.
+        let follows_row = self.playlist_editing
+            && self
+                .model
+                .open_panel()
+                .and_then(Panel::album_body)
+                .is_some_and(|body| !body.row_motion.done(now) && body.row_offset(body.cursor, now).abs() > 0.001);
+        if follows_row || clock.reduce_motion() || self.morph.is_some_and(|morph| !morph.moving(now)) {
             self.morph = None;
         }
         let morphing = self.morph.is_some();
@@ -1890,6 +1933,12 @@ impl AlbumGrid {
                     // Clicks on the panel do not reach the grid below it; the wheel
                     // and the trackpad scroll the grid as anywhere else.
                     .block_mouse_except_scroll()
+                    .when(self.playlist_editing && self.open_album() == Some(panel.key), |panel| {
+                        panel
+                            .on_mouse_move(cx.listener(Self::drag_playlist))
+                            .on_mouse_up(MouseButton::Left, cx.listener(Self::release_playlist))
+                            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_playlist))
+                    })
                     .child(div().relative().w_full().h(px(panel.rest_height(width))).children(children)),
             )
             .into_any_element();
@@ -2226,8 +2275,15 @@ impl AlbumGrid {
         let column_left =
             |column: usize| at.left + list_left - 8.0 + column as f32 * (column_width + panel::COLUMN_GAP);
         let opacity_at = |row: usize| appear(LINES_DELAY + row as f32 * stagger);
+        let moving = geometry.playlist && !reduce && !body.row_motion.done(frame.now);
+        settling |= moving;
         let line_top = |row: usize| {
-            at.top + geometry.list_top() + shift + row as f32 * geometry.pitch + (1.0 - opacity_at(row)) * 6.0
+            let offset = if moving { body.row_offset(row, frame.now) } else { 0.0 };
+            at.top
+                + geometry.list_top()
+                + shift
+                + (row as f32 + offset) * geometry.pitch
+                + (1.0 - opacity_at(row)) * 6.0
         };
         // Keep the destination while scrolling virtualizes the row, clipped to
         // the part of the panel that has unfolded.
@@ -2247,6 +2303,7 @@ impl AlbumGrid {
                 );
             }
         }
+        let mut lifted = Vec::new();
         for column in 0..geometry.columns {
             let first = geometry.column(column).start;
             for line_index in geometry.lines_in(column, rows.clone()) {
@@ -2255,7 +2312,15 @@ impl AlbumGrid {
                     PanelLine::Disc(_) => (div().id(("disc", id_base + line_index)), 0.0),
                     PanelLine::Track(index) => hover_surface((track_id.clone(), *index), window, cx, |_, _, _| {}),
                 };
+                let lift = moving
+                    && (body.cursor == row || self.visual_track_alpha(key, row, frame.now) > 0.5)
+                    && body.row_offset(row, frame.now).abs() > 0.01;
                 let line = line
+                    .when(lift, |line| {
+                        let tint = PanelColors::of(self.model.albums[panel.album].colors).at(0.5);
+                        let base = crate::tint::over(tint, palette.ground);
+                        line.bg(mix(base, palette.text, 0.08))
+                    })
                     .absolute()
                     .left(px(column_left(column)))
                     .top(px(line_top(row)))
@@ -2327,6 +2392,7 @@ impl AlbumGrid {
                                 MouseButton::Left,
                                 cx.listener(move |this, event: &MouseDownEvent, _, _| {
                                     if !event.modifiers.shift && !toggle_modifier(event.modifiers) {
+                                        this.drag_frame = None;
                                         this.playlist_press = Some(PlaylistPress {
                                             key,
                                             from: track_index,
@@ -2375,11 +2441,16 @@ impl AlbumGrid {
                             .into_any_element()
                     }
                 };
-                children.push(line);
+                if lift {
+                    lifted.push(line);
+                } else {
+                    children.push(line);
+                }
             }
         }
 
         if geometry.playlist {
+            children.extend(lifted);
             // Use one continuous scroll surface. Only the rows pass behind the
             // pinned header, including during momentum and keyboard scrolling.
             let clip = geometry.list_top() + pin;
@@ -2488,7 +2559,7 @@ impl AlbumGrid {
         let palette = &frame.palette;
         let white = |alpha: f32| palette.white(alpha);
         let now = frame.now;
-        let geometry = group.geometry(width);
+        let geometry = group.painted_geometry(width, now);
         let tile = &self.model.albums[panel.album];
         let age = now.since(panel.shown_at);
         let appear = |delay: f32| if reduce { 1.0 } else { ((age - delay) / LINE_FADE).clamp(0.0, 1.0) };
@@ -2631,7 +2702,11 @@ impl AlbumGrid {
         }
 
         // The opened album uses the same content and cover layout as its own panel.
-        if let (Some((open_index, body)), Some(album_geometry)) = (&group.open, geometry.album) {
+        if let (Some((open_index, body)), Some(album_geometry)) =
+            (group.open.as_ref().or(group.closing_card.as_ref()), geometry.album)
+            && album_geometry.height > 0.0
+        {
+            let card_start = children.len();
             let card_width = GroupGeometry::card_width(width);
             // A small notch joins the card to its album, as the panel's joins it to its
             // tile: the album shows that it is open without a ring of its own.
@@ -2680,6 +2755,20 @@ impl AlbumGrid {
             };
             settling |=
                 self.album_content(body, &album_geometry, at, place, reduce, frame, &mut children, overlay, window, cx);
+            if !group.card_motion.done(now) {
+                let card = children.split_off(card_start);
+                children.push(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .w_full()
+                        .h(px(geometry.album_top + album_geometry.height))
+                        .overflow_hidden()
+                        .child(div().relative().w_full().h_full().children(card))
+                        .into_any_element(),
+                );
+            }
         }
 
         // The ring follows the selection above the covers, even while the selected
@@ -2888,11 +2977,6 @@ impl Render for AlbumGrid {
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
             .size_full()
-            .when(self.playlist_editing, |grid| {
-                grid.on_mouse_move(cx.listener(Self::drag_playlist))
-                    .on_mouse_up(MouseButton::Left, cx.listener(Self::release_playlist))
-                    .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_playlist))
-            })
             .on_action(cx.listener(Self::move_left))
             .on_action(cx.listener(Self::move_right))
             .on_action(cx.listener(Self::move_down))

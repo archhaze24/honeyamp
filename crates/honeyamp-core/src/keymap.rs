@@ -125,6 +125,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "-", "volume -5"),
     (Context::Global, "m", "mute"),
     (Context::Global, "s", "shuffle"),
+    (Context::Global, "R", "repeat"),
     (Context::Global, "r", "queue-random-album"),
     (Context::Global, "}", "next-album"),
     (Context::Global, "{", "previous-album"),
@@ -188,6 +189,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "g r", "view Artists"),
     (Context::Global, "g y", "view Years"),
     (Context::Global, "g n", "view Genres"),
+    (Context::Global, "g s", "view Playlists"),
     (Context::Global, "g d", "view Recently added"),
     (Context::Global, "g h", "view Recently played"),
     // The leader: parts of the window and what is done seldom.
@@ -881,13 +883,15 @@ mod tests {
             assert_eq!(keymap.lookup(context, &keys("<D-S-c>")), KeyMatch::None);
         }
         assert_eq!(command(Context::Filter, "<Esc>"), "filter-clear");
-        for removed in ["n", "N", "gs", "gf", "gw"] {
+        for removed in ["n", "N", "gf", "gw"] {
             assert_eq!(keymap.lookup(Context::Grid, &keys(removed)), KeyMatch::None);
         }
-        for (sequence, facet) in [("gca", "album"), ("gcr", "artist"), ("gcy", "year"), ("gcn", "genre")] {
-            assert_eq!(command(Context::Grid, sequence), format!("goto-cursor {facet}"));
-        }
         for context in [Context::Album, Context::Grid] {
+            for (sequence, facet) in [("gca", "album"), ("gcr", "artist"), ("gcy", "year"), ("gcn", "genre")] {
+                assert_eq!(command(context, sequence), format!("goto-cursor {facet}"));
+            }
+            assert_eq!(command(context, "gs"), "view Playlists");
+            assert_eq!(command(context, "gl"), "goto-lyrics");
             assert_eq!(command(context, "p"), "play-album");
         }
         assert_eq!(command(Context::Filter, "<C-n>"), "filter-next");
@@ -1115,6 +1119,7 @@ mod tests {
                 ("p", "goto-playing"),
                 ("q", "goto-queue"),
                 ("r", "view Artists"),
+                ("s", "view Playlists"),
                 ("t", "next-view"),
                 ("y", "view Years"),
                 ("A", "goto-playing album"),
@@ -1161,7 +1166,7 @@ mod tests {
         // From nothing typed: every first key, with prefixes counted.
         let first = keymap.continuations(Context::Queue, &[]);
         let g = first.iter().find(|next| next.key.to_string() == "g").expect("g");
-        assert_eq!((g.command, g.longer), (None, 21));
+        assert_eq!((g.command, g.longer), (None, 22));
         let escape = first.iter().find(|next| next.key.to_string() == "<Esc>").expect("Esc");
         assert_eq!(escape.command, Some(&Command::Close), "Esc clears marks before leaving the queue");
         let range = first.iter().find(|next| next.key.to_string() == "V").expect("V");

@@ -194,6 +194,7 @@ impl MainWindow {
         if crate::app::state(cx).config.playlist_tab() == Some(filtered.view.as_str()) {
             self.playlists.filter = filtered.text;
             self.filter_playlists(cx);
+            self.arrive(cx);
             return;
         }
         self.view_groups = filtered.groups;

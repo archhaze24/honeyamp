@@ -574,6 +574,8 @@ impl Render for TrayPanel {
             now.as_ref().map(|now| now.available).unwrap_or_default(),
             |event, _, cx| match event {
                 PlayerBarEvent::ToggleMute => post(Command::ToggleMute, cx),
+                PlayerBarEvent::Shuffle => post(Command::Shuffle(None), cx),
+                PlayerBarEvent::Repeat => post(Command::Repeat(None), cx),
                 PlayerBarEvent::PlayPause => post(Command::PlayPause, cx),
                 PlayerBarEvent::Previous => post(Command::Previous, cx),
                 PlayerBarEvent::Next => post(Command::Next, cx),

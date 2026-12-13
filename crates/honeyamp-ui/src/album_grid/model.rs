@@ -128,6 +128,8 @@ impl ScrollMotion {
 
 /// An album's track list in a panel, with the keyboard's place in it.
 pub(super) struct AlbumBody {
+    row_offsets: HashMap<usize, f32>,
+    pub row_motion: Tween,
     pub key: AlbumKey,
     pub details: AlbumDetails,
     pub lines: Vec<PanelLine>,
@@ -165,6 +167,8 @@ impl AlbumBody {
         // The cursor starts on the playing track, or else on the first.
         let cursor = details.playing.unwrap_or(0).min(details.tracks.len().saturating_sub(1));
         Self {
+            row_offsets: HashMap::new(),
+            row_motion: Tween::fixed(1.0),
             key,
             details,
             lines,
@@ -176,6 +180,35 @@ impl AlbumBody {
             shown_at: now,
             notes_shown: Tween::fixed(0.0),
         }
+    }
+
+    pub fn row_offset(&self, row: usize, now: Time) -> f32 {
+        self.row_offsets.get(&row).copied().unwrap_or_default() * (1.0 - self.row_motion.value(now))
+    }
+
+    fn reorder(&mut self, next: &AlbumDetails, clock: &Clock, now: Time) {
+        let old = &self.details.tracks;
+        if old.len() != next.tracks.len() || clock.reduce_motion() {
+            self.row_offsets.clear();
+            self.row_motion = Tween::fixed(1.0);
+            return;
+        }
+        if old.iter().zip(&next.tracks).all(|(a, b)| a.id == b.id) {
+            return;
+        }
+        // Playlist IDs identify occurrences, even for two copies of one song.
+        let origins: HashMap<_, _> =
+            old.iter().enumerate().map(|(i, track)| (track.id, i as f32 + self.row_offset(i, now))).collect();
+        self.row_offsets = next
+            .tracks
+            .iter()
+            .enumerate()
+            .filter_map(|(i, track)| {
+                let offset = origins.get(&track.id)? - i as f32;
+                (offset.abs() > 0.001).then_some((i, offset))
+            })
+            .collect();
+        self.row_motion = clock.tween_at(now, 0.0, 1.0, Motion::REORDER);
     }
 
     /// Whether the album's tag notes are open (or opening).
@@ -254,6 +287,9 @@ fn merge_content(content: &mut Content, previous: Content) {
                 let index = new.details.albums.iter().position(|candidate| candidate.key == body.key)?;
                 Some((index, body))
             });
+            if new.open.is_some() {
+                new.card_motion = old.card_motion;
+            }
         }
         _ => {}
     }
@@ -272,7 +308,9 @@ pub(super) struct GroupBody {
     /// The grid's cover size, which the covers of the albums follow.
     pub aim: f32,
     /// The album opened among them, with its index.
-    pub open: Option<(usize, AlbumBody)>,
+    pub open: Option<(usize, Box<AlbumBody>)>,
+    pub closing_card: Option<(usize, Box<AlbumBody>)>,
+    pub card_motion: Tween,
     /// The panel's colours, gliding to those of the album the cursor is on.
     pub tint: CoverGlide,
 }
@@ -286,15 +324,27 @@ impl GroupBody {
             entered: false,
             aim,
             open: None,
+            closing_card: None,
+            card_motion: Tween::fixed(0.0),
             tint: CoverGlide::new(colors),
         }
     }
 
     /// How the panel is laid out `width` wide.
     pub fn geometry(&self, width: f32) -> GroupGeometry {
+        self.geometry_for(width, self.open.as_ref())
+    }
+
+    fn geometry_for(&self, width: f32, card: Option<&(usize, Box<AlbumBody>)>) -> GroupGeometry {
         let reasons = self.details.albums.iter().any(|album| !album.reasons.is_empty());
-        let open = self.open.as_ref().map(|(index, body)| (*index, body.geometry(GroupGeometry::card_width(width))));
+        let open = card.map(|(index, body)| (*index, body.geometry(GroupGeometry::card_width(width))));
         GroupGeometry::new(width, self.aim, self.details.albums.len(), reasons, open)
+    }
+
+    pub fn painted_geometry(&self, width: f32, now: Time) -> GroupGeometry {
+        let mut geometry = self.geometry_for(width, self.open.as_ref().or(self.closing_card.as_ref()));
+        geometry.reveal_card(self.card_motion.value(now));
+        geometry
     }
 
     /// Where the cover under the moving ring would sit within the panel.
@@ -360,14 +410,14 @@ impl Panel {
     pub fn album_body(&self) -> Option<&AlbumBody> {
         match &self.content {
             Content::Album(body) => Some(body),
-            Content::Group(group) => group.open.as_ref().map(|(_, body)| body),
+            Content::Group(group) => group.open.as_ref().map(|(_, body)| body.as_ref()),
         }
     }
 
     fn album_body_mut(&mut self) -> Option<&mut AlbumBody> {
         match &mut self.content {
             Content::Album(body) => Some(body),
-            Content::Group(group) => group.open.as_mut().map(|(_, body)| body),
+            Content::Group(group) => group.open.as_mut().map(|(_, body)| body.as_mut()),
         }
     }
 
@@ -2142,8 +2192,10 @@ impl Model {
                 existing.refresh(details);
                 return true;
             }
-            open => *open = Some((index, AlbumBody::new(album, details, now))),
+            open => *open = Some((index, Box::new(AlbumBody::new(album, details, now)))),
         }
+        body.closing_card = None;
+        body.card_motion = clock.tween_at(now, body.card_motion.value(now), 1.0, Motion::PANEL);
         if body.selected != index {
             body.selected = index;
             body.ring.0.snap(0.0);
@@ -2178,9 +2230,9 @@ impl Model {
         let Some(panel) = self.open_panel_mut() else { return false };
         let height = panel.heights(now, width, row_gap).0;
         let Some(group) = panel.group_mut() else { return false };
-        if group.open.take().is_none() {
-            return false;
-        }
+        let Some(card) = group.open.take() else { return false };
+        group.closing_card = Some(card);
+        group.card_motion = clock.tween_at(now, group.card_motion.value(now), 0.0, Motion::PANEL);
         panel.from_height = height;
         panel.progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL);
         if matches!(self.focus, GridFocus::Tracks | GridFocus::Meta) {
@@ -2216,6 +2268,10 @@ impl Model {
         let had_open = group.open.is_some();
         group.open = group.open.take().and_then(|(_, body)| Some((index(body.key)?, body)));
         let closed = had_open && group.open.is_none();
+        if closed || group.closing_card.is_some() {
+            group.closing_card = None;
+            group.card_motion = Tween::fixed(0.0);
+        }
         let empty = details.albums.is_empty();
         group.details = details;
         panel.from_height = height;
@@ -2238,6 +2294,9 @@ impl Model {
         let cursor = self.track_cursor();
         let mut found = false;
         for body in self.panels.iter_mut().filter_map(Panel::album_body_mut).filter(|body| body.key == album) {
+            if matches!(details.layout, panel::PanelLayout::Playlist(_)) {
+                body.reorder(&details, clock, clock.now());
+            }
             body.refresh(details.clone());
             found = true;
         }
@@ -2427,6 +2486,18 @@ impl Model {
             })
             .collect();
         GridLayout::new(self.metrics, self.albums.len(), cols, width, height, panels)
+    }
+
+    pub(super) fn insert_playlist(&mut self, albums: Vec<GridAlbum>, key: AlbumKey, clock: &Clock, now: Time) {
+        self.remember_places(now, clock);
+        let origins: Vec<_> =
+            self.reflow_from.drain().filter_map(|(i, place)| Some((self.albums.get(i)?.key, place))).collect();
+        self.replace_albums(albums, Some(key), now);
+        for (key, place) in origins {
+            if let Some(i) = self.index_of(key) {
+                self.reflow_from.insert(i, place);
+            }
+        }
     }
 
     /// Notes where the cells on screen are before the columns change, so that they
@@ -2717,6 +2788,11 @@ impl Model {
             let tile = tiles.get(panel.album).map(|tile| tile.colors);
             let animate_ring = animate_strip && !panel.closing;
             if let (Some(group), Some(tile)) = (panel.group_mut(), tile) {
+                if group.card_motion.done(now) {
+                    group.closing_card = None;
+                } else {
+                    strip_moving = true;
+                }
                 if animate_ring {
                     strip_moving |= group.ring.0.settle(now) | group.ring.1.settle(now);
                 } else {
@@ -3123,11 +3199,34 @@ mod tests {
     }
 
     #[test]
+    fn playlist_moves_retarget_in_flight_and_respect_reduced_motion() {
+        let mut clock = Clock::new();
+        let mut body = AlbumBody::new(AlbumKey(1), details(4), Time(0.0));
+        let mut next = details(4);
+        next.tracks[..3].rotate_left(2);
+        body.reorder(&next, &clock, Time(1.0));
+        body.refresh(next.clone());
+        assert_eq!(body.row_offset(0, Time(1.0)), 2.0);
+        let now = Time(1.06);
+        let y = 1.0 + body.row_offset(1, now);
+        assert!((0.0..1.0).contains(&y));
+        next.tracks[1..].rotate_left(2);
+        body.reorder(&next, &clock, now);
+        assert!((2.0 + body.row_offset(2, now) - y).abs() < 0.001);
+        assert_eq!(body.row_offset(2, Time(2.0)), 0.0);
+        clock.set_reduce_motion(true);
+        body.reorder(&next, &clock, now);
+        assert_eq!(body.row_offset(2, now), 0.0);
+    }
+
+    #[test]
     fn insertion_selects_the_new_tile_without_a_return_trip_from_the_action_tile() {
         let (mut model, clock) = grid();
         model.set_albums(albums([1, 2, 99]), Time(0.0));
         model.select(2, &clock, Time(1.0));
-        model.replace_albums(albums([1, 2, 3, 99]), Some(AlbumKey(3)), Time(2.0));
+        model.insert_playlist(albums([1, 2, 3, 99]), AlbumKey(3), &clock, Time(2.0));
+        assert!(model.reflow_from.contains_key(&3));
+        assert!(!model.reflow_from.contains_key(&2));
         assert_eq!(model.selected_key(), Some(AlbumKey(3)));
         assert_eq!(model.ring.0.value(Time(2.0)), 0.0);
         assert_eq!(model.ring.1.value(Time(2.0)), 0.0);
@@ -3649,6 +3748,9 @@ mod tests {
             vec![GridEvent::GroupAlbumOpenRequested { group: AlbumKey(7), album: AlbumKey(1001) }]
         );
         assert!(model.open_group_album(AlbumKey(7), AlbumKey(1001), details(5), &clock, Time(2.0)));
+        let group = model.open_panel().unwrap().group().unwrap();
+        let row = |time| group.painted_geometry(model.panel_width(), Time(time)).row_top(1);
+        assert!(row(2.0) < row(2.06) && row(2.06) < row(3.0));
         assert!(panel_height(&model, Time(4.0)) > closed_height, "the panel grows for the tracks");
         // Down goes into its tracks, up through the links back to the row.
         assert!(model.step(GridStep::Down, &clock, at));

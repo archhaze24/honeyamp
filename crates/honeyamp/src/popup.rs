@@ -520,6 +520,8 @@ impl PopupWindow {
             honeyamp_i18n::tr("app-lyrics")
         } else if row.round {
             honeyamp_i18n::tr("app-artist")
+        } else if row.action == honeyamp_i18n::tr("playlist-play") {
+            honeyamp_i18n::tr("queue-playlist")
         } else if row.action == honeyamp_i18n::tr("app-play-album") {
             honeyamp_i18n::tr("app-album")
         } else {

@@ -23,7 +23,7 @@ The CLI prints one JSON object to standard output with `api`, `id` and either `r
 ## Playback and library
 
 - `player.state` returns `playback` (`playing`, `paused` or `stopped`), `current` (track details or
-  `null`), `position_ms`, `volume`, `muted`, `shuffle` and `queue_size`. For a now-playing display,
+  `null`), `position_ms`, `volume`, `muted`, `shuffle`, `repeat` and `queue_size`. For a now-playing display,
   read `current.title`, `artist`, `album`, `album_id` and `duration_ms` from `current`.
 - `queue.list` returns tracks in queue order. Use `entry_id` to distinguish repeats of the same track.
   In both `player.state` and `queue.list`, a streamed track has `"source":"provider"`, the plugin ID in `provider` and the provider’s track ID in `id`.
@@ -80,7 +80,8 @@ cursor is too old or ahead of the player, `gap` is true and the reply includes a
 Refresh `player.state` and `queue.list` after a gap or when `result.session` changes on restart.
 
 Each `result.events` item contains `event: "player.changed"`, `seq` and the new values of `playback`,
-`entry_id`, `volume` (percent), `muted`, `shuffle`, `queue_size` and `queue_changed`.
+`entry_id`, `volume` (percent), `muted`, `shuffle`, `repeat`, `queue_size` and `queue_changed`.
+The `repeat` values are `off`, `all` (queue), `block` (current album or playlist) and `one` (current track).
 Read `queue.list` when `queue_changed` is true and `player.state` for elapsed time.
 
 ## Playlists

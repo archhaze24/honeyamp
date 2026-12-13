@@ -28,7 +28,7 @@ without a year or genre come after the others.
 
 Switch views with `gt` and `gT` (next and previous), Command+1 to 7 on macOS or Alt+1 to 7 by default on Windows
 and Linux, a letter after `g`
-(`ga` Albums, `gr` Artists, `gy` Years, `gn` Genres, `gd` Recently added, `gh` Recently played), or `:view` with a
+(`ga` Albums, `gr` Artists, `gy` Years, `gn` Genres, `gs` Playlists, `gd` Recently added, `gh` Recently played), or `:view` with a
 name or number (`:` opens the [command palette](commands.md) in the main window). The views can be changed or
 replaced in the [config file](configuration.md#views) (`:open-config` opens it); `g` and a letter
 still select the named view, or the corresponding album view by position if you renamed it.
@@ -143,13 +143,15 @@ Press `P` on an album, a track or a [selection](#selecting-several-albums-or-tra
 Choose a playlist or create one. Tracks are added in selection order, including duplicates.
 To start with an empty playlist, press `,` then `n` in the grid.
 
-Press Command+5 on macOS or Alt+5 on Windows and Linux to open **Playlists** with the default tab order. Press Enter to open a playlist. The cursor stays on its cover.
+Press `gs` to open **Playlists**. With the default tab order, Command+5 on macOS or Alt+5 on Windows and Linux also works. Press Enter to open a playlist. The cursor stays on its cover.
 Press `j` or ↓ to move to the first track. The playlist name stays visible as you scroll.
 Press Esc to close the playlist. Browsing leaves the queue alone.
 Press Enter on a track to replace the queue and play from there to the end.
 Press `p` to play the whole playlist, or just the tracks you've marked.
 With the cursor on the cover, press `a` to append the playlist or `i` to play it next.
 
+- Drag a track to the insertion line to move it.
+- On a local track, press `gca`, `gcr`, `gcy` or `gcn` to see its album, artist, year or genre. Press `gb` to return.
 - Mark with `v` or select a range with `V`. Shift+↑ and Shift+↓ move a track or a continuous
   block in the playlist. Moves are saved automatically. To change only the order of the marked tracks,
   press Shift+Space, use Shift+↑ or Shift+↓, then press Esc. Press Esc again to clear the marks.

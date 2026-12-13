@@ -336,6 +336,7 @@ impl Shared {
         Some(Watched {
             history_sync: state.history_sync.clone(),
             shuffle: state.shuffle,
+            repeat: state.repeat,
             volume: state.volume,
             muted: state.muted,
             paused_at_zero_volume: state.paused_at_zero_volume,
@@ -725,7 +726,7 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
         Event::Update(Update::Lyrics(lyrics)) => show_lyrics(shared, lyrics, cx),
         Event::Update(Update::Waveform(waveform)) => show_waveform(shared, waveform, cx),
         Event::Update(Update::Filter(filter)) => show_filter(shared, filter, cx),
-        Event::Update(Update::Search(response)) => search_pictures::show(shared, &response, cx),
+        Event::Update(Update::Search(response)) => search_pictures::show(shared, response, cx),
         Event::Update(Update::Event(event)) => show_event(shared, event, cx),
         Event::Update(Update::Task(progress)) => show_task(shared, progress, cx),
         Event::Update(Update::CacheEstimate(estimate)) => {
@@ -1426,6 +1427,19 @@ struct LivePlayer {
     shared: Rc<RefCell<Shared>>,
 }
 
+fn playlist_hit(pick: Pick) -> Option<i64> {
+    let Pick::SearchResult { id } = pick else { return None };
+    convert::playlist_id(id)
+}
+
+impl LivePlayer {
+    fn play_playlist(&self, id: i64, placement: Option<Placement>, cx: &mut App) -> Result<(), PlayerError> {
+        let snapshot = self.snapshot().ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("queue-playlist") })?;
+        crate::api::play_playlist_hit(id, placement, snapshot, cx);
+        Ok(())
+    }
+}
+
 impl Player for LivePlayer {
     fn window_opened(&mut self, window: WeakEntity<MainWindow>, cx: &mut App) {
         let (view, state, lyrics, waveform, browse) = {
@@ -1487,7 +1501,10 @@ impl Player for LivePlayer {
         Ok(())
     }
 
-    fn play(&mut self, pick: Pick, _: &mut App) -> Result<(), PlayerError> {
+    fn play(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError> {
+        if let Some(id) = playlist_hit(pick) {
+            return self.play_playlist(id, None, cx);
+        }
         let shared = self.shared.borrow();
         let request = match pick {
             Pick::QueueTrack { entry, track } => Request::JumpTo(
@@ -1552,7 +1569,10 @@ impl Player for LivePlayer {
         Ok(())
     }
 
-    fn enqueue(&mut self, pick: Pick, placement: Placement, _: &mut App) -> Result<(), PlayerError> {
+    fn enqueue(&mut self, pick: Pick, placement: Placement, cx: &mut App) -> Result<(), PlayerError> {
+        if let Some(id) = playlist_hit(pick) {
+            return self.play_playlist(id, Some(placement), cx);
+        }
         let shared = self.shared.borrow();
         let target = shared.target(pick).ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?;
         shared.note_pick(pick, &target);
@@ -1701,6 +1721,9 @@ impl Player for LivePlayer {
     }
 
     fn locate(&mut self, pick: Pick, cx: &mut App) -> Option<LinkTarget> {
+        if let Some(id) = playlist_hit(pick) {
+            return Some(LinkTarget::Playlist(id));
+        }
         let shared = self.shared.borrow();
         let library = shared.view.as_ref()?.catalog.library().clone();
         let views = &app::state(cx).config.views;
@@ -1917,6 +1940,16 @@ impl Player for LivePlayer {
         results
     }
 
+    fn playlists_changed(&mut self) {
+        let mut state = self.shared.borrow_mut();
+        let Shared { core, search_pictures, .. } = &mut *state;
+        if let Some(core) = core
+            && let Some(query) = search_pictures.playlists_changed()
+        {
+            core.search(query);
+        }
+    }
+
     fn end_search(&mut self) {
         let mut shared = self.shared.borrow_mut();
         shared.search_pictures.search(None, 0);
@@ -1982,6 +2015,7 @@ impl Player for LivePlayer {
 
     fn config_changed(&mut self, config: &Config, _: &mut App) {
         self.shared.borrow().send(Request::SetConfig(Box::new(config.clone())));
+        self.playlists_changed();
     }
 
     fn save_window_frame(&mut self, frame: honeyamp_core::store::WindowFrame, _: &mut App) {

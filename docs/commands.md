@@ -48,6 +48,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 | `volume <0-100\|+N\|-N>` | `vol` | Set the volume in percent, or change it by +N or -N |
 | `mute` | | Mute or unmute |
 | `shuffle [off\|tracks\|albums]` | | Choose track shuffle, album shuffle or no shuffle. Without an argument, cycle through the modes |
+| `repeat [off\|all\|block\|one]` | | Turn repeat off, loop the queue, loop the queued part of the current album or playlist, or repeat one track. Without an argument, cycle through these modes |
 
 ## Queue
 

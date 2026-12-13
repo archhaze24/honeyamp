@@ -348,7 +348,9 @@ impl PanelColors {
     /// The gradient for an album: its second colour on the left, its main colour on
     /// the right, both brought into a range where white text stays readable.
     pub fn of(colors: CoverColors) -> Self {
-        Self { start: panel_color(colors.secondary).alpha(0.62), end: panel_color(colors.primary).alpha(0.6) }
+        let main = panel_color(colors.primary).opaque();
+        let other = panel_color(colors.secondary).opaque();
+        Self { start: Rgba { a: 0.62, ..mix(other, main, 0.35) }, end: Rgba { a: 0.6, ..mix(main, other, 0.15) } }
     }
 
     /// The colour at a horizontal position in `0..=1`.
@@ -362,14 +364,12 @@ fn panel_color(color: Rgb) -> Rgb {
     /// durations) drops under a contrast of 3.
     const MAX_LUMINANCE: f32 = 0.18;
     let (hue, saturation, lightness) = color.hsl();
-    // Muted colours get some of their colour back, or the panel of a dull cover
-    // would be grey. What has no colour to speak of (greys, near-white such as paper,
-    // near-black, where a trace of hue would otherwise be blown up into beige or
-    // brown) stays grey.
-    let chroma = color.chroma();
-    let colourful = smoothstep(0.03, 0.12, chroma);
-    let saturation = (saturation * (0.35 + 1.35 * colourful) * smoothstep(0.03, 0.08, chroma)).min(0.85);
+    // Keep muted artwork muted, even when lifting shadows or darkening paper.
     let mut lightness = lightness.clamp(0.26, 0.5);
+    // At mid lightness even a pale tint can turn vivid at unchanged HSL
+    // saturation. Keep the original spread between RGB channels as a ceiling.
+    let chroma = color.chroma();
+    let saturation = saturation.min(chroma / (2.0 * lightness)).min(0.55) * smoothstep(0.04, 0.10, chroma);
     // Yellows and greens are bright at a lightness where blues are still dark.
     while lightness > 0.1 && Rgb::from_hsl(hue, saturation, lightness).luminance() > MAX_LUMINANCE {
         lightness -= 0.01;
@@ -677,14 +677,14 @@ mod tests {
     #[test]
     fn album_panel_keeps_colour_only_where_the_cover_has_some() {
         let saturation = |color: Rgb| panel_color(color).hsl().1;
-        // A dull indigo comes out more colourful than it went in.
         let indigo = Rgb::new(74, 68, 103);
-        assert!(saturation(indigo) > indigo.hsl().1 * 1.4);
+        assert!((saturation(indigo) - indigo.hsl().1).abs() < 0.01);
         // A warm white does not turn into a brown panel.
         assert!(saturation(Rgb::hex(0xf4f1ea)) < 0.03);
         assert!(saturation(Rgb::hex(0x808080)) < 0.01);
-        // A loud colour stays loud.
-        assert!(saturation(Rgb::hex(0xec4224)) > 0.8);
+        let pale = Rgb::hex(0xf8ceca);
+        assert!(panel_color(pale).chroma() <= pale.chroma() + 0.005);
+        assert!((0.53..0.57).contains(&saturation(Rgb::hex(0xec4224))));
     }
 
     #[test]

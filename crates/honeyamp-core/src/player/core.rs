@@ -36,7 +36,7 @@ use crate::net::lyrics::{LyricsDone, OnlineLyrics, Urgency};
 use crate::net::{Gate, NetworkSwitch};
 use crate::paths::expand_home;
 use crate::queue::{
-    Advance, Back, Cursor, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, QueueSnapshot, Selection, Track,
+    Advance, Back, Cursor, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, QueueSnapshot, Repeat, Selection, Track,
 };
 use crate::store::{BROWSE_STATE_SETTING, BrowseState, WINDOW_FRAME_SETTING, lyrics_source_setting};
 
@@ -81,6 +81,7 @@ const KEEP_PLAYED: usize = 500;
 /// The keys of the settings kept in the user data.
 const VOLUME_SETTING: &str = "volume";
 const MUTED_SETTING: &str = "muted";
+const REPEAT_SETTING: &str = "repeat";
 const FORMAT_INFO_SETTING: &str = "ui.format_info";
 const WAVEFORM_SETTING: &str = "ui.waveform";
 const SPECTRUM_SETTING: &str = "ui.spectrum";
@@ -164,13 +165,15 @@ pub(crate) fn run(setup: CoreSetup, inputs: &Receiver<Input>) {
 }
 
 /// Where the start generation sits in the id of a track handed to the engine: the bits
-/// below are the queue entry's id, those above count the starts (wrapping).
+/// below hold the queue entry and a bit distinguishing adjacent plays of the
+/// same entry. The engine removes already playing IDs from its upcoming list.
 const START_SHIFT: u32 = 48;
+const REPEAT_BIT: u64 = 1 << (START_SHIFT - 1);
 const START_GENERATIONS: u64 = (1 << (64 - START_SHIFT)) - 1;
 
 /// The queue entry of a track the engine reports on.
 fn entry_of(id: &honeyamp_audio::TrackId) -> EntryId {
-    EntryId(id.0 & ((1 << START_SHIFT) - 1))
+    EntryId(id.0 & (REPEAT_BIT - 1))
 }
 
 /// The listening of the entry the engine plays.
@@ -288,6 +291,8 @@ struct Core {
     /// handed to it ([`START_SHIFT`]): a track start the engine reports from a start
     /// that a later one overtook is told apart from the same entry started again.
     start_generation: u64,
+    repeat_bit: u64,
+    repeat: Repeat,
     /// Entries whose files failed since the last start: the engine went past them.
     failed: HashSet<EntryId>,
     volume: u8,
@@ -391,6 +396,7 @@ impl Core {
         let view = arrange_tab(&config, view_index, catalog.clone(), &HashMap::new());
         let waiting = data.waiting_for_store();
         let (volume, muted) = load_volume(&mut data);
+        let repeat = load_repeat(&mut data);
         let (ui, file_preferences) = preferences::load(&mut data, &mut config, setup.config_file.as_deref(), &publish);
         let command_usage = Arc::new(
             data.setting(COMMAND_USAGE_SETTING).map(|text| CommandUsage::from_setting(&text)).unwrap_or_default(),
@@ -455,6 +461,8 @@ impl Core {
             current_gain: None,
             heard_since_start: false,
             start_generation: 0,
+            repeat_bit: 0,
+            repeat,
             failed: HashSet::new(),
             volume,
             muted,
@@ -539,6 +547,11 @@ impl Core {
         self.restore_history_sync();
         let (volume, muted) = load_volume(&mut self.data);
         self.volume = volume;
+        let repeat = load_repeat(&mut self.data);
+        if repeat != self.repeat {
+            self.repeat = repeat;
+            self.sync_engine();
+        }
         // Never start producing sound in the middle of silent playback.
         self.muted = muted || (self.muted && self.playback() == Playback::Playing);
         self.apply_volume();
@@ -784,7 +797,7 @@ impl Core {
                 // The engine has started it, but it is not heard yet: it is still to come.
                 up_next.extend(self.queue.entry_id(current));
             }
-            up_next.extend(self.queue.upcoming().filter_map(|index| self.queue.entry_id(index)));
+            up_next.extend(self.queue.successors(self.repeat).filter_map(|index| self.queue.entry_id(index)));
             self.next_lyrics_dirty |= self.up_next.first() != up_next.first();
             self.up_next = Arc::new(up_next);
             self.queue_dirty = false;
@@ -828,6 +841,7 @@ impl Core {
             muted: self.muted,
             paused_at_zero_volume: self.paused_at_zero_volume,
             shuffle: self.queue.shuffle(),
+            repeat: self.repeat,
             queue: self.queue_view.clone(),
             up_next: self.up_next.clone(),
             can_advance: current.is_some()
@@ -1034,7 +1048,7 @@ impl Core {
     fn want_next_lyrics(&mut self) {
         let Some(index) = self.shown_index().and_then(|shown| {
             let current = self.queue.current_index()?;
-            if current == shown { self.queue.upcoming().next() } else { Some(current) }
+            if current == shown { self.queue.successors(self.repeat).next() } else { Some(current) }
         }) else {
             return;
         };
@@ -1291,7 +1305,7 @@ impl Core {
         };
         let (loudness, _) = self.gain_of(index);
         Some(honeyamp_audio::Track {
-            id: honeyamp_audio::TrackId(entry.0 | (self.start_generation << START_SHIFT)),
+            id: honeyamp_audio::TrackId(entry.0 | self.repeat_bit | (self.start_generation << START_SHIFT)),
             path: track.path.clone(),
             stream,
             gain: loudness.linear,
@@ -1340,6 +1354,11 @@ impl Core {
     /// Hands the engine the queue's current track and the ones to come, starting
     /// `position` into the current one.
     fn start_current(&mut self, position: Duration, paused: bool) {
+        self.failed.clear();
+        self.start_playback(position, paused);
+    }
+
+    fn start_playback(&mut self, position: Duration, paused: bool) {
         let Some(index) = self.queue.current_index() else {
             self.stop_engine();
             return;
@@ -1381,13 +1400,12 @@ impl Core {
         }
         // The tracks of this start are told apart from those of the starts before.
         self.start_generation = (self.start_generation + 1) & START_GENERATIONS;
-        let tracks: Vec<honeyamp_audio::Track> =
-            std::iter::once(index).chain(self.queue.upcoming()).filter_map(|i| self.engine_track(i)).collect();
+        self.repeat_bit = 0;
+        self.awaiting_start = entry;
+        let tracks: Vec<_> = self.engine_track(index).into_iter().chain(self.engine_upcoming()).collect();
         self.current_gain = entry.zip(tracks.first().map(|track| track.gain));
         self.start_position = entry.map(|entry| (entry, position));
         self.pending_start = None;
-        self.awaiting_start = entry;
-        self.failed.clear();
         self.heard_since_start = false;
         self.start_paused = paused;
         // A paused start may legitimately wait for an output; a playing one must begin.
@@ -1425,6 +1443,31 @@ impl Core {
         self.playback() == Playback::Paused
     }
 
+    // In repeat mode prepare one successor and replenish it on TrackStarted.
+    // This also bounds the lookahead when the queue consists of one entry.
+    fn engine_upcoming(&self) -> impl Iterator<Item = honeyamp_audio::Track> + '_ {
+        let limit = match self.repeat {
+            Repeat::Off => self.queue.len(),
+            // Wait for TrackStarted to avoid preopening the same file twice
+            // if it fails around the time the current track starts.
+            _ if self.awaiting_start.is_some() => 0,
+            _ => 1,
+        };
+        self.queue
+            .successors(self.repeat)
+            .filter_map(|index| {
+                let mut track = self.engine_track(index)?;
+                if self.failed.contains(&entry_of(&track.id)) {
+                    return None;
+                }
+                if Some(index) == self.queue.current_index() {
+                    track.id.0 ^= REPEAT_BIT;
+                }
+                Some(track)
+            })
+            .take(limit)
+    }
+
     /// Keeps the engine's upcoming tracks equal to the queue's, with fresh gains, and
     /// adjusts the current track's gain when what the queue holds changed it. The queue's
     /// current track is the one the engine plays, so its upcoming tracks are the engine's.
@@ -1433,14 +1476,7 @@ impl Core {
         if !self.engine_active {
             return;
         }
-        // Files that failed since the last start are not tried again.
-        let upcoming: Vec<honeyamp_audio::Track> = self
-            .queue
-            .upcoming()
-            .filter_map(|index| self.engine_track(index))
-            .filter(|track| !self.failed.contains(&entry_of(&track.id)))
-            .collect();
-        self.engine.set_upcoming(upcoming);
+        self.engine.set_upcoming(self.engine_upcoming().collect());
         if let Some(index) = self.queue.current_index()
             && let Some(track) = self.engine_track(index)
         {
@@ -1494,7 +1530,10 @@ impl Core {
             self.heard(pending);
         }
         match event {
-            Event::TrackStarted { id, info } => self.engine_started(entry_of(&id), info.duration()),
+            Event::TrackStarted { id, info } => {
+                self.repeat_bit = id.0 & REPEAT_BIT;
+                self.engine_started(entry_of(&id), info.duration());
+            }
             Event::TrackFinished { id } => self.end_listen(entry_of(&id), None),
             Event::TrackSkipped { id, position } => self.end_listen(entry_of(&id), Some(position)),
             Event::TrackError { id, path, error } => {
@@ -1506,6 +1545,9 @@ impl Core {
                     // The engine goes on with the track after it.
                     self.awaiting_start = None;
                     self.start_deadline = None;
+                } else if self.repeat != Repeat::Off && self.queue.current_index() != self.queue.index_of(entry) {
+                    // The single buffered successor failed. Prepare its replacement.
+                    self.sync_engine();
                 }
                 self.send(Update::Event(PlayerEvent::TrackFailed { path, error: error.to_string() }));
             }
@@ -1549,7 +1591,11 @@ impl Core {
             self.engine.next();
             return;
         };
-        if self.queue.current_index() != Some(index) {
+        if self.repeat != Repeat::Off {
+            // A wrap or a shuffled block can skip entries in either direction.
+            self.queue.move_cursor_to(index);
+            self.sync_engine();
+        } else if self.queue.current_index() != Some(index) {
             // Tracks the engine went past because their files failed count as played;
             // any other track still to come before it stays to come.
             let before = self.queue.upcoming_before(index);
@@ -1572,7 +1618,7 @@ impl Core {
         }
         self.pending_start = Some(PendingStart { entry, length, since: Instant::now(), shown });
         self.switch_when_heard();
-        if self.queue.upcoming().next().is_none() {
+        if self.repeat == Repeat::Off && self.queue.upcoming().next().is_none() {
             self.continue_after_last();
         }
     }
@@ -1686,6 +1732,21 @@ impl Core {
         }
         self.engine_active = false;
         self.start_deadline = None;
+        if self.repeat != Repeat::Off {
+            // A very short track can finish before the next one is buffered.
+            // Keep the failed set across this fallback so it always terminates
+            // when no playable entry remains.
+            let next = self
+                .queue
+                .successors(self.repeat)
+                .find(|&index| self.queue.entry_id(index).is_some_and(|entry| !self.failed.contains(&entry)));
+            if let Some(index) = next {
+                self.queue.move_cursor_to(index);
+                self.start_playback(Duration::ZERO, false);
+            }
+            self.queue_changed();
+            return;
+        }
         // A trailing file can fail before the last playable track even starts. Skip
         // failed entries in play order, stopping at anything queued just as playback ended.
         let end = loop {
@@ -2063,6 +2124,11 @@ impl Core {
                 self.queue.set_shuffle(mode);
                 self.sync_engine();
             }
+            Command::Repeat(mode) => {
+                self.repeat = mode.unwrap_or_else(|| self.repeat.cycled());
+                self.save_setting(REPEAT_SETTING, self.repeat.name().into());
+                self.sync_engine();
+            }
             Command::QueueRandomAlbum => {
                 if let Some(album) = self.random_album()
                     && self.queue.insert_album(self.catalog.queue_tracks(album), Placement::End).is_ok()
@@ -2282,6 +2348,13 @@ impl Core {
         // Walk in playback order, including automatic continuation. Only
         // prepare the engine and load lyrics once, at the destination.
         for _ in 0..steps {
+            if matches!(self.repeat, Repeat::All | Repeat::Block) {
+                let next = self.queue.successors(self.repeat).next();
+                if let Some(index) = next {
+                    self.queue.move_cursor_to(index);
+                    continue;
+                }
+            }
             let advance = self.queue.next(self.config.playback.queue_end);
             if !self.resolve_advance(advance) {
                 return;
@@ -3141,6 +3214,10 @@ fn log_output_latency(
         reported.as_millis(),
         delay.as_millis()
     );
+}
+
+fn load_repeat(data: &mut UserData) -> Repeat {
+    data.setting(REPEAT_SETTING).as_deref().and_then(Repeat::from_name).unwrap_or_default()
 }
 
 fn load_volume(data: &mut UserData) -> (u8, bool) {

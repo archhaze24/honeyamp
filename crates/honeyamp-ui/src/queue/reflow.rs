@@ -3,7 +3,7 @@
 use super::*;
 use crate::motion::{Motion, Tween};
 
-const SHIFT: Motion = Motion { seconds: 0.235, ..Motion::REFLOW };
+const SHIFT: Motion = Motion::REORDER;
 
 #[derive(Clone, Copy)]
 pub(super) struct BlockFrame {

@@ -1,6 +1,6 @@
 # Search
 
-The search popup finds albums, artists, tracks and lyric lines in the whole library, from any application.
+The search popup finds albums, artists, tracks, playlists and lyric lines in the whole library, from any application.
 Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or close it. Change the key under
 [`[hotkeys]`](configuration.md#hotkeys), or see [Linux](linux.md#global-hotkeys) for desktop bindings on Wayland.
 
@@ -16,8 +16,8 @@ rules.
 ## The popup
 
 Press Esc, choose a result or click outside the popup to close it. The separate window also closes
-when it loses focus by default. Results come as you type, in sections: albums, artists,
-tracks and lyrics, up to 20 in each, with the matched parts marked. With nothing typed it shows what you listened to
+when it loses focus by default. Each section shows up to 20 results and highlights the matching text.
+An exact playlist name puts **Playlists** first. With nothing typed it shows what you listened to
 lately: the playing track first, then the albums played last.
 
 Artist results show [artist pictures](browsing.md#artist-pictures) when available. Cached pictures appear with
@@ -58,12 +58,13 @@ The highlight stays where it was.
 Click a result or press Enter on the selected result to play:
 
 - an album: the album;
+- a playlist: the whole playlist in its saved order;
 - a track: its album, from that track;
 - a lyric line: the track's album, from the start of that track;
 - an artist: all of the artist's albums, oldest first.
 
 Shift+Enter and Control+Enter queue a single track for a track or lyric line, the whole album for an album, and all
-of the artist's albums for an artist.
+of the artist's albums for an artist. For a playlist, both shortcuts queue the whole list.
 
 ## Commands in the popup
 
@@ -137,9 +138,9 @@ of a word, and last a loose guess. Within the same precision, a match in the nam
 Only then do your earlier choices and your play counts count: a result you chose for a similar query rises, and so do
 albums and tracks you play often. Popularity never lifts a result above a more precise one.
 
-The sections keep their order (albums, artists, tracks, lyrics), with two exceptions that put another section first:
-an artist or track whose own name equals the query, and a result you picked often for queries like this one. Typing
-an artist's whole name therefore puts the artist first, and Enter plays them. Lyrics always come last.
+The usual order is albums, artists, tracks, playlists, then lyrics. An exact playlist name takes priority.
+Otherwise, an exact artist or track name or a result you often pick for similar queries can move to the top.
+Lyrics always come last.
 
 Choices are remembered per query, including the queries a query begins with or continues (`lo` and `low` share what
 was picked for `low`), and their weight halves every three weeks.

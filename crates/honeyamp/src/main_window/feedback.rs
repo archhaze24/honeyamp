@@ -17,10 +17,19 @@ use gpui::{Context, Task};
 use honeyamp_core::command::{Command, FilterOrder, LyricsVisual, PowerSetting};
 use honeyamp_core::config::OutputDelaySetting;
 use honeyamp_core::player::{OutputDelayInfo, UiSettings};
-use honeyamp_core::queue::{Placement, Shuffle};
+use honeyamp_core::queue::{Placement, Repeat, Shuffle};
 use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::toast::ToastText;
+
+pub(crate) fn repeat_label(value: Repeat) -> &'static str {
+    match value {
+        Repeat::Off => tr("card-off"),
+        Repeat::All => tr("card-repeat-all"),
+        Repeat::Block => tr("card-repeat-block"),
+        Repeat::One => tr("card-repeat-one"),
+    }
+}
 
 pub(crate) fn shuffle_label(value: Shuffle) -> &'static str {
     match value {
@@ -120,8 +129,9 @@ pub(crate) fn copied() -> ToastText {
 /// A part of the player's state that a key changes without a visible sign.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Topic {
-    /// `shuffle`: no control shows the mode.
+    /// Playback order and repeat mode.
     Shuffle,
+    Repeat,
     /// `volume`: the slider shows the level, not the number.
     Volume,
     /// `mute`.
@@ -168,6 +178,7 @@ impl Topic {
     pub(crate) fn of(command: &Command) -> Option<Topic> {
         Some(match command {
             Command::Shuffle(_) => Topic::Shuffle,
+            Command::Repeat(_) => Topic::Repeat,
             Command::Volume(_) => Topic::Volume,
             Command::ToggleMute => Topic::Mute,
             Command::LyricsBars(_) | Command::LyricsBarCount(_) => Topic::LyricsBars,
@@ -201,6 +212,7 @@ impl Topic {
     fn changed(self, old: &Watched, new: &Watched) -> bool {
         match self {
             Topic::Shuffle => old.shuffle != new.shuffle,
+            Topic::Repeat => old.repeat != new.repeat,
             Topic::Volume => old.volume != new.volume || old.muted != new.muted,
             Topic::Mute => old.muted != new.muted,
             Topic::LyricsBars => {
@@ -234,6 +246,7 @@ impl Topic {
         let on_off = |on: bool| if on { tr("card-on") } else { tr("card-off") };
         Some(match self {
             Topic::Shuffle => value(tr("card-shuffle"), shuffle_label(state.shuffle)),
+            Topic::Repeat => value(tr("card-repeat"), repeat_label(state.repeat)),
             // Said with the level, so the silence that follows is not taken for a fault.
             Topic::Volume if state.paused_at_zero_volume && state.volume == 0 => {
                 value(tr("card-volume"), tr("card-paused"))
@@ -375,6 +388,7 @@ pub(crate) fn scanned(added: usize, changed: usize, removed: usize) -> ToastText
 pub(crate) struct Watched {
     pub history_sync: honeyamp_core::player::HistorySync,
     pub shuffle: Shuffle,
+    pub repeat: Repeat,
     /// The volume in percent.
     pub volume: u8,
     pub muted: bool,
@@ -623,6 +637,7 @@ mod tests {
         let state = Watched {
             history_sync: Default::default(),
             shuffle: Shuffle::Albums,
+            repeat: Repeat::Block,
             volume: 35,
             muted: true,
             paused_at_zero_volume: false,

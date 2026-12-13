@@ -521,6 +521,7 @@ pub(crate) struct GroupGeometry {
     pub album_top: f32,
     /// The layout of that card, [`GroupGeometry::card_width`] wide.
     pub album: Option<PanelGeometry>,
+    card_fraction: f32,
     /// Height of the panel.
     pub height: f32,
 }
@@ -550,6 +551,7 @@ impl GroupGeometry {
             open_row: open.map(|(index, _)| index / cols),
             album_top: 0.0,
             album: open.map(|(_, album)| album),
+            card_fraction: 1.0,
             height: 0.0,
         };
         if let Some(row) = geometry.open_row {
@@ -572,7 +574,22 @@ impl GroupGeometry {
 
     /// The room the card of the opened album takes under its row.
     fn card_room(&self) -> f32 {
-        self.album.map_or(0.0, |album| INNER_GAP + album.height)
+        self.album.map_or(0.0, |album| INNER_GAP * self.card_fraction + album.height)
+    }
+
+    /// Grow the gap and card together so later rows follow the exposed edge.
+    pub fn reveal_card(&mut self, fraction: f32) {
+        if let Some(album) = &mut self.album {
+            let hidden = (1.0 - fraction) * (INNER_GAP + album.height);
+            self.height -= hidden;
+            self.card_fraction = fraction;
+            self.album_top -= (1.0 - fraction) * INNER_GAP;
+            album.height *= fraction;
+            if fraction <= 0.0 {
+                self.open_row = None;
+                self.album = None;
+            }
+        }
     }
 
     /// Distance from the top of one row to the top of the next without a card between.

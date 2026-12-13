@@ -8,6 +8,8 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Added
 
+- Click Shuffle or Repeat beside the volume control, or press `s` or `R`. Repeat loops the queue, the current album or playlist, or one track. Next still skips a track on single-track repeat.
+- Press `gs` to open Playlists, drag tracks to reorder them and find playlists by name in global search.
 - By default, open Playlists with Command+5 on macOS or Alt+5 on Windows and Linux. Change its position with [playlist_position](docs/configuration.md#library).
 - Save albums and tracks to [playlists](docs/browsing.md#playlists) with `P`. Move tracks together or change the play order of a selection.
 - New playlists open with the keyboard cursor on their cover. Each queued copy keeps its own track order. In playlists and their queue blocks, each track shows album art and the artist below the title.
@@ -26,12 +28,16 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Changed
 
+- Album and playlist backgrounds use softer gradients based on the cover colours.
 - LRCLIB and Artist Pictures now use the [plugin SDK](docs/plugins.md#build-the-bundled-providers). Both ship with the player and keep your cached lyrics and photos.
 - In Settings and first-run setup, the keyboard cursor moves smoothly between controls. Switches, menus and permission changes animate too.
 - Commands such as `:network off` now update `config.toml`. honeyamp copies existing preferences into the file once, so later edits take effect with `:reload-config`.
 
 ### Fixed
 
+- Playlist artwork stays visible when you reorder tracks or reopen a queue section.
+- Playlist rows, the New playlist tile and albums inside artist pages move smoothly as the layout changes.
+- From a local track in a playlist, `gca`, `gcr`, `gcy` and `gcn` now open its album, artist, year and genre.
 - The library loading message no longer flashes on a quick start.
 - The selected section in Settings fades smoothly when focus moves between panels.
 

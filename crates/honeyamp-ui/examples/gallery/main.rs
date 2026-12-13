@@ -1039,7 +1039,10 @@ impl Gallery {
 
     fn on_player_event(&mut self, event: PlayerBarEvent, cx: &mut Context<Self>) {
         match event {
-            PlayerBarEvent::ShowTrack | PlayerBarEvent::ShowScreen => {}
+            PlayerBarEvent::ShowTrack
+            | PlayerBarEvent::ShowScreen
+            | PlayerBarEvent::Shuffle
+            | PlayerBarEvent::Repeat => {}
             PlayerBarEvent::PlayPause => self.set_playing(!self.playing, cx),
             PlayerBarEvent::Previous => self.previous_track(cx),
             PlayerBarEvent::Next => self.next_track(cx),

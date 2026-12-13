@@ -2,6 +2,14 @@ use super::*;
 use honeyamp_ui::album_grid::GridStep;
 
 impl Board {
+    pub(in crate::main_window) fn navigation_pick(&self, cx: &App) -> Option<Pick> {
+        let grid = self.grid.as_ref()?.read(cx);
+        let (_, row) = grid.track_cursor().filter(|_| grid.in_tracks())?;
+        let entry = self.editor.as_ref()?.playlist.entries.get(row)?;
+        let (_, album, track) = self.metadata(&entry.track)?;
+        Some(Pick::AlbumTrack { album: crate::backend::keys::grid_key(&album.key), track })
+    }
+
     pub(in crate::main_window) fn in_tracks(&self, cx: &App) -> bool {
         self.grid.as_ref().is_some_and(|grid| grid.read(cx).in_tracks())
     }
@@ -167,8 +175,7 @@ impl MainWindow {
             | Command::OpenFolder
             | Command::CopyFile
             | Command::CopyOriginal
-            | Command::TagNotes
-            | Command::GotoCursor(_) => {}
+            | Command::TagNotes => {}
             _ => return false,
         }
         true

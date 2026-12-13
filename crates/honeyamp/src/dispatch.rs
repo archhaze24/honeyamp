@@ -187,6 +187,7 @@ pub fn route(command: &Command) -> Route {
         | Command::Volume(_)
         | Command::ToggleMute
         | Command::Shuffle(_)
+        | Command::Repeat(_)
         | Command::NextAlbum
         | Command::PreviousAlbum
         | Command::QueueRandomAlbum
@@ -391,6 +392,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Volume(_)
         | Command::ToggleMute
         | Command::Shuffle(_)
+        | Command::Repeat(_)
         | Command::NextAlbum
         | Command::PreviousAlbum
         | Command::QueueRandomAlbum
@@ -1008,6 +1010,7 @@ mod tests {
             Command::Seek(Change::By(-10_000)),
             Command::Volume(Change::To(50)),
             Command::Shuffle(None),
+            Command::Repeat(None),
             Command::QueueRandomAlbum,
             Command::QueueClear,
             Command::Undo,
@@ -1056,6 +1059,7 @@ mod tests {
             "lyrics-offset -0.1",
             "lyrics-visual next",
             "shuffle",
+            "repeat",
             "zoom in",
             "toggle-panel left",
             "rescan",

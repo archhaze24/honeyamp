@@ -13,6 +13,7 @@ use honeyamp_core::library::covers::{CoverCache, CoverSource, Variant};
 use honeyamp_core::library::{AlbumKey as LibraryKey, ArtistKey, CoverKey};
 use honeyamp_core::net::{ArtistWish, cached_picture, load_picture_thumbnail};
 use honeyamp_core::player::{SearchResponse, Target};
+use honeyamp_core::store::PlaylistSummary;
 use honeyamp_ui::motion::Clock;
 use honeyamp_ui::search_popup::ArtistPicture;
 use rayon::prelude::*;
@@ -32,6 +33,7 @@ pub(super) struct SearchPictures {
     shown_side: u32,
     generation: Arc<AtomicU64>,
     pending: Option<Task<()>>,
+    playlists: Option<Vec<PlaylistSummary>>,
     lru: VecDeque<(Key, Thumbnail)>,
     loading: HashSet<Key>,
 }
@@ -45,6 +47,7 @@ impl SearchPictures {
             shown_side: 0,
             generation: Arc::default(),
             pending: None,
+            playlists: None,
             lru: VecDeque::new(),
             loading: HashSet::new(),
         }
@@ -55,6 +58,7 @@ impl SearchPictures {
         // popup, clearing the field keeps the old rows until recent listening arrives.
         if query.is_none() {
             self.shown_side = 0;
+            self.playlists = None;
         }
         self.query = query;
         self.side = side;
@@ -68,6 +72,14 @@ impl SearchPictures {
         self.query.as_ref()?;
         self.advance();
         self.query.as_deref()
+    }
+
+    pub(super) fn playlists_changed(&mut self) -> Option<&str> {
+        self.playlists = None;
+        if self.query.as_deref()?.trim().is_empty() {
+            return None;
+        }
+        self.refresh_query()
     }
 
     fn advance(&mut self) -> u64 {
@@ -105,7 +117,36 @@ impl SearchPictures {
     }
 }
 
-pub(super) fn show(shared: &Rc<RefCell<Shared>>, response: &SearchResponse, cx: &mut App) {
+pub(super) fn show(shared: &Rc<RefCell<Shared>>, response: Arc<SearchResponse>, cx: &mut App) {
+    let mut state = shared.borrow_mut();
+    let pictures = &mut state.search_pictures;
+    if pictures.query.as_deref() != Some(&response.query) {
+        return;
+    }
+    if pictures.playlists.is_none() && !response.query.trim().is_empty() && app::state(cx).config.library.playlists {
+        let serial = pictures.advance();
+        let target = Rc::downgrade(shared);
+        let job = cx.background_spawn(async { crate::api::playlist_summaries() });
+        pictures.pending = Some(cx.spawn(async move |cx| {
+            let lists = job.await;
+            cx.update(|cx| {
+                let Some(shared) = target.upgrade() else { return };
+                let mut state = shared.borrow_mut();
+                if state.search_pictures.generation.load(Ordering::Relaxed) != serial {
+                    return;
+                }
+                state.search_pictures.playlists = Some(lists);
+                drop(state);
+                prepare(&shared, &response, cx);
+            });
+        }));
+        return;
+    }
+    drop(state);
+    prepare(shared, &response, cx);
+}
+
+fn prepare(shared: &Rc<RefCell<Shared>>, response: &SearchResponse, cx: &mut App) {
     let query = response.query.clone();
     let (generation, serial, side, cache_dir, converted, missing, wanted, cache) = {
         let mut state = shared.borrow_mut();
@@ -117,7 +158,7 @@ pub(super) fn show(shared: &Rc<RefCell<Shared>>, response: &SearchResponse, cx: 
         let serial = pictures.advance();
         let side = pictures.side;
         let mut missing = Vec::new();
-        let converted = convert::search(response);
+        let converted = convert::search(response, pictures.playlists.as_deref().unwrap_or_default());
         // With the pictures off, artist results show their covers: nothing to prepare.
         for target in converted.targets.values().filter(|_| on) {
             let Target::Artist(artist) = target else { continue };
@@ -400,6 +441,23 @@ fn needs_picture(state: &Shared, artist: ArtistKey) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playlist_edits_refresh_a_live_query_without_interrupting_recent_listening() {
+        let mut pictures = SearchPictures::new(PathBuf::new());
+        pictures.search(Some("ночь".into()), 64);
+        pictures.playlists = Some(Vec::new());
+        assert_eq!(pictures.playlists_changed(), Some("ночь"));
+        assert!(pictures.playlists.is_none());
+        pictures.search(Some(String::new()), 64);
+        let serial = pictures.generation.load(Ordering::Relaxed);
+        assert_eq!(pictures.playlists_changed(), None);
+        assert_eq!(pictures.generation.load(Ordering::Relaxed), serial);
+        pictures.playlists = Some(Vec::new());
+        pictures.search(None, 0);
+        assert!(pictures.playlists.is_none());
+        assert_eq!(pictures.playlists_changed(), None);
+    }
 
     #[test]
     fn index_refresh_supersedes_pending_pictures_only_for_a_live_query() {

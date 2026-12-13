@@ -14,6 +14,7 @@ use std::{
 };
 
 mod cover_window;
+pub use cover_window::{QueueCover, QueueCoverProvider};
 mod reflow;
 mod reorder;
 mod visual;
@@ -132,13 +133,6 @@ fn split_year(detail: &str) -> (Option<&str>, &str) {
 /// Actions and requests from the queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueueEvent {
-    /// Request covers for a half-open range of album blocks.
-    CoverWindow {
-        /// First block to load.
-        start: usize,
-        /// First block past the window.
-        end: usize,
-    },
     /// Return from an empty queue to the library.
     BrowseLibrary,
     /// Follow an album header link.
@@ -492,6 +486,7 @@ pub struct QueueView {
     moving: Option<reflow::Moved>,
     cursor_ring: Option<CursorRing>,
     albums: Vec<QueueAlbum>,
+    cover_provider: Option<QueueCoverProvider>,
     cover_window: Option<Range<usize>>,
     playlist_rows: Vec<(usize, usize, u64)>,
     playlist_covers: HashMap<u64, Arc<RenderImage>>,
@@ -567,6 +562,7 @@ impl QueueView {
             moving: None,
             cursor_ring: None,
             albums: Vec::new(),
+            cover_provider: None,
             cover_window: None,
             playlist_rows: Vec::new(),
             playlist_covers: HashMap::new(),
@@ -1020,17 +1016,13 @@ impl QueueView {
 
     /// Sets the cover of the entry with this id.
     pub fn set_cover(&mut self, entry: u64, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
-        if self.playlist_rows.iter().any(|&(_, _, id)| id == entry) {
-            ImageStore::track(cx, &cover);
-            self.playlist_covers.insert(entry, cover);
-            cx.notify();
-            return;
-        }
         // Most asynchronous deliveries target a known, small window even
         // when the queue contains thousands of blocks.
+        let row = self.playlist_rows.iter().find(|&&(_, _, id)| id == entry).map(|row| row.0);
         let nearby = self.cover_window.clone().and_then(|mut range| range.find(|&i| self.albums[i].id == entry));
-        if let Some(index) = nearby.or_else(|| self.position_of(entry)) {
-            self.set_cover_at(index, entry, cover, cx);
+        if let Some(index) = row.or(nearby).or_else(|| self.position_of(entry)) {
+            self.apply_cover(QueueCover { index, entry, image: cover }, cx);
+            cx.notify();
         }
     }
 
@@ -1221,14 +1213,14 @@ impl QueueView {
                     .into_any_element(),
             );
         }
+        let visible = self.geometry.visible_blocks(scroll, height);
         let blocks = if let Some(flow) = &self.reflow {
             // Include blocks still leaving the viewport, even if the scroll moved too.
             flow.candidates(&self.geometry, scroll, height)
         } else {
-            let visible = self.geometry.visible_blocks(scroll, height);
-            self.request_covers(visible.clone(), scroll, height, cx);
-            visible
+            visible.clone()
         };
+        self.request_covers(visible, blocks.clone(), scroll, height, now, cx);
         let lifted = self.lifted(now);
         let lifted_block = |i: usize| lifted.as_ref().is_some_and(|(m, _)| m.contains(self.albums[i].id, true));
         let backing = Rgba { a: lifted.as_ref().map_or(0.0, |(_, alpha)| *alpha), ..palette.overlay };
@@ -1440,14 +1432,7 @@ impl QueueView {
                 .child(head);
 
             let row_height = self.geometry.row_heights[block];
-            let rows = if self.reflow.is_some() {
-                let first = ((-top - BLOCK_TOP - BLOCK_HEAD) / row_height).floor() as isize;
-                let start = (first - 2).max(0) as usize;
-                let end = (first + (height / row_height).ceil() as isize + 3).max(0) as usize;
-                start..end.min(album.tracks.len())
-            } else {
-                self.geometry.visible_rows(block, scroll, height)
-            };
+            let rows = self.painted_rows(block, scroll, height, layout);
             let lifted_row = |r: usize| lifted.as_ref().is_some_and(|(m, _)| m.contains(album.tracks[r].id, false));
             for row in paint_order(rows, lifted_row) {
                 let (y, alpha) = self.row_frame(block, row, now);

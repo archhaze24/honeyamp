@@ -574,6 +574,7 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
                 live?.lyrics_local? == (choice == honeyamp_core::command::LyricsChoice::Local)
             }
             Command::Shuffle(Some(mode)) => live?.shuffle == mode,
+            Command::Repeat(Some(mode)) => live?.repeat == mode,
             Command::LyricsVisual(Some(visual)) => live?.ui.lyrics_visual == visual,
             Command::FilterOrder(Some(order)) => live?.ui.filter_order == order,
             Command::Power(Some(setting)) => live?.ui.power == setting,
@@ -599,6 +600,7 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         "volume" => format!("{}%", live.volume),
         "mute" => on_off(live.muted),
         "shuffle" => feedback::shuffle_label(live.shuffle).to_string(),
+        "repeat" => feedback::repeat_label(live.repeat).to_string(),
         "lyrics-source" => match live.lyrics_local {
             Some(true) => tr("card-local").to_string(),
             Some(false) => tr("card-auto").to_string(),

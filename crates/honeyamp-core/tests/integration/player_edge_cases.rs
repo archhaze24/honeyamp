@@ -15,7 +15,7 @@ use honeyamp_audio::output::{NullSink, Output, OutputEvents, OutputInfo, Rendere
 use honeyamp_core::command::{Change, Command, FilterOrder, PowerSetting, Switch};
 use honeyamp_core::config::Config;
 use honeyamp_core::player::{OutputChoice, Playback, PlayerEvent, PlayerOptions, Request, Target};
-use honeyamp_core::queue::{Placement, QueueEndPolicy, Shuffle};
+use honeyamp_core::queue::{Placement, QueueEndPolicy, Repeat, Shuffle};
 use honeyamp_core::store::UserStore;
 
 fn failures(h: &Harness) -> usize {
@@ -278,6 +278,76 @@ fn a_start_that_never_sounds_is_reported_instead_of_showing_playing() {
     h.wait("the failed start", |h| notices(h, "did not start").next().is_some());
     h.wait("stopped", |h| h.state.playback == Playback::Stopped);
     drop(release);
+}
+
+#[test]
+fn repeat_switches_gaplessly_and_next_skips_repeat_one() {
+    require_encoders!();
+    let fixture = Fixture::new(1_200);
+    let mut config = fixture.config();
+    config.playback.queue_end = QueueEndPolicy::NextAlbum;
+    let (mut h, mut audio) = Harness::start_manual(&fixture, config);
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 100);
+    h.player.command(Command::Repeat(Some(Repeat::One))).unwrap();
+    for _ in 0..3 {
+        audio.advance(&mut h, 1_200);
+        assert_eq!(h.now(), Some("Alpha 1"));
+    }
+    h.player.command(Command::Next).unwrap();
+    audio.advance(&mut h, 100);
+    assert_eq!(h.now(), Some("Alpha 2"));
+    h.player.command(Command::Repeat(Some(Repeat::Block))).unwrap();
+    h.player.send(Request::Enqueue(Target::Album(h.album("Blue Harbor")), Placement::End));
+    for title in ["Alpha 3", "Alpha 1", "Alpha 2"] {
+        audio.advance(&mut h, 1_200);
+        assert_eq!(h.now(), Some(title));
+    }
+    h.player.command(Command::Repeat(Some(Repeat::All))).unwrap();
+    for title in ["Alpha 3", "Bravo 1", "Bravo 2", "Alpha 1"] {
+        audio.advance(&mut h, 1_200);
+        assert_eq!(h.now(), Some(title));
+    }
+    assert_eq!(h.state.queue.albums.len(), 2);
+    h.player.shutdown();
+    let (mut restored, _audio) = Harness::start_manual(&fixture, fixture.config());
+    restored.wait_ready();
+    assert_eq!(restored.state.repeat, Repeat::All);
+}
+
+#[test]
+fn repeat_skips_a_broken_entry_on_every_lap_after_one_failure() {
+    require_encoders!();
+    let fixture = Fixture::new(1_200);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    fs::remove_file(fixture.flac_root.join("Tin Foxes/1999 - Amber Fields/1-02. Alpha 2.flac")).unwrap();
+    h.player.command(Command::Repeat(Some(Repeat::All))).unwrap();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 100);
+    for title in ["Alpha 3", "Alpha 1", "Alpha 3"] {
+        audio.advance(&mut h, 1_200);
+        assert_eq!(h.now(), Some(title));
+    }
+    assert_eq!(failures(&h), 1);
+}
+
+#[test]
+fn repeat_stops_when_the_only_entry_fails() {
+    require_encoders!();
+    let fixture = Fixture::new(1_200);
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    let track = h.track("Alpha 2");
+    fs::remove_file(fixture.flac_root.join("Tin Foxes/1999 - Amber Fields/1-02. Alpha 2.flac")).unwrap();
+    for (count, mode) in [Repeat::One, Repeat::Block, Repeat::All].into_iter().enumerate() {
+        h.player.command(Command::Repeat(Some(mode))).unwrap();
+        h.player.send(Request::PlayTracks(vec![track]));
+        h.wait("failed and stopped", |h| failures(h) > count && h.state.playback == Playback::Stopped);
+        h.sync_playback();
+        assert_eq!(failures(&h), count + 1);
+    }
 }
 
 #[test]

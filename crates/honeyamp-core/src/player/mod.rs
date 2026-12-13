@@ -486,6 +486,7 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::Volume(_)
             | Command::ToggleMute
             | Command::Shuffle(_)
+            | Command::Repeat(_)
             | Command::QueueRandomAlbum
             | Command::QueueClear
             | Command::Undo

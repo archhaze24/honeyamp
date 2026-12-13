@@ -148,6 +148,86 @@ fn playlist_store() -> Result<UserStore, ApiError> {
         .map_err(|_| ApiError::new("storage_error", "Could not open the playlist database."))
 }
 
+pub(crate) fn playlist_summaries() -> Vec<honeyamp_core::store::PlaylistSummary> {
+    playlist_store().and_then(|mut db| db.playlists(true).list().map_err(ApiError::from)).unwrap_or_default()
+}
+
+pub(crate) fn play_playlist_hit(
+    id: i64,
+    placement: Option<honeyamp_core::queue::Placement>,
+    snapshot: player::Snapshot,
+    cx: &mut App,
+) {
+    let task = play_playlist(Ok(Play { id }), placement, snapshot, cx);
+    cx.spawn(async move |cx| {
+        if let Err(error) = task.await {
+            let message = honeyamp_i18n::tr(match error.code {
+                "invalid_params" => "playlist-empty",
+                "not_found" => "playlist-stale",
+                "disabled" => "playlist-off",
+                _ => "playlist-missing",
+            });
+            cx.update(|cx| dispatch::report(Err(dispatch::DispatchError::NotHere(message)), Origin::Window, cx));
+        }
+    })
+    .detach();
+}
+
+fn play_playlist(
+    request: Result<Play, ApiError>,
+    placement: Option<honeyamp_core::queue::Placement>,
+    snapshot: player::Snapshot,
+    cx: &mut App,
+) -> gpui::Task<Answer> {
+    let enabled = app::state(cx).config.library.playlists;
+    let prepare = playlist_resolver(cx);
+    let job = cx.background_spawn(async move {
+        let request = request?;
+        let (name, tracks) = playlists::playback(&mut playlist_store()?, enabled, request.id)?;
+        let tracks = prepare(tracks).ok_or_else(|| ApiError::new("unavailable", "A playlist track is unavailable."))?;
+        let mut keys = Vec::with_capacity(tracks.len());
+        for track in tracks {
+            match track {
+                PlaylistTrack::Local(key)
+                    if snapshot
+                        .catalog
+                        .track(key)
+                        .and_then(|id| snapshot.catalog.queue_track(id))
+                        .is_some_and(|t| snapshot.catalog.is_reachable(&t.path)) =>
+                {
+                    keys.push(PlaylistTrack::Local(key))
+                }
+                PlaylistTrack::Stream(item) => keys.push(PlaylistTrack::Stream(item)),
+                _ => return Err(ApiError::new("unavailable", "A playlist track is unavailable.")),
+            }
+        }
+        if keys.is_empty() {
+            return Err(ApiError::invalid("The playlist is empty."));
+        }
+        Ok((name, keys))
+    });
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        job.await.and_then(|(name, tracks)| {
+            cx.update(|cx| {
+                if !app::state(cx).config.library.playlists {
+                    return Err(ApiError::new("disabled", "Playlists are turned off."));
+                }
+                let count = tracks.len();
+                if tracks
+                    .iter()
+                    .any(|track| matches!(track, PlaylistTrack::Stream(item) if !stream_available(item, cx)))
+                {
+                    return Err(ApiError::new("unavailable", "A playlist track is unavailable."));
+                }
+                player::with(cx, |player, _| {
+                    player.source_request(honeyamp_core::player::Request::Playlist(name, tracks, placement))
+                });
+                Ok(json!({"accepted":true,"track_count":count}))
+            })
+        })
+    })
+}
+
 pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
     let Envelope { id, method, params: input, .. } = match parse(text) {
         Ok(request) => request,
@@ -187,52 +267,9 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
                 return;
             };
             if method == "playlists.play" {
-                let prepare = playlist_resolver(cx);
-                let job = cx.background_spawn(async move {
-                    let request: Play = params(input)?;
-                    let (name, tracks) = playlists::playback(&mut playlist_store()?, enabled, request.id)?;
-                    let tracks = prepare(tracks)
-                        .ok_or_else(|| ApiError::new("unavailable", "A playlist track is unavailable."))?;
-                    let mut keys = Vec::with_capacity(tracks.len());
-                    for track in tracks {
-                        match track {
-                            PlaylistTrack::Local(key)
-                                if snapshot
-                                    .catalog
-                                    .track(key)
-                                    .and_then(|id| snapshot.catalog.queue_track(id))
-                                    .is_some_and(|t| snapshot.catalog.is_reachable(&t.path)) =>
-                            {
-                                keys.push(PlaylistTrack::Local(key))
-                            }
-                            PlaylistTrack::Stream(item) => keys.push(PlaylistTrack::Stream(item)),
-                            _ => return Err(ApiError::new("unavailable", "A playlist track is unavailable.")),
-                        }
-                    }
-                    if keys.is_empty() {
-                        return Err(ApiError::invalid("The playlist is empty."));
-                    }
-                    Ok((name, keys))
-                });
-                cx.spawn(async move |cx: &mut AsyncApp| {
-                    let result = job.await.and_then(|(name, tracks)| {
-                        cx.update(|cx| {
-                            if !app::state(cx).config.library.playlists {
-                                return Err(ApiError::new("disabled", "Playlists are turned off."));
-                            }
-                            let count = tracks.len();
-                            if tracks
-                                .iter()
-                                .any(|track| matches!(track,PlaylistTrack::Stream(item) if !stream_available(item,cx)))
-                            {
-                                return Err(ApiError::new("unavailable", "A playlist track is unavailable."));
-                            }
-                            player::with(cx, |player, _| {
-                                player.source_request(honeyamp_core::player::Request::Playlist(name, tracks, None))
-                            });
-                            Ok(json!({"accepted":true,"track_count":count}))
-                        })
-                    });
+                let job = play_playlist(params(input), None, snapshot, cx);
+                cx.spawn(async move |_| {
+                    let result = job.await;
                     let _ = sender.send(reply(&id, result));
                 })
                 .detach();
@@ -251,6 +288,7 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
                 let result = job.await;
                 if changed && result.is_ok() {
                     cx.update(|cx| {
+                        player::with(cx, |p, _| p.playlists_changed());
                         if let Some(window) = app::main_window(cx) {
                             let _ = window.update(cx, |main, _, cx| main.refresh_playlists(cx));
                         }

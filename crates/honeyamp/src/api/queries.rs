@@ -82,7 +82,8 @@ pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
                 )
             });
             Ok(json!({"playback":playback(state.playback),"current":current,"volume":state.volume,
-                "muted":state.muted,"shuffle":state.shuffle.name(),"position_ms":snapshot.position.as_millis() as u64,
+                "muted":state.muted,"shuffle":state.shuffle.name(),"repeat":state.repeat.name(),
+                "position_ms":snapshot.position.as_millis() as u64,
                 "queue_size":state.queue.track_count}))
         }
         "queue.list" => page(
@@ -133,11 +134,12 @@ pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
 }
 
 const HISTORY: usize = 256;
+type PlaybackStamp = (Playback, Option<u64>, u8, bool, [&'static str; 2]);
 
 #[derive(Default)]
 struct Events {
     sequence: u64,
-    last: Option<(Playback, Option<u64>, u8, bool, &'static str)>,
+    last: Option<PlaybackStamp>,
     queue: Option<Arc<QueueView>>,
     items: VecDeque<Value>,
 }
@@ -157,7 +159,7 @@ pub(crate) fn record(state: &PlayerState, cx: &mut App) {
 impl Events {
     fn record(&mut self, state: &PlayerState) {
         let entry = state.now_playing.as_ref().map(|now| now.entry.0);
-        let stamp = (state.playback, entry, state.volume, state.muted, state.shuffle.name());
+        let stamp = (state.playback, entry, state.volume, state.muted, [state.shuffle.name(), state.repeat.name()]);
         let queue_changed =
             self.queue.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &state.queue) && old != &state.queue);
         self.queue = Some(state.queue.clone());
@@ -171,7 +173,8 @@ impl Events {
         }
         self.items.push_back(json!({"seq":self.sequence,"event":"player.changed",
             "playback":playback(state.playback),"entry_id":entry,"volume":state.volume,
-            "muted":state.muted,"shuffle":state.shuffle.name(),"queue_changed":queue_changed,"queue_size":state.queue.track_count}));
+            "muted":state.muted,"shuffle":state.shuffle.name(),"repeat":state.repeat.name(),
+            "queue_changed":queue_changed,"queue_size":state.queue.track_count}));
     }
 
     fn read(&self, after: u64) -> Value {

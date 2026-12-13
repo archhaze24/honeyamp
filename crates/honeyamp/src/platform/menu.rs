@@ -29,7 +29,7 @@ use gpui::{
 use honeyamp_core::command::{Change, Command, LyricsVisual, Panel, Switch, Zoom};
 use honeyamp_core::keymap::{Context, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke};
-use honeyamp_core::queue::Shuffle;
+use honeyamp_core::queue::{Repeat, Shuffle};
 use honeyamp_i18n::{Language, tr};
 use honeyamp_ui::text_input;
 
@@ -360,6 +360,14 @@ fn menus(b: &mut Builder, views: &[String], roots: &[String], launch_at_login: b
                 b.command(tr("platform-off"), Command::Shuffle(Some(Shuffle::Off))),
                 b.command(tr("platform-tracks"), Command::Shuffle(Some(Shuffle::Tracks))),
                 b.command(tr("platform-albums"), Command::Shuffle(Some(Shuffle::Albums))),
+            ])),
+            MenuItem::submenu(Menu::new(tr("card-repeat")).items([
+                b.command(tr("platform-next-mode"), Command::Repeat(None)),
+                MenuItem::separator(),
+                b.command(tr("platform-off"), Command::Repeat(Some(Repeat::Off))),
+                b.command(tr("ui-repeat-all"), Command::Repeat(Some(Repeat::All))),
+                b.command(tr("ui-repeat-block"), Command::Repeat(Some(Repeat::Block))),
+                b.command(tr("ui-repeat-one"), Command::Repeat(Some(Repeat::One))),
             ])),
             b.command(tr("platform-add-random-album"), Command::QueueRandomAlbum),
             MenuItem::separator(),

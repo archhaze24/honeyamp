@@ -51,15 +51,7 @@ impl CoverSink {
     }
 }
 
-/// A cached queue thumbnail, with both its position and stable block identity.
-pub struct QueueCover {
-    /// Position in the displayed queue.
-    pub index: usize,
-    /// Queue block ID at that position.
-    pub entry: u64,
-    /// Decoded thumbnail shared with the grid and search.
-    pub image: Arc<RenderImage>,
-}
+pub use honeyamp_ui::queue::QueueCover;
 
 /// Loads covers for the grid and queue.
 pub trait CoverProvider: 'static {
