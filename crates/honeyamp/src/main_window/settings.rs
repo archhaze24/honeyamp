@@ -25,6 +25,7 @@ pub(super) enum Action {
     OpenConfig,
     PickPlugin,
     PluginSetting(plugins::SettingEdit),
+    Route(String, Option<String>),
     Catalog(Box<catalog::Job>),
     Plugin(Box<Review>),
     Edit(SettingEdit),
@@ -221,7 +222,9 @@ impl Settings {
     pub(super) fn refresh(&mut self, config: &Config, grants: [bool; 2], extras: Vec<Extra>) {
         let installed = std::mem::take(&mut self.rows.installed);
         let sources = std::mem::take(&mut self.rows.sources);
+        let selections = std::mem::take(&mut self.rows.selections);
         self.rows = Rows::new(config, grants, extras);
+        self.rows.selections = selections;
         self.rows.set_plugins(installed);
         self.rows.sources = sources;
         self.original = config.clone();

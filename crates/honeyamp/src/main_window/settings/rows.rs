@@ -46,6 +46,7 @@ pub(super) enum Item {
     Scalar(Preference),
     Extra(usize),
     PluginSetting(usize, usize),
+    Provider(usize),
     Folders,
     Permission(usize),
     Setup,
@@ -63,6 +64,7 @@ pub(super) enum Item {
 impl Item {
     pub(super) fn label(self, raw: &str) -> String {
         match self {
+            Self::Provider(_) => return raw.to_owned(),
             Self::PluginSetting(..) if !raw.is_empty() && !matches!(raw, "false" | "true") => return raw.to_owned(),
             Self::Scalar(Preference::Language) => {
                 if let Some(language) = Language::parse(raw) {
@@ -121,7 +123,7 @@ impl Field {
     }
 
     fn translate(&mut self) {
-        if matches!(self.item, Item::PluginSetting(..)) {
+        if matches!(self.item, Item::PluginSetting(..) | Item::Provider(_)) {
             return;
         }
         let id = self.key.split(':').next().unwrap_or_default().replace(['.', '_'], "-");
@@ -180,6 +182,8 @@ pub(super) struct Rows {
     pub sources: Vec<honeyamp_plugins::registry::Source>,
     pub installed: Vec<honeyamp_plugins::registry::Installed>,
     pub sections: Vec<String>,
+    pub selections: std::collections::BTreeMap<String, String>,
+    routes: Vec<(String, Vec<String>)>,
     pub folders: Vec<PathBuf>,
     language: Language,
 }
@@ -234,6 +238,8 @@ impl Rows {
         Self {
             sources: Vec::new(),
             installed: Vec::new(),
+            selections: Default::default(),
+            routes: Vec::new(),
             fields,
             sections,
             folders,
@@ -252,7 +258,44 @@ impl Rows {
 
     pub fn set_plugins(&mut self, installed: Vec<Installed>) {
         self.sections.retain(|s| !s.starts_with("plugin:"));
-        self.fields.retain(|f| !matches!(f.item, Item::PluginSetting(..)));
+        self.fields.retain(|f| !matches!(f.item, Item::PluginSetting(..) | Item::Provider(_)));
+        self.routes.clear();
+        let mut routes = std::collections::BTreeMap::<String, Vec<String>>::new();
+        for p in installed.iter().filter(|p| p.enabled) {
+            for (interface, version) in &p.manifest.provides {
+                if interface == "honeyamp.transport" && (version.major != 1 || !version.pre.is_empty()) {
+                    continue;
+                }
+                routes.entry(interface.clone()).or_default().push(p.manifest.id.clone());
+            }
+        }
+        for interface in self.selections.keys() {
+            routes.entry(interface.clone()).or_default();
+        }
+        for (interface, providers) in routes {
+            let transport = interface == "honeyamp.transport";
+            let default = tr(if transport { "plugins-provider-builtin" } else { "plugins-provider-default" });
+            let current = self.selections.get(&interface).map(String::as_str).unwrap_or(default);
+            let name = if transport {
+                tr("plugins-transport").to_owned()
+            } else {
+                format!("{} · {interface}", tr("plugins-provider"))
+            };
+            let info = tr(if transport { "plugins-transport-info" } else { "plugins-provider-info" });
+            self.fields.push(Field {
+                item: Item::Provider(self.routes.len()),
+                category: "plugins".into(),
+                search: format!("{interface} {name} {info} {}", providers.join(" ")).to_lowercase(),
+                key: format!("route:{interface}"),
+                name: name.into(),
+                info: info.into(),
+                kind: PreferenceKind::Choice(&[]),
+                value: SettingValue::Text(current.to_owned()),
+                default: SettingValue::Text(default.to_owned()),
+                bounds: Rc::default(),
+            });
+            self.routes.push((interface, providers));
+        }
         for (i, p) in installed.iter().enumerate() {
             if p.manifest.settings.is_empty() {
                 continue;
@@ -293,6 +336,15 @@ impl Rows {
     }
 
     pub fn choices(&self, item: Item, default: &[&str]) -> Vec<String> {
+        if let Item::Provider(index) = item {
+            let (interface, providers) = &self.routes[index];
+            let default = tr(if interface == "honeyamp.transport" {
+                "plugins-provider-builtin"
+            } else {
+                "plugins-provider-default"
+            });
+            return std::iter::once(default.to_owned()).chain(providers.iter().cloned()).collect();
+        }
         if let Item::PluginSetting(i, j) = item
             && let Some(setting) = self.installed[i].manifest.settings.values().nth(j)
             && let SettingKind::Choice { options } = &setting.kind
@@ -303,6 +355,11 @@ impl Rows {
     }
 
     pub fn change(&self, field: &Field, value: Option<String>) -> Result<Action, String> {
+        if let Item::Provider(index) = field.item {
+            let (interface, providers) = &self.routes[index];
+            let provider = value.filter(|id| providers.contains(id));
+            return Ok(Action::Route(interface.clone(), provider));
+        }
         let Item::PluginSetting(i, j) = field.item else { return field.change(value) };
         let p = &self.installed[i];
         let (key, setting) = p.manifest.settings.iter().nth(j).ok_or("missing setting")?;

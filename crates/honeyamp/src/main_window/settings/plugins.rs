@@ -114,6 +114,13 @@ impl Review {
             lines.push(tr("plugins-closed").into())
         }
         lines.extend(manifest.license.iter().chain(&manifest.repository).cloned());
+        if !manifest.actions.is_empty() {
+            lines.push(format!(
+                "{} · {}",
+                tr("plugins-actions"),
+                manifest.actions.values().map(|action| action.label.as_str()).collect::<Vec<_>>().join(", ")
+            ));
+        }
         if manifest.permissions.is_empty() {
             lines.push(tr("plugins-none").into());
         }
@@ -211,13 +218,14 @@ impl Settings {
 
 impl MainWindow {
     pub(in crate::main_window) fn reload_plugins(&mut self, action: Option<Box<Review>>, cx: &mut Context<Self>) {
-        self.update_plugins(action, None, cx);
+        self.update_plugins(action, None, None, cx);
     }
 
     pub(in crate::main_window) fn update_plugins(
         &mut self,
         action: Option<Box<Review>>,
         setting: Option<SettingEdit>,
+        route: Option<(String, Option<String>)>,
         cx: &mut Context<Self>,
     ) {
         let Some(view) = self.settings.as_mut() else { return };
@@ -229,6 +237,9 @@ impl MainWindow {
         let selected = action.as_ref().map(|r| r.manifest.id.clone());
         let job = cx.background_spawn(async move {
             let mut registry = registry()?;
+            if let Some((interface, provider)) = route {
+                registry.select(&interface, provider.as_deref()).map_err(|e| e.to_string())?;
+            }
             if let Some(edit) = setting {
                 registry
                     .set_reviewed_setting(&edit.id, edit.digest, &edit.key, edit.value)
@@ -239,15 +250,20 @@ impl MainWindow {
                 None => registry.list().map_err(|e| e.to_string())?,
             };
             let sources = registry.sources().map_err(|e| e.to_string())?;
-            Ok::<_, String>((installed, sources))
+            let selections = registry.selections().map_err(|e| e.to_string())?;
+            Ok::<_, String>((installed, sources, selections))
         });
         cx.spawn(async move |this, cx| {
             let result = job.await;
+            if let Ok((list, _, selections)) = &result {
+                cx.update(|cx| crate::api::set_directory(list, selections, cx));
+            }
             this.update(cx, |this, cx| {
                 let Some(view) = this.settings.as_mut().filter(|v| v.handle == handle) else { return };
                 view.working = false;
                 match result {
-                    Ok((list, sources)) => {
+                    Ok((list, sources, selections)) => {
+                        view.rows.selections = selections;
                         view.rows.sources = sources;
                         view.rows.set_plugins(list);
                         if let Some(super::Dialog { prompt: Prompt::Plugin(review), .. }) = &mut view.dialog {
