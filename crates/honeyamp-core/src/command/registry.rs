@@ -403,6 +403,10 @@ static COMMANDS: &[CommandSpec] = &[
     spec("selection-order", &[], Navigation, NO_ARGS, "Show or hide the play order of marked items", |_| {
         Ok(Command::SelectionOrder)
     }),
+    spec("add-to-playlist", &[], Navigation, NO_ARGS, "Add selected music to a playlist", |_| {
+        Ok(Command::AddToPlaylist)
+    }),
+    spec("new-playlist", &[], Navigation, NO_ARGS, "Create a playlist", |_| Ok(Command::NewPlaylist)),
     spec("visual-range", &[], Navigation, NO_ARGS, "Start or finish a range of albums or tracks", |_| {
         Ok(Command::VisualRange)
     }),

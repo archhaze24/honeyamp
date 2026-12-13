@@ -104,7 +104,7 @@ pub(crate) fn rebuild(cx: &mut App) {
 /// Sets the menus from the config and the known library folders.
 fn set_menus(cx: &mut App) {
     let state = app::state(cx);
-    let views: Vec<String> = state.config.views.iter().map(|view| view.name.clone()).collect();
+    let views = state.config.tab_names();
     let mut builder = Builder::new(&state.config.keymap);
     let menus = menus(&mut builder, &views, &cx.global::<MenuRoots>().0, super::login::state().is_set());
     let shortcuts = builder.shortcuts;

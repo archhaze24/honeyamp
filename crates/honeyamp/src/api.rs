@@ -216,12 +216,24 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
                 .detach();
                 return;
             }
-            cx.background_spawn(async move {
-                let result = if method.starts_with("playlists.") {
+            let changed =
+                method.starts_with("playlists.") && !matches!(method.as_str(), "playlists.get" | "playlists.list");
+            let job = cx.background_spawn(async move {
+                if method.starts_with("playlists.") {
                     playlist_store().and_then(|mut store| playlists::call(&mut store, enabled, &method, input))
                 } else {
                     queries::query(&snapshot, &method, input)
-                };
+                }
+            });
+            cx.spawn(async move |cx| {
+                let result = job.await;
+                if changed && result.is_ok() {
+                    cx.update(|cx| {
+                        if let Some(window) = app::main_window(cx) {
+                            let _ = window.update(cx, |main, _, cx| main.refresh_playlists(cx));
+                        }
+                    });
+                }
                 let _ = sender.send(reply(&id, result));
             })
             .detach();

@@ -191,6 +191,11 @@ impl MainWindow {
             && !filtered.view.eq_ignore_ascii_case(&self.tiles_view);
         self.tiles_view.clone_from(&filtered.view);
         self.filtered = filtered.count.is_some();
+        if crate::app::state(cx).config.playlist_tab() == Some(filtered.view.as_str()) {
+            self.playlists.filter = filtered.text;
+            self.filter_playlists(cx);
+            return;
+        }
         self.view_groups = filtered.groups;
         let jump = new_text && self.filtered;
         self.grid.update(cx, |grid, cx| {
@@ -401,6 +406,9 @@ impl MainWindow {
     /// panel, the playing marks of the grid, the tint and the ground of the window.
     /// The waveform is cleared until [`MainWindow::set_peaks`].
     pub fn set_now_playing(&mut self, now: Option<NowPlaying>, cx: &mut Context<Self>) {
+        if self.playlists.active {
+            self.visual_cover_ready(cx);
+        }
         self.queue.update(cx, |queue, cx| queue.set_playing_colors(now.as_ref().map(|now| now.colors), cx));
         let previous = self.playing_album;
         self.playing_album = now.as_ref().map(|now| now.album);
@@ -510,8 +518,22 @@ impl MainWindow {
             }
             self.view_name = name.to_string();
         }
-        let wanted = name.to_lowercase();
-        let index = crate::app::state(cx).config.views.iter().position(|view| view.name.to_lowercase() == wanted);
+        let active = crate::app::state(cx).config.playlist_tab() == Some(name);
+        if self.playlists.active != active {
+            self.playlists.active = active;
+            let owner = active.then(|| cx.weak_entity());
+            self.center.update(cx, |center, cx| {
+                center.playlists = owner;
+                cx.notify();
+            });
+            if active {
+                self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
+                self.refresh_playlists(cx);
+            } else {
+                crate::covers::with(cx, |provider, _| provider.visual_covers(&[]));
+            }
+        }
+        let index = crate::app::state(cx).config.resolve_tab(name);
         if let Some(index) = index {
             self.title.update(cx, |title, cx| title.set_current(index, cx));
         }

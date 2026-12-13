@@ -234,9 +234,13 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Grid, "v", "visual"),
     (Context::Grid, "V", "visual-range"),
     (Context::Grid, "<S-Space>", "selection-order"),
+    (Context::Grid, "P", "add-to-playlist"),
+    (Context::Grid, "<leader> n", "new-playlist"),
     (Context::Album, "v", "visual"),
     (Context::Album, "V", "visual-range"),
     (Context::Album, "<S-Space>", "selection-order"),
+    (Context::Album, "P", "add-to-playlist"),
+    (Context::Album, "<leader> n", "new-playlist"),
     (Context::Grid, "o", "open-folder"),
     (Context::Album, "o", "open-folder"),
     (Context::Queue, "o", "open-folder"),
@@ -1071,6 +1075,18 @@ mod tests {
     }
 
     #[test]
+    fn playlist_shortcuts_apply_only_in_the_grid_and_open_album() {
+        let keymap = Keymap::default();
+        for context in Context::ALL {
+            let library = matches!(context, Context::Grid | Context::Album);
+            for (key, command) in [("P", Command::AddToPlaylist), (",n", Command::NewPlaylist)] {
+                let expected = if library { KeyMatch::Command(&command) } else { KeyMatch::None };
+                assert_eq!(keymap.lookup(context, &keys(key)), expected, "{context:?} {key}");
+            }
+        }
+    }
+
+    #[test]
     fn continuations_list_what_can_follow_a_prefix() {
         let keymap = Keymap::default();
         let listed = |context: Context, prefix: &str| -> Vec<(String, String, usize)> {
@@ -1118,7 +1134,7 @@ mod tests {
         );
         assert!(labels.iter().all(|label| !label.is_empty() && label.len() <= 30), "{labels:?}");
         let leader = keymap.continuations(Context::Album, &keys("<leader>"));
-        assert_eq!(leader.len(), 12);
+        assert_eq!(leader.len(), 13);
         let details = leader.iter().find(|next| next.key.to_string() == "m").expect("m");
         assert_eq!(details.command, Some(&Command::ShowPlayingDetails));
         let rescan = leader.iter().find(|next| next.key.to_string() == "R").expect("R");
@@ -1182,11 +1198,12 @@ mod tests {
 
     #[test]
     fn leader_is_configurable() {
-        let mut config = raw(Context::Global, &[("<leader> n", "next")]);
+        let mut config = raw(Context::Global, &[("<leader> t", "next")]);
         config.leader = Some(";".into());
         let keymap = Keymap::from_raw(&config).expect("valid");
         assert_eq!(keymap.leader().to_string(), ";");
-        assert_eq!(keymap.lookup(Context::Grid, &keys("; n")), KeyMatch::Command(&Command::Next));
+        assert_eq!(keymap.lookup(Context::Grid, &keys("; t")), KeyMatch::Command(&Command::Next));
+        assert_eq!(keymap.lookup(Context::Grid, &keys("; n")), KeyMatch::Command(&Command::NewPlaylist));
         assert_eq!(keymap.lookup(Context::Grid, &keys("; w")), KeyMatch::Command(&Command::ToggleWaveform));
         assert_eq!(keymap.lookup(Context::Grid, &keys(",")), KeyMatch::None);
     }

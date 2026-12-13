@@ -277,16 +277,21 @@ impl SelectionBar {
             let model = grid.read(cx);
             let context = if model.in_tracks() { Context::Album } else { Context::Grid };
             let play = if model.in_tracks() { Command::PlayAlbum } else { Command::PlaySelection };
-            let actions = [
+            let playlists = crate::app::state(cx).config.library.playlists;
+            let actions: Vec<_> = [
                 ("selection-play", honeyamp_i18n::tr("app-play"), play, Icon::Play),
                 ("selection-next", honeyamp_i18n::tr("app-play-next"), Command::PlayNext, Icon::Next),
                 ("selection-add", honeyamp_i18n::tr("app-enqueue"), Command::QueueAdd, Icon::Add),
+                ("selection-playlist", honeyamp_i18n::tr("playlist-add"), Command::AddToPlaylist, Icon::Playing),
                 ("selection-cancel", honeyamp_i18n::tr("app-cancel"), Command::Close, Icon::Close),
             ]
+            .into_iter()
+            .filter(|(_, _, command, _)| playlists || *command != Command::AddToPlaylist)
             .map(|(id, label, command, glyph)| {
                 let hint = if command == Command::Close { None } else { shortcut_hint(cx, context, &command) };
                 (id, label, command, glyph, hint)
-            });
+            })
+            .collect();
             // Reserve room for all shortcuts together. Long custom sequences
             // remain available in the tooltips at every width.
             let measure = |label: SharedString, size| {
@@ -305,8 +310,12 @@ impl SelectionBar {
                 .filter_map(|(_, _, _, _, hint)| hint.as_ref())
                 .map(|hint| 6.0 + measure(hint.clone(), text::TINY.size))
                 .sum();
-            let buttons: f32 =
-                actions.iter().take(3).map(|(_, label, ..)| 22.0 + measure((*label).into(), text::SMALL.size)).sum();
+            let labeled = actions.len() - 1;
+            let buttons: f32 = actions
+                .iter()
+                .take(labeled)
+                .map(|(_, label, ..)| 22.0 + measure((*label).into(), text::SMALL.size))
+                .sum();
             let back = if expanded {
                 Some(honeyamp_i18n::tr("app-close-list"))
             } else if model.in_tracks() {
@@ -324,7 +333,7 @@ impl SelectionBar {
             let back_room = back.as_ref().map_or(0.0, |hint| measure(hint.clone().into(), text::SMALL.size) + 12.0);
             let mut reserved = 77.0 + count_room;
             let compact = width < reserved + buttons + order_room + back_room;
-            reserved += if compact { 96.0 } else { buttons };
+            reserved += if compact { 32.0 * labeled as f32 } else { buttons };
             let order_key = order_key.filter(|_| width >= reserved + order_room);
             if order_key.is_some() {
                 reserved += order_room;

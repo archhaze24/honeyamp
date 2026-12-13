@@ -11,7 +11,7 @@
 
 mod art;
 mod convert;
-mod keys;
+pub(crate) mod keys;
 mod search_pictures;
 pub(crate) mod spectrum;
 mod thumbs;
@@ -35,6 +35,7 @@ use honeyamp_core::player::{
 };
 use honeyamp_core::queue::{EntryId, Placement};
 use honeyamp_core::share_archive::{ArchiveError, ArchivePlan, ArtistArchivePlan, TrackPlan};
+use honeyamp_core::store::PlaylistTrack;
 use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 
 use crate::app::{self, Backend};
@@ -1571,6 +1572,29 @@ impl Player for LivePlayer {
         }
         shared.send(Request::SelectionAtFiles(targets, placement));
         Ok(())
+    }
+
+    fn playlist_tracks(&self, picks: Vec<Pick>) -> Option<Vec<PlaylistTrack>> {
+        let shared = self.shared.borrow();
+        let mut tracks = Vec::new();
+        for pick in picks {
+            match pick {
+                Pick::Album { album } => {
+                    let (library, id) = shared.album(album)?;
+                    let album = library.album_tracks(id);
+                    if album.is_empty() {
+                        return None;
+                    }
+                    tracks.extend(album.iter().map(|track| PlaylistTrack::Local(track.key)));
+                }
+                Pick::AlbumTrack { album, track } => {
+                    let (library, id) = shared.album(album)?;
+                    tracks.push(PlaylistTrack::Local(library.album_tracks(id).get(track)?.key));
+                }
+                _ => return None,
+            }
+        }
+        (!tracks.is_empty()).then_some(tracks)
     }
 
     fn remove(&mut self, pick: Pick, _: &mut App) -> Result<(), PlayerError> {

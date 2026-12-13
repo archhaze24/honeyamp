@@ -84,7 +84,7 @@ impl MainWindow {
         match surface {
             SwipeSurface::Views => {
                 appearance.trackpad_view_swipes
-                    && config.views.len() > 1
+                    && (config.views.len() > 1 || config.playlist_tab().is_some())
                     && !self.screen_shown
                     && self.shell.read(cx).takeover().is_none()
             }

@@ -150,6 +150,8 @@ pub fn route(command: &Command) -> Route {
         | Command::CopySelection
         | Command::Visual
         | Command::VisualRange
+        | Command::AddToPlaylist
+        | Command::NewPlaylist
         | Command::SelectionOrder
         | Command::OpenFolder
         | Command::CopyFile
@@ -238,14 +240,14 @@ pub(crate) fn changes_view(command: &Command) -> bool {
 
 pub(crate) fn validate_view(command: &Command, cx: &App) -> Result<(), DispatchError> {
     if let Command::View(name) = command
-        && honeyamp_core::config::resolve_view(&app::state(cx).config.views, name).is_none()
+        && app::state(cx).config.resolve_tab(name).is_none()
     {
         let tabs = app::state(cx)
             .config
-            .views
-            .iter()
+            .tab_names()
+            .into_iter()
             .enumerate()
-            .map(|(index, view)| format!("{} · {}", index + 1, view.name))
+            .map(|(index, name)| format!("{} · {name}", index + 1))
             .collect::<Vec<_>>()
             .join(", ");
         return Err(DispatchError::UnknownView(name.clone(), tabs));
@@ -348,6 +350,8 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::CopySelection
         | Command::Visual
         | Command::VisualRange
+        | Command::AddToPlaylist
+        | Command::NewPlaylist
         | Command::SelectionOrder
         | Command::OpenFolder
         | Command::CopyFile
@@ -826,11 +830,11 @@ pub fn post_counted(command: Command, count: u32, count_specified: bool, origin:
     cx.defer(move |cx| {
         let _work = honeyamp_ui::debug::ui_work(cx, "deferred: counted command");
         let command = if command == Command::NextView && count_specified {
-            let Some(view) = app::state(cx).config.views.get(count.saturating_sub(1) as usize) else {
+            let Some(view) = app::state(cx).config.tab_names().into_iter().nth(count.saturating_sub(1) as usize) else {
                 report(Err(DispatchError::NotHere(honeyamp_i18n::tr("app-missing-view"))), origin, cx);
                 return;
             };
-            Command::View(view.name.clone())
+            Command::View(view)
         } else {
             command
         };

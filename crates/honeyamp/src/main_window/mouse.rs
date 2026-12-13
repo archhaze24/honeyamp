@@ -435,11 +435,21 @@ impl MainWindow {
                     });
                 })
             };
-            let items = vec![
-                item(honeyamp_i18n::tr("app-selection"), Command::PlayAlbum, None),
+            let play = if grid.in_tracks() { Command::PlayAlbum } else { Command::PlaySelection };
+            let mut items = vec![
+                item(honeyamp_i18n::tr("app-selection"), play, None),
                 item(honeyamp_i18n::tr("app-play-next"), Command::PlayNext, Some(Placement::Next)),
                 item(honeyamp_i18n::tr("app-enqueue"), Command::QueueAdd, Some(Placement::End)),
             ];
+            if app::state(cx).config.library.playlists {
+                let grid = self.grid.clone();
+                let hint = shortcut_hint(cx, context, &Command::AddToPlaylist);
+                items.push(MenuItem::new(honeyamp_i18n::tr("playlist-add"), hint, move |_, cx| {
+                    if grid.read(cx).visual_items() == selection {
+                        dispatch::post(Action::Command(Command::AddToPlaylist), Origin::Window, cx);
+                    }
+                }));
+            }
             self.context_menu =
                 Some(ContextMenu::new(position, items).with_title(count.label(), honeyamp_i18n::tr("app-selected")));
             cx.notify();
@@ -520,6 +530,15 @@ impl MainWindow {
                     Some(Command::QueueAdd),
                     Action::Enqueue(pick, Placement::End),
                 ),
+            ]);
+            if app::state(cx).config.library.playlists {
+                let main = cx.entity().downgrade();
+                let hint = shortcut_hint(cx, context, &Command::AddToPlaylist);
+                items.push(MenuItem::new(honeyamp_i18n::tr("playlist-add"), hint, move |window, cx| {
+                    let _ = main.update(cx, |main, cx| main.add_picks_to_playlist(vec![pick], window, cx));
+                }));
+            }
+            items.extend([
                 MenuItem::separator(),
                 action(
                     honeyamp_i18n::tr("app-show-artist"),

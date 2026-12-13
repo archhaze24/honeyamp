@@ -42,6 +42,7 @@ mod gesture;
 mod history_sync;
 pub(crate) mod key_sheet;
 pub(crate) mod mouse;
+mod playlists;
 mod popup_motion;
 mod preferences;
 mod settings;
@@ -245,6 +246,7 @@ pub struct MainWindow {
     /// what its keys chose.
     about: bool,
     welcome: Option<welcome::Welcome>,
+    playlists: playlists::Board,
     settings: Option<settings::Settings>,
     about_shown: Tween,
     about_state: about::AboutState,
@@ -349,7 +351,7 @@ impl MainWindow {
         })
         .detach();
         let config = &app::state(cx).config;
-        let views = config.views.iter().map(|view| SharedString::from(view.name.clone())).collect();
+        let views = config.tab_names().into_iter().map(SharedString::from).collect();
 
         let grid = cx.new(|cx| AlbumGrid::new(Vec::new(), cx));
         let filter = cx.new(|cx| TextInput::new(honeyamp_i18n::tr("app-filter"), window, cx));
@@ -542,6 +544,7 @@ impl MainWindow {
             palette_content: PaletteContent::default(),
             about: false,
             welcome: Self::initial_setup(cx),
+            playlists: playlists::Board::default(),
             settings: None,
             about_shown: Tween::fixed(0.0),
             about_state: about::AboutState::default(),
@@ -944,6 +947,13 @@ impl MainWindow {
         }
         let area = self.area(window, cx);
         let focus = self.grid.read(cx).focus();
+        if self.playlists.active
+            && area == Area::Grid
+            && !self.screen_shown
+            && self.playlist_command(&command, window, cx)
+        {
+            return Ok(None);
+        }
         // Whether the keyboard cursor is in a track list of the grid.
         let in_tracks = focus == GridFocus::Tracks;
         // Acting on an existing selection is intentional, even off screen.
@@ -1053,6 +1063,25 @@ impl MainWindow {
             }
         }
         match command {
+            Command::NewPlaylist => self.playlist_action(playlists::Action::New, window, cx),
+            Command::AddToPlaylist => {
+                let picks = self
+                    .grid
+                    .read(cx)
+                    .visual_items()
+                    .into_iter()
+                    .map(|(album, track)| match track {
+                        Some(track) => Pick::AlbumTrack { album, track },
+                        None => Pick::Album { album },
+                    })
+                    .collect::<Vec<_>>();
+                let picks = if picks.is_empty() {
+                    vec![self.cursor_pick(cx).ok_or(DispatchError::NothingSelected)?]
+                } else {
+                    picks
+                };
+                self.add_picks_to_playlist(picks, window, cx);
+            }
             Command::SelectionOrder => {
                 if area != Area::Grid || !self.center.update(cx, |center, cx| center.toggle_selection_order(cx)) {
                     return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-mark")));
@@ -1598,7 +1627,7 @@ impl MainWindow {
         self.configure_panel_swipe(window, cx);
         self.sync_setup_folders(cx);
         let config = &app::state(cx).config;
-        let views: Vec<SharedString> = config.views.iter().map(|view| SharedString::from(view.name.clone())).collect();
+        let views: Vec<SharedString> = config.tab_names().into_iter().map(SharedString::from).collect();
         let folders = config.library.roots.len();
         self.title.update(cx, |title, cx| title.set_views(views, cx));
         self.center.update(cx, |center, cx| center.set_folders(folders, cx));
@@ -1957,6 +1986,7 @@ impl MainWindow {
             return KeyContext::LyricsFullscreen;
         }
         match self.area(window, cx) {
+            Area::Grid if self.playlists.active => KeyContext::Grid,
             Area::Grid if self.grid.read(cx).in_tracks() => KeyContext::Album,
             Area::Grid => KeyContext::Grid,
             Area::Queue => KeyContext::Queue,
@@ -1973,7 +2003,7 @@ impl MainWindow {
             return;
         }
         let this = root.read(cx);
-        if this.welcome.is_some() || this.settings.is_some() {
+        if this.welcome.is_some() || this.settings.is_some() || this.playlists.dialog.is_some() {
             if let Some((stroke, alternate)) = keyseq::read(&event.keystroke, keyseq::layout(cx), false)
                 && keyseq::modal_quit(&app::state(cx).config.keymap, stroke, alternate)
             {
@@ -2108,6 +2138,10 @@ impl MainWindow {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.playlists.dialog.is_some() {
+            self.playlist_dialog_key(&event.keystroke, window, cx);
+            return;
+        }
         if let Some(settings) = &self.settings {
             let editing = settings.editing_text();
             if let Some((stroke, _)) = keyseq::read(&event.keystroke, keyseq::layout(cx), editing) {
@@ -2198,6 +2232,10 @@ impl MainWindow {
             return;
         }
         if matches!(context, KeyContext::Grid | KeyContext::Album) && !self.keys.sequence.is_pending() {
+            if self.playlists.active && !self.screen_shown && self.playlist_key(stroke, held, window, cx) {
+                cx.stop_propagation();
+                return;
+            }
             let shift = Modifiers { shift: true, ..Modifiers::NONE };
             let edit = if stroke == KeyStroke::plain(Key::Char('x')) {
                 Some(None)
@@ -3368,6 +3406,7 @@ impl Render for MainWindow {
             .children(debug)
             .child(painted)
             .children(context_menu)
+            .when(self.playlists.dialog.is_some(), |content| content.child(self.render_playlist_dialog(window, cx)))
             .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
             .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)));
         shell::decorate(window, content)

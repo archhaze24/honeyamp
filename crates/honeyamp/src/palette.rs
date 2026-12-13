@@ -219,7 +219,7 @@ impl Palette {
             self.selected = (searched && !self.rows.is_empty()).then_some(0);
             return;
         }
-        let views: Vec<String> = app::state(cx).config.views.iter().map(|view| view.name.clone()).collect();
+        let views = app::state(cx).config.tab_names();
         let names: Vec<&str> = views.iter().map(String::as_str).collect();
         let (found, arguments) = matching(text, &names);
         let (mut found, recent) = with_usage(cx, |usage| {

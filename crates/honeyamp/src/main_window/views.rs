@@ -488,6 +488,7 @@ impl EmptyAction {
 /// library. (The command palette, notes and errors float over the whole window, over
 /// the full-screen lyrics too.)
 pub(crate) struct CenterView {
+    pub(super) playlists: Option<gpui::WeakEntity<super::MainWindow>>,
     grid: Entity<AlbumGrid>,
     selection: selection::SelectionBar,
     /// Whether the letter index shows, and its fade.
@@ -544,6 +545,7 @@ impl CenterView {
         .detach();
         Self {
             grid,
+            playlists: None,
             selection: selection::SelectionBar::new(),
             index_visible: false,
             index_shown: Tween::fixed(0.0),
@@ -623,6 +625,12 @@ impl CenterView {
 
 impl Render for CenterView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(owner) = self.playlists.as_ref().and_then(|owner| owner.upgrade()) {
+            return div()
+                .size_full()
+                .track_focus(&self.grid.read(cx).focus_handle(cx))
+                .child(super::playlists::Board::render(owner, window, cx));
+        }
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let empty = self.grid.read(cx).is_empty();

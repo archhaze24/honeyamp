@@ -22,6 +22,7 @@ use honeyamp_core::config::Config;
 use honeyamp_core::player::CacheEstimate;
 use honeyamp_core::queue::Placement;
 use honeyamp_core::share_archive::{ArchivePlan, ArtistArchivePlan, TrackPlan};
+use honeyamp_core::store::PlaylistTrack;
 use honeyamp_core::task::{TaskKind, TaskProgress};
 use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 use honeyamp_ui::search_popup::SearchSection;
@@ -250,6 +251,11 @@ pub trait Player: 'static {
     /// Queue the selected albums or tracks in display order. Without a placement,
     /// replace the queue and play only those items.
     fn selection(&mut self, picks: Vec<Pick>, placement: Option<Placement>, cx: &mut App) -> Result<(), PlayerError>;
+
+    /// Resolve a complete ordered selection without changing playback or the queue.
+    fn playlist_tracks(&self, _picks: Vec<Pick>) -> Option<Vec<PlaylistTrack>> {
+        None
+    }
 
     /// Removes a track from the queue ([`Pick::QueueTrack`]); an entry left without
     /// tracks goes with it.
