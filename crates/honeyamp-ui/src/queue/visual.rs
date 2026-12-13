@@ -634,6 +634,7 @@ mod tests {
                 .iter()
                 .enumerate()
                 .map(|(i, &id)| QueueTrack {
+                    artist: None,
                     id,
                     upcoming: Some(i),
                     number: SharedString::default(),

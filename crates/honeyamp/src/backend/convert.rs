@@ -553,11 +553,8 @@ pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Opt
                             } else {
                                 track.number.map(|number| number.to_string()).unwrap_or_default().into()
                             },
-                            title: if block.playlist && !track.artist.is_empty() {
-                                format!("{} — {}", track.artist, track.title).into()
-                            } else {
-                                track.title.clone().into()
-                            },
+                            title: track.title.clone().into(),
+                            artist: block.playlist.then(|| track.artist.clone().into()),
                             duration: format::duration(seconds(track.duration)).into(),
                         }
                     })
@@ -848,7 +845,8 @@ mod tests {
         assert_eq!(playing, Some((7, 0)));
         assert_eq!(albums[0].title.as_ref(), "Mix");
         assert_eq!(albums[0].tracks[0].number.as_ref(), "1");
-        assert_eq!(albums[0].tracks[0].title.as_ref(), "Sky — Track 7");
+        assert_eq!(albums[0].tracks[0].title.as_ref(), "Track 7");
+        assert_eq!(albums[0].tracks[0].artist.as_deref(), Some("Sky"));
         assert_eq!(albums[1].tracks[0].number.as_ref(), "8");
         assert_eq!(albums[1].tracks[0].title.as_ref(), "Track 8");
     }

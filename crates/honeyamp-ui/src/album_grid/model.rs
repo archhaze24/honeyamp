@@ -706,6 +706,10 @@ impl Model {
     /// selection (or, when it is not on screen, of the first visible album). An open
     /// album that is gone is closed.
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, now: Time) {
+        self.replace_albums(albums, None, now);
+    }
+
+    pub(super) fn replace_albums(&mut self, albums: Vec<GridAlbum>, target: Option<AlbumKey>, now: Time) {
         self.outgoing.clear();
         // The same albums in the same order with new titles or colours: nothing moves,
         // not even a scroll that is under way.
@@ -716,6 +720,7 @@ impl Model {
             self.albums = albums;
             return;
         }
+        let target = target.filter(|key| self.index_of(*key).is_none());
         let anchor = self.anchor(now);
         let selected_key = self.selected_key();
         self.albums = albums;
@@ -746,7 +751,8 @@ impl Model {
             self.large_cover = None;
         }
 
-        let kept = selected_key.and_then(|key| self.index_of(key));
+        let inserted = target.and_then(|key| self.index_of(key));
+        let kept = inserted.or_else(|| selected_key.and_then(|key| self.index_of(key)));
         self.selected = kept.unwrap_or_else(|| self.selected.min(self.albums.len().saturating_sub(1)));
         let new_key = self.selected_key();
         if let Some(key) = new_key
@@ -758,7 +764,11 @@ impl Model {
         self.ring = (Spring::rest(0.0), Spring::rest(0.0));
         self.ranges = None;
         self.restored_row = None;
-        let anchored = anchor.and_then(|(key, offset)| Some((self.index_of(key)?, offset)));
+        let anchored = anchor.and_then(|(key, offset)| {
+            let index = inserted.filter(|_| Some(key) == selected_key).or_else(|| self.index_of(key))?;
+            Some((index, offset))
+        });
+        self.reveal_pending |= inserted.is_some();
         match (self.layout(now), anchored) {
             (Some(layout), Some((album, offset))) => {
                 let goal = layout.row_top(layout.row_of(album), false) - offset;
@@ -3110,6 +3120,17 @@ mod tests {
         assert_ne!(model.cols, 5);
         assert_eq!(model.panels.len(), 1);
         assert_eq!(model.open_album(), Some(AlbumKey(7)));
+    }
+
+    #[test]
+    fn insertion_selects_the_new_tile_without_a_return_trip_from_the_action_tile() {
+        let (mut model, clock) = grid();
+        model.set_albums(albums([1, 2, 99]), Time(0.0));
+        model.select(2, &clock, Time(1.0));
+        model.replace_albums(albums([1, 2, 3, 99]), Some(AlbumKey(3)), Time(2.0));
+        assert_eq!(model.selected_key(), Some(AlbumKey(3)));
+        assert_eq!(model.ring.0.value(Time(2.0)), 0.0);
+        assert_eq!(model.ring.1.value(Time(2.0)), 0.0);
     }
 
     #[test]

@@ -223,8 +223,9 @@ impl Board {
         });
         grid.update(cx, |g, cx| {
             let was_empty = g.len() <= 1 && g.selected_key() == Some(NEW);
-            g.set_albums(tiles, cx);
-            if was_empty && g.len() > 1 {
+            let target = self.editor.as_ref().map(|ed| AlbumKey(ed.playlist.summary.id as u64));
+            g.set_albums_with_selection(tiles, target, cx);
+            if target.is_none() && was_empty && g.len() > 1 {
                 g.focus_tile(0, cx);
             }
             if let Some(ed) = &self.editor {

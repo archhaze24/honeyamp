@@ -103,7 +103,7 @@ impl Geometry {
             return None;
         }
         let offset = y - self.track_top(album, 0);
-        let row = (!self.folded[album] && offset >= 0.0).then(|| (offset / ROW) as usize);
+        let row = (!self.folded[album] && offset >= 0.0).then(|| (offset / self.row_heights[album]) as usize);
         if row.is_some_and(|row| row >= self.counts[album]) {
             return None;
         }
@@ -116,7 +116,7 @@ impl Geometry {
         let row = if self.folded[album] {
             if y < top + FOLDED / 2.0 { 0 } else { tracks }
         } else {
-            ((y - first) / ROW).round().clamp(0.0, tracks as f32) as usize
+            ((y - first) / self.row_heights[album]).round().clamp(0.0, tracks as f32) as usize
         };
         let line = if row == 0 {
             top - BLOCK_GAP / 2.0
@@ -305,6 +305,27 @@ impl QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playlist_rows_share_their_bounds_with_scrolling_and_drop_targets() {
+        let geometry =
+            Geometry::with_rows(
+                vec![Block { tracks: 3, folded: false }; 3],
+                |i| {
+                    if i == 1 { PLAYLIST_ROW } else { ROW }
+                },
+            );
+        let first = geometry.track_top(1, 0);
+        let second = first + PLAYLIST_ROW;
+        assert_eq!(geometry.stop_height(1, 2), PLAYLIST_ROW);
+        assert_eq!(geometry.stop_top(1, 2), second);
+        assert_eq!(geometry.visible_rows(1, second, PLAYLIST_ROW), 1..2);
+        assert_eq!(geometry.hit(second - 1.0).unwrap().row, Some(0));
+        assert_eq!(geometry.hit(second).unwrap().row, Some(1));
+        assert_eq!(geometry.gap_at(second, 3, 1).0.row, 1);
+        assert_eq!(geometry.tops[2], first + 3.0 * PLAYLIST_ROW + BLOCK_BOTTOM + BLOCK_GAP);
+        assert_eq!(geometry.stop_height(2, 1), ROW);
+    }
 
     #[test]
     fn dropping_during_a_fold_uses_the_visible_rows_and_header() {

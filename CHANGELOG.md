@@ -10,7 +10,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 - By default, open Playlists with Command+5 on macOS or Alt+5 on Windows and Linux. Change its position with [playlist_position](docs/configuration.md#library).
 - Save albums and tracks to [playlists](docs/browsing.md#playlists) with `P`. Move tracks together or change the play order of a selection.
-- Scroll through a playlist with the cover and artist beside each track. Each copy you queue has its own block under the playlist name.
+- New playlists open with the keyboard cursor on their cover. Each queued copy keeps its own track order. In playlists and their queue blocks, each track shows album art and the artist below the title.
 - Open Settings with Command+, on macOS, Ctrl+, on Windows and Linux, or `:settings`. Search settings, review modified values and reset individual preferences. `:open-config` still opens the file in your editor.
 - First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). When you upgrade, honeyamp asks only about network access and keeps your library.
 - Use [the JSON API](docs/api.md) to search your library, control playback, read player events and manage playlists from scripts.

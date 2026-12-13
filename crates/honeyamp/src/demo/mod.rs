@@ -394,6 +394,7 @@ fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
                             next
                         });
                         QueueTrack {
+                            artist: None,
                             upcoming,
                             id: (entry.id << 32) | *track as u64,
                             number: (track + 1).to_string().into(),

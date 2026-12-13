@@ -682,13 +682,23 @@ impl AlbumGrid {
     /// gone is closed ([`GridEvent::Closed`]); a selection whose tile is gone moves to
     /// the tile now at its place ([`GridEvent::Selected`]).
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
+        self.set_albums_with_selection(albums, None, cx);
+    }
+
+    /// Keep the cursor on a newly inserted tile when it replaces an action tile.
+    pub fn set_albums_with_selection(
+        &mut self,
+        albums: Vec<GridAlbum>,
+        target: Option<AlbumKey>,
+        cx: &mut Context<Self>,
+    ) {
         self.visual.albums_changed = true;
         if albums.is_empty() {
             self.swipe.clear();
         }
         self.initial_covers = None;
         self.apply(cx, |model, clock| {
-            model.set_albums(albums, clock.now());
+            model.replace_albums(albums, target, clock.now());
             true
         });
     }

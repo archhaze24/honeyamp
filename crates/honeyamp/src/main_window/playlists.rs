@@ -267,21 +267,15 @@ impl MainWindow {
                         }
                         if this.playlists.active {
                             if create {
-                                this.playlists.select(0);
+                                this.playlists.editor = this
+                                    .playlists
+                                    .lists
+                                    .iter()
+                                    .find(|list| list.summary.id == id)
+                                    .cloned()
+                                    .map(Editor::new);
                             }
                             this.filter_playlists(cx);
-                            if create
-                                && let Some(index) = this
-                                    .playlists
-                                    .visible
-                                    .iter()
-                                    .position(|&i| this.playlists.lists[i].summary.id == id)
-                            {
-                                this.playlists.cursor = index;
-
-                                this.playlists.editor = this.playlists.tile(index).cloned().map(Editor::new);
-                                this.playlists.reload(cx);
-                            }
                         }
                     }
                     Ok(None) => this.playlists.pending_refresh = true,

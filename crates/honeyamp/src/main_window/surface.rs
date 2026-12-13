@@ -753,6 +753,7 @@ mod tests {
             cover: None,
             tracks: (0..count)
                 .map(|n| honeyamp_ui::queue::QueueTrack {
+                    artist: None,
                     id: (id << 32) | n as u64,
                     upcoming: (if id == 1 { n } else { n + 3 }).checked_sub(2),
                     number: n.to_string().into(),

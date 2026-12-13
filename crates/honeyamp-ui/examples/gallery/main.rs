@@ -917,6 +917,7 @@ impl Gallery {
                         .iter()
                         .enumerate()
                         .map(|(row, track)| QueueTrack {
+                            artist: None,
                             upcoming: (place > 0 || row > self.playing_track).then_some(row),
                             id: (place as u64) << 32 | u64::from(track.number),
                             number: track.number.to_string().into(),

@@ -83,6 +83,8 @@ pub struct QueueTrack {
     pub number: SharedString,
     /// The title.
     pub title: SharedString,
+    /// The second line of a playlist row.
+    pub artist: Option<SharedString>,
     /// The duration as shown.
     pub duration: SharedString,
 }
@@ -183,11 +185,12 @@ const BLOCK_HEAD: f32 = 60.0;
 const FOLDED: f32 = BLOCK_TOP + 52.0 + BLOCK_TOP;
 const COVER: f32 = 52.0;
 const ROW: f32 = 25.0;
+const PLAYLIST_ROW: f32 = 46.0;
 
 // Adjacent skips preserve position and velocity. A distant mouse click
 // crossfades the two rows instead of sweeping over unrelated tracks.
-fn follow_track(highlight: &mut Spring, target: f32, now: Time, clock: &Clock) -> bool {
-    if (highlight.target() - target).abs() > ROW + 0.1 {
+fn follow_track(highlight: &mut Spring, target: f32, step: f32, now: Time, clock: &Clock) -> bool {
+    if (highlight.target() - target).abs() > step + 0.1 {
         highlight.snap(target);
         return true;
     }
@@ -245,6 +248,7 @@ struct Geometry {
     /// Track rows shown per block: zero for a folded album.
     counts: Vec<usize>,
     folded: Vec<bool>,
+    row_heights: Vec<f32>,
 }
 
 /// A block of the queue for [`Geometry::new`].
@@ -262,17 +266,23 @@ impl Block {
 }
 
 impl Geometry {
+    #[cfg(test)]
     fn new(blocks: Vec<Block>) -> Self {
+        Self::with_rows(blocks, |_| ROW)
+    }
+
+    fn with_rows(blocks: Vec<Block>, row_height: impl Fn(usize) -> f32) -> Self {
+        let row_heights: Vec<_> = (0..blocks.len()).map(row_height).collect();
         let mut tops = Vec::with_capacity(blocks.len() + 1);
         let mut top = PAD_TOP;
         let counts: Vec<usize> = blocks.iter().map(|block| if block.folded { 0 } else { block.tracks }).collect();
         let folded: Vec<bool> = blocks.iter().map(|block| block.folded).collect();
-        for (count, folded) in counts.iter().zip(&folded) {
+        for ((count, folded), &height) in counts.iter().zip(&folded).zip(&row_heights) {
             tops.push(top);
-            top += Self::block_height(*count, *folded) + BLOCK_GAP;
+            top += Self::block_height(*count, *folded, height) + BLOCK_GAP;
         }
         tops.push(if counts.is_empty() { top } else { top - BLOCK_GAP + PAD_BOTTOM });
-        Self { tops, counts, folded }
+        Self { tops, counts, folded, row_heights }
     }
 
     /// Stop zero is always the album header.
@@ -292,12 +302,12 @@ impl Geometry {
         Some((self.stop_top(album, stop) - offset).clamp(0.0, self.max_scroll(viewport)))
     }
 
-    fn block_height(tracks: usize, folded: bool) -> f32 {
-        if folded { FOLDED } else { BLOCK_TOP + BLOCK_HEAD + tracks as f32 * ROW + BLOCK_BOTTOM }
+    fn block_height(tracks: usize, folded: bool, height: f32) -> f32 {
+        if folded { FOLDED } else { BLOCK_TOP + BLOCK_HEAD + tracks as f32 * height + BLOCK_BOTTOM }
     }
 
     fn height_of(&self, block: usize) -> f32 {
-        Self::block_height(self.counts[block], self.folded[block])
+        Self::block_height(self.counts[block], self.folded[block], self.row_heights[block])
     }
 
     fn total(&self) -> f32 {
@@ -318,13 +328,13 @@ impl Geometry {
 
     /// Top of a track row in content coordinates.
     fn track_top(&self, album: usize, track: usize) -> f32 {
-        self.tops[album] + BLOCK_TOP + BLOCK_HEAD + track as f32 * ROW
+        self.tops[album] + BLOCK_TOP + BLOCK_HEAD + track as f32 * self.row_heights[album]
     }
 
     /// Height of a stop.
     fn stop_height(&self, album: usize, stop: usize) -> f32 {
         match Geometry::track_of(stop) {
-            Some(_) => ROW,
+            Some(_) => self.row_heights[album],
             None if self.folded[album] => FOLDED,
             None => BLOCK_TOP + COVER,
         }
@@ -347,8 +357,8 @@ impl Geometry {
             return 0..0;
         }
         let first_top = self.track_top(album, 0);
-        let first = ((scroll - first_top) / ROW).floor().max(0.0) as usize;
-        let end = ((scroll + viewport - first_top) / ROW).ceil().max(0.0) as usize;
+        let first = ((scroll - first_top) / self.row_heights[album]).floor().max(0.0) as usize;
+        let end = ((scroll + viewport - first_top) / self.row_heights[album]).ceil().max(0.0) as usize;
         first.min(self.counts[album])..end.min(self.counts[album])
     }
 
@@ -369,7 +379,7 @@ impl Geometry {
     fn scroll_to_reveal(&self, album: usize, stop: usize, scroll: f32, viewport: f32) -> Option<f32> {
         let top = self.stop_top(album, stop);
         let height = self.stop_height(album, stop);
-        let margin = 2.0 * ROW;
+        let margin = (2.0 * self.row_heights[album]).min(((viewport - height) / 2.0).max(0.0));
         let goal = if top - margin < scroll {
             // Near the start of an album show its header too.
             if stop < 3 { self.tops[album] - PAD_TOP } else { top - margin }
@@ -387,7 +397,7 @@ impl Geometry {
     fn scroll_for_jump(&self, album: usize, stop: usize, scroll: f32, viewport: f32) -> Option<f32> {
         let top = self.stop_top(album, stop);
         let height = self.stop_height(album, stop);
-        let zone = (3.0 * ROW).min(((viewport - height) / 2.0 - 1.0).max(0.0));
+        let zone = (3.0 * self.row_heights[album]).min(((viewport - height) / 2.0 - 1.0).max(0.0));
         if top - scroll >= zone && top + height - scroll <= viewport - zone {
             return None;
         }
@@ -403,7 +413,7 @@ impl Geometry {
             && !self.stop_visible(album, stop, scroll, after)
         {
             let height = self.stop_height(album, stop);
-            let margin = ROW.min(((after - height) / 2.0).max(0.0));
+            let margin = self.row_heights[album].min(((after - height) / 2.0).max(0.0));
             let bottom = self.stop_top(album, stop) + height;
             return (bottom + margin - after).clamp(0.0, self.max_scroll(after));
         }
@@ -627,7 +637,7 @@ impl QueueView {
                 block
             })
             .collect();
-        self.geometry = Geometry::new(blocks);
+        self.geometry = Geometry::with_rows(blocks, |i| if self.albums[i].playlist { PLAYLIST_ROW } else { ROW });
         if let Some(flow) = &mut self.reflow {
             flow.measure(&self.albums, &self.geometry);
         }
@@ -927,7 +937,8 @@ impl QueueView {
 
     /// Half the track rows that fit the view: how far a half-page moves the cursor.
     pub fn half_page(&self) -> isize {
-        ((self.viewport / ROW / 2.0).floor() as isize).max(1)
+        let height = self.cursor_stop().map_or(ROW, |(block, _)| self.geometry.row_heights[block]);
+        ((self.viewport / height / 2.0).floor() as isize).max(1)
     }
 
     /// If scrolling hid the keyboard target, show it before acting on it.
@@ -1161,6 +1172,7 @@ impl QueueView {
         }
         // The highlight of the playing track glides to a new track, and jumps with
         // rows that move.
+        let playing_height = playing.map_or(ROW, |(block, _)| self.geometry.row_heights[block]);
         let highlight_target = playing
             .filter(|(album, _)| !self.geometry.folded[*album])
             .map(|(album, track)| self.geometry.track_top(album, track));
@@ -1168,7 +1180,7 @@ impl QueueView {
             && target != self.highlight.target()
         {
             if std::mem::take(&mut self.highlight_glides) {
-                self.crossfade = follow_track(&mut self.highlight, target, now, Clock::global(cx));
+                self.crossfade = follow_track(&mut self.highlight, target, playing_height, now, Clock::global(cx));
             } else {
                 self.crossfade = false;
                 self.highlight.snap(target);
@@ -1203,7 +1215,7 @@ impl QueueView {
                     .left(px(PAD_X + 4.0))
                     .top(px(self.highlight.value(now) - scroll))
                     .w(px(width - 2.0 * PAD_X - 8.0))
-                    .h(px(ROW))
+                    .h(px(playing_height))
                     .rounded(px(radius::ROW))
                     .bg(palette.white(0.12))
                     .into_any_element(),
@@ -1427,10 +1439,11 @@ impl QueueView {
                 })
                 .child(head);
 
+            let row_height = self.geometry.row_heights[block];
             let rows = if self.reflow.is_some() {
-                let first = ((-top - BLOCK_TOP - BLOCK_HEAD) / ROW).floor() as isize;
+                let first = ((-top - BLOCK_TOP - BLOCK_HEAD) / row_height).floor() as isize;
                 let start = (first - 2).max(0) as usize;
-                let end = (first + (height / ROW).ceil() as isize + 3).max(0) as usize;
+                let end = (first + (height / row_height).ceil() as isize + 3).max(0) as usize;
                 start..end.min(album.tracks.len())
             } else {
                 self.geometry.visible_rows(block, scroll, height)
@@ -1438,14 +1451,14 @@ impl QueueView {
             let lifted_row = |r: usize| lifted.as_ref().is_some_and(|(m, _)| m.contains(album.tracks[r].id, false));
             for row in paint_order(rows, lifted_row) {
                 let (y, alpha) = self.row_frame(block, row, now);
-                let edge = ((layout.height - y - ROW * 0.65) / (ROW * 0.35)).clamp(0.0, 1.0);
+                let edge = ((layout.height - y - row_height * 0.65) / (row_height * 0.35)).clamp(0.0, 1.0);
                 let alpha = alpha * edge;
                 if alpha <= 0.0 {
                     continue;
                 }
                 let track = &album.tracks[row];
                 if self.reflow.is_some() {
-                    self.reorder.record(top + y..top + (y + ROW).min(layout.height), block, Some(row));
+                    self.reorder.record(top + y..top + (y + row_height).min(layout.height), block, Some(row));
                 }
                 let target = QueueMenuTarget::Track { entry, track: row };
                 let track_cursor = cursor == Some((block, 1 + row));
@@ -1465,7 +1478,8 @@ impl QueueView {
                     crate::debug::animate(window, cx, "queue title");
                 }
                 let dim = mix(palette.text_3, palette.text_4, played);
-                let title_color = mix(mix(palette.text_2, palette.text_4, played), palette.text, strength);
+                let base = if album.playlist { palette.text } else { palette.text_2 };
+                let title_color = mix(mix(base, palette.text_4, played), palette.text, strength);
                 // Reinforce the same glyphs without changing their advances.
                 // A different face would shift the end of long titles during a fade.
                 let number = div()
@@ -1490,7 +1504,7 @@ impl QueueView {
                         .top(px(y))
                         .opacity(alpha * self.reorder.opacity(block, Some(row)))
                         .w(px(block_width - 8.0))
-                        .h(px(ROW))
+                        .h(px(row_height))
                         .px(px(8.0))
                         .flex()
                         .items_center()
@@ -1538,8 +1552,8 @@ impl QueueView {
                                 ("queue-track-cover", track.id),
                                 Some(crate::fades::CoverPicture::new(picture.cloned(), album.colors.primary)),
                                 album.colors.primary,
-                                20.0,
-                                px(3.0),
+                                36.0,
+                                px(5.0),
                                 window,
                                 cx,
                             ))
@@ -1548,20 +1562,41 @@ impl QueueView {
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .h(px(TRACK_TITLE.line))
-                                .text_color(title_color)
-                                .relative()
-                                .child(marquee_when("queue-track-title", track.title.clone(), track_cursor))
-                                .when(strength > 0.0, |title| {
-                                    title.child(
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .h(px(TRACK_TITLE.line))
+                                        .text_color(title_color)
+                                        .relative()
+                                        .child(marquee_when("queue-track-title", track.title.clone(), track_cursor))
+                                        .when(strength > 0.0, |title| {
+                                            title.child(
+                                                div()
+                                                    .absolute()
+                                                    .top_0()
+                                                    .bottom_0()
+                                                    .left(px(0.5))
+                                                    .w_full()
+                                                    .opacity(strength * 0.8)
+                                                    .child(marquee_when(
+                                                        "queue-track-bold",
+                                                        track.title.clone(),
+                                                        track_cursor,
+                                                    )),
+                                            )
+                                        }),
+                                )
+                                .when_some(track.artist.as_ref().filter(|a| !a.is_empty()), |lines, artist| {
+                                    lines.child(
                                         div()
-                                            .absolute()
-                                            .top_0()
-                                            .bottom_0()
-                                            .left(px(0.5))
                                             .w_full()
-                                            .opacity(strength * 0.8)
-                                            .child(marquee_when("queue-track-bold", track.title.clone(), track_cursor)),
+                                            .h(px(TRACK_DIM.line))
+                                            .text_size(px(TRACK_DIM.size))
+                                            .line_height(px(TRACK_DIM.line))
+                                            .text_color(mix(palette.text_2, palette.text_4, played))
+                                            .child(marquee_when("queue-track-artist", artist.clone(), track_cursor)),
                                     )
                                 }),
                         )
@@ -1589,7 +1624,8 @@ impl QueueView {
             let y = self.geometry.stop_top(album, stop) + if header && !closed { BLOCK_TOP - 5.0 } else { 0.0 };
             let mut offset = self.block_frame(album, now).top - self.geometry.tops[album];
             if let Some(row) = Geometry::track_of(stop) {
-                offset += self.row_frame(album, row, now).0 - (BLOCK_TOP + BLOCK_HEAD + row as f32 * ROW);
+                offset += self.row_frame(album, row, now).0
+                    - (BLOCK_TOP + BLOCK_HEAD + row as f32 * self.geometry.row_heights[album]);
             }
             let h = if header && !closed { COVER + 10.0 } else { self.geometry.stop_height(album, stop) };
             let corner = if closed {
@@ -1829,12 +1865,12 @@ mod tests {
         for i in 1..10 {
             let before = highlight.value(now);
             let target = ROW * i as f32;
-            assert!(!follow_track(&mut highlight, target, now, &clock));
+            assert!(!follow_track(&mut highlight, target, ROW, now, &clock));
             assert!((highlight.value(now) - before).abs() < 0.001);
             now = now.after(0.033);
             assert!((highlight.value(now) - target).abs() < ROW);
         }
-        assert!(follow_track(&mut highlight, ROW, now, &clock));
+        assert!(follow_track(&mut highlight, ROW, ROW, now, &clock));
         assert_eq!(highlight.value(now), ROW);
     }
 
@@ -1876,10 +1912,10 @@ mod tests {
     #[test]
     fn blocks_follow_each_other() {
         let geometry = open(&[10, 9]);
-        let first = Geometry::block_height(10, false);
+        let first = Geometry::block_height(10, false, ROW);
         assert_eq!(geometry.tops[0], PAD_TOP);
         assert_eq!(geometry.tops[1], PAD_TOP + first + BLOCK_GAP);
-        assert_eq!(geometry.total(), geometry.tops[1] + Geometry::block_height(9, false) + PAD_BOTTOM);
+        assert_eq!(geometry.total(), geometry.tops[1] + Geometry::block_height(9, false, ROW) + PAD_BOTTOM);
         assert_eq!(geometry.stop_top(1, 3), geometry.tops[1] + BLOCK_TOP + BLOCK_HEAD + 2.0 * ROW);
         assert_eq!(open(&[]).max_scroll(500.0), 0.0);
         assert_eq!(Geometry::default().total(), 0.0);
