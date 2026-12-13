@@ -116,6 +116,10 @@ impl PopupMotion {
         self.0.borrow_mut().animate(key, target, Motion::SIDEBAR)
     }
 
+    pub(super) fn editor_width(&self, key: String, target: f32) -> f32 {
+        self.0.borrow_mut().animate(key, target, Motion { seconds: 0.14, ..Motion::REFLOW })
+    }
+
     pub(super) fn marker(&self) -> Canvas<()> {
         let state = self.0.clone();
         canvas(

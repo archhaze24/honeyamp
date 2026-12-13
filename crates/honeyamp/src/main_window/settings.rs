@@ -140,7 +140,7 @@ pub(super) struct Settings {
     motion: PopupMotion,
     hovered: Rc<Cell<Option<(&'static str, usize)>>>,
     opened: Option<Time>,
-    changed: Option<Time>,
+    changed: Option<(Time, f32)>,
     closing: Option<Time>,
     picker_generation: u64,
 }
@@ -441,7 +441,10 @@ impl Settings {
             }
             Event::Section(index) => {
                 if self.section != self.rows.sections[index] || !self.query.is_empty() {
-                    self.changed = Some(Clock::global(cx).now());
+                    let now = Clock::global(cx).now();
+                    let distance =
+                        if self.changed.is_some_and(|(last, _)| now.since(last) < 0.14) { 3.0 } else { 10.0 };
+                    self.changed = Some((now, if index < self.section_index() { -distance } else { distance }));
                 }
                 self.section = self.rows.sections[index];
                 self.query.clear();

@@ -342,7 +342,8 @@ impl View<'_> {
         };
         let natural = (text_width + if choice { 41.0 } else { 23.0 }).min(limit);
         let target = if active { if self.narrow { 102.0 } else { 192.0 } } else { natural };
-        let width = state.motion.dimension(format!("width-{}", field.key), target);
+        let key = format!("width-{}", field.key);
+        let width = if choice { state.motion.dimension(key, target) } else { state.motion.editor_width(key, target) };
         if active {
             return row()
                 .relative()
@@ -564,7 +565,7 @@ impl View<'_> {
             .child(group)
     }
 
-    fn body(&self, scan: Option<Div>, progress: f32) -> Div {
+    fn body(&self, scan: Option<Div>, offset: f32) -> Div {
         let state = self.state;
         let searching = !state.query.trim().is_empty();
         let heading = if searching { tr("settings-results") } else { section_title(state.section) };
@@ -591,11 +592,14 @@ impl View<'_> {
                 .overflow_y_scroll()
                 .track_scroll(&state.scroll)
                 .p(px(if self.narrow { 12.0 } else { 17.0 }))
-                .relative()
-                .top(px(15.0 * (1.0 - progress)))
-                .opacity(0.78 + 0.22 * progress)
                 .child(title)
-                .children(state.visible.iter().enumerate().map(|(index, item)| self.setting(index, *item)))
+                .children(
+                    state
+                        .visible
+                        .iter()
+                        .enumerate()
+                        .map(|(index, item)| div().relative().top(px(offset)).child(self.setting(index, *item))),
+                )
                 .when(state.visible.is_empty(), |list| {
                     list.child(small().mt(px(12.0)).child(tr(if searching {
                         "settings-empty"
@@ -868,9 +872,9 @@ impl MainWindow {
         let now = frame.now;
         let opened = *state.opened.get_or_insert(now);
         let amount = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(now);
-        let progress = state
+        let offset = state
             .changed
-            .map_or(1.0, |time| clock.tween_at(time, 0.0, 1.0, Motion { seconds: 0.36, ..Motion::REFLOW }).value(now));
+            .map_or(0.0, |(time, distance)| clock.tween_at(time, distance, 0.0, Motion::REFLOW).value(now));
         let closing = state
             .closing
             .map_or(1.0, |time| clock.tween_at(time, 1.0, 0.0, Motion { seconds: 0.15, ..Motion::REFLOW }).value(now));
@@ -888,7 +892,7 @@ impl MainWindow {
                     }
                 })
             });
-        } else if amount < 1.0 || closing < 1.0 || progress < 1.0 || state.closing.is_some() {
+        } else if amount < 1.0 || closing < 1.0 || offset != 0.0 || state.closing.is_some() {
             honeyamp_ui::debug::animate(window, cx, "settings");
         }
         let viewport = (f32::from(window.viewport_size().width), f32::from(window.viewport_size().height));
@@ -926,7 +930,7 @@ impl MainWindow {
             .min_h_0()
             .when(view.narrow, |body| body.flex_col())
             .child(view.sidebar())
-            .child(view.body(scan, progress));
+            .child(view.body(scan, offset));
         let card = column()
             .relative()
             .top(px((1.0 - amount) * 9.0))
