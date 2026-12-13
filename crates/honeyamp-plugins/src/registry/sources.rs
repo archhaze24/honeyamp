@@ -4,6 +4,19 @@ use super::{Error, Registry, Result, disable_dependents};
 use crate::Package;
 use crate::catalog::{Release, SourceTrust, VerifiedCatalog, download_url};
 
+// Reserve the official identity even before its first publication. A manually
+// trusted third-party key must never become the official trust root.
+const OFFICIAL_ID: &str = "honeyamp.official";
+const OFFICIAL_URL: &str = "https://raw.githubusercontent.com/archhaze24/honeyamp-plugins/main/catalog/plugins.json";
+const OFFICIAL_KEY: Option<[u8; 32]> = None;
+
+fn official_identity(id: &str, url: &str, key: [u8; 32]) -> bool {
+    if id == OFFICIAL_ID || url == OFFICIAL_URL {
+        return id == OFFICIAL_ID && url == OFFICIAL_URL && OFFICIAL_KEY == Some(key);
+    }
+    true
+}
+
 #[derive(Clone, Debug)]
 pub struct Source {
     pub id: String,
@@ -21,7 +34,7 @@ fn encode(trust: &SourceTrust) -> Result<Vec<u8>> {
 
 fn decode(id: &str, bytes: &[u8]) -> Result<SourceTrust> {
     let trust: SourceTrust = serde_json::from_slice(bytes).map_err(|e| Error::Invalid(e.to_string()))?;
-    if trust.source != id {
+    if trust.source != id || (id == OFFICIAL_ID && OFFICIAL_KEY != Some(trust.public_key)) {
         return Err(Error::Changed);
     }
     Ok(trust)
@@ -78,7 +91,8 @@ impl Registry {
     }
 
     fn pin(tx: &Transaction<'_>, id: &str, url: &str, public_key: [u8; 32]) -> Result<()> {
-        if matches!(id, "local" | "bundled" | "official")
+        if !official_identity(id, url, public_key)
+            || matches!(id, "local" | "bundled" | "official")
             || !download_url(url)
             || !url.ends_with(".json")
             || url.contains('?')

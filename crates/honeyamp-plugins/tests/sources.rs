@@ -40,10 +40,15 @@ fn pins_cannot_claim_reserved_or_installed_identities() -> Result<(), Error> {
     let mut registry = Registry::open(":memory:".as_ref())?;
     let key = SigningKey::from_bytes(&[1; 32]).verifying_key().to_bytes();
     registry.install(&package("1.0.0"), "taken")?;
-    for id in ["taken", "local", "bundled", "official", "../invalid"] {
+    for id in ["taken", "local", "bundled", "official", "honeyamp.official", "../invalid"] {
         assert!(registry.pin_source(id, URL, key).is_err());
     }
-    for url in ["http://example.org/a.json", "https://example.org/a", "https://user@example.org/a.json"] {
+    for url in [
+        "https://raw.githubusercontent.com/archhaze24/honeyamp-plugins/main/catalog/plugins.json",
+        "http://example.org/a.json",
+        "https://example.org/a",
+        "https://user@example.org/a.json",
+    ] {
         assert!(registry.pin_source("example", url, key).is_err());
     }
     assert!(registry.pin_source("example", URL, [0; 32]).is_err());
