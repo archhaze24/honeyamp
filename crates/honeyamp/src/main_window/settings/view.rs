@@ -260,9 +260,11 @@ impl View<'_> {
                 )
                 .child(config);
         }
+        let sidebar_focused = self.focused(Focus::Sidebar);
+        let fill = self.effects.value("sidebar-fill", !sidebar_focused);
         let nav = state.rows.sections.iter().map(String::as_str).enumerate().map(|(index, section)| {
             let active = section == state.section && state.query.trim().is_empty();
-            let focused = section == state.section && self.focused(Focus::Sidebar);
+            let focused = section == state.section && sidebar_focused;
             let amount = self.effects.value(format!("section-{section}"), active);
             let color = mix(rgb(0xd4d0cb), self.palette.accent_soft, amount);
             div()
@@ -279,9 +281,7 @@ impl View<'_> {
                         .border_1()
                         .border_color(white(0.0))
                         .text_color(color)
-                        .when(!self.focused(Focus::Sidebar), |button| {
-                            button.bg(self.palette.accent_wash(0.13 * amount))
-                        })
+                        .bg(self.palette.accent_wash(0.13 * amount * fill))
                         .when(focused, |button| button.child(state.motion.marker()))
                         .child(section_icon(section, color))
                         .child(div().flex_1().min_w_0().truncate().child(state.rows.title(section)))

@@ -535,6 +535,7 @@ pub(crate) struct CenterView {
     index_generation: usize,
     view_shown: Tween,
     empty: Option<EmptyAction>,
+    reading_visible: bool,
     empty_shown: Tween,
     pub(super) filtered: bool,
     pub(super) loaded: bool,
@@ -597,6 +598,7 @@ impl CenterView {
             index_generation: 0,
             view_shown: Tween::fixed(1.0),
             empty: None,
+            reading_visible: false,
             empty_shown: Tween::fixed(1.0),
             filtered: false,
             loaded: false,
@@ -695,6 +697,21 @@ impl Render for CenterView {
         let message = empty.then(|| self.empty_action());
         if self.empty != message {
             self.empty = message;
+            // A warm library often arrives between the first two frames.
+            if message == Some(EmptyAction::Reading) && !self.reading_visible {
+                cx.spawn(async move |view, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+                    let _ = view.update(cx, |view, cx| {
+                        if view.empty == Some(EmptyAction::Reading) {
+                            view.reading_visible = true;
+                            view.empty_shown =
+                                Clock::global(cx).tween_at(Clock::global(cx).now(), 0., 1., Motion::FADE);
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
             let clock = Clock::global(cx);
             if self.empty_shown.done(frame.now) {
                 self.empty_shown = clock.tween_at(frame.now, if empty { 0.65 } else { 0.85 }, 1.0, Motion::FADE);
@@ -764,7 +781,7 @@ impl Render for CenterView {
                     .children(selection),
             )
             .children(index)
-            .when_some(message, |center, message| {
+            .when_some(message.filter(|m| *m != EmptyAction::Reading || self.reading_visible), |center, message| {
                 let (heading, detail, action) = message.content();
                 center.child(
                     div()

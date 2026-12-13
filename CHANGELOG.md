@@ -29,6 +29,11 @@ All notable changes to honeyamp are documented here. The format follows
 - In Settings and first-run setup, the keyboard cursor moves smoothly between controls. Switches, menus and permission changes animate too.
 - Commands such as `:network off` now update `config.toml`. honeyamp copies existing preferences into the file once, so later edits take effect with `:reload-config`.
 
+### Fixed
+
+- The library loading message no longer flashes on a quick start.
+- The selected section in Settings fades smoothly when focus moves between panels.
+
 ## [0.4.0] - 2026-12-12
 
 **13 languages, UI scaling, full-screen spectrum bars, selection across library views, and new Flatpak and DMG installers**
