@@ -128,6 +128,33 @@ fn read(tx: &Transaction<'_>, id: i64) -> Result<Playlist, PlaylistError> {
     Ok(Playlist { summary, entries })
 }
 
+fn insert_tracks<'a>(
+    tx: &Transaction<'_>,
+    id: i64,
+    tracks: impl Iterator<Item = (usize, &'a PlaylistTrack)>,
+) -> Result<(), PlaylistError> {
+    let mut insert = tx.prepare(
+        "INSERT INTO playlist_entries(playlist_id, position, provider, track_key)
+         VALUES (?1, ?2, ?3, CASE WHEN ?3 IS NULL THEN
+            COALESCE((SELECT new_key FROM key_moves WHERE kind = 'track' AND old_key = ?4), ?4)
+            ELSE ?4 END)",
+    )?;
+    for (position, track) in tracks {
+        match track {
+            PlaylistTrack::Local(key) => {
+                insert.execute(params![id, position as i64, None::<&str>, key.to_string()])?;
+            }
+            PlaylistTrack::Provider { provider, id: key } => {
+                if [provider, key].iter().any(|text| text.trim().is_empty() || text.contains('\0')) {
+                    return Err(PlaylistError::InvalidTrack);
+                }
+                insert.execute(params![id, position as i64, provider, key])?;
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Playlists<'_> {
     fn connection(&mut self) -> Result<&mut Connection, PlaylistError> {
         self.conn.as_deref_mut().ok_or(PlaylistError::Disabled)
@@ -162,9 +189,32 @@ impl Playlists<'_> {
     }
 
     pub fn create(&mut self, name: &str) -> Result<Playlist, PlaylistError> {
+        self.create_with_tracks(name, &[])
+    }
+
+    /// Create the playlist and its initial entries in a single revision.
+    pub fn create_with_tracks(&mut self, name: &str, tracks: &[PlaylistTrack]) -> Result<Playlist, PlaylistError> {
         let tx = self.connection()?.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let id =
             tx.query_row("INSERT INTO playlists(name) VALUES (?1) RETURNING id", [name_of(name)?], |row| row.get(0))?;
+        insert_tracks(&tx, id, tracks.iter().enumerate())?;
+        let playlist = read(&tx, id)?;
+        tx.commit()?;
+        Ok(playlist)
+    }
+
+    /// Append in selection order without rewriting existing entries.
+    pub fn append(&mut self, id: i64, revision: i64, tracks: &[PlaylistTrack]) -> Result<Playlist, PlaylistError> {
+        let tx = self.begin(id, revision)?;
+        if !tracks.is_empty() {
+            let start: i64 = tx.query_row(
+                "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_entries WHERE playlist_id = ?1",
+                [id],
+                |row| row.get(0),
+            )?;
+            insert_tracks(&tx, id, (start as usize..).zip(tracks))?;
+            tx.execute("UPDATE playlists SET revision = revision + 1 WHERE id = ?1", [id])?;
+        }
         let playlist = read(&tx, id)?;
         tx.commit()?;
         Ok(playlist)
@@ -205,32 +255,19 @@ impl Playlists<'_> {
             let mut retain = tx.prepare(
                 "UPDATE playlist_entries SET position = ?3 WHERE playlist_id = ?1 AND id = ?2 AND position < 0",
             )?;
-            let mut insert = tx.prepare(
-                "INSERT INTO playlist_entries(playlist_id, position, provider, track_key)
-                 VALUES (?1, ?2, ?3, CASE WHEN ?3 IS NULL THEN
-                    COALESCE((SELECT new_key FROM key_moves WHERE kind = 'track' AND old_key = ?4), ?4)
-                    ELSE ?4 END)",
-            )?;
             for (position, item) in items.iter().enumerate() {
-                let position = position as i64;
-                match item {
-                    PlaylistItem::Existing(entry) => {
-                        if retain.execute(params![id, entry, position])? != 1 {
-                            return Err(PlaylistError::InvalidEntry(*entry));
-                        }
-                    }
-                    PlaylistItem::New(PlaylistTrack::Local(key)) => {
-                        insert.execute(params![id, position, None::<&str>, key.to_string()])?;
-                    }
-                    PlaylistItem::New(PlaylistTrack::Provider { provider, id: key }) => {
-                        if [provider, key].iter().any(|text| text.trim().is_empty() || text.contains('\0')) {
-                            return Err(PlaylistError::InvalidTrack);
-                        }
-                        insert.execute(params![id, position, provider, key])?;
-                    }
+                if let PlaylistItem::Existing(entry) = item
+                    && retain.execute(params![id, entry, position as i64])? != 1
+                {
+                    return Err(PlaylistError::InvalidEntry(*entry));
                 }
             }
         }
+        let additions = items.iter().enumerate().filter_map(|(position, item)| match item {
+            PlaylistItem::New(track) => Some((position, track)),
+            PlaylistItem::Existing(_) => None,
+        });
+        insert_tracks(&tx, id, additions)?;
         tx.execute("DELETE FROM playlist_entries WHERE playlist_id = ?1 AND position < 0", [id])?;
         tx.execute("UPDATE playlists SET revision = revision + 1 WHERE id = ?1", [id])?;
         let playlist = read(&tx, id)?;
@@ -261,6 +298,42 @@ mod tests {
 
     fn key(title: &str) -> TrackKey {
         TrackKey::from_names("The Tin Foxes", "Quiet Water", 1, Some(1), title)
+    }
+
+    #[test]
+    fn create_and_append_preserve_selection_order_and_existing_occurrences() {
+        let mut store = UserStore::open(":memory:").unwrap();
+        let mut lists = store.playlists(true);
+        let local = Local(key("One"));
+        let remote = Provider { provider: "source".into(), id: "two".into() };
+        let initial = [local.clone(), remote.clone(), local.clone()];
+        let created = lists.create_with_tracks("Mix", &initial).unwrap();
+        let id = created.summary.id;
+        assert_eq!(created.summary.revision, 1);
+        assert_eq!(created.summary.entry_count, initial.len());
+        assert!(created.entries.iter().map(|entry| &entry.track).eq(&initial));
+        assert_ne!(created.entries[0].id, created.entries[2].id);
+        let added = [remote.clone(), local, remote];
+        let updated = lists.append(id, created.summary.revision, &added).unwrap();
+        assert_eq!(updated.summary.revision, 2);
+        assert_eq!(updated.summary.entry_count, initial.len() + added.len());
+        assert_eq!(updated.entries[..initial.len()], created.entries);
+        assert!(updated.entries[initial.len()..].iter().map(|entry| &entry.track).eq(&added));
+        assert_ne!(updated.entries[3].id, updated.entries[5].id);
+        assert_eq!(lists.append(id, updated.summary.revision, &[]).unwrap(), updated);
+    }
+
+    #[test]
+    fn invalid_track_rolls_back_creation_or_the_whole_append() {
+        let mut store = UserStore::open(":memory:").unwrap();
+        let mut lists = store.playlists(true);
+        let tracks = [Local(key("One")), Provider { provider: "source".into(), id: " ".into() }];
+        assert!(matches!(lists.create_with_tracks("Mix", &tracks), Err(PlaylistError::InvalidTrack)));
+        assert!(lists.list().unwrap().is_empty());
+        let saved = lists.create_with_tracks("Mix", &tracks[..1]).unwrap();
+        let id = saved.summary.id;
+        assert!(matches!(lists.append(id, saved.summary.revision, &tracks), Err(PlaylistError::InvalidTrack)));
+        assert_eq!(lists.get(id).unwrap(), saved);
     }
 
     #[test]
@@ -323,6 +396,7 @@ mod tests {
         let saved = lists.replace_entries(a.id, a.revision, std::slice::from_ref(&track)).unwrap();
         let foreign = lists.replace_entries(b.id, b.revision, std::slice::from_ref(&track)).unwrap();
         assert!(matches!(other.rename(a.id, stale.revision, "Old"), Err(PlaylistError::Stale)));
+        assert!(matches!(other.append(a.id, stale.revision, &[Local(key("Two"))]), Err(PlaylistError::Stale)));
         assert!(matches!(other.replace_entries(a.id, stale.revision, &[]), Err(PlaylistError::Stale)));
         assert!(matches!(other.delete(a.id, stale.revision), Err(PlaylistError::Stale)));
         let entry = Existing(saved.entries[0].id);
@@ -353,6 +427,8 @@ mod tests {
         assert!(matches!(disabled.list(), Err(PlaylistError::Disabled)));
         assert!(matches!(disabled.get(a.id), Err(PlaylistError::Disabled)));
         assert!(matches!(disabled.create("B"), Err(PlaylistError::Disabled)));
+        assert!(matches!(disabled.create_with_tracks("B", &[Local(old)]), Err(PlaylistError::Disabled)));
+        assert!(matches!(disabled.append(a.id, before.summary.revision, &[Local(old)]), Err(PlaylistError::Disabled)));
         assert!(matches!(disabled.rename(a.id, before.summary.revision, "B"), Err(PlaylistError::Disabled)));
         assert!(matches!(disabled.replace_entries(a.id, before.summary.revision, &[]), Err(PlaylistError::Disabled)));
         assert!(matches!(disabled.delete(a.id, before.summary.revision), Err(PlaylistError::Disabled)));
