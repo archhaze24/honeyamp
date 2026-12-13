@@ -96,8 +96,8 @@ impl Host for Lookup<'_> {
 
 pub(super) fn lyrics(gate: &Gate, params: Value) -> Result<Value, HttpError> {
     Lookup::new(gate, Service::Lrclib).run(
-        honeyamp_bundled::LYRICS,
-        honeyamp_bundled::lyrics_request,
+        honeyamp_lrclib::MANIFEST,
+        honeyamp_lrclib::invoke,
         "honeyamp.lyrics",
         params,
     )
@@ -105,7 +105,11 @@ pub(super) fn lyrics(gate: &Gate, params: Value) -> Result<Value, HttpError> {
 
 pub(super) fn picture(gate: &Gate, params: Value) -> Result<(Value, Blob), HttpError> {
     let mut lookup = Lookup::new(gate, Service::Commons);
-    let response =
-        lookup.run(honeyamp_bundled::PICTURES, honeyamp_bundled::picture_request, "honeyamp.artist-picture", params)?;
+    let response = lookup.run(
+        honeyamp_artist_pictures::MANIFEST,
+        honeyamp_artist_pictures::invoke,
+        "honeyamp.artist-picture",
+        params,
+    )?;
     Ok((response, lookup.blob))
 }

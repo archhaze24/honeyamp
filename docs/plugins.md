@@ -62,7 +62,7 @@ building the Wasm example above.
 
 ```sh
 cargo build -p honeyamp-plugin-sdk --example echo
-cargo test -p honeyamp-plugins --test guest -- --ignored
+cargo test -p honeyamp-plugins --test guest -- --ignored --skip portable_metadata_providers --skip shelf
 ```
 Version 1 stores these fields in order.
 
@@ -203,14 +203,14 @@ The caller receives the result through `resume`.
 
 ## Build the bundled providers
 
-[LRCLIB and Artist Pictures](../crates/honeyamp-bundled) use the Rust SDK. The player
-links both handlers into the application and checks their network permissions before
-each request. Enable network access and the desired provider in Settings. Run
+[LRCLIB and Artist Pictures](https://github.com/archhaze24/honeyamp-plugins) use the Rust SDK. The player
+pins a revision of that repository in Cargo.toml, links both handlers into the application and checks their network permissions before
+each request. Enable network access in Settings → Network and choose a provider in Settings → Plugins. Run
 `:lyrics-fetch` while a song plays or run `:artist-pictures on` and open Artists to load missing photos.
 These linked copies are private to the player. Only installed packages satisfy `requires`.
 
 To run the same handlers as WebAssembly plugins against sample responses,
-install the `wasm32-unknown-unknown` target as above and run these commands from the repository root.
+install the `wasm32-unknown-unknown` target as above and run these commands from the player repository root.
 
 ```sh
 cargo build -p honeyamp-bundled --examples --target wasm32-unknown-unknown

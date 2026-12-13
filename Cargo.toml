@@ -8,6 +8,15 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/archhaze24/honeyamp"
 
+[workspace.dependencies]
+honeyamp-lrclib = { git = "https://github.com/archhaze24/honeyamp-plugins", rev = "ba2fb4b5ac6e629b8fc04ac23f6717ee219ed7ca" }
+honeyamp-artist-pictures = { git = "https://github.com/archhaze24/honeyamp-plugins", rev = "ba2fb4b5ac6e629b8fc04ac23f6717ee219ed7ca" }
+
+# Test the pinned providers against the SDK and parser we ship.
+[patch."https://github.com/archhaze24/honeyamp"]
+honeyamp-plugin-sdk = { path = "crates/honeyamp-plugin-sdk" }
+honeyamp-lrc = { path = "crates/honeyamp-lrc" }
+
 [workspace.lints.clippy]
 dbg_macro = "warn"
 todo = "warn"

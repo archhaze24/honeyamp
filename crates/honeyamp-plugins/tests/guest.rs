@@ -116,8 +116,12 @@ fn portable_metadata_providers_use_the_public_protocol() {
             json!({"kind":"picture","mbid":ID,"blob":"photo"}),
         ),
     ] {
-        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../honeyamp-bundled");
-        let m = Manifest::parse(&std::fs::read(dir.join(format!("{name}.json"))).unwrap()).unwrap();
+        let manifest = match name {
+            "lrclib" => honeyamp_lrclib::MANIFEST,
+            "pictures" => honeyamp_artist_pictures::MANIFEST,
+            _ => unreachable!(),
+        };
+        let m = Manifest::parse(manifest).unwrap();
         let file = target_dir().join(format!("wasm32-unknown-unknown/debug/examples/{name}.wasm"));
         let package = Package::build(&m, &std::fs::read(file).unwrap()).unwrap();
         registry.install(&package, "local").unwrap();

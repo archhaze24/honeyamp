@@ -2801,6 +2801,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "honeyamp-artist-pictures"
+version = "1.0.0"
+source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=ba2fb4b5ac6e629b8fc04ac23f6717ee219ed7ca#ba2fb4b5ac6e629b8fc04ac23f6717ee219ed7ca"
+dependencies = [
+ "honeyamp-plugin-sdk",
+ "provider-support",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "honeyamp-audio"
 version = "0.4.0"
 dependencies = [
@@ -2819,12 +2831,9 @@ dependencies = [
 name = "honeyamp-bundled"
 version = "0.4.0"
 dependencies = [
- "honeyamp-lrc",
+ "honeyamp-artist-pictures",
+ "honeyamp-lrclib",
  "honeyamp-plugin-sdk",
- "percent-encoding",
- "serde",
- "serde_json",
- "unicode-normalization",
 ]
 
 [[package]]
@@ -2834,10 +2843,11 @@ dependencies = [
  "chrono",
  "dirs 6.0.0",
  "fastrand",
+ "honeyamp-artist-pictures",
  "honeyamp-audio",
- "honeyamp-bundled",
  "honeyamp-i18n",
  "honeyamp-library",
+ "honeyamp-lrclib",
  "honeyamp-plugins",
  "honeyamp-search",
  "image",
@@ -2899,6 +2909,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "honeyamp-lrclib"
+version = "1.0.0"
+source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=ba2fb4b5ac6e629b8fc04ac23f6717ee219ed7ca#ba2fb4b5ac6e629b8fc04ac23f6717ee219ed7ca"
+dependencies = [
+ "honeyamp-lrc",
+ "honeyamp-plugin-sdk",
+ "provider-support",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "honeyamp-plugin-sdk"
 version = "0.4.0"
 dependencies = [
@@ -2911,6 +2934,8 @@ name = "honeyamp-plugins"
 version = "0.4.0"
 dependencies = [
  "ed25519-dalek",
+ "honeyamp-artist-pictures",
+ "honeyamp-lrclib",
  "rusqlite",
  "semver",
  "serde",
@@ -4993,6 +5018,15 @@ checksum = "4488a4a36b9a4ba6b9334a32a39971f77c1436ec82c38707bce707699cc3bbcb"
 dependencies = [
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "provider-support"
+version = "0.1.0"
+source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=ba2fb4b5ac6e629b8fc04ac23f6717ee219ed7ca#ba2fb4b5ac6e629b8fc04ac23f6717ee219ed7ca"
+dependencies = [
+ "percent-encoding",
+ "serde_json",
 ]
 
 [[package]]

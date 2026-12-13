@@ -22,4 +22,6 @@ thiserror = "2"
 wasmi = { version = "2.0.6", default-features = false, features = ["std", "stable", "validate", "portable-dispatch"] }
 
 [dev-dependencies]
+honeyamp-artist-pictures.workspace = true
+honeyamp-lrclib.workspace = true
 wat = "1"
