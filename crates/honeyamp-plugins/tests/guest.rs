@@ -71,3 +71,61 @@ fn approved_packages_are_invoked_through_the_broker() {
         assert!(registry.invoke(&m.id, "echo", params, &mut NoHost).is_err());
     }
 }
+
+#[test]
+#[ignore = "requires bundled wasm examples"]
+fn portable_metadata_providers_use_the_public_protocol() {
+    use honeyamp_plugins::{Host, Manifest, Package, Registry};
+    use serde_json::{Value, json};
+    const ID: &str = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+    struct Fixture(Vec<(&'static str, &'static str, Value)>);
+    impl Host for Fixture {
+        fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+            let (expected, host, response) = self.0.remove(0);
+            assert_eq!(method, expected);
+            assert_eq!(params["host"], host);
+            Ok(response)
+        }
+    }
+    let mut host = Fixture(vec![
+        ("http.get", "lrclib.net", json!({"status":200,"text":json!({"syncedLyrics":"[00:01.00]Rain"}).to_string()})),
+        (
+            "http.get",
+            "www.wikidata.org",
+            json!({"status":200,"text":json!({"query":{"search":[{"title":"Q42"}]}}).to_string()}),
+        ),
+        (
+            "http.get",
+            "www.wikidata.org",
+            json!({"status":200,"text":json!({"claims":{"P18":[{"mainsnak":{"datavalue":{"value":"Rain.jpg"}},"rank":"normal"}]}}).to_string()}),
+        ),
+        ("http.blob", "commons.wikimedia.org", json!({"status":200,"blob":"photo"})),
+    ]);
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    for (name, interface, params, expected) in [
+        (
+            "lrclib",
+            "honeyamp.lyrics",
+            json!({"title":"Rain","artist":"Sky","album":"Air","duration_s":100}),
+            json!({"kind":"synced","text":"[00:01.00]Rain"}),
+        ),
+        (
+            "pictures",
+            "honeyamp.artist-picture",
+            json!({"name":"Sky","mbid":ID}),
+            json!({"kind":"picture","mbid":ID,"blob":"photo"}),
+        ),
+    ] {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../honeyamp-bundled");
+        let m = Manifest::parse(&std::fs::read(dir.join(format!("{name}.json"))).unwrap()).unwrap();
+        let file = target_dir().join(format!("wasm32-unknown-unknown/debug/examples/{name}.wasm"));
+        let package = Package::build(&m, &std::fs::read(file).unwrap()).unwrap();
+        registry.install(&package, "local").unwrap();
+        registry.approve(&m.id, package.digest()).unwrap();
+        registry.select(interface, Some(&m.id)).unwrap();
+        assert_eq!(registry.invoke_selected(interface, "lookup", params.clone(), &mut host).unwrap(), Some(expected));
+        registry.revoke(&m.id).unwrap();
+        assert_eq!(registry.invoke_selected(interface, "lookup", params, &mut host).unwrap(), None);
+    }
+    assert!(host.0.is_empty());
+}
