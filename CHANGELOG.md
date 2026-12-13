@@ -13,6 +13,7 @@ All notable changes to honeyamp are documented here. The format follows
 - First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). When you upgrade, honeyamp asks only about network access and keeps your library.
 - Use [the JSON API](docs/api.md) to search your library, control playback, read player events and manage playlists from scripts.
 - [Build plugins in Rust](docs/plugins.md) as WebAssembly modules or native executables. The SDK includes an echo example.
+- Run [plugin actions](docs/plugins.md#actions-and-shortcuts) from the command palette or a keyboard shortcut. Choose a plugin to [handle Next and Previous](docs/plugins.md#change-how-the-player-skips-tracks) in Settings → Plugins.
 - Plugins can add their own [settings](docs/plugins.md#plugin-settings) to the sidebar. Search for them or reset changes under Settings → Modified.
 - Install plugins from local files or [signed catalogs](docs/plugins.md#connect-a-plugin-catalog). Review permissions, check for updates and restore the previous version in Settings.
 

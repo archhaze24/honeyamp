@@ -156,6 +156,7 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `minimize` | | Minimize the main window |
 | `hide` | | Hide the application (macOS) |
 | `toggle-fullscreen` | `fullscreen` | Switch the main window to full screen and back |
+| `plugin ID ACTION` |  | Run an enabled [plugin action](plugins.md#actions-and-shortcuts) |
 | `settings` | | Open [Settings](configuration.md) in the main window |
 | `open-config` | `config` | Open the config file in the system's editor, writing the default file first when there is none |
 | `reload-config` | `reload` | Reload settings and shortcuts from the config file |

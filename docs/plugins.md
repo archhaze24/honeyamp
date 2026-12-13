@@ -2,7 +2,8 @@
 
 ## Build the echo example
 
-With the Rust target `wasm32-unknown-unknown` installed, run this from the repository root.
+Echo is a source example. To build it from the repository root, install Rust with rustup
+and add the Wasm target with `rustup target add wasm32-unknown-unknown`.
 
 ```sh
 cargo build -p honeyamp-plugin-sdk --example echo --target wasm32-unknown-unknown
@@ -17,10 +18,14 @@ It requests no permissions.
   "api": 1,
   "id": "example.echo",
   "name": "Echo",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "runtime": "wasm",
   "license": "GPL-3.0-or-later",
   "repository": "https://github.com/archhaze24/honeyamp",
+  "actions": {
+    "hello": { "label": "Say hello", "description": "Show a message in the player." }
+  },
+  "provides": { "honeyamp.transport": "1.0.0" },
   "settings": {
     "case": {
       "label": "Letter case",
@@ -70,6 +75,8 @@ Version 1 stores these fields in order.
 
 If you built from source, start the player with `cargo run -p honeyamp` and use
 `cargo run -p honeyamp -- api` in place of `honeyamp api` in another terminal.
+### Install Echo
+
 In Settings → Plugins, choose **Install from file…** and select `echo.hamp`. Review the
 permissions. **Install** becomes available after five seconds. Select Echo, then **Allow and enable**.
 Run `honeyamp api plugins.call '{"id":"example.echo","method":"echo","params":{"id":7}}'`.
@@ -138,6 +145,43 @@ The reply contains `text`, up to 256 KiB of UTF-8. Requests use public HTTPS add
 port 443, with no redirects, custom headers or cookies. A local API call has about six
 seconds for host operations, including downloads.
 
+## Actions and shortcuts
+
+The `actions` map in Echo’s manifest gives each action a key, a label and a description.
+After enabling Echo, press `:`, type `Say hello` and press Enter. You can also run
+`:plugin example.echo hello` or assign the command a [shortcut](configuration.md#keymap).
+
+Type `:plugin ` with a trailing space to list enabled actions. The selected row shows
+the full command. Open `:open-config`, add this binding under `[keymap.grid]` and run
+`:reload-config`. Press `,` then `e` with the album grid focused.
+
+```toml
+[keymap.grid]
+"<leader> e" = "plugin example.echo hello"
+```
+
+The player calls `action.run` with `{"action":"hello"}`. Return `{"message":"Hello!"}`
+to show a notification in the main window.
+
+## Change how the player skips tracks
+
+[Build](#build-the-echo-example) and [enable](#install-echo) Echo first.
+Settings → Plugins shows **Next and previous** when a compatible plugin is enabled.
+Select `example.echo`, then use `]` for the next album or `[` for the previous one.
+Choose **Built-in** to return to individual tracks.
+
+Echo provides version 1 of `honeyamp.transport`. For a single Next or Previous action
+in the player, the selected plugin receives `interface.call` with these parameters.
+
+```json
+{"interface":"honeyamp.transport","method":"resolve","params":{"command":"next"}}
+```
+
+Return an object such as `{"command":"next-album"}`. The player accepts `next`,
+`previous`, `next-album` and `previous-album`. The plugin can read its settings but
+cannot call playback methods during this decision. If it fails, takes longer than
+350 ms or is disabled, the original command runs. Commands from the terminal and JSON API bypass this choice.
+
 ## Call another plugin
 
 A provider advertises an interface with `"provides":{"example.lookup":"1.0.0"}`.
@@ -151,7 +195,7 @@ Add these fields to the caller's manifest to request a compatible provider.
 ```
 
 Omit `provider` to accept any matching plugin ID. Each required interface must resolve to
-one enabled provider without creating a cycle. If more than one matches, specify `provider` in your manifest. Set `"optional":true` alongside `version` to allow activation without a route.
+one enabled provider without creating a cycle. If more than one matches, choose a provider under Settings → Plugins or specify `provider` in the manifest. Set `"optional":true` alongside `version` to allow activation without a route.
 
 Include `"interface":"example.lookup"` inside `$call` alongside `method` and `params`.
 The provider receives method `interface.call` with all three fields in its `params`.
