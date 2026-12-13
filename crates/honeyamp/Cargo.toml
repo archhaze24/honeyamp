@@ -27,6 +27,7 @@ honeyamp-ui = { path = "../honeyamp-ui" }
 # The same pinned version as the UI crate: GPUI changes its API between minor releases.
 gpui = { package = "gpui-unofficial", version = "=1.30.2" }
 async-channel = "2"
+base64 = "0.23"
 futures-util = { version = "0.3", default-features = false }
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "wrap_help"] }
 # Decodes the tray icon; the same version as GPUI's image decoding.

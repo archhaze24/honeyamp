@@ -145,7 +145,8 @@ impl Board {
                 grid.read(cx).visual_preview(range).iter().filter_map(|(_, index, _)| self.track_art((*index)?)),
             );
         }
-        let images = crate::covers::with(cx, |provider, _| provider.visual_covers(&keys));
+        let mut images = crate::covers::with(cx, |provider, _| provider.visual_covers(&keys));
+        images.extend(self.art.loaded.iter().map(|(&key, image)| (key, image.clone())));
         grid.update(cx, |grid, cx| {
             for &key in &self.nearby {
                 if !grid.has_cover(key)
@@ -157,7 +158,8 @@ impl Board {
             grid.trim_covers(&self.nearby, None, cx);
             if let Some(editor) = &self.editor {
                 let key = AlbumKey(editor.playlist.summary.id as u64);
-                grid.set_colors(key, collage_colors(&self.artwork(&editor.playlist), &images), cx);
+                let art = if self.art.loaded.contains_key(&key) { vec![key] } else { self.artwork(&editor.playlist) };
+                grid.set_colors(key, collage_colors(&art, &images), cx);
             }
         });
         *self.images.borrow_mut() = images;
@@ -169,7 +171,7 @@ impl Board {
             key: AlbumKey(list.summary.id as u64),
             title: label(&list.summary.name).into(),
             artist: count(list.entries.len()).into(),
-            missing_cover: art.is_empty(),
+            missing_cover: art.is_empty() && !self.art.layers.contains_key(&list.summary.id),
             colors: collage_colors(&art, &self.images.borrow()),
             collage: art,
             notes: vec![],
@@ -297,6 +299,7 @@ impl MainWindow {
         let action = match *event {
             GridEvent::RangeChanged { ref nearby, .. } => {
                 board.nearby = nearby.clone();
+                self.request_playlist_art(cx);
                 self.visual_cover_ready(cx);
                 return;
             }

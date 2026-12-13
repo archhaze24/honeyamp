@@ -527,6 +527,8 @@ pub(super) struct Model {
     remembered_limit: usize,
 
     pub scroll: ScrollMotion,
+    /// Origin for whole-device-pixel scrolling at the current grid width.
+    scroll_origin: f32,
     /// Offset of the selection ring from the selected cell; it springs to zero.
     pub ring: (Spring, Spring),
     /// The ring fading in on the tiles, and the cursor inside a panel fading in.
@@ -611,6 +613,7 @@ impl Model {
             filter_generation: None,
             remembered_limit: REMEMBERED_BYTES,
             scroll: ScrollMotion::Spring(Spring::rest(0.0)),
+            scroll_origin: 0.0,
             ring: (Spring::rest(0.0), Spring::rest(0.0)),
             ring_shown: Tween::fixed(1.0),
             inner_shown: Tween::fixed(1.0),
@@ -1489,18 +1492,22 @@ impl Model {
         let clear = layout.clear_height() - geometry.list_top();
         let upper = panel_top + top - geometry.list_top();
         let lower = upper - (clear - geometry.pitch).max(0.0);
-        // Leave the spring room to follow key repeat. If it falls farther
-        // behind, bring the actual row to the edge before the outline moves.
-        let margin = (2.0 * geometry.pitch).min((upper - lower) * 0.5);
+        // A critically damped spring trails a steady input by about 2 / stiffness
+        // seconds, plus half a key interval. Budget 14 ms per step so a
+        // 16 ms repeat can tolerate a little variation between events.
+        let margin = (3.5 * geometry.pitch).min((upper - lower) * 0.5);
+        let lag_rows = (margin / geometry.pitch - 0.5).max(0.5);
+        let stiffness = 2.0 / (0.014 * lag_rows);
         let goal = self.scroll.target().max(lower + margin).min(upper - margin).clamp(0.0, layout.max_scroll(true));
         if goal != self.scroll.target() {
-            self.spring_scroll_to(goal, clock, now);
+            self.spring_scroll_with(goal, clock, now, stiffness);
         }
+        // Counted jumps and bursts can still outrun the visible area.
         if let ScrollMotion::Spring(spring) = &mut self.scroll {
             let current = spring.value(now);
             let bounded = current.clamp(lower, upper);
             if bounded != current {
-                spring.displace(now, bounded - current, Spring::SCROLL);
+                spring.displace(now, bounded - current, stiffness);
             }
         }
     }
@@ -2095,11 +2102,15 @@ impl Model {
     }
 
     fn spring_scroll_to(&mut self, goal: f32, clock: &Clock, now: Time) {
+        self.spring_scroll_with(goal, clock, now, Spring::SCROLL);
+    }
+
+    fn spring_scroll_with(&mut self, goal: f32, clock: &Clock, now: Time, stiffness: f32) {
         let mut spring = match &self.scroll {
             ScrollMotion::Spring(spring) => *spring,
             ScrollMotion::Tween(tween) => Spring::rest(tween.value(now)),
         };
-        clock.spring_to_at(now, &mut spring, goal, Spring::SCROLL);
+        clock.spring_to_at(now, &mut spring, goal, stiffness);
         self.scroll = ScrollMotion::Spring(spring);
     }
 
@@ -2344,7 +2355,10 @@ impl Model {
         if self.open_album() != Some(key) {
             self.focus = GridFocus::Tiles;
         }
-        let motion = if content.is_playlist() { Motion::PLAYLIST_OPEN } else { Motion::PANEL };
+        let motion = match &content {
+            Content::Album(body) if content.is_playlist() => Motion::playlist_open(body.details.tracks.len()),
+            _ => Motion::PANEL,
+        };
         let progress = clock.tween_at(now, 0.0, 1.0, motion);
         let Some(before) = self.layout(now) else {
             // Not laid out yet: the panel is simply there on the first frame.
@@ -2661,6 +2675,14 @@ impl Model {
         frame
     }
 
+    // Resizing changes the fractional part of every row's position. Round
+    // only the travel since that resize, or the offset and anchored row can
+    // round in opposite directions and make the row wobble by a pixel.
+    pub fn device_scroll(&self, scroll: f32, scale: f32) -> f32 {
+        let fraction = self.scroll_origin - layout::device_scroll(self.scroll_origin, scale);
+        fraction + layout::device_scroll(scroll - fraction, scale)
+    }
+
     /// Brings the state up to date for a frame of the given size and returns its
     /// geometry. `target_width` is the container's final width while it animates, or zero at rest.
     pub fn prepare_layout(&mut self, now: Time, width: f32, height: f32, target_width: f32, clock: &Clock) -> Prepared {
@@ -2677,22 +2699,34 @@ impl Model {
             let margin = layout.metrics.pad_top + layout.scrolloff();
             (margin, (layout.clear_height() - layout.cell_height() - 2.0 * margin).max(0.0))
         };
-        // A one-pixel resize can move a deep panel by many pixels as every
-        // preceding row changes height. Carry the focused line with the new
+        // A one-pixel resize can move a deep row by many pixels as every
+        // preceding row changes height. Carry the focused tile or line with the new
         // layout immediately, including when a column is added or removed.
+        let resize_band = |model: &Model, layout: &GridLayout| {
+            if model.focus() == GridFocus::Tiles {
+                Some((layout.row_top(layout.row_of(model.selected), true), layout.cell_height()))
+            } else {
+                model.cursor_band(layout)
+            }
+        };
+        let tile_resize = target_width == 0.0
+            && width != self.viewport.0
+            && !self.albums.is_empty()
+            && (self.scroll.target() > 0.0 || reflowed);
         let line_anchor = if resized
             && self.selection_on_screen
-            && self.focus() != GridFocus::Tiles
+            && (self.focus() != GridFocus::Tiles || tile_resize)
             && !self.reveal_pending
             && self.restored_row.is_none()
             && self.pending_scroll.is_none()
             && !self.land_pending
         {
-            self.layout(now).and_then(|layout| self.cursor_band(&layout)).map(|(top, _)| top - self.scroll.target())
+            self.layout(now).and_then(|layout| resize_band(self, &layout)).map(|(top, _)| top - self.scroll.target())
         } else {
             None
         };
-        let anchor = if !reflowed
+        let anchor = if line_anchor.is_none()
+            && !reflowed
             && width != self.viewport.0
             && self.selection_on_screen
             && self.focus() == GridFocus::Tiles
@@ -2751,7 +2785,7 @@ impl Model {
         let restored = self.restored_row.take();
         if let Some(y) = line_anchor {
             let layout = self.layout_for(now, width, height, cols);
-            if let Some((top, height)) = self.cursor_band(&layout) {
+            if let Some((top, height)) = resize_band(self, &layout) {
                 let goal =
                     (top - y.clamp(0.0, (layout.clear_height() - height).max(0.0))).clamp(0.0, layout.max_scroll(true));
                 match &mut self.scroll {
@@ -2862,6 +2896,9 @@ impl Model {
         let ring_fading = !self.ring_shown.done(now) || !self.inner_shown.done(now);
 
         let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
+        if resized || reflowed {
+            self.scroll_origin = scroll;
+        }
         let visible = layout.visible_rows(scroll);
         let nearby = visible.start.saturating_sub(NEARBY_ROWS)..(visible.end + NEARBY_ROWS).min(layout.rows);
         // The albums of an open group on screen, and a row more on either side.
@@ -3355,6 +3392,27 @@ mod tests {
     }
 
     #[test]
+    fn slow_resize_keeps_the_selected_tile_at_the_same_height_across_column_changes() {
+        let clock = Clock::new();
+        let mut model = Model::new(albums(0..600));
+        model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
+        model.select(402, &clock, Time(0.1));
+        let before = model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        let y = before.layout.row_top(before.layout.row_of(402), true) - before.scroll;
+        for (frame, delta) in (0..220).chain((0..220).rev()).enumerate() {
+            let now = Time(2.0 + frame as f64 / 60.0);
+            let next = model.prepare(now, WIDTH - delta as f32, HEIGHT, 0.0, &clock);
+            let top = next.layout.row_top(next.layout.row_of(402), true) - next.scroll;
+            assert!((top - y).abs() < 1.0, "frame {frame}: {top} instead of {y}");
+            for scale in [1.0, 2.0] {
+                let drawn =
+                    next.layout.row_top(next.layout.row_of(402), true) - model.device_scroll(next.scroll, scale);
+                assert_eq!((drawn * scale).round(), (y * scale).round(), "frame {frame}");
+            }
+        }
+    }
+
+    #[test]
     fn slow_resize_keeps_the_focused_track_in_place_deep_in_the_library() {
         let clock = Clock::new();
         let mut model = Model::new(albums(0..600));
@@ -3520,6 +3578,46 @@ mod tests {
         assert_eq!(model.track_cursor(), Some((key, 1)));
         model.refresh(key, details(1), &clock);
         assert_eq!(model.track_cursor(), Some((key, 0)));
+    }
+
+    #[test]
+    fn playlist_opening_time_grows_with_the_number_of_tracks() {
+        for (count, seconds) in [(0, 0.14), (3, 0.215), (200, 0.44)] {
+            let (mut model, clock) = grid();
+            let mut playlist = details(count);
+            playlist.layout = panel::PanelLayout::Playlist(Vec::new());
+            model.open(AlbumKey(0), playlist, &clock, Time(1.0));
+            let progress = model.open_panel().unwrap().progress;
+            assert!(!progress.done(Time(1.0 + seconds - 0.01)));
+            assert!(progress.done(Time(1.0 + seconds + 0.01)));
+        }
+    }
+
+    #[test]
+    fn playlist_key_repeat_scrolls_continuously_in_both_directions() {
+        let (mut model, clock) = grid();
+        let mut playlist = details(200);
+        playlist.layout = panel::PanelLayout::Playlist(Vec::new());
+        model.open(AlbumKey(0), playlist, &clock, Time(1.0));
+        model.put_track_cursor(100, &clock, Time(2.0));
+        for (start, direction, height) in [
+            (3.0, GridStep::Up, HEIGHT),
+            (5.0, GridStep::Down, HEIGHT),
+            (7.0, GridStep::Up, 300.0),
+            (9.0, GridStep::Down, 300.0),
+        ] {
+            model.prepare(Time(start - 0.5), WIDTH, height, 0.0, &clock);
+            for i in 0..80 {
+                let now = Time(start + i as f64 * 0.016);
+                let before = model.scroll.value(now);
+                assert!(model.step(direction, &clock, now));
+                assert!((model.scroll.value(now) - before).abs() < 0.01, "jump at step {i}");
+                let frame = model.prepare(now, WIDTH, height, 0.0, &clock);
+                let (top, pitch) = model.cursor_band(&frame.layout).unwrap();
+                assert!(top + pitch - frame.scroll <= height);
+                assert!(top - frame.scroll >= PanelGeometry::playlist(WIDTH, 200).list_top());
+            }
+        }
     }
 
     #[test]
@@ -4735,7 +4833,7 @@ mod tests {
         let mut gaps = HashSet::new();
         for frame in 12..150 {
             let prepared = model.prepare(Time(f64::from(frame) / 120.0), WIDTH, HEIGHT, 0.0, &clock);
-            let scroll = layout::device_scroll(prepared.scroll, scale);
+            let scroll = model.device_scroll(prepared.scroll, scale);
             let layout = &prepared.layout;
             let (top, next) = (snap(layout.row_top(3, false) - scroll), snap(layout.row_top(4, false) - scroll));
             assert!(prepared.scroll >= last_scroll, "the offset never goes back (frame {frame})");

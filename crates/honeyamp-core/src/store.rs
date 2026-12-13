@@ -31,7 +31,10 @@ mod merge;
 mod playlists;
 mod setup;
 pub use merge::MergeReport;
-pub use playlists::{Playlist, PlaylistEntry, PlaylistError, PlaylistItem, PlaylistSummary, PlaylistTrack, Playlists};
+pub use playlists::{
+    CoverLayer, MAX_PLAYLIST_COVER_BYTES, Playlist, PlaylistEntry, PlaylistError, PlaylistItem, PlaylistSummary,
+    PlaylistTrack, Playlists, decode_playlist_cover,
+};
 pub use setup::SetupStatus;
 
 /// Marks the database as honeyamp's user data (`hnyd` in ASCII).
@@ -99,6 +102,7 @@ CREATE TABLE key_moves(
      ALTER TABLE session_entries ADD COLUMN playlist_name TEXT;",
     "ALTER TABLE session_entries ADD COLUMN source_playlist_id INTEGER;
      ALTER TABLE session_entries ADD COLUMN source_entry_id INTEGER;",
+    playlists::COVER_MIGRATION,
 ];
 
 /// The settings key of the output delay correction of a device: the prefix and the device's
@@ -520,6 +524,7 @@ impl UserStore {
             conn.pragma_update(None, "journal_mode", "WAL")?;
         }
         conn.pragma_update(None, "synchronous", "NORMAL")?;
+        conn.pragma_update(None, "foreign_keys", true)?;
         Ok(UserStore { conn, saved_queue: None })
     }
 

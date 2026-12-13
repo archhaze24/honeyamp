@@ -97,8 +97,12 @@ pub struct Motion {
 impl Motion {
     /// The inline album panel opening or closing.
     pub const PANEL: Motion = Motion { seconds: 0.36, easing: Easing::OutQuint, moves: true };
-    pub(crate) const PLAYLIST_OPEN: Motion =
-        Motion { seconds: 0.44, easing: Easing::ToRest { initial_slope: 1.8 }, moves: true };
+    /// A header alone opens quickly. A screenful of songs gets the full glide.
+    pub(crate) fn playlist_open(tracks: usize) -> Motion {
+        let seconds = lerp(0.14, 0.44, tracks.min(12) as f32 / 12.0);
+        Motion { seconds, easing: Easing::ToRest { initial_slope: 1.8 }, moves: true }
+    }
+
     /// The room of a side panel opening or closing: a gentle start and a soft stop,
     /// so that the content beside it eases over instead of jumping.
     pub const SIDEBAR: Motion = Motion { seconds: 0.24, easing: Easing::InOutCubic, moves: true };

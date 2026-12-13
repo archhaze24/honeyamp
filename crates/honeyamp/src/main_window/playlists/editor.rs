@@ -181,7 +181,10 @@ mod tests {
         assert_eq!(board.editor.as_ref().unwrap().cursor, 2);
         assert!(!board.land_on(1, Landing::Track(99)));
         assert!(board.land_on(1, Landing::Cover));
-        assert!(board.editor.is_none());
+        assert_eq!(board.editor.as_ref().unwrap().cursor, 2, "gp keeps the playing list open");
+        board.editor = None;
+        assert!(board.land_on(1, Landing::Cover));
+        assert!(board.editor.is_none(), "gp leaves a closed list closed");
     }
 
     #[test]

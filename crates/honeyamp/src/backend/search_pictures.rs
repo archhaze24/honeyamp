@@ -26,6 +26,12 @@ const CAPACITY: usize = 128;
 type Key = (ArtistKey, u32);
 type Thumbnail = Arc<OnceLock<Option<ArtistPicture>>>;
 
+#[derive(Clone)]
+enum PlaylistArt {
+    Collage(Vec<LibraryKey>),
+    Picture(Arc<gpui::RenderImage>),
+}
+
 pub(super) struct SearchPictures {
     cache_dir: PathBuf,
     query: Option<String>,
@@ -34,7 +40,7 @@ pub(super) struct SearchPictures {
     generation: Arc<AtomicU64>,
     pending: Option<Task<()>>,
     playlists: Option<Vec<PlaylistSummary>>,
-    artwork: HashMap<i64, Vec<LibraryKey>>,
+    artwork: HashMap<i64, PlaylistArt>,
     lru: VecDeque<(Key, Thumbnail)>,
     loading: HashSet<Key>,
 }
@@ -158,18 +164,21 @@ fn prepare(shared: &Rc<RefCell<Shared>>, response: Arc<SearchResponse>, cx: &mut
     let pictures = &state.search_pictures;
     let mut converted = convert::search(&response, pictures.playlists.as_deref().unwrap_or_default());
     let mut missing = Vec::new();
-    for row in converted.results.sections.iter().flat_map(|section| &section.rows) {
+    for row in converted.results.sections.iter_mut().flat_map(|section| &mut section.rows) {
         let Some(id) = convert::playlist_id(row.id) else { continue };
-        if let Some(albums) = pictures.artwork.get(&id) {
-            converted.albums.insert(row.id, albums.clone());
-        } else {
-            missing.push((row.id, id));
+        match pictures.artwork.get(&id) {
+            Some(PlaylistArt::Collage(albums)) => {
+                converted.albums.insert(row.id, albums.clone());
+            }
+            Some(PlaylistArt::Picture(image)) => row.covers.push(Some(image.clone())),
+            None => missing.push((row.id, id)),
         }
     }
-    // Read entries only for the matching rows, once per popup. Keep just their album keys.
+    // Read only matching rows. Cache the small image or the album keys for the collage.
     if !missing.is_empty()
         && let Some(catalog) = state.view.as_ref().map(|view| view.catalog.clone())
     {
+        let side = pictures.side.clamp(64, 128);
         let serial = state.search_pictures.advance();
         let target = Rc::downgrade(shared);
         let job = cx.background_spawn(async move {
@@ -179,8 +188,13 @@ fn prepare(shared: &Rc<RefCell<Shared>>, response: Arc<SearchResponse>, cx: &mut
                 missing
                     .into_iter()
                     .filter_map(|(row, id)| {
+                        if let Ok(Some((_, bytes))) = lists.cover(id)
+                            && let Some(image) = art::playlist_image(&bytes, side)
+                        {
+                            return Some((row, id, PlaylistArt::Picture(image)));
+                        }
                         let playlist = lists.get(id).ok()?;
-                        Some((row, id, convert::playlist_artwork(&catalog, &playlist)))
+                        Some((row, id, PlaylistArt::Collage(convert::playlist_artwork(&catalog, &playlist))))
                     })
                     .collect::<Vec<_>>(),
             )
@@ -193,9 +207,20 @@ fn prepare(shared: &Rc<RefCell<Shared>>, response: Arc<SearchResponse>, cx: &mut
                 if state.search_pictures.generation.load(Ordering::Relaxed) != serial {
                     return;
                 }
-                for (row, id, keys) in albums.into_iter().flatten() {
-                    state.search_pictures.artwork.insert(id, keys.clone());
-                    converted.albums.insert(row, keys);
+                for (row, id, art) in albums.into_iter().flatten() {
+                    match &art {
+                        PlaylistArt::Collage(keys) => {
+                            converted.albums.insert(row, keys.clone());
+                        }
+                        PlaylistArt::Picture(image) => {
+                            if let Some(result) =
+                                converted.results.sections.iter_mut().flat_map(|s| &mut s.rows).find(|r| r.id == row)
+                            {
+                                result.covers.push(Some(image.clone()));
+                            }
+                        }
+                    }
+                    state.search_pictures.artwork.insert(id, art);
                 }
                 drop(state);
                 prepare_images(&shared, &response, converted, cx);
@@ -508,12 +533,12 @@ mod tests {
         let mut pictures = SearchPictures::new(PathBuf::new());
         pictures.search(Some("ночь".into()), 64);
         pictures.playlists = Some(Vec::new());
-        pictures.artwork.insert(1, vec![LibraryKey::from_names("artist", "old")]);
+        pictures.artwork.insert(1, PlaylistArt::Collage(vec![LibraryKey::from_names("artist", "old")]));
         assert_eq!(pictures.playlists_changed(), Some("ночь"));
         assert!(pictures.artwork.is_empty());
         assert!(pictures.playlists.is_none());
         pictures.search(Some(String::new()), 64);
-        pictures.artwork.insert(1, Vec::new());
+        pictures.artwork.insert(1, PlaylistArt::Collage(Vec::new()));
         let serial = pictures.generation.load(Ordering::Relaxed);
         assert_eq!(pictures.playlists_changed(), None);
         assert!(pictures.artwork.is_empty());

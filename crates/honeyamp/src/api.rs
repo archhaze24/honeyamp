@@ -48,6 +48,7 @@ pub(crate) const METHODS: &[&str] = &[
     "playlists.get",
     "playlists.create",
     "playlists.rename",
+    "playlists.set_cover",
     "playlists.replace",
     "playlists.splice",
     "playlists.delete",

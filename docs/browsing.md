@@ -146,6 +146,12 @@ To start with an empty playlist, press `,` then `n` in the grid.
 Press `gs` to open **Playlists**. With the default tab order, Command+5 on macOS or Alt+5 on Windows and Linux also works. Press Enter to open a playlist. The cursor stays on its cover.
 Press `j` or ↓ to move to the first track. The playlist name stays visible as you scroll.
 Press Esc to close the playlist. Browsing leaves the queue alone.
+Press `gp` to select the playing playlist's cover without changing whether it's open.
+
+With the cursor on the cover, press `M` or right-click it, then select **Choose cover…**.
+Pick a JPEG or PNG up to 8 MiB and 4096 pixels per side. The player saves a copy.
+**Remove custom cover** restores the latest image supplied by a plugin or, if there’s none, the album collage.
+
 Press Enter on a track to play from there to the end, replacing the queue. If that exact row is already in the copy now playing, Enter jumps to it and keeps the queue. Each occurrence of a song counts separately. If you queued the playlist twice, `gq` shows which copy is playing. To keep the queue intact, select a track there and press Enter.
 Press `p` to play the whole playlist, or just the tracks you've marked.
 With the cursor on the cover, press `a` to append the playlist or `i` to play it next.

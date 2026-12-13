@@ -144,7 +144,7 @@ on the call stack.
 | `library_read` | `library.tracks`, `library.albums` |
 | `playback_control` | `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous` |
 | `playlist_read` | `playlists.list`, `playlists.get` |
-| `playlist_write` | `playlists.create`, `playlists.rename`, `playlists.replace`, `playlists.splice`, `playlists.delete` |
+| `playlist_write` | `playlists.create`, `playlists.rename`, `playlists.replace`, `playlists.splice`, `playlists.set_cover`, `playlists.delete` |
 | `{"network":"api.example.org"}` | `http.get` with that exact lowercase `params.host` |
 
 Every plugin in a call chain needs permission for the operation. For `http.get`, pass
@@ -152,6 +152,12 @@ Every plugin in a call chain needs permission for the operation. For `http.get`,
 The reply contains `text`, up to 256 KiB of UTF-8. Requests use public HTTPS addresses on
 port 443, with no redirects, custom headers or cookies. A local API call has about six
 seconds for host operations, including downloads.
+
+To fetch a playlist cover in a plugin action, pass `{"host":"api.example.org","path":"/cover.jpg","base64":true}`
+to `http.get`. This returns the response bytes (up to 256 KiB) encoded in `base64` instead of `text`.
+Pass that string as `image` with the playlist's `id` and `revision` to [`playlists.set_cover`](api.md#playlists).
+This requires both network access to the image host and `playlist_write`.
+To look up the ID and revision with `playlists.list`, request `playlist_read` too.
 
 ## Playback notifications
 

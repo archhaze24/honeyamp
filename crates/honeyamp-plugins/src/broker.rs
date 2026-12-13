@@ -72,9 +72,12 @@ fn permission(method: &str, params: &Value) -> Result<Permission, String> {
         "player.state" | "events.read" | "queue.list" => Permission::PlayerRead,
         "library.tracks" | "library.albums" => Permission::LibraryRead,
         "playlists.get" | "playlists.list" => Permission::PlaylistRead,
-        "playlists.create" | "playlists.rename" | "playlists.replace" | "playlists.splice" | "playlists.delete" => {
-            Permission::PlaylistWrite
-        }
+        "playlists.create"
+        | "playlists.rename"
+        | "playlists.replace"
+        | "playlists.splice"
+        | "playlists.set_cover"
+        | "playlists.delete" => Permission::PlaylistWrite,
         "playback.pause" | "playback.play" | "playback.next" | "playback.previous" | "playback.toggle" => {
             Permission::PlaybackControl
         }
@@ -83,6 +86,11 @@ fn permission(method: &str, params: &Value) -> Result<Permission, String> {
         }
         _ => return Err("unknown host method".into()),
     })
+}
+
+#[test]
+fn setting_a_playlist_cover_requires_write_access() {
+    assert_eq!(permission("playlists.set_cover", &json!({})), Ok(Permission::PlaylistWrite));
 }
 
 fn provides_v1(manifest: &Manifest, interface: &str) -> bool {

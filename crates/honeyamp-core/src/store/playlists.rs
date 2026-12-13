@@ -5,6 +5,17 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 
 use super::{StoreError, TrackKey, UserStore};
 
+mod covers;
+pub use covers::{CoverLayer, MAX_PLAYLIST_COVER_BYTES, decode_playlist_cover};
+
+pub(super) const COVER_MIGRATION: &str = "
+CREATE TABLE playlist_covers(
+    playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    user_selected INTEGER NOT NULL CHECK (user_selected IN (0, 1)),
+    image BLOB NOT NULL,
+    PRIMARY KEY (playlist_id, user_selected)) WITHOUT ROWID;
+";
+
 // A deleted playlist or entry must never acquire the identity of a later one.
 // NULL provider denotes a library track, so every provider name remains available.
 pub(super) const MIGRATION: &str = "
@@ -68,6 +79,8 @@ pub enum PlaylistError {
     Stale,
     #[error("a playlist needs a name")]
     InvalidName,
+    #[error("use a JPEG or PNG up to 8 MiB and 4096 pixels per side")]
+    InvalidCover,
     #[error("the provider and track ID must both be present")]
     InvalidTrack,
     #[error("playlist entry {0} is unknown or repeated")]

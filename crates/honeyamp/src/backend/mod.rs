@@ -16,6 +16,7 @@ mod search_pictures;
 pub(crate) mod spectrum;
 mod thumbs;
 
+pub(crate) use art::playlist_image;
 pub(crate) use convert::playlist_artwork;
 
 use std::cell::RefCell;
@@ -435,7 +436,7 @@ impl Shared {
         let mut results = self.search.clone();
         for row in results.sections.iter_mut().flat_map(|section| section.rows.iter_mut()) {
             let Some(keys) = self.thumbs.search_rows.get(&row.id) else {
-                row.missing_cover = true;
+                row.missing_cover = row.covers.is_empty();
                 continue;
             };
             row.missing_cover = false;
@@ -1050,6 +1051,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         window.set_queue_mode(convert::shuffle_mode(state.shuffle), cx);
         if let Some((albums, playing)) = albums {
             window.set_queue(albums, playing, remaining, cx);
+            window.set_playlist_blocks(&state.queue, cx);
         } else {
             window.set_queue_remaining(remaining, cx);
         }

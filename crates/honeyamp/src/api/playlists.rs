@@ -1,6 +1,7 @@
 //! Playlist requests use stable track keys and per-occurrence entry IDs.
 
-use honeyamp_core::store::{PlaylistError, PlaylistItem, PlaylistSummary, PlaylistTrack, UserStore};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use honeyamp_core::store::{CoverLayer, PlaylistError, PlaylistItem, PlaylistSummary, PlaylistTrack, UserStore};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -37,6 +38,16 @@ struct Rename {
     id: i64,
     revision: i64,
     name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetCover {
+    id: i64,
+    revision: i64,
+    // Only an explicit null removes the provider image.
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    image: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -130,9 +141,10 @@ impl From<PlaylistError> for ApiError {
             PlaylistError::Disabled => Self::new("disabled", error),
             PlaylistError::NotFound => Self::new("not_found", error),
             PlaylistError::Stale => Self::new("stale_revision", error),
-            PlaylistError::InvalidEntry(_) | PlaylistError::InvalidName | PlaylistError::InvalidTrack => {
-                Self::invalid(error)
-            }
+            PlaylistError::InvalidEntry(_)
+            | PlaylistError::InvalidName
+            | PlaylistError::InvalidTrack
+            | PlaylistError::InvalidCover => Self::invalid(error),
             PlaylistError::InvalidKey | PlaylistError::Sqlite(_) => {
                 Self::new("storage_error", "Cannot access playlist data.")
             }
@@ -184,6 +196,20 @@ pub(super) fn call(store: &mut UserStore, enabled: bool, method: &str, params: V
             let Rename { id, revision, name } = super::params(params)?;
             Ok(summary(lists.rename(positive(id)?, positive(revision)?, &name)?.summary))
         }
+        "playlists.set_cover" => {
+            let SetCover { id, revision, image } = super::params(params)?;
+            let bytes = image
+                .map(|encoded| {
+                    if encoded.len() > honeyamp_plugins::MAX_MESSAGE {
+                        return Err(ApiError::invalid("Playlist cover is too large."));
+                    }
+                    STANDARD.decode(encoded).map_err(|_| ApiError::invalid("Invalid base64 playlist cover."))
+                })
+                .transpose()?;
+            let playlist =
+                lists.set_cover(positive(id)?, positive(revision)?, CoverLayer::Provider, bytes.as_deref())?;
+            Ok(summary(playlist.summary))
+        }
         "playlists.delete" => {
             let Delete { id, revision } = super::params(params)?;
             lists.delete(positive(id)?, positive(revision)?)?;
@@ -219,6 +245,35 @@ mod tests {
 
     fn request(store: &mut UserStore, method: &str, params: Value) -> Value {
         call(store, true, method, params).unwrap()
+    }
+
+    #[test]
+    fn cover_edits_only_change_the_provider_image() {
+        let mut store = UserStore::open(":memory:").unwrap();
+        request(&mut store, "playlists.create", json!({"name":"Mix"}));
+        let method = "playlists.set_cover";
+        let png = include_bytes!("../../../../assets/icon/menu-bar-template.png");
+        let set = json!({"id":1,"revision":1,"image":STANDARD.encode(png)});
+        assert_eq!(request(&mut store, method, set.clone())["revision"], 2);
+        assert_eq!(store.playlists(true).cover(1).unwrap().unwrap().0, CoverLayer::Provider);
+        assert_eq!(call(&mut store, true, method, set).unwrap_err().code, "stale_revision");
+
+        for invalid in [
+            json!({"id":1,"revision":2}),
+            json!({"id":1,"revision":2,"image":null,"layer":"user"}),
+            json!({"id":1,"revision":2,"image":"!"}),
+            json!({"id":1,"revision":2,"image":STANDARD.encode("invalid image")}),
+            json!({"id":1,"revision":2,"image":"A".repeat(honeyamp_plugins::MAX_MESSAGE + 4)}),
+        ] {
+            assert_eq!(call(&mut store, true, method, invalid).unwrap_err().code, "invalid_params");
+        }
+
+        store.playlists(true).set_cover(1, 2, CoverLayer::User, Some(png)).unwrap();
+        let cleared = request(&mut store, method, json!({"id":1,"revision":3,"image":null}));
+        assert_eq!(cleared["revision"], 4);
+        assert_eq!(store.playlists(true).cover(1).unwrap().unwrap().0, CoverLayer::User);
+        store.playlists(true).set_cover(1, 4, CoverLayer::User, None).unwrap();
+        assert!(store.playlists(true).cover(1).unwrap().is_none());
     }
 
     #[test]

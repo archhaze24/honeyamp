@@ -31,7 +31,7 @@ impl Reflow {
                     let growth = geometry.height_of(i) - old.height;
                     if growth > 0.0 {
                         self.growth = growth;
-                        self.phase = clock.tween(0.0, 1.0, Motion::PLAYLIST_OPEN);
+                        self.phase = clock.tween(0.0, 1.0, Motion::playlist_open(album.tracks.len()));
                     }
                 }
                 let delta = old.top - geometry.tops[i];

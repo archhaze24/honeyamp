@@ -1,4 +1,5 @@
 //! The playlist grid owns its cursor and edits independently of album browsing.
+mod artwork;
 mod dialog;
 mod editor;
 mod navigation;
@@ -35,6 +36,7 @@ pub(super) struct Board {
     pub(super) active: bool,
     pub(super) dialog: Option<Dialog>,
     pub(super) filter: String,
+    art: artwork::Pictures,
     lists: Vec<Playlist>,
     visible: Vec<usize>,
     cursor: usize,
@@ -56,6 +58,8 @@ pub(super) enum Action {
     Open(usize),
     Close,
     Rename,
+    ChooseCover,
+    RemoveCover,
     Delete,
     Focus(usize),
     Play(usize),
@@ -77,6 +81,7 @@ enum Change {
     Append(PlaylistSummary, Vec<PlaylistTrack>),
     Rename(PlaylistSummary, String),
     Delete(PlaylistSummary),
+    Cover(PlaylistSummary, Option<std::path::PathBuf>),
     Edit(PlaylistSummary, Edit),
 }
 
@@ -93,10 +98,15 @@ impl Change {
             Self::Create(name, tracks) => lists.create_with_tracks(name, tracks).map(Some),
             Self::Append(s, tracks) => lists.append(s.id, s.revision, tracks).map(Some),
             Self::Rename(s, name) => lists.rename(s.id, s.revision, name).map(Some),
+            Self::Cover(s, path) => {
+                let bytes = path.as_deref().map(artwork::read_file).transpose()?;
+                lists.set_cover(s.id, s.revision, honeyamp_core::store::CoverLayer::User, bytes.as_deref()).map(Some)
+            }
             Self::Delete(s) => lists.delete(s.id, s.revision).map(|_| None),
             Self::Edit(s, edit) => lists.replace_entries(s.id, s.revision, &edit.items).map(Some),
         }
         .map_err(|e| match e {
+            honeyamp_core::store::PlaylistError::InvalidCover => tr("playlist-cover-error").to_owned(),
             honeyamp_core::store::PlaylistError::Stale | honeyamp_core::store::PlaylistError::NotFound => {
                 tr("playlist-stale").to_owned()
             }
@@ -134,7 +144,11 @@ impl Board {
     fn land_on(&mut self, id: i64, landing: Landing) -> bool {
         if matches!(landing, Landing::Cover) {
             let Some(index) = self.lists.iter().position(|list| list.summary.id == id) else { return false };
-            self.select(index);
+            if self.editor.as_ref().is_some_and(|editor| editor.playlist.summary.id == id) {
+                self.cursor = index;
+            } else {
+                self.select(index);
+            }
             return true;
         }
         if !self.open_by_id(id) {
@@ -233,6 +247,7 @@ impl MainWindow {
     }
 
     pub(crate) fn refresh_playlists(&mut self, cx: &mut Context<Self>) {
+        self.refresh_queue_art(cx);
         if !self.playlists.active || !app::state(cx).config.library.playlists {
             return;
         }
@@ -250,7 +265,12 @@ impl MainWindow {
             let mut db = store()?;
             let mut lists = db.playlists(true);
             let all = lists.list().map_err(|e| e.to_string())?;
-            all.into_iter().map(|s| lists.get(s.id).map_err(|e| e.to_string())).collect::<Result<Vec<_>, String>>()
+            let layers = lists.cover_layers().map_err(|e| e.to_string())?;
+            let playlists = all
+                .into_iter()
+                .map(|s| lists.get(s.id).map_err(|e| e.to_string()))
+                .collect::<Result<Vec<_>, String>>()?;
+            Ok::<_, String>((playlists, layers))
         });
         let handle = self.window_handle;
         cx.spawn(async move |this, cx| {
@@ -262,7 +282,8 @@ impl MainWindow {
                     }
                     let pending = this.playlists.pending_open.take();
                     match result {
-                        Ok(lists) => {
+                        Ok((lists, layers)) => {
+                            this.playlists.install_layers(layers, &lists, cx);
                             this.playlists.lists = lists;
                             if this.playlists.active {
                                 let opened = pending.is_some_and(|(id, landing)| this.playlists.land_on(id, landing));
@@ -272,6 +293,7 @@ impl MainWindow {
                                     this.notify_error(tr("playlist-stale").to_owned(), cx);
                                 }
                                 this.filter_playlists(cx);
+                                this.request_playlist_art(cx);
                                 if opened && let Some(grid) = &this.playlists.grid {
                                     grid.update(cx, |g, cx| {
                                         g.focus_tile(this.playlists.cursor, cx);
@@ -317,6 +339,13 @@ impl MainWindow {
                 match result {
                     Ok(Some(updated)) => {
                         let id = updated.summary.id;
+                        if matches!(change, Change::Cover(..)) {
+                            this.playlists.pending_refresh = true;
+                            this.playlists.art.invalidate(id);
+                            if let Some(grid) = &this.playlists.grid {
+                                grid.update(cx, |g, cx| g.release_cover(AlbumKey(id as u64), cx));
+                            }
+                        }
                         let create = matches!(change, Change::Create(..));
                         if let Change::Edit(s, edit) = change {
                             if let Some(editor) = &mut this.playlists.editor
@@ -402,6 +431,10 @@ impl MainWindow {
                 item("playlist-play", "p", Action::Whole(None));
                 item("ui-play-next-short", "", Action::Whole(Some(Placement::Next)));
                 item("ui-enqueue-short", "", Action::Whole(Some(Placement::End)));
+            }
+            item("playlist-cover-choose", "", Action::ChooseCover);
+            if self.playlists.current().is_some_and(|list| self.playlists.art.user_cover(list.summary.id)) {
+                item("playlist-cover-remove", "", Action::RemoveCover);
             }
             item("playlist-rename", "r", Action::Rename);
             item("playlist-delete", "⇧D", Action::Delete);
@@ -588,6 +621,14 @@ impl MainWindow {
                 }
                 if !tracks.is_empty() {
                     self.open_playlist_dialog(Kind::AddTo(tracks), window, cx);
+                }
+            }
+            Action::ChooseCover | Action::RemoveCover => {
+                let Some(summary) = board.current().map(|list| list.summary.clone()) else { return };
+                if matches!(action, Action::ChooseCover) {
+                    self.choose_playlist_cover(summary, cx);
+                } else {
+                    self.save_playlist(Change::Cover(summary, None), cx);
                 }
             }
             Action::Rename | Action::Delete => {

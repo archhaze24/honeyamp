@@ -95,6 +95,7 @@ access and keeps saved playlists. A playlist summary contains `id`, `name`, `rev
 | `playlists.get` | `id` | A `playlist` summary and a page of `entries` |
 | `playlists.create` | `name` | An empty playlist's summary |
 | `playlists.rename` | `id`, `revision`, `name` | Updated summary |
+| `playlists.set_cover` | `id`, `revision`, `image` | Updated summary |
 | `playlists.replace` | `id`, `revision`, `items` | Updated summary |
 | `playlists.splice` | `id`, `revision`, `offset`, `remove`, `items` | Updated summary |
 | `playlists.delete` | `id`, `revision` | The playlist ID and `deleted: true` |
@@ -124,6 +125,12 @@ zero-based `offset`, it replaces `remove` entries with `items` and keeps everyth
 For example, `{"id":1,"revision":3,"offset":1,"remove":1,"items":[]}` deletes only the second entry.
 To append, set `offset` to `entry_count` and `remove` to 0. Only `entry_id` values in the removed range can be
 reused. Use the returned revision for the next edit.
+
+Use `playlists.set_cover` to save a provider's cover. Pass a JPEG or PNG as a standard padded
+Base64 string in `image`, without a data URL prefix. Each side can be up to 4096 pixels.
+The entire request must fit the message limit (64 KiB for the CLI, 1 MiB for plugins).
+Pass `"image":null` to remove the provider's image. A cover chosen in the player takes
+priority and stays in place. All providers share one image slot per playlist.
 
 `playlists.play` replaces the queue and starts playback. The playlist must contain at least one
 track. You can mix local tracks and provider references such as

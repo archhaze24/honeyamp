@@ -1398,7 +1398,7 @@ impl AlbumGrid {
         // The content moves by whole device pixels, all of it at once: each row
         // rounded on its own from a fractional offset stepped at its own moment, so
         // that rows twitched against each other in the slow tail of a scroll.
-        let scroll = layout::device_scroll(prepared.scroll, scale);
+        let scroll = self.model.device_scroll(prepared.scroll, scale);
         if layout.rows == 0 {
             self.swipe.clear();
         } else {

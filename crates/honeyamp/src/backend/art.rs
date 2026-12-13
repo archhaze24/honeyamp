@@ -42,6 +42,12 @@ pub(crate) fn colors_of_image(image: &CoverImage) -> Option<CoverColors> {
     }
 }
 
+/// A saved playlist image, decoded at the size needed by this surface.
+pub(crate) fn playlist_image(bytes: &[u8], side: u32) -> Option<Arc<RenderImage>> {
+    let (width, height, rgba) = honeyamp_core::store::decode_playlist_cover(bytes, side)?;
+    images::render_image(width, height, rgba)
+}
+
 /// The images of the playing album: the player bar's cover, the left panel's hero and
 /// the window's ground.
 #[derive(Clone)]

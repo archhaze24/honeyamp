@@ -490,6 +490,7 @@ pub struct QueueView {
     cover_window: Option<Range<usize>>,
     playlist_rows: Vec<(usize, usize, u64)>,
     playlist_covers: HashMap<u64, Arc<RenderImage>>,
+    playlist_headers: HashMap<u64, Arc<RenderImage>>,
     covered: HashSet<usize>,
     /// The playing track as `(entry id, track)`.
     playing: Option<(u64, usize)>,
@@ -566,6 +567,7 @@ impl QueueView {
             cover_window: None,
             playlist_rows: Vec::new(),
             playlist_covers: HashMap::new(),
+            playlist_headers: HashMap::new(),
             covered: Default::default(),
             playing: None,
             remaining: SharedString::default(),
@@ -1014,6 +1016,18 @@ impl QueueView {
         cx.emit(QueueEvent::RemoveRequested { entry, track });
     }
 
+    /// Header artwork is separate because the first track shares the block's ID.
+    pub fn set_playlist_headers(&mut self, headers: HashMap<u64, Arc<RenderImage>>, cx: &mut Context<Self>) {
+        if self.playlist_headers.is_empty() && headers.is_empty() {
+            return;
+        }
+        for image in headers.values() {
+            ImageStore::track(cx, image);
+        }
+        self.playlist_headers = headers;
+        cx.notify();
+    }
+
     /// Sets the cover of the entry with this id.
     pub fn set_cover(&mut self, entry: u64, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
         // Most asynchronous deliveries target a known, small window even
@@ -1243,10 +1257,11 @@ impl QueueView {
             }
             let entry = album.id;
             let target = QueueMenuTarget::Album(entry);
+            let header = self.playlist_headers.get(&entry).or(album.cover.as_ref());
             let cover = crate::fades::thumbnail(
                 ("queue-cover", entry),
-                (album.cover.is_some() || album.missing_cover)
-                    .then(|| crate::fades::CoverPicture::new(album.cover.clone(), album.colors.primary)),
+                (header.is_some() || album.missing_cover)
+                    .then(|| crate::fades::CoverPicture::new(header.cloned(), album.colors.primary)),
                 album.colors.primary,
                 COVER,
                 px(radius::COVER_SMALL),

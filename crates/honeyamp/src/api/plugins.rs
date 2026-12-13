@@ -52,8 +52,10 @@ impl Host for PlayerHost {
             struct Get {
                 host: String,
                 path: String,
+                #[serde(default)]
+                base64: bool,
             }
-            let Get { host, path } = serde_json::from_value(params).map_err(|_| "invalid HTTPS request")?;
+            let Get { host, path, base64 } = serde_json::from_value(params).map_err(|_| "invalid HTTPS request")?;
             if !path.starts_with('/') || path.starts_with("//") || path.len() > 8192 {
                 return Err("invalid request path".into());
             }
@@ -65,12 +67,26 @@ impl Host for PlayerHost {
                 end.saturating_duration_since(Instant::now()),
                 || self.online.allowed() && Instant::now() < end,
             )?;
+            if base64 {
+                use base64::{Engine, engine::general_purpose::STANDARD};
+                return Ok(json!({"base64": STANDARD.encode(bytes)}));
+            }
             let text = String::from_utf8(bytes).map_err(|_| "expected a UTF-8 response")?;
             return Ok(json!({"text":text}));
         }
         let (method, params) = match method {
-            "player.state" | "events.read" | "queue.list" | "library.albums" | "library.tracks" | "playlists.list"
-            | "playlists.get" | "playlists.create" | "playlists.rename" | "playlists.replace" | "playlists.splice"
+            "player.state"
+            | "events.read"
+            | "queue.list"
+            | "library.albums"
+            | "library.tracks"
+            | "playlists.list"
+            | "playlists.get"
+            | "playlists.create"
+            | "playlists.rename"
+            | "playlists.replace"
+            | "playlists.splice"
+            | "playlists.set_cover"
             | "playlists.delete" => (method, params),
             "playback.pause" | "playback.play" | "playback.next" | "playback.previous" | "playback.toggle" => {
                 let command = match method {
@@ -482,7 +498,7 @@ mod tests {
     fn browsing_cannot_change_playback_or_playlists_even_with_a_live_player() {
         let (events, rx) = async_channel::bounded(1);
         let mut browse = BrowseHost(PlayerHost { events, ..host() });
-        for method in ["playback.next", "playlists.delete", "command.run", "plugins.call"] {
+        for method in ["playback.next", "playlists.delete", "playlists.set_cover", "command.run", "plugins.call"] {
             assert_eq!(browse.call(method, json!({})).unwrap_err(), "operation unavailable during source browsing");
         }
         assert!(rx.is_empty());
