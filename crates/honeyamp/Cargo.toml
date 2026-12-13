@@ -20,6 +20,7 @@ path = "src/main.rs"
 runtime-shaders = ["honeyamp-ui/runtime-shaders"]
 
 [dependencies]
+honeyamp-plugins = { path = "../honeyamp-plugins" }
 honeyamp-i18n = { path = "../honeyamp-i18n" }
 honeyamp-core = { path = "../honeyamp-core" }
 honeyamp-ui = { path = "../honeyamp-ui" }

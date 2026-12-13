@@ -1,0 +1,218 @@
+//! Transactional local packages. Approval is bound to the exact package bytes.
+//! This store is private to the profile and is never imported with listening history.
+
+use std::{collections::BTreeMap, path::Path};
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::{Manifest, Package, interfaces};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("plugin database: {0}")]
+    Database(#[from] rusqlite::Error),
+    #[error("invalid plugin: {0}")]
+    Invalid(String),
+    #[error("the installed package has changed")]
+    Changed,
+    #[error("plugin is not installed")]
+    Missing,
+    #[error("plugin is disabled")]
+    Disabled,
+    #[error("only a newer version from the same source can replace a plugin")]
+    Conflict,
+    #[error(transparent)]
+    Dependency(#[from] interfaces::ResolveError),
+}
+
+type Result<T> = std::result::Result<T, Error>;
+
+pub struct Registry(Connection);
+
+#[derive(Clone, Debug)]
+pub struct Installed {
+    pub manifest: Manifest,
+    pub digest: [u8; 32],
+    pub enabled: bool,
+    pub source: String,
+    pub rollback: bool,
+}
+
+impl Registry {
+    pub fn open(path: &Path) -> Result<Self> {
+        let connection = Connection::open(path)?;
+        connection.busy_timeout(std::time::Duration::from_secs(2))?;
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS packages(
+            id TEXT PRIMARY KEY NOT NULL, source TEXT NOT NULL, binary BLOB NOT NULL,
+            digest BLOB NOT NULL, manifest BLOB NOT NULL, approved BLOB, previous BLOB
+        );
+        CREATE TABLE IF NOT EXISTS selections(interface TEXT PRIMARY KEY NOT NULL, provider TEXT NOT NULL);",
+        )?;
+        Ok(Self(connection))
+    }
+
+    pub fn list(&self) -> Result<Vec<Installed>> {
+        list(&self.0)
+    }
+
+    pub fn get(&self, id: &str) -> Result<Installed> {
+        self.list()?.into_iter().find(|p| p.manifest.id == id).ok_or(Error::Missing)
+    }
+
+    /// The caller verifies the catalog before supplying a source identity.
+    /// A new install is disabled. A replacement needs fresh approval.
+    pub fn install(&mut self, package: &Package, source: &str) -> Result<()> {
+        let tx = self.0.transaction()?;
+        let m = package.manifest();
+        let installed = list(&tx)?;
+        if let Some(old) = installed.iter().find(|p| p.manifest.id == m.id) {
+            if old.source != source || m.version.cmp_precedence(&old.manifest.version).is_le() {
+                return Err(Error::Conflict);
+            }
+        } else if installed.len() >= 256 {
+            return Err(Error::Invalid("too many installed plugins".into()));
+        }
+        let manifest = serde_json::to_vec(m).map_err(|e| Error::Invalid(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO packages(id,source,binary,digest,manifest) VALUES(?1,?2,?3,?4,?5)
+            ON CONFLICT(id) DO UPDATE SET previous=binary, binary=excluded.binary,
+            digest=excluded.digest, manifest=excluded.manifest, approved=NULL",
+            params![m.id, source, package.bytes(), package.digest(), manifest],
+        )?;
+        disable_dependents(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn approve(&mut self, id: &str, reviewed: [u8; 32]) -> Result<()> {
+        let tx = self.0.transaction()?;
+        if tx.execute("UPDATE packages SET approved=digest WHERE id=?1 AND digest=?2", params![id, reviewed])? != 1 {
+            return Err(Error::Changed);
+        }
+        resolve(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn revoke(&mut self, id: &str) -> Result<()> {
+        let tx = self.0.transaction()?;
+        if tx.execute("UPDATE packages SET approved=NULL WHERE id=?1", [id])? != 1 {
+            return Err(Error::Missing);
+        }
+        disable_dependents(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn uninstall(&mut self, id: &str) -> Result<()> {
+        let tx = self.0.transaction()?;
+        if tx.execute("DELETE FROM packages WHERE id=?1", [id])? != 1 {
+            return Err(Error::Missing);
+        }
+        // Keep explicit provider selections pinned. Removing a provider must
+        // not silently route its calls to a different package.
+        disable_dependents(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn select(&mut self, interface: &str, provider: Option<&str>) -> Result<()> {
+        let tx = self.0.transaction()?;
+        if let Some(provider) = provider {
+            if !list(&tx)?.iter().any(|p| p.manifest.id == provider && p.manifest.provides.contains_key(interface)) {
+                return Err(Error::Missing);
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO selections(interface,provider) VALUES(?1,?2)",
+                params![interface, provider],
+            )?;
+        } else {
+            tx.execute("DELETE FROM selections WHERE interface=?1", [interface])?;
+        }
+        resolve(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn resolution(&self) -> Result<interfaces::Resolution> {
+        resolve(&self.0)
+    }
+
+    pub(crate) fn authorized(&self, id: &str) -> Result<Package> {
+        let (bytes, digest): (Vec<u8>, [u8; 32]) = self
+            .0
+            .query_row("SELECT binary,digest FROM packages WHERE id=?1 AND approved=digest", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?
+            .ok_or(Error::Disabled)?;
+        let package = Package::parse(bytes).map_err(Error::Invalid)?;
+        if package.manifest().id != id || package.digest() != digest {
+            return Err(Error::Changed);
+        }
+        Ok(package)
+    }
+
+    pub fn previous(&self, id: &str) -> Result<Package> {
+        let bytes: Vec<u8> = self
+            .0
+            .query_row("SELECT previous FROM packages WHERE id=?1 AND previous IS NOT NULL", [id], |r| r.get(0))
+            .optional()?
+            .ok_or(Error::Missing)?;
+        Package::parse(bytes).map_err(Error::Invalid)
+    }
+
+    /// Only roll back after checking the previous digest against current revocations.
+    pub fn rollback(&mut self, id: &str, checked: [u8; 32]) -> Result<()> {
+        let package = self.previous(id)?;
+        if package.manifest().id != id || package.digest() != checked {
+            return Err(Error::Changed);
+        }
+        let tx = self.0.transaction()?;
+        let manifest = serde_json::to_vec(package.manifest()).map_err(|e| Error::Invalid(e.to_string()))?;
+        if tx.execute("UPDATE packages SET binary=previous,previous=NULL,manifest=?2,digest=?3,approved=NULL WHERE id=?1 AND previous=?4",
+            params![id,manifest,checked,package.bytes()])?!=1{return Err(Error::Changed)}
+        disable_dependents(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+fn list(conn: &Connection) -> Result<Vec<Installed>> {
+    let mut statement = conn
+        .prepare("SELECT manifest,digest,approved IS digest,source,previous IS NOT NULL FROM packages ORDER BY id")?;
+    let mut cursor = statement.query([])?;
+    let mut plugins = Vec::new();
+    while let Some(row) = cursor.next()? {
+        plugins.push(Installed {
+            manifest: Manifest::parse(row.get_ref(0)?.as_blob().map_err(|e| Error::Invalid(e.to_string()))?)
+                .map_err(Error::Invalid)?,
+            digest: row.get(1)?,
+            enabled: row.get(2)?,
+            source: row.get(3)?,
+            rollback: row.get(4)?,
+        });
+    }
+    Ok(plugins)
+}
+
+fn resolve(conn: &Connection) -> Result<interfaces::Resolution> {
+    let enabled: Vec<_> = list(conn)?.into_iter().filter(|p| p.enabled).map(|p| p.manifest).collect();
+    let mut statement = conn.prepare("SELECT interface,provider FROM selections")?;
+    let selections =
+        statement.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
+    Ok(interfaces::resolve(&enabled, &selections)?)
+}
+
+fn disable_dependents(conn: &Connection) -> Result<()> {
+    loop {
+        match resolve(conn) {
+            Ok(_) => return Ok(()),
+            Err(Error::Dependency(interfaces::ResolveError::Missing { caller, .. })) => {
+                conn.execute("UPDATE packages SET approved=NULL WHERE id=?1", [caller])?;
+            }
+            Err(other) => return Err(other),
+        }
+    }
+}

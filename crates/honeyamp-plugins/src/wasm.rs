@@ -1,0 +1,158 @@
+//! One-shot execution of import-free WebAssembly plugins.
+
+use wasmi::{Config, EnforcedLimits, Engine, Instance, Module, Store, StoreLimitsBuilder};
+
+use crate::{MAX_MESSAGE, MAX_MODULE};
+
+const FUEL: u64 = 10_000_000;
+const MAX_MEMORY: usize = 32 * 1024 * 1024;
+const MAX_TABLE_ELEMENTS: usize = 65_536;
+
+/// Pass opaque bytes to a fresh wasm32 instance. All guest allocations die with the store.
+pub fn invoke(module: &[u8], request: &[u8]) -> Result<Vec<u8>, String> {
+    if module.len() > MAX_MODULE {
+        return Err("WebAssembly module too large".into());
+    }
+    if request.len() > MAX_MESSAGE {
+        return Err("Plugin request too large".into());
+    }
+    let mut config = Config::default();
+    config
+        .consume_fuel(true)
+        .set_max_recursion_depth(256)
+        .set_max_stack_height(1024 * 1024)
+        .wasm_multi_memory(false)
+        .ignore_custom_sections(true)
+        .enforced_limits(EnforcedLimits::strict());
+    let engine = Engine::new(&config);
+    let module = Module::new(&engine, module).map_err(|e| format!("Invalid WebAssembly: {e}"))?;
+    if module.imports().next().is_some() {
+        return Err("WebAssembly imports are forbidden".into());
+    }
+
+    let limits = StoreLimitsBuilder::new()
+        .memories(1)
+        .memory_size(MAX_MEMORY)
+        .tables(1)
+        .table_elements(MAX_TABLE_ELEMENTS)
+        .trap_on_grow_failure(true)
+        .build();
+    let mut store = Store::new(&engine, limits);
+    store.limiter(|limits| limits);
+    // Instantiation runs the start function, which shares the call's fuel budget.
+    store.set_fuel(FUEL).map_err(|e| e.to_string())?;
+    let instance = Instance::new(&mut store, &module, &[]).map_err(|e| e.to_string())?;
+    let memory = instance.get_memory(&store, "memory").ok_or("Missing plugin memory")?;
+    let alloc = instance
+        .get_typed_func::<i32, i32>(&store, "honeyamp_alloc")
+        .map_err(|_| "Missing or invalid honeyamp_alloc")?;
+    let call = instance
+        .get_typed_func::<(i32, i32), i64>(&store, "honeyamp_call")
+        .map_err(|_| "Missing or invalid honeyamp_call")?;
+
+    let len = request.len() as i32;
+    let ptr = alloc.call(&mut store, len).map_err(|e| e.to_string())?;
+    memory.write(&mut store, ptr as u32 as usize, request).map_err(|_| "Plugin request outside memory")?;
+    let reply = call.call(&mut store, (ptr, len)).map_err(|e| e.to_string())? as u64;
+    let offset = (reply >> 32) as usize;
+    let size = reply as u32 as usize;
+    if size > MAX_MESSAGE {
+        return Err("Plugin reply too large".into());
+    }
+    memory
+        .data(&store)
+        .get(offset..)
+        .and_then(|tail| tail.get(..size))
+        .map(<[u8]>::to_vec)
+        .ok_or_else(|| "Plugin reply outside memory".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plugin(fields: &str, alloc: &str, call: &str) -> Vec<u8> {
+        wat::parse_str(format!(
+            r#"(module {fields}
+                (memory (export "memory") 1)
+                (func (export "honeyamp_alloc") (param i32) (result i32) {alloc})
+                (func (export "honeyamp_call") (param i32 i32) (result i64) {call}))"#
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn passes_opaque_bytes_and_discards_guest_state() {
+        let module = plugin(
+            "",
+            "i32.const 16",
+            "i32.const 0 i32.load8_u if unreachable end
+             i32.const 0 i32.const 1 i32.store8
+             local.get 0 i64.extend_i32_u i64.const 32 i64.shl
+             local.get 1 i64.extend_i32_u i64.or",
+        );
+        for request in [b"\x00\xff!".as_slice(), b""] {
+            assert_eq!(invoke(&module, request).unwrap(), request);
+        }
+    }
+
+    #[test]
+    fn allows_maximum_message_after_memory_growth() {
+        let module = plugin(
+            "",
+            "i32.const 16 memory.grow drop i32.const 65536",
+            "local.get 0 i64.extend_i32_u i64.const 32 i64.shl
+             local.get 1 i64.extend_i32_u i64.or",
+        );
+        let request = vec![0x80; MAX_MESSAGE];
+        assert_eq!(invoke(&module, &request).unwrap(), request);
+    }
+
+    #[test]
+    fn rejects_invalid_modules_imports_and_missing_exports() {
+        assert!(invoke(b"(module)", b"").is_err());
+        assert!(invoke(&wat::parse_str("(module)").unwrap(), b"").is_err());
+        let module = plugin(r#"(import "wasi_snapshot_preview1" "random_get" (func))"#, "i32.const 0", "i64.const 0");
+        assert!(invoke(&module, b"").unwrap_err().contains("imports"));
+    }
+
+    #[test]
+    fn bounds_inputs_and_guest_ranges() {
+        assert!(invoke(&vec![0; MAX_MODULE + 1], b"").unwrap_err().contains("module too large"));
+        let module = plugin("", "i32.const -1", "i64.const 0");
+        assert!(invoke(&module, &vec![0; MAX_MESSAGE + 1]).unwrap_err().contains("request too large"));
+        assert!(invoke(&module, b"x").unwrap_err().contains("outside"));
+        for reply in ["0xffffffff00000002", "0x0000ffff00000002"] {
+            let module = plugin("", "i32.const 0", &format!("i64.const {reply}"));
+            assert!(invoke(&module, b"").unwrap_err().contains("outside"));
+        }
+        let module = plugin("", "i32.const 0", "i64.const 0xffffffff");
+        assert!(invoke(&module, b"").unwrap_err().contains("reply too large"));
+    }
+
+    #[test]
+    fn meters_start_allocator_and_call() {
+        let spin = "(loop br 0) unreachable";
+        for module in [
+            plugin(&format!("(func $start {spin}) (start $start)"), "i32.const 0", "i64.const 0"),
+            plugin("", spin, "i64.const 0"),
+            plugin("", "i32.const 0", spin),
+        ] {
+            let error = invoke(&module, b"").unwrap_err();
+            assert!(error.contains("fuel"), "{error}");
+        }
+    }
+
+    #[test]
+    fn bounds_resources_and_returns_traps() {
+        for (fields, call) in [
+            ("", "unreachable"),
+            ("(func $f call $f)", "call $f i64.const 0"),
+            ("", "i32.const 512 memory.grow drop i64.const 0"),
+            ("(table 65537 funcref)", "i64.const 0"),
+            ("(table 1 funcref) (table 1 funcref)", "i64.const 0"),
+        ] {
+            assert!(invoke(&plugin(fields, "i32.const 0", call), b"").is_err());
+        }
+    }
+}
