@@ -41,7 +41,8 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Fixed
 
-- Pressing `b` in full-screen lyrics now shows spectrum bars even for tracks without lyrics.
+- The outline around the selected control follows settings dialogs, menus and setup pages as they slide into view.
+- On tracks without lyrics, press `b` in the full-screen lyrics view to toggle spectrum bars without moving the cover.
 - The catalog no longer offers the bundled versions of LRCLIB and Artist Pictures for download.
 - Rectangular playlist covers are cropped to a centred square so they no longer overlap the playlist name.
 - Click a playlist track once to play it, or drag it to change its position.

@@ -724,7 +724,21 @@ impl View<'_> {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(tab.label())
         });
-        row().mt(px(12.0)).gap(px(4.0)).flex_wrap().children(tabs)
+        let hint = |key, forward| {
+            let tab = self.state.rows.plugin_tab.step(forward);
+            self.click("plugin-tab-key", usize::from(forward), Event::PluginTab(tab))
+                .justify_center()
+                .w(px(21.0))
+                .h(px(21.0))
+                .rounded(px(5.0))
+                .bg(white(0.06))
+                .border_1()
+                .border_color(white(0.12))
+                .text_color(rgb(DIM))
+                .text_size(px(12.0))
+                .child(key)
+        };
+        row().mt(px(12.0)).gap(px(4.0)).flex_wrap().child(hint("[", false)).children(tabs).child(hint("]", true))
     }
 
     fn body(&self, scan: Option<Div>, offset: f32) -> Div {
@@ -1122,9 +1136,6 @@ impl MainWindow {
         }
         let opened = *state.opened.get_or_insert(now);
         let amount = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(now);
-        if amount < 1.0 || state.closing.is_some() {
-            state.motion.align();
-        }
         let transition = |seconds| {
             state
                 .changed
@@ -1133,6 +1144,11 @@ impl MainWindow {
         let incoming = transition(0.245);
         let outgoing = transition(0.125);
         let offset = state.previous.as_ref().map_or(0.0, |old| old.direction * 13.0 * (1.0 - incoming));
+        state.motion.align_while_sliding(match layer {
+            1 => menu_opacity < 1.0,
+            2 => dialog_opacity < 1.0,
+            _ => amount < 1.0 || state.closing.is_some() || (offset != 0.0 && state.focus == Focus::Row),
+        });
         if incoming >= 1.0 {
             state.previous = None;
         }

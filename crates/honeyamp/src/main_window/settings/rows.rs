@@ -192,6 +192,13 @@ pub(super) enum PluginTab {
 impl PluginTab {
     pub const ALL: [Self; 3] = [Self::Installed, Self::Catalog, Self::Sources];
 
+    pub fn step(self, forward: bool) -> Self {
+        let tabs = Self::ALL;
+        let index = tabs.iter().position(|tab| *tab == self).unwrap();
+        let step = if forward { 1 } else { tabs.len() - 1 };
+        tabs[(index + step) % tabs.len()]
+    }
+
     pub fn label(self) -> &'static str {
         tr(match self {
             Self::Installed => "settings-installed",

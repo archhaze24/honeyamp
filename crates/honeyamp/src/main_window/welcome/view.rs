@@ -652,6 +652,7 @@ impl MainWindow {
         };
         let progress = clock.tween_at(entered, 0.0, 1.0, Motion { seconds: 0.2, ..Motion::REFLOW }).value(frame.now);
         state.motion.opacity(if state.picker.is_some() { menu } else { shown });
+        state.motion.align_while_sliding(shown < 1.0 || progress < 1.0 || (state.picker.is_some() && menu < 1.0));
         let flare = if state.page == Page::Start && opened == entered {
             opening_flare(frame.now.since(opened), clock.reduce_motion())
         } else {

@@ -39,6 +39,7 @@ struct State {
     reduced: bool,
     moving: bool,
     following: bool,
+    sliding: bool,
     layer: u8,
     opacity: f32,
     target: Option<Bounds<Pixels>>,
@@ -121,8 +122,13 @@ impl PopupMotion {
         state.values.retain(|_, change| !change.highlight);
     }
 
-    pub(super) fn align(&self) {
-        self.0.borrow_mut().ring = None;
+    /// Follow the moving container through its final frame. Resume spring
+    /// motion for navigation between controls once their parent has settled.
+    pub(super) fn align_while_sliding(&self, sliding: bool) {
+        let mut state = self.0.borrow_mut();
+        if std::mem::replace(&mut state.sliding, sliding) || sliding {
+            state.ring = None;
+        }
     }
 
     pub(super) fn layer(&self, layer: u8) {
@@ -198,6 +204,21 @@ impl PopupMotion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ring_tracks_the_popup_until_it_stops_then_glides_between_fields() {
+        let motion = PopupMotion::default();
+        for y in [9., 5., 2., 0.] {
+            motion.align_while_sliding(y > 0.);
+            let mut state = motion.0.borrow_mut();
+            state.target = Some(Bounds::new(point(px(0.), px(y)), size(px(80.), px(20.))));
+            assert_eq!(state.bounds(), state.target);
+        }
+        motion.align_while_sliding(false);
+        let mut state = motion.0.borrow_mut();
+        state.target.as_mut().unwrap().origin.y = px(40.);
+        assert_eq!(state.bounds().unwrap().top(), px(0.));
+    }
 
     #[test]
     fn wrapping_reanchors_the_ring_and_highlight_without_cancelling_resize() {

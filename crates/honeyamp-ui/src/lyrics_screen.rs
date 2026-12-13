@@ -83,12 +83,14 @@ const CENTERED_COVER: f32 = 440.0;
 /// Room under that cover for the track: the space above the title, the title, the
 /// artists, the album line, a row of buttons and the note.
 const CENTERED_TEXT: f32 = 26.0 + 38.0 + 6.0 + 22.0 + 22.0 + 32.0 + 26.0;
-const BARS_GAP: f32 = 12.0;
+const BARS_GAP: f32 = 16.0;
+const MIN_BARS: f32 = 16.0;
 
 /// Keep the centred spectrum below the lyrics status and above the controls.
-fn centered_bars(height: f32) -> Option<f32> {
-    let spare = height - ROW_HEIGHT - HEADER_TOP - CENTERED_TEXT - HEADER_COVER.0 - 12.0 - BARS_GAP;
-    (spare >= 16.0).then(|| spare.min((height * 0.065).min(64.0)))
+fn centered_bars(height: f32, cover_bottom: f32, links: bool) -> Option<f32> {
+    let text = if links { CENTERED_TEXT } else { CENTERED_TEXT - 32.0 };
+    let spare = height - ROW_HEIGHT - cover_bottom - text - BARS_GAP;
+    (spare >= MIN_BARS).then(|| spare.min((height * 0.065).min(64.0)))
 }
 /// The window width from which a screen without lyrics shows what plays next.
 const CENTERED_UP_NEXT: f32 = 1200.0;
@@ -171,7 +173,8 @@ fn cover_place(shape: Shape, width: f32, height: f32, up_next_width: f32) -> Bou
             // The cover and the track under it, centred in the height above the
             // transport row, below the notes at the top.
             let free = height - ROW_HEIGHT - HEADER_TOP - (side + CENTERED_TEXT);
-            square((room - side) / 2.0, HEADER_TOP + (free / 2.0).max(0.0), side)
+            let above = (free / 2.0).min(free - BARS_GAP - MIN_BARS).max(0.0);
+            square((room - side) / 2.0, HEADER_TOP + above, side)
         }
     }
 }
@@ -179,7 +182,7 @@ fn cover_place(shape: Shape, width: f32, height: f32, up_next_width: f32) -> Bou
 /// The side of the cover in the middle of a screen without lyrics, `room` wide (what
 /// plays next aside) and `height` tall: as large as leaves room for the track under it.
 fn centered_cover(room: f32, height: f32) -> f32 {
-    let tall = height - ROW_HEIGHT - HEADER_TOP - CENTERED_TEXT - 12.0;
+    let tall = height - ROW_HEIGHT - HEADER_TOP - CENTERED_TEXT - BARS_GAP - MIN_BARS;
     let wide = room - 2.0 * edge_pad(room);
     tall.min(wide).min(CENTERED_COVER).max(HEADER_COVER.0)
 }
@@ -1148,10 +1151,6 @@ impl Render for LyricsScreen {
         let wanted = Shape::of(width, !self.without_lyrics());
         let wanted = self.layout.as_ref().filter(|_| self.layout_frozen).map_or(wanted, |layout| layout.shape);
         let show_next = self.up_next_in(wanted, width);
-        let centered_spectrum =
-            self.bars.clone().filter(|_| self.track.is_some() && !crate::power::still(cx)).zip(centered_bars(height));
-        let centered_height = height - centered_spectrum.as_ref().map_or(0.0, |(_, h)| h + BARS_GAP);
-        let cover_height = |shape| if shape == Shape::Centered { centered_height } else { height };
         let clock = Clock::global(cx);
         let show_format =
             self.format_shown && width >= 900.0 && self.track.as_ref().is_some_and(|track| !track.format.is_empty());
@@ -1161,14 +1160,14 @@ impl Render for LyricsScreen {
         self.format_reveal.set(show_format, clock);
         let layout = self.layout.get_or_insert_with(|| Layout::new(wanted, show_next));
         if layout.shape != wanted {
-            let from = layout.cover(now, width, cover_height(layout.shape));
+            let from = layout.cover(now, width, height);
             layout.change(wanted, from, now, clock);
         }
         layout.up_next.set(show_next, clock);
         let up_next = layout.up_next;
         let column_width = UP_NEXT_WIDTH * up_next.room(now);
         let (shape, shown) = layout.drawn(now);
-        let mut cover_now = layout.cover(now, width, cover_height(layout.shape));
+        let mut cover_now = layout.cover(now, width, height);
         cover_now.origin.y += self.safe_top;
         let (swipe, settling) = self.swipe.sample(now, Clock::global(cx));
         let swipe = if shape == Shape::Stacked { swipe * 0.75 } else { swipe };
@@ -1314,7 +1313,10 @@ impl Render for LyricsScreen {
         let content = match shape {
             Shape::Centered => {
                 // The track under the cover's place, centred on it.
-                let place = cover_place(Shape::Centered, width, centered_height, column_width);
+                let place = cover_place(Shape::Centered, width, height, column_width);
+                let bar_height = centered_bars(height, f32::from(place.bottom()), !self.web_links.is_empty());
+                let centered_spectrum =
+                    self.bars.clone().filter(|_| self.track.is_some() && !crate::power::still(cx)).zip(bar_height);
                 let side = f32::from(place.size.width);
                 let room = width - column_width;
                 let text_width = side.max(420.0).min(room - 2.0 * pad).max(120.0);
@@ -1519,15 +1521,15 @@ mod tests {
         for width in [600.0, 1440.0] {
             for queue in [0.0, UP_NEXT_WIDTH] {
                 for height in [480.0, 720.0, 900.0, 1100.0] {
-                    let bars = centered_bars(height).unwrap();
-                    let cover = cover_place(Shape::Centered, width, height - bars - BARS_GAP, queue);
+                    let cover = cover_place(Shape::Centered, width, height, queue);
+                    let bars = centered_bars(height, f32::from(cover.bottom()), true).unwrap();
                     let bottom = f32::from(cover.bottom()) + CENTERED_TEXT + BARS_GAP + bars;
                     assert!(bottom <= height - ROW_HEIGHT);
                     assert!(cover.top() >= px(HEADER_TOP));
                 }
             }
         }
-        assert!(centered_bars(380.0).is_none());
+        assert!(centered_bars(380.0, HEADER_TOP + HEADER_COVER.0, true).is_none());
     }
 
     #[test]

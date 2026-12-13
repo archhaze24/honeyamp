@@ -810,10 +810,7 @@ impl Settings {
         } else if modifiers.ctrl || modifiers.cmd || modifiers.alt || repeat && !vertical && !left && !right {
             return handled;
         } else if self.section == "plugins" && self.query.trim().is_empty() && matches!(key, Key::Char('[' | ']')) {
-            let tabs = PluginTab::ALL;
-            let index = tabs.iter().position(|tab| *tab == self.rows.plugin_tab).unwrap_or_default();
-            let step = if key == Key::Char(']') { 1 } else { tabs.len() - 1 };
-            Event::PluginTab(tabs[(index + step) % tabs.len()])
+            Event::PluginTab(self.rows.plugin_tab.step(key == Key::Char(']')))
         } else if key == Key::Char('c') {
             Event::Config
         } else if matches!(self.focus, Focus::Sidebar | Focus::Config) {
