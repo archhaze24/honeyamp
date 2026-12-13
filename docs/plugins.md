@@ -41,6 +41,7 @@ It requests no permissions.
 
 Both author fields are optional. Set `author` to a name (up to 128 characters).
 Add `author_link` to make the name clickable in Settings and during installation.
+In Settings, focus the plugin and press `a` to open the profile.
 Use an HTTPS profile URL such as `https://github.com/archhaze24`. A link requires a name.
 These fields are supplied by the plugin and do not verify the author's identity.
 
@@ -309,13 +310,19 @@ when the lookup ends.
 
 ## Connect a plugin catalog
 
-Enable network access. Under **Settings → Plugins → Add source…**, enter the catalog’s direct HTTPS URL and
+Turn on network access in Settings → Network. Choose **Settings → Plugins → Connect official catalog** to browse
+[the honeyamp catalog](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog).
+The player verifies it with the built-in public key.
+
+For another catalog, choose **Add source…** in the same section. Enter the catalog’s direct HTTPS URL and
 the publisher’s Ed25519 public key (64 hex digits). Check the key through a separate
 channel you trust. Choose **Trust and connect**.
 Review each plugin’s permissions before enabling it.
 
 Use **Check for updates** beside a source to refresh its list. Select a package to
-download and review it. Choose **Install** or **Update**, then **Allow and enable**.
+download and review it. If the author provided a link, click the name or press `h` from Cancel
+and then Enter. After five seconds, choose **Install** or **Update**. Select the installed
+plugin and choose **Allow and enable**.
 After an update, **Restore previous version** takes you back one version unless it was revoked. Disconnecting a source disables
 its plugins and their dependents. Reconnecting requires the same URL and key.
 

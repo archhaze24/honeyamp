@@ -18,6 +18,7 @@ All notable changes to honeyamp are documented here. The format follows
 - Choose a [music source](docs/plugins.md#music-sources) in Settings → Plugins to change the library tabs and search. The Shelf example plays tracks from your local library.
 - See a plugin’s author in Settings and during installation. Select the name to open the author’s profile when a link is available.
 - Plugins can add their own [settings](docs/plugins.md#plugin-settings) to the sidebar. Search for them or reset changes under Settings → Modified.
+- Connect the [official plugin catalog](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog) from Settings → Plugins.
 - Install plugins from local files or [signed catalogs](docs/plugins.md#connect-a-plugin-catalog). Review permissions, check for updates and restore the previous version in Settings.
 
 ### Changed
