@@ -59,6 +59,7 @@ enum Event {
     Config,
     Section(usize),
     Sections,
+    LanguageSearch,
     Row(usize),
     Activate(usize),
     Author(usize),
@@ -68,12 +69,23 @@ enum Event {
     Cancel,
 }
 
+struct PreviousPage {
+    section: String,
+    visible: Vec<Item>,
+    scroll: ScrollHandle,
+    motion: PopupMotion,
+    direction: f32,
+}
+
 struct Menu {
     index: usize,
     selected: Option<usize>,
     choices: Vec<String>,
     scroll: ScrollHandle,
     sections: bool,
+    languages: Option<Vec<String>>,
+    filtering: bool,
+    query: String,
 }
 
 impl Menu {
@@ -81,7 +93,27 @@ impl Menu {
         let index = selected.unwrap_or(0);
         let scroll = ScrollHandle::new();
         scroll.scroll_to_item(index);
-        Self { index, selected, choices, scroll, sections }
+        Self { index, selected, choices, scroll, sections, languages: None, filtering: false, query: String::new() }
+    }
+
+    fn filter(&mut self, query: &str) {
+        let Some(all) = &self.languages else { return };
+        let current = self.selected.and_then(|i| all.get(i));
+        self.query = query.into();
+        self.choices = all
+            .iter()
+            .filter(|code| {
+                honeyamp_i18n::Language::parse(code).is_some_and(|lang| super::welcome::language_matches(lang, query))
+            })
+            .cloned()
+            .collect();
+        self.index = self.choices.iter().position(|v| Some(v) == current).unwrap_or(0);
+        self.scroll.set_offset(Default::default());
+        self.scroll.scroll_to_item(self.index);
+    }
+
+    fn selected_choice(&self, option: &str) -> bool {
+        self.selected.and_then(|i| self.languages.as_ref().unwrap_or(&self.choices).get(i)).is_some_and(|v| v == option)
     }
 }
 
@@ -163,7 +195,8 @@ pub(super) struct Settings {
     motion: PopupMotion,
     hovered: Rc<Cell<Option<(&'static str, usize)>>>,
     opened: Option<Time>,
-    changed: Option<(Time, f32)>,
+    changed: Option<Time>,
+    previous: Option<PreviousPage>,
     closing: Option<Time>,
     picker_generation: u64,
 }
@@ -199,9 +232,17 @@ impl Settings {
         let link_url = cx.new(|cx| TextInput::new("", window, cx));
         cx.subscribe_in(&input, window, |this, input, event: &TextInputEvent, _, cx| {
             if let Some(state) = &mut this.settings
-                && state.focus == Focus::Search
                 && *event == TextInputEvent::Changed
             {
+                if let Some(menu) = state.menu.as_mut().filter(|m| m.filtering) {
+                    menu.filter(input.read(cx).text());
+                    state.motion.jump();
+                    cx.notify();
+                    return;
+                }
+                if state.focus != Focus::Search {
+                    return;
+                }
                 state.query = input.read(cx).text().into();
                 state.update_list();
                 cx.notify();
@@ -231,6 +272,7 @@ impl Settings {
             hovered: Rc::default(),
             opened: None,
             changed: None,
+            previous: None,
             closing: None,
             picker_generation: 0,
         }
@@ -251,6 +293,7 @@ impl Settings {
     }
 
     fn reselect(&mut self) {
+        self.previous = None;
         if !self.rows.sections.contains(&self.section) {
             self.section = "plugins".into();
             self.menu = None;
@@ -289,7 +332,8 @@ impl Settings {
     }
 
     pub(super) fn editing_text(&self) -> bool {
-        matches!(self.focus, Focus::Search | Focus::Edit)
+        self.menu.as_ref().is_some_and(|m| m.filtering)
+            || matches!(self.focus, Focus::Search | Focus::Edit)
             || matches!(self.dialog, Some(Dialog { prompt: Prompt::AddLink | Prompt::AddSource, index: 0 | 1, .. }))
     }
 
@@ -388,7 +432,11 @@ impl Settings {
                         let choices = self.rows.choices(item, choices);
                         let current = raw(&field.value);
                         let selected = choices.iter().position(|s| *s == current);
-                        self.menu = Some(Menu::new(choices, selected, false));
+                        let mut menu = Menu::new(choices, selected, false);
+                        if matches!(item, Item::Scalar(honeyamp_core::config::Preference::Language)) {
+                            menu.languages = Some(menu.choices.clone());
+                        }
+                        self.menu = Some(menu);
                     }
                     PreferenceKind::Toggle => return self.change(Some((!field.checked()).to_string())),
                     _ if field.key == "link-add" => {
@@ -522,7 +570,14 @@ impl Settings {
                 }
             }
             Event::Close => self.closing = Some(Clock::global(cx).now()),
+            Event::LanguageSearch => {
+                let menu = self.menu.as_mut().filter(|m| m.languages.is_some())?;
+                menu.filtering = true;
+                let query = menu.query.clone();
+                self.edit_input(&query, window, cx);
+            }
             Event::Search => {
+                self.previous = None;
                 self.focus = Focus::Search;
                 self.edit_input(&self.query, window, cx);
             }
@@ -535,11 +590,23 @@ impl Settings {
                 self.menu = Some(Menu::new(self.rows.sections.clone(), Some(self.section_index()), true));
             }
             Event::Section(index) => {
+                if self.section_index().abs_diff(index) > 1 {
+                    self.motion.jump();
+                }
                 if self.section != self.rows.sections[index] || !self.query.is_empty() {
                     let now = Clock::global(cx).now();
-                    let distance =
-                        if self.changed.is_some_and(|(last, _)| now.since(last) < 0.14) { 3.0 } else { 10.0 };
-                    self.changed = Some((now, if index < self.section_index() { -distance } else { distance }));
+                    let animate = self.query.is_empty()
+                        && !Clock::global(cx).reduce_motion()
+                        && !self.changed.is_some_and(|last| now.since(last) < 0.125);
+                    let direction = if index < self.section_index() { -1.0 } else { 1.0 };
+                    self.previous = animate.then(|| PreviousPage {
+                        section: std::mem::take(&mut self.section),
+                        visible: std::mem::take(&mut self.visible),
+                        scroll: std::mem::replace(&mut self.scroll, ScrollHandle::new()),
+                        motion: PopupMotion::default(),
+                        direction,
+                    });
+                    self.changed = Some(now);
                 }
                 self.section = self.rows.sections[index].clone();
                 self.query.clear();
@@ -604,6 +671,21 @@ impl Settings {
         if self.closing.is_some() || repeat && matches!(key, Key::Enter | Key::Escape) {
             return handled;
         }
+        if let Some(menu) = self.menu.as_mut().filter(|m| m.filtering) {
+            match key {
+                Key::Escape | Key::Enter | Key::Up | Key::Down | Key::Tab => {
+                    if key == Key::Enter && menu.choices.is_empty() {
+                        return handled;
+                    }
+                    menu.filtering = false;
+                    window.focus(&self.handle, cx);
+                }
+                _ => return (false, None),
+            }
+        }
+        if repeat && (vertical || left || right) {
+            self.motion.jump();
+        }
         if key == Key::Space {
             return (false, None);
         }
@@ -620,11 +702,20 @@ impl Settings {
         } else if key == Key::Escape {
             Event::Cancel
         } else if let Some(menu) = &mut self.menu {
-            if key == Key::Enter {
+            if key == Key::Char('/') && menu.languages.is_some() {
+                Event::LanguageSearch
+            } else if key == Key::Enter {
+                if menu.choices.is_empty() {
+                    return handled;
+                }
                 Event::Choose(menu.index)
             } else {
                 if vertical || key == Key::Tab || left || right {
+                    let prior = menu.index;
                     menu.index = destination(menu.index, menu.choices.len(), key, shift);
+                    if prior.abs_diff(menu.index) > 1 {
+                        self.motion.jump();
+                    }
                     menu.scroll.scroll_to_item(menu.index);
                 }
                 return handled;
@@ -778,6 +869,23 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_filter_preserves_the_checked_language_across_result_changes() {
+        let options: Vec<_> = honeyamp_i18n::Language::choices().map(|lang| lang.code().to_owned()).collect();
+        let selected = options.iter().position(|code| code == "ru");
+        let mut menu = Menu::new(options.clone(), selected, false);
+        menu.languages = Some(options);
+        menu.filter("рус");
+        assert_eq!(menu.choices, ["ru"]);
+        assert!(menu.selected_choice("ru"));
+        menu.filter("pirate");
+        assert!(!menu.selected_choice("pirate"));
+        menu.filter("xx-invalid");
+        assert!(menu.choices.is_empty());
+        menu.filter("");
+        assert_eq!(Some(menu.index), selected);
+    }
 
     #[test]
     fn navigation_wraps_in_either_direction_and_handles_empty_results() {

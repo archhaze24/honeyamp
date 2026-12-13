@@ -73,51 +73,21 @@ fn section_icon(section: &str, color: Rgba) -> gpui::Svg {
     svg().data(data).size(px(16.0)).flex_none().text_color(color)
 }
 
-fn help() -> Div {
-    let mut bar = row()
-        .flex_none()
-        .flex_wrap()
-        .justify_center()
-        .gap(px(10.0))
-        .border_t_1()
-        .border_color(white(0.09))
-        .py(px(10.0))
-        .px(px(6.0))
-        .text_size(px(11.0))
-        .line_height(px(15.0))
-        .text_color(rgb(0xc9c5c0));
-    for (keys, label) in [
-        ("j k", "welcome-move"),
-        ("h l", "settings-panels"),
-        ("↵", "settings-edit"),
-        ("r", "settings-reset"),
-        ("/", "settings-search"),
-        ("Esc", "platform-back"),
-    ] {
-        bar = bar.child(
-            row()
-                .gap(px(4.0))
-                .children(keys.split_whitespace().map(|key| {
-                    row()
-                        .justify_center()
-                        .min_w(px(19.0))
-                        .h(px(20.0))
-                        .px(px(5.0))
-                        .rounded(px(5.0))
-                        .border_1()
-                        .border_color(white(0.12))
-                        .bg(white(0.05))
-                        .text_color(rgb(INK))
-                        .child(key)
-                }))
-                .child(tr(label)),
-        );
-    }
-    bar
+fn modified_dot(palette: Palette, amount: f32) -> Div {
+    div().flex_none().size(px(6.0 * amount)).rounded_full().bg(palette.accent_wash(amount))
+}
+
+fn reset_icon(palette: Palette) -> Div {
+    div().text_color(palette.accent_soft).text_size(px(17.0)).line_height(px(19.0)).child("↶")
 }
 
 struct View<'a> {
     state: &'a Settings,
+    section: &'a str,
+    visible: &'a [Item],
+    scroll: &'a gpui::ScrollHandle,
+    effects: &'a super::PopupMotion,
+    outgoing: bool,
     window: &'a Window,
     font: gpui::Font,
     palette: Palette,
@@ -128,14 +98,14 @@ struct View<'a> {
 
 impl View<'_> {
     fn focused(&self, focus: Focus) -> bool {
-        self.state.dialog.is_none() && self.state.menu.is_none() && self.state.focus == focus
+        !self.outgoing && self.state.dialog.is_none() && self.state.menu.is_none() && self.state.focus == focus
     }
 
     fn click(&self, id: &'static str, index: usize, event: Event) -> Stateful<Div> {
         let entity = self.entity.clone();
         let hovered = self.state.hovered.clone();
         let key = (id, index);
-        let hover = self.state.motion.value(format!("hover-{id}-{index}"), hovered.get() == Some(key));
+        let hover = self.effects.value(format!("hover-{id}-{index}"), hovered.get() == Some(key));
         row()
             .id(key)
             .relative()
@@ -189,7 +159,7 @@ impl View<'_> {
     }
 
     fn button(&self, id: &'static str, index: usize, event: Event, focused: bool) -> Stateful<Div> {
-        let amount = self.state.motion.value(format!("button-{id}-{index}"), focused);
+        let amount = self.effects.value(format!("button-{id}-{index}"), focused);
         let primary = id == "settings-ok";
         self.click(id, index, event)
             .justify_center()
@@ -280,7 +250,7 @@ impl View<'_> {
         let nav = state.rows.sections.iter().map(String::as_str).enumerate().map(|(index, section)| {
             let active = section == state.section && state.query.trim().is_empty();
             let focused = section == state.section && self.focused(Focus::Sidebar);
-            let amount = state.motion.value(format!("section-{section}"), active);
+            let amount = self.effects.value(format!("section-{section}"), active);
             let color = mix(rgb(0xd4d0cb), self.palette.accent_soft, amount);
             div()
                 .when(matches!(section, "modified" | "lrclib"), |item| {
@@ -288,7 +258,7 @@ impl View<'_> {
                 })
                 .child(
                     self.click("settings-section", index, Event::Section(index))
-                        .h(px(31.0))
+                        .h(px(30.0))
                         .px(px(8.0))
                         .w_full()
                         .gap(px(9.0))
@@ -296,7 +266,9 @@ impl View<'_> {
                         .border_1()
                         .border_color(white(0.0))
                         .text_color(color)
-                        .bg(self.palette.accent_wash(0.13 * amount))
+                        .when(!self.focused(Focus::Sidebar), |button| {
+                            button.bg(self.palette.accent_wash(0.13 * amount))
+                        })
                         .when(focused, |button| button.child(state.motion.marker()))
                         .child(section_icon(section, color))
                         .child(div().flex_1().min_w_0().truncate().child(state.rows.title(section)))
@@ -330,7 +302,7 @@ impl View<'_> {
         let active = self.focused(Focus::Edit) && state.index == index;
         let event = Event::Activate(index);
         if matches!(field.kind, PreferenceKind::Toggle) {
-            let on = state.motion.value(format!("toggle-{}", field.key), field.checked());
+            let on = self.effects.value(format!("toggle-{}", field.key), field.checked());
             return row().child(
                 self.click("settings-toggle", index, event)
                     .flex_none()
@@ -374,9 +346,9 @@ impl View<'_> {
             115.0
         };
         let natural = (text_width + if choice { 41.0 } else { 23.0 }).min(limit);
-        let target = if active { if self.narrow { 102.0 } else { 192.0 } } else { natural };
+        let target = if active { self.editor_space(field) } else { natural };
         let key = format!("width-{}", field.key);
-        let width = if choice { state.motion.dimension(key, target) } else { state.motion.editor_width(key, target) };
+        let width = if choice { self.effects.dimension(key, target) } else { self.effects.editor_width(key, target) };
         if active {
             return row()
                 .relative()
@@ -413,12 +385,26 @@ impl View<'_> {
             )
     }
 
+    fn editor_space(&self, field: &Field) -> f32 {
+        if self.narrow {
+            102.0
+        } else if matches!(field.kind, PreferenceKind::Number { .. }) {
+            115.0
+        } else {
+            192.0
+        }
+    }
+
+    fn detail(&self, item: Item) -> bool {
+        matches!(item, Item::Permission(_)) && PLUGINS.contains(&self.section) && self.state.query.trim().is_empty()
+    }
+
     fn group_heading(&self, item: Item) -> Option<String> {
         let field = self.state.rows.get(item)?;
-        if !self.state.query.trim().is_empty() || self.state.section == "modified" {
+        if !self.state.query.trim().is_empty() || self.section == "modified" {
             return Some(self.state.rows.title(&field.category));
         }
-        match self.state.section.as_str() {
+        match self.section {
             "appearance" => Some(tr(match item {
                 Item::Scalar(Preference::Waveform | Preference::Spectrum) => "settings-player-bar",
                 Item::Scalar(
@@ -502,7 +488,7 @@ impl View<'_> {
                 Item::Plugin(i) => {
                     let entry = &state.rows.installed[i];
                     let label = if entry.enabled { "plugins-disable" } else { "plugins-enable" };
-                    let on = state.motion.value(format!("installed-{}", entry.manifest.id), entry.enabled);
+                    let on = self.effects.value(format!("installed-{}", entry.manifest.id), entry.enabled);
                     return row().child(
                         self.click("settings-package", index, Event::Activate(index))
                             .relative()
@@ -541,12 +527,17 @@ impl View<'_> {
         };
         let heading = self.group_heading(item);
         let same_group = |other: &Item| state.rows.get(*other).is_some() && self.group_heading(*other) == heading;
-        let first = index == 0 || !same_group(&state.visible[index - 1]);
-        let last = !state.visible.get(index + 1).is_some_and(same_group);
+        let first = index == 0 || !same_group(&self.visible[index - 1]);
+        let last = !self.visible.get(index + 1).is_some_and(same_group);
         let plugin = matches!(item, Item::Permission(_));
-        let detail = plugin && PLUGINS.contains(&state.section.as_str()) && state.query.trim().is_empty();
-        let modified =
-            state.motion.dimension(format!("modified-{}", field.key), f32::from(field.resettable() && !detail));
+        let detail = self.detail(item);
+        // The permission summary has no reset control. Never retarget the
+        // animation of the editable permission row when switching pages.
+        let modified = if detail {
+            0.0
+        } else {
+            self.effects.dimension(format!("modified-{}", field.key), f32::from(field.resettable()))
+        };
         let link_button = field.key == "link-add" || field.key.starts_with("link-remove:");
         let name = if detail {
             tr(if field.checked() { "settings-plugin-enabled" } else { "settings-plugin-disabled" }).into()
@@ -564,13 +555,7 @@ impl View<'_> {
             .gap(px(3.0))
             .when(!link_button, |label| {
                 label.child(row().child(bold().min_w_0().child(name)).when(modified > 0.0, |line| {
-                    line.child(
-                        div()
-                            .ml(px(7.0 * modified))
-                            .size(px(6.0 * modified))
-                            .rounded_full()
-                            .bg(self.palette.accent_wash(modified)),
-                    )
+                    line.child(modified_dot(self.palette, modified).ml(px(7.0 * modified)))
                 }))
             })
             .child(small().child(if detail { tr("settings-bundled").into() } else { field.info.clone() }));
@@ -605,7 +590,31 @@ impl View<'_> {
             );
         }
         let entity = self.entity.clone();
-        let amount = state.motion.value(format!("row-{}", field.key), focused);
+        let amount = self.effects.value(format!("row-{}", field.key), focused);
+        // Keep the description's wrap width constant as the editor opens
+        // and the reset action appears or disappears beside it.
+        let editable = matches!(field.kind, PreferenceKind::Number { .. } | PreferenceKind::Text)
+            && !link_button
+            && field.item != Item::Folders;
+        let controls = row()
+            .flex_none()
+            .justify_end()
+            .gap(px(7.0))
+            .when(editable, |controls| controls.w(px(self.editor_space(field) + 34.0)))
+            .when(modified > 0.0, |line| {
+                line.child(
+                    self.click("settings-reset", index, Event::Reset(index))
+                        .opacity(modified)
+                        .ml(px(-7.0 * (1.0 - modified)))
+                        .w(px(27.0 * modified))
+                        .h(px(27.0))
+                        .overflow_hidden()
+                        .rounded(px(6.0))
+                        .justify_center()
+                        .child(reset_icon(self.palette)),
+                )
+            })
+            .when(!detail, |line| line.child(self.control(field, index)));
         let line = row()
             .id(("settings-row", index))
             .relative()
@@ -626,22 +635,7 @@ impl View<'_> {
                 })
             })
             .child(label)
-            .when(modified > 0.0, |line| {
-                line.child(
-                    self.click("settings-reset", index, Event::Reset(index))
-                        .opacity(modified)
-                        .ml(px(-7.0 * (1.0 - modified)))
-                        .w(px(27.0 * modified))
-                        .h(px(27.0))
-                        .overflow_hidden()
-                        .rounded(px(6.0))
-                        .justify_center()
-                        .text_color(self.palette.accent_soft)
-                        .text_size(px(17.0))
-                        .child("↶"),
-                )
-            })
-            .when(!detail, |line| line.child(self.control(field, index)));
+            .when(!detail, |line| line.child(controls));
         let group = div()
             .border_t_1()
             .border_l_1()
@@ -668,7 +662,7 @@ impl View<'_> {
     fn body(&self, scan: Option<Div>, offset: f32) -> Div {
         let state = self.state;
         let searching = !state.query.trim().is_empty();
-        let heading = if searching { tr("settings-results").to_owned() } else { state.rows.title(&state.section) };
+        let heading = if searching { tr("settings-results").to_owned() } else { state.rows.title(self.section) };
         let title = column()
             .child(
                 row()
@@ -679,44 +673,44 @@ impl View<'_> {
                             .line_height(px(32.0))
                             .child(heading),
                     )
-                    .when(searching, |line| line.child(state.visible.len().to_string())),
+                    .when(searching, |line| line.child(self.visible.len().to_string())),
             )
             .when_some(scan, |title, scan| title.child(div().mt(px(9.0)).child(scan)))
-            .when(!searching && state.section != "appearance", |header| header.mb(px(12.0)));
+            .when(!searching && self.section != "appearance", |header| header.mb(px(12.0)));
         let offline = state.rows.get(Item::Scalar(Preference::Network)).is_some_and(|field| !field.checked());
-        let changed = state.visible.iter().any(|item| state.rows.get(*item).is_some_and(Field::resettable));
-        div().flex_1().min_w_0().min_h_0().overflow_hidden().bg(white(0.012)).child(
+        let changed =
+            self.visible.iter().any(|item| !self.detail(*item) && state.rows.get(*item).is_some_and(Field::resettable));
+        div().absolute().left_0().w_full().top(px(offset)).h_full().child(
             div()
-                .id("settings-content")
+                .id(if self.outgoing { "settings-previous" } else { "settings-content" })
                 .size_full()
                 .overflow_y_scroll()
-                .track_scroll(&state.scroll)
+                .track_scroll(self.scroll)
                 .p(px(if self.narrow { 12.0 } else { 17.0 }))
                 .child(title)
-                .children(
-                    state
-                        .visible
-                        .iter()
-                        .enumerate()
-                        .map(|(index, item)| div().relative().top(px(offset)).child(self.setting(index, *item))),
-                )
-                .when(state.visible.is_empty(), |list| {
+                .children(self.visible.iter().enumerate().map(|(index, item)| self.setting(index, *item)))
+                .when(self.visible.is_empty(), |list| {
                     list.child(small().mt(px(12.0)).child(tr(if searching {
                         "settings-empty"
                     } else {
                         "settings-defaults"
                     })))
                 })
-                .when(
-                    !searching && offline && (state.section == "plugins" || PLUGINS.contains(&state.section.as_str())),
-                    |list| list.child(small().mt(px(14.0)).child(tr("settings-offline"))),
-                )
+                .when(!searching && offline && (self.section == "plugins" || PLUGINS.contains(&self.section)), |list| {
+                    list.child(small().mt(px(14.0)).child(tr("settings-offline")))
+                })
                 .when(changed, |list| {
-                    list.child(small().mt(px(14.0)).child(format!(
-                        "● {}    ·    ↶ {}",
-                        tr("settings-modified"),
-                        tr("settings-reset")
-                    )))
+                    list.child(
+                        row()
+                            .mt(px(14.0))
+                            .gap(px(6.0))
+                            .flex_wrap()
+                            .child(modified_dot(self.palette, 1.0))
+                            .child(small().child(tr("settings-modified")))
+                            .child(small().child("·"))
+                            .child(reset_icon(self.palette))
+                            .child(small().child(tr("settings-reset"))),
+                    )
                 }),
         )
     }
@@ -732,7 +726,9 @@ impl View<'_> {
         };
         let width = (self.viewport.0 - 20.0).clamp(1.0, 202.0);
         let left = (f32::from(anchor.right()) - width).min(self.viewport.0 - width - 8.0).max(8.0);
-        let desired = (menu.choices.len() as f32 * 30.0 + 12.0).min(248.0);
+        let search_height = if menu.languages.is_some() { 36.0 } else { 0.0 };
+        let count = menu.languages.as_ref().unwrap_or(&menu.choices).len();
+        let desired = (count as f32 * 30.0 + 12.0).min(248.0) + search_height;
         let above = f32::from(anchor.top()) - 12.0;
         let below = self.viewport.1 - f32::from(anchor.bottom()) - 12.0;
         let up = below < desired && above > below;
@@ -740,8 +736,8 @@ impl View<'_> {
         let top = if up { f32::from(anchor.top()) - height - 4.0 } else { f32::from(anchor.bottom()) + 4.0 };
         let options = menu.choices.iter().map(String::as_str).enumerate().map(|(index, option)| {
             let text = if menu.sections { state.rows.title(option) } else { state.visible[state.index].label(option) };
-            let focused = index == menu.index;
-            let amount = state.motion.value(format!("option-{option}"), focused);
+            let focused = index == menu.index && !menu.filtering;
+            let amount = self.effects.value(format!("option-{option}"), focused);
             self.click("settings-choice", index, Event::Choose(index))
                 .w_full()
                 .h(px(30.0))
@@ -750,11 +746,14 @@ impl View<'_> {
                 .bg(white(0.08 * amount))
                 .when(focused, |button| button.child(state.motion.marker()))
                 .child(div().flex_1().min_w_0().truncate().child(text))
-                .when(Some(index) == menu.selected, |button| button.text_color(self.palette.accent_soft).child("✓"))
+                .when(menu.selected_choice(option), |button| button.text_color(self.palette.accent_soft).child("✓"))
         });
         let entity = self.entity.clone();
-        let thumb =
-            scrollbar::thumb(height - 12.0, menu.choices.len() as f32 * 30.0, -f32::from(menu.scroll.offset().y));
+        let thumb = scrollbar::thumb(
+            height - 12.0 - search_height,
+            menu.choices.len() as f32 * 30.0,
+            -f32::from(menu.scroll.offset().y),
+        );
         div()
             .absolute()
             .inset_0()
@@ -775,10 +774,47 @@ impl View<'_> {
                     .bg(rgb(0x262527))
                     .shadow(theme::drop_shadow(6.0, 24.0, 0.0, 0.54))
                     .p(px(5.0))
+                    .flex()
+                    .flex_col()
+                    .when(menu.languages.is_some(), |panel| {
+                        panel.child(
+                            row()
+                                .h(px(32.))
+                                .mb(px(4.))
+                                .flex_none()
+                                .relative()
+                                .rounded(px(7.))
+                                .bg(white(0.055))
+                                .when(menu.filtering, |field| {
+                                    field.px(px(10.)).child(state.input.clone()).child(state.motion.marker())
+                                })
+                                .when(!menu.filtering, |field| {
+                                    field.child(
+                                        self.click("settings-language-search", 0, Event::LanguageSearch)
+                                            .size_full()
+                                            .px(px(10.))
+                                            .text_color(rgb(DIM))
+                                            .child(div().flex_1().min_w_0().truncate().child(
+                                                if menu.query.is_empty() {
+                                                    tr("ui-search").to_string()
+                                                } else {
+                                                    menu.query.clone()
+                                                },
+                                            ))
+                                            .child("/"),
+                                    )
+                                }),
+                        )
+                    })
                     .child(
                         div()
                             .id("settings-list")
-                            .size_full()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .when(menu.choices.is_empty(), |list| {
+                                list.child(div().p(px(8.)).text_color(rgb(DIM)).child(tr("app-empty")))
+                            })
                             .overflow_y_scroll()
                             .track_scroll(&menu.scroll)
                             .children(options),
@@ -976,7 +1012,7 @@ impl MainWindow {
         } else {
             0
         };
-        motion.layer(layer);
+        motion.layer(if layer == 0 && state.focus == Focus::Edit { 3 } else { layer });
         let menu_opacity = motion.value("menu", layer == 1);
         let dialog_opacity = motion.value("dialog", layer == 2);
         // Reload applies the language after the new config has arrived.
@@ -988,9 +1024,17 @@ impl MainWindow {
         let now = frame.now;
         let opened = *state.opened.get_or_insert(now);
         let amount = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(now);
-        let offset = state
-            .changed
-            .map_or(0.0, |(time, distance)| clock.tween_at(time, distance, 0.0, Motion::REFLOW).value(now));
+        let transition = |seconds| {
+            state
+                .changed
+                .map_or(1.0, |time| clock.tween_at(time, 0.0, 1.0, Motion { seconds, ..Motion::REFLOW }).value(now))
+        };
+        let incoming = transition(0.245);
+        let outgoing = transition(0.125);
+        let offset = state.previous.as_ref().map_or(0.0, |old| old.direction * 13.0 * (1.0 - incoming));
+        if incoming >= 1.0 {
+            state.previous = None;
+        }
         let closing = state
             .closing
             .map_or(1.0, |time| clock.tween_at(time, 1.0, 0.0, Motion { seconds: 0.15, ..Motion::REFLOW }).value(now));
@@ -1016,6 +1060,11 @@ impl MainWindow {
         let height = (viewport.1 - 20.0).clamp(1.0, 650.0);
         let view = View {
             state,
+            section: &state.section,
+            visible: &state.visible,
+            scroll: &state.scroll,
+            effects: &state.motion,
+            outgoing: false,
             window,
             font: gpui::font(frame.font.clone()),
             palette: frame.palette,
@@ -1027,7 +1076,7 @@ impl MainWindow {
             .relative()
             .flex_none()
             .h(px(44.0))
-            .justify_center()
+            .pl(px(18.0))
             .border_b_1()
             .border_color(white(0.09))
             .child(bold().child(tr("settings-title")))
@@ -1040,20 +1089,47 @@ impl MainWindow {
                     .rounded(px(8.0))
                     .child(icon(Icon::Close, 16.0, rgb(DIM))),
             );
+        let pages = div()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .relative()
+            .overflow_hidden()
+            .bg(white(0.012))
+            .when_some(state.previous.as_ref().filter(|_| outgoing < 1.0), |pages, old| {
+                let previous = View {
+                    state,
+                    section: &old.section,
+                    visible: &old.visible,
+                    scroll: &old.scroll,
+                    effects: &old.motion,
+                    outgoing: true,
+                    window,
+                    font: view.font.clone(),
+                    palette: frame.palette,
+                    entity: cx.entity(),
+                    narrow: view.narrow,
+                    viewport,
+                };
+                pages
+                    .child(previous.body(None, -old.direction * 7.0 * outgoing).opacity(1.0 - outgoing))
+                    .child(div().absolute().inset_0().occlude())
+            })
+            .child(view.body(scan, offset).opacity(if state.previous.is_some() { incoming } else { 1.0 }).occlude());
         let body = div()
             .flex()
             .flex_1()
             .min_h_0()
             .when(view.narrow, |body| body.flex_col())
             .child(view.sidebar())
-            .child(view.body(scan, offset));
+            .child(pages);
         let card = column()
             .relative()
             .top(px((1.0 - amount) * 9.0))
             .opacity(amount * closing)
             .w(px(width))
             .h(px(height))
-            .rounded(px(18.0))
+            .rounded(px(theme::radius::BAR))
             .border_1()
             .border_color(white(0.19))
             .bg(rgb(0x1b1b1d))
@@ -1071,7 +1147,19 @@ impl MainWindow {
                         .child(error),
                 )
             })
-            .child(help());
+            .child(honeyamp_ui::search_popup::shortcut_footer(
+                &[
+                    (2, "j k", tr("welcome-move")),
+                    (4, "h l", tr("settings-panels")),
+                    (0, "enter", tr("settings-edit")),
+                    (6, "r", tr("settings-reset")),
+                    (5, "/", tr("settings-search")),
+                    (1, "escape", tr("platform-back")),
+                ],
+                frame.palette,
+                window,
+                cx,
+            ));
         row()
             .absolute()
             .inset_0()

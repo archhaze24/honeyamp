@@ -1221,8 +1221,6 @@ impl Render for SearchPopup {
         });
 
         let equalizer = footer_equalizer(window, cx);
-        let accent = palette.accent;
-        let dim = palette.text_4;
         let mode_shown = self.mode_shown.value(frame.now);
         if !self.mode_shown.done(frame.now) {
             crate::debug::animate(window, cx, "popup mode");
@@ -1333,30 +1331,47 @@ impl Render for SearchPopup {
                                 entity.update(cx, |this, cx| this.build_list(bounds, window, cx))
                             })),
                     )
-                    .child(
-                        div()
-                            .h(px(FOOTER))
-                            .opacity(mode_shown)
-                            .flex_none()
-                            .relative()
-                            .flex()
-                            .items_center()
-                            .gap(px(18.0))
-                            .px(px(18.0))
-                            .border_t_1()
-                            .border_color(palette.white(0.09))
-                            .bg(palette.black(0.18))
-                            // `overflow_hidden` clips to a rectangle, not to the popup's
-                            // rounded corners: the footer rounds its own, inside the border.
-                            .rounded_b(px(radius::BAR - 1.0))
-                            .text_size(px(text::SMALL.size))
-                            .text_color(palette.text_3)
-                            .child(sized(move |bounds, window, _| {
-                                footer_row(f32::from(bounds.size.width), &hints, equalizer, accent, dim, window)
-                            })),
-                    )
+                    .child(footer(hints, equalizer, palette).opacity(mode_shown))
             })
     }
+}
+
+/// A popup footer with the live equalizer and shortcuts in display order.
+/// Each shortcut gives its priority (lowest rank stays longest), keys and label.
+pub fn shortcut_footer(
+    shortcuts: &[(u8, &'static str, &'static str)],
+    palette: crate::tint::Palette,
+    window: &Window,
+    cx: &App,
+) -> gpui::Div {
+    let hints = shortcuts
+        .iter()
+        .map(|&(rank, keys, label)| {
+            let caps = keys.split_whitespace().map(|key| HintKey::cap(key.into())).collect();
+            FooterHint::new(rank, caps, label)
+        })
+        .collect();
+    footer(FooterHints { hints, name_rank: 3 }, footer_equalizer(window, cx), palette)
+}
+
+fn footer(hints: FooterHints, equalizer: [f32; EQUALIZER_BARS], palette: crate::tint::Palette) -> gpui::Div {
+    div()
+        .h(px(FOOTER))
+        .flex_none()
+        .relative()
+        .flex()
+        .items_center()
+        .px(px(18.0))
+        .border_t_1()
+        .border_color(palette.white(0.09))
+        .bg(palette.black(0.18))
+        // Clipping is rectangular, so round the footer inside the popup's border.
+        .rounded_b(px(radius::BAR - 1.0))
+        .text_size(px(text::SMALL.size))
+        .text_color(palette.text_3)
+        .child(sized(move |bounds, window, _| {
+            footer_row(f32::from(bounds.size.width), &hints, equalizer, palette.accent, palette.text_4, window)
+        }))
 }
 
 /// A key cap of a footer hint.
@@ -1367,6 +1382,15 @@ pub(crate) enum HintKey {
 }
 
 impl HintKey {
+    fn cap(key: SharedString) -> Self {
+        match key.as_ref() {
+            "escape" => Self::Text("esc".into()),
+            "enter" | "Enter" | "Return" | "↵" | "⏎" => Self::Icon(Icon::Enter),
+            "shift" | "Shift" | "⇧" => Self::Icon(Icon::Shift),
+            _ => Self::Text(key),
+        }
+    }
+
     pub(crate) fn kbd(self) -> Kbd {
         match self {
             HintKey::Icon(glyph) => Kbd::icon(glyph),
@@ -1377,12 +1401,7 @@ impl HintKey {
 
 impl SearchShortcutHint {
     pub(crate) fn caps(&self) -> impl Iterator<Item = HintKey> + '_ {
-        self.keys.iter().map(|key| match key.as_ref() {
-            "escape" => HintKey::Text("esc".into()),
-            "enter" | "Enter" | "Return" | "↵" | "⏎" => HintKey::Icon(Icon::Enter),
-            "shift" | "Shift" | "⇧" => HintKey::Icon(Icon::Shift),
-            _ => HintKey::Text(key.clone()),
-        })
+        self.keys.iter().cloned().map(HintKey::cap)
     }
 }
 
