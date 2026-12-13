@@ -19,6 +19,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Changed
 
+- LRCLIB and Artist Pictures now use the [plugin SDK](docs/plugins.md#build-the-bundled-providers). Both ship with the player and keep your cached lyrics and photos.
 - In Settings and first-run setup, the keyboard cursor moves smoothly between controls. Switches, menus and permission changes animate too.
 - Commands such as `:network off` now update `config.toml`. honeyamp copies existing preferences into the file once, so later edits take effect with `:reload-config`.
 

@@ -2,7 +2,7 @@
 
 ## Build the echo example
 
-Echo is a source example. To build it from the repository root, install Rust with rustup
+To build Echo from the repository root, install Rust with rustup
 and add the Wasm target with `rustup target add wasm32-unknown-unknown`.
 
 ```sh
@@ -200,6 +200,41 @@ one enabled provider without creating a cycle. If more than one matches, choose 
 Include `"interface":"example.lookup"` inside `$call` alongside `method` and `params`.
 The provider receives method `interface.call` with all three fields in its `params`.
 The caller receives the result through `resume`.
+
+## Build the bundled providers
+
+[LRCLIB and Artist Pictures](../crates/honeyamp-bundled) use the Rust SDK. The player
+links both handlers into the application and checks their network permissions before
+each request. Enable network access and the desired provider in Settings. Run
+`:lyrics-fetch` while a song plays or run `:artist-pictures on` and open Artists to load missing photos.
+These linked copies are private to the player. Only installed packages satisfy `requires`.
+
+To run the same handlers as WebAssembly plugins against sample responses,
+install the `wasm32-unknown-unknown` target as above and run these commands from the repository root.
+
+```sh
+cargo build -p honeyamp-bundled --examples --target wasm32-unknown-unknown
+cargo test -p honeyamp-plugins --test guest portable_metadata_providers -- --ignored
+```
+
+Both version 1.0.0 providers receive `interface.call` with `params.method` set to `lookup` and lookup fields in `params.params`. The lyrics provider
+(`honeyamp.lyrics`) takes `artist`, `title`, `album` and `duration_s` (whole seconds or
+`null`). It returns LRC timestamps (minutes and seconds) in `{"kind":"synced","text":"[00:01.00]Rain"}`, plain text with
+`kind` set to `plain`, or just a `kind` of `instrumental` or `nothing`.
+
+The photo provider (`honeyamp.artist-picture`) takes `name` and `mbid` (MusicBrainz
+artist ID or `null`). It returns `{"kind":"nothing"}` or a result like this one.
+
+```json
+{"kind":"picture","mbid":"0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0","blob":"image-1"}
+```
+
+Only the photo lookup host and its test fixture support `http.blob`. Ordinary installed plugin calls cannot use it. It takes the same parameters and domain permission as
+`http.get`. The bundled provider can follow redirects between `commons.wikimedia.org`
+and `upload.wikimedia.org`. Pass the string from `{"status":200,"blob":"image-1"}`
+back to the player unchanged. Ignore the handle on other HTTP statuses. A transport
+error ends the lookup. Only the player holds the image bytes, and the handle expires
+when the lookup ends.
 
 ## Connect a plugin catalog
 
