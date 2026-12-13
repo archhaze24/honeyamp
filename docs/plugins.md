@@ -152,6 +152,24 @@ The reply contains `text`, up to 256 KiB of UTF-8. Requests use public HTTPS add
 port 443, with no redirects, custom headers or cookies. A local API call has about six
 seconds for host operations, including downloads.
 
+## Playback notifications
+
+Add `"permissions":["player_events"]` to the manifest. After the user approves the plugin,
+honeyamp calls `player.changed` when playback, the current queue entry, volume, mute,
+shuffle or the queue changes. The value in `request.params` is one event from
+[`events.read`](api.md#watch-for-changes). Return `Ok(Value::Null)` when done.
+
+This permission doesn't include track metadata. Add `player_read` to call
+`player.state` or read recent events. Background handlers can read data and make
+HTTPS requests with the corresponding permissions. The host rejects playback
+commands and playlist edits during delivery.
+
+Events arrive in order, one at a time per plugin. A slow plugin keeps the latest
+32 pending events. If the queue overflows, the next event includes `missed_after`.
+Use it as `after` in `events.read` to recover recent events with a lower `seq` than the current one.
+Delivery starts with the next change. Failed calls are logged to stderr and aren't retried.
+Disabling the plugin discards pending events.
+
 ## Actions and shortcuts
 
 The `actions` map in Echo’s manifest gives each action a key, a label and a description.
