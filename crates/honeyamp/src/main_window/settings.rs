@@ -1,6 +1,7 @@
 //! Settings are displayed from the active configuration. Edits go back through
 //! the window, which refreshes the list only after the change succeeds.
 
+mod catalog;
 mod plugins;
 mod rows;
 use plugins::{Operation, Review};
@@ -23,6 +24,7 @@ pub(super) enum Action {
     Setup,
     OpenConfig,
     PickPlugin,
+    Catalog(Box<catalog::Job>),
     Plugin(Box<Review>),
     Edit(SettingEdit),
     Extra(String, Option<String>),
@@ -87,6 +89,8 @@ enum Prompt {
     ClearFolders,
     Folders(Vec<PathBuf>),
     AddLink,
+    AddSource,
+    RemoveSource(String),
     RemoveLink(String),
 }
 
@@ -103,7 +107,7 @@ impl Dialog {
         match &self.prompt {
             Prompt::Folders(folders) => self.scroll.scroll_to_item(self.index.min(folders.len()) + 1),
             Prompt::Plugin(_) => {}
-            Prompt::AddLink => self.scroll.scroll_to_item(self.index.min(2) + 1),
+            Prompt::AddLink | Prompt::AddSource => self.scroll.scroll_to_item(self.index.min(2) + 1),
             _ if self.index == 0 => self.scroll.set_offset(Default::default()),
             _ => self.scroll.set_offset(-self.scroll.max_offset()),
         }
@@ -112,7 +116,7 @@ impl Dialog {
     fn cancel(&self) -> usize {
         match &self.prompt {
             Prompt::Folders(folders) => folders.len() + 1,
-            Prompt::AddLink => 2,
+            Prompt::AddLink | Prompt::AddSource => 2,
             _ => 0,
         }
     }
@@ -215,8 +219,10 @@ impl Settings {
 
     pub(super) fn refresh(&mut self, config: &Config, grants: [bool; 2], extras: Vec<Extra>) {
         let installed = std::mem::take(&mut self.rows.installed);
+        let sources = std::mem::take(&mut self.rows.sources);
         self.rows = Rows::new(config, grants, extras);
         self.rows.installed = installed;
+        self.rows.sources = sources;
         self.original = config.clone();
         self.error = None;
         self.dialog = None;
@@ -259,7 +265,7 @@ impl Settings {
 
     pub(super) fn editing_text(&self) -> bool {
         matches!(self.focus, Focus::Search | Focus::Edit)
-            || matches!(self.dialog, Some(Dialog { prompt: Prompt::AddLink, index: 0 | 1, .. }))
+            || matches!(self.dialog, Some(Dialog { prompt: Prompt::AddLink | Prompt::AddSource, index: 0 | 1, .. }))
     }
 
     fn update_list(&mut self) {
@@ -307,6 +313,29 @@ impl Settings {
         let item = *self.visible.get(index)?;
         self.select(index);
         match item {
+            Item::AddSource if !self.working => {
+                self.prompt(Prompt::AddSource, 0);
+                self.link_url.update(cx, |input, cx| input.set_text("", window, cx));
+                self.edit_input("", window, cx);
+            }
+            Item::RefreshSource(n) if !self.working => {
+                let source = self.rows.sources.get(n)?;
+                return Some(Action::Catalog(Box::new(catalog::Job::Refresh(source.id.clone(), source.url.clone()))));
+            }
+            Item::Release(n, j) if !self.working => {
+                let source = self.rows.sources.get(n)?;
+                if source.expires <= catalog::now() {
+                    self.error = Some(tr("plugins-source-expired").into());
+                    return None;
+                }
+                return Some(Action::Catalog(Box::new(catalog::Job::Download(
+                    source.id.clone(),
+                    source.releases.get(j)?.clone(),
+                ))));
+            }
+            Item::RemoveSource(n) if !self.working => {
+                self.prompt(Prompt::RemoveSource(self.rows.sources.get(n)?.id.clone()), 0)
+            }
             Item::AddPlugin if !self.working => return Some(Action::PickPlugin),
             Item::Plugin(i) | Item::RemovePlugin(i) | Item::RollbackPlugin(i) if !self.working => {
                 let entry = self.rows.installed.get(i)?;
@@ -388,12 +417,31 @@ impl Settings {
             Prompt::Reset if index > cancel => action = Some(Action::ResetAll),
             Prompt::ClearFolders if index > cancel => action = Some(Action::Folders(Vec::new())),
             Prompt::RemoveLink(key) if index > cancel => action = Some(Action::Extra(key.clone(), None)),
-            Prompt::AddLink if index < cancel => {
+            Prompt::AddLink | Prompt::AddSource if index < cancel => {
                 let input = if index == 0 { &self.input } else { &self.link_url };
                 window.focus(&input.read(cx).focus_handle(cx), cx);
                 dialog.index = index;
                 dialog.reveal();
                 return None;
+            }
+            Prompt::RemoveSource(id) if index > cancel => {
+                let job = catalog::Job::Remove(id.clone());
+                self.dialog = None;
+                return Some(Action::Catalog(Box::new(job)));
+            }
+            Prompt::AddSource if index > cancel => {
+                let url = self.input.read(cx).text().trim();
+                let key = self.link_url.read(cx).text().trim();
+                let Some(job) = catalog::connect(url, key) else {
+                    self.error = Some(tr("plugins-source-invalid").into());
+                    return None;
+                };
+                if !super::setup::plugin_network(cx).allowed() {
+                    self.error = Some(tr("plugins-source-offline").into());
+                    return None;
+                }
+                self.dialog = None;
+                return Some(Action::Catalog(Box::new(job)));
             }
             Prompt::AddLink if index > cancel => {
                 let label = self.input.read(cx).text().trim();
@@ -549,12 +597,21 @@ impl Settings {
                     return handled;
                 }
             }
-            let link = matches!(dialog.prompt, Prompt::AddLink);
+            let link = matches!(dialog.prompt, Prompt::AddLink | Prompt::AddSource);
             if link && dialog.index < 2 && !matches!(key, Key::Enter | Key::Tab) {
                 return (false, None);
             }
             if key == Key::Enter && link && dialog.index < 2 {
-                Event::Dialog(if dialog.index == 0 { 1 } else { 3 })
+                Event::Dialog(if dialog.index == 0 {
+                    1
+                } else if matches!(dialog.prompt, Prompt::AddSource) {
+                    window.focus(&self.handle, cx);
+                    dialog.index = 3;
+                    dialog.reveal();
+                    return handled;
+                } else {
+                    3
+                })
             } else if activate && !repeat {
                 Event::Dialog(dialog.index)
             } else if vertical || left || right || key == Key::Tab {

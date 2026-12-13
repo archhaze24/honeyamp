@@ -47,6 +47,10 @@ pub(super) enum Item {
     Permission(usize),
     Setup,
     AddPlugin,
+    AddSource,
+    RefreshSource(usize),
+    RemoveSource(usize),
+    Release(usize, usize),
     Plugin(usize),
     RemovePlugin(usize),
     RollbackPlugin(usize),
@@ -160,6 +164,7 @@ impl Field {
 
 pub(super) struct Rows {
     pub fields: Vec<Field>,
+    pub sources: Vec<honeyamp_plugins::registry::Source>,
     pub installed: Vec<honeyamp_plugins::registry::Installed>,
     pub sections: Vec<&'static str>,
     pub folders: Vec<PathBuf>,
@@ -212,7 +217,14 @@ impl Rows {
                     || fields.iter().any(|field| field.category == *section)
             })
             .collect();
-        Self { installed: Vec::new(), fields, sections, folders, language: honeyamp_i18n::selected() }
+        Self {
+            sources: Vec::new(),
+            installed: Vec::new(),
+            fields,
+            sections,
+            folders,
+            language: honeyamp_i18n::selected(),
+        }
     }
 
     pub fn language_changed(&mut self) -> bool {
@@ -270,7 +282,16 @@ impl Rows {
         }
         if query.is_empty() {
             match section {
-                "plugins" => items.push(Item::AddPlugin),
+                "plugins" => {
+                    items.extend([Item::AddPlugin, Item::AddSource]);
+                    for (n, source) in self.sources.iter().enumerate() {
+                        items.push(Item::RefreshSource(n));
+                        items.extend(
+                            super::catalog::available(source, &self.installed).into_iter().map(|j| Item::Release(n, j)),
+                        );
+                        items.push(Item::RemoveSource(n));
+                    }
+                }
                 "general" => items.push(Item::Setup),
                 "modified"
                     if items.iter().any(|item| matches!(item, Item::Scalar(pref) if *pref != Preference::Network)) =>
@@ -303,7 +324,10 @@ mod tests {
         assert_eq!(rows.visible("modified", ""), [Item::Permission(0)]);
         assert_eq!(rows.visible("lrclib", ""), [Item::Permission(0)]);
         assert_eq!(rows.visible("pictures", ""), [Item::Permission(1)]);
-        assert_eq!(rows.visible("plugins", ""), [Item::Permission(0), Item::Permission(1), Item::AddPlugin]);
+        assert_eq!(
+            rows.visible("plugins", ""),
+            [Item::Permission(0), Item::Permission(1), Item::AddPlugin, Item::AddSource]
+        );
     }
 
     #[test]

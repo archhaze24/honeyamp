@@ -1,0 +1,161 @@
+//! Signed plugin catalogs. Connecting to a source and approving a specific
+//! package are independent decisions. Network work never holds a DB transaction.
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use gpui::{AppContext, Context};
+use honeyamp_core::net::plugin_http::{domain, fetch};
+use honeyamp_i18n::tr;
+use honeyamp_plugins::{
+    MAX_MESSAGE, Package,
+    catalog::{Release, SourceTrust},
+    registry::{Installed, Source},
+};
+
+use super::{MainWindow, Review, plugins::registry};
+use crate::main_window::setup;
+
+pub(super) fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
+pub(in crate::main_window) enum Job {
+    Connect(String, [u8; 32]),
+    Refresh(String, String),
+    Remove(String),
+    Download(String, Release),
+}
+
+pub(super) fn connect(url: &str, key: &str) -> Option<Job> {
+    let host = domain(url).ok()?;
+    if !url.starts_with(&format!("https://{host}/"))
+        || !url.ends_with(".json")
+        || url.contains('?')
+        || url.len() > 2048
+        || key.len() != 64
+        || !key.is_ascii()
+    {
+        return None;
+    }
+    let mut bytes = [0; 32];
+    for (n, b) in bytes.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&key[n * 2..n * 2 + 2], 16).ok()?
+    }
+    SourceTrust::new("source".into(), bytes).ok()?;
+    Some(Job::Connect(url.to_owned(), bytes))
+}
+
+pub(super) fn available(source: &Source, installed: &[Installed]) -> Vec<usize> {
+    let mut latest = std::collections::BTreeMap::new();
+    for (index, r) in source.releases.iter().enumerate() {
+        if installed.iter().any(|p| {
+            p.manifest.id == r.id && (p.source != source.id || p.manifest.version.cmp_precedence(&r.version).is_ge())
+        }) {
+            continue;
+        }
+        let entry = latest.entry(&r.id).or_insert(index);
+        if r.version.cmp_precedence(&source.releases[*entry].version).is_gt() {
+            *entry = index
+        }
+    }
+    latest.into_values().collect()
+}
+
+fn run(job: Job, online: setup::Online) -> Result<Option<(String, Release, Package)>, String> {
+    let failed = |_| tr("plugins-source-error").to_owned();
+    if let Job::Remove(id) = job {
+        registry()?.remove_source(&id).map_err(|e| e.to_string())?;
+        return Ok(None);
+    }
+    let allowed = || online.allowed();
+    if !allowed() {
+        return Err(tr("plugins-source-offline").to_owned());
+    }
+    if let Job::Download(id, release) = job {
+        let error = || tr("plugins-source-failed").to_owned();
+        let host = domain(&release.url).map_err(|_| error())?;
+        let data = fetch(&release.url, &host, release.size as usize, allowed).map_err(|_| error())?;
+        let package = Package::parse(data).map_err(|_| error())?;
+        if package.digest() != release.sha256
+            || package.bytes().len() as u64 != release.size
+            || package.manifest().id != release.id
+            || package.manifest().version != release.version
+            || !allowed()
+        {
+            return Err(error());
+        }
+        return Ok(Some((id, release, package)));
+    }
+    let url = match &job {
+        Job::Connect(url, _) | Job::Refresh(_, url) => url,
+        _ => unreachable!(),
+    };
+    let host = domain(url).map_err(failed)?;
+    let data = fetch(url, &host, MAX_MESSAGE, allowed).map_err(failed)?;
+    let sig = fetch(&format!("{url}.sig"), &host, 64, allowed).map_err(failed)?;
+    if !allowed() {
+        return Err(tr("plugins-source-offline").to_owned());
+    }
+    let mut db = registry()?;
+    match job {
+        Job::Connect(url, key) => db.connect_source(&url, key, &data, &sig, now()),
+        Job::Refresh(id, _) => db.refresh_source(&id, &data, &sig, now()),
+        _ => unreachable!(),
+    }
+    .map_err(|_| tr("plugins-source-error").to_owned())?;
+    Ok(None)
+}
+
+impl MainWindow {
+    pub(in crate::main_window) fn catalog_job(&mut self, job: Job, cx: &mut Context<Self>) {
+        let Some(view) = self.settings.as_mut() else { return };
+        if view.working {
+            return;
+        }
+        view.working = true;
+        let handle = view.handle.clone();
+        let generation = view.picker_generation;
+        let online = setup::plugin_network(cx);
+        let work = cx.background_spawn(async move { run(job, online) });
+        cx.spawn(async move |this, cx| {
+            let result = work.await;
+            this.update(cx, |this, cx| {
+                let Some(view) = this.settings.as_mut().filter(|v| v.handle == handle && v.closing.is_none()) else {
+                    return;
+                };
+                view.working = false;
+                match result {
+                    Ok(None) => this.reload_plugins(None, cx),
+                    Ok(Some((id, release, package)))
+                        if view.picker_generation == generation && view.dialog.is_none() && view.menu.is_none() =>
+                    {
+                        let mut review = Review::install(package, &view.rows.installed);
+                        review.source = id;
+                        review.release = Some(release);
+                        Self::present_package(view, review, cx);
+                    }
+                    Ok(Some(_)) => {}
+                    Err(e) => view.error = Some(e),
+                }
+                cx.notify()
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn connecting_requires_a_separately_supplied_public_key() {
+        let key = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+        let url = "https://example.org/plugins.json";
+        assert!(connect(url, key).is_some());
+        assert!(connect(url, &"00".repeat(32)).is_none());
+        assert!(connect(url, &"ы".repeat(32)).is_none());
+        assert!(connect("http://example.org/list.json", key).is_none());
+        assert!(connect("https://example.org/list.json?token=.json", key).is_none());
+    }
+}

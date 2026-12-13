@@ -30,17 +30,21 @@ pub(in crate::main_window) struct Review {
     pub manifest: Manifest,
     pub digest: [u8; 32],
     operation: Operation,
+    pub(super) source: String,
+    pub(super) release: Option<honeyamp_plugins::catalog::Release>,
     pub update: bool,
     started: Instant,
 }
 
 impl Review {
-    fn install(package: Package, installed: &[Installed]) -> Self {
+    pub(super) fn install(package: Package, installed: &[Installed]) -> Self {
         let manifest = package.manifest().clone();
         let update = installed.iter().any(|entry| entry.manifest.id == manifest.id);
         Self {
             manifest,
             digest: package.digest(),
+            source: "local".into(),
+            release: None,
             operation: Operation::Install(Arc::new(package)),
             update,
             started: Instant::now(),
@@ -51,6 +55,8 @@ impl Review {
         Self {
             manifest: entry.manifest.clone(),
             digest: entry.digest,
+            source: entry.source.clone(),
+            release: None,
             operation,
             update: false,
             started: Instant::now(),
@@ -79,7 +85,11 @@ impl Review {
         let manifest = &self.manifest;
         let mut lines = vec![
             format!("{} · {} · {:?}", manifest.id, manifest.version, manifest.runtime),
-            tr("plugins-local").to_owned(),
+            if self.source == "local" {
+                tr("plugins-local").to_owned()
+            } else {
+                format!("{} · {}", tr("plugins-source-signed"), self.source)
+            },
         ];
         if matches!(self.operation, Operation::Uninstall) {
             lines.push(tr("plugins-removed").into());
@@ -141,7 +151,7 @@ fn open_license(license: Option<&str>) -> bool {
     )
 }
 
-fn registry() -> Result<Registry, String> {
+pub(super) fn registry() -> Result<Registry, String> {
     let dir = paths::data_dir().ok_or("no user profile")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Registry::open(&dir.join("plugins.sqlite")).map_err(|e| e.to_string())
@@ -158,8 +168,7 @@ fn read_package(path: PathBuf) -> Result<Package, String> {
     Package::parse(bytes)
 }
 
-fn apply(review: Review) -> Result<Vec<Installed>, String> {
-    let mut registry = registry()?;
+fn apply(registry: &mut Registry, review: Review) -> Result<Vec<Installed>, String> {
     let id = &review.manifest.id;
     if review.remaining() > 0 {
         return Err("installation timer is still active".into());
@@ -170,7 +179,10 @@ fn apply(review: Review) -> Result<Vec<Installed>, String> {
         return Err("package changed".into());
     }
     match review.operation {
-        Operation::Install(package) => registry.install(&package, "local"),
+        Operation::Install(package) => match review.release {
+            Some(release) => registry.install_release(&review.source, &release, &package, super::catalog::now()),
+            None => registry.install(&package, "local"),
+        },
         Operation::Enable => registry.approve(id, review.digest),
         Operation::Disable => registry.revoke(id),
         Operation::Uninstall => registry.uninstall(id),
@@ -200,10 +212,13 @@ impl MainWindow {
         view.working = true;
         let selected = action.as_ref().map(|r| r.manifest.id.clone());
         let job = cx.background_spawn(async move {
-            match action {
-                Some(review) => apply(*review),
-                None => registry()?.list().map_err(|e| e.to_string()),
-            }
+            let mut registry = registry()?;
+            let installed = match action {
+                Some(review) => apply(&mut registry, *review)?,
+                None => registry.list().map_err(|e| e.to_string())?,
+            };
+            let sources = registry.sources().map_err(|e| e.to_string())?;
+            Ok::<_, String>((installed, sources))
         });
         cx.spawn(async move |this, cx| {
             let result = job.await;
@@ -211,7 +226,8 @@ impl MainWindow {
                 let Some(view) = this.settings.as_mut().filter(|v| v.handle == handle) else { return };
                 view.working = false;
                 match result {
-                    Ok(list) => {
+                    Ok((list, sources)) => {
+                        view.rows.sources = sources;
                         view.rows.installed = list;
                         if let Some(super::Dialog { prompt: Prompt::Plugin(review), .. }) = &mut view.dialog {
                             review.update = view.rows.installed.iter().any(|e| e.manifest.id == review.manifest.id);
@@ -230,6 +246,34 @@ impl MainWindow {
                 cx.notify();
             })
             .ok();
+        })
+        .detach();
+    }
+
+    pub(super) fn present_package(view: &mut Settings, review: Review, cx: &mut Context<Self>) {
+        let started = review.started;
+        view.review_plugin(review);
+        cx.spawn(async move |this, cx| {
+            for second in 1..=DELAY.as_secs() {
+                let at = started + Duration::from_secs(second);
+                cx.background_executor().timer(at.saturating_duration_since(Instant::now())).await;
+                if !this
+                    .update(cx, |this, cx| {
+                        let active = this
+                            .settings
+                            .as_ref()
+                            .and_then(|v| v.dialog.as_ref())
+                            .is_some_and(|d| matches!(&d.prompt,Prompt::Plugin(r) if r.started==started));
+                        if active {
+                            cx.notify();
+                        }
+                        active
+                    })
+                    .unwrap_or(false)
+                {
+                    break;
+                }
+            }
         })
         .detach();
     }
@@ -293,30 +337,7 @@ impl MainWindow {
                 match result {
                     Ok(package) => {
                         let review = Review::install(package, &view.rows.installed);
-                        let started = review.started;
-                        view.review_plugin(review);
-                        cx.spawn(async move |this, cx| {
-                            for second in 1..=DELAY.as_secs() {
-                                let at = started + Duration::from_secs(second);
-                                cx.background_executor().timer(at.saturating_duration_since(Instant::now())).await;
-                                if !this
-                                    .update(cx, |this, cx| {
-                                        let active =
-                                            this.settings.as_ref().and_then(|v| v.dialog.as_ref()).is_some_and(
-                                                |d| matches!(&d.prompt,Prompt::Plugin(r) if r.started==started),
-                                            );
-                                        if active {
-                                            cx.notify();
-                                        }
-                                        active
-                                    })
-                                    .unwrap_or(false)
-                                {
-                                    break;
-                                }
-                            }
-                        })
-                        .detach();
+                        Self::present_package(view, review, cx);
                     }
                     Err(e) => view.error = Some(e),
                 }

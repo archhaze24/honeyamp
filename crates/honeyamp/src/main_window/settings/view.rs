@@ -406,6 +406,56 @@ impl View<'_> {
         let focused = self.focused(Focus::Row) && state.index == index;
         let Some(field) = state.rows.get(item) else {
             let label = match item {
+                Item::AddSource => "plugins-source-add",
+                Item::RemoveSource(_) => "plugins-source-remove",
+                Item::RefreshSource(n) | Item::Release(n, _) => {
+                    let source = &state.rows.sources[n];
+                    let (name, details, action) = if let Item::Release(_, j) = item {
+                        let release = &source.releases[j];
+                        let is_update = state.rows.installed.iter().any(|entry| entry.manifest.id == release.id);
+                        (
+                            format!("{} · {}", release.id, release.version),
+                            honeyamp_core::net::plugin_http::domain(&release.url).unwrap_or_default(),
+                            if is_update { "plugins-update" } else { "plugins-source-package" },
+                        )
+                    } else {
+                        let label = if source.expires <= super::catalog::now() {
+                            tr("plugins-source-expired").to_owned()
+                        } else {
+                            format!(
+                                "{} · {} · {} {}",
+                                source.url,
+                                tr("plugins-source-signed"),
+                                tr("plugins-source-count"),
+                                super::catalog::available(source, &state.rows.installed).len()
+                            )
+                        };
+                        (source.id.clone(), label, "plugins-source-refresh")
+                    };
+                    return row().child(
+                        self.click("settings-source", index, Event::Activate(index))
+                            .relative()
+                            .w_full()
+                            .gap(px(8.0))
+                            .mt(px(6.0))
+                            .p(px(12.0))
+                            .rounded(px(12.0))
+                            .bg(white(0.045))
+                            .when(focused, |row| row.child(state.motion.marker()))
+                            .child(
+                                column()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(bold().truncate().child(name))
+                                    .child(small().truncate().child(details)),
+                            )
+                            .child(small().text_color(self.palette.accent_soft).child(tr(if state.working {
+                                "plugins-busy"
+                            } else {
+                                action
+                            }))),
+                    );
+                }
                 Item::AddPlugin if state.working => "plugins-busy",
                 Item::AddPlugin => "plugins-add",
                 Item::Plugin(i) => {
@@ -751,12 +801,23 @@ impl View<'_> {
                     );
                 "settings-apply"
             }
-            Prompt::AddLink => {
-                content = content.child(title(tr("settings-link-add")));
+            Prompt::RemoveSource(id) => {
+                content = content
+                    .child(title(tr("plugins-source-remove")))
+                    .child(bold().child(id.clone()))
+                    .child(small().child(tr("plugins-source-warning")));
+                "plugins-source-remove"
+            }
+            Prompt::AddLink | Prompt::AddSource => {
+                let source = matches!(dialog.prompt, Prompt::AddSource);
+                content = content.child(title(tr(if source { "plugins-source-add" } else { "settings-link-add" })));
+                let labels = if source {
+                    ["plugins-source-url", "plugins-source-key"]
+                } else {
+                    ["settings-link-label", "settings-link-url"]
+                };
                 for (index, (name, input)) in
-                    [("settings-link-label", &state.input), ("settings-link-url", &state.link_url)]
-                        .into_iter()
-                        .enumerate()
+                    [(labels[0], &state.input), (labels[1], &state.link_url)].into_iter().enumerate()
                 {
                     let entity = self.entity.clone();
                     let focused = dialog.index == index;
@@ -778,8 +839,12 @@ impl View<'_> {
                     content =
                         content.child(column().flex_none().gap(px(6.0)).child(small().child(tr(name))).child(field));
                 }
-                content = content.child(small().child(tr("settings-link-url-info")));
-                "settings-apply"
+                content = content.child(small().child(tr(if source {
+                    "plugins-source-check"
+                } else {
+                    "settings-link-url-info"
+                })));
+                if source { "plugins-source-trust" } else { "settings-apply" }
             }
             Prompt::RemoveLink(_) => {
                 content = content
