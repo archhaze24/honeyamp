@@ -61,6 +61,7 @@ enum Event {
     Sections,
     Row(usize),
     Activate(usize),
+    Author(usize),
     Reset(usize),
     Choose(usize),
     Dialog(usize),
@@ -102,12 +103,27 @@ struct Dialog {
     scroll: ScrollHandle,
 }
 
+impl Prompt {
+    fn author(&self) -> Option<&honeyamp_plugins::Manifest> {
+        match self {
+            Self::Plugin(review) => Some(&review.manifest),
+            Self::Permission(i) => Some(honeyamp_core::net::bundled_provider(*i == 1)),
+            _ => None,
+        }
+    }
+
+    fn author_url(&self) -> Option<&str> {
+        self.author()?.author_link.as_deref()
+    }
+}
+
 impl Dialog {
     // The title and introduction share the first child. Interactive body
     // rows follow in keyboard order. The action buttons stay outside the pane.
     fn reveal(&self) {
         match &self.prompt {
             Prompt::Folders(folders) => self.scroll.scroll_to_item(self.index.min(folders.len()) + 1),
+            Prompt::Plugin(_) | Prompt::Permission(_) if self.index == 0 => self.scroll.set_offset(Default::default()),
             Prompt::Plugin(_) => {}
             Prompt::AddLink | Prompt::AddSource => self.scroll.scroll_to_item(self.index.min(2) + 1),
             _ if self.index == 0 => self.scroll.set_offset(Default::default()),
@@ -118,6 +134,7 @@ impl Dialog {
     fn cancel(&self) -> usize {
         match &self.prompt {
             Prompt::Folders(folders) => folders.len() + 1,
+            prompt if prompt.author_url().is_some() => 1,
             Prompt::AddLink | Prompt::AddSource => 2,
             _ => 0,
         }
@@ -301,6 +318,7 @@ impl Settings {
     }
 
     fn prompt(&mut self, prompt: Prompt, index: usize) {
+        let index = index + usize::from(prompt.author_url().is_some());
         let dialog = Dialog { prompt, index, scroll: ScrollHandle::new() };
         dialog.reveal();
         self.dialog = Some(dialog);
@@ -399,6 +417,12 @@ impl Settings {
     fn dialog_action(&mut self, index: usize, window: &mut Window, cx: &mut Context<MainWindow>) -> Option<Action> {
         let dialog = self.dialog.as_mut()?;
         let cancel = dialog.cancel();
+        if index == 0
+            && let Some(url) = dialog.prompt.author_url()
+        {
+            cx.open_url(url);
+            return None;
+        }
         let mut action = None;
         match &mut dialog.prompt {
             Prompt::Folders(folders) if index < cancel => {
@@ -483,6 +507,16 @@ impl Settings {
             window.focus(&self.handle, cx);
         }
         match event {
+            Event::Author(index) => {
+                let manifest = match self.visible.get(index)? {
+                    Item::Plugin(i) => &self.rows.installed.get(*i)?.manifest,
+                    Item::Permission(i) => honeyamp_core::net::bundled_provider(*i == 1),
+                    _ => return None,
+                };
+                if let Some(url) = manifest.author_link.as_deref() {
+                    cx.open_url(url)
+                }
+            }
             Event::Close => self.closing = Some(Clock::global(cx).now()),
             Event::Search => {
                 self.focus = Focus::Search;

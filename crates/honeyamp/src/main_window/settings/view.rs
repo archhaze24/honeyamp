@@ -155,6 +155,35 @@ impl View<'_> {
             })
     }
 
+    fn author(&self, manifest: &honeyamp_plugins::Manifest, row_index: Option<usize>) -> Option<Div> {
+        let name = manifest.author.clone()?;
+        let label = small().truncate().child(name);
+        let mut line = row().gap(px(5.0)).min_w_0().child(small().child(tr("plugins-author")));
+        if let Some(url) = manifest.author_link.as_deref() {
+            let (id, event, focused) = if let Some(index) = row_index {
+                ("settings-author", Event::Author(index), false)
+            } else {
+                ("review-author", Event::Dialog(0), self.state.dialog.as_ref().is_some_and(|d| d.index == 0))
+            };
+            let link = self
+                .click(id, row_index.unwrap_or(0), event)
+                .min_w_0()
+                .rounded(px(5.0))
+                .px(px(4.0))
+                .gap(px(3.0))
+                .when(focused, |el| el.child(self.state.motion.marker()))
+                .child(label.text_color(self.palette.accent_soft))
+                .child(icon(Icon::Link, 12., self.palette.accent_soft));
+            line = line.child(link);
+            if row_index.is_none() {
+                return Some(column().min_w_0().gap(px(2.)).child(line).child(small().child(url.to_owned())));
+            }
+        } else {
+            line = line.child(label);
+        }
+        Some(line)
+    }
+
     fn button(&self, id: &'static str, index: usize, event: Event, focused: bool) -> Stateful<Div> {
         let amount = self.state.motion.value(format!("button-{id}-{index}"), focused);
         let primary = id == "settings-ok";
@@ -479,6 +508,7 @@ impl View<'_> {
                                     .min_w_0()
                                     .gap(px(3.0))
                                     .child(bold().truncate().child(entry.manifest.name.clone()))
+                                    .children(self.author(&entry.manifest, Some(index)))
                                     .child(small().truncate().child(format!(
                                         "{} · {} · {:?}",
                                         entry.manifest.id, entry.manifest.version, entry.manifest.runtime
@@ -543,6 +573,9 @@ impl View<'_> {
                     .text_size(px(11.0))
                     .child(format!("{} · {}", tr("settings-default"), field.display(&field.default))),
             );
+        }
+        if let Item::Permission(i) = item {
+            label = label.children(self.author(honeyamp_core::net::bundled_provider(i == 1), Some(index)));
         }
         if plugin {
             label = label.child(
@@ -751,6 +784,7 @@ impl View<'_> {
             Prompt::Plugin(review) => {
                 content = content
                     .child(bold().text_size(px(20.0)).line_height(px(25.0)).child(review.manifest.name.clone()))
+                    .children(self.author(&review.manifest, None))
                     .children(review.lines().into_iter().map(|line| div().child(line)));
                 review.label()
             }
@@ -767,6 +801,7 @@ impl View<'_> {
                 let granted = state.rows.get(Item::Permission(*index)).is_some_and(Field::checked);
                 content = content
                     .child(title(section_title(PLUGINS[*index])))
+                    .children(self.author(honeyamp_core::net::bundled_provider(*index == 1), None))
                     .child(small().child(tr("settings-bundled")))
                     .child(div().child(tr(if *index == 0 { "welcome-lyrics" } else { "welcome-pictures" })));
                 if state.rows.get(Item::Scalar(Preference::Network)).is_some_and(|field| !field.checked()) {

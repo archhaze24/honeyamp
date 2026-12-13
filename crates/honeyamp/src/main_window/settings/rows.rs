@@ -132,7 +132,11 @@ impl Field {
         let path = match self.item {
             Item::Scalar(pref) => format!("{}.{}", pref.section(), pref.key()),
             Item::Folders => "library.roots".into(),
-            Item::Permission(i) => format!("plugins.{}.enabled", PLUGINS[i]),
+            Item::Permission(i) => format!(
+                "plugins.{}.enabled {}",
+                PLUGINS[i],
+                honeyamp_core::net::bundled_provider(i == 1).author.as_deref().unwrap_or_default()
+            ),
             _ => self.key.clone(),
         };
         self.search = format!(
@@ -424,6 +428,7 @@ impl Rows {
                 if !query.is_empty()
                     && !entry.manifest.name.to_lowercase().contains(&query)
                     && !entry.manifest.id.contains(&query)
+                    && !entry.manifest.author.as_ref().is_some_and(|name| name.to_lowercase().contains(&query))
                 {
                     continue;
                 }
