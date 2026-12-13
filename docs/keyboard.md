@@ -143,6 +143,8 @@ With the list closed, press Esc to clear marks before opening a folder or copyin
 |---|---|---|
 | `v` | `visual` | [Mark or unmark](browsing.md#selecting-several-albums-or-tracks) one album or track |
 | `V` | `visual-range` | Start or finish adding a range |
+| `P` | `add-to-playlist` | Add to a [playlist](browsing.md#playlists) |
+| `, n` | `new-playlist` | Create an empty playlist |
 | `<Enter>` | `open` | Open the album or group; on a track, play the album from it; on a link, follow it |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the selected album’s folder in the file manager |
 | `p` | `play-album` | Play the whole selected album |
@@ -160,6 +162,8 @@ the entire selection in the order shown by Shift+Space. `i` plays them next in t
 |---|---|---|
 | `v` | `visual` | [Mark or unmark](browsing.md#selecting-several-albums-or-tracks) one album or track |
 | `V` | `visual-range` | Start or finish adding a range |
+| `P` | `add-to-playlist` | Add to a [playlist](browsing.md#playlists) |
+| `, n` | `new-playlist` | Create an empty playlist |
 | `<Enter>` | `activate` | Play the album from this track, or close the album if there are marks |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the track’s folder |
 | `p`, `<S-Enter>` | `play-album` | Play the whole album |
