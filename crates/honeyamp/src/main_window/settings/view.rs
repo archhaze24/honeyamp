@@ -404,7 +404,43 @@ impl View<'_> {
         let state = self.state;
         let focused = self.focused(Focus::Row) && state.index == index;
         let Some(field) = state.rows.get(item) else {
-            let label = if item == Item::Setup { "settings-reopen" } else { "settings-reset-all" };
+            let label = match item {
+                Item::AddPlugin if state.working => "plugins-busy",
+                Item::AddPlugin => "plugins-add",
+                Item::Plugin(i) => {
+                    let entry = &state.rows.installed[i];
+                    let label = if entry.enabled { "plugins-disable" } else { "plugins-enable" };
+                    let on = state.motion.value(format!("installed-{}", entry.manifest.id), entry.enabled);
+                    return row().child(
+                        self.click("settings-package", index, Event::Activate(index))
+                            .relative()
+                            .w_full()
+                            .gap(px(8.0))
+                            .mt(px(12.0))
+                            .p(px(12.0))
+                            .rounded(px(12.0))
+                            .bg(white(0.045))
+                            .when(focused, |row| row.child(state.motion.marker()))
+                            .child(
+                                column()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap(px(3.0))
+                                    .child(bold().truncate().child(entry.manifest.name.clone()))
+                                    .child(small().truncate().child(format!(
+                                        "{} · {} · {:?}",
+                                        entry.manifest.id, entry.manifest.version, entry.manifest.runtime
+                                    ))),
+                            )
+                            .child(div().size(px(7.0)).rounded_full().bg(mix(white(0.22), self.palette.accent, on)))
+                            .child(small().text_color(self.palette.accent_soft).child(tr(label))),
+                    );
+                }
+                Item::RollbackPlugin(_) => "plugins-rollback",
+                Item::RemovePlugin(_) => "plugins-remove",
+                Item::Setup => "settings-reopen",
+                _ => "settings-reset-all",
+            };
             return row()
                 .py(px(12.0))
                 .when(item == Item::ResetAll, |line| line.justify_end())
@@ -658,6 +694,12 @@ impl View<'_> {
             .overflow_y_scroll()
             .track_scroll(&dialog.scroll);
         let confirm = match &dialog.prompt {
+            Prompt::Plugin(review) => {
+                content = content
+                    .child(bold().text_size(px(20.0)).line_height(px(25.0)).child(review.manifest.name.clone()))
+                    .children(review.lines().into_iter().map(|line| div().child(line)));
+                review.label()
+            }
             Prompt::ClearFolders => {
                 content = content.child(title(tr("settings-roots"))).child(small().child(tr("settings-clear-folders")));
                 "settings-apply"
@@ -742,6 +784,7 @@ impl View<'_> {
                 "settings-link-remove"
             }
         };
+        let remaining = if let Prompt::Plugin(review) = &dialog.prompt { review.remaining() } else { 0 };
         let buttons = row()
             .flex_none()
             .justify_end()
@@ -750,7 +793,17 @@ impl View<'_> {
             .child(
                 self.button("settings-cancel", 0, Event::Cancel, dialog.index == cancel).child(tr("settings-cancel")),
             )
-            .child(self.button("settings-ok", 0, Event::Dialog(cancel + 1), dialog.index > cancel).child(tr(confirm)));
+            .child(
+                self.button("settings-ok", 0, Event::Dialog(cancel + 1), dialog.index > cancel && remaining == 0)
+                    .when(remaining > 0, |button| {
+                        button.opacity(0.65).when(dialog.index > cancel, |button| button.child(state.motion.marker()))
+                    })
+                    .child(if remaining > 0 {
+                        format!("{} · {remaining} {}", tr(confirm), tr("plugins-seconds"))
+                    } else {
+                        tr(confirm).to_owned()
+                    }),
+            );
         row().absolute().inset_0().occlude().justify_center().bg(Rgba { a: 0.56, ..rgb(0) }).child(
             column()
                 .gap(px(12.0))

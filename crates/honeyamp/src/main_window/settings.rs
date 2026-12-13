@@ -1,7 +1,9 @@
 //! Settings are displayed from the active configuration. Edits go back through
 //! the window, which refreshes the list only after the change succeeds.
 
+mod plugins;
 mod rows;
+use plugins::{Operation, Review};
 mod view;
 
 use std::{cell::Cell, path::PathBuf, rc::Rc};
@@ -20,6 +22,8 @@ pub(super) enum Action {
     Close,
     Setup,
     OpenConfig,
+    PickPlugin,
+    Plugin(Box<Review>),
     Edit(SettingEdit),
     Extra(String, Option<String>),
     PickFolders,
@@ -77,6 +81,7 @@ impl Menu {
 }
 
 enum Prompt {
+    Plugin(Box<Review>),
     Permission(usize),
     Reset,
     ClearFolders,
@@ -97,6 +102,7 @@ impl Dialog {
     fn reveal(&self) {
         match &self.prompt {
             Prompt::Folders(folders) => self.scroll.scroll_to_item(self.index.min(folders.len()) + 1),
+            Prompt::Plugin(_) => {}
             Prompt::AddLink => self.scroll.scroll_to_item(self.index.min(2) + 1),
             _ if self.index == 0 => self.scroll.set_offset(Default::default()),
             _ => self.scroll.set_offset(-self.scroll.max_offset()),
@@ -116,6 +122,7 @@ pub(super) struct Settings {
     pub(super) original: Config,
     pub(super) error: Option<String>,
     rows: Rows,
+    working: bool,
     section: &'static str,
     visible: Vec<Item>,
     index: usize,
@@ -135,6 +142,7 @@ pub(super) struct Settings {
     opened: Option<Time>,
     changed: Option<Time>,
     closing: Option<Time>,
+    picker_generation: u64,
 }
 
 fn destination(at: usize, count: usize, key: Key, shift: bool) -> usize {
@@ -192,6 +200,7 @@ impl Settings {
             query: String::new(),
             menu: None,
             dialog: None,
+            working: false,
             section_bounds: Rc::default(),
             sidebar: ScrollHandle::new(),
             scroll: ScrollHandle::new(),
@@ -200,11 +209,14 @@ impl Settings {
             opened: None,
             changed: None,
             closing: None,
+            picker_generation: 0,
         }
     }
 
     pub(super) fn refresh(&mut self, config: &Config, grants: [bool; 2], extras: Vec<Extra>) {
+        let installed = std::mem::take(&mut self.rows.installed);
         self.rows = Rows::new(config, grants, extras);
+        self.rows.installed = installed;
         self.original = config.clone();
         self.error = None;
         self.dialog = None;
@@ -295,6 +307,17 @@ impl Settings {
         let item = *self.visible.get(index)?;
         self.select(index);
         match item {
+            Item::AddPlugin if !self.working => return Some(Action::PickPlugin),
+            Item::Plugin(i) | Item::RemovePlugin(i) | Item::RollbackPlugin(i) if !self.working => {
+                let entry = self.rows.installed.get(i)?;
+                let operation = match item {
+                    Item::RemovePlugin(_) => Operation::Uninstall,
+                    Item::RollbackPlugin(_) => Operation::Rollback,
+                    _ if entry.enabled => Operation::Disable,
+                    _ => Operation::Enable,
+                };
+                self.review_plugin(Review::installed(entry, operation));
+            }
             Item::Setup => return Some(Action::Setup),
             Item::ResetAll => self.prompt(Prompt::Reset, 0),
             Item::Folders => self.prompt(Prompt::Folders(self.rows.folders.clone()), self.rows.folders.len()),
@@ -354,6 +377,14 @@ impl Settings {
                 let grant = self.rows.get(Item::Permission(*i))?.checked();
                 action = Some(Action::Permission(*i, !grant));
             }
+            Prompt::Plugin(review) if index > cancel => {
+                if review.remaining() > 0 || self.working {
+                    return None;
+                }
+                let review = review.clone();
+                self.dialog = None;
+                return Some(Action::Plugin(review));
+            }
             Prompt::Reset if index > cancel => action = Some(Action::ResetAll),
             Prompt::ClearFolders if index > cancel => action = Some(Action::Folders(Vec::new())),
             Prompt::RemoveLink(key) if index > cancel => action = Some(Action::Extra(key.clone(), None)),
@@ -389,6 +420,7 @@ impl Settings {
         if self.closing.is_some() {
             return None;
         }
+        self.picker_generation += 1;
         self.error = None;
         if !matches!(event, Event::Dialog(_)) {
             window.focus(&self.handle, cx);
@@ -500,6 +532,20 @@ impl Settings {
                 return handled;
             }
         } else if let Some(dialog) = &mut self.dialog {
+            if vertical && matches!(dialog.prompt, Prompt::Plugin(_)) {
+                let max = f32::from(dialog.scroll.max_offset().y);
+                if max > 0. {
+                    let offset = f32::from(dialog.scroll.offset().y);
+                    let next = match key {
+                        Key::Home => 0.,
+                        Key::End => -max,
+                        Key::Up | Key::Char('k') => offset + 44.,
+                        _ => offset - 44.,
+                    };
+                    dialog.scroll.set_offset(gpui::point(gpui::px(0.), gpui::px(next.clamp(-max, 0.))));
+                    return handled;
+                }
+            }
             let link = matches!(dialog.prompt, Prompt::AddLink);
             if link && dialog.index < 2 && !matches!(key, Key::Enter | Key::Tab) {
                 return (false, None);

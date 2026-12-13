@@ -55,6 +55,7 @@ impl MainWindow {
         let mut settings = Settings::new(&config, setup::grants(cx), extras(&config), window, cx);
         settings.error = error;
         self.settings = Some(settings);
+        self.reload_plugins(None, cx);
         cx.notify();
     }
 
@@ -65,6 +66,8 @@ impl MainWindow {
                 self.settings = None;
                 self.welcome = Some(Self::setup_dialog(false, cx));
             }
+            Action::PickPlugin => self.pick_plugin(None, cx),
+            Action::Plugin(action) => self.reload_plugins(Some(action), cx),
             Action::OpenConfig => {
                 if let Err(error) = window_actions::open_config(cx)
                     && let Some(view) = &mut self.settings
