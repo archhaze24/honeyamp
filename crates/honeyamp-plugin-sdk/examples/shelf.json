@@ -1,0 +1,16 @@
+{
+  "api": 1,
+  "id": "example.shelf",
+  "name": "Shelf",
+  "author": "archhaze24",
+  "author_link": "https://github.com/archhaze24",
+  "version": "1.0.1",
+  "runtime": "wasm",
+  "license": "GPL-3.0-or-later",
+  "repository": "https://github.com/archhaze24/honeyamp",
+  "permissions": ["library_read"],
+  "provides": {
+    "honeyamp.music-source": "1.0.0",
+    "honeyamp.playback": "1.0.0"
+  }
+}

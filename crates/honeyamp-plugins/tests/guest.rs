@@ -1,4 +1,4 @@
-//! Build the SDK echo example for the host and wasm32 before running this test.
+//! Build Echo for the host and all SDK and bundled examples for wasm32 before running these tests.
 
 use std::{path::PathBuf, time::Duration};
 
@@ -8,7 +8,7 @@ fn target_dir() -> PathBuf {
 }
 
 #[test]
-#[ignore = "requires both SDK examples"]
+#[ignore = "requires native and Wasm Echo builds"]
 fn rust_guest_has_identical_native_and_wasm_results() {
     let target = target_dir();
     let native = target.join("debug/examples").join(format!("echo{}", std::env::consts::EXE_SUFFIX));
@@ -31,7 +31,7 @@ impl honeyamp_plugins::Host for NoHost {
 }
 
 #[test]
-#[ignore = "requires both SDK examples"]
+#[ignore = "requires native and Wasm Echo builds"]
 fn approved_packages_are_invoked_through_the_broker() {
     use honeyamp_plugins::{Manifest, Package, Permission, Registry, Runtime};
     let root = target_dir();
@@ -70,6 +70,64 @@ fn approved_packages_are_invoked_through_the_broker() {
         );
         assert!(registry.invoke(&m.id, "echo", params, &mut NoHost).is_err());
     }
+}
+
+#[test]
+#[ignore = "requires the Wasm Shelf example"]
+fn shelf_tracks_resolve_only_on_the_selected_approved_build() {
+    use honeyamp_plugins::source::{Reply, Request, SOURCE};
+    use honeyamp_plugins::{Host, Manifest, Package, Registry};
+    use serde_json::{Value, json};
+
+    const KEY: &str = "h:0123456789abcdef0123456789abcdef";
+    struct Library(Option<&'static str>);
+    impl Host for Library {
+        fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+            assert_eq!(method, "library.tracks");
+            assert_eq!(params, json!({"limit":30,"offset":0,"query":self.0}));
+            let track = json!({"id":KEY,"title":"Rain","artist":"Sky","duration_ms":9000});
+            Ok(json!({"offset":0,"total":31,"items":vec![track;30]}))
+        }
+    }
+
+    let manifest = Manifest::parse(include_bytes!("../../honeyamp-plugin-sdk/examples/shelf.json")).unwrap();
+    let file = target_dir().join("wasm32-unknown-unknown/release/examples/shelf.wasm");
+    let package = Package::build(&manifest, &std::fs::read(file).unwrap()).unwrap();
+    let id = manifest.id.as_str();
+    let digest = package.digest();
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    registry.install(&package, "local").unwrap();
+    registry.approve(id, digest).unwrap();
+    registry.select(SOURCE, Some(id)).unwrap();
+
+    let Reply::Descriptor(source) = registry.invoke_source(id, digest, &Request::Describe, &mut NoHost).unwrap() else {
+        panic!("expected source descriptor");
+    };
+    assert!(source.search);
+    let browse = Request::Browse { tab: source.tabs[0].id.clone(), cursor: None };
+    let Reply::Page(page) = registry.invoke_source(id, digest, &browse, &mut Library(None)).unwrap() else {
+        panic!("expected track page");
+    };
+    assert_eq!(page.items.len(), 30);
+    assert_eq!(page.next_cursor.as_deref(), Some("30"));
+    let track = &page.items[0];
+    assert_eq!(track.id, KEY);
+    assert!(track.play && !track.open);
+    let detail = Request::Detail { id: track.id.clone(), cursor: None };
+    assert!(registry.invoke_source(id, digest, &detail, &mut NoHost).is_err());
+    let resolve = Request::Resolve { id: track.id.clone() };
+    let search = Request::Search { query: "Rain".into(), cursor: None };
+    let found = registry.invoke_source(id, digest, &search, &mut Library(Some("Rain"))).unwrap();
+    assert_eq!(found, Reply::Page(page));
+
+    let playback = registry.invoke_source(id, digest, &resolve, &mut NoHost).unwrap();
+    assert_eq!(playback.into_value(), json!({"track_key":KEY}));
+    assert!(registry.invoke_source(id, [0; 32], &resolve, &mut NoHost).is_err());
+    registry.select(SOURCE, None).unwrap();
+    assert!(registry.invoke_source(id, digest, &resolve, &mut NoHost).is_err());
+    registry.select(SOURCE, Some(id)).unwrap();
+    registry.revoke(id).unwrap();
+    assert!(registry.invoke_source(id, digest, &resolve, &mut NoHost).is_err());
 }
 
 #[test]

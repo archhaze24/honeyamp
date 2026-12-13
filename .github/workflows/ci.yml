@@ -78,13 +78,14 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --no-fail-fast --locked
       - run: cargo test --workspace --doc --locked
-      - name: Run the Rust plugin example in both runtimes
+      - name: Test native and Wasm plugin examples
         if: runner.os == 'Linux'
         run: |
           rustup target add wasm32-unknown-unknown
           export CARGO_TARGET_DIR="$PWD/target"
           cargo build --locked -p honeyamp-plugin-sdk --example echo
           cargo build --locked -p honeyamp-plugin-sdk --example echo --target wasm32-unknown-unknown
+          cargo build --locked --release -p honeyamp-plugin-sdk --example shelf --target wasm32-unknown-unknown
           cargo build --locked -p honeyamp-bundled --examples --target wasm32-unknown-unknown
           cargo test --locked -p honeyamp-plugins --test guest -- --ignored
           cargo test --locked -p honeyamp-core --lib installed_metadata_packages -- --ignored
