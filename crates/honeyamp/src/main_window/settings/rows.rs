@@ -2,9 +2,11 @@
 
 use std::{cell::Cell, path::PathBuf, rc::Rc};
 
-use gpui::{Bounds, Pixels};
+use gpui::{Bounds, Pixels, SharedString};
 use honeyamp_core::config::{Config, Preference, PreferenceKind, SettingValue};
 use honeyamp_i18n::{Language, lookup, tr};
+use honeyamp_plugins::{SettingKind, registry::Installed};
+use serde_json::Value;
 
 use super::{Action, Extra};
 
@@ -43,6 +45,7 @@ pub(super) fn raw(value: &SettingValue) -> String {
 pub(super) enum Item {
     Scalar(Preference),
     Extra(usize),
+    PluginSetting(usize, usize),
     Folders,
     Permission(usize),
     Setup,
@@ -60,6 +63,7 @@ pub(super) enum Item {
 impl Item {
     pub(super) fn label(self, raw: &str) -> String {
         match self {
+            Self::PluginSetting(..) if !raw.is_empty() && !matches!(raw, "false" | "true") => return raw.to_owned(),
             Self::Scalar(Preference::Language) => {
                 if let Some(language) = Language::parse(raw) {
                     return language.name().to_owned();
@@ -81,9 +85,9 @@ impl Item {
 pub(super) struct Field {
     pub item: Item,
     pub key: String,
-    pub category: &'static str,
-    pub name: &'static str,
-    pub info: &'static str,
+    pub category: String,
+    pub name: SharedString,
+    pub info: SharedString,
     pub kind: PreferenceKind,
     pub value: SettingValue,
     pub default: SettingValue,
@@ -103,9 +107,9 @@ impl Field {
         let mut field = Self {
             item,
             key,
-            category,
-            name: "",
-            info: "",
+            category: category.into(),
+            name: "".into(),
+            info: "".into(),
             kind,
             value,
             default,
@@ -117,17 +121,26 @@ impl Field {
     }
 
     fn translate(&mut self) {
+        if matches!(self.item, Item::PluginSetting(..)) {
+            return;
+        }
         let id = self.key.split(':').next().unwrap_or_default().replace(['.', '_'], "-");
-        self.name = lookup(&format!("settings-{id}")).unwrap_or_default();
-        self.info = lookup(&format!("settings-{id}-info")).unwrap_or_default();
+        self.name = lookup(&format!("settings-{id}")).unwrap_or_default().into();
+        self.info = lookup(&format!("settings-{id}-info")).unwrap_or_default().into();
         let path = match self.item {
             Item::Scalar(pref) => format!("{}.{}", pref.section(), pref.key()),
             Item::Folders => "library.roots".into(),
             Item::Permission(i) => format!("plugins.{}.enabled", PLUGINS[i]),
             _ => self.key.clone(),
         };
-        self.search = format!("{} {} {path} {} {}", self.name, self.info, section_title(self.category), self.category)
-            .to_lowercase();
+        self.search = format!(
+            "{} {} {path} {} {}",
+            self.name,
+            self.info,
+            lookup(&format!("settings-section-{}", self.category)).unwrap_or_default(),
+            self.category
+        )
+        .to_lowercase();
     }
 
     pub fn change(&self, value: Option<String>) -> Result<Action, String> {
@@ -166,7 +179,7 @@ pub(super) struct Rows {
     pub fields: Vec<Field>,
     pub sources: Vec<honeyamp_plugins::registry::Source>,
     pub installed: Vec<honeyamp_plugins::registry::Installed>,
-    pub sections: Vec<&'static str>,
+    pub sections: Vec<String>,
     pub folders: Vec<PathBuf>,
     language: Language,
 }
@@ -216,6 +229,7 @@ impl Rows {
                     || PLUGINS.contains(section)
                     || fields.iter().any(|field| field.category == *section)
             })
+            .map(str::to_owned)
             .collect();
         Self {
             sources: Vec::new(),
@@ -225,6 +239,89 @@ impl Rows {
             folders,
             language: honeyamp_i18n::selected(),
         }
+    }
+
+    pub fn title(&self, section: &str) -> String {
+        if let Some(id) = section.strip_prefix("plugin:")
+            && let Some(p) = self.installed.iter().find(|p| p.manifest.id == id)
+        {
+            return p.manifest.name.clone();
+        }
+        lookup(&format!("settings-section-{section}")).unwrap_or(section).to_owned()
+    }
+
+    pub fn set_plugins(&mut self, installed: Vec<Installed>) {
+        self.sections.retain(|s| !s.starts_with("plugin:"));
+        self.fields.retain(|f| !matches!(f.item, Item::PluginSetting(..)));
+        for (i, p) in installed.iter().enumerate() {
+            if p.manifest.settings.is_empty() {
+                continue;
+            }
+            let category = format!("plugin:{}", p.manifest.id);
+            self.sections.push(category.clone());
+            for (j, (key, setting)) in p.manifest.settings.iter().enumerate() {
+                let kind = match &setting.kind {
+                    SettingKind::Bool => PreferenceKind::Toggle,
+                    SettingKind::Integer { min, max } => {
+                        PreferenceKind::Number { min: *min as f64, max: *max as f64, step: 1.0 }
+                    }
+                    SettingKind::String { .. } => PreferenceKind::Text,
+                    SettingKind::Choice { .. } => PreferenceKind::Choice(&[]),
+                };
+                let convert = |v: &Value| match v {
+                    Value::Bool(b) => SettingValue::Bool(*b),
+                    Value::Number(n) => SettingValue::Integer(n.as_i64().unwrap_or_default()),
+                    _ => SettingValue::Text(v.as_str().unwrap_or_default().to_owned()),
+                };
+                let path = format!("{category}:{key}");
+                self.fields.push(Field {
+                    item: Item::PluginSetting(i, j),
+                    category: category.clone(),
+                    search: format!("{} {path} {} {}", p.manifest.name, setting.label, setting.description)
+                        .to_lowercase(),
+                    key: path,
+                    name: setting.label.clone().into(),
+                    info: setting.description.clone().into(),
+                    kind,
+                    value: convert(p.settings.get(key).unwrap_or(&setting.default)),
+                    default: convert(&setting.default),
+                    bounds: Rc::default(),
+                });
+            }
+        }
+        self.installed = installed;
+    }
+
+    pub fn choices(&self, item: Item, default: &[&str]) -> Vec<String> {
+        if let Item::PluginSetting(i, j) = item
+            && let Some(setting) = self.installed[i].manifest.settings.values().nth(j)
+            && let SettingKind::Choice { options } = &setting.kind
+        {
+            return options.clone();
+        }
+        default.iter().map(|s| s.to_string()).collect()
+    }
+
+    pub fn change(&self, field: &Field, value: Option<String>) -> Result<Action, String> {
+        let Item::PluginSetting(i, j) = field.item else { return field.change(value) };
+        let p = &self.installed[i];
+        let (key, setting) = p.manifest.settings.iter().nth(j).ok_or("missing setting")?;
+        let parsed = value
+            .map(|s| -> Result<Value, String> {
+                let v = match setting.kind {
+                    SettingKind::Bool => Value::Bool(s.parse().map_err(|_| "invalid switch")?),
+                    SettingKind::Integer { .. } => Value::from(s.parse::<i64>().map_err(|_| "invalid integer")?),
+                    _ => Value::String(s),
+                };
+                setting.accepts(&v).then_some(v).ok_or_else(|| "invalid value".into())
+            })
+            .transpose()?;
+        Ok(Action::PluginSetting(super::plugins::SettingEdit {
+            id: p.manifest.id.clone(),
+            digest: p.digest,
+            key: key.clone(),
+            value: parsed,
+        }))
     }
 
     pub fn language_changed(&mut self) -> bool {
@@ -308,6 +405,34 @@ impl Rows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugin_fields_share_search_and_reset_without_using_config_keys() {
+        let mut rows = Rows::new(&Config::default(), [false; 2], Vec::new());
+        let manifest =
+            honeyamp_plugins::Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/echo.json"))
+                .unwrap();
+        rows.set_plugins(vec![Installed {
+            manifest,
+            digest: [1; 32],
+            enabled: false,
+            source: "local".into(),
+            rollback: false,
+            settings: [("case".into(), Value::from("Uppercase"))].into(),
+        }]);
+        let item = Item::PluginSetting(0, 0);
+        assert_eq!(rows.visible("plugin:example.echo", ""), [item]);
+        assert_eq!(rows.visible("general", "letter case"), [item]);
+        assert_eq!(rows.visible("modified", ""), [item]);
+        let field = rows.get(item).unwrap();
+        assert!(rows.change(field, Some("unknown".into())).is_err());
+        let Action::PluginSetting(reset) = rows.change(field, None).unwrap() else { panic!("wrong action") };
+        assert_eq!(reset.key, "case");
+        assert!(reset.value.is_none());
+        rows.set_plugins(vec![]);
+        assert!(rows.visible("modified", "").is_empty());
+        assert!(!rows.sections.iter().any(|id| id.starts_with("plugin:")));
+    }
 
     #[test]
     fn search_includes_config_paths_and_omits_actions() {

@@ -24,6 +24,7 @@ pub(super) enum Action {
     Setup,
     OpenConfig,
     PickPlugin,
+    PluginSetting(plugins::SettingEdit),
     Catalog(Box<catalog::Job>),
     Plugin(Box<Review>),
     Edit(SettingEdit),
@@ -68,13 +69,13 @@ enum Event {
 struct Menu {
     index: usize,
     selected: Option<usize>,
-    choices: Vec<&'static str>,
+    choices: Vec<String>,
     scroll: ScrollHandle,
     sections: bool,
 }
 
 impl Menu {
-    fn new(choices: Vec<&'static str>, selected: Option<usize>, sections: bool) -> Self {
+    fn new(choices: Vec<String>, selected: Option<usize>, sections: bool) -> Self {
         let index = selected.unwrap_or(0);
         let scroll = ScrollHandle::new();
         scroll.scroll_to_item(index);
@@ -127,7 +128,7 @@ pub(super) struct Settings {
     pub(super) error: Option<String>,
     rows: Rows,
     working: bool,
-    section: &'static str,
+    section: String,
     visible: Vec<Item>,
     index: usize,
     focus: Focus,
@@ -192,7 +193,7 @@ impl Settings {
         Self {
             rows,
             original: config.clone(),
-            section,
+            section: section.into(),
             visible,
             prior,
             handle,
@@ -221,7 +222,7 @@ impl Settings {
         let installed = std::mem::take(&mut self.rows.installed);
         let sources = std::mem::take(&mut self.rows.sources);
         self.rows = Rows::new(config, grants, extras);
-        self.rows.installed = installed;
+        self.rows.set_plugins(installed);
         self.rows.sources = sources;
         self.original = config.clone();
         self.error = None;
@@ -230,8 +231,12 @@ impl Settings {
     }
 
     fn reselect(&mut self) {
+        if !self.rows.sections.contains(&self.section) {
+            self.section = "plugins".into();
+            self.menu = None;
+        }
         let selected = self.visible.get(self.index).copied();
-        self.visible = self.rows.visible(self.section, &self.query);
+        self.visible = self.rows.visible(&self.section, &self.query);
         if self.visible.is_empty() {
             self.index = 0;
             if self.focus == Focus::Row {
@@ -269,7 +274,7 @@ impl Settings {
     }
 
     fn update_list(&mut self) {
-        self.visible = self.rows.visible(self.section, &self.query);
+        self.visible = self.rows.visible(&self.section, &self.query);
         self.index = 0;
         self.scroll.set_offset(Default::default());
     }
@@ -355,9 +360,10 @@ impl Settings {
                 let field = self.rows.get(item)?;
                 match field.kind {
                     PreferenceKind::Choice(choices) => {
+                        let choices = self.rows.choices(item, choices);
                         let current = raw(&field.value);
                         let selected = choices.iter().position(|s| *s == current);
-                        self.menu = Some(Menu::new(choices.to_vec(), selected, false));
+                        self.menu = Some(Menu::new(choices, selected, false));
                     }
                     PreferenceKind::Toggle => return self.change(Some((!field.checked()).to_string())),
                     _ if field.key == "link-add" => {
@@ -378,7 +384,7 @@ impl Settings {
 
     fn change(&mut self, value: Option<String>) -> Option<Action> {
         let field = self.rows.get(*self.visible.get(self.index)?)?;
-        match field.change(value) {
+        match self.rows.change(field, value) {
             Ok(action) => Some(action),
             Err(_) => {
                 self.error = Some(tr("settings-invalid").into());
@@ -494,7 +500,7 @@ impl Settings {
                         if self.changed.is_some_and(|(last, _)| now.since(last) < 0.14) { 3.0 } else { 10.0 };
                     self.changed = Some((now, if index < self.section_index() { -distance } else { distance }));
                 }
-                self.section = self.rows.sections[index];
+                self.section = self.rows.sections[index].clone();
                 self.query.clear();
                 self.focus = Focus::Sidebar;
                 self.update_list();

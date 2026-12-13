@@ -14,6 +14,13 @@ use honeyamp_plugins::{Manifest, Package, Permission, Registry, Runtime, package
 
 use super::{MainWindow, Prompt, Settings};
 
+pub(in crate::main_window) struct SettingEdit {
+    pub(super) id: String,
+    pub(super) digest: [u8; 32],
+    pub(super) key: String,
+    pub(super) value: Option<serde_json::Value>,
+}
+
 const DELAY: Duration = Duration::from_secs(5);
 
 #[derive(Clone)]
@@ -204,6 +211,15 @@ impl Settings {
 
 impl MainWindow {
     pub(in crate::main_window) fn reload_plugins(&mut self, action: Option<Box<Review>>, cx: &mut Context<Self>) {
+        self.update_plugins(action, None, cx);
+    }
+
+    pub(in crate::main_window) fn update_plugins(
+        &mut self,
+        action: Option<Box<Review>>,
+        setting: Option<SettingEdit>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(view) = self.settings.as_mut() else { return };
         if view.working {
             return;
@@ -213,6 +229,11 @@ impl MainWindow {
         let selected = action.as_ref().map(|r| r.manifest.id.clone());
         let job = cx.background_spawn(async move {
             let mut registry = registry()?;
+            if let Some(edit) = setting {
+                registry
+                    .set_reviewed_setting(&edit.id, edit.digest, &edit.key, edit.value)
+                    .map_err(|e| e.to_string())?;
+            }
             let installed = match action {
                 Some(review) => apply(&mut registry, *review)?,
                 None => registry.list().map_err(|e| e.to_string())?,
@@ -228,7 +249,7 @@ impl MainWindow {
                 match result {
                     Ok((list, sources)) => {
                         view.rows.sources = sources;
-                        view.rows.installed = list;
+                        view.rows.set_plugins(list);
                         if let Some(super::Dialog { prompt: Prompt::Plugin(review), .. }) = &mut view.dialog {
                             review.update = view.rows.installed.iter().any(|e| e.manifest.id == review.manifest.id);
                         }
@@ -289,7 +310,7 @@ impl MainWindow {
         }
         self.open_settings(window, cx);
         let Some(view) = self.settings.as_mut() else { return false };
-        view.section = "plugins";
+        view.section = "plugins".into();
         view.update_list();
         view.sidebar.scroll_to_item(view.section_index());
         self.pick_plugin(Some(path), cx);

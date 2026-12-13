@@ -67,6 +67,7 @@ impl MainWindow {
                 self.welcome = Some(Self::setup_dialog(false, cx));
             }
             Action::Catalog(job) => self.catalog_job(*job, cx),
+            Action::PluginSetting(edit) => self.update_plugins(None, Some(edit), cx),
             Action::PickPlugin => self.pick_plugin(None, cx),
             Action::Plugin(action) => self.reload_plugins(Some(action), cx),
             Action::OpenConfig => {

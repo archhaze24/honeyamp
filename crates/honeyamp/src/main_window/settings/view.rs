@@ -54,7 +54,7 @@ fn section_icon(section: &str, color: Rgba) -> gpui::Svg {
             ).as_bytes()
         }
     }
-    let data = match section {
+    let data = match if section.starts_with("plugin:") { "plugins" } else { section } {
         "general" => path!("M4 5h16M4 12h16M4 19h16M9 2v6m6 1v6m-7 1v6"),
         "library" => path!("M4 3v18m5-18v18m4-17 6 16m-4-1 6-2"),
         "appearance" => path!("M12 3a9 9 0 1 0 0 18c5 0-3-7 4-7h2c5 0 4-11-6-11ZM7 10h1m3-3h1m3 2h1"),
@@ -238,13 +238,13 @@ impl View<'_> {
                         .child(
                             self.button("settings-sections", 0, Event::Sections, self.focused(Focus::Sidebar))
                                 .w_full()
-                                .child(div().flex_1().min_w_0().truncate().child(section_title(state.section)))
+                                .child(div().flex_1().min_w_0().truncate().child(state.rows.title(&state.section)))
                                 .child(icon(Icon::ChevronDown, 13.0, rgb(DIM))),
                         ),
                 )
                 .child(config);
         }
-        let nav = state.rows.sections.iter().copied().enumerate().map(|(index, section)| {
+        let nav = state.rows.sections.iter().map(String::as_str).enumerate().map(|(index, section)| {
             let active = section == state.section && state.query.trim().is_empty();
             let focused = section == state.section && self.focused(Focus::Sidebar);
             let amount = state.motion.value(format!("section-{section}"), active);
@@ -266,7 +266,7 @@ impl View<'_> {
                         .bg(self.palette.accent_wash(0.13 * amount))
                         .when(focused, |button| button.child(state.motion.marker()))
                         .child(section_icon(section, color))
-                        .child(div().flex_1().min_w_0().truncate().child(section_title(section)))
+                        .child(div().flex_1().min_w_0().truncate().child(state.rows.title(section)))
                         .when(section == "modified", |button| {
                             button.child(small().text_color(self.palette.accent_soft).child(count.to_string()))
                         }),
@@ -319,7 +319,7 @@ impl View<'_> {
             return row().child(button.child(format!("{}…", tr("settings-edit"))));
         }
         if field.key == "link-add" || field.key.starts_with("link-remove:") {
-            return row().child(button.child(field.name));
+            return row().child(button.child(field.name.clone()));
         }
         let choice = matches!(field.kind, PreferenceKind::Choice(_));
         let label: gpui::SharedString = field.display(&field.value).into();
@@ -380,12 +380,12 @@ impl View<'_> {
             )
     }
 
-    fn group_heading(&self, item: Item) -> Option<&'static str> {
+    fn group_heading(&self, item: Item) -> Option<String> {
         let field = self.state.rows.get(item)?;
         if !self.state.query.trim().is_empty() || self.state.section == "modified" {
-            return Some(section_title(field.category));
+            return Some(self.state.rows.title(&field.category));
         }
-        match self.state.section {
+        match self.state.section.as_str() {
             "appearance" => Some(tr(match item {
                 Item::Scalar(Preference::Waveform | Preference::Spectrum) => "settings-player-bar",
                 Item::Scalar(
@@ -399,6 +399,7 @@ impl View<'_> {
             "pictures" | "lrclib" if !matches!(item, Item::Permission(_)) => Some(tr("settings-plugin-settings")),
             _ => None,
         }
+        .map(str::to_owned)
     }
 
     fn setting(&self, index: usize, item: Item) -> Div {
@@ -502,14 +503,14 @@ impl View<'_> {
         let first = index == 0 || !same_group(&state.visible[index - 1]);
         let last = !state.visible.get(index + 1).is_some_and(same_group);
         let plugin = matches!(item, Item::Permission(_));
-        let detail = plugin && PLUGINS.contains(&state.section) && state.query.trim().is_empty();
+        let detail = plugin && PLUGINS.contains(&state.section.as_str()) && state.query.trim().is_empty();
         let modified =
             state.motion.dimension(format!("modified-{}", field.key), f32::from(field.resettable() && !detail));
         let link_button = field.key == "link-add" || field.key.starts_with("link-remove:");
         let name = if detail {
-            tr(if field.checked() { "settings-plugin-enabled" } else { "settings-plugin-disabled" })
+            tr(if field.checked() { "settings-plugin-enabled" } else { "settings-plugin-disabled" }).into()
         } else {
-            field.name
+            field.name.clone()
         };
         let mut label = column()
             .flex_1()
@@ -526,7 +527,7 @@ impl View<'_> {
                     )
                 }))
             })
-            .child(small().child(if detail { tr("settings-bundled") } else { field.info }));
+            .child(small().child(if detail { tr("settings-bundled").into() } else { field.info.clone() }));
         if item == Item::Folders {
             label = label.child(small().truncate().child(field.display(&field.value)));
         }
@@ -618,7 +619,7 @@ impl View<'_> {
     fn body(&self, scan: Option<Div>, offset: f32) -> Div {
         let state = self.state;
         let searching = !state.query.trim().is_empty();
-        let heading = if searching { tr("settings-results") } else { section_title(state.section) };
+        let heading = if searching { tr("settings-results").to_owned() } else { state.rows.title(&state.section) };
         let title = column()
             .child(
                 row()
@@ -658,7 +659,7 @@ impl View<'_> {
                     })))
                 })
                 .when(
-                    !searching && offline && (state.section == "plugins" || PLUGINS.contains(&state.section)),
+                    !searching && offline && (state.section == "plugins" || PLUGINS.contains(&state.section.as_str())),
                     |list| list.child(small().mt(px(14.0)).child(tr("settings-offline"))),
                 )
                 .when(changed, |list| {
@@ -688,9 +689,8 @@ impl View<'_> {
         let up = below < desired && above > below;
         let height = (if up { above } else { below }).max(64.0).min(desired);
         let top = if up { f32::from(anchor.top()) - height - 4.0 } else { f32::from(anchor.bottom()) + 4.0 };
-        let options = menu.choices.iter().copied().enumerate().map(|(index, option)| {
-            let text =
-                if menu.sections { section_title(option).to_owned() } else { state.visible[state.index].label(option) };
+        let options = menu.choices.iter().map(String::as_str).enumerate().map(|(index, option)| {
+            let text = if menu.sections { state.rows.title(option) } else { state.visible[state.index].label(option) };
             let focused = index == menu.index;
             let amount = state.motion.value(format!("option-{option}"), focused);
             self.click("settings-choice", index, Event::Choose(index))
