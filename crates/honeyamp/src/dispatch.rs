@@ -847,7 +847,16 @@ pub fn post_counted(command: Command, count: u32, count_specified: bool, origin:
     cx.defer(move |cx| {
         let _work = honeyamp_ui::debug::ui_work(cx, "deferred: counted command");
         let command = if command == Command::NextView && count_specified {
-            let Some(view) = app::state(cx).config.tab_names().into_iter().nth(count.saturating_sub(1) as usize) else {
+            let position = count.saturating_sub(1) as usize;
+            if let Some(main) = app::main_window(cx)
+                && let Ok(Some(found)) = main.update(cx, |main, w, cx| main.source_number(position, w, cx))
+            {
+                if !found {
+                    report(Err(DispatchError::NotHere(honeyamp_i18n::tr("app-missing-view"))), origin, cx);
+                }
+                return;
+            }
+            let Some(view) = app::state(cx).config.tab_names().into_iter().nth(position) else {
                 report(Err(DispatchError::NotHere(honeyamp_i18n::tr("app-missing-view"))), origin, cx);
                 return;
             };

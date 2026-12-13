@@ -1786,6 +1786,9 @@ impl MainWindow {
         }
         match context {
             KeyContext::Grid | KeyContext::Album => {
+                if self.source.active || self.playlists.active {
+                    return None;
+                }
                 if self.navigate_selection(command, count, cx) {
                     return Some(Ok(None));
                 }

@@ -1,7 +1,7 @@
 //! Provider pages live outside the local grid. Only a current, explicit play
 //! request can replace the queue, even if an old guest replies after a switch.
 use super::{CenterView, MainWindow};
-use crate::{api, player};
+use crate::{api, app, player};
 use gpui::{prelude::*, *};
 use honeyamp_core::command::{Command, Direction, Vertical};
 use honeyamp_i18n::tr;
@@ -188,12 +188,43 @@ impl MainWindow {
         self.fetch_source(request, cx);
     }
 
-    pub(crate) fn source_view(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.source.active {
-            return false;
+    /// Numbered gt addresses the visible tab bar, including its return tab.
+    pub(crate) fn source_number(
+        &mut self,
+        position: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<bool> {
+        let d = self.source.descriptor.as_ref()?;
+        if self.source.active {
+            if position > d.tabs.len() {
+                return Some(false);
+            }
+            self.source_tab(position, window, cx);
+        } else if position == app::state(cx).config.tab_names().len() {
+            self.source_tab(0, window, cx);
+        } else {
+            return None;
         }
+        Some(true)
+    }
+
+    pub(crate) fn source_view(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(d) = &self.source.descriptor else { return false };
-        let n = d.tabs.len();
+        if !self.source.active {
+            let config = &app::state(cx).config;
+            let position = config.resolve_tab(&self.view_name);
+            let edge = match command {
+                Command::NextView => position.is_some_and(|i| i + 1 == config.tab_names().len()),
+                Command::PreviousView => position == Some(0),
+                _ => false,
+            };
+            if edge {
+                self.source_tab(0, window, cx);
+            }
+            return edge;
+        }
+        let n = d.tabs.len() + 1;
         let index = match command {
             Command::NextView => (self.source.tab + 1) % n,
             Command::PreviousView => (self.source.tab + n - 1) % n,
@@ -203,7 +234,9 @@ impl MainWindow {
                 {
                     index
                 } else {
-                    self.leave_source(window, cx);
+                    if app::state(cx).config.resolve_tab(name).is_some() {
+                        self.leave_source(window, cx);
+                    }
                     return false;
                 }
             }
