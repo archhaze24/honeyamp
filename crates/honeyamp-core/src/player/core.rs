@@ -27,7 +27,7 @@ use crate::command::{
     Animation, Change, Command, FilterOrder, FrameRate, FrameRates, LyricsChoice, LyricsFetchScope, LyricsVisual,
     PowerSetting, Zoom,
 };
-use crate::config::{Config, OutputDelaySetting, RootChange, change_library_roots, default_views, find_view};
+use crate::config::{Config, OutputDelaySetting, RootChange, change_library_roots, default_views};
 use crate::gain::GainMode;
 use crate::history::Play;
 use crate::history_sync::{Report, Worker};
@@ -364,7 +364,7 @@ fn arrange_tab(
     catalog: Arc<Catalog>,
     last_played: &HashMap<AlbumKey, SystemTime>,
 ) -> Arc<ArrangedView> {
-    if let Some(view) = config.views.get(index) {
+    if let Some(view) = config.tab_view(index) {
         return Arc::new(arrange(catalog, view, last_played));
     }
     let mut albums = arrange(catalog, &default_views()[0], last_played);
@@ -1674,7 +1674,7 @@ impl Core {
         self.plays += 1;
         self.state_dirty = true;
         self.send(Update::Event(PlayerEvent::PlayCounted { track, album }));
-        if self.config.views.get(self.view_index).is_some_and(|v| v.sort == crate::config::SortKey::LastPlayed) {
+        if self.config.tab_view(self.view_index).is_some_and(|v| v.sort == crate::config::SortKey::LastPlayed) {
             self.publish_view(false);
         }
     }
@@ -2780,9 +2780,9 @@ impl Core {
         if config.library.resolved_roots() != self.config.library.resolved_roots() {
             self.job(LibraryJob::SetRoots(config.library.resolved_roots()));
         }
-        let playlists_open = self.view_index == self.config.views.len();
+        let playlists_open = self.config.playlist_index() == Some(self.view_index);
         let views_changed =
-            config.views != self.config.views || config.library.playlists != self.config.library.playlists;
+            config.views != self.config.views || config.playlist_index() != self.config.playlist_index();
         let view_name = self.view.name.clone();
         let recovering = self.config.startup_fallback;
         self.config = config;
@@ -2800,11 +2800,9 @@ impl Core {
         self.artist_pictures.set(self.ui.artist_pictures);
         if views_changed {
             self.view_index = if playlists_open {
-                self.config.playlist_tab().map_or(0, |_| self.config.views.len())
+                self.config.playlist_index().unwrap_or(0)
             } else {
-                find_view(&self.config.views, &view_name)
-                    .and_then(|view| self.config.views.iter().position(|v| v == view))
-                    .unwrap_or(0)
+                self.config.tab_names().iter().position(|v| v.eq_ignore_ascii_case(&view_name)).unwrap_or(0)
             };
             self.publish_view(true);
         }

@@ -56,6 +56,7 @@ into the file.
 |---|---|---|---|
 | `roots` | list of paths | `[]` | The music folders. A leading `~` is the home folder. When the same album is in two folders, the copy in the folder listed first plays, unless that folder cannot be reached (a drive not connected). See [The library](library.md#the-same-album-in-two-library-folders). |
 | `playlists` | boolean | `true` | Allow access to saved playlists. Turning this off keeps your playlists. |
+| `playlist_position` | positive integer | `5` | Position of Playlists among the tabs. Use `1` for the first tab. A number beyond the last tab puts Playlists at the end. |
 | `musicbrainz_warnings` | boolean | `true` | Show [tag warnings](library.md#tag-warnings) for albums without a release ID, artists without an ID and artists matched by name. Set it to `false` to hide MusicBrainz warnings only. |
 
 ## `[network]`

@@ -170,25 +170,65 @@ impl Config {
             .find(|name| !self.views.iter().any(|view| view.name.trim().eq_ignore_ascii_case(name)))
     }
 
-    /// Tab names in navigation order, before translation.
-    pub fn tab_names(&self) -> Vec<String> {
-        self.views.iter().map(|view| view.name.clone()).chain(self.playlist_tab().map(String::from)).collect()
+    pub(crate) fn playlist_index(&self) -> Option<usize> {
+        self.playlist_tab().map(|_| (self.library.playlist_position.get() - 1).min(self.views.len()))
     }
 
-    /// Preserve configured names and positional shortcuts for album views.
+    pub(crate) fn tab_view(&self, index: usize) -> Option<&View> {
+        let album = match self.playlist_index() {
+            Some(slot) if slot == index => return None,
+            Some(slot) if slot < index => index - 1,
+            _ => index,
+        };
+        self.views.get(album)
+    }
+
+    /// Tab names in navigation order, before translation.
+    pub fn tab_names(&self) -> Vec<String> {
+        let mut tabs: Vec<_> = self.views.iter().map(|view| view.name.clone()).collect();
+        if let (Some(slot), Some(name)) = (self.playlist_index(), self.playlist_tab()) {
+            tabs.insert(slot, name.into());
+        }
+        tabs
+    }
+
+    /// Explicit view names take priority over numeric positions and default aliases.
     pub fn resolve_tab(&self, name: &str) -> Option<usize> {
-        resolve_view(&self.views, name).or_else(|| {
-            let tab = self.playlist_tab()?;
-            let name = name.trim();
-            (name.eq_ignore_ascii_case(tab) || name.parse::<usize>() == Ok(self.views.len() + 1))
-                .then_some(self.views.len())
-        })
+        let name = name.trim();
+        let slot = self.playlist_index();
+        if self.playlist_tab().is_some_and(|tab| tab.eq_ignore_ascii_case(name)) {
+            return slot;
+        }
+        if let Ok(number) = name.parse::<usize>()
+            && find_view(&self.views, name).is_none()
+        {
+            return number.checked_sub(1).filter(|&i| i < self.views.len() + usize::from(slot.is_some()));
+        }
+        resolve_view(&self.views, name).map(|i| i + usize::from(slot.is_some_and(|p| p <= i)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playlist_slot_keeps_numbers_names_and_album_data_in_sync() {
+        let mut config = Config::default();
+        for position in [5, 1, 3, 99] {
+            config.library.playlist_position = std::num::NonZeroUsize::new(position).unwrap();
+            let tabs = config.tab_names();
+            assert_eq!(tabs[position.min(7) - 1], "Playlists");
+            for (index, name) in tabs.iter().enumerate() {
+                assert_eq!(config.resolve_tab(name), Some(index));
+                assert_eq!(config.resolve_tab(&(index + 1).to_string()), Some(index));
+                assert_eq!(config.tab_view(index).map(|v| v.name.as_str()).unwrap_or("Playlists"), name);
+            }
+        }
+        config.library.playlists = false;
+        assert_eq!(config.resolve_tab("7"), None);
+        assert_eq!(config.tab_view(4).unwrap().name, "Recently added");
+    }
 
     #[test]
     fn defaults_start_with_all_albums_by_title() {

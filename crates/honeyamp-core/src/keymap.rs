@@ -225,6 +225,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<D-4>", "view 4"),
     (Context::Global, "<D-5>", "view 5"),
     (Context::Global, "<D-6>", "view 6"),
+    (Context::Global, "<D-7>", "view 7"),
     // The grid: Enter opens, Shift+Enter plays.
     (Context::Grid, "<Enter>", "open"),
     (Context::Grid, "<lt>", "lyrics-offset -0.1"),

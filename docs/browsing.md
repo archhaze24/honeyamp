@@ -19,18 +19,20 @@ The tabs at the top are the browse views. By default:
 | Artists | one tile per artist | artists by name; their albums by year |
 | Years | one tile per year | newest year first; albums by artist |
 | Genres | one tile per genre | genres by name; albums by artist |
+| [Playlists](#playlists) | your saved playlists | tracks in the order you set |
 | Recently added | every album | newest first, by the newest file of the album |
 | Recently played | every album | last played first; albums never played at the end |
 
 An album credited to two artists is in both artists' tiles, and an album with two genres is in both genres. Albums
 without a year or genre come after the others.
 
-Switch views with `gt` and `gT` (next and previous), Command+1 to 6 on macOS or Alt+1 to 6 by default on Windows
+Switch views with `gt` and `gT` (next and previous), Command+1 to 7 on macOS or Alt+1 to 7 by default on Windows
 and Linux, a letter after `g`
 (`ga` Albums, `gr` Artists, `gy` Years, `gn` Genres, `gd` Recently added, `gh` Recently played), or `:view` with a
 name or number (`:` opens the [command palette](commands.md) in the main window). The views can be changed or
 replaced in the [config file](configuration.md#views) (`:open-config` opens it); `g` and a letter
-then reach the view at that place.
+still select the named view, or the corresponding album view by position if you renamed it.
+Moving Playlists does not change these letter shortcuts.
 
 `3gt` selects the third view, while `3gT` goes back three views.
 
@@ -141,7 +143,7 @@ Press `P` on an album, a track or a [selection](#selecting-several-albums-or-tra
 Choose a playlist or create one. Tracks are added in selection order, including duplicates.
 To start with an empty playlist, press `,` then `n` in the grid.
 
-Press `gt` to cycle through tabs until you reach **Playlists**. Press Enter to open a playlist.
+Press Command+5 on macOS or Alt+5 on Windows and Linux to open **Playlists** with the default tab order. Press Enter to open a playlist.
 Browsing leaves the queue alone.
 Press Enter on a track to replace the queue and play from there to the end.
 Press `p` to play the whole playlist, or just the tracks you've marked.

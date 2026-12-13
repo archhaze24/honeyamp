@@ -51,6 +51,8 @@ pub struct LibraryConfig {
     pub roots: Vec<PathBuf>,
     /// Allow access to playlists without deleting them when disabled.
     pub playlists: bool,
+    /// One-based position of the playlist tab, clamped to the available slots.
+    pub playlist_position: std::num::NonZeroUsize,
     /// Show the tag notes about missing MusicBrainz IDs (no release ID, artists without
     /// an ID), until `musicbrainz-warnings` changes it.
     pub musicbrainz_warnings: bool,
@@ -58,7 +60,12 @@ pub struct LibraryConfig {
 
 impl Default for LibraryConfig {
     fn default() -> Self {
-        LibraryConfig { roots: Vec::new(), playlists: true, musicbrainz_warnings: true }
+        LibraryConfig {
+            roots: Vec::new(),
+            playlists: true,
+            playlist_position: std::num::NonZeroUsize::new(5).unwrap(),
+            musicbrainz_warnings: true,
+        }
     }
 }
 

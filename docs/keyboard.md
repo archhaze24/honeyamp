@@ -87,7 +87,7 @@ work while typing in the filter, command palette or search popup.
 |---|---|---|
 | `gt`, `gT` | `next-view`, `previous-view` | Next or previous view |
 | `ga` `gr` `gy` `gn` `gd` `gh` | `view …` | Albums, Artists, Years, Genres, Recently added, Recently played |
-| `<D-1>` to `<D-6>` | `view 1` to `view 6` | The view at that place |
+| `<D-1>` to `<D-7>` | `view 1` to `view 7` | The view at that place |
 | `gp`, `<D-l>` | `goto-playing` | Select the playing album in the view |
 | `gA` `gR` `gY` `gN` | `goto-playing album` … `genre` | The playing album in the Albums view, its artist, year, genre |
 | `gca` `gcr` `gcy` `gcn` | `goto-cursor album` … `genre` | Show the selection's album, artist, year or genre |
