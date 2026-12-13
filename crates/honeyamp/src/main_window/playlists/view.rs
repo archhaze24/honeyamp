@@ -9,13 +9,14 @@ use honeyamp_core::{
 };
 use honeyamp_i18n::tr;
 use honeyamp_ui::{
-    album_grid::{AlbumKey, GridLayout, GridMetrics, PanelSlot},
-    controls::{Kbd, button_surface},
+    album_grid::{AlbumKey, GridLayout, GridMetrics, PanelSlot, cursor},
+    controls::{Kbd, button_surface, hover_surface},
     format::duration,
     icon::{Icon, icon},
     motion::{Clock, Motion, Spring, Tween},
     sized::sized,
     theme::{Frame, radius, tabular, text},
+    tint::mix,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -25,9 +26,19 @@ const ORDER: f32 = 32.0;
 const BAR: f32 = 42.0;
 const GAP: f32 = 12.0;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Focus {
+    tile: usize,
+    row: Option<usize>,
+    control: Option<Control>,
+    cols: usize,
+    height: usize,
+}
+
 #[derive(Default)]
 pub(in crate::main_window) struct Layout {
-    focus: Option<(usize, Option<usize>, usize, usize)>,
+    focus: Option<Focus>,
+    morph: Option<(cursor::Shape, Tween)>,
     panel: Option<(i64, Tween)>,
     order: ScrollHandle,
     order_cursor: Option<usize>,
@@ -73,6 +84,8 @@ struct Press {
 }
 
 struct View {
+    control: Option<Control>,
+    mark: cursor::Mark,
     owner: Entity<MainWindow>,
     frame: Frame,
     width: f32,
@@ -93,7 +106,10 @@ fn line() -> Div {
 }
 
 fn run(owner: &Entity<MainWindow>, action: Action, window: &mut Window, cx: &mut App) {
-    owner.update(cx, |this, cx| this.playlist_action(action, window, cx));
+    owner.update(cx, |this, cx| {
+        this.focus_grid(window, cx);
+        this.playlist_action(action, window, cx);
+    });
 }
 
 fn reveal(scroll: &ScrollHandle, top: f32, bottom: f32, height: f32, max: f32) {
@@ -161,7 +177,15 @@ impl Board {
             let height = f32::from(bounds.size.height);
             owner.update(cx, |this, cx| {
                 let playing = this.shown_track.as_ref().map(|(key, index, _)| (*key, *index));
-                let view = View { owner: owner.clone(), frame, width, images: HashMap::new(), playing };
+                let view = View {
+                    owner: owner.clone(),
+                    frame,
+                    width,
+                    images: HashMap::new(),
+                    playing,
+                    control: this.playlists.control(),
+                    mark: this.playlists.mark.clone(),
+                };
                 view.draw(&this.playlists, height, window, cx)
             })
         })
@@ -183,7 +207,7 @@ impl View {
         };
         let available = (height - order_height - if selected.is_some() { BAR } else { 0.0 }).max(0.0);
         let header = if self.width < 540.0 { 103.0 } else { 70.0 };
-        let metrics = GridMetrics { pad_top: 52.0, row_gap: GAP, ..GridMetrics::default() };
+        let metrics = GridMetrics { pad_top: 52.0, ..GridMetrics::default() };
         let cols = metrics.columns_for(self.width);
         board.columns.set(cols);
         let row = board.cursor / cols;
@@ -199,9 +223,22 @@ impl View {
             GridLayout::new(metrics, board.visible.len(), cols, self.width, available, slots.into_iter().collect());
         let panel_top = grid.panel_top(row, false);
         let first = panel_top + header;
-        let focus = (board.cursor, editor.map(|ed| ed.cursor), cols, available as usize);
-        if layout.focus.replace(focus) != Some(focus) {
-            let (top, bottom) = if let Some(ed) = editor {
+        let focus = Focus {
+            tile: board.cursor,
+            row: editor.map(|ed| ed.cursor),
+            control: self.control,
+            cols,
+            height: available as usize,
+        };
+        let previous = layout.focus.replace(focus);
+        let from = self.mark.take();
+        if previous != Some(focus) {
+            if previous.is_some_and(|old| old.row.is_some() != editor.is_some() || old.control != self.control) {
+                layout.morph = from.map(|shape| (shape, Clock::global(cx).tween(0.0, 1.0, Motion::REFLOW)));
+            }
+            let (top, bottom) = if self.control == Some(Control::New) {
+                (0.0, metrics.pad_top)
+            } else if let Some(ed) = editor {
                 let y = first + ed.cursor as f32 * ROW;
                 (if ed.cursor == 0 { panel_top } else { y - GAP }, y + ROW + GAP)
             } else {
@@ -246,19 +283,12 @@ impl View {
         for index in tiles {
             body = body.child(self.tile(board, index, &grid, window, cx));
         }
-        if !board.visible.is_empty() {
+        if editor.is_none() && self.control.is_none() {
             let x = glide("playlist-x".into(), grid.column_left(board.cursor % cols), window, cx);
             let y = glide("playlist-y".into(), grid.row_top(row, false), window, cx);
-            body = body.child(
-                div()
-                    .absolute()
-                    .left(px(x - 3.0))
-                    .top(px(y - 3.0))
-                    .size(px(grid.cover + 6.0))
-                    .rounded(px(radius::COVER + 3.0))
-                    .border_2()
-                    .border_color(if editor.is_some() { p.accent } else { p.text_2 }),
-            );
+            body = body.child(div().absolute().left(px(x - 5.0)).top(px(y - 5.0)).size(px(grid.cover + 10.0)).child(
+                cursor::marker(&self.mark, cursor::Shape::ring(Bounds::default(), radius::COVER + 5.0, 2.0, 1.0, 0.3)),
+            ));
         }
         if let Some(ed) = editor {
             if layout.panel.is_none_or(|(id, _)| id != ed.playlist.summary.id) {
@@ -282,26 +312,26 @@ impl View {
                 .opacity(0.7 + 0.3 * shown)
                 .child(self.header(layout.total(board, &ed.playlist), ed, header, window, cx));
             if tracks == 0 {
-                panel = panel.child(div().text_center().text_color(p.text_2).child(tr("playlist-empty")));
+                panel = panel.child(
+                    line()
+                        .justify_center()
+                        .h(px(panel_height - header))
+                        .p(px(GAP))
+                        .text_color(p.text_2)
+                        .child(tr("playlist-empty")),
+                );
             }
             for i in rows {
                 let id = ed.playlist.entries[i].id;
                 let top = glide(("playlist-row-y", id as u64).into(), i as f32 * ROW, window, cx);
                 panel = panel.child(self.track(board, ed, i, window, cx).top(px(header + top)));
             }
-            if tracks > 0 && board.order.is_none() {
+            if self.control.is_none() && board.order.is_none() {
                 let top = glide("playlist-cursor".into(), ed.cursor as f32 * ROW, window, cx);
-                panel = panel.child(
-                    div()
-                        .absolute()
-                        .left(px(5.0))
-                        .right(px(5.0))
-                        .top(px(header + top))
-                        .h(px(ROW))
-                        .rounded(px(radius::ROW))
-                        .border_1()
-                        .border_color(p.text_2),
-                );
+                panel =
+                    panel.child(div().absolute().left(px(5.0)).right(px(5.0)).top(px(header + top)).h(px(ROW)).child(
+                        cursor::marker(&self.mark, cursor::Shape::ring(Bounds::default(), radius::ROW, 1.0, 0.72, 0.0)),
+                    ));
             }
             if let Some(press) = layout.press.as_ref().filter(|press| press.dragging)
                 && let Some(gap) = insertion(board, first, tracks, window.mouse_position())
@@ -323,6 +353,28 @@ impl View {
             layout.panel = None;
             layout.press = None;
         }
+        let now = self.frame.now;
+        let morph = layout.morph.filter(|(_, tween)| !tween.done(now));
+        if morph.is_some() {
+            honeyamp_ui::debug::animate(window, cx, "playlist cursor");
+        }
+        let mark = self.mark.clone();
+        body = body.child(
+            canvas(
+                |_, _, _| (),
+                move |_, _, window, _| {
+                    if let Some(to) = mark.get() {
+                        let shape = morph.map_or(to, |(from, tween)| from.towards(&to, tween.value(now)));
+                        mark.set(Some(shape));
+                        shape.paint(window);
+                    }
+                },
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full(),
+        );
         let release =
             move |this: &mut MainWindow, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<MainWindow>| {
                 let board = &this.playlists;
@@ -403,30 +455,21 @@ impl View {
             })
     }
 
+    fn button_marker(&self, control: Control) -> Option<Canvas<()>> {
+        (self.control == Some(control))
+            .then(|| cursor::marker(&self.mark, cursor::Shape::ring(Bounds::default(), radius::ROW, 2.0, 1.0, 0.18)))
+    }
+
     fn heading(&self, window: &mut Window, cx: &mut App) -> Div {
         let p = self.frame.palette;
         let hint = shortcut_hint(cx, Keys::Grid, &Command::NewPlaylist).filter(|_| self.width >= 460.0);
-        line()
-            .absolute()
-            .left(px(8.0))
-            .right(px(8.0))
-            .top(px(6.0))
-            .gap(px(6.0))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(FontWeight::BOLD)
-                    .text_size(px(text::TITLE.size))
-                    .child(tr("app-playlists")),
-            )
-            .child(
-                self.button("new-playlist", Action::New, false, window, cx)
-                    .child(icon(Icon::Add, 14.0, p.text))
-                    .child(tr("playlist-new"))
-                    .children(hint.map(Kbd::new)),
-            )
+        line().absolute().left(px(8.0)).right(px(8.0)).top(px(6.0)).justify_end().child(
+            self.button("new-playlist", Action::New, false, window, cx)
+                .children(self.button_marker(Control::New))
+                .child(icon(Icon::Add, 14.0, p.text))
+                .child(tr("playlist-new"))
+                .children(hint.map(Kbd::new)),
+        )
     }
 
     fn art(&self, key: Option<AlbumKey>, side: f32, radius: f32) -> Div {
@@ -460,22 +503,28 @@ impl View {
         let open = board.editor.is_some() && index == board.cursor;
         let owner = self.owner.clone();
         let menu = owner.clone();
-        button_surface(("playlist", list.summary.id as u64), p.white(0.0), p.white(0.06), window, cx)
+        let (cell, hover) = hover_surface(("playlist", list.summary.id as u64), window, cx, |_, _, _| {});
+        cell.cursor_pointer()
             .absolute()
-            .left(px(grid.column_left(index % grid.cols) - 4.0))
-            .top(px(grid.row_top(index / grid.cols, false) - 4.0))
-            .w(px(side + 8.0))
-            .h(px(grid.cell_height() + 8.0))
-            .rounded(px(radius::COVER + 4.0))
-            .p(px(4.0))
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .child(image)
+            .left(px(grid.column_left(index % grid.cols)))
+            .top(px(grid.row_top(index / grid.cols, false)))
+            .w(px(side))
+            .h(px(grid.cell_height()))
+            .child(
+                image.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .rounded(px(radius::COVER))
+                        .border_1()
+                        .border_color(p.white(0.07 + hover * 0.26)),
+                ),
+            )
             .child(
                 div()
-                    .mt(px(6.0))
-                    .px(px(2.0))
+                    .mt(px(9.0))
                     .w_full()
                     .truncate()
                     .font_weight(FontWeight::SEMIBOLD)
@@ -486,12 +535,11 @@ impl View {
             )
             .child(
                 div()
-                    .px(px(2.0))
                     .w_full()
                     .truncate()
                     .text_size(px(text::SMALL.size))
                     .line_height(px(text::SMALL.line))
-                    .text_color(p.text_2)
+                    .text_color(mix(p.text_3, p.text, hover * 0.48))
                     .child(count(list.entries.len())),
             )
             .on_click(move |event, window, cx| {
@@ -525,17 +573,20 @@ impl View {
             .when(!list.entries.is_empty(), |actions| {
                 actions.child(
                     self.button("playlist-play", Action::PlayAll, true, window, cx)
+                        .children(self.button_marker(Control::Play))
                         .child(icon(Icon::Play, 12.0, p.ink))
                         .child(tr("ui-play")),
                 )
             })
             .child(
                 self.button("playlist-add", Action::AddTracks, false, window, cx)
+                    .children(self.button_marker(Control::Add))
                     .child(icon(Icon::Add, 12.0, p.text))
                     .child(tr("playlist-add-tracks")),
             )
             .child(
                 button_surface("playlist-more", p.white(0.06), p.white(0.13), window, cx)
+                    .children(self.button_marker(Control::Menu))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -585,7 +636,7 @@ impl View {
         let playing = meta.is_some_and(|(_, album, at)| self.playing == Some((grid_key(&album.key), at)));
         let color = if playing { p.accent_soft } else { p.text };
         let mark = ed.marked(i);
-        let focused = i == ed.cursor && board.order.is_none();
+        let focused = i == ed.cursor && board.order.is_none() && self.control.is_none();
         let base = if mark.is_some() { p.accent_wash(0.13) } else { p.white(if focused { 0.065 } else { 0.0 }) };
         let owner = self.owner.clone();
         let menu = owner.clone();

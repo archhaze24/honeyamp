@@ -45,11 +45,14 @@ impl Target {
 
 /// What a cursor looks like where it is drawn, in window coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Shape {
+pub struct Shape {
+    /// Outer rectangle in window coordinates.
     pub bounds: Bounds<Pixels>,
+    /// Corner radius in logical pixels.
     pub radius: f32,
-    /// The width of its white border and the border's opacity.
+    /// Width of the white border.
     pub border: f32,
+    /// Opacity of the white border.
     pub border_alpha: f32,
     /// The opacity of its white fill.
     pub fill_alpha: f32,
@@ -116,11 +119,11 @@ impl Shape {
 }
 
 /// Where the cursor was drawn, noted while each frame is prepared.
-pub(super) type Mark = Rc<Cell<Option<Shape>>>;
+pub type Mark = Rc<Cell<Option<Shape>>>;
 
 /// An element to put inside a cursor element, filling it: it notes the cursor's
 /// `shape` at the element's place in `mark`. It paints nothing.
-pub(super) fn marker(mark: &Mark, shape: Shape) -> Canvas<()> {
+pub fn marker(mark: &Mark, shape: Shape) -> Canvas<()> {
     let mark = mark.clone();
     canvas(move |bounds, _, _| mark.set(Some(shape.at(bounds))), |_, _, _, _| {})
         .absolute()

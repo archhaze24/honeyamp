@@ -20,7 +20,7 @@
 //! that names an album, in either direction, names it by its key: an answer that
 //! arrives after the tiles have changed can never reach the wrong one.
 
-mod cursor;
+pub mod cursor;
 pub mod layout;
 mod model;
 mod panel;

@@ -1,6 +1,7 @@
 //! The playlist grid owns its cursor and edits independently of album browsing.
 mod dialog;
 mod editor;
+mod navigation;
 mod view;
 pub(super) use view::glide;
 
@@ -25,6 +26,7 @@ use honeyamp_ui::{
     context_menu::{ContextMenu, MenuItem},
     toast::ToastText,
 };
+use navigation::Control;
 use std::{
     cell::{Cell, RefCell},
     sync::Arc,
@@ -39,10 +41,12 @@ pub(super) struct Board {
     lists: Vec<Playlist>,
     visible: Vec<usize>,
     cursor: usize,
+    control: Option<Control>,
     editor: Option<Editor>,
     columns: Cell<usize>,
     scroll: ScrollHandle,
     layout: RefCell<view::Layout>,
+    mark: honeyamp_ui::album_grid::cursor::Mark,
     catalog: Option<Arc<Catalog>>,
     order: Option<usize>,
     generation: usize,
@@ -117,9 +121,13 @@ impl Board {
         self.lists.get(*self.visible.get(index)?)
     }
     fn current(&self) -> Option<&Playlist> {
+        if self.control() == Some(Control::New) {
+            return None;
+        }
         self.editor.as_ref().map(|e| &e.playlist).or_else(|| self.tile(self.cursor))
     }
     fn select(&mut self, index: usize) {
+        self.control = None;
         self.cursor = index.min(self.visible.len().saturating_sub(1));
         self.editor = None;
         self.order = None;
@@ -171,6 +179,7 @@ impl Board {
                     let mut next = Editor::new(list.clone());
                     next.focus(row);
                     self.editor = Some(next);
+                    self.control = None;
                     self.order = None;
                 }
                 return;
@@ -469,6 +478,7 @@ impl MainWindow {
             }
             Action::Menu(row, position) => {
                 if let (Some(row), Some(e)) = (row, &mut board.editor) {
+                    board.control = None;
                     e.focus(row);
                 }
                 self.playlist_menu(row, position, cx);
@@ -501,6 +511,9 @@ impl MainWindow {
             }
             other => {
                 let Some(editor) = &mut board.editor else { return };
+                if matches!(other, Action::Focus(_) | Action::Mark(_) | Action::Range(_) | Action::Drag(..)) {
+                    board.control = None;
+                }
                 let edit = match other {
                     Action::Move(down) => editor.move_rows(down),
                     Action::Drag(from, gap) => editor.drag(from, gap),
@@ -564,6 +577,7 @@ impl MainWindow {
             (Modifiers::NONE, Key::Char('r')) => Action::Rename,
             (Modifiers::NONE, Key::Char('x') | Key::Delete | Key::Backspace) => match board.order {
                 Some(i) => Action::RemoveMark(i),
+                None if board.control().is_some() => return true,
                 None if board.editor.is_some() => Action::Remove,
                 None => Action::Delete,
             },
@@ -572,6 +586,9 @@ impl MainWindow {
             (m, Key::Char('=')) if m == shift => Action::AddTracks,
             (m, Key::Char('z')) if (m.cmd || m.ctrl) && !m.alt && !m.shift => Action::Undo,
             (m, Key::Up | Key::Down) if m == shift => {
+                if board.control().is_some() {
+                    return true;
+                }
                 let down = stroke.key == Key::Down;
                 if let Some(i) = board.order {
                     Action::MoveMark(i, if down { i + 2 } else { i.saturating_sub(1) })
@@ -589,15 +606,15 @@ impl MainWindow {
 
     pub(super) fn playlist_command(&mut self, cmd: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let board = &mut self.playlists;
-        let row = board.editor.as_ref().map(|e| e.cursor);
+        let row = board.editor.as_ref().filter(|_| board.control().is_none()).map(|e| e.cursor);
+        let menu = || {
+            board.mark.get().map_or_else(
+                || point(window.viewport_size().width * 0.45, window.viewport_size().height * 0.4),
+                |shape| shape.bounds.origin + point(shape.bounds.size.width * 0.5, shape.bounds.size.height),
+            )
+        };
         let action = match cmd {
-            Command::Open | Command::Activate if board.visible.is_empty() => Action::New,
-            Command::Open | Command::Activate
-                if board.editor.as_ref().is_some_and(|e| e.playlist.entries.is_empty()) =>
-            {
-                Action::AddTracks
-            }
-            Command::Open | Command::Activate => row.map(Action::Play).unwrap_or(Action::Open(board.cursor)),
+            Command::Open | Command::Activate => board.activate(menu()),
             Command::PlayAlbum | Command::PlaySelection => Action::PlayAll,
             Command::PlayNext | Command::QueueAdd => {
                 self.send_playlist(
@@ -608,39 +625,20 @@ impl MainWindow {
                 return true;
             }
             Command::AddToPlaylist => Action::AddTo,
-            Command::Visual => Action::Mark(row.unwrap_or_default()),
-            Command::VisualRange => Action::Range(row.unwrap_or_default()),
+            Command::Visual | Command::VisualRange => {
+                let Some(i) = row else { return true };
+                if matches!(cmd, Command::Visual) { Action::Mark(i) } else { Action::Range(i) }
+            }
             Command::SelectionOrder => Action::Order,
             Command::Close if board.order.is_some() => Action::Order,
             Command::Close if board.editor.as_ref().is_some_and(|e| !e.marks().is_empty() || e.ranging()) => {
                 Action::Clear
             }
-            Command::Close if row.is_some() => Action::Close,
-            Command::ContextMenu if board.visible.is_empty() => Action::New,
-            Command::ContextMenu => {
-                Action::Menu(row, point(window.viewport_size().width * 0.45, window.viewport_size().height * 0.4))
-            }
+            Command::Close if board.editor.is_some() || board.control.is_some() => Action::Close,
+            Command::ContextMenu if board.control() == Some(Control::New) => Action::New,
+            Command::ContextMenu => Action::Menu(row, menu()),
             Command::Move(_) | Command::Top | Command::Bottom | Command::Page(_) | Command::HalfPage(_) => {
-                let step = if row.is_some() { 1 } else { board.columns.get().max(1) as isize };
-                let delta = match cmd {
-                    Command::Move(Direction::Left) => -1,
-                    Command::Move(Direction::Right) => 1,
-                    Command::Move(Direction::Up) => -step,
-                    Command::Move(Direction::Down) => step,
-                    Command::Top => -isize::MAX,
-                    Command::Bottom => isize::MAX,
-                    Command::Page(Vertical::Up) | Command::HalfPage(Vertical::Up) => -step * 5,
-                    _ => step * 5,
-                };
-                if let Some(editor) = &mut board.editor {
-                    if let Some(i) = board.order {
-                        board.order = Some(i.saturating_add_signed(delta).min(editor.marks().len().saturating_sub(1)));
-                    } else {
-                        editor.step(delta);
-                    }
-                } else {
-                    board.select(board.cursor.saturating_add_signed(delta));
-                }
+                board.navigate(cmd);
                 self.visual_cover_ready(cx);
                 return true;
             }
