@@ -18,6 +18,8 @@ pub enum Icon {
     Next,
     /// Three bars: the marker of the playing track.
     Playing,
+    /// A local music folder.
+    Folder,
     /// A magnifying glass.
     Search,
     /// An arrow leaving a box: a link that opens elsewhere.
@@ -65,6 +67,7 @@ impl Icon {
             Icon::Previous => include_bytes!("../assets/icons/honeyamp/previous.svg"),
             Icon::Next => include_bytes!("../assets/icons/honeyamp/next.svg"),
             Icon::Playing => include_bytes!("../assets/icons/honeyamp/playing.svg"),
+            Icon::Folder => include_bytes!("../assets/icons/honeyamp/folder.svg"),
             Icon::Search => include_bytes!("../assets/icons/lucide/search.svg"),
             Icon::Link => include_bytes!("../assets/icons/lucide/external-link.svg"),
             Icon::PanelLeft => include_bytes!("../assets/icons/lucide/panel-left.svg"),

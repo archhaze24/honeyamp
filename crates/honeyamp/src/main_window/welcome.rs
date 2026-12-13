@@ -1,5 +1,4 @@
-//! The language previews immediately. Confirming the folders starts a local
-//! scan while the user decides whether to allow network requests.
+//! Folder edits take effect immediately. Network grants wait for setup to finish.
 
 mod view;
 
@@ -14,7 +13,7 @@ use super::MainWindow;
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Action {
-    ConfirmFolders,
+    SaveFolders,
     PickFolders,
     Language(Language),
     Skip,
@@ -128,16 +127,34 @@ impl Welcome {
         }
     }
 
-    pub(super) fn add_folders(&mut self, folders: Vec<PathBuf>) {
+    pub(super) fn sync_folders(&mut self, folders: Vec<PathBuf>) {
+        if self.folders != folders {
+            self.folders = folders;
+            // Never leave a destructive action selected on a different folder.
+            if matches!(self.cursor, Control::Remove(_)) {
+                self.cursor = Control::Add;
+            }
+        }
+    }
+
+    pub(super) fn add_folders(&mut self, folders: Vec<PathBuf>) -> Option<Action> {
+        if self.closing.is_some() || self.page != Page::Library {
+            return None;
+        }
+        let count = self.folders.len();
         for path in folders {
             if !self.folders.contains(&path) {
                 self.folders.push(path);
             }
         }
+        if count == self.folders.len() {
+            return None;
+        }
         if let Some(last) = self.folders.len().checked_sub(1) {
             self.folders_scroll.scroll_to_item(last);
             self.cursor = Control::Primary;
         }
+        Some(Action::SaveFolders)
     }
 
     fn pointer(&mut self, position: Point<Pixels>, pressed: bool) -> bool {
@@ -244,6 +261,7 @@ impl Welcome {
             Control::Remove(index) => {
                 self.folders.remove(index);
                 self.cursor = if self.folders.is_empty() { Control::Add } else { Control::Primary };
+                return Some(Action::SaveFolders);
             }
             Control::Network => self.network = !self.network,
             Control::Plugin(index) if self.network => self.grants[index] ^= true,
@@ -256,10 +274,7 @@ impl Welcome {
             }
             Control::Primary => match self.page {
                 Page::Start => self.enter(Page::Library),
-                Page::Library => {
-                    self.enter(Page::Network);
-                    return Some(Action::ConfirmFolders);
-                }
+                Page::Library => self.enter(Page::Network),
                 Page::Network if self.permissions_only => return Some(Action::Finish),
                 Page::Network => self.enter(Page::Ready),
                 Page::Ready => return Some(Action::Finish),
@@ -335,7 +350,7 @@ impl MainWindow {
         if let Some(state) = self.welcome.as_mut()
             && let Some(action) = state.key(stroke, repeat, window.mouse_position())
         {
-            self.welcome_action(action, window, cx);
+            self.welcome_action(action, cx);
         }
         cx.notify();
     }
@@ -365,20 +380,33 @@ mod tests {
         assert_eq!(state.key(KeyStroke::plain(Key::Enter), true, Point::default()), None);
         assert_eq!(press(&mut state, Key::Enter), Some(Action::PickFolders));
         assert_eq!(state.cursor, Control::Add);
-        state.add_folders(vec!["first".into(), "second".into(), "first".into()]);
+        assert_eq!(state.add_folders(vec!["first".into(), "second".into(), "first".into()]), Some(Action::SaveFolders));
+        assert_eq!(state.add_folders(vec!["first".into()]), None);
         assert_eq!(state.folders, [PathBuf::from("first"), PathBuf::from("second")]);
         assert_eq!(state.cursor, Control::Primary);
         press(&mut state, Key::Char('k'));
         assert_eq!(state.cursor, Control::Add);
         press(&mut state, Key::Up);
         assert_eq!(state.cursor, Control::Remove(1));
-        press(&mut state, Key::Enter);
+        assert_eq!(press(&mut state, Key::Enter), Some(Action::SaveFolders));
         assert_eq!(state.folders, [PathBuf::from("first")]);
         assert_eq!(state.cursor, Control::Primary);
-        press(&mut state, Key::Enter);
+        assert_eq!(press(&mut state, Key::Enter), None);
         assert_eq!(state.cursor, Control::Network);
         press(&mut state, Key::Space);
         assert!(!state.network);
+    }
+
+    #[test]
+    fn external_changes_cannot_redirect_a_pending_removal() {
+        let mut state = setup();
+        assert_eq!(state.add_folders(vec!["late".into()]), None);
+        state.enter(Page::Library);
+        state.sync_folders(vec!["old".into()]);
+        state.cursor = Control::Remove(0);
+        state.sync_folders(vec!["new".into()]);
+        assert_eq!(press(&mut state, Key::Enter), Some(Action::PickFolders));
+        assert_eq!(state.folders, [PathBuf::from("new")]);
     }
 
     #[test]

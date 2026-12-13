@@ -120,7 +120,7 @@ impl Card<'_> {
         let entity = self.entity.clone();
         let active = self.focused(control);
         let primary = control == Control::Primary;
-        let outlined = active && !primary && !matches!(control, Control::Remove(_));
+        let outlined = active && !primary;
         let hover = if primary { rgb(0xffcb6a) } else { white(0.095) };
         row()
             .id(SharedString::from(format!("setup-{control:?}")))
@@ -131,12 +131,12 @@ impl Card<'_> {
             .border_color(white(0.0))
             .when(outlined, |button| button.relative().child(self.state.motion.marker()))
             .when(self.state.mouse, |button| button.hover(move |style| style.bg(hover)))
-            .on_click(move |_, window, cx| {
+            .on_click(move |_, _, cx| {
                 entity.update(cx, |this, cx| {
                     if let Some(state) = this.welcome.as_mut() {
                         state.mouse = true;
                         if let Some(action) = state.activate(control) {
-                            this.welcome_action(action, window, cx);
+                            this.welcome_action(action, cx);
                         }
                         cx.notify();
                     }
@@ -276,8 +276,7 @@ impl Card<'_> {
                     .rounded(px(10.0))
                     .border_1()
                     .border_color(white(0.0))
-                    .when(self.focused(remove), |line| line.relative().child(state.motion.marker()))
-                    .child(div().text_size(px(20.0)).text_color(rgb(GOLD)).child("▱"))
+                    .child(icon(Icon::Folder, 20.0, rgb(GOLD)))
                     .child(
                         column()
                             .flex_1()
@@ -487,11 +486,11 @@ impl Card<'_> {
                 .child(language.name())
                 .child(div().flex_1())
                 .when(language == self.state.language, |item| item.text_color(rgb(GOLD)).child("✓"))
-                .on_click(move |_, window, cx| {
+                .on_click(move |_, _, cx| {
                     entity.update(cx, |this, cx| {
                         if let Some(state) = this.welcome.as_mut() {
                             let action = state.choose(language);
-                            this.welcome_action(action, window, cx);
+                            this.welcome_action(action, cx);
                             cx.notify();
                         }
                     });
@@ -592,8 +591,8 @@ impl MainWindow {
         };
         let size = window.viewport_size();
         let viewport = (f32::from(size.width), f32::from(size.height));
-        let width = (viewport.0 - 20.0).clamp(1.0, 565.0);
-        let height = (viewport.1 - 20.0).clamp(1.0, 560.0);
+        let width = (viewport.0 - 20.0).clamp(1.0, 615.0);
+        let height = (viewport.1 - 20.0).clamp(1.0, 600.0);
         let card = Card { state, entity: cx.entity(), image, display_font: frame.display_font, narrow: width < 500.0 };
         let hero = matches!(state.page, Page::Start | Page::Ready);
         let mut shadow = theme::drop_shadow(12.0, 50.0, 0.0, 0.72);
@@ -621,7 +620,7 @@ impl MainWindow {
             .child(
                 div().id("setup-body").flex_1().min_h_0().overflow_y_scroll().track_scroll(&state.body_scroll).child(
                     column()
-                        .min_h(px((height - 160.0).max(0.0)))
+                        .min_h(px((height - 184.0).max(0.0)))
                         .justify_center()
                         .px(px(width * 0.05))
                         .pt(px(12.0))
@@ -635,7 +634,7 @@ impl MainWindow {
             .when_some(state.error.clone(), |popup, error| {
                 popup.child(small().text_center().text_color(rgb(GOLD)).px(px(14.0)).pb(px(6.0)).child(error))
             })
-            .when_some(scan, |popup, bar| popup.child(div().px(px(28.0)).pb(px(13.0)).child(bar)))
+            .child(div().flex_none().h(px(32.0)).px(px(width * 0.05)).children(scan))
             .child(help())
             .child(card.footer());
         row()

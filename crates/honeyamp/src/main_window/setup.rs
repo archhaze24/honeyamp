@@ -1,6 +1,6 @@
 use std::{path::PathBuf, time::Duration};
 
-use gpui::{App, Context, Global, PathPromptOptions, Window};
+use gpui::{App, Context, Global, PathPromptOptions};
 use honeyamp_core::{
     command::Command,
     config::{Preference, SettingValue, edit_settings, replace_library_roots},
@@ -77,13 +77,13 @@ impl MainWindow {
         )
     }
 
-    pub(super) fn welcome_action(&mut self, action: Action, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn welcome_action(&mut self, action: Action, cx: &mut Context<Self>) {
         let Some(state) = self.welcome.as_mut() else { return };
         if state.closing.is_some() {
             return;
         }
         match action {
-            Action::ConfirmFolders => {
+            Action::SaveFolders => {
                 state.error = None;
                 let old = app::state(cx).config.library.resolved_roots();
                 if old != state.folders {
@@ -96,7 +96,10 @@ impl MainWindow {
                                 app::notify_main_window(error.to_string(), cx);
                             }
                         }),
-                        Err(error) => state.folder_error(error),
+                        Err(error) => {
+                            state.folders = old;
+                            state.folder_error(error);
+                        }
                     }
                 }
             }
@@ -112,7 +115,11 @@ impl MainWindow {
                     this.update(cx, |this, cx| {
                         let Some(state) = this.welcome.as_mut() else { return };
                         match result {
-                            Ok(Some(paths)) => state.add_folders(paths),
+                            Ok(Some(paths)) => {
+                                if let Some(action) = state.add_folders(paths) {
+                                    this.welcome_action(action, cx);
+                                }
+                            }
                             Ok(None) => return,
                             Err(error) => state.error = Some(error.to_string()),
                         }

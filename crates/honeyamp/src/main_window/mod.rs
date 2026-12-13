@@ -1596,6 +1596,7 @@ impl MainWindow {
             search.update(cx, |popup, cx| popup.refresh_shortcuts(cx));
         }
         self.configure_panel_swipe(window, cx);
+        self.sync_setup_folders(cx);
         let config = &app::state(cx).config;
         let views: Vec<SharedString> = config.views.iter().map(|view| SharedString::from(view.name.clone())).collect();
         let folders = config.library.roots.len();
@@ -1617,6 +1618,13 @@ impl MainWindow {
             self.playing_group = group;
             let album = self.playing_album;
             self.grid.update(cx, |grid, cx| grid.set_playing(album, group, cx));
+        }
+    }
+
+    pub(crate) fn sync_setup_folders(&mut self, cx: &mut Context<Self>) {
+        if let Some(setup) = &mut self.welcome {
+            setup.sync_folders(app::state(cx).config.library.resolved_roots());
+            cx.notify();
         }
     }
 

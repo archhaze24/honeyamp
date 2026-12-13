@@ -929,6 +929,17 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
                 || old.ui.artist_pictures != state.ui.artist_pictures,
         )
     });
+    // A library-add/remove command can change the roots while setup is open.
+    // Ignore superseded snapshots from rapid consecutive folder edits.
+    if folders
+        && app::state(cx).config.library.resolved_roots() != state.library_roots
+        && let Some(path) = app::config_path(cx)
+        && let Ok(loaded) = Config::load(&path)
+        && loaded.config.library.resolved_roots() == state.library_roots
+    {
+        cx.global_mut::<app::AppState>().config.library.roots = loaded.config.library.roots;
+        with_window(shared, cx, |window, cx| window.sync_setup_folders(cx));
+    }
     if folders || online {
         let mut player = shared.borrow_mut();
         player.estimate_stale = !player.estimates.is_empty();

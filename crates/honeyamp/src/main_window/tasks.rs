@@ -232,13 +232,22 @@ impl MainWindow {
             div()
                 .opacity(opacity)
                 .flex()
-                .flex_col()
+                .items_center()
                 .w_full()
-                .gap(px(5.0))
+                .gap(px(12.0))
                 .text_size(px(12.0))
                 .text_color(gpui::rgb(0xbdb9b5))
-                .child(label.clone())
-                .child(div().relative().w_full().h(px(3.0)).rounded_full().bg(gpui::white().opacity(0.12)).child(fill)),
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_w(px(45.0))
+                        .h(px(3.0))
+                        .rounded_full()
+                        .bg(gpui::white().opacity(0.12))
+                        .child(fill),
+                )
+                .child(div().min_w_0().truncate().child(label.clone())),
         )
     }
 

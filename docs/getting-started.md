@@ -163,7 +163,7 @@ to see which revision of the code you are running.
 ## First start
 
 Start honeyamp from the application menu or with `honeyamp`. Choose a language and add one or more
-music folders. **Continue** saves the folders and starts scanning. You can finish setup while the scan runs.
+music folders. honeyamp saves and scans each folder as soon as you add it. You can skip the rest of setup without losing those folders.
 
 Choose whether to allow online lookups for lyrics and artist photos. Skipping setup grants neither
 permission. You can change these choices later in **Settings → Plugins**.
@@ -179,8 +179,7 @@ Replace `~/Music` with the path to your music folder and press Enter. Spaces in 
 palette. On Windows, for example, enter `library-add C:\Users\you\My Music`. On macOS you can also use
 File > Add Music Folder.
 
-honeyamp saves the folder to its [config file](configuration.md) and scans it. The albums appear when the scan is
-done. See [The library](library.md) for what belongs in your music folders.
+You can follow the scan in setup or in the player bar. Albums appear when the scan finishes. See [The library](library.md) for what belongs in your music folders.
 
 Click an album once to open its tracks. Double-click it to play, or right-click it and choose **Play album**.
 
