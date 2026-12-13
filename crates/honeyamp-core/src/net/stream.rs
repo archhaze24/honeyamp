@@ -118,7 +118,10 @@ impl StreamReader {
         let (uri, _) = plugin_http::target(&url).map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
         let agent = plugin_http::agent(RANGE_TIMEOUT);
         let fetch: Fetch = Box::new(move |start, end, etag| {
-            let mut request = agent.get(uri.clone()).header("Range", format!("bytes={start}-{end}"));
+            let mut request = agent
+                .get(uri.clone())
+                .header("Accept-Encoding", "identity")
+                .header("Range", format!("bytes={start}-{end}"));
             if let Some(tag) = etag {
                 request = request.header("If-Match", tag);
             }
