@@ -54,7 +54,20 @@ fn approved_packages_are_invoked_through_the_broker() {
         registry.set_setting(&m.id, "case", Some("Uppercase".into())).unwrap();
         let reply = registry.invoke(&m.id, "format", serde_json::json!({"text":"Rain"}), &mut NoHost).unwrap();
         assert_eq!(reply, "RAIN");
+        assert_eq!(registry.invoke_action(&m.id, "hello", &mut NoHost).unwrap()["message"], "Hello!");
+        registry.select("honeyamp.transport", Some(&m.id)).unwrap();
+        let reply = registry
+            .invoke_selected("honeyamp.transport", "resolve", serde_json::json!({"command":"next"}), &mut NoHost)
+            .unwrap()
+            .unwrap();
+        assert_eq!(reply["command"], "next-album");
         registry.revoke(&m.id).unwrap();
+        assert!(
+            registry
+                .invoke_selected("honeyamp.transport", "resolve", serde_json::json!({"command":"next"}), &mut NoHost)
+                .unwrap()
+                .is_none()
+        );
         assert!(registry.invoke(&m.id, "echo", params, &mut NoHost).is_err());
     }
 }

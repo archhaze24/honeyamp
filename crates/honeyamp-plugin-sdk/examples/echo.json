@@ -2,10 +2,14 @@
   "api": 1,
   "id": "example.echo",
   "name": "Echo",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "runtime": "wasm",
   "license": "GPL-3.0-or-later",
   "repository": "https://github.com/archhaze24/honeyamp",
+  "actions": {
+    "hello": { "label": "Say hello", "description": "Show a message in the player." }
+  },
+  "provides": { "honeyamp.transport": "1.0.0" },
   "settings": {
     "case": {
       "label": "Letter case",
