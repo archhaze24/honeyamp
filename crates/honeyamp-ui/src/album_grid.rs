@@ -536,6 +536,15 @@ struct PlaylistPress {
 }
 
 impl PlaylistPress {
+    fn moved(start: Point<Pixels>, end: Point<Pixels>) -> bool {
+        let delta = end - start;
+        f32::from(delta.x).hypot(f32::from(delta.y)) >= 5.0
+    }
+
+    fn update(&mut self, position: Point<Pixels>) {
+        self.dragging |= Self::moved(self.start, position);
+    }
+
     fn gap(&self, index: usize, below: bool) -> Option<usize> {
         let gap = index + usize::from(below);
         (self.dragging && gap != self.from && gap != self.from + 1).then_some(gap)
@@ -685,11 +694,10 @@ impl AlbumGrid {
         if event.pressed_button != Some(MouseButton::Left) {
             self.playlist_press = None;
         } else {
-            let delta = event.position - press.start;
-            if !press.dragging && f32::from(delta.x).hypot(f32::from(delta.y)) < 5.0 {
+            press.update(event.position);
+            if !press.dragging {
                 return;
             }
-            press.dragging = true;
         }
         cx.notify();
     }
@@ -2446,7 +2454,12 @@ impl AlbumGrid {
                         }
                         line.on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                                if this.playlist_press.as_ref().is_some_and(|press| press.dragging) {
+                                // A fast drag can deliver mouse-up before the first move.
+                                if this.playlist_editing
+                                    && let ClickEvent::Mouse(click) = event
+                                    && (this.playlist_press.as_ref().is_some_and(|press| press.dragging)
+                                        || PlaylistPress::moved(click.down.position, click.up.position))
+                                {
                                     return;
                                 }
                                 let current = this.model.open_panel().and_then(Panel::album_body);
@@ -2457,15 +2470,15 @@ impl AlbumGrid {
                                     if this.visual_click(event, Scope::Tracks(key), track_index, cx) {
                                         return;
                                     }
-                                    if this.playlist_editing && event.click_count() < 2 {
-                                        // Keep a second click on the same row near a viewport edge.
+                                    if this.playlist_editing {
+                                        // Keep the clicked row under the pointer near a viewport edge.
                                         let scroll = this.model.scroll;
                                         this.put_track_cursor(track_index, cx);
                                         this.model.scroll = scroll;
                                         cx.emit(PlaylistEvent::Focus(track_index));
-                                        return;
+                                    } else {
+                                        this.put_track_cursor(track_index, cx);
                                     }
-                                    this.put_track_cursor(track_index, cx);
                                     cx.emit(GridEvent::TrackActivated { album: key, track: track_index });
                                 }
                             }))
@@ -2546,8 +2559,10 @@ impl AlbumGrid {
         line.on_mouse_up(
             MouseButton::Left,
             cx.listener(move |this, event: &gpui::MouseUpEvent, window, cx| {
-                if let Some(press) = &this.playlist_press
-                    && Some(press.key) == this.open_album()
+                let open = this.open_album();
+                let Some(press) = &mut this.playlist_press else { return };
+                press.update(event.position);
+                if Some(press.key) == open
                     && let Some(gap) = press.gap(index, below(event.position.y))
                 {
                     window.focus(&this.focus, cx);
@@ -3034,6 +3049,18 @@ pub fn fallback_colors(index: usize) -> CoverColors {
 #[cfg(test)]
 mod tests {
     use super::{AlbumKey, PlaylistPress};
+
+    #[test]
+    fn playlist_drag_stays_a_drag_when_the_pointer_returns_to_the_row() {
+        let mut press = PlaylistPress { key: AlbumKey(1), from: 2, start: Default::default(), dragging: false };
+        press.update(gpui::point(gpui::px(2.), gpui::px(3.)));
+        assert!(!press.dragging);
+        press.update(gpui::point(gpui::px(3.), gpui::px(4.)));
+        assert!(press.dragging);
+        press.update(press.start);
+        assert!(press.dragging);
+        assert_eq!(press.gap(2, false), None);
+    }
 
     #[test]
     fn playlist_drop_counts_gaps_before_removal_and_skips_no_ops() {

@@ -33,10 +33,15 @@ fn decode(bytes: &[u8], side: u32) -> Option<DynamicImage> {
         return None;
     }
     let image = image::load_from_memory_with_format(bytes, format).ok()?;
-    Some(if width.max(height) > side { image.thumbnail(side, side) } else { image })
+    // Older saved covers can still be rectangular. Crop before scaling so
+    // the short edge retains its resolution even for wide panoramas.
+    let edge = width.min(height);
+    let square =
+        if width == height { image } else { image.crop_imm((width - edge) / 2, (height - edge) / 2, edge, edge) };
+    Some(if edge > side { square.thumbnail(side, side) } else { square })
 }
 
-/// Fit inside a square without upscaling. Returns width, height and straight RGBA pixels.
+/// Centre-crop to a square without upscaling. Returns width, height and straight RGBA pixels.
 pub fn decode_playlist_cover(bytes: &[u8], side: u32) -> Option<(u32, u32, Vec<u8>)> {
     let pixels = decode(bytes, side)?.to_rgba8();
     Some((pixels.width(), pixels.height(), pixels.into_raw()))
@@ -122,6 +127,22 @@ mod tests {
     }
 
     #[test]
+    fn rectangular_covers_keep_the_centre_in_both_orientations() {
+        for (width, height) in [(4, 8), (8, 4), (4, 4)] {
+            let pixels = image::RgbImage::from_fn(width, height, |x, y| image::Rgb([x as u8, y as u8, 0]));
+            let mut out = Cursor::new(Vec::new());
+            DynamicImage::ImageRgb8(pixels).write_to(&mut out, ImageFormat::Png).unwrap();
+            let (w, h, rgba) = decode_playlist_cover(out.get_ref(), 16).unwrap();
+            assert_eq!((w, h), (4, 4));
+            for (i, &pixel) in rgba.as_chunks::<4>().0.iter().enumerate() {
+                let x = (width - w) / 2 + i as u32 % w;
+                let y = (height - h) / 2 + i as u32 / w;
+                assert_eq!(pixel, [x as u8, y as u8, 0, 255]);
+            }
+        }
+    }
+
+    #[test]
     fn upgrade_reopen_fallback_and_delete() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("user.db");
@@ -150,13 +171,13 @@ mod tests {
         assert_eq!(lists.cover_layers().unwrap(), [(id, User)]);
         let (source, bytes) = lists.cover(id).unwrap().unwrap();
         assert_eq!(source, User);
-        assert_eq!(decode_playlist_cover(&bytes, 2), Some((2, 1, [35, 40, 45, 255].repeat(2))));
+        assert_eq!(decode_playlist_cover(&bytes, 2), Some((2, 2, [35, 40, 45, 255].repeat(4))));
         lists.set_cover(id, 3, User, None).unwrap();
         assert_eq!(lists.cover_layers().unwrap(), [(id, Provider)]);
         let (source, bytes) = lists.cover(id).unwrap().unwrap();
         assert_eq!(source, Provider);
         let (width, height, _) = decode_playlist_cover(&bytes, 4096).unwrap();
-        assert_eq!((width, height), (1024, 1));
+        assert_eq!((width, height), (2, 2));
         lists.set_cover(id, 4, Provider, None).unwrap();
         assert_eq!(lists.cover(id).unwrap(), None);
         assert!(lists.cover_layers().unwrap().is_empty());

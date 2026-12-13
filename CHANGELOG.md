@@ -40,6 +40,8 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Fixed
 
+- Rectangular playlist covers are cropped to a centred square so they no longer overlap the playlist name.
+- Click a playlist track once to play it, or drag it to change its position.
 - `gp` keeps the playing playlist open. Holding `j` or `k` scrolls its tracks smoothly. Album tiles stay steadier during slow window resizing.
 - Resizing the window keeps the selected track in place inside an open album or playlist.
 - Previous works when the queue repeats, including from the first track back to the last.
