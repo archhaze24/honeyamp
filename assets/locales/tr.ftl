@@ -859,6 +859,7 @@ card-license = Lisans
 card-thanks = Teşekkürler
 card-musicbee = Windows için müzik yöneticisi ve oynatıcı
 card-poweramp = Android için müzik çalar
+card-sonora = yerel ve çevrimiçi müzik çalar
 card-gpui = Zed ekibinin arayüzü
 card-symphonia = FLAC, MP3 ve Ogg kodlarını çözer
 card-opus = Opus kodunu çözer

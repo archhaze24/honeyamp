@@ -859,6 +859,7 @@ card-license = License
 card-thanks = Thanks
 card-musicbee = music manager and player for Windows
 card-poweramp = music player for Android
+card-sonora = player for local and streaming music
 card-gpui = the interface, by the Zed team
 card-symphonia = decodes FLAC, MP3 and Ogg
 card-opus = decodes Opus

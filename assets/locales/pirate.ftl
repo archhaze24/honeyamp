@@ -859,6 +859,7 @@ card-license = Letter of Marque
 card-thanks = Free Rum
 card-musicbee = Windows jukebox & keeper
 card-poweramp = Android band
+card-sonora = jukebox for tunes ashore and at sea
 card-gpui = Zed crew’s handiwork
 card-symphonia = uncorks FLAC, MP3 & Ogg
 card-opus = uncorks Opus

@@ -856,6 +856,7 @@ card-license = 许可证
 card-thanks = 致谢
 card-musicbee = Windows 音乐管理和播放软件
 card-poweramp = Android 音乐播放器
+card-sonora = 本地和流媒体音乐播放器
 card-gpui = 由 Zed 团队打造的界面框架
 card-symphonia = 解码 FLAC、MP3 和 Ogg
 card-opus = 解码 Opus

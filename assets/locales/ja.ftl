@@ -856,6 +856,7 @@ card-license = ライセンス
 card-thanks = 謝辞
 card-musicbee = Windows 用の音楽管理・再生アプリ
 card-poweramp = Android 用の音楽プレーヤー
+card-sonora = ローカル音源とストリーミングのプレーヤー
 card-gpui = Zed チームによる UI フレームワーク
 card-symphonia = FLAC、MP3、Ogg のデコード
 card-opus = Opus のデコード

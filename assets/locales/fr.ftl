@@ -862,6 +862,7 @@ card-license = Licence
 card-thanks = Remerciements
 card-musicbee = gestionnaire et lecteur de musique pour Windows
 card-poweramp = lecteur de musique pour Android
+card-sonora = lecteur de musique locale et en ligne
 card-gpui = l’interface, par l’équipe de Zed
 card-symphonia = décode les formats FLAC, MP3 et Ogg
 card-opus = décode le format Opus

@@ -856,6 +856,7 @@ card-license = Lisensi
 card-thanks = Terima kasih
 card-musicbee = pengelola dan pemutar musik untuk Windows
 card-poweramp = pemutar musik untuk Android
+card-sonora = pemutar musik lokal dan streaming
 card-gpui = antarmuka dari tim Zed
 card-symphonia = mendekode FLAC, MP3, dan Ogg
 card-opus = mendekode Opus

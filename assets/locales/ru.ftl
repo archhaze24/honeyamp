@@ -870,6 +870,7 @@ card-license = Лицензия
 card-thanks = Благодарности
 card-musicbee = медиатека и плеер для Windows
 card-poweramp = плеер для Android
+card-sonora = плеер для локальной музыки и стриминга
 card-gpui = интерфейс от команды Zed
 card-symphonia = декодирование FLAC, MP3 и Ogg
 card-opus = декодирование Opus

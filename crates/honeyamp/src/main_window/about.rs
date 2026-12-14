@@ -68,9 +68,10 @@ const LICENSE: &str = "https://github.com/archhaze24/honeyamp/blob/main/LICENSE"
 const LINKS: [&str; 3] = ["card-github", "card-license", "card-thanks"];
 
 /// What inspired honeyamp: the name, what it is, its site.
-const INSPIRED: [(&str, &str, &str); 2] = [
+const INSPIRED: [(&str, &str, &str); 3] = [
     ("MusicBee", "card-musicbee", "https://getmusicbee.com/"),
     ("Poweramp", "card-poweramp", "https://powerampapp.com/"),
+    ("Sonora", "card-sonora", "https://github.com/sonorahq/sonora"),
 ];
 
 /// A library honeyamp is built with, as the Thanks card names it.
