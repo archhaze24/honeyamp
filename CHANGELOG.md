@@ -13,6 +13,8 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 ### Added
 
+- Music plugins can play tracks from servers without byte ranges and [receive playback events](docs/plugins.md#receive-playback-events) for their own tracks. These streams play from the beginning and cannot seek.
+
 - Plugin settings can open a file or folder chooser. Press `p` on a path setting or click its folder button.
 - Plugins using the `honeyamp.playlist-rules` 1.2 interface save the name, tracks and rules together. Cancelling an update leaves the previous list intact.
 - If a music source fails to load its first page, press Enter to retry without leaving the source.

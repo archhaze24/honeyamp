@@ -25,6 +25,8 @@ The CLI prints one JSON object to standard output with `api`, `id` and either `r
 - `player.state` returns `playback` (`playing`, `paused` or `stopped`), `current` (track details or
   `null`), `position_ms`, `volume`, `muted`, `shuffle`, `repeat` and `queue_size`. For a now-playing display,
   read `current.title`, `artist`, `album`, `album_id` and `duration_ms` from `current`.
+  Hide seek controls when `current.seekable` is false. For streams, `current.format` starts as `""`.
+  Once the decoder identifies the audio it shows a string such as `"FLAC · 16 bit · 44.1 kHz"`.
   `playing_library` is the queue's plugin ID or `null` for Local, even when browsing another source.
 - `queue.list` returns tracks in queue order. Use `entry_id` to distinguish repeats of the same track.
   In both `player.state` and `queue.list`, a streamed track has `"source":"provider"`, the plugin ID in `provider` and the provider’s track ID in `id`.

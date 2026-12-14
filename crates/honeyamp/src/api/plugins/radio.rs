@@ -67,7 +67,11 @@ fn tracks(seed: &Remote, page: RadioPage) -> Vec<Arc<Remote>> {
     let mut items: Vec<_> = page
         .items
         .into_iter()
-        .map(|row| Remote::from_metadata(seed.provider.clone(), seed.digest, row.id, row.stream))
+        .map(|row| {
+            let mut item = Remote::from_metadata(seed.provider.clone(), seed.digest, row.id, row.stream);
+            item.event_context = row.event_context;
+            item
+        })
         .collect();
     if let Some(tail) = items.last_mut() {
         tail.radio_cursor = page.next_cursor;
@@ -179,6 +183,7 @@ mod tests {
     #[test]
     fn only_the_last_entry_continues_the_same_station() {
         let metadata = StreamMetadata {
+            sequential: false,
             title: "Rain".into(),
             artist: "Sky".into(),
             album: "Blue".into(),
@@ -186,11 +191,15 @@ mod tests {
             duration_ms: 9000,
         };
         let seed = Remote::from_metadata("station".into(), [9; 32], "one".into(), metadata.clone());
-        let items =
-            ["two", "three"].into_iter().map(|id| RadioTrack { id: id.into(), stream: metadata.clone() }).collect();
+        let items = ["two", "three"]
+            .into_iter()
+            .map(|id| RadioTrack { id: id.into(), stream: metadata.clone(), event_context: Some(id.into()) })
+            .collect();
         let rows = tracks(&seed, RadioPage { items, next_cursor: Some("four".into()) });
         assert_eq!(rows.len(), 2);
         assert!(rows[0].radio_cursor.is_none());
+        assert_eq!(rows[0].event_context.as_deref(), Some("two"));
+        assert_eq!(rows[1].event_context.as_deref(), Some("three"));
         assert_eq!(rows[1].radio_cursor.as_deref(), Some("four"));
         assert!(rows.iter().all(|row| row.digest == seed.digest && row.provider == seed.provider));
     }

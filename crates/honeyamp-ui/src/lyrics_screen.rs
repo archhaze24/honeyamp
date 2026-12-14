@@ -232,6 +232,8 @@ impl NextSpace {
 /// The track shown on the screen.
 #[derive(Clone)]
 pub struct ScreenTrack {
+    /// Whether playback accepts a new position.
+    pub seekable: bool,
     /// The track title.
     pub title: SharedString,
     /// The artist.
@@ -553,7 +555,9 @@ impl LyricsScreen {
                 waveform.set_progress(0.0, cx);
             }
             waveform.set_seekable(
-                self.track.as_ref().is_some_and(|track| track.duration.is_finite() && track.duration > 0.0),
+                self.track
+                    .as_ref()
+                    .is_some_and(|track| track.seekable && track.duration.is_finite() && track.duration > 0.0),
                 cx,
             );
         });

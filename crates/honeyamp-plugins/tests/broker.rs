@@ -202,6 +202,28 @@ fn host_only_calls_explicitly_selected_compatible_providers() {
 }
 
 #[test]
+fn playback_delivery_checks_grants_and_package_identity() {
+    use honeyamp_plugins::source::{PLAYBACK, PLAYBACK_EVENTS, SOURCE};
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let mut host = Player::default();
+    let module = matching(None, json!({"result":null}));
+    for (id, permissions) in [("music", json!(["player_events"])), ("silent", json!([]))] {
+        install(
+            &mut registry,
+            json!({"id":id,"permissions":permissions,
+            "provides":{(SOURCE):"1.0.0",(PLAYBACK):"1.0.0",(PLAYBACK_EVENTS):"1.0.0"}}),
+            &module,
+        );
+        let digest = registry.get(id).unwrap().digest;
+        let event = json!({"kind":"started","entry":1});
+        assert_eq!(registry.notify_stream(id, digest, event.clone(), &mut host).is_ok(), id == "music");
+        assert!(registry.notify_stream(id, [0; 32], event.clone(), &mut host).is_err());
+        registry.revoke(id).unwrap();
+        assert!(registry.notify_stream(id, digest, event, &mut host).is_err());
+    }
+}
+
+#[test]
 fn queued_streams_require_the_original_approval_and_exact_host_even_after_switching_sources() {
     use honeyamp_plugins::source::{PLAYBACK, Playback, Request, SOURCE};
 
@@ -226,6 +248,15 @@ fn queued_streams_require_the_original_approval_and_exact_host_even_after_switch
         assert_eq!(registry.resolve_queued(id, digest, "t", &mut host).is_ok(), id == "music");
     }
     let digest = registry.get("music").unwrap().digest;
+    let raw = json!({"interface":PLAYBACK,"method":"resolve","params":{"id":"t"}});
+    assert!(registry.invoke("music", "interface.call", raw, &mut host).is_err());
+    registry.select(PLAYBACK, Some("music")).unwrap();
+    assert!(registry.invoke_selected(PLAYBACK, "resolve", json!({"id":"t"}), &mut host).is_err());
+    let viewer = json!({"id":"viewer","permissions":[{"interface":PLAYBACK}],
+        "requires":{(PLAYBACK):{"version":"^1"}}});
+    let caller = guest(json!({"interface":PLAYBACK,"method":"resolve","params":{"id":"t"},"state":7}), false);
+    install(&mut registry, viewer, &caller);
+    assert_eq!(registry.invoke("viewer", "start", json!({}), &mut host).unwrap_err(), "reserved music interface");
     assert!(registry.invoke_source("music", digest, &request, &mut host).is_err());
     let playback = registry.resolve_queued("music", digest, "t", &mut host).unwrap();
     let Playback::Remote { stream } = playback else { panic!("expected a stream") };

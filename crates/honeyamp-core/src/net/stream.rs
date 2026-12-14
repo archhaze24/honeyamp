@@ -1,4 +1,6 @@
-//! Seekable audio over HTTPS. Keep only the current range and never persist the URL or body.
+//! HTTPS audio. Use stable ranges unless the provider explicitly selects a single response.
+
+pub(super) mod sequential;
 
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
 use std::sync::Arc;
@@ -503,6 +505,7 @@ mod playback_tests {
     }
 
     struct Ranges {
+        sequential: bool,
         audio: Arc<[u8]>,
         extension: String,
         requests: Arc<AtomicUsize>,
@@ -519,18 +522,29 @@ mod playback_tests {
             &self.extension
         }
         fn open(&self) -> io::Result<Box<dyn MediaSource>> {
+            if self.sequential {
+                self.requests.fetch_add(1, Ordering::Relaxed);
+                let response = Response::new(Body::builder().data(self.audio.to_vec()));
+                let access = Access { allowed: Arc::new(|| true), cancelled: Arc::default() };
+                return Ok(Box::new(sequential::Reader::from_response(response, access)?));
+            }
             let fetch = ranges(self.audio.clone(), self.requests.clone());
             Ok(Box::new(StreamReader::new(fetch, Arc::new(|| true), Arc::default())?))
         }
     }
 
     fn play(audio: Vec<u8>, extension: String) -> u64 {
+        decode(audio, extension, false)
+    }
+
+    fn decode(audio: Vec<u8>, extension: String, sequential: bool) -> u64 {
         let requests = Arc::new(AtomicUsize::new(0));
-        let source = Arc::new(Ranges { audio: audio.into(), extension, requests: requests.clone() });
+        let source = Arc::new(Ranges { audio: audio.into(), extension, requests: requests.clone(), sequential });
         let sink = NullSink::new(48000);
         let frames = sink.frames();
         let (engine, events) = Engine::with_channel(EngineConfig::default(), sink).unwrap();
-        engine.play_from(vec![Track::new(1, "").with_stream(source)], Duration::from_secs(1), false);
+        let start = if sequential { Duration::ZERO } else { Duration::from_secs(1) };
+        engine.play_from(vec![Track::new(1, "").with_stream(source)], start, false);
         loop {
             match events.recv_timeout(Duration::from_secs(30)).unwrap() {
                 Event::TrackError { error, .. } | Event::SeekFailed { error, .. } => panic!("{error:?}"),
@@ -539,7 +553,11 @@ mod playback_tests {
             }
         }
         drop(engine);
-        assert!(requests.load(Ordering::Relaxed) >= 2);
+        if sequential {
+            assert_eq!(requests.load(Ordering::Relaxed), 1);
+        } else {
+            assert!(requests.load(Ordering::Relaxed) >= 2);
+        }
         frames.load(Ordering::Relaxed)
     }
 
@@ -563,6 +581,21 @@ mod playback_tests {
     #[test]
     fn decoder_seeks_and_plays_across_http_ranges() {
         assert_eq!(play(tone(4), "wav".into()), 144000);
+    }
+
+    #[test]
+    fn sequential_decoder_plays_a_whole_track_in_one_response() {
+        assert_eq!(decode(tone(4), "wav".into(), true), 192000);
+    }
+
+    #[test]
+    #[ignore = "requires a local track that can be decoded without seeking"]
+    fn real_audio_through_one_response() {
+        let path = std::path::PathBuf::from(std::env::var_os("HONEYAMP_RANGE_TRACK").unwrap());
+        let audio = std::fs::read(&path).unwrap();
+        let frames = decode(audio, path.extension().unwrap().to_string_lossy().into_owned(), true);
+        println!("Decoded {frames} frames at 48000 Hz");
+        assert!(frames > 0);
     }
 
     #[test]

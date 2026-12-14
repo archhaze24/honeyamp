@@ -101,6 +101,12 @@ impl NowPlaying {
         // SAFETY: the default center is a plain object of the framework, used on the
         // main thread.
         let center = unsafe { MPNowPlayingInfoCenter::defaultCenter() };
+        // SAFETY: this update runs on the main thread, like command registration.
+        unsafe {
+            objc2_media_player::MPRemoteCommandCenter::sharedCommandCenter()
+                .changePlaybackPositionCommand()
+                .setEnabled(snapshot.track.as_ref().is_some_and(|track| !track.sequential));
+        }
         let Some(track) = &snapshot.track else {
             unsafe {
                 center.setNowPlayingInfo(None);

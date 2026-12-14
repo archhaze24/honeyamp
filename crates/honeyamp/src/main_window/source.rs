@@ -212,7 +212,7 @@ impl MainWindow {
                 .as_ref()
                 .and_then(|loc| loc.page.items.get(loc.cursor))
                 .filter(|item| item.id == *id)
-                .and_then(|item| item.radio_cursor.clone()),
+                .map(|item| (item.radio_cursor.clone(), item.event_context.clone())),
             _ => None,
         };
         self.source.busy = true;
@@ -287,8 +287,11 @@ impl MainWindow {
                                 Playback::Remote { stream } => {
                                     let Request::Resolve { id: track } = req else { return };
                                     let mut item = Remote::new(id.0, id.1, track, &stream);
-                                    if !add && placement.is_none() {
-                                        item.radio_cursor = radio;
+                                    if !add && let Some((cursor, context)) = radio {
+                                        item.event_context = context;
+                                        if placement.is_none() {
+                                            item.radio_cursor = cursor;
+                                        }
                                     }
                                     let item = std::sync::Arc::new(item);
                                     if add {

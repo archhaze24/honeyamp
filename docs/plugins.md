@@ -413,7 +413,7 @@ If any requested row is unavailable, playback leaves the current queue intact.
 ### Stream a track
 
 Turn on network access in Settings → Network and enable the provider in Settings → Plugins.
-For a seekable audio file, request permission for its exact host in the manifest, for example
+Request permission for the audio file's exact host in the manifest, for example
 `"permissions":[{"network":"audio.example.org"}]`. Return all six fields in `resolve`. Use nonempty names and a positive duration in milliseconds.
 
 ```json
@@ -433,10 +433,38 @@ The player reuses the final URL while the track is open. Each byte range must re
 extensions are `mp3`, `flac`, `ogg`, `opus`, `wav`, `m4a` and `aac`. Live broadcasts,
 encrypted streams and playback through a service’s own SDK are unsupported.
 
+For a finite track without reliable ranges or a strong ETag, add `"sequential":true` inside
+`stream` in the `resolve` reply and any [metadata](#playlist-metadata) or radio `next` replies. The player reads one HTTP 200 response
+from the beginning. It accepts a missing `Content-Length`. Pause works, but seeking and
+resuming at a saved position do not. Failed range requests never switch modes automatically.
+
+### Receive playback events
+
+Add `"honeyamp.playback-events":"1.0.0"` to your music source's `provides` alongside
+`honeyamp.playback` and request `player_events`. Handle the `event` method in `interface.call`.
+Only the approved package that supplied the track receives these parameters.
+
+```json
+{"kind":"skipped","id":"42","entry":8,"play_id":12,"played_ms":5000,"position_ms":25000,"at_ms":1790000000000,"event_context":"batch_2"}
+```
+
+`entry` matches `entry_id` in `queue.list`. Each repeat gets a new `play_id` within the player process.
+`played_ms` totals time heard for that `play_id`, excluding pauses and seek jumps. `at_ms` is Unix time in milliseconds.
+`started` requires playback progress. Handle `paused`, `resumed`, `seeked`, `skipped`,
+`stopped`, `failed` and `finished` separately. Next sends `skipped`. Stop sends `stopped`.
+After a seek, `position_ms` is the new position. A slow handler can lose events.
+Return `Ok(Value::Null)`. The [background handler restrictions](#playback-notifications) apply.
+
+To match a radio session, put `event_context` beside `id` on a playable browse item or
+a radio item. Use 1 to 128 ASCII letters, digits, underscores or hyphens. The value is
+`null` when absent or after a restart. Keep secrets out of it.
+Use the player's [source methods](api.md#music-sources) for music requests. Generic plugin calls and plugin
+dependencies cannot invoke music source, playback, radio or playback event interfaces.
+
 ### Radio queues
 
 Provide `honeyamp.radio` version `1.0.0` alongside the music source and playback interfaces.
-In a `browse` reply, put `radio_cursor` beside `stream` on a playable item.
+In a `browse` reply, put `radio_cursor` beside `"play":true` on a track item.
 When the listener plays it directly, the player
 calls `next` with that string in `cursor` when one or two tracks remain. Return up to 20 items
 with an `id` and [stream metadata](#playlist-metadata), without URLs. For example,

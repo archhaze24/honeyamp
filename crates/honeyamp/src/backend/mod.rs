@@ -662,6 +662,7 @@ impl Shared {
             _ => now.album_title.clone(),
         };
         Some(NowPlaying {
+            seekable: now.seekable(),
             album: grid_key(&now.album),
             track,
             title: now.title.clone().into(),
@@ -1206,6 +1207,7 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
             }
             return;
         }
+        PlayerEvent::Stream(event) => return crate::api::stream_event(event, cx),
         PlayerEvent::PlayCounted { .. } => return,
     };
     log::info(&message);

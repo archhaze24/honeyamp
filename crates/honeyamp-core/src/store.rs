@@ -1392,6 +1392,7 @@ mod tests {
         let mut store = UserStore::open(&path).unwrap();
         let mut saved = session();
         let stream = honeyamp_plugins::source::Stream {
+            sequential: true,
             url: "https://cdn.example.org/test.wav?token=transient".into(),
             title: "Night".into(),
             album: "Moon".into(),

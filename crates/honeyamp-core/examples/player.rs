@@ -282,6 +282,7 @@ impl App {
             }
             PlayerEvent::Notice(text) => println!("note: {text}"),
             PlayerEvent::Error(text) => println!("error: {text}"),
+            PlayerEvent::Stream(_) => {}
         }
     }
 

@@ -130,7 +130,7 @@ impl Smtc {
             updater.ClearAll()?;
             *self.artwork.borrow_mut() = None;
         }
-        self.duration.set(snapshot.track.as_ref().and_then(|track| track.duration));
+        self.duration.set(snapshot.track.as_ref().filter(|track| !track.sequential).and_then(|track| track.duration));
         if let Some(track) = &snapshot.track {
             updater.SetType(MediaPlaybackType::Music)?;
             let music = updater.MusicProperties()?;

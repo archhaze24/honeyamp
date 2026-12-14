@@ -140,6 +140,15 @@ fn provides_v1(manifest: &Manifest, interface: &str) -> bool {
     manifest.provides.get(interface).is_some_and(|v| v.major == 1 && v.pre.is_empty())
 }
 
+// A raw reply can contain a signed URL. Only typed host calls may route
+// these interfaces, even when both packages have user approval.
+fn public_route(interface: &str) -> Result<(), String> {
+    if matches!(interface, source::PLAYBACK | source::SOURCE | source::PLAYBACK_EVENTS | "honeyamp.radio") {
+        return Err("reserved music interface".into());
+    }
+    Ok(())
+}
+
 fn interface_request(interface: &str, method: &str, params: Value) -> Result<Value, String> {
     if !params.is_object() || method.is_empty() || method.len() > 128 {
         return Err("invalid plugin interface call".into());
@@ -245,6 +254,7 @@ impl<'a> Session<'a> {
             // Only operation errors may reach a continuation. Authorization, routing
             // and execution limits always terminate the call.
             let result = if let Some(interface) = interface {
+                public_route(&interface)?;
                 let Guest::Installed { registry, routes, package } = guest else {
                     return Err("no authorized interface provider".into());
                 };
@@ -442,6 +452,9 @@ impl Registry {
         if matches!(method, "resume" | "action.tick" | "action.cancel") {
             return Err("reserved plugin continuation".into());
         }
+        if method == "interface.call" {
+            return Err("reserved interface dispatch".into());
+        }
         if method == "player.changed" {
             return Err("reserved player event".into());
         }
@@ -460,6 +473,22 @@ impl Registry {
             return Err("unavailable event subscriber".into());
         }
         self.invoke_package(&package, "player.changed", event, None, host).map(|_| ())
+    }
+
+    /// Only the owner of the playing stream can receive its occurrence and listening time.
+    pub fn notify_stream(&self, id: &str, digest: [u8; 32], event: Value, host: &mut dyn Host) -> Result<(), String> {
+        let package = self.authorized(id).map_err(|e| e.to_string())?;
+        let manifest = package.manifest();
+        if package.digest() != digest
+            || !manifest.permissions.contains(&Permission::PlayerEvents)
+            || !provides_v1(manifest, source::SOURCE)
+            || !provides_v1(manifest, source::PLAYBACK)
+            || !provides_v1(manifest, source::PLAYBACK_EVENTS)
+        {
+            return Err("unavailable stream subscriber".into());
+        }
+        let request = interface_request(source::PLAYBACK_EVENTS, "event", event)?;
+        self.invoke_package(&package, "interface.call", request, None, host).map(|_| ())
     }
 
     pub fn invoke_action(&self, id: &str, action: &str, host: &mut dyn Host) -> Result<Value, String> {
@@ -641,6 +670,7 @@ impl Registry {
         host: &mut dyn Host,
         accept: impl FnOnce(&Manifest, [u8; 32]) -> bool,
     ) -> Result<Option<Value>, String> {
+        public_route(interface)?;
         let selections = self.selections().map_err(|e| e.to_string())?;
         let Some(id) = selections.get(interface) else {
             return Ok(None);

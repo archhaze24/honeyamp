@@ -77,6 +77,7 @@ pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
                         "source":"local", "id":now.track.to_string(), "entry_id":now.entry.0,
                         "album_id":now.album.to_string(), "album":now.album_title,"album_artist":now.album_artist,
                         "title":now.title,"artist":now.artist,"disc":now.disc,"number":now.number,
+                        "seekable":now.seekable(),"format":now.format,
                         "duration_ms":now.duration.map(|d| d.as_millis() as u64),"year":now.year,
                     }),
                 )

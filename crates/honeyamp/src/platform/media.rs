@@ -225,6 +225,7 @@ pub(crate) fn player_state(state: &PlayerState, cx: &mut App) {
     };
     let current = state.now_playing.as_ref();
     let track = current.map(|now| Track {
+        sequential: !now.seekable(),
         id: now.entry.0,
         title: now.title.clone(),
         artist: now.artist.clone(),

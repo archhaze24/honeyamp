@@ -300,7 +300,11 @@ fn sync_seek_bar(seek_bar: &Entity<Waveform>, seek: &mut PanelSeek, cx: &mut App
         if seek.change_entry(entry) {
             seek_bar.cancel_pointer(cx);
         }
-        let duration = now.as_ref().and_then(|now| now.track.as_ref()).and_then(|track| track.duration);
+        let duration = now
+            .as_ref()
+            .and_then(|now| now.track.as_ref())
+            .filter(|track| !track.sequential)
+            .and_then(|track| track.duration);
         seek_bar.set_seekable(duration.is_some_and(|length| !length.is_zero()), cx);
         seek_bar.set_peaks(peaks, cx);
         seek_bar.set_shape_enabled(shape, cx);

@@ -15,6 +15,7 @@ type Subscriber = (String, [u8; 32]);
 
 #[derive(Default)]
 struct Delivery {
+    streams: BTreeMap<Subscriber, VecDeque<Value>>,
     queues: BTreeMap<Subscriber, VecDeque<Value>>,
     busy: std::collections::BTreeSet<Subscriber>,
     ready: VecDeque<Subscriber>,
@@ -24,7 +25,7 @@ impl Global for Delivery {}
 impl Delivery {
     fn enqueue(&mut self, event: &Value) {
         for (key, queue) in &mut self.queues {
-            if queue.is_empty() && !self.busy.contains(key) {
+            if queue.is_empty() && !self.busy.contains(key) && !self.ready.contains(key) {
                 self.ready.push_back(key.clone())
             }
             if queue.len() == CAPACITY
@@ -37,18 +38,34 @@ impl Delivery {
             queue.push_back(event.clone());
         }
     }
+    fn stream(&mut self, key: Subscriber, event: Value) {
+        let Some(queue) = self.streams.get_mut(&key) else { return };
+        if queue.len() == CAPACITY {
+            queue.pop_front();
+        }
+        queue.push_back(event);
+        if !self.busy.contains(&key) && !self.ready.contains(&key) {
+            self.ready.push_back(key);
+        }
+    }
     fn take(&mut self) -> Option<(Subscriber, Value)> {
         if self.busy.len() >= MAX_WORKERS {
             return None;
         }
         let key = self.ready.pop_front()?;
-        let event = self.queues.get_mut(&key)?.pop_front()?;
+        let event = self
+            .streams
+            .get_mut(&key)
+            .and_then(VecDeque::pop_front)
+            .map(|payload| serde_json::json!({"stream_event":payload}))
+            .or_else(|| self.queues.get_mut(&key)?.pop_front())?;
         self.busy.insert(key.clone());
         Some((key, event))
     }
     fn finish(&mut self, key: Subscriber) {
         self.busy.remove(&key);
-        if self.queues.get(&key).is_some_and(|q| !q.is_empty()) {
+        if self.queues.get(&key).is_some_and(|q| !q.is_empty()) || self.streams.get(&key).is_some_and(|q| !q.is_empty())
+        {
             self.ready.push_back(key)
         }
     }
@@ -57,13 +74,31 @@ impl Delivery {
 pub(super) fn sync(list: &[Installed], cx: &mut App) {
     let state = cx.default_global::<Delivery>();
     let mut queues = BTreeMap::new();
+    let mut streams = BTreeMap::new();
     for plugin in list.iter().filter(|p| p.enabled && p.manifest.permissions.contains(&Permission::PlayerEvents)) {
         let key = (plugin.manifest.id.clone(), plugin.digest);
+        if plugin.manifest.provides.contains_key(honeyamp_plugins::source::PLAYBACK_EVENTS) {
+            streams.insert(key.clone(), state.streams.remove(&key).unwrap_or_default());
+        }
         let queue = state.queues.remove(&key).unwrap_or_default();
         queues.insert(key, queue);
     }
     state.ready.retain(|key| queues.contains_key(key));
     state.queues = queues;
+    state.streams = streams;
+}
+
+pub(crate) fn stream_event(event: honeyamp_core::player::StreamEvent, cx: &mut App) {
+    let key = (event.item.provider.clone(), event.item.digest);
+    cx.default_global::<Delivery>().stream(
+        key,
+        serde_json::json!({
+            "kind":event.kind,"id":event.item.id,"entry":event.entry.0,"play_id":event.play_id,
+            "at_ms":event.at_ms,"played_ms":event.played_ms,"position_ms":event.position_ms,
+            "event_context":event.item.event_context
+        }),
+    );
+    pump(cx);
 }
 
 pub(in crate::api) fn send(event: Value, cx: &mut App) {
@@ -101,7 +136,10 @@ fn pump(cx: &mut App) {
         if std::thread::Builder::new()
             .name("ha-event".into())
             .spawn(move || {
-                let result = open_registry().and_then(|registry| registry.notify_player(&id, digest, event, &mut host));
+                let result = open_registry().and_then(|registry| match event.get("stream_event") {
+                    Some(payload) => registry.notify_stream(&id, digest, payload.clone(), &mut host),
+                    None => registry.notify_player(&id, digest, event, &mut host),
+                });
                 let _ = tx.try_send(result.is_ok());
             })
             .is_err()
@@ -125,6 +163,29 @@ fn pump(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stream_events_only_reach_the_matching_build_and_keep_their_own_capacity() {
+        let mut d = Delivery::default();
+        let key = ("source".into(), [1; 32]);
+        d.queues.insert(key.clone(), VecDeque::new());
+        d.streams.insert(key.clone(), VecDeque::new());
+        for stale in [("other".into(), [1; 32]), ("source".into(), [2; 32])] {
+            d.stream(stale, Value::Null);
+        }
+        assert!(d.take().is_none());
+        d.enqueue(&serde_json::json!({"seq":7}));
+        for n in 0..=CAPACITY {
+            d.stream(key.clone(), n.into());
+        }
+        for n in 1..=CAPACITY {
+            let (target, event) = d.take().unwrap();
+            assert_eq!(target, key);
+            assert_eq!(event["stream_event"], n);
+            assert!(d.take().is_none());
+            d.finish(target);
+        }
+        assert_eq!(d.take().unwrap().1["seq"], 7);
+    }
     #[test]
     fn slow_subscribers_keep_recent_changes_in_order_without_blocking_others() {
         let mut d = Delivery::default();

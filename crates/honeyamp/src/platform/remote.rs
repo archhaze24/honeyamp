@@ -24,6 +24,7 @@ pub(crate) enum Status {
 /// The current track.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Track {
+    pub sequential: bool,
     /// Names this play of the track: its queue entry. Changes when the next track
     /// starts, also when it is the same file again.
     pub id: u64,

@@ -91,6 +91,8 @@ mod peaks;
 mod picks;
 mod search;
 mod state;
+mod stream_events;
+pub use stream_events::{StreamEvent, StreamPhase};
 mod userdata;
 mod waveform;
 
@@ -290,6 +292,8 @@ pub enum Request {
 /// Something that happened that is not part of the state.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlayerEvent {
+    /// A listening event for the specific approved package that supplied the stream.
+    Stream(StreamEvent),
     /// A file could not be played and was skipped.
     TrackFailed {
         /// The file.

@@ -210,6 +210,13 @@ pub struct NowPlaying {
     pub path: PathBuf,
 }
 
+impl NowPlaying {
+    /// Whether this entry supports random access, independent of its reported duration.
+    pub fn seekable(&self) -> bool {
+        self.remote.as_ref().is_none_or(|item| !item.sequential)
+    }
+}
+
 /// The loudness normalisation applied to the current track.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GainInfo {
@@ -488,6 +495,7 @@ mod tests {
         let catalog = library(&[AlbumSpec::new("One", "A", 2000).tracks(&["1"])]);
         let mut tracks = catalog.queue_tracks(catalog.albums()[0]);
         let remote = crate::net::playback::Remote {
+            sequential: false,
             provider: "example.music".into(),
             digest: [1; 32],
             id: "stream".into(),
@@ -496,6 +504,7 @@ mod tests {
             album: "Night".into(),
             duration_ms: 42000,
             radio_cursor: None,
+            event_context: None,
             extension: "flac".into(),
         };
         tracks.push(Arc::new(remote).queued());

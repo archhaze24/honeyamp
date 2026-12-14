@@ -72,6 +72,7 @@ fn radio_continuations_only_extend_the_requested_playing_queue() {
             digest,
             "song".into(),
             &honeyamp_plugins::source::Stream {
+                sequential: false,
                 url: "https://audio.example.org/radio.wav".into(),
                 title: "Radio".into(),
                 artist: "Sky".into(),
@@ -195,9 +196,19 @@ fn library_sessions_resume_independently_across_switches_and_restart() {
 
 #[test]
 fn a_saved_stream_restores_offline_without_opening_a_file_or_losing_position() {
+    check_restored_stream(false);
+}
+
+#[test]
+fn a_sequential_stream_restores_at_zero_and_rejects_seek() {
+    check_restored_stream(true);
+}
+
+fn check_restored_stream(sequential: bool) {
     require_encoders!();
     let fixture = Fixture::new(3_000);
     let stream = honeyamp_plugins::source::Stream {
+        sequential,
         url: "https://audio.example.org/sample.wav".into(),
         title: "Night".into(),
         artist: "Sky".into(),
@@ -218,11 +229,13 @@ fn a_saved_stream_restores_offline_without_opening_a_file_or_losing_position() {
     h.wait_ready();
     h.wait("a paused stream", |h| h.now() == Some("Night"));
     assert_eq!(h.state.playback, Playback::Paused);
+    let position = if sequential { Duration::ZERO } else { position };
+    assert_eq!(h.state.now_playing.as_ref().unwrap().seekable(), !sequential);
     assert_eq!(h.state.position, position);
     assert_eq!(h.queue_titles(), ["Night"]);
     h.player.command(Command::Seek(Change::To(60_000))).unwrap();
     h.sync_playback();
-    assert_eq!(h.state.position, Duration::from_secs(12));
+    assert_eq!(h.state.position, if sequential { Duration::ZERO } else { Duration::from_secs(12) });
     h.player.command(Command::Previous).unwrap();
     h.sync_playback();
     assert_eq!(h.state.playback, Playback::Paused);

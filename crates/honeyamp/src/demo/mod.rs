@@ -311,6 +311,7 @@ fn show_track(state: &Rc<RefCell<State>>, cx: &mut App) {
         let (title, duration) = &record.tracks[track];
         let art = art.map(|(_, art)| art.clone());
         NowPlaying {
+            seekable: true,
             album: data::key(album),
             track,
             title: title.clone().into(),

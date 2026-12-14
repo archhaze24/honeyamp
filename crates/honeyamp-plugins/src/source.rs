@@ -10,6 +10,7 @@ use crate::settings::valid_text;
 
 pub const SOURCE: &str = "honeyamp.music-source";
 pub const PLAYBACK: &str = "honeyamp.playback";
+pub const PLAYBACK_EVENTS: &str = "honeyamp.playback-events";
 pub const MAX_ITEMS: usize = 100;
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
@@ -105,6 +106,9 @@ pub struct Item {
     /// Start a radio queue only when the listener plays this track directly.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub radio_cursor: Option<String>,
+    /// Opaque, non-secret reference to this occurrence, never saved in a playlist.
+    #[serde(skip_serializing)]
+    pub event_context: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,6 +123,11 @@ pub struct RadioPage {
 pub struct RadioTrack {
     pub id: String,
     pub stream: StreamMetadata,
+    pub event_context: Option<String>,
+}
+
+fn valid_context(value: &str) -> bool {
+    (1..=128).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
 pub(crate) fn radio_reply(value: Value, cursor: &str) -> Result<RadioPage, String> {
@@ -127,8 +136,11 @@ pub(crate) fn radio_reply(value: Value, cursor: &str) -> Result<RadioPage, Strin
         return Err(error.into());
     }
     let page: RadioPage = serde_json::from_value(value).map_err(|_| error)?;
-    if page.items.iter().any(|row| !valid_text(&row.id, 256) || !row.stream.valid())
-        || page.next_cursor.as_deref().is_some_and(|s| s == cursor || page.items.is_empty() || !valid_text(s, 1024))
+    if page.items.iter().any(|row| {
+        !valid_text(&row.id, 256)
+            || !row.stream.valid()
+            || row.event_context.as_deref().is_some_and(|s| !valid_context(s))
+    }) || page.next_cursor.as_deref().is_some_and(|s| s == cursor || page.items.is_empty() || !valid_text(s, 1024))
     {
         return Err(error.into());
     }
@@ -202,6 +214,9 @@ pub enum TrackMetadata {
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StreamMetadata {
+    /// Fetch one continuous response and disable seeking for this entry.
+    #[serde(default)]
+    pub sequential: bool,
     pub title: String,
     pub artist: String,
     pub album: String,
@@ -212,6 +227,7 @@ pub struct StreamMetadata {
 impl From<&Stream> for StreamMetadata {
     fn from(stream: &Stream) -> Self {
         Self {
+            sequential: stream.sequential,
             title: stream.title.clone(),
             artist: stream.artist.clone(),
             album: stream.album.clone(),
@@ -251,6 +267,9 @@ pub(crate) fn metadata_reply(value: Value, count: usize) -> Result<Vec<Option<Tr
 #[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stream {
+    /// Explicit transport selection. A failed range check never enables it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sequential: bool,
     #[serde(skip_serializing)]
     pub url: String,
     pub title: String,
@@ -413,6 +432,7 @@ impl Request {
                             || !valid_text(&item.title, 512)
                             || item.subtitle.as_ref().is_some_and(|s| !valid_text(s, 512))
                             || item.artwork.as_ref().is_some_and(|a| !a.valid())
+                            || item.event_context.as_deref().is_some_and(|s| !item.play || !valid_context(s))
                             || item
                                 .radio_cursor
                                 .as_ref()

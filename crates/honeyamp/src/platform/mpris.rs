@@ -147,6 +147,7 @@ fn apply(player: Rc<Player>, snapshot: Snapshot, seeked: bool, cx: &mut App) {
         // Metadata first: a client that sees `Playing` reads the track at once.
         let sent = async {
             player.set_metadata(metadata(&snapshot)).await?;
+            player.set_can_seek(snapshot.track.as_ref().is_some_and(|track| !track.sequential)).await?;
             player.set_playback_status(status).await?;
             if seeked {
                 player.seeked(time(snapshot.position)).await?;
@@ -247,6 +248,7 @@ mod tests {
         let snapshot = Snapshot {
             status: Status::Playing,
             track: Some(Track {
+                sequential: false,
                 id: 42,
                 title: "Song".into(),
                 artist: "Artist".into(),

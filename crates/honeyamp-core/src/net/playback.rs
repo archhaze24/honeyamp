@@ -40,6 +40,12 @@ pub struct Remote {
     /// Opaque continuation for the last track in a radio queue, never a URL or token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radio_cursor: Option<String>,
+    /// Provider-owned in-memory reference for this queue occurrence.
+    #[serde(skip)]
+    pub event_context: Option<String>,
+    /// One response, without random access or mid-track resume.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sequential: bool,
     pub(crate) extension: String,
 }
 
@@ -60,6 +66,8 @@ impl Remote {
             album: stream.album,
             duration_ms: stream.duration_ms,
             radio_cursor: None,
+            event_context: None,
+            sequential: stream.sequential,
             extension: stream.extension,
         }
     }
@@ -153,6 +161,9 @@ impl StreamSource for Source {
         if url == tests::TONE {
             return Ok(Box::new(StreamReader::tone(allowed, cancelled)?));
         }
+        if self.item.sequential {
+            return super::stream::sequential::open(&url, allowed, cancelled, &hosts);
+        }
         Ok(Box::new(StreamReader::open_granted(url, allowed, cancelled, hosts)?))
     }
 }
@@ -188,7 +199,7 @@ impl Source {
         else {
             return Err(denied());
         };
-        if stream.extension != item.extension {
+        if stream.extension != item.extension || stream.sequential != item.sequential {
             return Err(io::Error::other("stream format changed"));
         }
         let domain = plugin_http::domain(&stream.url).map_err(|_| denied())?;
@@ -365,6 +376,7 @@ mod tests {
             digest,
             "track".into(),
             &Stream {
+                sequential: false,
                 url: "https://audio.example.org/old.wav".into(),
                 artist: "Sky".into(),
                 title: "Day".into(),

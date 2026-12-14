@@ -3,6 +3,7 @@
 
 mod playlists;
 mod plugins;
+pub(crate) use plugins::notifications::stream_event;
 pub(crate) use plugins::{
     PluginInput, SourceId, active_library, background_chip, browse_local, cached_playlist_tracks, context_action,
     context_actions, directory_update, intercept_transport, item_actions, library_changed, library_revision,

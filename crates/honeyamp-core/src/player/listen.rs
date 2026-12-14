@@ -112,9 +112,12 @@ impl Listen {
         })
     }
 
-    #[cfg(test)]
     pub(crate) fn heard(&self) -> Duration {
         self.heard
+    }
+
+    pub(crate) fn position(&self) -> Option<Duration> {
+        self.mark
     }
 }
 
