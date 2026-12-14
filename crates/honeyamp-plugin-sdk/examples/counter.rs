@@ -3,6 +3,7 @@
 fn main() -> std::io::Result<()> {
     use serde_json::json;
     let mut count = 0;
+    let mut field = None;
     honeyamp_plugin_sdk::run_session(move |request| {
         let p = request.params;
         match (request.method.as_str(), p["action"].as_str()) {
@@ -17,7 +18,11 @@ fn main() -> std::io::Result<()> {
                     return Ok(json!({"next_ms":1000}));
                 }
                 if let Some(ch) = "rain".chars().nth(count - 2) {
-                    Ok(json!({"$call":{"method":"input.key","params":{"text":ch},"state":"type"}}))
+                    let id = p["context"]["focus_id"].as_u64().unwrap_or_default();
+                    if id == 0 || *field.get_or_insert(id) != id {
+                        return Err("Focus a text field and try again.".into());
+                    }
+                    Ok(json!({"$call":{"method":"input.text","params":{"text":ch,"focus_id":id},"state":"type"}}))
                 } else {
                     Ok(json!({"message":"Typed rain."}))
                 }

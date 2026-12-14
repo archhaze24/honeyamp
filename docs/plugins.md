@@ -1,5 +1,9 @@
 # Writing a honeyamp plugin
 
+The `picker` and `radio_post` fields require an unreleased player build from the same
+source tree as the Playlist Rules 1.2.0 example or later. To support earlier builds
+with one package, omit both fields and use text paths and GET requests for radio.
+
 ## Build the echo example
 
 To build Echo from the repository root, install Rust with rustup
@@ -117,6 +121,11 @@ and a kind. Use `{"type":"bool"}`, `{"type":"integer","min":1,"max":10}`,
 `{"type":"string","max_length":80}` (up to 256 characters) or a choice of 2–32 distinct
 strings as shown above. Settings are stored in plain text. Keep credentials out of them.
 
+For a path, use `"kind":{"type":"string","max_length":256,"picker":"directory"}`
+or set `picker` to `"file"`. Press `p` or click the folder button to choose and save one path.
+Enter still edits the text. The picker grants no file access.
+Wasm plugins receive the path as text and cannot open the file themselves.
+
 Return `{"$call":{"method":"settings.get","params":{},"state":null}}` to
 [read your plugin’s settings](#call-the-host) in `params.result`, including defaults.
 Echo saves the input text in `state` and reads `params.result.case` on `resume`.
@@ -137,9 +146,9 @@ On success the broker invokes the plugin again with method `resume`. Read the sa
 `params.state` and the host reply in `params.result`. For this example, the title is in
 `params.result.current.title` when a track is loaded. A failed call ends the invocation by default.
 Set `"on_error":true` inside `$call` to receive `params.error` with `code` and `message` for a failed operation.
-Codes include `stale_revision`, `quota_exceeded`, `sign_in_required` and `host_error`. Failed permission checks still stop the call.
-Nested calls and resumes share a limit of 16 plugin invocations with up to 8 plugins
-on the call stack.
+Codes include `stale_revision`, `not_found`, `quota_exceeded`, `sign_in_required` and `host_error`. Failed permission checks still stop the call.
+Nested calls and resumes normally share 16 plugin invocations. Each [smart playlist](#smart-playlists)
+operation gets 256 instead. Both limits allow up to 8 plugins on the call stack.
 
 | Permission | Methods accepted by the broker |
 | --- | --- |
@@ -147,9 +156,9 @@ on the call stack.
 | `library_read` | `library.tracks`, `library.albums` |
 | `playback_control` | `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous`, `playback.command` |
 | `history_read` | `history.read`, `history.counts` |
-| `input` | `input.key` from a native job or service |
-| `playlist_read` | `playlists.list`, `playlists.get` |
-| `playlist_write` | `playlists.create`, `playlists.rename`, `playlists.replace`, `playlists.splice`, `playlists.set_cover`, `playlists.delete` |
+| `input` | `input.key` and `input.text` from a native job or service |
+| `playlist_read` | `playlists.list`, `playlists.get`, `playlists.rule` for [smart playlists](#smart-playlists) |
+| `playlist_write` | `playlists.create`, `playlists.rename`, `playlists.replace`, `playlists.splice`, `playlists.set_cover`, `playlists.delete`, `playlists.stage` for [smart playlists](#smart-playlists) |
 | `{"network":"api.example.org"}` | `http.get` with that exact lowercase `params.host` |
 
 Every plugin in a call chain needs permission for the operation. For `http.get`, pass
@@ -250,6 +259,12 @@ Use `honeyamp_plugin_sdk::run_session` to handle one JSON request and reply per 
   `input.key` with `{"key":"right","shift":true}` or one character such as
   `{"text":"a"}`. Other modifiers are `control`, `alt` and `platform`. Check `accepted` before sending more.
   The player rejects input outside the focused player window and during plugin approval.
+- To type into a specific field, wait for `context.editing` and send `input.text` with
+  `{"focus_id":42,"text":"a"}`, using the current `context.focus_id`. Send one printable
+  character per call. A successful reply includes `accepted:true` and a `replace_id`.
+  To cycle through letters on a controller, include that ID in your next call to replace
+  just the previous character. Omit it to insert. Stop on `accepted:false` or a change of
+  focus. Moving the caret or editing the field invalidates the replacement.
 - Omit `next_ms` to finish. Return a final `message` for the listener. A job with `library_read`
   can include `"rescan":true` to rescan configured folders. Each native reply must arrive within five seconds.
   On cancellation an idle process gets `action.cancel` and up to 150 ms to exit. Save checkpoints as you go.
@@ -261,9 +276,12 @@ Build [Playlist Rules](../crates/honeyamp-plugin-sdk/examples/rules.rs) with the
 [Shelf commands](#music-sources), replacing `shelf` with `rules` throughout. Install and enable
 `rules.hamp`. Select `example.rules` under Settings → Plugins → Installed → Smart playlists.
 In Local, [create a smart playlist](browsing.md#playlists). The example saves up to 5000 matches.
-After a manual track edit, restore the previous order and contents before the next scan or create a new list.
+The example refuses to overwrite a manually changed list. If you know the original tracks
+and order, restore them and save the rule again. Otherwise, keep the edited list, open its
+rule editor to note the conditions, then create a new smart playlist with those conditions.
 
-Provide `honeyamp.playlist-rules` version `1.1.0` and handle `interface.call`. Read the operation
+Provide `honeyamp.playlist-rules` version `1.2.0` with `playlist_read` and `playlist_write`.
+Add `library_read` to scan tracks. Handle `interface.call` and read the operation
 from `params.method`. For `load`, `preview` and `save`, `params.params` contains the same operation
 in `op`, plus `playlist_id` and `revision` (both null for new lists), `name` and `groups`.
 Each group is an array of conditions such as `{"field":"artist","operator":"contains","value":"Sky"}`.
@@ -271,11 +289,28 @@ All conditions in any one group must match. Values are strings. Text fields (`ar
 `title`, `genre`) support `contains`, `=` and `!=`. Numeric fields (`year`, `seconds`) support `=`, `!=`, `<` and `>`.
 
 - `load` returns `groups`. For `preview`, return a `message` with the match count.
-- On `save`, use the [playlist methods](api.md#playlists), save the rules and return `{"id":7}` with the saved ID.
-- Version 1.1 adds `refresh` with `params.params` set to `{}` after library changes. Check revisions before replacing entries.
-  Refresh runs only in Local. Switching libraries cancels outstanding rule requests. Returning to Local schedules another refresh.
-  Return a successful result such as `{"updated":0}` even when nothing changed. The player ignores the count.
-  The player allows up to 256 calls including resumes and 30 seconds per rule operation.
+- Read your saved rule with `playlists.rule` and `{"id":7}`. The reply contains `value` and the
+  playlist `revision` at the last rule save. Without a rule they are `null` and `0`.
+- On `save` or `refresh`, send the complete desired list in one or more `playlists.stage`
+  calls. Start with `{"offset":0,"items":[{"entry_id":12}]}` to keep entry 12.
+  Use the returned `count` as the next offset. Each item uses the
+  [playlist replacement format](api.md#playlists). The total limit is 10,000 entries and 4 MiB of batch parameters.
+- Finish with a result such as `{"commit":{"count":1,"value":{"groups":[[]]}}}`.
+  Use the total staged count and your own JSON rule data. For an empty list skip staging
+  and set `count` to zero. The player checks the revision and saves everything in one
+  transaction. Errors or cancellation before commit discard all batches.
+- After a library change in Local, each managed list gets its own `refresh` with
+  `op`, `playlist_id` and the current `revision`. Return `{}` to skip it. Each list has
+  30 seconds and 256 calls including resumes. Switching libraries cancels pending work.
+  Returning to Local schedules another refresh.
+
+One provider owns each rule. Rules stay with playlists after uninstall and disappear when
+you delete the playlist. Each rule can use 512 KiB, up to 4 MiB and 1,024 lists per provider.
+Update the example in place without uninstalling it. After enabling Playlist Rules 1.2.0,
+edit and save each existing smart playlist once to copy its rule from plugin storage.
+To retry a failed refresh, open the named playlist’s rule editor and save again.
+Other 1.1 providers keep their own storage, write lists directly and receive one `refresh`
+with `{}` for all lists. They must adopt 1.2 to get atomic saves.
 
 ## Change how the player skips tracks
 
@@ -390,7 +425,9 @@ listener switches sources. During playback, only HTTPS lookups via `http.get` an
 resolver. The queue and playlists store the ID and display metadata. The player omits the URL from
 saved sessions and `source.resolve` replies. Keep credentials out of IDs and display fields.
 
-Serve the file over HTTPS without redirects. Each byte range must return HTTP 206 with
+Serve the file over HTTPS. Audio requests can follow up to three redirects to absolute
+HTTPS URLs. Declare the original host and every destination as separate `network` permissions.
+The player reuses the final URL while the track is open. Each byte range must return HTTP 206 with
 `Content-Range` and `Content-Length`. For files larger than 256 KiB, return a strong ETag
 (the same quoted identifier for every range of that file) and honor `If-Match`. Supported
 extensions are `mp3`, `flac`, `ogg`, `opus`, `wav`, `m4a` and `aac`. Live broadcasts,
@@ -399,7 +436,8 @@ encrypted streams and playback through a service’s own SDK are unsupported.
 ### Radio queues
 
 Provide `honeyamp.radio` version `1.0.0` alongside the music source and playback interfaces.
-Add `radio_cursor` to a playable stream item. When the listener plays it directly, the player
+In a `browse` reply, put `radio_cursor` beside `stream` on a playable item.
+When the listener plays it directly, the player
 calls `next` with that string in `cursor` when one or two tracks remain. Return up to 20 items
 with an `id` and [stream metadata](#playlist-metadata), without URLs. For example,
 
@@ -409,6 +447,13 @@ with an `id` and [stream metadata](#playlist-metadata), without URLs. For exampl
 
 Omit `next_cursor` to finish. Cursors go into the saved queue. Never put credentials in them.
 The player discards a late batch if playback stops or the end of the queue changes.
+
+If the service needs an authenticated POST for the next page, set `radio_post` inside
+[`account`](#account-sign-in) to a list of up to four paths, for example
+`["/stations/{session}/tracks"]`. In `next`, use `account.request` with
+`{"method":"POST","path":"/stations/abc/tracks","body":{}}`.
+The optional `{session}` segment matches one ID of up to 256 ASCII letters, digits,
+underscores or hyphens. Queries are rejected. Browsing and stream resolution remain read-only.
 
 ### Account sign-in
 
@@ -501,7 +546,7 @@ Under **Sources**, use **Check for updates** beside a source to refresh its list
 press `l` to enter the list, move with `j` and `k`, then press Enter to download and review a package.
 If the author provided a link, click the name or press `h` from Cancel and then Enter.
 After five seconds, press `l` from Cancel and then Enter to **Install** or **Update**.
-For a new plugin, switch to **Installed** with `[`, enter the list if needed, select the plugin and press Enter.
+After installing or updating, switch to **Installed** with `[`, enter the list if needed, select the plugin and press Enter.
 Review its permissions, then press `l` from Cancel and Enter to **Allow and enable**.
 Under **Installed**, select **Restore previous version** below the plugin to review the target version before you confirm. Revoked versions are unavailable.
 If you disable a selected music source, honeyamp shows **Local library** and remembers your choice

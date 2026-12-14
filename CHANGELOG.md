@@ -6,9 +6,17 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [Unreleased]
 
+Before upgrading, quit honeyamp and back up your [data folder](docs/getting-started.md#where-honeyamp-keeps-its-files)
+if you might switch back. Older builds cannot open the upgraded database.
+If you use the Playlist Rules example, [update it in place](docs/plugins.md#smart-playlists)
+and save each smart playlist once. Uninstalling first can erase the old rules.
+
 ### Added
 
-- Each music source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to return to its saved queue.
+- Plugin settings can open a file or folder chooser. Press `p` on a path setting or click its folder button.
+- Plugins using the `honeyamp.playlist-rules` 1.2 interface save the name, tracks and rules together. Cancelling an update leaves the previous list intact.
+- If a music source fails to load its first page, press Enter to retry without leaving the source.
+- Each music source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
 - Plugins can add album grids, smart playlist rules, account sign-in and radio queues. Native plugins can run cancellable tasks, handle controller input and add actions to album and track menus.
 - Choose a playlist cover from a JPEG or PNG file. Plugins can supply covers too. Your choice takes priority.
 - Press `gp` to find the playing playlist or album and `gP` to jump straight to the playing track.

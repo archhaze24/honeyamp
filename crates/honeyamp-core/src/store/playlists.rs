@@ -6,7 +6,9 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 use super::{StoreError, TrackKey, UserStore};
 
 mod covers;
+mod rules;
 pub use covers::{CoverLayer, MAX_PLAYLIST_COVER_BYTES, decode_playlist_cover};
+pub(super) use rules::RULE_MIGRATION;
 
 // Keep existing lists, including mixed ones, in the local library. A provider
 // can change its package digest without losing its playlists.
@@ -84,6 +86,8 @@ pub enum PlaylistError {
     NotFound,
     #[error("the playlist has changed since it was opened")]
     Stale,
+    #[error("playlist rule quota exceeded")]
+    RuleQuota,
     #[error("a playlist needs a name")]
     InvalidName,
     #[error("use a JPEG or PNG up to 8 MiB and 4096 pixels per side")]
@@ -304,6 +308,14 @@ impl Playlists<'_> {
     ) -> Result<Playlist, PlaylistError> {
         let library = self.library;
         let tx = self.begin(id, revision)?;
+        Self::write_entries(&tx, id, items)?;
+        tx.execute("UPDATE playlists SET revision = revision + 1 WHERE id = ?1", [id])?;
+        let playlist = read(&tx, library, id)?;
+        tx.commit()?;
+        Ok(playlist)
+    }
+
+    fn write_entries(tx: &Transaction<'_>, id: i64, items: &[PlaylistItem]) -> Result<(), PlaylistError> {
         // Park previous positions below zero to allow arbitrary swaps under
         // the unique constraint. Only unclaimed old entries remain there.
         tx.execute("UPDATE playlist_entries SET position = -1 - position WHERE playlist_id = ?1", [id])?;
@@ -323,12 +335,9 @@ impl Playlists<'_> {
             PlaylistItem::New(track) => Some((position, track)),
             PlaylistItem::Existing(_) => None,
         });
-        insert_tracks(&tx, id, additions)?;
+        insert_tracks(tx, id, additions)?;
         tx.execute("DELETE FROM playlist_entries WHERE playlist_id = ?1 AND position < 0", [id])?;
-        tx.execute("UPDATE playlists SET revision = revision + 1 WHERE id = ?1", [id])?;
-        let playlist = read(&tx, library, id)?;
-        tx.commit()?;
-        Ok(playlist)
+        Ok(())
     }
 }
 

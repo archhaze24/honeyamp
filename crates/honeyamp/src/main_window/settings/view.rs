@@ -645,6 +645,7 @@ impl View<'_> {
         let editable = matches!(field.kind, PreferenceKind::Number { .. } | PreferenceKind::Text)
             && !link_button
             && field.item != Item::Folders;
+        let picker = state.rows.path_picker(item).is_some();
         let controls = row()
             .flex_none()
             .justify_end()
@@ -652,7 +653,9 @@ impl View<'_> {
                 line.opacity(0.45)
             })
             .gap(px(7.0))
-            .when(editable, |controls| controls.w(px(self.editor_space(field) + 34.0)))
+            .when(editable, |controls| {
+                controls.w(px(self.editor_space(field) + if picker && self.narrow { 68.0 } else { 34.0 }))
+            })
             .when(toggle, |controls| controls.w(px(34.0 + 34.0)))
             .when(modified > 0.0, |line| {
                 line.child(
@@ -667,7 +670,16 @@ impl View<'_> {
                         .child(reset_icon(self.palette)),
                 )
             })
-            .when(!detail, |line| line.child(self.control(field, index)));
+            .when(!detail, |line| line.child(self.control(field, index)))
+            .when(picker && !(self.focused(Focus::Edit) && state.index == index), |line| {
+                line.child(
+                    self.click("settings-pick-path", index, Event::PickPath(index))
+                        .size(px(27.0))
+                        .rounded(px(6.0))
+                        .justify_center()
+                        .child(icon(Icon::Folder, 16.0, rgb(INK))),
+                )
+            });
         let line = row()
             .id(("settings-row", index))
             .relative()
@@ -1269,7 +1281,11 @@ impl MainWindow {
             .child(honeyamp_ui::search_popup::shortcut_footer(
                 &[
                     (2, "j k", tr("welcome-move")),
-                    (4, "h l", tr("settings-panels")),
+                    if view.focused(Focus::Row) && state.has_path_picker() {
+                        (1, "p", tr("ui-select"))
+                    } else {
+                        (4, "h l", tr("settings-panels"))
+                    },
                     (0, "enter", tr("settings-edit")),
                     (6, "r", tr("settings-reset")),
                     (5, "/", tr("settings-search")),

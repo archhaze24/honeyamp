@@ -11,7 +11,7 @@ pub mod oauth;
 pub mod wasm;
 pub use manifest::{Action, Dependency, Manifest, Permission, Runtime};
 mod settings;
-pub use settings::{Setting, SettingKind};
+pub use settings::{PathPicker, Setting, SettingKind};
 pub mod package;
 pub use package::Package;
 pub mod catalog;

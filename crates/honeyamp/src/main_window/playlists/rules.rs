@@ -4,6 +4,7 @@ use super::*;
 use crate::api;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 const FIELDS: [(&str, &str); 6] = [
     ("artist", "app-artist"),
@@ -147,7 +148,8 @@ pub(super) struct Rules {
     saving: bool,
     failed: bool,
     previewed: Option<Draft>,
-    task: Option<Task<()>>,
+    // Dropping the UI task alone cannot stop a synchronous worker already running.
+    task: Option<(Task<()>, Arc<()>)>,
 }
 
 impl Rules {
@@ -212,6 +214,13 @@ fn parse_groups(reply: &Value) -> Option<Vec<(bool, usize, usize, String)>> {
 }
 
 impl Dialog {
+    pub(in crate::main_window) fn plugin_input(&self) -> Option<Entity<TextInput>> {
+        if self.closing || self.rules.as_ref().is_some_and(|rules| rules.saving || rules.loading) {
+            return None;
+        }
+        self.focused_input().cloned()
+    }
+
     pub(super) fn offer_rules(&self, cx: &App) -> bool {
         self.rules.is_none()
             && matches!(self.kind, Kind::New(ref tracks) if tracks.is_empty())
@@ -414,12 +423,13 @@ impl MainWindow {
             rules.failed = true;
             return;
         }
-        let job = api::rule_job(source.clone(), request, cx);
+        let lifetime = Arc::new(());
+        let job = api::rule_job(source.clone(), request, Some(Arc::downgrade(&lifetime)), cx);
         rules.saving = op == Operation::Save;
         rules.message = "…".into();
         let handle = self.window_handle;
         let input = dialog.input.clone();
-        rules.task = Some(cx.spawn(async move |this, cx| {
+        let task = cx.spawn(async move |this, cx| {
             if op == Operation::Preview {
                 cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
             }
@@ -438,7 +448,8 @@ impl MainWindow {
                     this.finish_rules(op, draft, result, window, cx);
                 });
             });
-        }));
+        });
+        rules.task = Some((task, lifetime));
     }
 
     fn finish_rules(

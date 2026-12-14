@@ -134,6 +134,7 @@ INSERT INTO session SELECT '', 1, cursor_kind, cursor_position, shuffle, positio
 INSERT INTO session_entries SELECT '', * FROM old_session_entries;
 DROP TABLE old_session_entries;
 DROP TABLE old_session;",
+    playlists::RULE_MIGRATION,
 ];
 
 /// The settings key of the output delay correction of a device: the prefix and the device's

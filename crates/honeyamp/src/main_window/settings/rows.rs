@@ -5,7 +5,7 @@ use std::{cell::Cell, path::PathBuf, rc::Rc};
 use gpui::{Bounds, Pixels, SharedString};
 use honeyamp_core::config::{Config, Preference, PreferenceKind, SettingValue};
 use honeyamp_i18n::{Language, lookup, tr};
-use honeyamp_plugins::{SettingKind, registry::Installed};
+use honeyamp_plugins::{PathPicker, SettingKind, registry::Installed};
 use serde_json::Value;
 
 use super::{Action, Extra};
@@ -411,6 +411,14 @@ impl Rows {
         self.installed = installed;
     }
 
+    pub fn path_picker(&self, item: Item) -> Option<(PathPicker, [u8; 32])> {
+        let Item::PluginSetting(i, j) = item else { return None };
+        let plugin = self.installed.get(i)?;
+        let setting = plugin.manifest.settings.values().nth(j)?;
+        let SettingKind::String { picker, .. } = setting.kind else { return None };
+        Some((picker?, plugin.digest))
+    }
+
     pub fn choices(&self, item: Item, default: &[&str]) -> Vec<String> {
         if let Item::Provider(index) = item {
             let (interface, providers) = &self.routes[index];
@@ -573,6 +581,46 @@ impl Rows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picker_tracks_the_installed_package_and_uses_the_same_edit_as_typed_text() {
+        let mut rows = Rows::new(&Config::default(), [false; 2], Vec::new());
+        let mut plugin = Installed {
+            manifest: honeyamp_plugins::Manifest::parse(
+                br#"{
+                    "id":"example","version":"1.0.0","name":"Example","runtime":"wasm","api":1,
+                    "settings":{
+                        "path":{"label":"Path","description":"Music folder","default":"",
+                            "kind":{"type":"string","max_length":16,"picker":"directory"}},
+                        "text":{"label":"Note","description":"Plain text","default":"",
+                            "kind":{"type":"string","max_length":16}}
+                    }
+                }"#,
+            )
+            .unwrap(),
+            digest: [1; 32],
+            enabled: true,
+            source: "local".into(),
+            rollback: None,
+            settings: Default::default(),
+        };
+        rows.set_plugins(vec![plugin.clone()]);
+        let item = Item::PluginSetting(0, 0);
+        let target = rows.path_picker(item);
+        assert_eq!(target, Some((PathPicker::Directory, plugin.digest)));
+        assert!(rows.path_picker(Item::PluginSetting(0, 1)).is_none());
+        let field = rows.get(item).unwrap();
+        assert!(rows.change(field, Some("x".repeat(17))).is_err());
+        let Ok(Action::PluginSetting(edit)) = rows.change(field, Some("/Моя музыка".into())) else {
+            panic!("expected a plugin setting edit");
+        };
+        assert_eq!(edit.digest, plugin.digest);
+        assert_eq!(edit.key, "path");
+        assert_eq!(edit.value, Some(Value::from("/Моя музыка")));
+        plugin.digest = [2; 32];
+        rows.set_plugins(vec![plugin]);
+        assert_ne!(rows.path_picker(item), target);
+    }
 
     #[test]
     fn a_missing_or_disabled_provider_shows_the_fallback_but_keeps_the_pin_resettable() {

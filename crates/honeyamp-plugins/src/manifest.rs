@@ -79,11 +79,31 @@ pub struct Account {
     pub token_url: String,
     pub api_host: String,
     pub scope: String,
+    /// Explicit paths where an active radio queue may request another page.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub radio_post: BTreeSet<String>,
     #[serde(default)]
     pub port: u16,
 }
 
 impl Account {
+    /// A template may have a single opaque session ID between literal segments.
+    pub fn allows_radio_post(&self, path: &str) -> bool {
+        self.radio_post.iter().any(|pattern| {
+            let mut parts = path.split('/');
+            pattern.split('/').all(|segment| {
+                parts.next().is_some_and(|part| {
+                    if segment == "{session}" {
+                        (1..=256).contains(&part.len())
+                            && part.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+                    } else {
+                        segment == part
+                    }
+                })
+            }) && parts.next().is_none()
+        })
+    }
+
     fn valid(&self, permissions: &BTreeSet<Permission>) -> bool {
         let network = |host: &str| permissions.contains(&Permission::Network(host.to_owned()));
         let endpoint = |url: &str| {
@@ -97,6 +117,16 @@ impl Account {
         endpoint(&self.authorization)
             && endpoint(&self.token_url)
             && network(&self.api_host)
+            && self.radio_post.len() <= 4
+            && self.radio_post.iter().all(|path| {
+                path.len() <= 128
+                    && path.starts_with('/')
+                    && path.matches("{session}").count() <= 1
+                    && path[1..].split('/').all(|s| {
+                        s == "{session}"
+                            || (!s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)))
+                    })
+            })
             && (self.port == 0 || self.port >= 1024)
             && valid_text(&self.client_id, 256)
             && self.client_id.is_ascii()
@@ -222,6 +252,7 @@ impl Manifest {
         }
         if let Some(account) = &self.account
             && (!account.valid(&self.permissions)
+                || (!account.radio_post.is_empty() && !self.provides.contains_key("honeyamp.radio"))
                 || ![ActionMode::Login, ActionMode::Logout]
                     .iter()
                     .all(|mode| self.actions.values().any(|a| a.mode == Some(*mode))))
@@ -368,6 +399,36 @@ mod tests {
         for name in ["", "  ", "A\nB", "A\u{202e}B", &"a".repeat(129)] {
             m["author"] = json!(name);
             assert!(read(&m).is_err());
+        }
+    }
+
+    #[test]
+    fn radio_posts_match_only_declared_paths_and_single_session_segments() {
+        let mut account: Account = serde_json::from_value(json!({
+            "client_id":"test", "scope":"read", "authorization":"https://music.example.org/login",
+            "token_url":"https://music.example.org/exchange", "api_host":"music.example.org",
+            "radio_post":["/station/{session}/tracks","/more"]
+        }))
+        .unwrap();
+        let grants = BTreeSet::from([Permission::Network(account.api_host.clone())]);
+        assert!(account.valid(&grants));
+        assert!(account.allows_radio_post("/station/ABC-1_2/tracks"));
+        assert!(account.allows_radio_post("/more"));
+        for path in [
+            "/station/../tracks",
+            "/station/a/b/tracks",
+            "/station/%2f/tracks",
+            "/station//tracks",
+            "/station/a/tracks?q",
+            "/more/extra",
+            "/more?",
+            "/delete",
+        ] {
+            assert!(!account.allows_radio_post(path), "{path}");
+        }
+        for path in ["", "/", "/..", "/a//b", "/a/{session}/{session}", "/a/*", "//host"] {
+            account.radio_post = BTreeSet::from([path.to_owned()]);
+            assert!(!account.valid(&grants), "{path}");
         }
     }
 

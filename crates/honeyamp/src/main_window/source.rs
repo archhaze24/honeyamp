@@ -42,6 +42,7 @@ pub(super) struct Browser {
     grid: Option<GridLayout>,
     generation: u64,
     busy: bool,
+    retry: Option<Request>,
     pending: Option<(Request, Option<Command>)>,
 }
 
@@ -109,6 +110,7 @@ impl Browser {
     fn cancel_requests(&mut self) {
         self.generation += 1;
         self.pending = None;
+        self.retry = None;
     }
 }
 
@@ -196,6 +198,7 @@ impl MainWindow {
 
     fn fetch_source_at(&mut self, req: Request, action: Option<Command>, cx: &mut Context<Self>) {
         let Some(id) = self.source.selected.clone() else { return };
+        self.source.retry = None;
         self.source.generation += 1;
         if self.source.busy {
             self.source.pending = Some((req, action));
@@ -308,7 +311,12 @@ impl MainWindow {
                         }
                         Err(e) => {
                             if this.source.current.is_none() {
-                                this.leave_source(window, cx);
+                                if this.source.active && matches!(req, Request::Browse { .. } | Request::Search { .. })
+                                {
+                                    this.source.retry = Some(req);
+                                } else {
+                                    this.leave_source(window, cx);
+                                }
                             }
                             this.notify_error(e, cx);
                         }
@@ -611,6 +619,8 @@ impl MainWindow {
             Command::Open | Command::Activate => {
                 if let Some(current) = &self.source.current {
                     self.source_pick(current.cursor, window, cx)
+                } else if let Some(request) = self.source.retry.take() {
+                    self.fetch_source(request, cx);
                 }
             }
             Command::Move(Direction::Left | Direction::Right)
@@ -880,6 +890,28 @@ pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Co
             header = header.child(div().text_color(p.text_2).child(tr("source-loading")));
         }
         let mut root = div().size_full().flex().flex_col().px_3().text_color(p.text).child(header);
+        if s.retry.is_some() {
+            let retry = owner.clone();
+            return root
+                .child(
+                    div().flex().justify_center().pt_4().child(
+                        button_surface("source-retry", p.white(0.04), p.white(0.10), window, cx)
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .cursor_pointer()
+                            .child(tr("playlist-retry"))
+                            .on_click(move |_, _, cx| {
+                                retry.update(cx, |m, cx| {
+                                    if let Some(request) = m.source.retry.take() {
+                                        m.fetch_source(request, cx);
+                                    }
+                                })
+                            }),
+                    ),
+                )
+                .into_any_element();
+        }
         if let Some(loc) = &s.current {
             let transition = window.use_keyed_state("source-reveal", cx, |_, _| (None, Tween::fixed(1.)));
             let amount = transition.update(cx, |(prev, tween), cx| {

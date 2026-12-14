@@ -60,6 +60,7 @@ struct Effect {
 fn operation_error(message: &str) -> Value {
     let code = match message {
         "the playlist has changed since it was opened" | "invalid plugin: storage revision changed" => "stale_revision",
+        "playlist no longer exists" => "not_found",
         "invalid plugin: storage quota exceeded" => "quota_exceeded",
         "Sign in to this music service." => "sign_in_required",
         _ => "host_error",
@@ -100,13 +101,14 @@ fn run(package: &Package, request: &[u8], deadline: Option<Instant>) -> Result<V
 
 fn permission(method: &str, params: &Value) -> Result<Permission, String> {
     Ok(match method {
-        "input.key" => Permission::Input,
+        "input.key" | "input.text" => Permission::Input,
         "playback.command" => Permission::PlaybackControl,
         "player.state" | "events.read" | "queue.list" => Permission::PlayerRead,
         "library.tracks" | "library.albums" => Permission::LibraryRead,
         "history.read" | "history.counts" => Permission::HistoryRead,
-        "playlists.get" | "playlists.list" => Permission::PlaylistRead,
+        "playlists.get" | "playlists.list" | "playlists.rule" => Permission::PlaylistRead,
         "playlists.create"
+        | "playlists.stage"
         | "playlists.rename"
         | "playlists.replace"
         | "playlists.splice"
@@ -125,6 +127,13 @@ fn permission(method: &str, params: &Value) -> Result<Permission, String> {
 #[test]
 fn setting_a_playlist_cover_requires_write_access() {
     assert_eq!(permission("playlists.set_cover", &json!({})), Ok(Permission::PlaylistWrite));
+}
+
+#[test]
+fn rule_effects_require_playlist_access() {
+    assert_eq!(permission("playlists.rule", &json!({})), Ok(Permission::PlaylistRead));
+    assert_eq!(permission("playlists.stage", &json!({})), Ok(Permission::PlaylistWrite));
+    assert_eq!(operation_error("playlist no longer exists")["code"], "not_found");
 }
 
 fn provides_v1(manifest: &Manifest, interface: &str) -> bool {
@@ -245,6 +254,12 @@ impl<'a> Session<'a> {
                 let provider = registry.authorized(target).map_err(|e| e.to_string())?;
                 let next = Guest::Installed { registry, routes, package: &provider };
                 Ok(self.call(next, "interface.call", interface_request(&interface, &method, params)?)?)
+            } else if matches!(method.as_str(), "playlists.rule" | "playlists.stage") {
+                if depth != 1 || !matches!(self.selected, Some(("honeyamp.playlist-rules", _))) {
+                    return Err("playlist rules cannot be delegated".into());
+                }
+                self.check(guest, Some(&permission(&method, &params)?))?;
+                self.host.call(&method, params)
             } else if method == "account.request" {
                 let Guest::Installed { registry, package, .. } = guest else {
                     return Err("account unavailable".into());

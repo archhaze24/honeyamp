@@ -8,7 +8,9 @@ pub(super) mod notifications;
 mod playlist;
 pub(super) mod radio;
 mod rules;
-pub(crate) use background::{background_chip, context_action, context_actions, plugin_focus, stop_plugins};
+pub(crate) use background::{
+    PluginInput, background_chip, context_action, context_actions, plugin_focus, stop_plugins,
+};
 use playlist::MetadataCache;
 pub(crate) use playlist::{cached_playlist_tracks, playlist_preview, playlist_resolver};
 pub(crate) use rules::{library_changed, library_revision, playlists_changed, rule_job};

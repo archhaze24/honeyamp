@@ -181,6 +181,40 @@ struct Snapshot {
     reversed: bool,
 }
 
+// A field can be reused for a different setting without losing keyboard focus.
+// Neither the focus ID nor a replacement receipt reveals its contents.
+#[derive(Default)]
+struct EditSession {
+    focus_id: u64,
+    last: Option<(u64, Range<usize>)>,
+}
+
+impl EditSession {
+    fn reset(&mut self) {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        self.focus_id = NEXT.fetch_add(1, Ordering::Relaxed);
+        self.last = None;
+    }
+
+    fn record(&mut self, range: Range<usize>) -> u64 {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        self.last = Some((id, range));
+        id
+    }
+
+    fn target(&self, focus_id: u64, replace_id: Option<u64>, selection: &Range<usize>) -> Option<Range<usize>> {
+        if focus_id == 0 || focus_id != self.focus_id {
+            return None;
+        }
+        let Some(id) = replace_id else { return Some(selection.clone()) };
+        let (last, range) = self.last.as_ref()?;
+        (*last == id && selection.is_empty() && range.end == selection.start).then(|| range.clone())
+    }
+}
+
 /// A single-line editable text field.
 ///
 /// Typed characters, input-method composition and dead keys arrive through
@@ -188,6 +222,7 @@ struct Snapshot {
 /// field takes its font and size from the element it is placed in.
 pub struct TextInput {
     focus_handle: FocusHandle,
+    session: EditSession,
     content: SharedString,
     placeholder: SharedString,
     /// The rest of a completion, shown dimmed after the text.
@@ -220,8 +255,13 @@ impl TextInput {
     /// An empty field showing `placeholder` while it is empty.
     pub fn new(placeholder: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
-        cx.on_focus(&focus_handle, window, |this, window, cx| this.restart_blink(window, cx)).detach();
+        cx.on_focus(&focus_handle, window, |this, window, cx| {
+            this.session.reset();
+            this.restart_blink(window, cx);
+        })
+        .detach();
         cx.on_blur(&focus_handle, window, |this, _, cx| {
+            this.session.reset();
             this.is_selecting = false;
             this.blink = None;
             cx.notify();
@@ -229,6 +269,7 @@ impl TextInput {
         .detach();
         // The caret rests while the window is in the background.
         cx.observe_window_activation(window, |this, window, cx| {
+            this.session.reset();
             if !window.is_window_active() {
                 this.is_selecting = false;
             }
@@ -238,6 +279,7 @@ impl TextInput {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             focus_handle,
+            session: EditSession::default(),
             content: SharedString::default(),
             placeholder: placeholder.into(),
             completion: SharedString::default(),
@@ -268,6 +310,7 @@ impl TextInput {
 
     /// Replaces the whole text and puts the caret at the end. The history is cleared.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.session.reset();
         self.content = single_line(text).into_owned().into();
         self.is_selecting = false;
         self.selected_range = self.content.len()..self.content.len();
@@ -294,6 +337,34 @@ impl TextInput {
     /// Inserts text at the caret (replacing the selection), as typing would.
     pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.replace_text_in_range(None, text, window, cx);
+    }
+
+    /// Returns an ID for this editing session while the field accepts external input.
+    pub fn editing_id(&self, window: &Window) -> Option<u64> {
+        (self.session.focus_id != 0
+            && self.focus_handle.is_focused(window)
+            && window.is_window_active()
+            && !self.is_selecting
+            && self.marked_range.is_none())
+        .then_some(self.session.focus_id)
+    }
+
+    /// Commits one character in the same field, optionally replacing the last such commit.
+    pub fn commit_character(
+        &mut self,
+        focus_id: u64,
+        replace_id: Option<u64>,
+        character: char,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<u64> {
+        if character.is_control() || self.editing_id(window)? != focus_id {
+            return None;
+        }
+        let range = self.session.target(focus_id, replace_id, &self.selected_range)?;
+        let start = range.start;
+        self.replace_text_in_range(Some(self.range_to_utf16(&range)), &character.to_string(), window, cx);
+        Some(self.session.record(start..self.selected_range.start))
     }
 
     /// Shows the rest of a completion after the text, dimmed. Tab takes it. It is
@@ -352,6 +423,7 @@ impl TextInput {
     }
 
     fn restore(&mut self, snapshot: Snapshot, window: &mut Window, cx: &mut Context<Self>) {
+        self.session.last = None;
         self.content = snapshot.content;
         self.selected_range = snapshot.selection;
         self.selection_reversed = snapshot.reversed;
@@ -608,6 +680,7 @@ impl TextInput {
     }
 
     fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        self.session.last = None;
         self.selected_range = offset..offset;
         self.selection_reversed = false;
         self.typing = false;
@@ -635,6 +708,7 @@ impl TextInput {
     }
 
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        self.session.last = None;
         if self.selection_reversed {
             self.selected_range.start = offset
         } else {
@@ -837,6 +911,7 @@ impl EntityInputHandler for TextInput {
     }
 
     fn set_selected_text_range(&mut self, range_utf16: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        self.session.last = None;
         self.selected_range = self.range_from_utf16(&range_utf16);
         self.selection_reversed = false;
         self.typing = false;
@@ -867,6 +942,7 @@ impl EntityInputHandler for TextInput {
         cx: &mut Context<Self>,
     ) {
         let _work = crate::debug::ui_work(cx, "input: text commit");
+        self.session.last = None;
         let new_text = single_line(new_text);
         let range = range_utf16
             .as_ref()
@@ -902,6 +978,7 @@ impl EntityInputHandler for TextInput {
         cx: &mut Context<Self>,
     ) {
         let _work = crate::debug::ui_work(cx, "input: text composition");
+        self.session.last = None;
         let new_text = composition_line(new_text);
         let range = range_utf16
             .as_ref()
@@ -1229,6 +1306,39 @@ impl Focusable for TextInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replacement_tracks_the_inserted_character_across_unicode_edits() {
+        let mut session = EditSession::default();
+        session.reset();
+        let id = session.focus_id;
+        assert_eq!(session.target(id, None, &(1..4)), Some(1..4));
+        let mut value = String::from("a🎵z");
+        let first = session.record(1..5);
+        assert_eq!(session.target(id, Some(first), &(1..5)), None);
+        assert_eq!(session.target(id, Some(first), &(1..1)), None);
+        let range = session.target(id, Some(first), &(5..5)).unwrap();
+        value.replace_range(range, "я");
+        assert_eq!(value, "aяz");
+        let second = session.record(1..3);
+        assert_eq!(session.target(id, Some(first), &(3..3)), None);
+        assert_eq!(session.target(id, Some(second), &(3..3)), Some(1..3));
+    }
+
+    #[test]
+    fn leaving_a_field_invalidates_both_insertion_and_replacement() {
+        let mut session = EditSession::default();
+        session.reset();
+        let old = session.focus_id;
+        let edit = session.record(0..1);
+        let mut other = EditSession::default();
+        other.reset();
+        assert_eq!(other.target(old, None, &(1..1)), None);
+        assert_eq!(other.target(old, Some(edit), &(1..1)), None);
+        session.reset();
+        assert_eq!(session.target(old, None, &(1..1)), None);
+        assert_eq!(session.target(session.focus_id, Some(edit), &(1..1)), None);
+    }
 
     #[test]
     fn pasted_line_breaks_become_spaces() {

@@ -76,17 +76,13 @@ pub(crate) enum AppEvent {
         text: String,
         reply: mpsc::SyncSender<Reply>,
     },
-    AccountBrowser(String, std::sync::Arc<std::sync::atomic::AtomicBool>),
+    RulePlaylistChanged,
     Credential {
         address: String,
         operation: honeyamp_core::net::account::Credential,
         reply: mpsc::SyncSender<Result<Option<Vec<u8>>, String>>,
     },
-    PluginKey {
-        key: gpui::Keystroke,
-        stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-        reply: mpsc::SyncSender<bool>,
-    },
+    PluginInput(crate::api::PluginInput),
     /// A left click on the menu bar or tray icon: show the panel, or hide it.
     TogglePanel(Option<String>),
     /// A global shortcut and any activation token supplied by the compositor.
@@ -314,6 +310,80 @@ pub(crate) fn ask_app(events: &async_channel::Sender<AppEvent>, request: Request
 struct VaultQueue(Option<async_channel::Receiver<()>>);
 impl Global for VaultQueue {}
 
+/// Called on the login worker. GPUI's open_url cannot report launch errors.
+pub(crate) fn open_account_browser(url: String, stop: &std::sync::atomic::AtomicBool) -> Result<(), String> {
+    if stop.load(std::sync::atomic::Ordering::Acquire) || !url.starts_with("https://") {
+        return Err("Sign-in cancelled.".into());
+    }
+    launch_browser(&url).then_some(()).ok_or_else(|| "Cannot open the browser.".into())
+}
+
+#[cfg(not(windows))]
+fn launch_browser(url: &str) -> bool {
+    use std::process::{Command, Stdio};
+    let start = |program: &str, args: &[&str]| {
+        Command::new(program)
+            .args(args)
+            .arg(url)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    };
+    #[cfg(target_os = "macos")]
+    let child = start("/usr/bin/open", &[]);
+    #[cfg(not(target_os = "macos"))]
+    let child = start("xdg-open", &[])
+        .or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { start("gio", &["open"]) } else { Err(e) });
+    let Ok(mut child) = child else { return false };
+    // Some desktop launchers wait for the browser to exit. The callback
+    // listener must keep accepting connections while that window is open.
+    let (tx, rx) = mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let _ = tx.send(child.wait().is_ok_and(|s| s.success()));
+    });
+    rx.recv_timeout(Duration::from_secs(1)).unwrap_or_else(|e| e == mpsc::RecvTimeoutError::Timeout)
+}
+
+#[cfg(windows)]
+fn launch_browser(url: &str) -> bool {
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    let url: Vec<_> = url.encode_utf16().chain([0]).collect();
+    // SAFETY: the OS reads the terminated URL during this call. No shell command is constructed.
+    let result =
+        unsafe { ShellExecuteW(null_mut(), windows_sys::w!("open"), url.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+    (result as isize) > 32
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+#[ignore = "requires a display and an isolated, unlocked Secret Service session"]
+fn desktop_credentials_round_trip() {
+    let address = format!("https://test-{}.accounts.honeyamp.invalid", std::process::id());
+    let (tx, rx) = mpsc::sync_channel(1);
+    honeyamp_ui::application().with_quit_mode(QuitMode::Explicit).run(move |cx| {
+        cx.spawn(async move |cx| {
+            let sample = b"synthetic test data";
+            let result: gpui::Result<bool> = async {
+                if cx.update(|cx| cx.read_credentials(&address)).await?.is_some() {
+                    return Ok(false);
+                }
+                cx.update(|cx| cx.write_credentials(&address, "honeyamp", sample)).await?;
+                let read = cx.update(|cx| cx.read_credentials(&address)).await;
+                cx.update(|cx| cx.delete_credentials(&address)).await?;
+                let cleared = cx.update(|cx| cx.read_credentials(&address)).await?.is_none();
+                Ok(cleared && read?.is_some_and(|(user, bytes)| user == "honeyamp" && bytes == sample))
+            }
+            .await;
+            let _ = tx.send(result.unwrap_or(false));
+            cx.update(|cx| cx.quit());
+        })
+        .detach();
+    });
+    assert!(rx.recv().unwrap());
+}
+
 fn handle_event(event: AppEvent, cx: &mut App) {
     match event {
         AppEvent::PluginPlaylist { scope, text, reply } => {
@@ -323,11 +393,13 @@ fn handle_event(event: AppEvent, cx: &mut App) {
                 crate::api::answer(&text, reply, cx);
             }
         }
-        AppEvent::AccountBrowser(url, stop) => {
-            if !stop.load(std::sync::atomic::Ordering::Acquire)
-                && crate::main_window::setup::plugin_network(cx).allowed()
-            {
-                cx.open_url(&url);
+        AppEvent::RulePlaylistChanged => {
+            if crate::api::active_library(cx).is_none() {
+                crate::player::with(cx, |p, _| p.playlists_changed());
+                crate::api::playlists_changed(cx);
+                if let Some(window) = main_window(cx) {
+                    let _ = window.update(cx, |main, _, cx| main.refresh_playlists(cx));
+                }
             }
         }
         AppEvent::Credential { address, operation, reply } => {
@@ -339,6 +411,11 @@ fn handle_event(event: AppEvent, cx: &mut App) {
                 if let Some(wait) = previous {
                     let _ = wait.recv().await;
                 }
+                let action = match &operation {
+                    Credential::Read => "read",
+                    Credential::Write(_) => "save",
+                    Credential::Delete => "remove",
+                };
                 let result = match operation {
                     Credential::Read => {
                         cx.update(|cx| cx.read_credentials(&address)).await.map(|row| row.map(|(_, v)| v))
@@ -348,36 +425,19 @@ fn handle_event(event: AppEvent, cx: &mut App) {
                     }
                     Credential::Delete => cx.update(|cx| cx.delete_credentials(&address)).await.map(|_| None),
                 };
-                let _ = reply.send(result.map_err(|_| "System credential storage unavailable.".into()));
+                let _ = reply.send(result.map_err(|_| {
+                    let hint = if cfg!(target_os = "linux") {
+                        "Check that Secret Service is running and the keyring is unlocked."
+                    } else {
+                        "Check access to the system credential store."
+                    };
+                    format!("Could not {action} the plugin session. {hint}")
+                }));
                 drop(done);
             })
             .detach();
         }
-        AppEvent::PluginKey { key, stop, reply } => {
-            let accepted = main_window(cx).is_some_and(|main| {
-                if stop.load(std::sync::atomic::Ordering::Acquire)
-                    || !main.read(cx).is_ok_and(|view| view.accepts_plugin_input())
-                {
-                    return false;
-                }
-                let Some(active) = cx.active_window().filter(|w| {
-                    w.window_id() == main.window_id() || popup_window(cx) == Some(*w) || panel_window(cx) == Some(*w)
-                }) else {
-                    return false;
-                };
-                active
-                    .update(cx, |_, window, cx| {
-                        if !window.is_window_active() {
-                            return false;
-                        }
-                        let accepted = window.dispatch_keystroke(key.clone(), cx);
-                        window.dispatch_event(gpui::PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke: key }), cx);
-                        accepted
-                    })
-                    .unwrap_or(false)
-            });
-            let _ = reply.send(accepted);
-        }
+        AppEvent::PluginInput(input) => input.apply(cx),
         AppEvent::TogglePanel(activation_token) => toggle_panel(activation_token.as_deref(), cx),
         AppEvent::Hotkey { command, activation_token } => {
             let outcome = dispatch::dispatch_with_activation(
@@ -658,6 +718,10 @@ pub(crate) fn main_window_open(cx: &App) -> bool {
 /// The main window, if it is open.
 pub(crate) fn main_window(cx: &App) -> Option<WindowHandle<MainWindow>> {
     state(cx).main
+}
+
+pub(crate) fn popup_handle(cx: &App) -> Option<WindowHandle<PopupWindow>> {
+    state(cx).popup
 }
 
 /// The search popup's window, if it is shown.

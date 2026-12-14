@@ -77,20 +77,20 @@ struct Splice {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Item {
+pub(super) enum Item {
     EntryId(i64),
     Track(Track),
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
-enum Track {
+pub(super) enum Track {
     Local { id: String },
     Provider { provider: String, id: String },
 }
 
 impl Item {
-    fn into_item(self) -> Result<PlaylistItem, ApiError> {
+    pub(super) fn into_item(self) -> Result<PlaylistItem, ApiError> {
         Ok(match self {
             Self::EntryId(id) => PlaylistItem::Existing(positive(id)?),
             Self::Track(Track::Local { id }) => {
@@ -112,7 +112,7 @@ fn track_ref(track: PlaylistTrack) -> Value {
     }
 }
 
-fn summary(playlist: PlaylistSummary) -> Value {
+pub(super) fn summary(playlist: PlaylistSummary) -> Value {
     let PlaylistSummary { id, name, revision, entry_count } = playlist;
     json!({"id": id, "name": name, "revision": revision, "entry_count": entry_count})
 }
@@ -141,6 +141,7 @@ impl From<PlaylistError> for ApiError {
             PlaylistError::Disabled => Self::new("disabled", error),
             PlaylistError::NotFound => Self::new("not_found", error),
             PlaylistError::Stale => Self::new("stale_revision", error),
+            PlaylistError::RuleQuota => Self::new("quota_exceeded", error),
             PlaylistError::InvalidEntry(_)
             | PlaylistError::InvalidName
             | PlaylistError::InvalidTrack

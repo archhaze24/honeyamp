@@ -64,6 +64,7 @@ enum Event {
     LanguageSearch,
     Row(usize),
     Activate(usize),
+    PickPath(usize),
     Author(usize),
     Reset(usize),
     Choose(usize),
@@ -356,6 +357,23 @@ impl Settings {
         self.menu.as_ref().is_some_and(|m| m.filtering)
             || matches!(self.focus, Focus::Search | Focus::Edit)
             || matches!(self.dialog, Some(Dialog { prompt: Prompt::AddLink | Prompt::AddSource, index: 0 | 1, .. }))
+    }
+
+    pub(super) fn plugin_input(&self) -> Option<Entity<TextInput>> {
+        if self.closing.is_some() {
+            return None;
+        }
+        if let Some(dialog) = &self.dialog {
+            return match (&dialog.prompt, dialog.index) {
+                (Prompt::AddLink, 0) => Some(self.input.clone()),
+                (Prompt::AddLink, 1) => Some(self.link_url.clone()),
+                _ => None,
+            };
+        }
+        if let Some(menu) = &self.menu {
+            return menu.filtering.then(|| self.input.clone());
+        }
+        matches!(self.focus, Focus::Search | Focus::Edit).then(|| self.input.clone())
     }
 
     fn update_list(&mut self) {
@@ -665,6 +683,7 @@ impl Settings {
             }
             Event::Row(index) => self.select(index),
             Event::Activate(index) => return self.activate(index, window, cx),
+            Event::PickPath(index) => self.pick_path(index, cx),
             Event::Reset(index) => {
                 let item = *self.visible.get(index)?;
                 if self.rows.get(item)?.resettable() {
@@ -867,6 +886,8 @@ impl Settings {
             Event::Author(self.index)
         } else if key == Key::Char('r') {
             Event::Reset(self.index)
+        } else if key == Key::Char('p') && self.has_path_picker() {
+            Event::PickPath(self.index)
         } else if right
             || activate
             || key == Key::Char('p') && matches!(self.visible.get(self.index), Some(Item::Permission(_)))

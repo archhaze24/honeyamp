@@ -1,4 +1,7 @@
 //! Resident native actions share the short-call broker, with a new deadline per turn.
+mod input;
+pub(crate) use input::PluginInput;
+
 use super::{Directory, PlayerHost, open_registry};
 use crate::{app, player};
 use gpui::App;
@@ -26,6 +29,7 @@ type Key = (String, String);
 #[derive(Clone)]
 struct Spec {
     auto: bool,
+    input: bool,
     playlists: bool,
     events: bool,
     digest: [u8; 32],
@@ -67,6 +71,7 @@ impl Actions {
                                 .start_when
                                 .as_ref()
                                 .is_some_and(|s| entry.settings.get(s) == Some(&Value::Bool(true))),
+                            input: entry.manifest.permissions.contains(&Permission::Input),
                             playlists: entry.manifest.permissions.contains(&Permission::PlaylistRead),
                             events: entry.manifest.permissions.contains(&Permission::PlayerEvents),
                             digest: entry.digest,
@@ -163,6 +168,7 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
 }
 
 struct Worker {
+    input: input::Session,
     changes: Arc<super::rules::Revisions>,
     player: PlayerHost,
     stop: Arc<AtomicBool>,
@@ -194,18 +200,8 @@ impl Host for Worker {
         self.stop.load(Ordering::Acquire)
     }
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
-        if method == "input.key" {
-            let key = keystroke(params)?;
-            if !self.focused.load(Ordering::Acquire) {
-                return Ok(json!({"accepted":false}));
-            }
-            let (reply, rx) = std::sync::mpsc::sync_channel(1);
-            self.player
-                .events
-                .try_send(app::AppEvent::PluginKey { key, stop: self.stop.clone(), reply })
-                .map_err(|_| "player unavailable")?;
-            let accepted = rx.recv_timeout(Duration::from_secs(1)).map_err(|_| "input timed out")?;
-            return Ok(json!({"accepted":accepted}));
+        if matches!(method, "input.key" | "input.text") {
+            return self.send_input(method, params);
         }
         if method == "http.get" {
             return super::http::get(params, self.player.started + Duration::from_secs(6), || {
@@ -306,12 +302,7 @@ impl Worker {
                 honeyamp_core::net::account::login(
                     &account,
                     &address,
-                    |url| {
-                        self.player
-                            .events
-                            .try_send(app::AppEvent::AccountBrowser(url, self.stop.clone()))
-                            .map_err(|_| "Player unavailable.".to_owned())
-                    },
+                    |url| crate::app::open_account_browser(url, &self.stop),
                     || {
                         !self.cancelled()
                             && self.player.online.allowed()
@@ -341,6 +332,9 @@ impl Worker {
                 context["player_revision"] = self.changes.player.load(Ordering::Acquire).into();
             }
             context["focused"] = self.focused.load(Ordering::Acquire).into();
+            if spec.input {
+                self.input_context(&mut context);
+            }
             let reply = action.step(context, self)?;
             if let Some(progress) = reply.get("progress") {
                 let progress: Progress =
@@ -419,6 +413,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     let chip = u64::MAX - actions.serial;
     let focused = actions.focused.clone();
     let mut worker = Worker {
+        input: input::Session::default(),
         stop: stop.clone(),
         focused,
         changes: directory.changes.revisions.clone(),

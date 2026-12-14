@@ -148,19 +148,19 @@ impl StreamSource for Source {
         self.open_cancellable(Arc::default())
     }
     fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
-        let (url, allowed) = self.resolve(&cancelled)?;
+        let (url, allowed, hosts) = self.resolve(&cancelled)?;
         #[cfg(test)]
         if url == tests::TONE {
             return Ok(Box::new(StreamReader::tone(allowed, cancelled)?));
         }
-        Ok(Box::new(StreamReader::open_cancellable(url, allowed, cancelled)?))
+        Ok(Box::new(StreamReader::open_granted(url, allowed, cancelled, hosts)?))
     }
 }
 
 type Access = Arc<dyn Fn() -> bool + Send + Sync>;
 
 impl Source {
-    fn resolve(&self, cancelled: &AtomicBool) -> io::Result<(String, Access)> {
+    fn resolve(&self, cancelled: &AtomicBool) -> io::Result<(String, Access, Vec<String>)> {
         let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
         let gate = self.gate.clone().ok_or_else(denied)?;
         let path = gate.registry.clone().ok_or_else(denied)?;
@@ -192,6 +192,16 @@ impl Source {
             return Err(io::Error::other("stream format changed"));
         }
         let domain = plugin_http::domain(&stream.url).map_err(|_| denied())?;
+        // The live check below pins the entire manifest, including all redirect hosts.
+        let hosts = installed
+            .manifest
+            .permissions
+            .into_iter()
+            .filter_map(|permission| match permission {
+                honeyamp_plugins::Permission::Network(name) => Some(name),
+                _ => None,
+            })
+            .collect();
         let db = std::sync::Mutex::new(db);
         let allowed = Arc::new(move || {
             online()
@@ -205,7 +215,7 @@ impl Source {
                         })
                 })
         });
-        Ok((stream.url, allowed))
+        Ok((stream.url, allowed, hosts))
     }
 }
 
@@ -364,16 +374,17 @@ mod tests {
             },
         );
         let source = Source { item: Arc::new(item), gate: Some(gate) };
-        let (url, allowed) = source.resolve(&AtomicBool::new(false)).unwrap();
+        let (url, allowed, hosts) = source.resolve(&AtomicBool::new(false)).unwrap();
         assert_eq!(url, "https://audio.example.org/new.wav");
+        assert!(hosts.iter().any(|h| h == "audio.example.org"));
         assert!(allowed());
         switch.set(false);
         switch.set(true);
         assert!(!allowed());
-        let (_, allowed) = source.resolve(&AtomicBool::new(false)).unwrap();
+        let (_, allowed, _) = source.resolve(&AtomicBool::new(false)).unwrap();
         registry.sign_out("music", digest).unwrap();
         assert!(!allowed());
-        let (_, allowed) = source.resolve(&AtomicBool::new(false)).unwrap();
+        let (_, allowed, _) = source.resolve(&AtomicBool::new(false)).unwrap();
         registry.revoke("music").unwrap();
         assert!(!allowed());
         assert!(source.resolve(&AtomicBool::new(false)).is_err());

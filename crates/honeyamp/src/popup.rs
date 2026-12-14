@@ -86,6 +86,10 @@ impl PopupWindow {
         self.popup.read(cx).focus_handle(cx)
     }
 
+    pub(crate) fn plugin_input(&self, cx: &App) -> Option<Entity<honeyamp_ui::text_input::TextInput>> {
+        (!self.is_hiding() && self.context_menu.is_none()).then(|| self.popup.read(cx).input().clone())
+    }
+
     fn new(
         query: Option<String>,
         autohide: bool,

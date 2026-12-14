@@ -48,7 +48,7 @@ impl Rule {
 }
 
 const PAGE: usize = 500;
-// The broker limits messages to 1 MiB and storage values to 512 KiB. Only
+// The broker limits messages to 1 MiB and rule values to 512 KiB. Only
 // matching IDs travel between scans. Previews keep a count instead.
 const MAX_MATCHES: usize = 5000;
 
@@ -85,7 +85,7 @@ fn scan(mut state: Value, result: &Value) -> Result<Value, String> {
         return Err("Library changed during the scan.".into());
     }
     let preview = state["op"] == "preview";
-    let refresh = state["op"] == "refresh";
+
     let mut matched = state["matched"].as_u64().ok_or("Missing match count.")?;
     let ids = state["ids"].as_array_mut().ok_or("Missing matches.")?;
     for row in rows {
@@ -101,9 +101,6 @@ fn scan(mut state: Value, result: &Value) -> Result<Value, String> {
             matched += 1;
             if !preview {
                 if ids.len() == MAX_MATCHES {
-                    if refresh {
-                        return next_playlist(state);
-                    }
                     return Err("This example supports up to 5000 matching tracks.".into());
                 }
                 let id = row["id"].as_str().filter(|s| !s.is_empty() && s.len() <= 48).ok_or("Invalid track ID.")?;
@@ -120,99 +117,34 @@ fn scan(mut state: Value, result: &Value) -> Result<Value, String> {
     if preview {
         return Ok(json!({"message":format!("{matched} matches in {total} tracks")}));
     }
-    if refresh && (total == 0 || state["ids"] == state["old"]) {
-        return next_playlist(state);
+    if state["op"] == "refresh" && (total == 0 || state["ids"] == state["old"]) {
+        return Ok(json!({}));
     }
-    let unchanged = state["ids"] == state["old"];
     state["old"] = Value::Null;
-    if state["playlist_id"].is_null() {
-        Ok(call("playlists.create", json!({"name":state["name"]}), state, "created"))
-    } else {
-        let summary = json!({"id":state["playlist_id"],"revision":state["revision"],"name":state["current_name"]});
-        if unchanged { finish(state, &summary) } else { replace(state, &summary) }
-    }
+    stage(state, 0)
 }
 
-fn replace(state: Value, summary: &Value) -> Result<Value, String> {
-    let items = state["ids"]
-        .as_array()
-        .ok_or("Missing scanned IDs.")?
+// Nothing is visible until the host receives the final result. Keep only the
+// current batch of playlist items alongside the compact list of track IDs.
+fn stage(mut state: Value, offset: usize) -> Result<Value, String> {
+    let ids = state["ids"].as_array().ok_or("Missing scanned IDs.")?;
+    if offset == ids.len() {
+        let count = ids.len();
+        let value = json!({"groups":state["groups"].take(),"ids":state["ids"].take()});
+        return Ok(json!({"commit":{"count":count,"value":value}}));
+    }
+    let items = ids
+        .get(offset..)
+        .ok_or("Invalid playlist offset.")?
         .iter()
-        .map(|id| json!({"track":{"source":"local","id":id}}))
+        .take(250)
+        .map(|id| {
+            let entry = &state["entries"][id.as_str().unwrap_or_default()];
+            if entry.is_i64() { json!({"entry_id":entry}) } else { json!({"track":{"source":"local","id":id}}) }
+        })
         .collect::<Vec<_>>();
-    let mut params = json!({"id":summary["id"],"revision":summary["revision"]});
-    params["items"] = Value::Array(items);
-    Ok(call("playlists.replace", params, state, "replaced"))
-}
-
-fn finish(mut state: Value, result: &Value) -> Result<Value, String> {
-    if state["op"] == "save" && state["next"] != "renamed" && result["name"] != state["name"] {
-        let rename = json!({"id":result["id"],"revision":result["revision"],"name":state["name"]});
-        return Ok(call("playlists.rename", rename, state, "renamed"));
-    }
-    let id = result["id"].as_i64().ok_or("Missing playlist ID.")?;
-    let write = json!({
-        "area":"data","key":id.to_string(),"if_revision":state["expected"],
-        "value":{"groups":state["groups"].take(),"revision":result["revision"],"ids":state["ids"].take()}
-    });
-    let next = if state["op"] == "refresh" {
-        json!({"op":"refresh","pending":state["pending"].take(),"updated":state["updated"]})
-    } else {
-        json!({"id":id})
-    };
-    Ok(call("storage.set", write, next, "saved"))
-}
-
-fn next_playlist(mut state: Value) -> Result<Value, String> {
-    let mut pending = state["pending"].take();
-    let Some(list) = pending.as_array_mut().ok_or("Missing playlists.")?.pop() else {
-        return Ok(json!({"updated":state["updated"]}));
-    };
-    let id = list[0].as_i64().ok_or("Invalid playlist ID.")?;
-    let next = json!({
-        "op":"refresh","pending":pending,"updated":state["updated"],"playlist_id":id,"revision":list[1]
-    });
-    Ok(call("storage.get", json!({"area":"data","key":id.to_string()}), next, "check"))
-}
-
-fn playlists(mut state: Value, result: &Value) -> Result<Value, String> {
-    let keys = state["keys"].take();
-    let known: std::collections::BTreeSet<_> =
-        keys.as_array().ok_or("Missing keys.")?.iter().filter_map(|s| s.as_str()?.parse::<i64>().ok()).collect();
-    let lists = result["playlists"].as_array().ok_or("Missing playlists.")?;
-    let total = result["total"].as_u64().ok_or("Missing playlist count.")?;
-    let offset = state["offset"].as_u64().ok_or("Missing offset.")?;
-    let end = offset + lists.len() as u64;
-    if result["offset"] != offset
-        || end > total
-        || (lists.is_empty() && end < total)
-        || (!state["total"].is_null() && state["total"] != total)
-    {
-        return Err("Playlists changed during refresh.".into());
-    }
-    let pending = state["pending"].as_array_mut().ok_or("Missing playlists.")?;
-    for list in lists {
-        if let Some(id) = list["id"].as_i64()
-            && known.contains(&id)
-        {
-            pending.push(json!([id, list["revision"]]));
-        }
-    }
-    if end < total {
-        state["keys"] = keys;
-        state["offset"] = json!(end);
-        state["total"] = json!(total);
-        return Ok(call("playlists.list", json!({"offset":end,"limit":PAGE}), state, "lists"));
-    }
-    next_playlist(state)
-}
-
-fn conflict(state: Value) -> Result<Value, String> {
-    if state["op"] == "refresh" {
-        next_playlist(state)
-    } else {
-        Err("The playlist changed outside the rule editor.".into())
-    }
+    state["staged"] = json!(offset + items.len());
+    Ok(call("playlists.stage", json!({"offset":offset,"items":items}), state, "staged"))
 }
 
 fn current(mut state: Value, offset: usize) -> Value {
@@ -240,60 +172,48 @@ fn compare(mut state: Value, result: &Value) -> Result<Value, String> {
             .zip(&old[offset..])
             .any(|(row, id)| row["track"]["source"] != "local" || row["track"]["id"] != *id)
     {
-        return conflict(state);
+        return Err("The playlist changed outside the rule editor.".into());
     }
-    if end < old.len() {
+    for row in rows {
+        let id = row["track"]["id"].as_str().ok_or("Missing track ID.")?;
+        state["entries"][id] = row["entry_id"].clone();
+    }
+    if end < list["entry_count"].as_u64().ok_or("Missing count.")? as usize {
         return Ok(current(state, end));
     }
-    state["current_name"] = list["name"].clone();
     Ok(tracks(state))
 }
 
 fn resume(mut state: Value, result: &Value) -> Result<Value, String> {
     match state["next"].as_str() {
-        Some("keys") => {
-            let keys = result["keys"].as_array().ok_or("Missing keys.")?;
-            if keys.is_empty() {
-                return Ok(json!({"updated":0}));
-            }
-            let state = json!({"op":"refresh","updated":0,"offset":0,"pending":[],"keys":keys});
-            Ok(call("playlists.list", json!({"offset":0,"limit":PAGE}), state, "lists"))
+        Some("read") if result["revision"] == 0 && state["op"] != "refresh" => {
+            // A 1.1 rule moves into the playlist on the next explicit save.
+            let key = state["playlist_id"].as_i64().ok_or("Missing playlist ID.")?.to_string();
+            Ok(call("storage.get", json!({"area":"data","key":key}), state, "legacy"))
         }
-        Some("lists") => playlists(state, result),
-        Some("load") => {
-            if result["revision"] == 0 {
-                return Ok(json!({}));
-            }
-            Ok(json!({"groups":result["value"]["groups"]}))
-        }
-        Some("check") => {
+        Some("legacy" | "read") => {
             let saved = &result["value"];
-            state["expected"] = result["revision"].clone();
+            if state["op"] == "load" {
+                return Ok(if result["revision"] == 0 { json!({}) } else { json!({"groups":saved["groups"]}) });
+            }
+            if result["revision"] == 0 {
+                return Err("This playlist has no saved rule.".into());
+            }
             if state["op"] == "refresh" {
-                if result["revision"] == 0 {
-                    return next_playlist(state);
-                }
                 state["groups"] = saved["groups"].clone();
             }
             state["old"] = saved["ids"].clone();
-            let changed = result["revision"] != 0 && saved["revision"] != state["revision"];
-            if changed && !state["old"].is_array() {
-                return conflict(state);
+            if !state["old"].is_array() {
+                return Err("Missing saved order.".into());
             }
-            if changed || (state["op"] == "save" && state["old"].is_array()) {
-                return Ok(current(state, 0));
-            }
-            Ok(tracks(state))
+            Ok(current(state, 0))
         }
         Some("compare") => compare(state, result),
         Some("tracks") => scan(state, result),
-        Some("created") => replace(state, result),
-        Some("replaced" | "renamed") => finish(state, result),
-        Some("saved") if state["op"] == "refresh" => {
-            state["updated"] = json!(state["updated"].as_u64().ok_or("Missing count.")? + 1);
-            next_playlist(state)
+        Some("staged") if result["count"] == state["staged"] => {
+            let offset = result["count"].as_u64().ok_or("Missing playlist offset.")? as usize;
+            stage(state, offset)
         }
-        Some("saved") => Ok(json!({"id":state["id"]})),
         _ => Err("Invalid continuation.".into()),
     }
 }
@@ -306,23 +226,17 @@ fn handle(request: Request) -> Result<Value, String> {
     if request.method != "interface.call" || input["interface"] != "honeyamp.playlist-rules" {
         return Err("Unsupported interface.".into());
     }
-    if input["method"] == "refresh" && input["params"] == json!({}) {
-        return Ok(call("storage.list", json!({"area":"data"}), json!({}), "keys"));
-    }
-    let mut state = input["params"].take();
+    let state = input["params"].take();
     if state["op"] != input["method"] {
         return Err("Invalid operation.".into());
     }
     let id = state["playlist_id"].as_i64();
     match input["method"].as_str() {
         Some("preview") => Ok(tracks(state)),
-        Some("save") if state["playlist_id"].is_null() => {
-            state["expected"] = json!(0);
-            Ok(tracks(state))
-        }
-        Some(method @ ("save" | "load")) => {
-            let read = json!({"area":"data","key":id.ok_or("Missing playlist ID.")?.to_string()});
-            Ok(call("storage.get", read, state, if method == "load" { "load" } else { "check" }))
+        Some("save") if state["playlist_id"].is_null() => Ok(tracks(state)),
+        Some("save" | "load" | "refresh") => {
+            let read = json!({"id":id.ok_or("Missing playlist ID.")?});
+            Ok(call("playlists.rule", read, state, "read"))
         }
         _ => Err("Unsupported operation.".into()),
     }
@@ -358,77 +272,55 @@ mod tests {
     }
 
     #[test]
-    fn preview_reads_only_and_save_stores_the_resulting_revision() {
+    fn preview_reads_only_and_save_stages_before_commit() {
         let preview = step(start("preview", Value::Null), "library.tracks", page());
         assert_eq!(preview["message"], "2 matches in 3 tracks");
-        let create = step(start("save", Value::Null), "library.tracks", page());
-        let replace = step(create, "playlists.create", json!({"id":7,"revision":1}));
-        let params = &replace["$call"]["params"];
-        assert_eq!(params["revision"], 1);
+        let draft = step(start("save", Value::Null), "library.tracks", page());
+        let params = &draft["$call"]["params"];
+        assert_eq!(params["offset"], 0);
         assert_eq!(params["items"][0]["track"]["id"], "a");
         assert_eq!(params["items"][1]["track"]["id"], "c");
-        let store = step(replace, "playlists.replace", json!({"id":7,"revision":2,"name":"Mix"}));
-        let params = &store["$call"]["params"];
-        assert_eq!(params["key"], "7");
-        assert_eq!(params["value"]["revision"], 2);
-        assert_eq!(step(store, "storage.set", json!({"revision":1})), json!({"id":7}));
+        let result = step(draft, "playlists.stage", json!({"count":2}));
+        assert_eq!(result["commit"]["count"], 2);
+        assert_eq!(result["commit"]["value"]["ids"], json!(["a", "c"]));
     }
 
     #[test]
-    fn an_external_edit_prevents_replacement() {
-        let previous = json!({"revision":5,"value":{"revision":2,"groups":[]}});
-        assert_eq!(step(start("load", json!(7)), "storage.get", previous.clone()), json!({"groups":[]}));
-        let read = start("save", json!(7));
-        assert!(resume(read["$call"]["state"].clone(), &previous).is_err());
-        let checked = step(read, "storage.get", json!({"revision":5,"value":{"revision":3}}));
-        let replace = step(checked, "library.tracks", page());
-        assert_eq!(replace["$call"]["params"]["revision"], 3);
+    fn legacy_rules_load_and_manual_changes_prevent_replacement() {
+        let legacy = step(start("load", json!(7)), "playlists.rule", json!({"revision":0,"value":null}));
+        let previous = json!({"revision":5,"value":{"revision":2,"groups":[],"ids":["a"]}});
+        assert_eq!(step(legacy, "storage.get", previous.clone()), json!({"groups":[]}));
+        let read = step(start("save", json!(7)), "playlists.rule", previous);
+        let empty = json!({"playlist":{"id":7,"revision":3,"entry_count":0},"offset":0,"entries":[]});
+        assert!(resume(read["$call"]["state"].clone(), &empty).is_err());
     }
 
-    fn refresh(revision: u64, old: Value) -> Value {
-        let params = json!({"interface":"honeyamp.playlist-rules","method":"refresh","params":{}});
-        let list = handle(Request { method: "interface.call".into(), params }).unwrap();
-        let lists = step(list, "storage.list", json!({"keys":["7","9"]}));
-        let read = step(
-            lists,
-            "playlists.list",
-            json!({
-                "offset":0,"total":2,"playlists":[{"id":7,"revision":revision},{"id":8,"revision":1}]
-            }),
-        );
-        assert_eq!(read["$call"]["params"]["key"], "7");
+    fn refresh(old: Value) -> Value {
         let groups = start("preview", Value::Null)["$call"]["state"]["groups"].clone();
-        step(read, "storage.get", json!({"revision":5,"value":{"revision":3,"ids":old,"groups":groups}}))
+        let get = step(
+            start("refresh", json!(7)),
+            "playlists.rule",
+            json!({"revision":2,"value":{"ids":old,"groups":groups}}),
+        );
+        let entries = old
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(i, id)| json!({"entry_id":i+1,"track":{"source":"local","id":id}}))
+            .collect::<Vec<_>>();
+        let summary = json!({"id":7,"revision":3,"entry_count":entries.len(),"name":"Renamed"});
+        step(get, "playlists.get", json!({"offset":0,"playlist":summary,"entries":entries}))
     }
 
     #[test]
-    fn refresh_skips_unmanaged_deleted_unchanged_and_manually_reordered_lists() {
-        let no_change = step(refresh(3, json!(["a", "c"])), "library.tracks", page());
-        assert_eq!(no_change, json!({"updated":0}));
-        let get = refresh(4, json!(["a", "c"]));
-        let reordered = json!({
-            "offset":0,"playlist":{"id":7,"revision":4,"entry_count":2},
-            "entries":[{"track":{"source":"local","id":"c"}},{"track":{"source":"local","id":"a"}}]
-        });
-        assert_eq!(step(get, "playlists.get", reordered), json!({"updated":0}));
+    fn refresh_skips_unchanged_lists_and_empty_libraries_and_preserves_retained_occurrences() {
+        assert_eq!(step(refresh(json!(["a", "c"])), "library.tracks", page()), json!({}));
         let empty = json!({"offset":0,"total":0,"items":[]});
-        assert_eq!(step(refresh(3, json!(["a"])), "library.tracks", empty), json!({"updated":0}));
-    }
-
-    #[test]
-    fn refresh_after_a_rename_or_cover_change_keeps_the_current_name_and_checks_both_revisions() {
-        let get = refresh(4, json!(["a"]));
-        let summary = json!({"id":7,"revision":4,"entry_count":1,"name":"Renamed"});
-        let current = json!({"offset":0,"playlist":summary,"entries":[{"track":{"source":"local","id":"a"}}]});
-        let scan = step(get, "playlists.get", current);
-        let replace = step(scan, "library.tracks", page());
-        let params = &replace["$call"]["params"];
-        assert_eq!(params["id"], 7);
-        assert_eq!(params["revision"], 4);
-        let write = step(replace, "playlists.replace", json!({"id":7,"revision":5,"name":"Renamed"}));
-        assert_eq!(write["$call"]["params"]["if_revision"], 5);
-        assert_eq!(write["$call"]["params"]["value"]["ids"], json!(["a", "c"]));
-        assert_eq!(step(write, "storage.set", json!({"revision":6})), json!({"updated":1}));
+        assert_eq!(step(refresh(json!(["a"])), "library.tracks", empty), json!({}));
+        let draft = step(refresh(json!(["a"])), "library.tracks", page());
+        assert_eq!(draft["$call"]["params"]["items"][0], json!({"entry_id":1}));
+        assert_eq!(draft["$call"]["params"]["items"][1]["track"]["id"], "c");
     }
 
     fn catalog(output: Value, total: usize) -> Result<Value, String> {
@@ -450,10 +342,13 @@ mod tests {
     fn paged_scans_finish_in_one_invocation_and_fail_before_writing_an_oversized_list() {
         let preview = catalog(start("preview", Value::Null), 12001).unwrap();
         assert_eq!(preview["message"], "12001 matches in 12001 tracks");
-        let create = catalog(start("save", Value::Null), 2054).unwrap();
-        let replace = step(create, "playlists.create", json!({"id":9,"revision":1}));
-        assert_eq!(replace["$call"]["params"]["items"].as_array().unwrap().len(), 2054);
-        assert!(serde_json::to_vec(&replace).unwrap().len() < 1024 * 1024);
+        let mut output = catalog(start("save", Value::Null), MAX_MATCHES).unwrap();
+        for offset in (0..MAX_MATCHES).step_by(250) {
+            assert_eq!(output["$call"]["params"]["offset"], offset);
+            assert!(serde_json::to_vec(&output).unwrap().len() < 1024 * 1024);
+            output = step(output, "playlists.stage", json!({"count":offset+250}));
+        }
+        assert_eq!(output["commit"]["count"], MAX_MATCHES);
         assert!(catalog(start("save", Value::Null), MAX_MATCHES + 1).is_err());
     }
 

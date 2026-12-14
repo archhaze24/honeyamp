@@ -3,10 +3,10 @@
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ureq::Body;
-use ureq::http::{HeaderMap, Response};
+use ureq::http::{HeaderMap, Response, Uri};
 
 use super::plugin_http;
 
@@ -101,6 +101,61 @@ fn load(fetch: &Fetch, access: &Access, start: u64, previous: Option<&Chunk>) ->
     Ok(Chunk { start, data, total, etag })
 }
 
+// Keep the final address only for this reader. If a signed link expires,
+// resolve it once more within the same deadline and keep the original ETag.
+fn range_request(
+    origin: &Uri,
+    hosts: &[String],
+    cached: &mut Option<Uri>,
+    mut send: impl FnMut(&Uri) -> io::Result<Response<Body>>,
+) -> io::Result<Response<Body>> {
+    if let Some(target) = cached.take() {
+        let response = send(&target)?;
+        if response.status() == 206 {
+            *cached = Some(target);
+            return Ok(response);
+        }
+        if !matches!(response.status().as_u16(), 401 | 403 | 404 | 410) {
+            return Ok(response);
+        }
+    }
+    follow(origin, hosts, |target| {
+        let response = send(target)?;
+        if target != origin && response.status() == 206 {
+            *cached = Some(target.clone());
+        }
+        Ok(response)
+    })
+}
+
+// Rebuild the GET at each hop. Never forward cookies, credentials or other
+// server-supplied headers. The original resolver checks public IPs at connect.
+fn follow(
+    origin: &Uri,
+    hosts: &[String],
+    mut send: impl FnMut(&Uri) -> io::Result<Response<Body>>,
+) -> io::Result<Response<Body>> {
+    let mut seen = vec![origin.clone()];
+    loop {
+        let response = send(seen.last().ok_or_else(invalid)?)?;
+        if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            return Ok(response);
+        }
+        let location = header(response.headers(), "location")?;
+        if seen.len() > 3 || location.len() > 8192 {
+            return Err(invalid());
+        }
+        let (next, host) = plugin_http::target(location).map_err(|_| invalid())?;
+        if !hosts.contains(&host) {
+            return Err(ErrorKind::PermissionDenied.into());
+        }
+        if seen.contains(&next) {
+            return Err(invalid());
+        }
+        seen.push(next);
+    }
+}
+
 impl StreamReader {
     /// The caller checks the exact domain grant for this URL and supplies its live permission check.
     ///
@@ -115,17 +170,37 @@ impl StreamReader {
     /// # Errors
     /// Also fails when playback is cancelled.
     pub fn open_cancellable(url: String, allowed: Allowed, cancelled: Arc<AtomicBool>) -> io::Result<Self> {
+        Self::open_granted(url, allowed, cancelled, Vec::new())
+    }
+
+    pub(super) fn open_granted(
+        url: String,
+        allowed: Allowed,
+        cancelled: Arc<AtomicBool>,
+        hosts: Vec<String>,
+    ) -> io::Result<Self> {
         let (uri, _) = plugin_http::target(&url).map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
         let agent = plugin_http::agent(RANGE_TIMEOUT);
+        let access = Access { allowed: allowed.clone(), cancelled: cancelled.clone() };
+        let cached = std::sync::Mutex::new(None);
         let fetch: Fetch = Box::new(move |start, end, etag| {
-            let mut request = agent
-                .get(uri.clone())
-                .header("Accept-Encoding", "identity")
-                .header("Range", format!("bytes={start}-{end}"));
-            if let Some(tag) = etag {
-                request = request.header("If-Match", tag);
-            }
-            request.call().map_err(|_| io::Error::other("audio request failed"))
+            let deadline = Instant::now() + RANGE_TIMEOUT;
+            let mut cached = cached.lock().map_err(|_| invalid())?;
+            range_request(&uri, &hosts, &mut cached, |target| {
+                access.check()?;
+                let remaining = deadline.checked_duration_since(Instant::now()).ok_or(ErrorKind::TimedOut)?;
+                let mut request = agent
+                    .get(target.clone())
+                    .config()
+                    .timeout_global(Some(remaining))
+                    .build()
+                    .header("Accept-Encoding", "identity")
+                    .header("Range", format!("bytes={start}-{end}"));
+                if let Some(tag) = etag {
+                    request = request.header("If-Match", tag);
+                }
+                request.call().map_err(|_| io::Error::other("audio request failed"))
+            })
         });
         Self::new(fetch, allowed, cancelled)
     }
@@ -200,6 +275,97 @@ mod tests {
     }
 
     const TAG: &str = "\"version-1\"";
+
+    fn redirect(location: &str) -> Response<Body> {
+        Response::builder().status(307).header("location", location).body(Body::builder().data(Vec::new())).unwrap()
+    }
+
+    #[test]
+    fn reuses_the_final_audio_address_and_renews_it_only_on_expiry() {
+        let origin = "https://music.example.org/play".parse().unwrap();
+        let mut cached = None;
+        let mut requests = Vec::new();
+        for _ in 0..3 {
+            range_request(&origin, &["cdn.example.org".into()], &mut cached, |uri| {
+                requests.push(uri.path().to_owned());
+                Ok(match requests.len() {
+                    1 => redirect("https://cdn.example.org/one"),
+                    4 => Response::builder().status(403).body(Body::builder().data(Vec::new())).unwrap(),
+                    5 => redirect("https://cdn.example.org/two"),
+                    _ => first(TAG),
+                })
+            })
+            .unwrap();
+        }
+        assert_eq!(requests, ["/play", "/one", "/one", "/one", "/play", "/two"]);
+    }
+
+    #[test]
+    fn audio_redirects_require_an_exact_grant_on_every_hop() {
+        let origin = "https://music.example.org/play".parse().unwrap();
+        let hosts = ["node.example.org".into(), "cdn.example.org".into()];
+        let mut calls = 0;
+        let response = follow(&origin, &hosts, |uri| {
+            calls += 1;
+            Ok(match uri.host().unwrap() {
+                "music.example.org" => redirect("https://node.example.org/link"),
+                "node.example.org" => redirect("https://cdn.example.org/file"),
+                "cdn.example.org" => first(TAG),
+                _ => panic!(),
+            })
+        })
+        .unwrap();
+        assert_eq!(response.status(), 206);
+        assert_eq!(calls, 3);
+        for bad in [
+            "https://unknown.example.org",
+            "https://sub.cdn.example.org",
+            "http://cdn.example.org/",
+            "https://127.0.0.1",
+            "https://user@cdn.example.org",
+            "https://cdn.example.org:8000",
+            "/relative",
+        ] {
+            let mut sent = false;
+            assert!(
+                follow(&origin, &hosts, |_| {
+                    assert!(!sent);
+                    sent = true;
+                    Ok(redirect(bad))
+                })
+                .is_err()
+            );
+        }
+        assert!(follow(&origin, &hosts, |_| Ok(redirect("https://cdn.example.org/loop"))).is_err());
+        let mut n = 0;
+        assert!(
+            follow(&origin, &hosts, |_| {
+                n += 1;
+                Ok(redirect(&format!("https://cdn.example.org/{n}")))
+            })
+            .is_err()
+        );
+        assert_eq!(n, 4);
+    }
+
+    #[test]
+    #[ignore = "requires an approved public range URL and its exact redirect hosts"]
+    fn live_audio_range_redirects() {
+        let url = std::env::var("HONEYAMP_RANGE_URL").unwrap();
+        let hosts: Vec<String> = std::env::var("HONEYAMP_RANGE_HOSTS").unwrap().split(',').map(str::to_owned).collect();
+        let open =
+            || StreamReader::open_granted(url.clone(), Arc::new(|| true), Arc::default(), hosts.clone()).unwrap();
+        let mut reader = open();
+        assert!(reader.len_bytes() > CHUNK);
+        reader.seek(SeekFrom::End(-2)).unwrap();
+        reader.read_exact(&mut [0; 2]).unwrap();
+        reader.seek(SeekFrom::Start(0)).unwrap();
+        let mut start = [0; 16];
+        reader.read_exact(&mut start).unwrap();
+        let mut reopened = [0; 16];
+        open().read_exact(&mut reopened).unwrap();
+        assert_eq!(reopened, start);
+    }
 
     fn first(tag: &str) -> Response<Body> {
         response(&format!("bytes 0-{}/{}", CHUNK - 1, CHUNK + 2), CHUNK, vec![1; CHUNK as usize], tag)

@@ -30,6 +30,8 @@ fn rejects_malformed_schemas_and_defaults() {
         ("/settings/limit/default", json!(0)),
         ("/settings/limit/kind/min", json!(11)),
         ("/settings/prefix/kind/max_length", json!(257)),
+        ("/settings/prefix/kind", json!({"type":"string","max_length":256,"picker":"anything"})),
+        ("/settings/limit/kind", json!({"type":"integer","min":1,"max":10,"picker":"file"})),
         ("/settings/prefix/default", json!("\n")),
         ("/settings/sort/kind/options", json!(["Album", "Album"])),
         ("/settings/sort/kind/options", json!(["Album", "  "])),
@@ -46,6 +48,33 @@ fn rejects_malformed_schemas_and_defaults() {
     let mut m = manifest();
     m["settings"]["bad key"] = m["settings"]["compact"].clone();
     assert!(parse(&m).is_err());
+}
+
+#[test]
+fn path_pickers_keep_string_overrides_and_validation() -> Result<(), Error> {
+    let mut registry = Registry::open(":memory:".as_ref())?;
+    let mut m = manifest();
+    m["settings"]["prefix"]["kind"]["max_length"] = json!(256);
+    let original = package(&m);
+    assert_eq!(
+        serde_json::to_value(&original.manifest().settings["prefix"].kind).unwrap(),
+        m["settings"]["prefix"]["kind"]
+    );
+    registry.install(&original, "local")?;
+    let path = json!("~/音楽/Мои альбомы ");
+    registry.set_setting("example", "prefix", Some(path.clone()))?;
+    for (version, picker) in [("1.1.0", "directory"), ("1.2.0", "file")] {
+        m["version"] = json!(version);
+        m["settings"]["prefix"]["kind"]["picker"] = json!(picker);
+        registry.install(&package(&m), "local")?;
+        for invalid in [json!("a\nb"), json!("x".repeat(257)), json!(42)] {
+            assert!(registry.set_setting("example", "prefix", Some(invalid)).is_err());
+        }
+        assert_eq!(registry.get("example")?.settings["prefix"], path);
+    }
+    registry.set_setting("example", "prefix", None)?;
+    assert_eq!(registry.get("example")?.settings["prefix"], "");
+    Ok(())
 }
 
 #[test]

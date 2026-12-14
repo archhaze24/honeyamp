@@ -40,12 +40,24 @@ fn spawn(executable: &Path) -> Result<Child, String> {
     if let Some(root) = std::env::var_os("SystemRoot") {
         command.env("SystemRoot", root);
     }
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("cannot start native plugin: {e}"))
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    // A concurrent fork can briefly hold the package writer until exec.
+    // ETXTBSY means no guest started. Never retry a running guest's failure.
+    let mut delays = [1, 2, 4, 8, 16, 32].into_iter();
+    loop {
+        match command.spawn() {
+            Ok(child) => return Ok(child),
+            Err(error) => {
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && let Some(ms) = delays.next()
+                {
+                    thread::sleep(Duration::from_millis(ms));
+                    continue;
+                }
+                return Err(format!("cannot start native plugin: {error}"));
+            }
+        }
+    }
 }
 
 fn stop(child: &mut Child) -> Result<(), String> {
@@ -294,6 +306,24 @@ mod tests {
     use super::*;
 
     const TIMEOUT: Duration = Duration::from_secs(5);
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn launch_survives_a_transient_writer_on_the_executable() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        writeln!(file, "#!/bin/sh\nexit 0").unwrap();
+        file.as_file().set_permissions(std::fs::Permissions::from_mode(0o700)).unwrap();
+        let writer = file.as_file().try_clone().unwrap();
+        let executable = file.into_temp_path();
+        let release = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(12));
+            drop(writer);
+        });
+        let mut child = spawn(&executable).unwrap();
+        assert!(child.wait().unwrap().success());
+        release.join().unwrap();
+    }
 
     #[test]
     fn watcher_cleans_up_while_host_is_blocked_and_forces_unresponsive_guests_to_exit() {

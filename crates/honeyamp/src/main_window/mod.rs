@@ -2212,6 +2212,27 @@ impl MainWindow {
         self.welcome.is_none() && !self.settings.as_ref().is_some_and(settings::Settings::reviewing_grants)
     }
 
+    pub(crate) fn plugin_input(&self, cx: &App) -> Option<Entity<TextInput>> {
+        if self.context_menu.is_some()
+            || self.title.read(cx).more_open()
+            || self.about
+            || self.details.open()
+            || self.confirming()
+        {
+            return None;
+        }
+        if let Some(dialog) = &self.playlists.dialog {
+            return dialog.plugin_input();
+        }
+        if let Some(settings) = &self.settings {
+            return settings.plugin_input();
+        }
+        if let Some(search) = &self.search {
+            return search.read(cx).plugin_input(cx);
+        }
+        Some(if self.command_open { self.command.clone() } else { self.filter.clone() })
+    }
+
     fn dismiss_transients(&mut self, cx: &mut Context<Self>) {
         self.dismiss_menu(cx);
         self.title.update(cx, TitleView::close_more);

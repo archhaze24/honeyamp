@@ -13,7 +13,72 @@ use honeyamp_i18n::tr;
 use honeyamp_plugins::registry::RollbackTarget;
 use honeyamp_plugins::{Manifest, Package, Permission, Registry, Runtime, package::MAX_PACKAGE, registry::Installed};
 
-use super::{MainWindow, Prompt, Settings};
+use super::{Action, Focus, MainWindow, Prompt, Settings};
+
+fn picked_path(paths: Option<Vec<PathBuf>>) -> Result<Option<String>, &'static str> {
+    let mut paths = paths.unwrap_or_default().into_iter();
+    match (paths.next(), paths.next()) {
+        (None, _) => Ok(None),
+        (Some(path), None) => path.into_os_string().into_string().map(Some).map_err(|_| "settings-invalid"),
+        _ => Err("settings-invalid"),
+    }
+}
+
+impl Settings {
+    pub(super) fn has_path_picker(&self) -> bool {
+        self.visible.get(self.index).and_then(|&item| self.rows.path_picker(item)).is_some()
+    }
+
+    pub(super) fn pick_path(&mut self, index: usize, cx: &mut Context<MainWindow>) {
+        use honeyamp_plugins::PathPicker;
+
+        let Some(&item) = self.visible.get(index) else { return };
+        let Some(target) = self.rows.path_picker(item) else { return };
+        self.select(index);
+        if self.plugin_edit_busy(item) {
+            return;
+        }
+        let generation = self.picker_generation;
+        let handle = self.handle.clone();
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: target.0 == PathPicker::File,
+            directories: target.0 == PathPicker::Directory,
+            multiple: false,
+            prompt: Some(tr("ui-select").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let result = match picked.await {
+                Ok(Ok(paths)) => picked_path(paths),
+                _ => Err("app-unavailable"),
+            };
+            this.update(cx, |this, cx| {
+                // A reload can put another plugin at the same row while the chooser is open.
+                let Some(view) = this.settings.as_mut().filter(|v| {
+                    v.handle == handle
+                        && v.closing.is_none()
+                        && v.picker_generation == generation
+                        && v.focus == Focus::Row
+                        && v.visible.get(v.index) == Some(&item)
+                        && v.rows.path_picker(item) == Some(target)
+                }) else {
+                    return;
+                };
+                match result {
+                    Ok(None) => return,
+                    Ok(Some(path)) => {
+                        if let Some(Action::PluginSetting(edit)) = view.change(Some(path)) {
+                            this.update_plugins(None, Some(edit), None, cx);
+                        }
+                    }
+                    Err(key) => view.error = Some(tr(key).into()),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
 
 pub(in crate::main_window) struct SettingEdit {
     pub(super) id: String,
@@ -121,6 +186,7 @@ impl Review {
                 &[("host", account.api_host.clone().into()), ("scope", account.scope.clone().into())],
             ));
             lines.extend([account.authorization.clone(), account.token_url.clone()]);
+            lines.extend(account.radio_post.iter().map(|path| format!("{} POST {path}", tr("plugins-radio-post"))));
         }
         if manifest.repository.is_none() && !open_license(manifest.license.as_deref()) {
             lines.push(tr("plugins-closed").into())
@@ -440,6 +506,23 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn path_picker_preserves_text_and_never_treats_cancel_as_a_reset() {
+        assert_eq!(picked_path(None), Ok(None));
+        assert_eq!(picked_path(Some(Vec::new())), Ok(None));
+        let path = "/音楽/Мои альбомы ";
+        assert_eq!(picked_path(Some(vec![path.into()])), Ok(Some(path.into())));
+        assert!(picked_path(Some(vec!["one".into(), "two".into()])).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn path_picker_never_substitutes_invalid_bytes() {
+        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+        let path = OsString::from_vec(vec![0xff]);
+        assert!(picked_path(Some(vec![path.into()])).is_err());
+    }
 
     #[test]
     fn rollback_shows_and_applies_only_the_reviewed_version() {
