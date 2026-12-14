@@ -98,7 +98,8 @@ of linear memory and a limited execution budget.
 
 **Only approve native plugins from authors you trust.** A plugin with `"runtime":"native"`
 must request `"native_code"`. Its executable runs as your user, outside the Wasm sandbox.
-The SDK reads a single JSON request on standard input and writes its reply to standard output.
+The SDK's `run` reads one JSON request from standard input and writes one reply to standard output.
+Use [`run_session`](#jobs-and-services) for a task that needs several requests.
 Broker permissions cannot restrict the files or network services it accesses directly.
 
 ## Plugin settings
@@ -134,7 +135,9 @@ reserves the top-level `$call` key in a handler's return value. For example, a p
 
 On success the broker invokes the plugin again with method `resume`. Read the saved
 `params.state` and the host reply in `params.result`. For this example, the title is in
-`params.result.current.title` when a track is loaded. A failed call ends the invocation.
+`params.result.current.title` when a track is loaded. A failed call ends the invocation by default.
+Set `"on_error":true` inside `$call` to receive `params.error` with `code` and `message` for a failed operation.
+Codes include `stale_revision`, `quota_exceeded`, `sign_in_required` and `host_error`. Failed permission checks still stop the call.
 Nested calls and resumes share a limit of 16 plugin invocations with up to 8 plugins
 on the call stack.
 
@@ -142,22 +145,44 @@ on the call stack.
 | --- | --- |
 | `player_read` | `player.state`, `events.read`, `queue.list` |
 | `library_read` | `library.tracks`, `library.albums` |
-| `playback_control` | `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous` |
+| `playback_control` | `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous`, `playback.command` |
+| `history_read` | `history.read`, `history.counts` |
+| `input` | `input.key` from a native job or service |
 | `playlist_read` | `playlists.list`, `playlists.get` |
 | `playlist_write` | `playlists.create`, `playlists.rename`, `playlists.replace`, `playlists.splice`, `playlists.set_cover`, `playlists.delete` |
 | `{"network":"api.example.org"}` | `http.get` with that exact lowercase `params.host` |
 
 Every plugin in a call chain needs permission for the operation. For `http.get`, pass
 `{"host":"api.example.org","path":"/tracks?q=night"}`. Enable network access in Settings.
-The reply contains `text`, up to 256 KiB of UTF-8. Requests use public HTTPS addresses on
+The reply contains `text`, up to 512 KiB of UTF-8. Set `"include_status":true` to receive
+`status` and, on HTTP 429, `retry_after_seconds` when available. Error bodies are withheld.
+Requests use public HTTPS addresses on
 port 443, with no redirects, custom headers or cookies. A local API call has about six
 seconds for host operations, including downloads.
 
 To fetch a playlist cover in a plugin action, pass `{"host":"api.example.org","path":"/cover.jpg","base64":true}`
-to `http.get`. This returns the response bytes (up to 256 KiB) encoded in `base64` instead of `text`.
+to `http.get`. This returns the response bytes (up to 512 KiB) encoded in `base64` instead of `text`.
 Pass that string as `image` with the playlist's `id` and `revision` to [`playlists.set_cover`](api.md#playlists).
 This requires both network access to the image host and `playlist_write`.
 To look up the ID and revision with `playlists.list`, request `playlist_read` too.
+
+Pass a [transport command](commands.md#playback) such as `{"command":"volume 30"}` to `playback.command`.
+It accepts play, pause, play-pause, stop, track and album skips, volume, mute, seek, shuffle and repeat.
+For counted plays, call `history.read` with `{"limit":100}` and pass the returned `next_cursor` as `cursor`
+until it is null. For totals and last play times, call `history.counts` with up to 500 IDs in `track_ids`.
+The `counts` array follows request order. Each row has `track_id`, `count` and `last_played_ms`
+(Unix milliseconds). Unplayed tracks have count 0 and a null timestamp.
+
+## Plugin data
+
+Use `storage.set` with `{"area":"data","key":"last","value":42}`. Pass the same area and key
+to `storage.get` for `value` and `revision`. A missing key returns null and revision 0. Pass
+`if_revision` to `storage.set` or `storage.remove` to avoid overwriting a concurrent change.
+`storage.list` takes just the area and returns `keys`.
+
+Each plugin has separate `data` and `cache` areas per profile. Each holds up to 1024 keys and 4 MiB,
+with a 512 KiB limit per JSON value. Updates retain both areas. Uninstalling clears them.
+Keep secrets out of storage, settings and logs.
 
 ## Playback notifications
 
@@ -194,6 +219,63 @@ the full command. Open `:open-config`, add this binding under `[keymap.grid]` an
 
 The player calls `action.run` with `{"action":"hello"}`. Return `{"message":"Hello!"}`
 to show a notification in the main window.
+
+## Jobs and services
+
+Build [Counter](../crates/honeyamp-plugin-sdk/examples/counter.rs) from the repository root.
+On Windows, append `.exe` to the executable path in the second command.
+
+```sh
+cargo build -p honeyamp-plugin-sdk --example counter
+cargo run -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examples/counter.json target/debug/examples/counter counter.hamp
+```
+
+[Install and enable](#install-echo) `counter.hamp`. Run `:plugin example.counter count`.
+Click the progress indicator or repeat the command to stop it. Right-click a local album and choose **Count selected files**.
+Run `:plugin example.counter type` and focus a text field within two seconds to see the player type "rain".
+
+In the [manifest](../crates/honeyamp-plugin-sdk/examples/counter.json), set an action's `mode` to
+`job` for finite work or `service` to keep listening. For optional service startup, set `start_when`
+to the name of a boolean setting that defaults to false. Turning it on starts the service.
+Use `honeyamp_plugin_sdk::run_session` to handle one JSON request and reply per line.
+
+- `action.run` includes `params.action` and `params.context` with profile directories `data_dir`
+  and `cache_dir`. With `library_read` and `"targets":["album","track"]`, the menu passes
+  `context.selection` with `kind` and `tracks`, each with a local `id` and `path`.
+- Return `{"progress":{"done":2,"total":8,"message":"Importing"},"next_ms":100}` to request
+  `action.tick`. Delays range from 16 to 1000 ms. Each turn includes `focused` in the context.
+  Compare `library_revision`, `playlist_revision` and `player_revision` across turns to detect changes.
+  These require `library_read`, `playlist_read` and `player_events`, respectively.
+- Read controller events in your plugin with a library such as SDL. With `input`, call
+  `input.key` with `{"key":"right","shift":true}` or one character such as
+  `{"text":"a"}`. Other modifiers are `control`, `alt` and `platform`. Check `accepted` before sending more.
+  The player rejects input outside the focused player window and during plugin approval.
+- Omit `next_ms` to finish. Return a final `message` for the listener. A job with `library_read`
+  can include `"rescan":true` to rescan configured folders. Each native reply must arrive within five seconds.
+  On cancellation an idle process gets `action.cancel` and up to 150 ms to exit. Save checkpoints as you go.
+  The player can terminate the plugin immediately during a call. Manage any subprocesses you launch.
+
+## Smart playlists
+
+Build [Playlist Rules](../crates/honeyamp-plugin-sdk/examples/rules.rs) with the
+[Shelf commands](#music-sources), replacing `shelf` with `rules` throughout. Install and enable
+`rules.hamp`. Select `example.rules` under Settings → Plugins → Installed → Smart playlists.
+In Local, [create a smart playlist](browsing.md#playlists). The example saves up to 5000 matches.
+After a manual track edit, restore the previous order and contents before the next scan or create a new list.
+
+Provide `honeyamp.playlist-rules` version `1.1.0` and handle `interface.call`. Read the operation
+from `params.method`. For `load`, `preview` and `save`, `params.params` contains the same operation
+in `op`, plus `playlist_id` and `revision` (both null for new lists), `name` and `groups`.
+Each group is an array of conditions such as `{"field":"artist","operator":"contains","value":"Sky"}`.
+All conditions in any one group must match. Values are strings. Text fields (`artist`, `album`,
+`title`, `genre`) support `contains`, `=` and `!=`. Numeric fields (`year`, `seconds`) support `=`, `!=`, `<` and `>`.
+
+- `load` returns `groups`. For `preview`, return a `message` with the match count.
+- On `save`, use the [playlist methods](api.md#playlists), save the rules and return `{"id":7}` with the saved ID.
+- Version 1.1 adds `refresh` with `params.params` set to `{}` after library changes. Check revisions before replacing entries.
+  Refresh runs only in Local. Switching libraries cancels outstanding rule requests. Returning to Local schedules another refresh.
+  Return a successful result such as `{"updated":0}` even when nothing changed. The player ignores the count.
+  The player allows up to 256 calls including resumes and 30 seconds per rule operation.
 
 ## Change how the player skips tracks
 
@@ -235,8 +317,8 @@ The caller receives the result through `resume`.
 
 ## Music sources
 
-[The Shelf example](../crates/honeyamp-plugin-sdk/examples/shelf.rs) shows local tracks in a
-separate tab. From the repository root, build an optimized module so a full page fits within
+[The Shelf example](../crates/honeyamp-plugin-sdk/examples/shelf.rs) shows your local tracks and an album grid in
+separate tabs. From the repository root, build an optimized module so a full page fits within
 the Wasm instruction limit.
 
 ```sh
@@ -251,6 +333,12 @@ press Enter to send it to Shelf. Use `j` and `k` to move and Enter to play the s
 Browsing leaves the queue alone. Playing replaces it with that track. Press `i` to play it next, `a` to append it or `P` to add it to a playlist.
 Choose **Local library** in the tab bar to switch back for now, or in Settings to make it the default.
 
+Right-click a Shelf track or album and choose **Bookmark in Shelf**. Open **Bookmark** to see it.
+To handle a row in your own source, add `"targets":["item"]` to an action and omit `mode`.
+In `action.run`, `params.context.selection` is the current item object without the artwork URL,
+for example `{"kind":"album","id":"a1","title":"Rain","open":true,"play":false,"subtitle":null,"duration_ms":null}`.
+The same action works from the palette, a shortcut or the item's menu.
+
 To build your own source, declare `honeyamp.music-source` version `1.0.0` under `provides`.
 Handle `interface.call` with these methods. You can [try them from the command line](api.md#music-sources).
 
@@ -260,6 +348,8 @@ Handle `interface.call` with these methods. You can [try them from the command l
   Each returns up to 100 items, for example `{"items":[{"kind":"album","id":"a1","title":"Rain","open":true}]}`.
   Set `open` to let the user request details. Include a string `next_cursor` for another page.
   The next request includes that value in `cursor`.
+  Use `"layout":"grid"` on the page for cards. Each item can include an HTTPS `artwork` URL
+  for a JPEG or PNG up to 2 MiB. Request network permission for the exact image host.
 - To play tracks, also provide `honeyamp.playback` version `1.0.0` or `1.1.0` in the same plugin.
   Set `play: true` on a `track` item. When the user selects it, `resolve` receives its `id`.
   For a local file, return `{"track_key":"…"}` with an ID from `library.tracks`. The player checks that the track still exists.
@@ -296,7 +386,7 @@ For a seekable audio file, request permission for its exact host in the manifest
 ```
 
 Use a stable track ID. The player can call `resolve` again when it opens a track, even after the
-listener switches sources. During playback, only HTTPS lookups via `http.get` are available to the
+listener switches sources. During playback, only HTTPS lookups via `http.get` and read-only `account.request` are available to the
 resolver. The queue and playlists store the ID and display metadata. The player omits the URL from
 saved sessions and `source.resolve` replies. Keep credentials out of IDs and display fields.
 
@@ -306,10 +396,46 @@ Serve the file over HTTPS without redirects. Each byte range must return HTTP 20
 extensions are `mp3`, `flac`, `ogg`, `opus`, `wav`, `m4a` and `aac`. Live broadcasts,
 encrypted streams and playback through a service’s own SDK are unsupported.
 
+### Radio queues
+
+Provide `honeyamp.radio` version `1.0.0` alongside the music source and playback interfaces.
+Add `radio_cursor` to a playable stream item. When the listener plays it directly, the player
+calls `next` with that string in `cursor` when one or two tracks remain. Return up to 20 items
+with an `id` and [stream metadata](#playlist-metadata), without URLs. For example,
+
+```json
+{"items":[{"id":"b","stream":{"title":"Day","artist":"Sky","album":"Blue","duration_ms":90000,"extension":"flac"}}],"next_cursor":"page3"}
+```
+
+Omit `next_cursor` to finish. Cursors go into the saved queue. Never put credentials in them.
+The player discards a late batch if playback stops or the end of the queue changes.
+
+### Account sign-in
+
+For OAuth authorization code flows with PKCE, register a desktop client with the service.
+Use a loopback redirect such as `http://127.0.0.1:8391/callback`. Add these fields to the manifest,
+substituting your client ID, endpoints and scope.
+
+```json
+{
+  "account":{"client_id":"demo","authorization":"https://auth.example.org/authorize","token_url":"https://auth.example.org/token","api_host":"api.example.org","scope":"music.read","port":8391},
+  "permissions":[{"network":"auth.example.org"},{"network":"api.example.org"}],
+  "actions":{
+    "connect":{"mode":"login","label":"Sign in","description":"Open the browser to sign in."},
+    "disconnect":{"mode":"logout","label":"Sign out","description":"Remove this account from the player."}
+  }
+}
+```
+
+The player opens the system browser and keeps bearer and refresh tokens in the system credential store.
+Call `account.request` with `{"path":"/me"}` for a GET on `api_host`. Actions can also specify
+`method` as `POST` or `PUT` with a JSON `body`. Read `status` and, on success, `text` (up to 512 KiB).
+Sign-out and disabling a plugin revoke local access. To revoke the service's grant, use its account settings.
+
 ## Build the bundled providers
 
 [LRCLIB and Artist Pictures](https://github.com/archhaze24/honeyamp-plugins) use the Rust SDK. The player
-pins a revision of that repository in Cargo.toml, links both handlers into the application and checks their network permissions before
+includes both handlers and checks their network permissions before
 each request. Enable network access in Settings → Network and choose a provider in Settings → Plugins. Run
 `:lyrics-fetch` while a song plays or run `:artist-pictures on` and open Artists to load missing photos.
 Only installed packages satisfy `requires`.

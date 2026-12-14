@@ -110,6 +110,7 @@ pub fn route(command: &Command) -> Route {
         | Command::PickResult { .. }
         | Command::ReloadConfig
         | Command::Plugin { .. }
+        | Command::ResumeLibrary
         | Command::Quit
         | Command::Help(_)
         | Command::Search(_)
@@ -376,6 +377,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::PickResult { .. }
         | Command::ReloadConfig
         | Command::Plugin { .. }
+        | Command::ResumeLibrary
         | Command::Quit
         | Command::Search(_)
         | Command::ToggleSearchPopup
@@ -762,6 +764,12 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
         // The popup picks its rows itself; anywhere else there are none.
         Command::PickResult { .. } => Err(DispatchError::NotHere(honeyamp_i18n::tr("app-result"))),
         Command::ReloadConfig => app::reload_config(origin.in_main_window(), cx),
+        Command::ResumeLibrary => {
+            let source = crate::api::active_library(cx).map(|s| s.0);
+            crate::api::interrupt_playlists(true, cx);
+            crate::player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::ResumeLibrary(source)));
+            Ok(None)
+        }
         Command::Plugin { id, action } => {
             crate::api::plugin_action(&id, &action, cx).map(|()| None).map_err(DispatchError::Plugin)
         }

@@ -246,6 +246,9 @@ struct Core {
     latency_logged: bool,
     queue: Queue,
     undo: Option<Undo>,
+    playing_library: String,
+    // Keep a copy until the library is used again. The writer may still be busy.
+    parked: HashMap<String, (Queue, Duration)>,
     data: UserData,
     history_worker: Option<Worker>,
     history_revision: u64,
@@ -434,6 +437,8 @@ impl Core {
             latency_logged: false,
             queue: Queue::new(),
             undo: None,
+            playing_library: String::new(),
+            parked: HashMap::new(),
             data,
             history_worker: None,
             history_revision: 0,
@@ -831,6 +836,7 @@ impl Core {
                 || self.online_lyrics.as_ref().is_some_and(|online| online.is_asking(&now.track))
         });
         PlayerState {
+            playing_library: (!self.playing_library.is_empty()).then(|| self.playing_library.clone()),
             setup: self.setup_status,
             playback: self.playback(),
             now_playing,
@@ -846,7 +852,7 @@ impl Core {
             up_next: self.up_next.clone(),
             can_advance: current.is_some()
                 || !self.up_next.is_empty()
-                || match self.config.playback.queue_end {
+                || match self.queue_end() {
                     QueueEndPolicy::Stop => false,
                     QueueEndPolicy::NextAlbum => self.order_view.albums().next().is_some(),
                     QueueEndPolicy::RandomAlbum => !self.catalog.albums().is_empty(),
@@ -1750,7 +1756,7 @@ impl Core {
         // A trailing file can fail before the last playable track even starts. Skip
         // failed entries in play order, stopping at anything queued just as playback ended.
         let end = loop {
-            match self.queue.next(self.config.playback.queue_end) {
+            match self.queue.next(self.queue_end()) {
                 Advance::Play(i) if self.queue.entry_id(i).is_some_and(|e| self.failed.contains(&e)) => continue,
                 Advance::Play(_) => {
                     self.start_current(Duration::ZERO, false);
@@ -1774,7 +1780,7 @@ impl Core {
     /// When the last track of the queue starts and the queue does not stop at its end,
     /// queues the album to continue with, so that the change is gapless.
     fn continue_after_last(&mut self) {
-        let end = match self.config.playback.queue_end {
+        let end = match self.queue_end() {
             QueueEndPolicy::Stop => return,
             QueueEndPolicy::NextAlbum => {
                 QueueEnd::NextAlbumAfter(self.queue.current().map(|track| track.album_key.clone()))
@@ -1798,6 +1804,11 @@ impl Core {
             self.queue_changed();
         }
         true
+    }
+
+    // The local catalog cannot supply a continuation for another provider.
+    fn queue_end(&self) -> QueueEndPolicy {
+        if self.playing_library.is_empty() { self.config.playback.queue_end } else { QueueEndPolicy::Stop }
     }
 
     fn album_to_continue_with(&mut self, end: QueueEnd) -> Option<AlbumId> {
@@ -1825,6 +1836,22 @@ impl Core {
     // Requests.
 
     fn request(&mut self, request: Request) {
+        // A late radio reply must not publish a new state that triggers another
+        // lookup. Entry IDs change even when a replacement ends in the same song.
+        if let Request::ContinueLibrary { provider, digest, tail, tracks } = &request
+            && (provider.is_empty()
+                || self.playing_library != *provider
+                || self.playback() != Playback::Playing
+                || self.queue.current_index().is_none()
+                || self.queue.entry_id(self.queue.len().saturating_sub(1)) != Some(EntryId(*tail))
+                || self.stream_grants.as_ref().and_then(|grants| grants.get(provider)) != Some(digest)
+                || !(1..=20).contains(&tracks.len())
+                || tracks
+                    .iter()
+                    .any(|item| item.provider != *provider || item.digest != *digest || !self.stream_enabled(item)))
+        {
+            return;
+        }
         // What only the user data keeps changes nothing the interface shows now.
         let request = match request {
             Request::SaveWindowFrame(frame) => return self.save_setting(WINDOW_FRAME_SETTING, frame.to_setting()),
@@ -1841,16 +1868,19 @@ impl Core {
             Request::SearchPicked { query, target } => return self.search_picked(&query, &target),
             other => other,
         };
+        let previous_library = self.playing_library.clone();
         let undo = matches!(
             &request,
             Request::Play(_)
                 | Request::PlayTracks(_)
                 | Request::Playlist(..)
                 | Request::SavedPlaylist(..)
+                | Request::LibraryPlaylist(..)
                 | Request::Stream(..)
                 | Request::PlayFromLine(_)
                 | Request::JumpTo(_)
                 | Request::Selection(..)
+                | Request::LibrarySelection(..)
                 | Request::SelectionAtFiles(..)
                 | Request::Enqueue(..)
                 | Request::Remove(_)
@@ -1880,19 +1910,31 @@ impl Core {
             Request::Play(target) => self.play_target(target, false),
             Request::PlayTracks(tracks) => self.play_tracks(
                 None,
+                None,
                 tracks.into_iter().map(|key| (None, crate::store::PlaylistTrack::Local(key))),
                 None,
             ),
             Request::Playlist(name, tracks, placement) => {
-                self.play_tracks(Some(name), tracks.into_iter().map(|track| (None, track)), placement)
+                self.play_tracks(None, Some(name), tracks.into_iter().map(|track| (None, track)), placement)
             }
             Request::SavedPlaylist(id, name, tracks, placement) => {
                 let rows = tracks.into_iter().map(|(entry, track)| (Some((id, entry)), track));
-                self.play_tracks(Some(name), rows, placement)
+                self.play_tracks(None, Some(name), rows, placement)
+            }
+            Request::LibraryPlaylist(library, id, name, tracks, placement) => {
+                let rows = tracks.into_iter().map(|(entry, track)| (Some((id, entry)), track));
+                self.play_tracks(library, Some(name), rows, placement)
+            }
+            Request::ResumeLibrary(library) => self.resume_library(library.unwrap_or_default()),
+            Request::ContinueLibrary { tracks, .. } => {
+                let selection = tracks.into_iter().map(|item| Selection::Track(item.queued())).collect();
+                self.queue.apply_selection(selection, Some(Placement::End));
+                self.sync_engine();
             }
             Request::Stream(item, placement) => {
                 if self.stream_enabled(&item) {
-                    self.apply_selection(vec![Selection::Track(item.queued())], placement);
+                    let library = item.provider.clone();
+                    self.apply_selection(&library, vec![Selection::Track(item.queued())], placement);
                 } else {
                     self.error(
                         tr(if self.network.is_on() { "plugins-stream-unavailable" } else { "plugins-source-offline" })
@@ -1924,8 +1966,13 @@ impl Core {
             | Request::SaveCommandUsage(_)
             | Request::SearchPicked { .. } => {}
             Request::Enqueue(target, placement) => self.enqueue(target, placement),
-            Request::Selection(targets, placement) => self.selection(targets.into_iter().map(|t| (t, None)), placement),
-            Request::SelectionAtFiles(targets, placement) => self.selection(targets.into_iter(), placement),
+            Request::Selection(targets, placement) => {
+                self.selection("", targets.into_iter().map(|t| (t, None)), placement)
+            }
+            Request::LibrarySelection(library, targets, placement) => {
+                self.selection(&library, targets.into_iter().map(|t| (t, None)), placement)
+            }
+            Request::SelectionAtFiles(targets, placement) => self.selection("", targets.into_iter(), placement),
             Request::JumpTo(entry) => {
                 if let Some(index) = self.queue.index_of(entry)
                     && self.queue.jump_to(index).is_ok()
@@ -1957,7 +2004,9 @@ impl Core {
             Request::FetchAlbumLyrics(album) => self.fetch_album_lyrics(album),
             Request::FullPower(full) => self.full_power.store(full, std::sync::atomic::Ordering::Relaxed),
         }
-        if let Some(mut undo) = undo {
+        if previous_library != self.playing_library {
+            self.save_session();
+        } else if let Some(mut undo) = undo {
             undo.restart =
                 generation != self.start_generation || (undo.playback != Playback::Stopped && !self.engine_active);
             // Invalid picks and stale drag events must not consume a good step.
@@ -2364,7 +2413,7 @@ impl Core {
                     continue;
                 }
             }
-            let advance = self.queue.next(self.config.playback.queue_end);
+            let advance = self.queue.next(self.queue_end());
             if !self.resolve_advance(advance) {
                 return;
             }
@@ -2382,7 +2431,7 @@ impl Core {
                 self.queue.move_cursor_to(index);
             }
         }
-        let advance = self.queue.next_album(self.config.playback.queue_end);
+        let advance = self.queue.next_album(self.queue_end());
         if self.resolve_advance(advance) {
             self.start_current(Duration::ZERO, paused);
         }
@@ -2676,7 +2725,12 @@ impl Core {
             self.notice("nothing to play: it is not in the library".to_string());
             return;
         };
-        if library.album(first).is_none() || self.queue.play_album(self.catalog.queue_tracks(first), start).is_err() {
+        let tracks = self.catalog.queue_tracks(first);
+        if library.album(first).is_none() || tracks.is_empty() || start.is_some_and(|i| i >= tracks.len()) {
+            return;
+        }
+        self.switch_library("");
+        if self.queue.play_album(tracks, start).is_err() {
             return;
         }
         for &album in rest {
@@ -2739,6 +2793,7 @@ impl Core {
 
     fn play_tracks(
         &mut self,
+        library: Option<String>,
         name: Option<String>,
         tracks: impl ExactSizeIterator<Item = (Option<crate::queue::PlaylistOrigin>, crate::store::PlaylistTrack)>,
         placement: Option<Placement>,
@@ -2772,11 +2827,12 @@ impl Core {
             Some(name) => vec![Selection::Playlist(name, selection)],
             None => selection.into_iter().map(|(_, track)| Selection::Track(track)).collect(),
         };
-        self.apply_selection(selection, placement);
+        self.apply_selection(library.as_deref().unwrap_or_default(), selection, placement);
     }
 
     fn selection(
         &mut self,
+        library: &str,
         targets: impl ExactSizeIterator<Item = (Target, Option<PathBuf>)>,
         placement: Option<Placement>,
     ) {
@@ -2784,10 +2840,13 @@ impl Core {
             self.notice("the selection is no longer available".to_string());
             return;
         };
-        self.apply_selection(selection, placement);
+        self.apply_selection(library, selection, placement);
     }
 
-    fn apply_selection(&mut self, selection: Vec<Selection>, placement: Option<Placement>) {
+    fn apply_selection(&mut self, library: &str, selection: Vec<Selection>, placement: Option<Placement>) {
+        if placement.is_none() {
+            self.switch_library(library);
+        }
         self.queue.apply_selection(selection, placement);
         if placement.is_some() {
             self.sync_engine();
@@ -2991,6 +3050,9 @@ impl Core {
             true
         };
         self.queue.retain_tracks(rename);
+        for (queue, _) in self.parked.values_mut() {
+            queue.retain_tracks(rename);
+        }
         if let Some(undo) = &mut self.undo {
             undo.queue.retain_tracks(rename);
         }
@@ -3073,6 +3135,74 @@ impl Core {
 
     // The session.
 
+    fn switch_library(&mut self, library: &str) {
+        if self.playing_library == library {
+            return;
+        }
+        if !self.queue.is_empty() || (self.session_dirty && !self.restore_pending) {
+            self.session_dirty = true;
+            let saved = self.before_edit();
+            self.parked.insert(self.playing_library.clone(), (saved.queue, saved.position));
+        }
+        self.save_session();
+        self.parked.remove(library);
+        self.playing_library = library.to_owned();
+        self.restore_pending = false;
+        self.undo = None;
+        self.session_queue = None;
+        self.paused_at_zero_volume = false;
+        self.carried = None;
+    }
+
+    fn resume_library(&mut self, library: String) {
+        if !library.is_empty() && !self.stream_grants.as_ref().is_some_and(|grants| grants.contains_key(&library)) {
+            return self.error(tr("plugins-stream-unavailable").into());
+        }
+        if library == self.playing_library && self.queue.is_empty() && self.session_dirty {
+            return self.notice(tr("player-no-saved-queue").into());
+        }
+        if library == self.playing_library && !self.queue.is_empty() {
+            self.paused_at_zero_volume = false;
+            self.play();
+            return;
+        }
+        let (mut queue, position) = match self.parked.get(&library) {
+            Some(saved) => saved.clone(),
+            None => match self.data.load_session(Some(&library)) {
+                Some(Ok(Some((_, session)))) => match Queue::from_snapshot(session.queue, fastrand::Rng::new()) {
+                    Ok(queue) => (queue, session.position),
+                    Err(error) => return self.error(format!("the last session cannot be restored: {error}")),
+                },
+                Some(Err(error)) => return self.error(format!("the last session cannot be restored: {error}")),
+                _ => return self.notice(tr("player-no-saved-queue").into()),
+            },
+        };
+        let before = queue.len();
+        if before == 0 {
+            return self.notice(tr("player-no-saved-queue").into());
+        }
+        let removed = queue.retain_tracks(|track| remap(&self.catalog, track));
+        if removed || queue.is_empty() || queue.len() * 2 < before {
+            return self.notice(tr("player-saved-tracks-unavailable").into());
+        }
+        if queue.current_index().is_none() && !matches!(queue.next(QueueEndPolicy::Stop), Advance::Play(_)) {
+            queue.restart();
+            queue.next(QueueEndPolicy::Stop);
+        }
+        if let Some(track) = queue.current() {
+            if let Some(item) = &track.remote {
+                if !self.stream_enabled(item) {
+                    return self.error(tr("plugins-stream-unavailable").into());
+                }
+            } else if !self.catalog.is_reachable(&track.path) {
+                return self.notice(tr("player-saved-tracks-unavailable").into());
+            }
+        }
+        self.switch_library(&library);
+        self.queue.install_session(queue);
+        self.start_current(position, false);
+    }
+
     /// Restores the saved session once the library is there. The saved session stays the
     /// one worth keeping (and is not overwritten) until it was taken up; one whose tracks
     /// are mostly missing from the library, as when a drive is not mounted, is not taken
@@ -3087,7 +3217,7 @@ impl Core {
             self.restore_pending = false;
             return;
         }
-        let session = match self.data.load_session() {
+        let (library, session) = match self.data.load_session(None) {
             // The store is busy: try again in a moment.
             None => return,
             Some(Ok(Some(session))) => session,
@@ -3130,6 +3260,7 @@ impl Core {
         if dropped > 0 {
             self.notice(format!("{dropped} tracks of the last session are no longer in the library and were removed"));
         }
+        self.playing_library = library;
         self.queue = queue;
         self.queue_changed();
         if !current_removed && self.queue.current_index().is_some() {
@@ -3166,7 +3297,12 @@ impl Core {
         {
             cursor = Cursor::At(at);
         }
-        let session = Write::Session { queue, cursor, position: position.unwrap_or_default() };
+        let session = Write::Session {
+            library: self.playing_library.clone(),
+            queue,
+            cursor,
+            position: position.unwrap_or_default(),
+        };
         if let Err(error) = self.data.write(session) {
             self.error(format!("the session was not saved: {error}"));
         } else {

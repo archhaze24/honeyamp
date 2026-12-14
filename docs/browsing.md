@@ -139,9 +139,17 @@ Playing or queuing the selection leaves the cursor in place and clears the marks
 
 ## Playlists
 
+Each music source has its own playlists and saved queue. Switching tabs leaves playback alone.
+Press `:resume-library` then Enter to resume the library you are browsing. Play next and Add to queue
+always change the queue you are listening to.
+
 Press `P` on an album, a track or a [selection](#selecting-several-albums-or-tracks).
 Choose a playlist or create one. Tracks are added in selection order, including duplicates.
 To start with an empty playlist, press `,` then `n` in the grid.
+
+With a [rules plugin](plugins.md#smart-playlists) selected, choose **Smart playlist** in the new playlist dialog in Local.
+Enter a name and a value. Click a field or comparison to change it. All conditions in a group must match.
+Choose **Add group** for an alternative. Check the preview and save. To edit rules, right-click the cover and choose **Smart playlist**.
 
 Press `gs` to open **Playlists**. With the default tab order, Command+5 on macOS or Alt+5 on Windows and Linux also works. Press Enter to open a playlist. The cursor stays on its cover.
 Press `j` or ↓ to move to the first track. The playlist name stays visible as you scroll.

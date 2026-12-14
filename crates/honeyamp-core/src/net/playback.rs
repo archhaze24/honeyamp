@@ -37,6 +37,9 @@ pub struct Remote {
     pub album: String,
     /// Duration in milliseconds.
     pub duration_ms: u64,
+    /// Opaque continuation for the last track in a radio queue, never a URL or token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radio_cursor: Option<String>,
     pub(crate) extension: String,
 }
 
@@ -56,6 +59,7 @@ impl Remote {
             artist: stream.artist,
             album: stream.album,
             duration_ms: stream.duration_ms,
+            radio_cursor: None,
             extension: stream.extension,
         }
     }
@@ -99,6 +103,16 @@ struct Resolver<'a> {
     end: Instant,
 }
 impl Host for Resolver<'_> {
+    fn account_request(
+        &mut self,
+        account: &honeyamp_plugins::manifest::Account,
+        key: &str,
+        params: Value,
+        current: &dyn Fn() -> bool,
+    ) -> Result<Value, String> {
+        super::account::request(account, key, params, true, self.end, || current() && (self.allowed)())
+    }
+
     fn deadline(&self) -> Option<Instant> {
         Some(self.end)
     }
@@ -114,7 +128,7 @@ impl Host for Resolver<'_> {
         let body = plugin_http::fetch_for(
             &format!("https://{host}{path}"),
             host,
-            256 * 1024,
+            512 * 1024,
             self.end.saturating_duration_since(Instant::now()),
             || (self.allowed)() && Instant::now() < self.end,
         )?;
@@ -135,6 +149,10 @@ impl StreamSource for Source {
     }
     fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
         let (url, allowed) = self.resolve(&cancelled)?;
+        #[cfg(test)]
+        if url == tests::TONE {
+            return Ok(Box::new(StreamReader::tone(allowed, cancelled)?));
+        }
         Ok(Box::new(StreamReader::open_cancellable(url, allowed, cancelled)?))
     }
 }
@@ -153,6 +171,13 @@ impl Source {
         }
         let db = Registry::open(&path).map_err(|_| denied())?;
         let item = self.item.clone();
+        let installed = db.get(&item.provider).map_err(|_| denied())?;
+        let account = installed
+            .manifest
+            .account
+            .map(|_| db.account_key(&item.provider, item.digest))
+            .transpose()
+            .map_err(|_| denied())?;
         let mut host = Resolver {
             allowed: &|| online() && !cancelled.load(Ordering::Acquire),
             end: Instant::now() + Duration::from_secs(6),
@@ -169,7 +194,16 @@ impl Source {
         let domain = plugin_http::domain(&stream.url).map_err(|_| denied())?;
         let db = std::sync::Mutex::new(db);
         let allowed = Arc::new(move || {
-            online() && db.lock().is_ok_and(|registry| registry.stream_allowed(&item.provider, item.digest, &domain))
+            online()
+                && db.lock().is_ok_and(|registry| {
+                    registry.stream_allowed(&item.provider, item.digest, &domain)
+                        && account.as_ref().is_none_or(|key| {
+                            registry
+                                .account_key(&item.provider, item.digest)
+                                .as_ref()
+                                .is_ok_and(|current| current == key)
+                        })
+                })
         });
         Ok((stream.url, allowed))
     }
@@ -181,12 +215,14 @@ mod tests {
     use crate::net::{NetworkSwitch, fixture::Fixtures};
     use honeyamp_plugins::{Manifest, Package};
 
-    #[test]
-    fn queued_item_resolves_a_new_url_and_loses_access_on_revocation() {
-        let tmp = tempfile::tempdir().unwrap();
-        let path = tmp.path().join("plugins.sqlite");
-        let mut registry = Registry::open(&path).unwrap();
-        let reply=json!({"result":{"stream":{"url":"https://audio.example.org/new.wav","artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":1000}}}).to_string();
+    pub(super) const TONE: &str = "https://audio.example.org/new.wav";
+
+    fn install(path: &std::path::Path, with_account: bool) -> (Registry, [u8; 32]) {
+        let mut registry = Registry::open(path).unwrap();
+        let reply = json!({"result":{"stream":{
+            "url":TONE,"artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
+        }}})
+        .to_string();
         let module = wat::parse_str(format!(
             r#"(module
             (memory (export "memory") 1)
@@ -196,15 +232,127 @@ mod tests {
             reply.len()
         ))
         .unwrap();
-        let manifest=Manifest::parse(br#"{"api":1,"id":"music","name":"Music","version":"1.0.0","runtime":"wasm","provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":"1.0.0"},"permissions":[{"network":"audio.example.org"}]}"#).unwrap();
+        let mut description = json!({
+            "api":1,"id":"music","name":"Music","version":"1.0.0","runtime":"wasm",
+            "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":"1.0.0"},
+            "permissions":[{"network":"audio.example.org"}]
+        });
+        if with_account {
+            description["account"] = json!({"client_id":"test","authorization":"https://audio.example.org/auth",
+                "token_url":"https://audio.example.org/token","api_host":"audio.example.org","scope":"read"});
+            description["actions"] = json!({
+                "login":{"mode":"login","label":"Connect","description":"Sign in"},
+                "logout":{"mode":"logout","label":"Disconnect","description":"Sign out"}
+            });
+        }
+        let manifest = Manifest::parse(&serde_json::to_vec(&description).unwrap()).unwrap();
         let package = Package::build(&manifest, &module).unwrap();
         registry.install(&package, "local").unwrap();
         registry.approve("music", package.digest()).unwrap();
+        (registry, package.digest())
+    }
+
+    #[test]
+    fn installed_source_plays_seeks_and_restores_without_music_folders() {
+        use crate::command::{Change, Command};
+        use crate::config::Config;
+        use crate::player::{OutputChoice, Playback as State, Player, PlayerEvent, PlayerOptions, Request, Update};
+        use crate::queue::Placement;
+        use crate::store::UserStore;
+        use honeyamp_plugins::source::{self, Reply};
+        use std::sync::mpsc::Receiver;
+
+        fn wait(updates: &Receiver<Update>, ready: impl Fn(&Update) -> bool) {
+            let until = Instant::now() + Duration::from_secs(8);
+            loop {
+                let update = updates.recv_timeout(until.saturating_duration_since(Instant::now())).unwrap();
+                if matches!(update, Update::Event(PlayerEvent::Error(_) | PlayerEvent::TrackFailed { .. })) {
+                    panic!("{update:?}");
+                }
+                if ready(&update) {
+                    return;
+                }
+            }
+        }
+
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("plugins.sqlite");
+        let store = tmp.path().join("user.sqlite");
+        let (mut registry, digest) = install(&path, false);
+        registry.select(source::SOURCE, Some("music")).unwrap();
+        let request = source::Request::Resolve { id: "track".into() };
+        let mut host = Resolver { allowed: &|| false, end: Instant::now() + Duration::from_secs(5) };
+        let reply = registry.invoke_source("music", digest, &request, &mut host).unwrap();
+        let Reply::Playback(Playback::Remote { stream }) = reply else { panic!("expected a stream") };
+        let item = Arc::new(Remote::new("music".into(), digest, "track".into(), &stream));
+        let start = || {
+            let mut config = Config::default();
+            config.library.roots.clear();
+            config.network.enabled = true;
+            let mut options = PlayerOptions::with_paths(config, tmp.path().join("cache"), store.clone());
+            options.http = Some(Arc::new(Fixtures::default()));
+            options.test_registry = Some(path.clone());
+            options.output = OutputChoice::Null;
+            options.watch = false;
+            options.search_threads = Some(1);
+            let (player, updates) = Player::with_channel(options).unwrap();
+            player.send(Request::StreamGrants(vec![("music".into(), digest)]));
+            (player, updates)
+        };
+        let (player, updates) = start();
+        wait(&updates, |u| matches!(u, Update::View(view) if view.catalog.albums().is_empty()));
+        player.send(Request::Stream(item.clone(), None));
+        player.send(Request::Stream(item.clone(), Some(Placement::End)));
+        let tap = player.spectrum_tap();
+        wait(&updates, |update| {
+            let mut samples = [0.0; 512];
+            tap.read(&mut samples);
+            matches!(update, Update::Position { .. }) && samples.iter().any(|s| s.abs() > 0.01)
+        });
+        player.command(Command::Pause).unwrap();
+        wait(&updates, |u| matches!(u, Update::State(state) if state.playback == State::Paused));
+        player.command(Command::Seek(Change::To(5000))).unwrap();
+        wait(&updates, |u| {
+            let Update::State(state) = u else { return false };
+            state.playback == State::Paused && state.position == Duration::from_secs(5)
+        });
+        player.command(Command::Play).unwrap();
+        wait(&updates, |u| matches!(u, Update::Position { position, .. } if position.as_millis() >= 5100));
+        player.shutdown();
+        let saved = UserStore::open(&store).unwrap().load_session().unwrap().unwrap();
+        assert_eq!(saved.queue.entries.len(), 2);
+        assert_eq!(saved.queue.entries[0].track.remote.as_ref(), Some(&item));
+        assert!(saved.position >= Duration::from_secs(5));
+
+        let (player, updates) = start();
+        wait(&updates, |u| {
+            let Update::State(state) = u else { return false };
+            state.playback == State::Paused
+                && state.playing_library.as_deref() == Some("music")
+                && state.queue.track_count == 2
+                && state.position == saved.position
+        });
+        player.send(Request::ResumeLibrary(Some("music".into())));
+        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position > saved.position));
+        registry.revoke("music").unwrap();
+        player.send(Request::StreamGrants(Vec::new()));
+        wait(&updates, |u| {
+            let Update::State(state) = u else { return false };
+            state.playback == State::Paused && state.queue.track_count == 2 && state.position > saved.position
+        });
+        player.shutdown();
+    }
+
+    #[test]
+    fn queued_item_resolves_a_new_url_and_loses_access_on_revocation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("plugins.sqlite");
+        let (mut registry, digest) = install(&path, true);
         let switch = NetworkSwitch::new(true);
         let gate = Gate::unspaced(Arc::new(Fixtures::default()), switch.clone()).with_registry(Some(path));
         let item = Remote::new(
             "music".into(),
-            package.digest(),
+            digest,
             "track".into(),
             &Stream {
                 url: "https://audio.example.org/old.wav".into(),
@@ -221,6 +369,9 @@ mod tests {
         assert!(allowed());
         switch.set(false);
         switch.set(true);
+        assert!(!allowed());
+        let (_, allowed) = source.resolve(&AtomicBool::new(false)).unwrap();
+        registry.sign_out("music", digest).unwrap();
         assert!(!allowed());
         let (_, allowed) = source.resolve(&AtomicBool::new(false)).unwrap();
         registry.revoke("music").unwrap();

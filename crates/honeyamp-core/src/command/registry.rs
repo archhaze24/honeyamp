@@ -326,6 +326,9 @@ use Category::{App, Layout, Navigation, Playback, Queue, SearchAndLyrics};
 static COMMANDS: &[CommandSpec] = &[
     spec("play-pause", &["toggle"], Playback, NO_ARGS, "Pause or resume playback", |_| Ok(Command::PlayPause)),
     spec("play", &[], Playback, NO_ARGS, "Start or resume playback", |_| Ok(Command::Play)),
+    spec("resume-library", &[], Playback, NO_ARGS, "Resume the selected library's queue", |_| {
+        Ok(Command::ResumeLibrary)
+    }),
     spec("pause", &[], Playback, NO_ARGS, "Pause playback", |_| Ok(Command::Pause)),
     spec("stop", &[], Playback, NO_ARGS, "Stop playback", |_| Ok(Command::Stop)),
     spec("next", &[], Playback, NO_ARGS, "Go to the next track", |_| Ok(Command::Next)),

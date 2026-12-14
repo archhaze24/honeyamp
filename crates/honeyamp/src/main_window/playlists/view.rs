@@ -151,7 +151,7 @@ impl Board {
             });
         })
         .detach();
-        Self { grid: Some(grid), ..Self::default() }
+        Self { grid: Some(grid), library: crate::api::active_library(cx).map(|s| s.0), ..Self::default() }
     }
 
     pub(in crate::main_window) fn track_art(&self, index: usize) -> Option<AlbumKey> {

@@ -227,6 +227,15 @@ impl Palette {
         let names: Vec<&str> = views.iter().map(String::as_str).collect();
         let actions = crate::api::plugin_actions(cx);
         with_usage(cx, |usage| self.list_commands(text, &names, actions, usage, now));
+        if crate::api::selected_source(cx).is_none()
+            && let Some(i) = self.suggestions.iter().position(|row| row.line == "resume-library")
+        {
+            self.suggestions.remove(i);
+            if i < self.recent {
+                self.recent -= 1;
+            }
+            self.selected = first_selected(text, &self.suggestions);
+        }
     }
 
     fn list_commands(

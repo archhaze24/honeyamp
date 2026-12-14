@@ -9,6 +9,7 @@ const LIMIT: usize = 30;
 enum Call {
     Describe {},
     Browse { tab: String, cursor: Option<String> },
+    Detail { id: String, cursor: Option<String> },
     Search { query: String, cursor: Option<String> },
     Resolve { id: String },
     Metadata { ids: Vec<String> },
@@ -16,8 +17,22 @@ enum Call {
 
 fn handle(request: Request) -> Result<Value, String> {
     let mut input = request.params;
+    let bookmark = json!({"area":"data","key":"bookmark"});
+    if request.method == "action.run" && input["action"] == "bookmark" {
+        let mut params = bookmark;
+        params["value"] = input["context"]["selection"].take();
+        return Ok(json!({"$call":{"method":"storage.set","params":params,"state":"saved"}}));
+    }
     if request.method == "resume" {
-        return page(&input["result"]);
+        if input["state"] == "saved" {
+            return Ok(json!({"message":"Bookmark saved."}));
+        }
+        if input["state"] == "bookmark" {
+            let row = input["result"]["value"].take();
+            let items: Vec<_> = row.is_object().then_some(row).into_iter().collect();
+            return Ok(json!({"items":items}));
+        }
+        return page(&input["result"], input["state"] == "albums");
     }
     if request.method != "interface.call" || !input["params"].is_object() {
         return Err("expected an interface call".into());
@@ -27,13 +42,25 @@ fn handle(request: Request) -> Result<Value, String> {
     let call = serde_json::from_value(input).map_err(|_| "invalid interface parameters")?;
     match (interface.as_str(), call) {
         (Some("honeyamp.music-source"), Call::Describe {}) => Ok(json!({
-            "name":"Shelf","icon":"disc","tabs":[{"id":"tracks","title":"Tracks"}],"search":true
+            "name":"Shelf","icon":"disc","search":true,
+            "tabs":[{"id":"tracks","title":"Tracks"},{"id":"albums","title":"Albums"},{"id":"bookmark","title":"Bookmark"}]
         })),
-        (Some("honeyamp.music-source"), Call::Browse { tab, cursor }) if tab == "tracks" => tracks(cursor, None),
+        (Some("honeyamp.music-source"), Call::Browse { tab, cursor: None }) if tab == "bookmark" => {
+            Ok(json!({"$call":{"method":"storage.get","params":bookmark,"state":"bookmark"}}))
+        }
+        (Some("honeyamp.music-source"), Call::Browse { tab, cursor }) if tab == "tracks" => tracks(cursor, None, None),
+        (Some("honeyamp.music-source"), Call::Browse { tab, cursor }) if tab == "albums" => {
+            let params = json!({"limit":LIMIT,"offset":offset(cursor)?});
+            Ok(json!({"$call":{"method":"library.albums","params":params,"state":"albums"}}))
+        }
+        (Some("honeyamp.music-source"), Call::Detail { id, cursor }) => {
+            let key = id.strip_prefix("album:").filter(|key| local_key(key)).ok_or("invalid album")?;
+            tracks(cursor, None, Some(key))
+        }
         (Some("honeyamp.music-source"), Call::Search { query, cursor })
             if !query.trim().is_empty() && query.chars().count() <= 512 && !query.contains(char::is_control) =>
         {
-            tracks(cursor, Some(query))
+            tracks(cursor, Some(query), None)
         }
         // The player validates the key against its library and decides whether to play it.
         (Some("honeyamp.playback"), Call::Resolve { id }) if local_key(&id) => Ok(json!({"track_key":id})),
@@ -58,27 +85,43 @@ fn local_key(id: &str) -> bool {
     })
 }
 
-fn tracks(cursor: Option<String>, query: Option<String>) -> Result<Value, String> {
-    let offset = match cursor {
-        None => 0,
+fn offset(cursor: Option<String>) -> Result<u32, String> {
+    match cursor {
+        None => Ok(0),
         Some(s) if s.len() <= 10 && s.bytes().all(|b| b.is_ascii_digit()) => {
-            s.parse::<u32>().map_err(|_| "invalid cursor")?
+            s.parse::<u32>().map_err(|_| "invalid cursor".into())
         }
-        _ => return Err("invalid cursor".into()),
-    };
-    let params = json!({"limit":LIMIT,"offset":offset,"query":query});
+        _ => Err("invalid cursor".into()),
+    }
+}
+
+fn tracks(cursor: Option<String>, query: Option<String>, album: Option<&str>) -> Result<Value, String> {
+    let mut params = json!({"limit":LIMIT,"offset":offset(cursor)?,"query":query});
+    if let Some(key) = album {
+        params["album_id"] = json!(key);
+    }
     Ok(json!({"$call":{"method":"library.tracks","params":params,"state":null}}))
 }
 
-fn page(result: &Value) -> Result<Value, String> {
+fn page(result: &Value, albums: bool) -> Result<Value, String> {
     let offset = result["offset"].as_u64().ok_or("missing offset")?;
     let total = result["total"].as_u64().ok_or("missing total")?;
-    let rows = result["items"].as_array().ok_or("missing tracks")?;
+    let rows = result["items"].as_array().ok_or("missing items")?;
     if rows.len() > LIMIT {
-        return Err("too many tracks".into());
+        return Err("too many items".into());
     }
     let next = offset.checked_add(rows.len() as u64).ok_or("invalid offset")?;
     let cursor = (!rows.is_empty() && next < total).then(|| next.to_string());
+    if albums {
+        let mut items = Vec::new();
+        for row in rows {
+            let id = row["id"].as_str().filter(|key| local_key(key)).ok_or("invalid album")?;
+            items.push(json!({
+                "id":format!("album:{id}"),"kind":"album","title":row["title"],"subtitle":row["artist"],"open":true
+            }));
+        }
+        return Ok(json!({"layout":"grid","items":items,"next_cursor":cursor}));
+    }
     let items: Vec<_> = rows
         .iter()
         .map(|row| {
@@ -129,9 +172,40 @@ mod tests {
     }
 
     #[test]
+    fn albums_open_their_own_track_pages() {
+        let source = "honeyamp.music-source";
+        assert_eq!(call(source, "describe", json!({})).unwrap()["tabs"][1]["id"], "albums");
+        let browse = call(source, "browse", json!({"tab":"albums","cursor":"30"})).unwrap();
+        assert_eq!(browse["$call"]["method"], "library.albums");
+        assert_eq!(browse["$call"]["params"], json!({"offset":30,"limit":30}));
+        let id = "h:0123456789abcdef0123456789abcdef";
+        let album = json!({"id":id,"title":"Moon","artist":"Sky"});
+        let result = json!({"offset":30,"total":31,"items":[album]});
+        let grid = handle(Request {
+            method: "resume".into(),
+            params: json!({"state":browse["$call"]["state"],"result":result}),
+        })
+        .unwrap();
+        assert_eq!(grid["layout"], "grid");
+        assert!(grid["next_cursor"].is_null());
+        let card = &grid["items"][0];
+        assert_eq!(card["kind"], "album");
+        assert_eq!(card["open"], true);
+        assert_eq!(card["title"], "Moon");
+        assert_eq!(card["subtitle"], "Sky");
+        let detail = call(source, "detail", json!({"id":card["id"],"cursor":"30"})).unwrap();
+        assert_eq!(detail["$call"]["method"], "library.tracks");
+        assert_eq!(detail["$call"]["params"], json!({"album_id":id,"limit":30,"offset":30,"query":null}));
+        assert!(detail["$call"]["state"].is_null());
+        assert!(call("honeyamp.playback", "resolve", json!({"id":card["id"]})).is_err());
+    }
+
+    #[test]
     fn rejects_invalid_requests() {
         let source = "honeyamp.music-source";
-        assert!(call(source, "browse", json!({"tab":"albums"})).is_err());
+        assert!(call(source, "browse", json!({"tab":"unknown"})).is_err());
+        assert!(call(source, "detail", json!({"id":"album:invalid"})).is_err());
+        assert!(call(source, "detail", json!({"id":"h:0123456789abcdef0123456789abcdef"})).is_err());
         assert!(call(source, "search", json!({"query":" "})).is_err());
         assert!(call(source, "search", json!({"query":"Song","cursor":"-1"})).is_err());
         assert!(call(source, "resolve", json!({"id":"h:0123456789abcdef0123456789abcdef"})).is_err());

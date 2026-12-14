@@ -37,6 +37,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 |---|---|---|
 | `play-pause` | `toggle` | Pause or resume playback |
 | `play` | | Start or resume playback |
+| `resume-library` | | Resume the saved queue and position of the library you are browsing |
 | `pause` | | Pause playback |
 | `stop` | | Stop playback |
 | `next` | | Go to the next track |
@@ -218,7 +219,7 @@ See [Command line](cli.md).
 
 ## Work in the background
 
-The progress indicator beside the volume control shows long library scans and cache builds.
+The progress indicator beside the volume control shows long library scans, cache builds and plugin jobs.
 Hover for details. In narrow windows it disappears with the volume slider.
 
 ## The debug overlay

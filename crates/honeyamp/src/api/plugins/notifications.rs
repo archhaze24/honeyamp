@@ -1,7 +1,6 @@
 //! Bound work independently from interactive actions. Each subscriber has at
 //! most one call in flight and keeps the newest changes if it falls behind.
 use super::{Installed, PlayerHost, open_registry};
-use crate::app;
 use gpui::{App, Global};
 use honeyamp_plugins::{Host, Permission};
 use serde_json::Value;
@@ -68,6 +67,9 @@ pub(super) fn sync(list: &[Installed], cx: &mut App) {
 }
 
 pub(in crate::api) fn send(event: Value, cx: &mut App) {
+    if let Some(directory) = cx.try_global::<super::Directory>() {
+        directory.changes.revisions.player.fetch_add(1, std::sync::atomic::Ordering::Release);
+    }
     let state = cx.default_global::<Delivery>();
     if state.queues.is_empty() {
         return;
@@ -93,11 +95,7 @@ impl Host for Reader {
 
 fn pump(cx: &mut App) {
     while let Some((key, event)) = cx.default_global::<Delivery>().take() {
-        let mut host = Reader(PlayerHost {
-            online: crate::main_window::setup::plugin_network(cx),
-            events: app::state(cx).events.clone(),
-            started: Instant::now(),
-        });
+        let mut host = Reader(PlayerHost::new(cx));
         let (tx, rx) = async_channel::bounded(1);
         let (id, digest) = key.clone();
         if std::thread::Builder::new()

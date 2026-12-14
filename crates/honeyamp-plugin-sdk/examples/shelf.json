@@ -4,11 +4,18 @@
   "name": "Shelf",
   "author": "archhaze24",
   "author_link": "https://github.com/archhaze24",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "runtime": "wasm",
   "license": "GPL-3.0-or-later",
   "repository": "https://github.com/archhaze24/honeyamp",
   "permissions": ["library_read"],
+  "actions": {
+    "bookmark": {
+      "label": "Bookmark in Shelf",
+      "description": "Replace the saved item on the Bookmark tab.",
+      "targets": ["item"]
+    }
+  },
   "provides": {
     "honeyamp.music-source": "1.0.0",
     "honeyamp.playback": "1.1.0"

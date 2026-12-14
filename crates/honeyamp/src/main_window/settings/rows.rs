@@ -339,6 +339,9 @@ impl Rows {
             };
             let (name, info) = match interface.as_str() {
                 "honeyamp.transport" => (tr("plugins-transport").to_owned(), tr("plugins-transport-info")),
+                "honeyamp.playlist-rules" => {
+                    (tr("plugins-playlist-rules").to_owned(), tr("plugins-playlist-rules-info"))
+                }
                 "honeyamp.music-source" => (tr("plugins-music-source").to_owned(), tr("plugins-music-source-info")),
                 _ => (format!("{} · {interface}", tr("plugins-provider")), tr("plugins-provider-info")),
             };

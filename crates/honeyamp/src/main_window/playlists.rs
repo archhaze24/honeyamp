@@ -33,6 +33,8 @@ use std::{cell::RefCell, sync::Arc, time::Duration};
 
 #[derive(Default)]
 pub(super) struct Board {
+    library: Option<String>,
+    library_generation: usize,
     pub(super) active: bool,
     pub(super) dialog: Option<Dialog>,
     pub(super) filter: String,
@@ -55,6 +57,7 @@ pub(super) struct Board {
 #[derive(Clone)]
 pub(super) enum Action {
     New,
+    Rules,
     Open(usize),
     Close,
     Rename,
@@ -91,9 +94,9 @@ fn store() -> Result<UserStore, String> {
 }
 
 impl Change {
-    fn write(&self) -> Result<Option<Playlist>, String> {
+    fn write(&self, library: Option<&str>) -> Result<Option<Playlist>, String> {
         let mut db = store()?;
-        let mut lists = db.playlists(true);
+        let mut lists = db.playlists_for(true, library);
         match self {
             Self::Create(name, tracks) => lists.create_with_tracks(name, tracks).map(Some),
             Self::Append(s, tracks) => lists.append(s.id, s.revision, tracks).map(Some),
@@ -222,6 +225,35 @@ impl Board {
 }
 
 impl MainWindow {
+    pub(crate) fn switch_playlist_library(&mut self, cx: &mut Context<Self>) {
+        let board = &mut self.playlists;
+        let library = crate::api::active_library(cx).map(|s| s.0);
+        if board.library == library {
+            return;
+        }
+        board.library = library;
+        board.library_generation += 1;
+        board.generation += 1;
+        board.saving = false;
+        board.pending_open = None;
+        board.pending_refresh = false;
+        if let Some(dialog) = &mut board.dialog {
+            dialog.close(cx);
+        }
+        board.clear_marks(cx);
+        board.install_layers(vec![], &[], cx);
+        board.images.borrow_mut().clear();
+        board.nearby.clear();
+        board.metadata = view::Metadata::default();
+        board.lists.clear();
+        board.visible.clear();
+        board.select(0);
+        board.reload(cx);
+        player::with(cx, |p, _| p.playlists_changed());
+        self.refresh_playlists(cx);
+        cx.notify();
+    }
+
     pub(super) fn show_playlist(&mut self, id: i64, landing: Landing, window: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = app::state(cx).config.playlist_tab() else { return };
         self.playlists.pending_open = Some((id, landing));
@@ -260,9 +292,10 @@ impl MainWindow {
     fn load_playlists(&mut self, dialog: Option<Kind>, cx: &mut Context<Self>) {
         self.playlists.generation += 1;
         let generation = self.playlists.generation;
+        let library = self.playlists.library.clone();
         let job = cx.background_spawn(async move {
             let mut db = store()?;
-            let mut lists = db.playlists(true);
+            let mut lists = db.playlists_for(true, library.as_deref());
             let all = lists.list().map_err(|e| e.to_string())?;
             let layers = lists.cover_layers().map_err(|e| e.to_string())?;
             let playlists = all
@@ -326,12 +359,27 @@ impl MainWindow {
         }
         self.playlists.generation += 1;
         self.playlists.saving = true;
-        let job = cx.background_spawn(async move { (change.write(), change) });
+        let generation = self.playlists.library_generation;
+        let library = self.playlists.library.clone();
+        let job = cx.background_spawn(async move { (change.write(library.as_deref()), change, library) });
         cx.spawn(async move |this, cx| {
-            let (result, change) = job.await;
+            let (result, change, library) = job.await;
             let _ = this.update(cx, |this, cx| {
-                this.playlists.saving = false;
+                if this.playlists.library_generation != generation {
+                    if let Err(error) = result {
+                        this.notify_error(error, cx);
+                    } else if this.playlists.library == library {
+                        crate::api::playlists_changed(cx);
+                        player::with(cx, |p, _| p.playlists_changed());
+                        this.refresh_playlists(cx);
+                    }
+                    return;
+                }
+                if result.is_ok() {
+                    crate::api::playlists_changed(cx);
+                }
                 player::with(cx, |p, _| p.playlists_changed());
+                this.playlists.saving = false;
                 if !app::state(cx).config.library.playlists {
                     return;
                 }
@@ -436,6 +484,9 @@ impl MainWindow {
                 item("playlist-cover-remove", "", Action::RemoveCover);
             }
             item("playlist-rename", "r", Action::Rename);
+            if crate::api::rule_provider(cx).is_some() {
+                item("playlist-rules", "", Action::Rules);
+            }
             item("playlist-delete", "D", Action::Delete);
         }
         self.context_menu = Some(ContextMenu::new(position, items));
@@ -516,6 +567,13 @@ impl MainWindow {
         let board = &mut self.playlists;
         match action {
             Action::New => return,
+            Action::Rules => {
+                if let Some(list) = board.current() {
+                    let summary = list.summary.clone();
+                    self.open_playlist_dialog(Kind::Rename(summary), window, cx);
+                    self.start_rules(window, cx);
+                }
+            }
             Action::Open(i) => {
                 let Some(list) = board.tile(i).cloned() else { return };
                 board.select(i);

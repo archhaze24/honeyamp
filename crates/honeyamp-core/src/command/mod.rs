@@ -517,6 +517,8 @@ pub enum Command {
     // Playback.
     /// Pause when playing, play otherwise.
     PlayPause,
+    /// Resume the queue for the selected music library.
+    ResumeLibrary,
     /// Start or resume playback.
     Play,
     /// Pause playback.
@@ -790,6 +792,7 @@ impl Command {
     pub fn name(&self) -> &'static str {
         match self {
             Command::PlayPause => "play-pause",
+            Command::ResumeLibrary => "resume-library",
             Command::Play => "play",
             Command::Pause => "pause",
             Command::Stop => "stop",

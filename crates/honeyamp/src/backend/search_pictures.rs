@@ -137,8 +137,11 @@ pub(super) fn show(shared: &Rc<RefCell<Shared>>, response: Arc<SearchResponse>, 
     if pictures.playlists.is_none() && !response.query.trim().is_empty() && app::state(cx).config.library.playlists {
         let serial = pictures.advance();
         let target = Rc::downgrade(shared);
-        let job = cx.background_spawn(async {
-            crate::api::search_playlist_store().and_then(|mut db| db.playlists(true).list().ok()).unwrap_or_default()
+        let library = crate::api::active_library(cx).map(|s| s.0);
+        let job = cx.background_spawn(async move {
+            crate::api::search_playlist_store()
+                .and_then(|mut db| db.playlists_for(true, library.as_deref()).list().ok())
+                .unwrap_or_default()
         });
         pictures.pending = Some(cx.spawn(async move |cx| {
             let lists = job.await;
@@ -182,9 +185,10 @@ fn prepare(shared: &Rc<RefCell<Shared>>, response: Arc<SearchResponse>, cx: &mut
         let serial = state.search_pictures.advance();
         let target = Rc::downgrade(shared);
         let cached = crate::api::cached_playlist_tracks(cx);
+        let library = crate::api::active_library(cx).map(|s| s.0);
         let job = cx.background_spawn(async move {
             let mut store = crate::api::search_playlist_store()?;
-            let mut lists = store.playlists(true);
+            let mut lists = store.playlists_for(true, library.as_deref());
             Some(
                 missing
                     .into_iter()

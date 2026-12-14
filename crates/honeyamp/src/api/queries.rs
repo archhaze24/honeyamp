@@ -82,6 +82,7 @@ pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
                 )
             });
             Ok(json!({"playback":playback(state.playback),"current":current,"volume":state.volume,
+                "playing_library":state.playing_library,
                 "muted":state.muted,"shuffle":state.shuffle.name(),"repeat":state.repeat.name(),
                 "position_ms":snapshot.position.as_millis() as u64,
                 "queue_size":state.queue.track_count}))
@@ -114,21 +115,35 @@ pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
                 })
             },
         ),
-        "library.tracks" => page(
-            albums.flat_map(|album| library.album_tracks(album)),
-            input,
-            |t, q| {
-                contains(&t.title, q)
-                    || contains(&t.artist, q)
-                    || library.album(t.album).is_some_and(|a| contains(&a.title, q))
-            },
-            |t| {
-                let album = library.album(t.album);
-                json!({"source":"local","id":t.key.to_string(),"title":t.title,"artist":t.artist,
-                "album":album.map(|a|&a.title),"album_id":album.map(|a|a.key.to_string()),
-                "disc":t.disc,"number":t.number,"duration_ms":t.duration_ms})
-            },
-        ),
+        "library.tracks" => {
+            let mut input = input;
+            let selected;
+            let ids = if let Some(id) = input.as_object_mut().and_then(|params| params.remove("album_id")) {
+                let key =
+                    id.as_str().and_then(|s| s.parse().ok()).ok_or_else(|| ApiError::invalid("invalid album_id"))?;
+                selected = snapshot.catalog.album(key);
+                selected.as_slice()
+            } else {
+                snapshot.catalog.albums()
+            };
+            page(
+                ids.iter().copied().flat_map(|album| library.album_tracks(album)),
+                input,
+                |t, q| {
+                    contains(&t.title, q)
+                        || contains(&t.artist, q)
+                        || library.album(t.album).is_some_and(|a| contains(&a.title, q))
+                },
+                |t| {
+                    let album = library.album(t.album);
+                    json!({"source":"local","id":t.key.to_string(),"title":t.title,"artist":t.artist,
+                    "album":album.map(|a|&a.title),"album_id":album.map(|a|a.key.to_string()),
+                    "album_artist":album.map(|a|&a.artist),"year":album.and_then(|a|a.year),
+                    "genres":t.genres.iter().filter_map(|g|library.genre(*g)).collect::<Vec<_>>(),
+                    "disc":t.disc,"number":t.number,"duration_ms":t.duration_ms})
+                },
+            )
+        }
         _ => Err(ApiError::new("method_not_found", "Unknown query.")),
     }
 }
@@ -153,6 +168,7 @@ pub(crate) fn record(state: &PlayerState, cx: &mut App) {
         && let Some(event) = events.items.back().cloned()
     {
         super::plugins::notifications::send(event, cx);
+        super::plugins::radio::observe(state, cx);
     }
 }
 
@@ -213,6 +229,24 @@ mod tests {
         assert!(run(json!({"limit":501})).is_err());
         assert!(run(json!({"limit":0})).is_err());
         assert!(run(json!({"extra":true})).is_err());
+    }
+
+    #[test]
+    fn only_track_pages_accept_a_stable_album_id() {
+        let snapshot = Snapshot {
+            state: Arc::default(),
+            catalog: Arc::new(honeyamp_core::catalog::Catalog::new(Arc::default())),
+            position: Default::default(),
+        };
+        let key = honeyamp_core::library::AlbumKey::from_names("Sky", "Moon").to_string();
+        let input = json!({"album_id":key,"offset":30,"query":"rain"});
+        let empty = query(&snapshot, "library.tracks", input.clone()).unwrap();
+        assert_eq!(empty["offset"], 30);
+        assert_eq!(empty["total"], 0);
+        assert!(query(&snapshot, "library.albums", input).is_err());
+        for id in [json!("Moon"), json!(42), Value::Null] {
+            assert!(query(&snapshot, "library.tracks", json!({"album_id":id})).is_err());
+        }
     }
 
     #[test]

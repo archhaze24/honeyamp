@@ -20,7 +20,9 @@ pub enum Permission {
     PlayerRead,
     PlayerEvents,
     PlaybackControl,
+    Input,
     LibraryRead,
+    HistoryRead,
     PlaylistRead,
     PlaylistWrite,
     Network(String),
@@ -43,11 +45,71 @@ pub struct Dependency {
 pub struct Action {
     pub label: String,
     pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ActionMode>,
+    /// Optional boolean setting. Automatic startup always defaults to off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_when: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub targets: BTreeSet<ActionTarget>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq, Ord, PartialOrd)]
+#[serde(rename_all = "lowercase")]
+pub enum ActionTarget {
+    Album,
+    Track,
+    Item,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum ActionMode {
+    Job,
+    Service,
+    Login,
+    Logout,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Account {
+    pub client_id: String,
+    pub authorization: String,
+    pub token_url: String,
+    pub api_host: String,
+    pub scope: String,
+    #[serde(default)]
+    pub port: u16,
+}
+
+impl Account {
+    fn valid(&self, permissions: &BTreeSet<Permission>) -> bool {
+        let network = |host: &str| permissions.contains(&Permission::Network(host.to_owned()));
+        let endpoint = |url: &str| {
+            url.strip_prefix("https://").and_then(|s| s.split_once('/')).is_some_and(|(host, path)| {
+                network(host)
+                    && !path.is_empty()
+                    && path.len() <= 1024
+                    && path.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_-.".contains(&b))
+            })
+        };
+        endpoint(&self.authorization)
+            && endpoint(&self.token_url)
+            && network(&self.api_host)
+            && (self.port == 0 || self.port >= 1024)
+            && valid_text(&self.client_id, 256)
+            && self.client_id.is_ascii()
+            && valid_text(&self.scope, 512)
+            && self.scope.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<Account>,
     pub api: u32,
     pub id: String,
     pub name: String,
@@ -158,7 +220,40 @@ impl Manifest {
         if self.actions.len() > 64 {
             return Err("too many plugin actions".into());
         }
+        if let Some(account) = &self.account
+            && (!account.valid(&self.permissions)
+                || ![ActionMode::Login, ActionMode::Logout]
+                    .iter()
+                    .all(|mode| self.actions.values().any(|a| a.mode == Some(*mode))))
+        {
+            return Err("invalid account settings or missing login and logout actions".into());
+        }
         for (key, action) in &self.actions {
+            if let Some(setting) = &action.start_when
+                && (action.mode != Some(ActionMode::Service)
+                    || !action.targets.is_empty()
+                    || self.settings.get(setting).is_none_or(|s| s.default != false))
+            {
+                return Err("service startup requires a boolean setting that defaults to off".into());
+            }
+            let resident = matches!(action.mode, Some(ActionMode::Job | ActionMode::Service));
+            if matches!(action.mode, Some(ActionMode::Login | ActionMode::Logout)) && self.account.is_none() {
+                return Err("login actions require account settings".into());
+            }
+            if action.targets.contains(&ActionTarget::Item) {
+                if action.targets.len() != 1
+                    || action.mode.is_some()
+                    || self.provides.get(crate::source::SOURCE).is_none_or(|v| v.major != 1 || !v.pre.is_empty())
+                {
+                    return Err("item actions require a short action on a music source".into());
+                }
+            } else if !action.targets.is_empty() && (!resident || !self.permissions.contains(&Permission::LibraryRead))
+            {
+                return Err("context menu actions require a resident action and library_read".into());
+            }
+            if resident && self.runtime != Runtime::Native {
+                return Err("only native actions can keep a process running".into());
+            }
             if !identifier(key) || !valid_text(&action.label, 128) || !valid_text(&action.description, 512) {
                 return Err("invalid plugin action".into());
             }
@@ -184,6 +279,9 @@ impl Manifest {
         }
         for permission in &self.permissions {
             match permission {
+                Permission::Input if self.runtime != Runtime::Native => {
+                    return Err("only native plugins can send input".into());
+                }
                 Permission::Network(host) if !domain(host) => {
                     return Err("expected an exact lowercase host name".into());
                 }
@@ -201,6 +299,20 @@ impl Manifest {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn service_startup_requires_an_explicit_opt_in() {
+        let mut m = json!({"api":1,"id":"example","version":"1.0.0","name":"Test","runtime":"native",
+            "permissions":["native_code"],"actions":{"watch":{"label":"Watch","description":"Watch","mode":"service","start_when":"auto"}}});
+        let parse = |v: &serde_json::Value| Manifest::parse(&serde_json::to_vec(v).unwrap());
+        assert!(parse(&m).is_err());
+        m["settings"] = json!({"auto":{"label":"Run at startup","description":"Start watching","kind":{"type":"bool"},"default":true}});
+        assert!(parse(&m).is_err());
+        m["settings"]["auto"]["default"] = json!(false);
+        assert!(parse(&m).is_ok());
+        m["actions"]["watch"]["mode"] = json!("job");
+        assert!(parse(&m).is_err());
+    }
 
     #[test]
     fn actions_are_optional_and_bounded() {

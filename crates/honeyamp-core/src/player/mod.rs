@@ -184,8 +184,24 @@ pub enum Request {
     Playlist(String, Vec<crate::store::PlaylistTrack>, Option<Placement>),
     /// Like Playlist, retaining the saved playlist ID and each entry's ID.
     SavedPlaylist(i64, String, Vec<(i64, crate::store::PlaylistTrack)>, Option<Placement>),
+    /// Play a saved playlist in its own library, or enqueue it in the current queue.
+    LibraryPlaylist(Option<String>, i64, String, Vec<(i64, crate::store::PlaylistTrack)>, Option<Placement>),
+    /// Continue the library's last queue. None selects Local.
+    ResumeLibrary(Option<String>),
     /// Play or enqueue a track from a plugin, independent of playlist settings.
     Stream(std::sync::Arc<crate::net::playback::Remote>, Option<Placement>),
+    /// Append a radio batch only while this provider's queue is still playing
+    /// and ends with the entry that requested the batch.
+    ContinueLibrary {
+        /// Provider of the playing queue and every supplied track.
+        provider: String,
+        /// Approved package that produced the batch.
+        digest: [u8; 32],
+        /// Entry ID of the last track in list order when the request started.
+        tail: u64,
+        /// One to twenty tracks. Invalid batches are ignored as a whole.
+        tracks: Vec<std::sync::Arc<crate::net::playback::Remote>>,
+    },
     /// Invalidate playback sessions whose provider lost approval or was replaced.
     StreamGrants(Vec<(String, [u8; 32])>),
     /// Like [`Request::Play`], but a [`Target::LyricLine`] plays from its line: what the
@@ -218,6 +234,8 @@ pub enum Request {
     /// placement, replace the queue and play just the selection, even for one track.
     /// A selection with an unavailable target leaves the queue unchanged.
     Selection(Vec<Target>, Option<Placement>),
+    /// A provider resolved its selection to local tracks.
+    LibrarySelection(String, Vec<Target>, Option<Placement>),
     /// Like `Selection`, with exact paths for tracks chosen from an album.
     /// A vanished file must not silently substitute another copy.
     SelectionAtFiles(Vec<(Target, Option<PathBuf>)>, Option<Placement>),
@@ -409,6 +427,8 @@ pub struct PlayerOptions {
     /// Explicit grants for embedded players. By default the desktop app reads
     /// local permissions from the user store before allowing any requests.
     pub permissions: Option<net::NetworkPermissions>,
+    #[cfg(test)]
+    pub(crate) test_registry: Option<PathBuf>,
 }
 
 impl PlayerOptions {
@@ -449,6 +469,8 @@ impl PlayerOptions {
             search_threads: None,
             http: None,
             permissions: Some(net::NetworkPermissions::new(true, true)),
+            #[cfg(test)]
+            test_registry: None,
         }
     }
 }
@@ -633,6 +655,8 @@ impl Player {
         let network = NetworkSwitch::new(false);
         let profile = options.permissions.is_none().then(|| net::NetworkPermissions::new(false, false));
         let registry = profile.as_ref().and_then(|_| crate::paths::data_dir()).map(|p| p.join("plugins.sqlite"));
+        #[cfg(test)]
+        let registry = options.test_registry.or(registry);
         let permissions = options.permissions.or_else(|| profile.clone());
         let gate = options.http.map(|http| {
             Gate::new(http, network.clone()).with_registry(registry).with_permissions(permissions.expect("grants"))

@@ -59,9 +59,12 @@ impl Playlists<'_> {
     pub fn cover_layers(&self) -> Result<Vec<(i64, CoverLayer)>, PlaylistError> {
         let conn = self.conn.as_deref().ok_or(PlaylistError::Disabled)?;
         let mut statement = conn.prepare(
-            "SELECT playlist_id, MAX(user_selected) FROM playlist_covers GROUP BY playlist_id ORDER BY playlist_id",
+            "SELECT playlist_id, MAX(user_selected) FROM playlist_covers JOIN playlists ON playlist_id = id
+             WHERE library IS ?1 GROUP BY playlist_id ORDER BY playlist_id",
         )?;
-        Ok(statement.query_map([], |row| Ok((row.get(0)?, layer(row.get(1)?))))?.collect::<Result<_, _>>()?)
+        Ok(statement
+            .query_map([self.library], |row| Ok((row.get(0)?, layer(row.get(1)?))))?
+            .collect::<Result<_, _>>()?)
     }
 
     /// A user choice hides the cached provider image until the choice is cleared.
@@ -69,8 +72,8 @@ impl Playlists<'_> {
         let conn = self.conn.as_deref().ok_or(PlaylistError::Disabled)?;
         conn.query_row(
             "SELECT user_selected, image FROM playlists LEFT JOIN playlist_covers ON playlist_id = id
-             WHERE id = ?1 ORDER BY user_selected DESC LIMIT 1",
-            [id],
+             WHERE id = ?1 AND library IS ?2 ORDER BY user_selected DESC LIMIT 1",
+            params![id, self.library],
             |row| match row.get::<_, Option<bool>>(0)? {
                 Some(user) => Ok(Some((layer(user), row.get(1)?))),
                 None => Ok(None),
@@ -90,6 +93,7 @@ impl Playlists<'_> {
     ) -> Result<Playlist, PlaylistError> {
         self.connection()?;
         let image = data.map(normalize).transpose()?;
+        let library = self.library;
         let tx = self.begin(id, revision)?;
         let user = layer == CoverLayer::User;
         let changed = match image {
@@ -107,7 +111,7 @@ impl Playlists<'_> {
         if changed != 0 {
             tx.execute("UPDATE playlists SET revision = revision + 1 WHERE id = ?1", [id])?;
         }
-        let playlist = read(&tx, id)?;
+        let playlist = read(&tx, library, id)?;
         tx.commit()?;
         Ok(playlist)
     }
@@ -140,6 +144,61 @@ mod tests {
                 assert_eq!(pixel, [x as u8, y as u8, 0, 255]);
             }
         }
+    }
+
+    #[test]
+    fn old_mixed_lists_stay_local_and_provider_lists_are_isolated_after_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("user.db");
+        let raw = rusqlite::Connection::open(&path).unwrap();
+        for migration in &MIGRATIONS[..10] {
+            raw.execute_batch(migration).unwrap();
+        }
+        raw.pragma_update(None, "application_id", APPLICATION_ID).unwrap();
+        raw.pragma_update(None, "user_version", 10).unwrap();
+        raw.execute_batch(
+            "INSERT INTO playlists(id, name, revision) VALUES (9, 'Mix', 4);
+             INSERT INTO playlist_entries(id, playlist_id, position, provider, track_key) VALUES
+                (11, 9, 0, 'local', '42'),
+                (12, 9, 1, NULL, 'h:1234567890abcdef1234567890abcdef');",
+        )
+        .unwrap();
+        let png = picture(2, ImageFormat::Png);
+        raw.execute("INSERT INTO playlist_covers VALUES (9, 1, ?1)", [&png]).unwrap();
+        drop(raw);
+
+        let mut store = UserStore::open(&path).unwrap();
+        let mut local = store.playlists(true);
+        let old = local.get(9).unwrap();
+        assert_eq!(old.summary.revision, 4);
+        assert_eq!(old.entries.iter().map(|e| e.id).collect::<Vec<_>>(), [11, 12]);
+        assert_eq!(local.cover(9).unwrap(), Some((User, png.clone())));
+        let mut saved = Vec::new();
+        for source in ["local", "other"] {
+            let mut lists = store.playlists_for(true, Some(source));
+            assert!(lists.list().unwrap().is_empty());
+            assert!(lists.cover_layers().unwrap().is_empty());
+            assert!(matches!(lists.get(9), Err(PlaylistError::NotFound)));
+            assert!(matches!(lists.cover(9), Err(PlaylistError::NotFound)));
+            assert!(matches!(lists.set_cover(9, 4, User, None), Err(PlaylistError::NotFound)));
+            assert!(matches!(lists.delete(9, 4), Err(PlaylistError::NotFound)));
+            let track = super::super::PlaylistTrack::Provider { provider: source.into(), id: "42".into() };
+            let id = lists.create_with_tracks("Mix", &[track]).unwrap().summary.id;
+            saved.push((source, lists.set_cover(id, 1, Provider, Some(&png)).unwrap()));
+        }
+        drop(store);
+
+        let mut store = UserStore::open(&path).unwrap();
+        for (source, playlist) in saved {
+            assert!(matches!(store.playlists_for(false, Some(source)).list(), Err(PlaylistError::Disabled)));
+            let mut lists = store.playlists_for(true, Some(source));
+            let id = playlist.summary.id;
+            assert_eq!(lists.get(id).unwrap(), playlist);
+            assert_eq!(lists.list().unwrap(), [playlist.summary]);
+            assert_eq!(lists.cover_layers().unwrap(), [(id, Provider)]);
+        }
+        assert_eq!(store.playlists(true).get(9).unwrap(), old);
+        assert_eq!(store.playlists(true).list().unwrap(), [old.summary]);
     }
 
     #[test]

@@ -1,0 +1,554 @@
+//! Resident native actions share the short-call broker, with a new deadline per turn.
+use super::{Directory, PlayerHost, open_registry};
+use crate::{app, player};
+use gpui::App;
+use honeyamp_core::{paths, store::PlaylistTrack};
+use honeyamp_plugins::{
+    Host, Permission,
+    manifest::{ActionMode, ActionTarget},
+    registry::Installed,
+};
+use honeyamp_ui::task_chip::TaskChip;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+type Key = (String, String);
+
+#[derive(Clone)]
+struct Spec {
+    auto: bool,
+    playlists: bool,
+    events: bool,
+    digest: [u8; 32],
+    mode: ActionMode,
+    label: String,
+    library: bool,
+    targets: std::collections::BTreeSet<ActionTarget>,
+}
+
+struct Running {
+    chip: u64,
+    stop: Arc<AtomicBool>,
+    digest: [u8; 32],
+    progress: Option<Progress>,
+    worker: std::thread::JoinHandle<()>,
+}
+
+#[derive(Default)]
+pub(super) struct Actions {
+    serial: u64,
+    specs: BTreeMap<Key, Spec>,
+    running: BTreeMap<Key, Running>,
+    focused: Arc<AtomicBool>,
+}
+
+impl Actions {
+    pub(super) fn count(&self) -> usize {
+        self.running.len()
+    }
+    pub(super) fn sync(&mut self, list: &[Installed]) -> Vec<Key> {
+        let old = std::mem::take(&mut self.specs);
+        for entry in list.iter().filter(|e| e.enabled) {
+            for (name, action) in &entry.manifest.actions {
+                if let Some(mode) = action.mode {
+                    self.specs.insert(
+                        (entry.manifest.id.clone(), name.clone()),
+                        Spec {
+                            auto: action
+                                .start_when
+                                .as_ref()
+                                .is_some_and(|s| entry.settings.get(s) == Some(&Value::Bool(true))),
+                            playlists: entry.manifest.permissions.contains(&Permission::PlaylistRead),
+                            events: entry.manifest.permissions.contains(&Permission::PlayerEvents),
+                            digest: entry.digest,
+                            mode,
+                            label: action.label.clone(),
+                            targets: action.targets.clone(),
+                            library: entry.manifest.permissions.contains(&Permission::LibraryRead),
+                        },
+                    );
+                }
+            }
+        }
+        for (key, run) in &self.running {
+            if self
+                .specs
+                .get(key)
+                .is_none_or(|s| s.digest != run.digest || (!s.auto && old.get(key).is_some_and(|o| o.auto)))
+            {
+                run.stop.store(true, Ordering::Release);
+            }
+        }
+        self.specs
+            .iter()
+            .filter(|(key, s)| {
+                s.auto
+                    && !self.running.contains_key(*key)
+                    && old.get(*key).is_none_or(|o| !o.auto || o.digest != s.digest)
+            })
+            .map(|(k, _)| k.clone())
+            .collect()
+    }
+
+    pub(super) fn label_running(&self, actions: &mut [(String, String, String)]) {
+        for (id, name) in self.running.keys() {
+            let cmd = format!("plugin {id} {name}");
+            if let Some((_, label, _)) = actions.iter_mut().find(|a| a.0 == cmd) {
+                *label = honeyamp_i18n::format("plugins-stop-action", &[("action", label.clone().into())]);
+            }
+        }
+    }
+}
+
+pub(crate) fn plugin_focus(active: bool, cx: &mut App) {
+    cx.default_global::<Directory>().background.focused.store(active, Ordering::Release);
+}
+
+pub(crate) fn stop_plugins(cx: &mut App) {
+    let actions = &mut cx.default_global::<Directory>().background;
+    for run in actions.running.values() {
+        run.stop.store(true, Ordering::Release);
+    }
+    // Never join a worker waiting for the UI thread.
+    let start = Instant::now();
+    while actions.running.values().any(|r| !r.worker.is_finished()) && start.elapsed() < Duration::from_millis(220) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+pub(super) fn handles(id: &str, action: &str, cx: &App) -> bool {
+    cx.try_global::<Directory>().is_some_and(|d| d.background.specs.contains_key(&(id.into(), action.into())))
+}
+
+#[derive(Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Progress {
+    #[serde(default)]
+    done: u64,
+    total: Option<u64>,
+    message: Option<String>,
+}
+
+pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
+    let actions = &cx.try_global::<Directory>()?.background;
+    let (key, run) = actions
+        .running
+        .iter()
+        .filter(|(k, r)| r.progress.is_some() && !r.stop.load(Ordering::Acquire) && actions.specs.contains_key(*k))
+        .min_by_key(|(k, _)| actions.specs[*k].mode == ActionMode::Service)?;
+    let spec = actions.specs.get(key)?;
+    let progress = run.progress.as_ref()?;
+    let fraction =
+        progress.total.filter(|&t| t > 0).map(|total| (progress.done.min(total) as f32 / total as f32).min(0.99));
+    let detail = fraction.map(|f| format!("{}%", (f * 100.) as u32)).unwrap_or_else(|| progress.done.to_string());
+    let stop = run.stop.clone();
+    let message = progress.message.as_deref().unwrap_or(&spec.label);
+    Some(TaskChip {
+        key: run.chip,
+        label: spec.label.clone().into(),
+        detail: detail.into(),
+        fraction,
+        tooltip: honeyamp_i18n::format("card-stop", &[("progress", message.to_owned().into())]).into(),
+        on_click: Some(Rc::new(move |_, _| stop.store(true, Ordering::Release))),
+    })
+}
+
+struct Worker {
+    changes: Arc<super::rules::Revisions>,
+    player: PlayerHost,
+    stop: Arc<AtomicBool>,
+    focused: Arc<AtomicBool>,
+}
+
+impl Host for Worker {
+    fn account_request(
+        &mut self,
+        account: &honeyamp_plugins::manifest::Account,
+        key: &str,
+        params: Value,
+        current: &dyn Fn() -> bool,
+    ) -> Result<Value, String> {
+        honeyamp_core::net::account::request(
+            account,
+            key,
+            params,
+            false,
+            self.player.started + Duration::from_secs(6),
+            || !self.cancelled() && self.player.online.allowed() && current(),
+        )
+    }
+
+    fn deadline(&self) -> Option<Instant> {
+        self.player.deadline()
+    }
+    fn cancelled(&self) -> bool {
+        self.stop.load(Ordering::Acquire)
+    }
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        if method == "input.key" {
+            let key = keystroke(params)?;
+            if !self.focused.load(Ordering::Acquire) {
+                return Ok(json!({"accepted":false}));
+            }
+            let (reply, rx) = std::sync::mpsc::sync_channel(1);
+            self.player
+                .events
+                .try_send(app::AppEvent::PluginKey { key, stop: self.stop.clone(), reply })
+                .map_err(|_| "player unavailable")?;
+            let accepted = rx.recv_timeout(Duration::from_secs(1)).map_err(|_| "input timed out")?;
+            return Ok(json!({"accepted":accepted}));
+        }
+        if method == "http.get" {
+            return super::http::get(params, self.player.started + Duration::from_secs(6), || {
+                !self.cancelled() && self.player.online.allowed()
+            });
+        }
+        self.player.call(method, params)
+    }
+}
+
+fn keystroke(params: Value) -> Result<gpui::Keystroke, String> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Key {
+        key: Option<String>,
+        text: Option<String>,
+        #[serde(default)]
+        shift: bool,
+        #[serde(default)]
+        control: bool,
+        #[serde(default)]
+        alt: bool,
+        #[serde(default)]
+        platform: bool,
+    }
+    let input: Key = serde_json::from_value(params).map_err(|_| "invalid input")?;
+    match (input.key, input.text) {
+        (Some(key), None) if !key.is_empty() && key.len() <= 64 && !key.contains(char::is_control) => {
+            Ok(gpui::Keystroke {
+                key,
+                key_char: None,
+                modifiers: gpui::Modifiers {
+                    shift: input.shift,
+                    control: input.control,
+                    alt: input.alt,
+                    platform: input.platform,
+                    ..Default::default()
+                },
+            })
+        }
+        (None, Some(text)) if text.chars().count() == 1 && !text.contains(char::is_control) => {
+            Ok(gpui::Keystroke { key: text.clone(), key_char: Some(text), modifiers: Default::default() })
+        }
+        _ => Err("expected one key or character".into()),
+    }
+}
+
+fn selection(pick: Option<player::Pick>, cx: &mut App) -> Option<Value> {
+    let pick = pick.or_else(|| app::main_window(cx)?.update(cx, |view, w, cx| view.plugin_pick(w, cx)).ok()?)?;
+    player::with(cx, |p, _| {
+        let snapshot = p.snapshot()?;
+        let tracks = p.playlist_tracks(vec![pick])?;
+        let items: Option<Vec<_>> = tracks
+            .into_iter()
+            .map(|t| {
+                let PlaylistTrack::Local(key) = t else { return None };
+                let id = snapshot.catalog.track(key)?;
+                let path = snapshot.catalog.library().track_path(id)?;
+                if !snapshot.catalog.is_reachable(&path) {
+                    return None;
+                }
+                Some(json!({"id":key.to_string(),"path":path.to_str()?}))
+            })
+            .collect();
+        let kind = if matches!(pick, player::Pick::AlbumTrack { .. }) { "track" } else { "album" };
+        Some(json!({"kind":kind,"tracks":items?}))
+    })
+}
+
+fn folder(root: Option<std::path::PathBuf>, id: &str) -> Result<std::path::PathBuf, String> {
+    let path = root.ok_or("No profile folder.")?.join("plugins").join(format!("plugin-{id}"));
+    std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+impl Worker {
+    fn run(
+        &mut self,
+        key: &Key,
+        spec: &Spec,
+        selection: Value,
+        tx: &async_channel::Sender<Progress>,
+    ) -> Result<Value, String> {
+        let mut registry = open_registry()?;
+        if matches!(spec.mode, ActionMode::Login | ActionMode::Logout) {
+            let installed = registry.get(&key.0).map_err(|e| e.to_string())?;
+            let account = installed.manifest.account.ok_or("Account unavailable.")?;
+            let address = registry.account_key(&key.0, spec.digest).map_err(|e| e.to_string())?;
+            let message = if spec.mode == ActionMode::Logout {
+                let address = registry.sign_out(&key.0, spec.digest).map_err(|e| e.to_string())?;
+                honeyamp_core::net::account::logout(&address)?;
+                registry.account_removed(&address).map_err(|e| e.to_string())?;
+                honeyamp_i18n::tr("plugins-signed-out")
+            } else {
+                if !self.player.online.allowed() {
+                    return Err("Network access denied.".into());
+                }
+                honeyamp_core::net::account::login(
+                    &account,
+                    &address,
+                    |url| {
+                        self.player
+                            .events
+                            .try_send(app::AppEvent::AccountBrowser(url, self.stop.clone()))
+                            .map_err(|_| "Player unavailable.".to_owned())
+                    },
+                    || {
+                        !self.cancelled()
+                            && self.player.online.allowed()
+                            && registry.account_key(&key.0, spec.digest).is_ok_and(|k| k == address)
+                    },
+                )?;
+                honeyamp_i18n::tr("plugins-signed-in")
+            };
+            return Ok(json!({"message":message}));
+        }
+        let mut action = registry.resident(&key.0, spec.digest, &key.1)?;
+        action.watch_cancel(self.stop.clone())?;
+        let mut context = json!({"data_dir":folder(paths::data_dir(),&key.0)?,
+            "cache_dir":folder(paths::cache_dir(),&key.0)?,"selection":selection});
+        loop {
+            self.player.started = Instant::now();
+            if spec.mode == ActionMode::Service {
+                self.player.scope = self.changes.scope.lock().expect("library scope").clone();
+            }
+            if spec.library {
+                context["library_revision"] = self.changes.library.load(Ordering::Acquire).into();
+            }
+            if spec.playlists {
+                context["playlist_revision"] = self.changes.playlists.load(Ordering::Acquire).into();
+            }
+            if spec.events {
+                context["player_revision"] = self.changes.player.load(Ordering::Acquire).into();
+            }
+            context["focused"] = self.focused.load(Ordering::Acquire).into();
+            let reply = action.step(context, self)?;
+            if let Some(progress) = reply.get("progress") {
+                let progress: Progress =
+                    serde_json::from_value(progress.clone()).map_err(|_| "invalid action progress")?;
+                if progress.message.as_ref().is_some_and(|m| m.len() > 256 || m.chars().any(char::is_control))
+                    || progress.total.is_some_and(|t| progress.done > t)
+                {
+                    return Err("invalid action progress".into());
+                }
+                let _ = tx.try_send(progress);
+            }
+            let Some(delay) = reply.get("next_ms") else { return Ok(reply) };
+            let delay = delay.as_u64().ok_or("invalid action interval")?.clamp(16, 1000);
+            let until = Instant::now() + Duration::from_millis(delay);
+            while Instant::now() < until {
+                if self.cancelled() {
+                    return Err("Action stopped.".into());
+                }
+                std::thread::sleep(until.saturating_duration_since(Instant::now()).min(Duration::from_millis(25)));
+            }
+            context = json!({});
+        }
+    }
+}
+
+pub(crate) fn context_actions(pick: player::Pick, cx: &App) -> Vec<(String, String, String, [u8; 32])> {
+    let target = match pick {
+        player::Pick::AlbumTrack { .. } => ActionTarget::Track,
+        player::Pick::Album { .. } => ActionTarget::Album,
+        _ => return Vec::new(),
+    };
+    let Some(directory) = cx.try_global::<Directory>() else { return Vec::new() };
+    directory
+        .background
+        .specs
+        .iter()
+        .filter(|(k, s)| s.targets.contains(&target) && !directory.background.running.contains_key(*k))
+        .map(|((id, name), s)| (id.clone(), name.clone(), s.label.clone(), s.digest))
+        .collect()
+}
+
+pub(crate) fn context_action(
+    id: &str,
+    action: &str,
+    digest: [u8; 32],
+    pick: player::Pick,
+    cx: &mut App,
+) -> Result<(), String> {
+    if !context_actions(pick, cx).iter().any(|(i, a, _, d)| i == id && a == action && *d == digest) {
+        return Err("Plugin action changed.".into());
+    }
+    toggle(id, action, Some(pick), cx)
+}
+
+pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mut App) -> Result<(), String> {
+    let key = (id.to_owned(), action.to_owned());
+    let directory = cx.default_global::<Directory>();
+    let actions = &mut directory.background;
+    if let Some(run) = actions.running.get(&key) {
+        run.stop.store(true, Ordering::Release);
+        return Ok(());
+    }
+    if directory.running + actions.running.len() >= 8 {
+        return Err("Too many plugin actions in progress.".into());
+    }
+    let spec = actions.specs[&key].clone();
+    if spec.mode == ActionMode::Logout {
+        for (other, run) in &actions.running {
+            if other.0 == id && actions.specs.get(other).is_some_and(|s| s.mode == ActionMode::Login) {
+                run.stop.store(true, Ordering::Release);
+            }
+        }
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    actions.serial += 1;
+    let chip = u64::MAX - actions.serial;
+    let focused = actions.focused.clone();
+    let mut worker = Worker {
+        stop: stop.clone(),
+        focused,
+        changes: directory.changes.revisions.clone(),
+        player: PlayerHost::new(cx),
+    };
+    let selection = if !spec.targets.is_empty() { selection(pick, cx).unwrap_or_default() } else { Value::Null };
+    if !spec.targets.is_empty() {
+        let target = match selection["kind"].as_str() {
+            Some("album") => ActionTarget::Album,
+            Some("track") => ActionTarget::Track,
+            _ => return Err(honeyamp_i18n::tr("app-none").into()),
+        };
+        if !spec.targets.contains(&target) {
+            return Err(honeyamp_i18n::tr("app-none").into());
+        }
+    }
+    let (tx, rx) = async_channel::bounded(1);
+    let (done, result) = async_channel::bounded(1);
+    let job = key.clone();
+    let digest = spec.digest;
+    let may_rescan = spec.library && spec.mode == ActionMode::Job;
+    let progress = (spec.mode != ActionMode::Service).then(Progress::default);
+    let handle = std::thread::Builder::new()
+        .name("ha-resident".into())
+        .spawn(move || {
+            let _ = done.try_send(worker.run(&job, &spec, selection, &tx));
+        })
+        .map_err(|e| e.to_string())?;
+    cx.default_global::<Directory>()
+        .background
+        .running
+        .insert(key.clone(), Running { chip, stop, digest, progress, worker: handle });
+    refresh(cx);
+    cx.spawn(async move |cx| {
+        while let Ok(progress) = rx.recv().await {
+            cx.update(|cx| {
+                let actions = &mut cx.default_global::<Directory>().background;
+                if let Some(run) = actions.running.get_mut(&key)
+                    && run.progress.as_ref() != Some(&progress)
+                    && !run.stop.load(Ordering::Acquire)
+                {
+                    run.progress = Some(progress);
+                    refresh(cx);
+                }
+            });
+        }
+        let result = result.recv().await.unwrap_or_else(|_| Err("Plugin stopped.".into()));
+        cx.update(|cx| {
+            let actions = &mut cx.default_global::<Directory>().background;
+            let Some(run) = actions.running.remove(&key) else { return };
+            let stopped = run.stop.load(Ordering::Acquire);
+            let current = actions.specs.get(&key).is_some_and(|s| s.digest == digest);
+            refresh(cx);
+            if !current {
+                return;
+            }
+            if !stopped && may_rescan && result.as_ref().is_ok_and(|v| v["rescan"] == true) {
+                player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Rescan));
+            }
+            let message = match &result {
+                _ if stopped => Some(honeyamp_i18n::tr("plugins-action-stopped")),
+                Ok(v) => v["message"].as_str(),
+                Err(e) => Some(e.as_str()),
+            };
+            if let Some(message) = message
+                && let Some(window) = app::main_window(cx)
+            {
+                let text: String = message.chars().filter(|c| !c.is_control()).take(180).collect();
+                let text = format!("{} · {text}", key.0);
+                let _ = window.update(cx, |main, w, cx| {
+                    if !stopped && result.is_err() {
+                        main.notify_error(text, cx)
+                    } else {
+                        main.notify_user(text, w, cx)
+                    }
+                });
+            }
+        });
+    })
+    .detach();
+    Ok(())
+}
+
+fn refresh(cx: &mut App) {
+    if let Some(window) = app::main_window(cx) {
+        let _ = window.update(cx, |main, _, cx| main.refresh_task(cx));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn input_is_one_key_or_one_printable_character() {
+        let key = keystroke(json!({"key":"right","shift":true})).unwrap();
+        assert!(key.modifiers.shift);
+        assert!(key.key_char.is_none());
+        assert_eq!(keystroke(json!({"text":"я"})).unwrap().key_char.as_deref(), Some("я"));
+        for bad in [
+            json!({"key":"a","text":"a"}),
+            json!({"key":""}),
+            json!({"text":"ab"}),
+            json!({"text":"\n"}),
+            json!({"command":"quit"}),
+        ] {
+            assert!(keystroke(bad).is_err());
+        }
+    }
+
+    #[test]
+    fn unrelated_settings_do_not_restart_a_stopped_service() {
+        let manifest =
+            honeyamp_plugins::Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/counter.json"))
+                .unwrap();
+        let mut installed = Installed {
+            manifest,
+            settings: Default::default(),
+            digest: [1; 32],
+            enabled: true,
+            source: "local".into(),
+            rollback: None,
+        };
+        let mut actions = Actions::default();
+        assert!(actions.sync(std::slice::from_ref(&installed)).is_empty());
+        installed.settings.insert("watch".into(), json!(true));
+        let watch = ("example.counter".to_owned(), "watch".to_owned());
+        assert_eq!(actions.sync(std::slice::from_ref(&installed)), std::slice::from_ref(&watch));
+        assert!(actions.sync(std::slice::from_ref(&installed)).is_empty());
+        assert!(actions.sync(&[]).is_empty());
+        assert_eq!(actions.sync(&[installed]), [watch]);
+    }
+}

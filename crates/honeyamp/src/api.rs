@@ -4,8 +4,10 @@
 mod playlists;
 mod plugins;
 pub(crate) use plugins::{
-    SourceId, cached_playlist_tracks, directory_update, intercept_transport, load_directory, playlist_preview,
-    plugin_action, plugin_actions, selected_source, set_directory, source_job,
+    SourceId, active_library, background_chip, browse_local, cached_playlist_tracks, context_action, context_actions,
+    directory_update, intercept_transport, item_actions, library_changed, library_revision, load_directory,
+    playlist_preview, playlists_changed, plugin_action, plugin_actions, plugin_focus, rule_job, rule_provider,
+    selected_source, set_directory, source_job, stop_plugins,
 };
 mod queries;
 use plugins::{playlist_resolver, stream_available};
@@ -231,7 +233,7 @@ pub(crate) fn jump_playlist(entry: honeyamp_core::queue::EntryId, cx: &mut App) 
 pub(crate) fn play_playlist_hit(id: i64, placement: Option<Placement>, snapshot: player::Snapshot, cx: &mut App) {
     let enabled = app::state(cx).config.library.playlists;
     submit_playlist(
-        move || playlists::playback(&mut playlist_store()?, enabled, id),
+        move |library| playlists::playback(playlist_store()?.playlists_for(enabled, library), id),
         Origin::Window,
         placement,
         snapshot,
@@ -259,7 +261,7 @@ pub(crate) fn play_playlist_selection(
     feedback: impl FnOnce(bool, &mut App) + 'static,
 ) {
     submit_playlist(
-        move || Ok(list),
+        move |_| Ok(list),
         Origin::Window,
         placement,
         snapshot,
@@ -274,7 +276,7 @@ pub(crate) fn play_playlist_selection(
 }
 
 fn submit_playlist(
-    load: impl FnOnce() -> Result<Playlist, ApiError> + Send + 'static,
+    load: impl FnOnce(Option<&str>) -> Result<Playlist, ApiError> + Send + 'static,
     origin: Origin,
     placement: Option<Placement>,
     snapshot: player::Snapshot,
@@ -286,8 +288,10 @@ fn submit_playlist(
     let cancelled = order.cancelled.clone();
     let prepare = playlist_resolver(cx, origin, move || cancelled.superseded(serial, placement));
     let unavailable = || ApiError::new("unavailable", "A playlist track is unavailable.");
+    let source = active_library(cx);
+    let library = source.as_ref().map(|s| s.0.clone());
     let job = cx.background_spawn(async move {
-        let list = load()?;
+        let list = load(library.as_deref())?;
         if list.entries.is_empty() {
             return Err(ApiError::invalid("The playlist is empty."));
         }
@@ -317,7 +321,7 @@ fn submit_playlist(
         }
         let accepted = cx.update(|cx| {
             let order = cx.default_global::<PlaylistOrder>();
-            if order.cancelled.superseded(serial, placement) {
+            if order.cancelled.superseded(serial, placement) || active_library(cx) != source {
                 acknowledge(PlaylistOutcome::Superseded, cx);
                 return false;
             }
@@ -346,7 +350,13 @@ fn submit_playlist(
             if placement.is_none() {
                 cx.default_global::<PlaylistOrder>().cancelled.replaced.store(serial, Ordering::Relaxed);
             }
-            let request = honeyamp_core::player::Request::SavedPlaylist(summary.id, summary.name, rows, placement);
+            let request = honeyamp_core::player::Request::LibraryPlaylist(
+                source.map(|s| s.0),
+                summary.id,
+                summary.name,
+                rows,
+                placement,
+            );
             player::with(cx, |player, _| player.source_request(request));
             true
         });
@@ -399,7 +409,12 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
             };
             if method == "playlists.play" {
                 submit_playlist(
-                    move || playlists::playback(&mut playlist_store()?, enabled, params::<Play>(input)?.id),
+                    move |library| {
+                        playlists::playback(
+                            playlist_store()?.playlists_for(enabled, library),
+                            params::<Play>(input)?.id,
+                        )
+                    },
                     Origin::Remote,
                     None,
                     snapshot,
@@ -410,18 +425,26 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
             }
             let changed =
                 method.starts_with("playlists.") && !matches!(method.as_str(), "playlists.get" | "playlists.list");
+            let library = active_library(cx).map(|s| s.0);
             let job = cx.background_spawn(async move {
-                if method.starts_with("playlists.") {
-                    playlist_store().and_then(|mut store| playlists::call(&mut store, enabled, &method, input))
+                let result = if method.starts_with("playlists.") {
+                    playlist_store().and_then(|mut store| {
+                        playlists::call(store.playlists_for(enabled, library.as_deref()), &method, input)
+                    })
                 } else {
                     queries::query(&snapshot, &method, input)
-                }
+                };
+                (result, library)
             });
             cx.spawn(async move |cx| {
-                let result = job.await;
+                let (result, library) = job.await;
                 if changed && result.is_ok() {
                     cx.update(|cx| {
+                        if active_library(cx).map(|s| s.0) != library {
+                            return;
+                        }
                         player::with(cx, |p, _| p.playlists_changed());
+                        playlists_changed(cx);
                         if let Some(window) = app::main_window(cx) {
                             let _ = window.update(cx, |main, _, cx| main.refresh_playlists(cx));
                         }

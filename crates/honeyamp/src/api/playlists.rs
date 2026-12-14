@@ -1,7 +1,7 @@
 //! Playlist requests use stable track keys and per-occurrence entry IDs.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use honeyamp_core::store::{CoverLayer, PlaylistError, PlaylistItem, PlaylistSummary, PlaylistTrack, UserStore};
+use honeyamp_core::store::{CoverLayer, PlaylistError, PlaylistItem, PlaylistSummary, PlaylistTrack, Playlists};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -152,20 +152,15 @@ impl From<PlaylistError> for ApiError {
     }
 }
 
-pub(super) fn playback(
-    store: &mut UserStore,
-    enabled: bool,
-    id: i64,
-) -> Result<honeyamp_core::store::Playlist, ApiError> {
-    let playlist = store.playlists(enabled).get(positive(id)?)?;
+pub(super) fn playback(mut lists: Playlists<'_>, id: i64) -> Result<honeyamp_core::store::Playlist, ApiError> {
+    let playlist = lists.get(positive(id)?)?;
     Ok(playlist)
 }
 
-pub(super) fn call(store: &mut UserStore, enabled: bool, method: &str, params: Value) -> Result<Value, ApiError> {
+pub(super) fn call(mut lists: Playlists<'_>, method: &str, params: Value) -> Result<Value, ApiError> {
     if !params.is_object() {
         return Err(ApiError::invalid("Expected a JSON object."));
     }
-    let mut lists = store.playlists(enabled);
     match method {
         "playlists.list" => {
             let List { offset, limit } = super::params(params)?;
@@ -242,9 +237,34 @@ pub(super) fn call(store: &mut UserStore, enabled: bool, method: &str, params: V
 #[cfg(test)]
 mod tests {
     use super::*;
+    use honeyamp_core::store::UserStore;
 
     fn request(store: &mut UserStore, method: &str, params: Value) -> Value {
-        call(store, true, method, params).unwrap()
+        call(store.playlists(true), method, params).unwrap()
+    }
+
+    #[test]
+    fn a_known_id_does_not_grant_access_to_another_library() {
+        let mut store = UserStore::open(":memory:").unwrap();
+        let old = request(&mut store, "playlists.create", json!({"name":"Mix"}));
+        let source = Some("local");
+        let lists = store.playlists_for(true, source);
+        let new = call(lists, "playlists.create", json!({"name":"Mix"})).unwrap();
+        assert_ne!(old["id"], new["id"]);
+        let page = call(store.playlists_for(true, source), "playlists.list", json!({})).unwrap();
+        assert_eq!(page["playlists"], json!([new]));
+        assert_eq!(playback(store.playlists_for(true, source), 1).unwrap_err().code, "not_found");
+        for (method, params) in [
+            ("playlists.get", json!({"id":1})),
+            ("playlists.rename", json!({"id":1,"revision":1,"name":"Other"})),
+            ("playlists.replace", json!({"id":1,"revision":1,"items":[]})),
+            ("playlists.splice", json!({"id":1,"revision":1,"offset":0,"remove":0,"items":[]})),
+            ("playlists.set_cover", json!({"id":1,"revision":1,"image":null})),
+            ("playlists.delete", json!({"id":1,"revision":1})),
+        ] {
+            assert_eq!(call(store.playlists_for(true, source), method, params).unwrap_err().code, "not_found");
+        }
+        assert_eq!(request(&mut store, "playlists.list", json!({}))["playlists"], json!([old]));
     }
 
     #[test]
@@ -256,7 +276,7 @@ mod tests {
         let set = json!({"id":1,"revision":1,"image":STANDARD.encode(png)});
         assert_eq!(request(&mut store, method, set.clone())["revision"], 2);
         assert_eq!(store.playlists(true).cover(1).unwrap().unwrap().0, CoverLayer::Provider);
-        assert_eq!(call(&mut store, true, method, set).unwrap_err().code, "stale_revision");
+        assert_eq!(call(store.playlists(true), method, set).unwrap_err().code, "stale_revision");
 
         for invalid in [
             json!({"id":1,"revision":2}),
@@ -265,7 +285,7 @@ mod tests {
             json!({"id":1,"revision":2,"image":STANDARD.encode("invalid image")}),
             json!({"id":1,"revision":2,"image":"A".repeat(honeyamp_plugins::MAX_MESSAGE + 4)}),
         ] {
-            assert_eq!(call(&mut store, true, method, invalid).unwrap_err().code, "invalid_params");
+            assert_eq!(call(store.playlists(true), method, invalid).unwrap_err().code, "invalid_params");
         }
 
         store.playlists(true).set_cover(1, 2, CoverLayer::User, Some(png)).unwrap();
@@ -286,10 +306,10 @@ mod tests {
         for offset in [3, usize::MAX] {
             let mut invalid = edit.clone();
             invalid["offset"] = json!(offset);
-            assert!(call(&mut store, true, "playlists.splice", invalid).is_err());
+            assert!(call(store.playlists(true), "playlists.splice", invalid).is_err());
         }
         request(&mut store, "playlists.splice", edit.clone());
-        assert_eq!(call(&mut store, true, "playlists.splice", edit).unwrap_err().code, "stale_revision");
+        assert_eq!(call(store.playlists(true), "playlists.splice", edit).unwrap_err().code, "stale_revision");
         let page = request(&mut store, "playlists.get", json!({"id":1}));
         assert_eq!(page["entries"][0]["entry_id"], 1);
         assert_eq!(page["entries"][1]["entry_id"], 3);
@@ -319,15 +339,15 @@ mod tests {
         let reorder = json!([{"entry_id":3},{"entry_id":1},{"entry_id":2}]);
         request(&mut store, "playlists.replace", json!({"id":1,"revision":3,"items":reorder}));
         let tracks: Vec<_> =
-            playback(&mut store, true, 1).unwrap().entries.into_iter().map(|e| track_ref(e.track)).collect();
+            playback(store.playlists(true), 1).unwrap().entries.into_iter().map(|e| track_ref(e.track)).collect();
         assert_eq!(tracks, [local.clone(), local, provider]);
-        assert_eq!(playback(&mut store, false, 1).unwrap_err().code, "disabled");
+        assert_eq!(playback(store.playlists(false), 1).unwrap_err().code, "disabled");
         let second = request(&mut store, "playlists.create", json!({"name":"Two"}));
         let page = request(&mut store, "playlists.list", json!({"offset":1,"limit":500}));
         assert_eq!(page, json!({"offset":1,"limit":500,"total":2,"playlists":[second]}));
         let deleted = request(&mut store, "playlists.delete", json!({"id":1,"revision":4}));
         assert_eq!(deleted, json!({"id":1,"deleted":true}));
-        assert_eq!(playback(&mut store, true, 1).unwrap_err().code, "not_found");
+        assert_eq!(playback(store.playlists(true), 1).unwrap_err().code, "not_found");
     }
 
     #[test]
@@ -346,7 +366,7 @@ mod tests {
             ("playlists.delete", json!({"id":1,"revision":1,"extra":false})),
             ("playlists.delete", json!({"id":1})),
         ] {
-            assert_eq!(call(&mut store, true, method, params).unwrap_err().code, "invalid_params");
+            assert_eq!(call(store.playlists(true), method, params).unwrap_err().code, "invalid_params");
         }
         for item in [
             json!({"entry_id":-1}),
@@ -358,16 +378,16 @@ mod tests {
             json!({"track":{"source":"unknown","id":"x"}}),
         ] {
             let params = json!({"id":1,"revision":1,"items":[item]});
-            assert_eq!(call(&mut store, true, "playlists.replace", params).unwrap_err().code, "invalid_params");
+            assert_eq!(call(store.playlists(true), "playlists.replace", params).unwrap_err().code, "invalid_params");
         }
         for (method, params) in [
             ("playlists.rename", json!({"id":1,"revision":2,"name":"X"})),
             ("playlists.replace", json!({"id":1,"revision":2,"items":[]})),
             ("playlists.delete", json!({"id":1,"revision":2})),
         ] {
-            assert_eq!(call(&mut store, true, method, params).unwrap_err().code, "stale_revision");
+            assert_eq!(call(store.playlists(true), method, params).unwrap_err().code, "stale_revision");
         }
-        assert_eq!(call(&mut store, false, "playlists.list", json!({})).unwrap_err().code, "disabled");
+        assert_eq!(call(store.playlists(false), "playlists.list", json!({})).unwrap_err().code, "disabled");
         assert_eq!(request(&mut store, "playlists.list", json!({}))["playlists"], json!([original]));
     }
 }

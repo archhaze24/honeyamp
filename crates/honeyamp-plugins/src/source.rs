@@ -68,6 +68,23 @@ pub struct Page {
     /// Ordered occurrences. A playlist may contain the same track more than once.
     pub items: Vec<Item>,
     pub next_cursor: Option<String>,
+    /// Omit this on existing pages to keep the original list presentation.
+    #[serde(default, skip_serializing_if = "Layout::is_rows")]
+    pub layout: Layout,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Layout {
+    #[default]
+    Rows,
+    Grid,
+}
+
+impl Layout {
+    fn is_rows(&self) -> bool {
+        *self == Self::Rows
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -78,10 +95,78 @@ pub struct Item {
     pub title: String,
     pub subtitle: Option<String>,
     pub duration_ms: Option<u64>,
+    /// Optional thumbnail for display in the player. Keep signed URLs out of API replies.
+    #[serde(skip_serializing)]
+    pub artwork: Option<ArtworkUrl>,
     #[serde(default)]
     pub open: bool,
     #[serde(default)]
     pub play: bool,
+    /// Start a radio queue only when the listener plays this track directly.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radio_cursor: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RadioPage {
+    pub items: Vec<RadioTrack>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RadioTrack {
+    pub id: String,
+    pub stream: StreamMetadata,
+}
+
+pub(crate) fn radio_reply(value: Value, cursor: &str) -> Result<RadioPage, String> {
+    let error = "invalid radio page";
+    if value["items"].as_array().is_none_or(|rows| rows.len() > 20) {
+        return Err(error.into());
+    }
+    let page: RadioPage = serde_json::from_value(value).map_err(|_| error)?;
+    if page.items.iter().any(|row| !valid_text(&row.id, 256) || !row.stream.valid())
+        || page.next_cursor.as_deref().is_some_and(|s| s == cursor || page.items.is_empty() || !valid_text(s, 1024))
+    {
+        return Err(error.into());
+    }
+    Ok(page)
+}
+
+#[derive(Clone, Eq, PartialEq, Hash, Deserialize)]
+#[serde(transparent)]
+pub struct ArtworkUrl(String);
+
+impl fmt::Debug for ArtworkUrl {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ArtworkUrl(..)")
+    }
+}
+
+impl ArtworkUrl {
+    fn valid(&self) -> bool {
+        self.0.len() <= 8192 && crate::catalog::download_url(&self.0)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Only the selected, approved source may initiate automatic thumbnail requests.
+    pub fn allowed(&self, registry: &crate::Registry, id: &str, digest: [u8; 32]) -> bool {
+        if !self.valid() {
+            return false;
+        }
+        let host = self.0["https://".len()..].split('/').next().unwrap_or_default();
+        registry.selections().is_ok_and(|selected| selected.get(SOURCE).is_some_and(|s| s == id))
+            && registry.get(id).is_ok_and(|item| {
+                item.enabled
+                    && item.digest == digest
+                    && item.manifest.permissions.contains(&crate::Permission::Network(host.to_owned()))
+            })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -312,7 +397,10 @@ impl Request {
             _ => {
                 let error = "invalid source page";
                 let items = value["items"].as_array().ok_or(error)?;
-                if items.len() > MAX_ITEMS || !items.iter().all(|item| item["kind"].is_string()) {
+                if items.len() > MAX_ITEMS
+                    || !items.iter().all(|item| item["kind"].is_string())
+                    || value.get("layout").is_some_and(|layout| !layout.is_string())
+                {
                     return Err(error.into());
                 }
                 let page: Page = serde_json::from_value(value).map_err(|_| error)?;
@@ -324,6 +412,11 @@ impl Request {
                         !valid_text(&item.id, 256)
                             || !valid_text(&item.title, 512)
                             || item.subtitle.as_ref().is_some_and(|s| !valid_text(s, 512))
+                            || item.artwork.as_ref().is_some_and(|a| !a.valid())
+                            || item
+                                .radio_cursor
+                                .as_ref()
+                                .is_some_and(|s| !item.play || item.open || !valid_text(s, 1024))
                             || (item.play && item.kind != Kind::Track)
                     })
                 {
@@ -429,6 +522,52 @@ mod tests {
         ] {
             assert!(detail.reply(invalid).is_err());
         }
+    }
+
+    #[test]
+    fn the_grid_is_opt_in_and_old_pages_keep_their_shape() {
+        let request = Request::Browse { tab: "albums".into(), cursor: None };
+        let rows = json!({"items":[], "next_cursor":null});
+        assert_eq!(request.reply(rows.clone()).unwrap().into_value(), rows);
+        assert_eq!(request.reply(json!({"items":[],"layout":"rows"})).unwrap().into_value(), rows);
+        let grid = json!({"items":[], "next_cursor":null, "layout":"grid"});
+        assert_eq!(request.reply(grid.clone()).unwrap().into_value(), grid);
+        for invalid in [json!("tiles"), json!(null), json!({"grid":null}), json!(false)] {
+            assert!(request.reply(json!({"items":[],"layout":invalid})).is_err());
+        }
+    }
+
+    #[test]
+    fn artwork_is_private_and_requires_the_selected_sources_exact_host() {
+        let parse = |url: &str| {
+            Request::Browse { tab: "albums".into(), cursor: None }
+                .reply(json!({"items":[{"kind":"album","id":"a","title":"A","artwork":url}]}))
+        };
+        for bad in ["http://art.example.org/a", "https://127.0.0.1/a", "file:///a", "https://art.example.org/a#b"] {
+            assert!(parse(bad).is_err());
+        }
+        let reply = parse("https://art.example.org/a?signature=private").unwrap();
+        assert!(!format!("{reply:?}").contains("private"));
+        assert!(reply.clone().into_value()["items"][0].get("artwork").is_none());
+        let Reply::Page(page) = reply else { panic!("expected page") };
+        let art = page.items[0].artwork.as_ref().unwrap();
+        let manifest = crate::Manifest::parse(
+            br#"{"api":1,"id":"music","name":"Music","version":"1.0.0","runtime":"wasm",
+                 "provides":{"honeyamp.music-source":"1.0.0"},"permissions":[{"network":"art.example.org"}]}"#,
+        )
+        .unwrap();
+        let package = crate::Package::build(&manifest, &wat::parse_str("(module)").unwrap()).unwrap();
+        let digest = package.digest();
+        let mut registry = crate::Registry::open(":memory:".as_ref()).unwrap();
+        registry.install(&package, "local").unwrap();
+        registry.approve("music", digest).unwrap();
+        assert!(!art.allowed(&registry, "music", digest));
+        registry.select(SOURCE, Some("music")).unwrap();
+        assert!(art.allowed(&registry, "music", digest));
+        assert!(!art.allowed(&registry, "music", [0; 32]));
+        assert!(!ArtworkUrl("https://other.example.org/a".into()).allowed(&registry, "music", digest));
+        registry.revoke("music").unwrap();
+        assert!(!art.allowed(&registry, "music", digest));
     }
 
     #[test]

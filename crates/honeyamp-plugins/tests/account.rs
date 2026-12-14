@@ -1,0 +1,250 @@
+use honeyamp_plugins::{Host, MAX_MESSAGE, Manifest, Package, Registry, manifest::Account};
+use serde_json::{Value, json};
+
+fn manifest() -> Value {
+    json!({
+        "id":"music", "api":1, "name":"Music", "version":"1.0.0", "runtime":"wasm",
+        "permissions":[{"network":"auth.example.org"},{"network":"music.example.org"}],
+        "provides":{"catalog":"1.0.0"},
+        "account":{
+            "authorization":"https://auth.example.org/authorize",
+            "token_url":"https://auth.example.org/token",
+            "client_id":"player", "api_host":"music.example.org", "scope":"read music"
+        },
+        "actions":{
+            "connect":{"label":"Sign in","description":"Connect account","mode":"login"},
+            "disconnect":{"label":"Sign out","description":"Disconnect account","mode":"logout"}
+        }
+    })
+}
+
+fn parse(value: &Value) -> Result<Manifest, String> {
+    Manifest::parse(&serde_json::to_vec(value).unwrap())
+}
+
+#[test]
+fn requires_both_actions_and_exact_https_grants() {
+    assert_eq!(parse(&manifest()).unwrap().account.unwrap().port, 0);
+    for (field, invalid) in [
+        ("authorization", json!("http://auth.example.org/authorize")),
+        ("authorization", json!("https://auth.example.org/authorize?next=a")),
+        ("token_url", json!("https://other.example.org/token")),
+        ("token_url", json!("https://auth.example.org/token#fragment")),
+        ("api_host", json!("other.example.org")),
+        ("port", json!(443)),
+        ("client_id", json!("")),
+        ("scope", json!("read\nmusic")),
+        ("unknown", json!(true)),
+    ] {
+        let mut m = manifest();
+        m["account"][field] = invalid;
+        assert!(parse(&m).is_err(), "{field}");
+    }
+    for action in ["connect", "disconnect"] {
+        let mut m = manifest();
+        m["actions"].as_object_mut().unwrap().remove(action);
+        assert!(parse(&m).is_err());
+    }
+    let mut m = manifest();
+    m.as_object_mut().unwrap().remove("account");
+    assert!(parse(&m).is_err());
+}
+
+// Return the effect on the first request. Echo the complete resume envelope
+// so the test can check exactly which fields the guest receives.
+fn package(m: Value, effect: Value) -> Package {
+    let reply = json!({"result":{"$call":effect}}).to_string();
+    let prefix = r#"{"result":"#;
+    let resume_offset = r#"{"api":1,"method":""#.len();
+    let wasm = wat::parse_str(format!(
+        r#"(module
+            (memory (export "memory") 17)
+            (data (i32.const 0) {prefix:?})
+            (data (i32.const 4096) {reply:?})
+            (func (export "honeyamp_alloc") (param i32) (result i32) i32.const {size})
+            (func (export "honeyamp_call") (param i32 i32) (result i64)
+                local.get 0 i32.load8_u offset={resume_offset} i32.const 114 i32.eq
+                if
+                    local.get 0 local.get 1 i32.add i32.const 125 i32.store8
+                    local.get 0 local.get 1 i32.add i32.const 1 i32.add i64.extend_i32_u return
+                end
+                i64.const {effect_ptr}))"#,
+        size = prefix.len(),
+        effect_ptr = (4096_u64 << 32) | reply.len() as u64,
+    ))
+    .unwrap();
+    Package::build(&parse(&m).unwrap(), &wasm).unwrap()
+}
+
+fn music(m: Value) -> Package {
+    package(m, json!({"method":"account.request","params":{"path":"/tracks"},"state":7}))
+}
+
+fn install(db: &mut Registry, package: &Package) {
+    let id = &package.manifest().id;
+    db.install(package, "local").unwrap();
+    assert!(db.account_key(id, package.digest()).is_err());
+    db.approve(id, package.digest()).unwrap();
+}
+
+struct Mock<F>(F);
+
+impl<F: FnMut(&str, &dyn Fn() -> bool) -> Result<Value, String>> Host for Mock<F> {
+    fn account_request(
+        &mut self,
+        account: &Account,
+        key: &str,
+        params: Value,
+        current: &dyn Fn() -> bool,
+    ) -> Result<Value, String> {
+        assert_eq!(account.api_host, "music.example.org");
+        assert_eq!(params, json!({"path":"/tracks"}));
+        assert!(current());
+        (self.0)(key, current)
+    }
+
+    fn call(&mut self, _: &str, _: Value) -> Result<Value, String> {
+        panic!("account calls must use the dedicated host method")
+    }
+}
+
+#[test]
+fn passes_only_the_host_reply_and_rejects_failed_or_oversized_responses() {
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    let package = music(manifest());
+    install(&mut db, &package);
+    let key = db.account_key("music", package.digest()).unwrap();
+    let mut signed_in = true;
+    let request = |host: &mut dyn Host| db.invoke("music", "start", json!({}), host);
+    let mut host = Mock(|address: &str, _: &dyn Fn() -> bool| {
+        assert!(address == key);
+        if !signed_in {
+            return Err("signed out".into());
+        }
+        signed_in = false;
+        Ok(json!({"status":429,"retry_after_seconds":12}))
+    });
+    let expected =
+        json!({"api":1,"method":"resume","params":{"state":7,"result":{"status":429,"retry_after_seconds":12}}});
+    assert!(request(&mut host).unwrap() == expected);
+    assert_eq!(request(&mut host).unwrap_err(), "signed out");
+    let mut large = Mock(|_: &str, _: &dyn Fn() -> bool| Ok(json!({"text":"x".repeat(MAX_MESSAGE)})));
+    assert_eq!(request(&mut large).unwrap_err(), "plugin input too large");
+    for action in ["connect", "disconnect"] {
+        assert!(db.invoke_action("music", action, &mut host).is_err());
+        assert!(db.resident("music", package.digest(), action).is_err());
+    }
+}
+
+#[test]
+fn sign_in_required_can_resume_but_logout_during_the_operation_cannot() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut settings = Registry::open(&path).unwrap();
+    let effect = json!({"method":"account.request","params":{"path":"/tracks"},"state":7,"on_error":true});
+    let guest = package(manifest(), effect);
+    install(&mut settings, &guest);
+    let db = Registry::open(&path).unwrap();
+    let message = "Sign in to this music service.";
+    let mut host = Mock(|_: &str, _: &dyn Fn() -> bool| Err(message.into()));
+    let reply = db.invoke("music", "start", json!({}), &mut host).unwrap();
+    assert_eq!(reply["params"], json!({"state":7,"error":{"code":"sign_in_required","message":message}}));
+    let mut host = Mock(|_: &str, _: &dyn Fn() -> bool| {
+        settings.sign_out("music", guest.digest()).unwrap();
+        Err(message.into())
+    });
+    assert_eq!(db.invoke("music", "start", json!({}), &mut host).unwrap_err(), "account approval changed");
+}
+
+#[test]
+fn grants_are_unique_per_profile_and_approval() {
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    let mut other = Registry::open(":memory:".as_ref()).unwrap();
+    let old = music(manifest());
+    let key = |db: &Registry| db.account_key("music", old.digest()).unwrap();
+    install(&mut db, &old);
+    install(&mut other, &old);
+    let first = key(&db);
+    assert!(key(&other) != first);
+    db.approve("music", old.digest()).unwrap();
+    assert!(key(&db) == first);
+    db.revoke("music").unwrap();
+    assert!(db.account_key("music", old.digest()).is_err());
+    db.approve("music", old.digest()).unwrap();
+    let second = key(&db);
+    assert!(second != first);
+    let mut updated = manifest();
+    updated["version"] = json!("1.1.0");
+    let new = music(updated);
+    install(&mut db, &new);
+    assert!(db.account_key("music", old.digest()).is_err());
+    let third = db.account_key("music", new.digest()).unwrap();
+    assert!(third != second);
+    db.rollback("music", old.digest()).unwrap();
+    assert!(db.account_key("music", new.digest()).is_err());
+    db.approve("music", old.digest()).unwrap();
+    let fourth = key(&db);
+    assert!(fourth != second && fourth != third);
+    db.uninstall("music").unwrap();
+    install(&mut db, &old);
+    assert!(key(&db) != fourth);
+    let retired = db.retired_accounts().unwrap();
+    assert!([first, second, third, fourth].iter().all(|key| retired.contains(key)));
+    assert!(other.retired_accounts().unwrap().is_empty());
+}
+
+#[test]
+fn logout_invalidates_pending_requests_and_queues_credential_deletion() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut settings = Registry::open(&path).unwrap();
+    let package = music(manifest());
+    install(&mut settings, &package);
+    let db = Registry::open(&path).unwrap();
+    let old = db.account_key("music", package.digest()).unwrap();
+    assert!(settings.sign_out("music", [0; 32]).is_err());
+    let mut host = Mock(|address: &str, current: &dyn Fn() -> bool| {
+        assert!(address == old);
+        assert!(settings.sign_out("music", package.digest()).unwrap() == old);
+        assert!(!current());
+        Err("signed out".into())
+    });
+    assert!(db.invoke("music", "start", json!({}), &mut host).is_err());
+    assert!(db.account_key("music", package.digest()).unwrap() != old);
+    let reopened = Registry::open(&path).unwrap();
+    assert!(reopened.retired_accounts().unwrap().contains(&old));
+    reopened.account_removed(&old).unwrap();
+    assert!(db.retired_accounts().unwrap().is_empty());
+}
+
+#[test]
+fn discards_a_reply_if_approval_was_revoked_during_the_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut settings = Registry::open(&path).unwrap();
+    install(&mut settings, &music(manifest()));
+    let db = Registry::open(&path).unwrap();
+    let mut host = Mock(|_: &str, current: &dyn Fn() -> bool| {
+        settings.revoke("music").unwrap();
+        assert!(!current());
+        Ok(json!({"status":200}))
+    });
+    assert!(db.invoke("music", "start", json!({}), &mut host).is_err());
+    assert!(!db.get("music").unwrap().enabled);
+}
+
+#[test]
+fn account_requests_cannot_be_delegated_to_another_plugin() {
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    install(&mut db, &music(manifest()));
+    let caller = json!({
+        "id":"caller","name":"Caller","api":1,"version":"1.0.0","runtime":"wasm",
+        "requires":{"catalog":{"version":"^1"}},
+        "permissions":[{"interface":"catalog"},{"network":"music.example.org"}]
+    });
+    let effect = json!({"interface":"catalog","method":"lookup","params":{}});
+    install(&mut db, &package(caller, effect));
+    let mut host = Mock(|_: &str, _: &dyn Fn() -> bool| unreachable!());
+    let error = db.invoke("caller", "start", json!({}), &mut host).unwrap_err();
+    assert_eq!(error, "account access cannot be delegated");
+}

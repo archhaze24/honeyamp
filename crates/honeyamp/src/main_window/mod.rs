@@ -291,6 +291,7 @@ pub struct MainWindow {
     cache_card: tasks::CacheCard,
     scan: Option<(String, Option<Tween>)>,
     scan_finished: Option<honeyamp_ui::motion::Time>,
+    player_task: Option<honeyamp_ui::task_chip::TaskChip>,
     history_card: Option<history_sync::HistoryCard>,
     /// How far the toast is let show: it gives way to the which-key panel and the
     /// command line, which take its place.
@@ -369,6 +370,7 @@ impl MainWindow {
         honeyamp_ui::debug::name_window(window, cx, "main");
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |this, window, cx| {
+            crate::api::plugin_focus(window.is_window_active(), cx);
             if !window.is_window_active() {
                 this.awaiting_key_up = None;
                 *cx.default_global::<keyseq::EnterPress>() = Default::default();
@@ -585,6 +587,7 @@ impl MainWindow {
             cache_card: tasks::CacheCard::default(),
             scan: None,
             scan_finished: None,
+            player_task: None,
             history_card: None,
             toast_room: Tween::fixed(1.0),
             share_room: Tween::fixed(0.0),
@@ -1796,6 +1799,10 @@ impl MainWindow {
         }
     }
 
+    pub(crate) fn plugin_pick(&self, window: &Window, cx: &App) -> Option<Pick> {
+        self.navigation_pick(self.area(window, cx), cx)
+    }
+
     /// Whether the keyboard is on the links of the playing track in the left panel.
     fn on_links(&self, window: &Window, cx: &App) -> bool {
         self.now_playing.read(cx).focus_handle(cx).is_focused(window)
@@ -2199,6 +2206,10 @@ impl MainWindow {
 
     fn confirming(&self) -> bool {
         self.cache_card.is_open() || self.history_card_open()
+    }
+
+    pub(crate) fn accepts_plugin_input(&self) -> bool {
+        self.welcome.is_none() && !self.settings.as_ref().is_some_and(settings::Settings::reviewing_grants)
     }
 
     fn dismiss_transients(&mut self, cx: &mut Context<Self>) {

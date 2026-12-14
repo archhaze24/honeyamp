@@ -2936,9 +2936,12 @@ dependencies = [
 name = "honeyamp-plugins"
 version = "0.4.0"
 dependencies = [
+ "base64",
  "ed25519-dalek",
+ "getrandom 0.4.3",
  "honeyamp-artist-pictures",
  "honeyamp-lrclib",
+ "percent-encoding",
  "rusqlite",
  "semver",
  "serde",

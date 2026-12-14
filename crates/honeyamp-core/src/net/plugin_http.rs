@@ -3,6 +3,9 @@
 
 use std::io::Read;
 use std::net::IpAddr;
+use std::time::Duration;
+
+use super::HttpResponse;
 
 use ureq::config::Config;
 use ureq::http::Uri;
@@ -101,6 +104,25 @@ pub fn fetch_for(
     timeout: std::time::Duration,
     allowed: impl Fn() -> bool,
 ) -> Result<Vec<u8>, String> {
+    let (response, _) = fetch_status_for(url, host, max_bytes, timeout, allowed)?;
+    if !(200..300).contains(&response.status) {
+        return Err(format!("HTTP status {}", response.status));
+    }
+    Ok(response.body)
+}
+
+/// Return the status and the optional retry delay for a rate limited request.
+/// Only successful responses include a body.
+///
+/// # Errors
+/// Rejects redirects, invalid targets, loss of access, transport failures and oversized bodies.
+pub fn fetch_status_for(
+    url: &str,
+    host: &str,
+    max_bytes: usize,
+    timeout: Duration,
+    allowed: impl Fn() -> bool,
+) -> Result<(HttpResponse, Option<Duration>), String> {
     if timeout.is_zero() {
         return Err(DENIED.into());
     }
@@ -113,10 +135,28 @@ pub fn fetch_for(
         return Err(DENIED.into());
     }
     let response = agent.get(uri).call().map_err(|_| "HTTPS request failed")?;
-    if !response.status().is_success() {
-        return Err(format!("HTTP status {}", response.status().as_u16()));
+    let status = response.status().as_u16();
+    let retry_after = response.headers().get("retry-after").and_then(|value| value.to_str().ok());
+    let delay = retry_after.and_then(|value| super::retry_delay(value, super::unix_now()));
+    finish(status, delay, response.into_body().into_reader(), max_bytes, allowed)
+}
+
+fn finish(
+    status: u16,
+    delay: Option<Duration>,
+    reader: impl Read,
+    max_bytes: usize,
+    allowed: impl Fn() -> bool,
+) -> Result<(HttpResponse, Option<Duration>), String> {
+    if !allowed() {
+        return Err(DENIED.into());
     }
-    read_body(response.into_body().into_reader(), max_bytes, allowed)
+    let body = match status {
+        200..=299 => read_body(reader, max_bytes, allowed)?,
+        400..=599 => Vec::new(),
+        _ => return Err(format!("HTTP status {status}")),
+    };
+    Ok((HttpResponse { status, body }, if status == 429 { delay } else { None }))
 }
 
 pub(super) fn agent(timeout: std::time::Duration) -> ureq::Agent {
@@ -189,6 +229,22 @@ mod tests {
         let url = "https://api.example.org/private";
         assert!(fetch(url, "example.org", 1, || panic!("wrong host")).is_err());
         assert_eq!(fetch(url, "api.example.org", 1, || false).unwrap_err(), DENIED);
+        assert_eq!(fetch_status_for(url, "api.example.org", 1, Duration::ZERO, || true).unwrap_err(), DENIED);
+    }
+
+    #[test]
+    fn error_statuses_never_expose_bodies_or_redirects() {
+        let delay = Some(Duration::from_secs(30));
+        let reply = |status, allowed| finish(status, delay, b"private".as_slice(), 1, || allowed);
+        for status in [401, 403, 429, 503] {
+            let (response, retry) = reply(status, true).unwrap();
+            assert_eq!(response, HttpResponse { status, body: Vec::new() });
+            assert_eq!(retry, if status == 429 { delay } else { None });
+            assert_eq!(reply(status, false).unwrap_err(), DENIED);
+        }
+        for status in [301, 302, 307, 308] {
+            assert!(reply(status, true).is_err());
+        }
     }
 
     #[test]

@@ -103,6 +103,37 @@ CREATE TABLE key_moves(
     "ALTER TABLE session_entries ADD COLUMN source_playlist_id INTEGER;
      ALTER TABLE session_entries ADD COLUMN source_entry_id INTEGER;",
     playlists::COVER_MIGRATION,
+    playlists::LIBRARY_MIGRATION,
+    "
+ALTER TABLE session RENAME TO old_session;
+ALTER TABLE session_entries RENAME TO old_session_entries;
+CREATE TABLE session(
+    library TEXT PRIMARY KEY,
+    active INTEGER NOT NULL,
+    cursor_kind TEXT NOT NULL CHECK (cursor_kind IN ('at', 'gap')),
+    cursor_position INTEGER NOT NULL,
+    shuffle TEXT NOT NULL,
+    position_ms INTEGER NOT NULL) WITHOUT ROWID;
+CREATE UNIQUE INDEX active_session ON session(active) WHERE active = 1;
+CREATE TABLE session_entries(
+    library TEXT NOT NULL,
+    list_index INTEGER NOT NULL,
+    play_position INTEGER NOT NULL,
+    track_key TEXT NOT NULL,
+    album_key TEXT NOT NULL,
+    path TEXT NOT NULL,
+    group_id INTEGER,
+    group_size INTEGER,
+    remote_json TEXT,
+    playlist_id INTEGER,
+    playlist_name TEXT,
+    source_playlist_id INTEGER,
+    source_entry_id INTEGER,
+    PRIMARY KEY (library, list_index)) WITHOUT ROWID;
+INSERT INTO session SELECT '', 1, cursor_kind, cursor_position, shuffle, position_ms FROM old_session;
+INSERT INTO session_entries SELECT '', * FROM old_session_entries;
+DROP TABLE old_session_entries;
+DROP TABLE old_session;",
 ];
 
 /// The settings key of the output delay correction of a device: the prefix and the device's
@@ -673,25 +704,45 @@ impl UserStore {
 
     /// The most recent plays, newest first.
     pub fn recent_plays(&self, limit: usize) -> Result<Vec<Play>, StoreError> {
+        Ok(self.plays_before(None, limit)?.into_iter().map(|(_, play)| play).collect())
+    }
+
+    /// Read plays strictly before a (start time in Unix milliseconds, row ID) cursor.
+    /// The ID keeps plays with identical timestamps distinct across page boundaries.
+    pub fn plays_before(&self, before: Option<(i64, i64)>, limit: usize) -> Result<Vec<(i64, Play)>, StoreError> {
+        let (started_at, id) = before.unwrap_or((i64::MAX, i64::MAX));
         let mut statement = self.conn.prepare(
-            "SELECT track_key, album_key, started_at_ms, heard_ms FROM plays \
-             ORDER BY started_at_ms DESC, id DESC LIMIT ?1",
+            "SELECT id, track_key, album_key, started_at_ms, heard_ms FROM plays
+             WHERE (started_at_ms, id) < (?1, ?2)
+             ORDER BY started_at_ms DESC, id DESC LIMIT ?3",
         )?;
-        let rows = statement.query_map([limit_param(limit)], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?, row.get::<_, i64>(3)?))
-        })?;
+        let mut rows = statement.query([started_at, id, limit_param(limit)])?;
         let mut plays = Vec::new();
-        for row in rows {
-            let (track_key, album_key, started, heard) = row?;
-            let heard = u64::try_from(heard).map_err(|_| StoreError::TimeOutOfRange)?;
-            plays.push(Play {
-                track_key,
-                album_key,
-                started_at: millis_to_time(started)?,
+        while let Some(row) = rows.next()? {
+            let heard = u64::try_from(row.get::<_, i64>(4)?).map_err(|_| StoreError::TimeOutOfRange)?;
+            let play = Play {
+                track_key: row.get(1)?,
+                album_key: row.get(2)?,
+                started_at: millis_to_time(row.get(3)?)?,
                 heard: Duration::from_millis(heard),
-            });
+            };
+            plays.push((row.get(0)?, play));
         }
         Ok(plays)
+    }
+
+    /// Return the count and latest start time in Unix milliseconds for each requested
+    /// track, in request order. All lookups see the same history snapshot.
+    pub fn track_history(&mut self, keys: &[String]) -> Result<Vec<(i64, Option<i64>)>, StoreError> {
+        let tx = self.conn.transaction()?;
+        let mut statement = tx.prepare("SELECT COUNT(*), MAX(started_at_ms) FROM plays WHERE track_key = ?1")?;
+        let mut counts = Vec::with_capacity(keys.len());
+        for key in keys {
+            counts.push(statement.query_row([key], |row| Ok((row.get(0)?, row.get(1)?)))?);
+        }
+        drop(statement);
+        tx.commit()?;
+        Ok(counts)
     }
 
     /// The lyric offset of a track in milliseconds; positive shows lines later. 0 when none
@@ -784,20 +835,22 @@ impl UserStore {
 
     /// Saves the session, replacing the previous one in a single transaction.
     pub fn save_session(&mut self, session: &Session) -> Result<(), StoreError> {
-        self.write_session(&session.queue, session.queue.cursor, session.position, None)
+        self.write_session("", &session.queue, session.queue.cursor, session.position, None)
     }
 
     pub(crate) fn save_playback(
         &mut self,
+        library: &str,
         queue: &Arc<QueueSnapshot>,
         cursor: Cursor,
         position: Duration,
     ) -> Result<(), StoreError> {
-        self.write_session(queue, cursor, position, Some(Arc::downgrade(queue)))
+        self.write_session(library, queue, cursor, position, Some(Arc::downgrade(queue)))
     }
 
     fn write_session(
         &mut self,
+        library: &str,
         queue: &QueueSnapshot,
         cursor: Cursor,
         position: Duration,
@@ -816,8 +869,9 @@ impl UserStore {
             && *previous == version
             && saved.ptr_eq(current)
             && transaction.execute(
-                "UPDATE session SET cursor_kind = ?1, cursor_position = ?2, position_ms = ?3 WHERE id = 1",
-                params![kind, at, millis],
+                "UPDATE session SET cursor_kind = ?1, cursor_position = ?2, position_ms = ?3
+                 WHERE active = 1 AND library = ?4",
+                params![kind, at, millis, library],
             )? == 1
         {
             transaction.commit()?;
@@ -830,17 +884,18 @@ impl UserStore {
                 _ => return Err(StoreError::CorruptSession("the play order is not a permutation")),
             }
         }
-        transaction.execute("DELETE FROM session_entries", [])?;
-        transaction.execute("DELETE FROM session", [])?;
+        transaction.execute("DELETE FROM session_entries WHERE library = ?1", [library])?;
+        transaction.execute("UPDATE session SET active = 0 WHERE active = 1 AND library != ?1", [library])?;
         transaction.execute(
-            "INSERT INTO session(id, cursor_kind, cursor_position, shuffle, position_ms) VALUES (1, ?1, ?2, ?3, ?4)",
-            params![kind, at, queue.shuffle.name(), millis],
+            "INSERT OR REPLACE INTO session(library, active, cursor_kind, cursor_position, shuffle, position_ms)
+             VALUES (?5, 1, ?1, ?2, ?3, ?4)",
+            params![kind, at, queue.shuffle.name(), millis, library],
         )?;
         {
             let mut insert = transaction.prepare(
                 "INSERT INTO session_entries(list_index, play_position, track_key, album_key, path, group_id, group_size, \
-                 remote_json, playlist_id, playlist_name, source_playlist_id, source_entry_id) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                 remote_json, playlist_id, playlist_name, source_playlist_id, source_entry_id, library) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             )?;
             for (index, (entry, position)) in queue.entries.iter().zip(&play_positions).enumerate() {
                 let position = position.ok_or(StoreError::CorruptSession("the play order misses a track"))?;
@@ -870,6 +925,7 @@ impl UserStore {
                     entry.playlist.as_ref().map(|p| p.name.as_ref()),
                     origin.map(|(playlist, _)| playlist),
                     origin.map(|(_, entry)| entry),
+                    library,
                 ])?;
             }
         }
@@ -883,22 +939,29 @@ impl UserStore {
     /// it. Pass the queue to [`Queue::from_snapshot`](crate::queue::Queue::from_snapshot),
     /// which checks the rest.
     pub fn load_session(&mut self) -> Result<Option<Session>, StoreError> {
+        Ok(self.load_session_for(None)?.map(|(_, session)| session))
+    }
+
+    /// None selects the last active library. The empty key denotes Local.
+    pub(crate) fn load_session_for(&mut self, library: Option<&str>) -> Result<Option<(String, Session)>, StoreError> {
         let transaction = self.conn.transaction()?;
         let header = transaction
             .query_row(
-                "SELECT cursor_kind, cursor_position, shuffle, position_ms FROM session WHERE id = 1",
-                [],
+                "SELECT cursor_kind, cursor_position, shuffle, position_ms, library FROM session
+                 WHERE library = ?1 OR (?1 IS NULL AND active = 1)",
+                [library],
                 |row| {
                     Ok((
                         row.get::<_, String>(0)?,
                         row.get::<_, i64>(1)?,
                         row.get::<_, String>(2)?,
                         row.get::<_, i64>(3)?,
+                        row.get::<_, String>(4)?,
                     ))
                 },
             )
             .optional()?;
-        let Some((cursor_kind, cursor_position, shuffle, position_ms)) = header else {
+        let Some((cursor_kind, cursor_position, shuffle, position_ms, library)) = header else {
             return Ok(None);
         };
         let cursor_position =
@@ -915,9 +978,9 @@ impl UserStore {
         let mut statement = transaction.prepare(
             "SELECT list_index, play_position, track_key, album_key, path, group_id, group_size, remote_json, \
              playlist_id, playlist_name, source_playlist_id, source_entry_id \
-             FROM session_entries ORDER BY list_index",
+             FROM session_entries WHERE library = ?1 ORDER BY list_index",
         )?;
-        let rows = statement.query_map([], |row| {
+        let rows = statement.query_map([&library], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
                 row.get::<_, i64>(1)?,
@@ -990,13 +1053,14 @@ impl UserStore {
         }
         let order = order.into_iter().collect::<Option<Vec<usize>>>();
         let order = order.ok_or(StoreError::CorruptSession("the play order is not a permutation"))?;
-        Ok(Some(Session {
+        let session = Session {
             queue: QueueSnapshot { entries, order, cursor, shuffle },
             position: Duration::from_millis(position),
-        }))
+        };
+        Ok(Some((library, session)))
     }
 
-    /// Removes the saved session.
+    /// Removes all saved playback sessions.
     pub fn clear_session(&mut self) -> Result<(), StoreError> {
         self.saved_queue = None;
         let transaction = self.conn.transaction()?;
@@ -1401,11 +1465,11 @@ mod tests {
             store.conn.query_row("SELECT total_changes()", [], |row| row.get(0)).unwrap()
         };
         let before = changes(&store);
-        store.save_playback(&queue, queue.cursor, original.position).unwrap();
+        store.save_playback("", &queue, queue.cursor, original.position).unwrap();
         let first = changes(&store);
         assert_eq!(first - before, 10_001);
         for cursor in [queue.cursor, Cursor::At(2), Cursor::Gap(3)] {
-            store.save_playback(&queue, cursor, Duration::ZERO).unwrap();
+            store.save_playback("", &queue, cursor, Duration::ZERO).unwrap();
         }
         assert_eq!(changes(&store) - first, 3);
         let saved = store.load_session().unwrap().unwrap();
@@ -1421,9 +1485,9 @@ mod tests {
         let mut store = UserStore::open(&path).unwrap();
         let other = UserStore::open(&path).unwrap();
         let queue = Arc::new(session().queue);
-        store.save_playback(&queue, queue.cursor, Duration::ZERO).unwrap();
+        store.save_playback("", &queue, queue.cursor, Duration::ZERO).unwrap();
         other.conn.execute("UPDATE session_entries SET track_key = 'another'", []).unwrap();
-        store.save_playback(&queue, queue.cursor, session().position).unwrap();
+        store.save_playback("", &queue, queue.cursor, session().position).unwrap();
         assert_eq!(store.load_session().unwrap(), Some(session()));
     }
 
@@ -1441,10 +1505,10 @@ mod tests {
                  BEGIN SELECT RAISE(ABORT, 'save failed'); END;",
             )
             .unwrap();
-        assert!(store.save_playback(&queue, queue.cursor, Duration::ZERO).is_err());
+        assert!(store.save_playback("", &queue, queue.cursor, Duration::ZERO).is_err());
         assert_eq!(store.load_session().unwrap(), Some(session()));
         store.conn.execute_batch("DROP TRIGGER fail_save").unwrap();
-        store.save_playback(&queue, queue.cursor, changed.position).unwrap();
+        store.save_playback("", &queue, queue.cursor, changed.position).unwrap();
         assert_eq!(store.load_session().unwrap(), Some(changed));
     }
 

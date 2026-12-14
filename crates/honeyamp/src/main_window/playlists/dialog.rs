@@ -15,6 +15,10 @@ use honeyamp_ui::{
 use super::{Change, MainWindow, PlaylistSummary, PlaylistTrack};
 use crate::{keyseq, main_window::popup_motion::PopupMotion};
 
+#[path = "rules.rs"]
+mod rules;
+use rules::{Cell, Rules};
+
 const ROW: f32 = 36.0;
 const MAX_ROWS: usize = 8;
 
@@ -25,9 +29,11 @@ pub(super) enum Kind {
     AddTo(Vec<PlaylistTrack>),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Focus {
     Input,
+    StartRules,
+    Rule(Cell),
     Row(usize),
     Cancel,
     Confirm,
@@ -39,6 +45,7 @@ pub(in crate::main_window) struct Dialog {
     handle: FocusHandle,
     input: Entity<TextInput>,
     focus: Focus,
+    rules: Option<Rules>,
     // Keep the count visible while the save already owns the tracks and the card fades out.
     pick_count: usize,
     destinations: Vec<PlaylistSummary>,
@@ -49,11 +56,23 @@ pub(in crate::main_window) struct Dialog {
 }
 
 impl Dialog {
+    pub(super) fn close(&mut self, cx: &App) {
+        if let Some(rules) = &mut self.rules {
+            rules.cancel();
+        }
+        let clock = Clock::global(cx);
+        self.closing = true;
+        self.shown = clock.tween(self.shown.value(clock.now()), 0.0, Motion::POPUP_HIDE);
+    }
+
     fn has_input(&self) -> bool {
         matches!(self.kind, Kind::New(_) | Kind::Rename(_))
     }
 
     fn ready(&self, cx: &App) -> bool {
+        if let Some(rules) = &self.rules {
+            return rules.ready(cx) && !self.input.read(cx).text().trim().is_empty();
+        }
         match self.kind {
             Kind::New(_) | Kind::Rename(_) => {
                 let name = self.input.read(cx).text().trim();
@@ -76,8 +95,13 @@ impl Dialog {
         if let Focus::Row(index) = focus {
             self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
         }
-        if focus == Focus::Input {
-            window.focus(&self.input.read(cx).focus_handle(cx), cx);
+        if let Focus::Rule(cell) = focus
+            && let Some(index) = cell.index()
+        {
+            self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        }
+        if let Some(input) = self.focused_input() {
+            window.focus(&input.read(cx).focus_handle(cx), cx);
         } else {
             window.focus(&self.handle, cx);
         }
@@ -85,6 +109,9 @@ impl Dialog {
     }
 
     fn step(&self, backward: bool, tab: bool, cx: &App) -> Focus {
+        if self.rules.is_some() || self.offer_rules(cx) {
+            return self.rule_step(backward, cx);
+        }
         let rows = self.rows();
         let first = if self.has_input() {
             Focus::Input
@@ -118,6 +145,9 @@ impl MainWindow {
                 && let Some(dialog) = &this.playlists.dialog
                 && &dialog.input == input
             {
+                if dialog.rules.is_some() {
+                    this.preview_rules(cx);
+                }
                 cx.notify();
             }
         })
@@ -137,6 +167,7 @@ impl MainWindow {
             handle: cx.focus_handle(),
             input,
             focus: Focus::Cancel,
+            rules: None,
             destinations,
             scroll: UniformListScrollHandle::new(),
             motion: PopupMotion::default(),
@@ -168,6 +199,14 @@ impl MainWindow {
         }
         let change = match focus {
             Focus::Cancel => None,
+            Focus::StartRules => return self.start_rules(window, cx),
+            Focus::Rule(cell) => return self.edit_rule(cell, window, cx),
+            Focus::Confirm if dialog.rules.is_some() => {
+                if dialog.ready(cx) {
+                    self.request_rules(rules::Operation::Save, cx);
+                }
+                return;
+            }
             Focus::Input => {
                 dialog.focus(Focus::Input, window, cx);
                 return;
@@ -196,9 +235,7 @@ impl MainWindow {
             }
             Focus::Confirm => return,
         };
-        let clock = Clock::global(cx);
-        dialog.closing = true;
-        dialog.shown = clock.tween(dialog.shown.value(clock.now()), 0.0, Motion::POPUP_HIDE);
+        dialog.close(cx);
         if let Some(change) = change {
             self.save_playlist(change, cx);
         }
@@ -217,7 +254,7 @@ impl MainWindow {
             cx.stop_propagation();
             return;
         }
-        let typing = dialog.focus == Focus::Input;
+        let typing = dialog.focused_input().is_some();
         let Some((stroke, _)) = keyseq::read(key, keyseq::layout(cx), typing) else { return };
         let mods = stroke.modifiers;
         let mut focus = None;
@@ -228,12 +265,15 @@ impl MainWindow {
             Key::Enter if typing => action = Some(Focus::Confirm),
             Key::Enter => action = Some(dialog.focus),
             Key::Tab => focus = Some(dialog.step(mods.shift, true, cx)),
-            Key::Up => focus = Some(dialog.step(true, false, cx)),
-            Key::Down => focus = Some(dialog.step(false, false, cx)),
+            Key::Up => focus = Some(dialog.rule_vertical(true, cx)),
+            Key::Down => focus = Some(dialog.rule_vertical(false, cx)),
             _ if typing => return,
+            Key::Space if dialog.rules.is_some() || dialog.focus == Focus::StartRules => action = Some(dialog.focus),
             Key::Space => return,
-            Key::Char('k' | 'h') | Key::Left => focus = Some(dialog.step(true, false, cx)),
-            Key::Char('j' | 'l') | Key::Right => focus = Some(dialog.step(false, false, cx)),
+            Key::Char('k') => focus = Some(dialog.rule_vertical(true, cx)),
+            Key::Char('j') => focus = Some(dialog.rule_vertical(false, cx)),
+            Key::Char('h') | Key::Left => focus = Some(dialog.step(true, false, cx)),
+            Key::Char('l') | Key::Right => focus = Some(dialog.step(false, false, cx)),
             Key::Char('/') if dialog.has_input() => focus = Some(Focus::Input),
             Key::Home if dialog.rows() > 0 => focus = Some(Focus::Row(0)),
             Key::End if dialog.rows() > 0 => focus = Some(Focus::Row(dialog.rows() - 1)),
@@ -245,7 +285,9 @@ impl MainWindow {
             }
             dialog.focus(focus, window, cx);
         }
-        if let Some(action) = action {
+        if let Some(action) = action
+            && !held
+        {
             self.playlist_dialog_action(action, window, cx);
         }
         cx.stop_propagation();
@@ -281,13 +323,15 @@ impl MainWindow {
         motion.begin(window, cx);
         motion.opacity(amount);
         let (heading, label) = match &dialog.kind {
+            _ if dialog.rules.is_some() => ("playlist-rules", "playlist-save"),
             Kind::New(_) => ("playlist-new", "playlist-create"),
             Kind::Rename(_) => ("playlist-rename", "playlist-save"),
             Kind::Delete(_) => ("playlist-delete", "playlist-delete"),
             Kind::AddTo(_) => ("playlist-add", ""),
         };
         let viewport = window.viewport_size();
-        let width = (f32::from(viewport.width) - 24.0).clamp(1.0, 460.0);
+        let max_width = if dialog.rules.is_some() { 620.0 } else { 460.0 };
+        let width = (f32::from(viewport.width) - 24.0).clamp(1.0, max_width);
         let mut card = div()
             .relative()
             .flex()
@@ -361,6 +405,11 @@ impl MainWindow {
             );
         }
         let mut actions = div().flex().gap(px(8.0)).justify_end().flex_wrap();
+        if let Some(rules) = &dialog.rules {
+            card = card.child(dialog.rule_panel(rules, palette, viewport, cx));
+        } else if dialog.offer_rules(cx) {
+            actions = actions.child(dialog.button(Focus::StartRules, tr("playlist-rules").to_owned(), palette, cx));
+        }
         actions = actions.child(dialog.button(Focus::Cancel, tr("ui-cancel").to_owned(), palette, cx));
         if !label.is_empty() {
             let text = tr(label).trim_end_matches('…').to_owned();
@@ -447,7 +496,11 @@ impl Dialog {
             white(0.08)
         };
         div()
-            .id(if primary { "playlist-confirm" } else { "playlist-cancel" })
+            .id(match focus {
+                Focus::Confirm => "playlist-confirm",
+                Focus::StartRules => "playlist-rules",
+                _ => "playlist-cancel",
+            })
             .relative()
             .flex()
             .items_center()

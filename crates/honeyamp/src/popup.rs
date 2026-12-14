@@ -106,6 +106,7 @@ impl PopupWindow {
         let subscriptions = [
             cx.subscribe_in(&popup, window, Self::on_popup_event),
             cx.observe_window_activation(window, |this, window, cx| {
+                crate::api::plugin_focus(window.is_window_active(), cx);
                 if window.is_window_active() {
                     this.was_active = true;
                 } else {

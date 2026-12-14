@@ -45,6 +45,155 @@ fn a_source_can_play_one_local_track_when_playlists_are_disabled() {
 }
 
 #[test]
+fn radio_continuations_only_extend_the_requested_playing_queue() {
+    use honeyamp_core::net::{Http, HttpError, HttpResponse, playback::Remote};
+    use std::sync::Arc;
+
+    struct Offline;
+    impl Http for Offline {
+        fn get(&self, _: &str) -> Result<HttpResponse, HttpError> {
+            Ok(HttpResponse { status: 404, body: Vec::new() })
+        }
+    }
+
+    require_encoders!();
+    let fixture = Fixture::new(4_000);
+    let mut config = fixture.config();
+    config.network.enabled = true;
+    let (mut options, mut audio) = fixture.manual_options(config);
+    options.http = Some(Arc::new(Offline));
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    let provider = "example.radio";
+    let digest = [1; 32];
+    let item = |source: &str, digest| {
+        Arc::new(Remote::new(
+            source.into(),
+            digest,
+            "song".into(),
+            &honeyamp_plugins::source::Stream {
+                url: "https://audio.example.org/radio.wav".into(),
+                title: "Radio".into(),
+                artist: "Sky".into(),
+                album: "Moon".into(),
+                duration_ms: 12000,
+                extension: "wav".into(),
+            },
+        ))
+    };
+    let track = item(provider, digest);
+    let batch = |tail, tracks| Request::ContinueLibrary { provider: provider.into(), digest, tail, tracks };
+    let grants = || Request::StreamGrants(vec![(provider.into(), digest), ("other".into(), digest)]);
+    let targets = vec![Target::Track(h.track("Alpha 1")), Target::Track(h.track("Alpha 2"))];
+    let play = || Request::LibrarySelection(provider.into(), targets.clone(), None);
+    h.player.send(play());
+    audio.advance(&mut h, 100);
+    let old = h.entry("Alpha 2").0;
+    h.player.send(batch(old, vec![track.clone()]));
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 2, "no grants yet");
+    h.player.send(grants());
+    h.player.send(play());
+    audio.advance(&mut h, 150);
+    let tail = h.entry("Alpha 2").0;
+    assert_ne!(old, tail);
+    let current = h.state.queue.current.unwrap();
+    for rejected in [
+        batch(old, vec![track.clone()]),
+        batch(current.0, vec![track.clone()]),
+        batch(tail, vec![]),
+        batch(tail, vec![track.clone(); 21]),
+        batch(tail, vec![track.clone(), item("other", digest)]),
+        batch(tail, vec![track.clone(), item(provider, [2; 32])]),
+        Request::ContinueLibrary { provider: "other".into(), digest, tail, tracks: vec![item("other", digest)] },
+    ] {
+        h.player.send(rejected);
+    }
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 2);
+    h.player.send(Request::StreamGrants(vec![(provider.into(), [2; 32])]));
+    h.player.send(batch(tail, vec![track.clone()]));
+    h.player.send(grants());
+    h.player.command(Command::Network(Switch::Off)).unwrap();
+    h.player.send(batch(tail, vec![track.clone()]));
+    h.player.command(Command::Network(Switch::On)).unwrap();
+    h.player.command(Command::Pause).unwrap();
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Paused);
+    h.player.send(batch(tail, vec![track.clone()]));
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 2);
+    h.player.command(Command::Play).unwrap();
+    audio.advance(&mut h, 100);
+    h.player.send(batch(tail, vec![track.clone(); 20]));
+    h.player.send(batch(tail, vec![track.clone()]));
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 22);
+    assert_eq!(h.state.queue.current, Some(current));
+    assert_eq!(h.state.playback, Playback::Playing);
+    assert_eq!(h.state.position, Duration::from_millis(250));
+    assert_eq!(&h.queue_titles()[..3], ["Alpha 1", "Alpha 2", "Radio"]);
+    let tail = h.state.queue.albums.last().unwrap().tracks.last().unwrap().entry.0;
+    h.player.command(Command::Stop).unwrap();
+    h.player.send(batch(tail, vec![track]));
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Stopped);
+    assert_eq!(h.state.queue.track_count, 22);
+}
+
+#[test]
+fn library_sessions_resume_independently_across_switches_and_restart() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    let provider = "example.music";
+    let grants = || Request::StreamGrants(vec![(provider.into(), [1; 32])]);
+    h.player.send(grants());
+    h.player.send(Request::PlayTracks(vec![h.track("Alpha 1"), h.track("Alpha 2")]));
+    h.player.command(Command::Next).unwrap();
+    audio.advance(&mut h, 450);
+    let first = h.state.queue.current.unwrap();
+    h.player.send(Request::LibrarySelection(provider.into(), vec![Target::Track(h.track("Bravo 2"))], None));
+    audio.advance(&mut h, 850);
+    assert_eq!(h.state.playing_library.as_deref(), Some(provider));
+    assert_eq!(h.queue_titles(), ["Bravo 2"]);
+    h.player.send(Request::ResumeLibrary(Some("missing".into())));
+    h.sync_playback();
+    assert_eq!(h.now(), Some("Bravo 2"));
+    h.player.send(Request::ResumeLibrary(None));
+    h.sync_playback();
+    assert_eq!(h.state.playing_library, None);
+    assert_eq!(h.queue_titles(), ["Alpha 1", "Alpha 2"]);
+    assert_eq!(h.now(), Some("Alpha 2"));
+    assert_ne!(h.state.queue.current, Some(first));
+    assert_eq!(h.state.position, Duration::from_millis(450));
+    audio.advance(&mut h, 100);
+    h.player.send(Request::StreamGrants(Vec::new()));
+    h.player.send(Request::ResumeLibrary(Some(provider.into())));
+    h.sync_playback();
+    assert_eq!(h.now(), Some("Alpha 2"));
+    assert_eq!(h.state.playback, Playback::Playing);
+    h.player.send(grants());
+    h.player.send(Request::ResumeLibrary(Some(provider.into())));
+    h.sync_playback();
+    assert_eq!(h.now(), Some("Bravo 2"));
+    assert_eq!(h.state.position, Duration::from_millis(850));
+    h.player.shutdown();
+
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.wait("the provider queue", |h| h.now() == Some("Bravo 2"));
+    assert_eq!(h.state.playing_library.as_deref(), Some(provider));
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert_eq!(h.state.position, Duration::from_millis(850));
+    h.player.send(Request::ResumeLibrary(None));
+    h.sync_playback();
+    assert_eq!(h.now(), Some("Alpha 2"));
+    assert_eq!(h.state.position, Duration::from_millis(550));
+}
+
+#[test]
 fn a_saved_stream_restores_offline_without_opening_a_file_or_losing_position() {
     require_encoders!();
     let fixture = Fixture::new(3_000);

@@ -61,7 +61,7 @@ pub(crate) fn sync(state: &PlayerState, cx: &mut App) -> (bool, bool) {
     if first || matches!(state.setup, Some(SetupStatus::Complete { .. })) {
         setup.status = state.setup;
     }
-    setup.online.set(state.ui.network && matches!(state.setup, Some(SetupStatus::Complete { .. })));
+    setup.online.set(state.ui.network && matches!(setup.status, Some(SetupStatus::Complete { .. })));
     let language = setup.preview.unwrap_or(state.ui.language);
     let config = &mut cx.global_mut::<app::AppState>().config;
     config.appearance.language = state.ui.language;
@@ -243,6 +243,9 @@ fn finish(state: &Welcome, skip: bool, cx: &mut App) -> Result<(), String> {
     };
     store.finish_setup(lyrics, pictures).map_err(|e| e.to_string())?;
     cx.global_mut::<Setup>().status = Some(SetupStatus::Complete { lyrics, pictures });
+    let enabled = app::state(cx).config.network.enabled;
+    cx.global_mut::<Setup>().online.set(enabled);
+    crate::player::with(cx, |player, _| player.permissions_changed());
     Ok(())
 }
 

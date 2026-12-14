@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::{Manifest, Package, interfaces};
 
 mod sources;
+mod storage;
 pub use sources::{OFFICIAL_ID, OFFICIAL_KEY, OFFICIAL_URL, Source};
 
 #[derive(Debug, thiserror::Error)]
@@ -90,7 +91,22 @@ impl Registry {
             digest BLOB NOT NULL, manifest BLOB NOT NULL, approved BLOB, previous BLOB
         );
         CREATE TABLE IF NOT EXISTS selections(interface TEXT PRIMARY KEY NOT NULL, provider TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS account_keys(
+            id TEXT PRIMARY KEY NOT NULL, key TEXT NOT NULL DEFAULT (lower(hex(randomblob(24))))
+        );
+        CREATE TABLE IF NOT EXISTS retired_accounts(key TEXT PRIMARY KEY NOT NULL);
+        CREATE TRIGGER IF NOT EXISTS retire_account AFTER DELETE ON account_keys
+            BEGIN INSERT OR IGNORE INTO retired_accounts(key) VALUES(OLD.key); END;
+        CREATE TRIGGER IF NOT EXISTS remove_account_key AFTER DELETE ON packages
+            BEGIN DELETE FROM account_keys WHERE id=OLD.id; END;
+        CREATE TRIGGER IF NOT EXISTS revoke_account_key AFTER UPDATE OF approved ON packages
+            WHEN NEW.approved IS NULL BEGIN DELETE FROM account_keys WHERE id=OLD.id; END;
         CREATE TABLE IF NOT EXISTS settings(id TEXT PRIMARY KEY NOT NULL, overrides BLOB NOT NULL);
+        CREATE TABLE IF NOT EXISTS plugin_storage(
+            revision INTEGER PRIMARY KEY AUTOINCREMENT,
+            id TEXT NOT NULL, area TEXT NOT NULL, key TEXT NOT NULL, value BLOB NOT NULL,
+            UNIQUE(id,area,key)
+        );
         CREATE TABLE IF NOT EXISTS sources(
             id TEXT PRIMARY KEY NOT NULL, url TEXT NOT NULL, trust BLOB NOT NULL,
             active INTEGER NOT NULL, metadata BLOB, signature BLOB
@@ -189,8 +205,47 @@ impl Registry {
             return Err(Error::Changed);
         }
         sources::check_digest(&tx, id, reviewed)?;
+        if get(&tx, id)?.manifest.account.is_some() {
+            tx.execute("INSERT OR IGNORE INTO account_keys(id) VALUES(?1)", [id])?;
+        }
         resolve(&tx)?;
         tx.commit()?;
+        Ok(())
+    }
+
+    /// Opaque keychain address. A new approval after revocation gets a fresh address.
+    pub fn account_key(&self, id: &str, digest: [u8; 32]) -> Result<String> {
+        self.0
+            .query_row(
+                "SELECT key FROM account_keys JOIN packages USING(id)
+            WHERE id=?1 AND digest=?2 AND approved=digest",
+                params![id, digest],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or(Error::Disabled)
+    }
+
+    pub fn sign_out(&mut self, id: &str, digest: [u8; 32]) -> Result<String> {
+        let tx = self.0.transaction()?;
+        let old: String = tx.query_row(
+            "DELETE FROM account_keys WHERE id=?1 AND EXISTS(
+            SELECT 1 FROM packages WHERE id=?1 AND digest=?2 AND approved=digest) RETURNING key",
+            params![id, digest],
+            |r| r.get(0),
+        )?;
+        tx.execute("INSERT INTO account_keys(id) VALUES(?1)", [id])?;
+        tx.commit()?;
+        Ok(old)
+    }
+
+    pub fn retired_accounts(&self) -> Result<Vec<String>> {
+        let mut query = self.0.prepare("SELECT key FROM retired_accounts LIMIT 256")?;
+        Ok(query.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn account_removed(&self, key: &str) -> Result<()> {
+        self.0.execute("DELETE FROM retired_accounts WHERE key=?1", [key])?;
         Ok(())
     }
 
@@ -210,6 +265,7 @@ impl Registry {
             return Err(Error::Missing);
         }
         tx.execute("DELETE FROM settings WHERE id=?1", [id])?;
+        tx.execute("DELETE FROM plugin_storage WHERE id=?1", [id])?;
         // Keep explicit provider selections pinned. Removing a provider must
         // not silently route its calls to a different package.
         disable_dependents(&tx)?;

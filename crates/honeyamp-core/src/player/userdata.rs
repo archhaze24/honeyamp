@@ -66,6 +66,7 @@ pub(crate) enum Write {
         offset_ms: i64,
     },
     Session {
+        library: String,
         queue: Arc<QueueSnapshot>,
         cursor: Cursor,
         position: Duration,
@@ -252,8 +253,11 @@ impl UserData {
     }
 
     /// The saved session; `None` while the store cannot be read.
-    pub(crate) fn load_session(&mut self) -> Option<Result<Option<Session>, StoreError>> {
-        self.reader().map(UserStore::load_session)
+    pub(crate) fn load_session(
+        &mut self,
+        library: Option<&str>,
+    ) -> Option<Result<Option<(String, Session)>, StoreError>> {
+        self.reader().map(|store| store.load_session_for(library))
     }
 
     /// Stores a change. Returns at once; the writer reports failures other than a busy
@@ -352,7 +356,7 @@ fn apply(store: &mut UserStore, write: &Write) -> Result<Option<MergeReport>, St
             Ok(())
         }
         Write::LyricOffset { track, offset_ms } => store.set_lyric_offset(track, *offset_ms),
-        Write::Session { queue, cursor, position } => store.save_playback(queue, *cursor, *position),
+        Write::Session { library, queue, cursor, position } => store.save_playback(library, queue, *cursor, *position),
         Write::Setting { key, value } => store.set_setting(key, value),
         Write::SearchPick(pick) => store.save_search_pick(pick),
         Write::OutputDelayCorrection { device, correction_ms } => {
@@ -377,7 +381,7 @@ impl Writer {
     }
 }
 
-/// What the writer has still to write: in order, with only the newest session and the
+/// What the writer has still to write: in order, with the newest session per library and the
 /// newest value of each setting kept.
 #[derive(Default)]
 struct Backlog(VecDeque<Write>);
@@ -390,7 +394,9 @@ impl Backlog {
             return;
         }
         match &write {
-            Write::Session { .. } => self.0.retain(|queued| !matches!(queued, Write::Session { .. })),
+            Write::Session { library, .. } => {
+                self.0.retain(|queued| !matches!(queued, Write::Session { library: old, .. } if old == library));
+            }
             Write::Setting { key, .. } => {
                 self.0.retain(|queued| !matches!(queued, Write::Setting { key: queued_key, .. } if queued_key == key));
             }
@@ -630,17 +636,26 @@ mod tests {
             crate::queue::Placement::End,
         );
         let queue = Arc::new(pending.snapshot());
-        let session = |position| Write::Session { queue: queue.clone(), cursor: Cursor::Gap(0), position };
-        backlog.push(session(Duration::ZERO));
+        let session = |library: &str, position| Write::Session {
+            library: library.to_owned(),
+            queue: queue.clone(),
+            cursor: Cursor::Gap(0),
+            position,
+        };
+        backlog.push(session("", Duration::ZERO));
+        backlog.push(session("example.music", Duration::from_secs(3)));
         backlog.push(Write::Play(play("t1")));
         backlog.push(Write::Setting { key: "volume".into(), value: "1".into() });
-        backlog.push(session(Duration::from_secs(2)));
+        backlog.push(session("", Duration::from_secs(2)));
         backlog.push(Write::Setting { key: "volume".into(), value: "2".into() });
         backlog.push(Write::Play(play("t1")));
         let kinds: Vec<&str> = backlog.0.iter().map(describe).collect();
-        assert_eq!(kinds, ["a play", "the session", "a setting", "a play"]);
+        assert_eq!(kinds, ["the session", "a play", "the session", "a setting", "a play"]);
         let mut store = UserStore::open(":memory:").unwrap();
-        apply(&mut store, &backlog.0[1]).unwrap();
+        apply(&mut store, &backlog.0[0]).unwrap();
+        apply(&mut store, &backlog.0[2]).unwrap();
+        let (_, other) = store.load_session_for(Some("example.music")).unwrap().unwrap();
+        assert_eq!(other.position, Duration::from_secs(3));
         let saved = store.load_session().unwrap().unwrap();
         assert_eq!(saved.queue, *queue);
         assert_eq!(saved.position, Duration::from_secs(2));

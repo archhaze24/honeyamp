@@ -7,6 +7,7 @@ pub const MAX_MODULE: usize = 16 * 1024 * 1024;
 
 pub mod manifest;
 pub mod native;
+pub mod oauth;
 pub mod wasm;
 pub use manifest::{Action, Dependency, Manifest, Permission, Runtime};
 mod settings;

@@ -71,10 +71,29 @@ pub struct StartOptions {
 
 /// What other threads ask of the main thread.
 pub(crate) enum AppEvent {
+    PluginPlaylist {
+        scope: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        text: String,
+        reply: mpsc::SyncSender<Reply>,
+    },
+    AccountBrowser(String, std::sync::Arc<std::sync::atomic::AtomicBool>),
+    Credential {
+        address: String,
+        operation: honeyamp_core::net::account::Credential,
+        reply: mpsc::SyncSender<Result<Option<Vec<u8>>, String>>,
+    },
+    PluginKey {
+        key: gpui::Keystroke,
+        stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        reply: mpsc::SyncSender<bool>,
+    },
     /// A left click on the menu bar or tray icon: show the panel, or hide it.
     TogglePanel(Option<String>),
     /// A global shortcut and any activation token supplied by the compositor.
-    Hotkey { command: Command, activation_token: Option<String> },
+    Hotkey {
+        command: Command,
+        activation_token: Option<String>,
+    },
     /// An action from the tray, the hotkey, the media controls or the Dock.
     Dispatch {
         /// The action.
@@ -164,6 +183,12 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
     };
 
     let (events, receiver) = async_channel::unbounded::<AppEvent>();
+    let vault = events.clone();
+    honeyamp_core::net::account::install(move |address, operation| {
+        let (reply, rx) = mpsc::sync_channel(1);
+        vault.try_send(AppEvent::Credential { address, operation, reply }).map_err(|_| "Player unavailable.")?;
+        rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "Credential store timed out.")?
+    });
     let to_app = events.clone();
     let instance = match primary.serve(move |request| ask_app(&to_app, request)) {
         Ok(guard) => guard,
@@ -285,8 +310,74 @@ pub(crate) fn ask_app(events: &async_channel::Sender<AppEvent>, request: Request
     answer.recv_timeout(ANSWER_TIMEOUT).unwrap_or_else(|_| Reply::Error("honeyamp did not answer in time".into()))
 }
 
+#[derive(Default)]
+struct VaultQueue(Option<async_channel::Receiver<()>>);
+impl Global for VaultQueue {}
+
 fn handle_event(event: AppEvent, cx: &mut App) {
     match event {
+        AppEvent::PluginPlaylist { scope, text, reply } => {
+            if scope.load(std::sync::atomic::Ordering::Acquire) {
+                let _ = reply.send(Reply::Error("Library changed.".into()));
+            } else {
+                crate::api::answer(&text, reply, cx);
+            }
+        }
+        AppEvent::AccountBrowser(url, stop) => {
+            if !stop.load(std::sync::atomic::Ordering::Acquire)
+                && crate::main_window::setup::plugin_network(cx).allowed()
+            {
+                cx.open_url(&url);
+            }
+        }
+        AppEvent::Credential { address, operation, reply } => {
+            use honeyamp_core::net::account::Credential;
+            // A timed-out caller must never let a late write overtake sign-out.
+            let (done, next) = async_channel::bounded(1);
+            let previous = cx.default_global::<VaultQueue>().0.replace(next);
+            cx.spawn(async move |cx| {
+                if let Some(wait) = previous {
+                    let _ = wait.recv().await;
+                }
+                let result = match operation {
+                    Credential::Read => {
+                        cx.update(|cx| cx.read_credentials(&address)).await.map(|row| row.map(|(_, v)| v))
+                    }
+                    Credential::Write(bytes) => {
+                        cx.update(|cx| cx.write_credentials(&address, "honeyamp", &bytes)).await.map(|_| None)
+                    }
+                    Credential::Delete => cx.update(|cx| cx.delete_credentials(&address)).await.map(|_| None),
+                };
+                let _ = reply.send(result.map_err(|_| "System credential storage unavailable.".into()));
+                drop(done);
+            })
+            .detach();
+        }
+        AppEvent::PluginKey { key, stop, reply } => {
+            let accepted = main_window(cx).is_some_and(|main| {
+                if stop.load(std::sync::atomic::Ordering::Acquire)
+                    || !main.read(cx).is_ok_and(|view| view.accepts_plugin_input())
+                {
+                    return false;
+                }
+                let Some(active) = cx.active_window().filter(|w| {
+                    w.window_id() == main.window_id() || popup_window(cx) == Some(*w) || panel_window(cx) == Some(*w)
+                }) else {
+                    return false;
+                };
+                active
+                    .update(cx, |_, window, cx| {
+                        if !window.is_window_active() {
+                            return false;
+                        }
+                        let accepted = window.dispatch_keystroke(key.clone(), cx);
+                        window.dispatch_event(gpui::PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke: key }), cx);
+                        accepted
+                    })
+                    .unwrap_or(false)
+            });
+            let _ = reply.send(accepted);
+        }
         AppEvent::TogglePanel(activation_token) => toggle_panel(activation_token.as_deref(), cx),
         AppEvent::Hotkey { command, activation_token } => {
             let outcome = dispatch::dispatch_with_activation(
@@ -543,6 +634,7 @@ fn window_closed(cx: &mut App, id: WindowId) {
         player::with(cx, |player, _| player.end_search());
     }
     if main_closed {
+        crate::api::plugin_focus(false, cx);
         crate::main_window::setup::cancel_preview(cx);
         log::info("the main window is closed; honeyamp keeps running until `quit`");
         // Out of the Dock and the app switcher until the window opens again (macOS),
@@ -772,6 +864,27 @@ pub(crate) fn show_popup(
     cx: &mut App,
 ) -> Outcome {
     let shown = || Ok((!from_player).then(|| "popup shown".into()));
+    if crate::api::active_library(cx).is_some() {
+        if !main_window_open(cx) {
+            show_main_window(cx)?;
+        }
+        if let Some(main) = main_window(cx)
+            && main
+                .update(cx, |view, window, cx| {
+                    if !view.search_source(query.clone(), window, cx) {
+                        return false;
+                    }
+                    if !from_player {
+                        crate::platform::activate_window(window, activation_token);
+                    }
+                    true
+                })
+                .unwrap_or(false)
+        {
+            return shown();
+        }
+        return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+    }
     // Both hosts use the same search worker. Retire the previous host before
     // submitting the new query, so its close callback cannot clear new results.
     if let Some(main) = state(cx).main {
@@ -875,6 +988,7 @@ pub(crate) fn before_quit(cx: &mut App, hook: impl FnMut(&mut App) + 'static) ->
 /// the main window is, and stops the player, which saves its session. On macOS the
 /// process ends without unwinding, so nothing is saved later.
 fn save_before_quitting(cx: &mut App) {
+    crate::api::stop_plugins(cx);
     let quit = cx.default_global::<QuitHooks>();
     if std::mem::replace(&mut quit.done, true) {
         return;

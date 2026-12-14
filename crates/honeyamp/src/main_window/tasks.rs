@@ -199,7 +199,12 @@ impl MainWindow {
                 cx.notify();
             });
         }
-        let chip = chip(tasks);
+        self.player_task = chip(tasks);
+        self.refresh_task(cx);
+    }
+
+    pub(crate) fn refresh_task(&mut self, cx: &mut Context<Self>) {
+        let chip = crate::api::background_chip(cx).or_else(|| self.player_task.clone());
         self.player_bar.update(cx, |bar, cx| bar.set_task(chip, cx));
     }
 

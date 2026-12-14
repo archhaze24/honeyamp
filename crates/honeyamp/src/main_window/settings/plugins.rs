@@ -115,6 +115,13 @@ impl Review {
         if manifest.runtime == Runtime::Native {
             lines.push(tr("plugins-native").into())
         }
+        if let Some(account) = &manifest.account {
+            lines.push(honeyamp_i18n::format(
+                "plugins-account",
+                &[("host", account.api_host.clone().into()), ("scope", account.scope.clone().into())],
+            ));
+            lines.extend([account.authorization.clone(), account.token_url.clone()]);
+        }
         if manifest.repository.is_none() && !open_license(manifest.license.as_deref()) {
             lines.push(tr("plugins-closed").into())
         }
@@ -134,7 +141,9 @@ impl Review {
                 Permission::PlayerEvents => tr("plugins-player-events").to_owned(),
                 Permission::PlayerRead => tr("plugins-player-read").to_owned(),
                 Permission::PlaybackControl => tr("plugins-playback-control").to_owned(),
+                Permission::Input => tr("plugins-input").to_owned(),
                 Permission::LibraryRead => tr("plugins-library-read").to_owned(),
+                Permission::HistoryRead => tr("plugins-history-read").to_owned(),
                 Permission::PlaylistRead => tr("plugins-playlist-read").to_owned(),
                 Permission::PlaylistWrite => tr("plugins-playlist-write").to_owned(),
                 Permission::Network(host) => format!("{} {host}", tr("plugins-network")),

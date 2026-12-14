@@ -8,6 +8,8 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Added
 
+- Each music source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to return to its saved queue.
+- Plugins can add album grids, smart playlist rules, account sign-in and radio queues. Native plugins can run cancellable tasks, handle controller input and add actions to album and track menus.
 - Choose a playlist cover from a JPEG or PNG file. Plugins can supply covers too. Your choice takes priority.
 - Press `gp` to find the playing playlist or album and `gP` to jump straight to the playing track.
 - Click Shuffle or Repeat beside the volume control, or press `s` or `R`. Repeat loops the queue, the current album or playlist, or one track. Next still skips a track on single-track repeat.

@@ -765,6 +765,9 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
 }
 
 fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App) {
+    if shared.borrow().view.as_ref().is_none_or(|old| !Arc::ptr_eq(old.catalog.library(), view.catalog.library())) {
+        crate::api::library_changed(cx);
+    }
     let (table, clashes) = KeyTable::new(&view.catalog);
     if clashes > 0 {
         log::warn(format_args!("{clashes} album(s) share a grid key with another and are not shown"));

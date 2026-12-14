@@ -8,6 +8,13 @@ use super::{StoreError, TrackKey, UserStore};
 mod covers;
 pub use covers::{CoverLayer, MAX_PLAYLIST_COVER_BYTES, decode_playlist_cover};
 
+// Keep existing lists, including mixed ones, in the local library. A provider
+// can change its package digest without losing its playlists.
+pub(super) const LIBRARY_MIGRATION: &str = "
+ALTER TABLE playlists ADD COLUMN library TEXT CHECK (library IS NULL OR length(library) > 0);
+CREATE INDEX playlists_by_library ON playlists(library);
+";
+
 pub(super) const COVER_MIGRATION: &str = "
 CREATE TABLE playlist_covers(
     playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
@@ -94,12 +101,18 @@ pub enum PlaylistError {
 /// Access to the playlist feature for one user store.
 pub struct Playlists<'a> {
     conn: Option<&'a mut Connection>,
+    library: Option<&'a str>,
 }
 
 impl UserStore {
     /// Disabling access leaves every playlist intact.
     pub fn playlists(&mut self, enabled: bool) -> Playlists<'_> {
-        Playlists { conn: enabled.then_some(&mut self.conn) }
+        self.playlists_for(enabled, None)
+    }
+
+    /// None selects local playlists. Other libraries use their stable provider ID.
+    pub fn playlists_for<'a>(&'a mut self, enabled: bool, library: Option<&'a str>) -> Playlists<'a> {
+        Playlists { conn: enabled.then_some(&mut self.conn), library }
     }
 }
 
@@ -113,7 +126,7 @@ fn name_of(name: &str) -> Result<&str, PlaylistError> {
 
 const SUMMARY: &str = "SELECT id, name, revision,
     (SELECT COUNT(*) FROM playlist_entries WHERE playlist_id = playlists.id)
-    FROM playlists";
+    FROM playlists WHERE library IS ?1";
 
 fn summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<PlaylistSummary> {
     Ok(PlaylistSummary {
@@ -124,9 +137,11 @@ fn summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<PlaylistSummary> {
     })
 }
 
-fn read(tx: &Transaction<'_>, id: i64) -> Result<Playlist, PlaylistError> {
-    let summary =
-        tx.query_row(&format!("{SUMMARY} WHERE id = ?1"), [id], summary).optional()?.ok_or(PlaylistError::NotFound)?;
+fn read(tx: &Transaction<'_>, library: Option<&str>, id: i64) -> Result<Playlist, PlaylistError> {
+    let summary = tx
+        .query_row(&format!("{SUMMARY} AND id = ?2"), params![library, id], summary)
+        .optional()?
+        .ok_or(PlaylistError::NotFound)?;
     let mut statement = tx.prepare(
         "SELECT id, provider, track_key, remote_json FROM playlist_entries WHERE playlist_id = ?1 ORDER BY position",
     )?;
@@ -192,9 +207,12 @@ impl Playlists<'_> {
 
     /// Check the revision under the write lock, before touching any entries.
     fn begin(&mut self, id: i64, revision: i64) -> Result<Transaction<'_>, PlaylistError> {
+        let library = self.library;
         let tx = self.connection()?.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let current: i64 = tx
-            .query_row("SELECT revision FROM playlists WHERE id = ?1", [id], |row| row.get(0))
+            .query_row("SELECT revision FROM playlists WHERE id = ?1 AND library IS ?2", params![id, library], |row| {
+                row.get(0)
+            })
             .optional()?
             .ok_or(PlaylistError::NotFound)?;
         if current != revision {
@@ -207,13 +225,14 @@ impl Playlists<'_> {
     pub fn list(&self) -> Result<Vec<PlaylistSummary>, PlaylistError> {
         let conn = self.conn.as_deref().ok_or(PlaylistError::Disabled)?;
         let mut statement = conn.prepare(&format!("{SUMMARY} ORDER BY id"))?;
-        Ok(statement.query_map([], summary)?.collect::<Result<_, _>>()?)
+        Ok(statement.query_map([self.library], summary)?.collect::<Result<_, _>>()?)
     }
 
     /// Read the revision and its entries in one snapshot.
     pub fn get(&mut self, id: i64) -> Result<Playlist, PlaylistError> {
+        let library = self.library;
         let tx = self.connection()?.transaction()?;
-        let playlist = read(&tx, id)?;
+        let playlist = read(&tx, library, id)?;
         tx.commit()?;
         Ok(playlist)
     }
@@ -224,17 +243,22 @@ impl Playlists<'_> {
 
     /// Create the playlist and its initial entries in a single revision.
     pub fn create_with_tracks(&mut self, name: &str, tracks: &[PlaylistTrack]) -> Result<Playlist, PlaylistError> {
+        let library = self.library;
         let tx = self.connection()?.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let id =
-            tx.query_row("INSERT INTO playlists(name) VALUES (?1) RETURNING id", [name_of(name)?], |row| row.get(0))?;
+        let id = tx.query_row(
+            "INSERT INTO playlists(name, library) VALUES (?1, ?2) RETURNING id",
+            params![name_of(name)?, library],
+            |row| row.get(0),
+        )?;
         insert_tracks(&tx, id, tracks.iter().enumerate())?;
-        let playlist = read(&tx, id)?;
+        let playlist = read(&tx, library, id)?;
         tx.commit()?;
         Ok(playlist)
     }
 
     /// Append in selection order without rewriting existing entries.
     pub fn append(&mut self, id: i64, revision: i64, tracks: &[PlaylistTrack]) -> Result<Playlist, PlaylistError> {
+        let library = self.library;
         let tx = self.begin(id, revision)?;
         if !tracks.is_empty() {
             let start: i64 = tx.query_row(
@@ -245,18 +269,19 @@ impl Playlists<'_> {
             insert_tracks(&tx, id, (start as usize..).zip(tracks))?;
             tx.execute("UPDATE playlists SET revision = revision + 1 WHERE id = ?1", [id])?;
         }
-        let playlist = read(&tx, id)?;
+        let playlist = read(&tx, library, id)?;
         tx.commit()?;
         Ok(playlist)
     }
 
     pub fn rename(&mut self, id: i64, revision: i64, name: &str) -> Result<Playlist, PlaylistError> {
+        let library = self.library;
         let tx = self.begin(id, revision)?;
         tx.execute(
             "UPDATE playlists SET name = ?2, revision = revision + 1 WHERE id = ?1",
             params![id, name_of(name)?],
         )?;
-        let playlist = read(&tx, id)?;
+        let playlist = read(&tx, library, id)?;
         tx.commit()?;
         Ok(playlist)
     }
@@ -277,6 +302,7 @@ impl Playlists<'_> {
         revision: i64,
         items: &[PlaylistItem],
     ) -> Result<Playlist, PlaylistError> {
+        let library = self.library;
         let tx = self.begin(id, revision)?;
         // Park previous positions below zero to allow arbitrary swaps under
         // the unique constraint. Only unclaimed old entries remain there.
@@ -300,7 +326,7 @@ impl Playlists<'_> {
         insert_tracks(&tx, id, additions)?;
         tx.execute("DELETE FROM playlist_entries WHERE playlist_id = ?1 AND position < 0", [id])?;
         tx.execute("UPDATE playlists SET revision = revision + 1 WHERE id = ?1", [id])?;
-        let playlist = read(&tx, id)?;
+        let playlist = read(&tx, library, id)?;
         tx.commit()?;
         Ok(playlist)
     }

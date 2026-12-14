@@ -1,8 +1,11 @@
-//! One request per process. Native plugins run with the user's full privileges.
+//! Native plugins run with the user's full privileges.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -10,6 +13,19 @@ use crate::MAX_MESSAGE;
 
 /// Run a trusted executable and return its bounded stdout for protocol decoding.
 pub fn invoke(executable: &Path, request: &[u8], timeout: Duration) -> Result<Vec<u8>, String> {
+    if request.len() > MAX_MESSAGE {
+        return Err("native plugin request too large".into());
+    }
+    let start = Instant::now();
+    let mut child = spawn(executable)?;
+    let result = exchange(&mut child, request.to_vec(), start, timeout);
+    if result.is_err() {
+        stop(&mut child)?;
+    }
+    result
+}
+
+fn spawn(executable: &Path) -> Result<Child, String> {
     if !executable.is_absolute() {
         return Err("native plugin path must be absolute".into());
     }
@@ -18,39 +34,221 @@ pub fn invoke(executable: &Path, request: &[u8], timeout: Duration) -> Result<Ve
     if !executable.extension().is_some_and(|ext| ext.eq_ignore_ascii_case(std::ffi::OsStr::new("exe"))) {
         return Err("native plugin must be an .exe file".into());
     }
-    if request.len() > MAX_MESSAGE {
-        return Err("native plugin request too large".into());
-    }
-
     let mut command = Command::new(executable);
     command.env_clear();
     #[cfg(windows)]
     if let Some(root) = std::env::var_os("SystemRoot") {
         command.env("SystemRoot", root);
     }
-    let start = Instant::now();
-    let mut child = command
+    command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("cannot start native plugin: {e}"))?;
-
-    let result = exchange(&mut child, request.to_vec(), start, timeout);
-    if result.is_err() {
-        // The process may already have exited or been reaped by try_wait.
-        let _ = child.kill();
-        child.wait().map_err(|e| format!("cannot reap native plugin: {e}"))?;
-    }
-    result
+        .map_err(|e| format!("cannot start native plugin: {e}"))
 }
 
-fn exchange(child: &mut Child, mut request: Vec<u8>, start: Instant, timeout: Duration) -> Result<Vec<u8>, String> {
+fn stop(child: &mut Child) -> Result<(), String> {
+    // The process may already have exited or been reaped by try_wait.
+    let _ = child.kill();
+    child.wait().map_err(|e| format!("cannot reap native plugin: {e}"))?;
+    Ok(())
+}
+
+enum Event {
+    Written,
+    Reply(Vec<u8>),
+}
+
+/// A resident native plugin with one request in flight at a time.
+pub struct Process {
+    state: Arc<Mutex<State>>,
+    cancellation: Option<Arc<AtomicBool>>,
+    events: Receiver<Result<Event, String>>,
+}
+
+struct State {
+    child: Child,
+    executable: Option<tempfile::TempPath>,
+    busy: bool,
+    write: Sender<Vec<u8>>,
+    read: Sender<()>,
+}
+
+impl State {
+    fn shutdown(&mut self, cancelled: bool) -> Result<(), String> {
+        // Never mix a final notification with an outstanding request. No host
+        // effects can run during shutdown, even if the guest replies with one.
+        if cancelled
+            && !self.busy
+            && matches!(self.child.try_wait(), Ok(None))
+            && self.read.send(()).is_ok()
+            && self.write.send(b"{\"api\":1,\"method\":\"action.cancel\",\"params\":{}}\n".to_vec()).is_ok()
+        {
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_millis(150) && matches!(self.child.try_wait(), Ok(None)) {
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+        stop(&mut self.child)?;
+        self.executable = None;
+        Ok(())
+    }
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        let cancelled = self.cancellation.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire));
+        let _ = self.state.lock().unwrap_or_else(|e| e.into_inner()).shutdown(cancelled);
+    }
+}
+
+impl Process {
+    pub fn start(executable: &Path) -> Result<Self, String> {
+        let (write, requests) = mpsc::channel::<Vec<u8>>();
+        let (read, reads) = mpsc::channel();
+        let (sent, events) = mpsc::channel();
+        let mut child = spawn(executable)?;
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        let mut stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
+        let state = State { child, write, read, busy: false, executable: None };
+        let process = Self { state: Arc::new(Mutex::new(state)), cancellation: None, events };
+        // Keep both pipes moving even when a reply fills stdout before the write finishes.
+        // A descendant can inherit the pipes, so never block shutdown on joining workers.
+        let received = sent.clone();
+        thread::Builder::new()
+            .spawn(move || {
+                for request in requests {
+                    let result = stdin
+                        .write_all(&request)
+                        .map(|()| Event::Written)
+                        .map_err(|e| format!("cannot write native plugin request: {e}"));
+                    if sent.send(result).is_err() {
+                        break;
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        thread::Builder::new()
+            .spawn(move || {
+                for () in reads {
+                    if received.send(read_reply(&mut stdout).map(Event::Reply)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(process)
+    }
+
+    /// Reap the guest and release its executable even when the host worker is
+    /// blocked on a network call or a system credential prompt.
+    pub fn watch_cancel(&mut self, stop: Arc<AtomicBool>, executable: tempfile::TempPath) -> Result<(), String> {
+        if self.cancellation.is_some() {
+            return Err("native plugin already has a cancellation watcher".into());
+        }
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).executable = Some(executable);
+        let state = Arc::downgrade(&self.state);
+        self.cancellation = Some(stop.clone());
+        thread::Builder::new()
+            .spawn(move || {
+                while !stop.load(Ordering::Acquire) && state.strong_count() != 0 {
+                    thread::sleep(Duration::from_millis(15));
+                }
+                if let Some(state) = state.upgrade() {
+                    let _ = state.lock().unwrap_or_else(|e| e.into_inner()).shutdown(true);
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Send a single JSON line. Any failure ends the session.
+    pub fn exchange(
+        &mut self,
+        request: &[u8],
+        timeout: Duration,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<Vec<u8>, String> {
+        let stopping = || self.cancellation.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire));
+        let result = self.request(request, timeout, || stopping() || cancelled());
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if result.is_err() {
+            state.shutdown(stopping())?;
+        }
+        state.busy = false;
+        result
+    }
+
+    fn request(&self, request: &[u8], timeout: Duration, cancelled: impl Fn() -> bool) -> Result<Vec<u8>, String> {
+        let start = Instant::now();
+        if request.len() > MAX_MESSAGE {
+            return Err("native plugin request too large".into());
+        }
+        if request.contains(&b'\n') {
+            return Err("expected one native plugin request".into());
+        }
+        if cancelled() {
+            return Err("native plugin cancelled".into());
+        }
+        let mut line = request.to_vec();
+        line.push(b'\n');
+        if start.elapsed() >= timeout {
+            return Err("native plugin timed out".into());
+        }
+        {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(status) = state.child.try_wait().map_err(|e| e.to_string())? {
+                return Err(format!("native plugin exited: {status}"));
+            }
+            state.busy = true;
+            state.read.send(()).map_err(|_| "native plugin reader stopped")?;
+            state.write.send(line).map_err(|_| "native plugin writer stopped")?;
+        }
+        let mut reply = None;
+        let mut written = false;
+        loop {
+            if cancelled() {
+                return Err("native plugin cancelled".into());
+            }
+            let remaining = timeout.checked_sub(start.elapsed()).ok_or("native plugin timed out")?;
+            match self.events.recv_timeout(remaining.min(Duration::from_millis(5))) {
+                Ok(event) => match event? {
+                    Event::Written => written = true,
+                    Event::Reply(bytes) => reply = Some(bytes),
+                },
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => return Err("native plugin workers stopped".into()),
+            }
+            if written && let Some(bytes) = reply {
+                return Ok(bytes);
+            }
+        }
+    }
+}
+
+fn read_reply(stdout: &mut impl BufRead) -> Result<Vec<u8>, String> {
+    let mut line = Vec::new();
+    stdout
+        .take(MAX_MESSAGE as u64 + 1)
+        .read_until(b'\n', &mut line)
+        .map_err(|e| format!("cannot read native plugin response: {e}"))?;
+    if line.last() != Some(&b'\n') {
+        return Err(if line.len() > MAX_MESSAGE {
+            "native plugin response too large".into()
+        } else {
+            "native plugin closed stdout without a complete reply".into()
+        });
+    }
+    line.pop();
+    Ok(line)
+}
+
+fn exchange(child: &mut Child, request: Vec<u8>, start: Instant, timeout: Duration) -> Result<Vec<u8>, String> {
     // Either pipe can fill first. A descendant can also hold a pipe open after
     // the plugin exits, so only join workers that have finished.
     let mut stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
-    request.push(b'\n');
     let writer = thread::Builder::new().spawn(move || stdin.write_all(&request)).map_err(|e| e.to_string())?;
     let reader = thread::Builder::new()
         .spawn(move || {
@@ -98,10 +296,87 @@ mod tests {
     const TIMEOUT: Duration = Duration::from_secs(5);
 
     #[test]
+    fn watcher_cleans_up_while_host_is_blocked_and_forces_unresponsive_guests_to_exit() {
+        use std::os::unix::fs::PermissionsExt;
+        for (command, expected) in [
+            ("IFS= read -r line; case \"$line\" in *action.cancel*) exit 42 ;; *) exit 1 ;; esac", Some(42)),
+            ("while :; do :; done", None),
+        ] {
+            let mut file = tempfile::NamedTempFile::new().unwrap();
+            writeln!(file, "#!/bin/sh\nIFS= read -r line\necho ready\n{command}").unwrap();
+            file.as_file().set_permissions(std::fs::Permissions::from_mode(0o700)).unwrap();
+            let executable = file.into_temp_path();
+            let path = executable.to_path_buf();
+            let mut process = Process::start(&path).unwrap();
+            let cancelled = Arc::new(AtomicBool::new(false));
+            process.watch_cancel(cancelled.clone(), executable).unwrap();
+            assert_eq!(process.exchange(b"start", TIMEOUT, || false).unwrap(), b"ready");
+            cancelled.store(true, Ordering::Release);
+            // Hold the Process without calling exchange or drop, as a blocked host would.
+            let start = Instant::now();
+            while path.exists() && start.elapsed() < TIMEOUT {
+                thread::sleep(Duration::from_millis(5));
+            }
+            assert!(!path.exists());
+            let status = process.state.lock().unwrap().child.try_wait().unwrap().unwrap();
+            assert_eq!(status.code(), expected);
+        }
+    }
+
+    #[test]
+    fn dropping_a_cancelled_process_waits_for_guest_cleanup() {
+        let mut process = Process::start(Path::new("/bin/sh")).unwrap();
+        let token = Arc::new(AtomicBool::new(false));
+        let file = tempfile::NamedTempFile::new().unwrap().into_temp_path();
+        process.watch_cancel(token.clone(), file).unwrap();
+        let script = b"echo ready; IFS= read -r line; case \"$line\" in *action.cancel*) exit 42 ;; *) exit 1 ;; esac";
+        assert_eq!(process.exchange(script, TIMEOUT, || false).unwrap(), b"ready");
+        let state = process.state.clone();
+        token.store(true, Ordering::Release);
+        drop(process);
+        assert_eq!(state.lock().unwrap().child.try_wait().unwrap().unwrap().code(), Some(42));
+    }
+
+    #[test]
+    fn session_handles_multiple_full_size_frames_without_closing_stdin() {
+        let mut process = Process::start(Path::new("/bin/cat")).unwrap();
+        for &byte in b"ab" {
+            let input = vec![byte; MAX_MESSAGE];
+            assert_eq!(process.exchange(&input, TIMEOUT, || false).unwrap(), input);
+        }
+    }
+
+    #[test]
+    fn session_rejects_multiple_requests_and_incomplete_replies() {
+        let mut process = Process::start(Path::new("/bin/cat")).unwrap();
+        assert!(process.exchange(b"{}\n{}", TIMEOUT, || false).is_err());
+        assert!(process.state.lock().unwrap().child.try_wait().unwrap().is_some());
+        let mut process = Process::start(Path::new("/bin/sh")).unwrap();
+        let err = process.exchange(b"printf partial; exit", TIMEOUT, || false).unwrap_err();
+        assert!(err.contains("complete reply"), "{err}");
+        let line = vec![b'x'; MAX_MESSAGE + 1];
+        assert!(read_reply(&mut line.as_slice()).unwrap_err().contains("too large"));
+    }
+
+    #[test]
+    fn cancellation_and_timeout_end_a_blocked_session() {
+        for cancel in [true, false] {
+            let mut process = Process::start(Path::new("/bin/sh")).unwrap();
+            let start = Instant::now();
+            let timeout = if cancel { TIMEOUT } else { Duration::from_millis(100) };
+            let err = process
+                .exchange(b"while :; do :; done", timeout, || cancel && start.elapsed() >= Duration::from_millis(50))
+                .unwrap_err();
+            assert!(err.contains(if cancel { "cancelled" } else { "timed out" }), "{err}");
+            assert!(process.state.lock().unwrap().child.try_wait().unwrap().is_some());
+            assert!(process.exchange(b"echo stale", TIMEOUT, || false).is_err());
+        }
+    }
+
+    #[test]
     fn streams_both_pipes_and_closes_stdin() {
-        let mut bytes = vec![b'x'; MAX_MESSAGE - 1];
+        let bytes = vec![b'x'; MAX_MESSAGE];
         let reply = invoke(Path::new("/bin/cat"), &bytes, TIMEOUT).unwrap();
-        bytes.push(b'\n');
         assert_eq!(reply, bytes);
     }
 

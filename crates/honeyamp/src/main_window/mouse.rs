@@ -559,6 +559,17 @@ impl MainWindow {
             ]);
         }
         let copy_context = if matches!(target, GridMenuTarget::AlbumStrip(_)) { KeyContext::Grid } else { context };
+        for (id, name, label, digest) in crate::api::context_actions(pick, cx) {
+            let hint = shortcut_hint(cx, copy_context, &Command::Plugin { id: id.clone(), action: name.clone() });
+            items.push(MenuItem::new(label, hint, move |_, cx| {
+                let (id, name) = (id.clone(), name.clone());
+                cx.defer(move |cx| {
+                    if let Err(error) = crate::api::context_action(&id, &name, digest, pick, cx) {
+                        app::notify_main_window(error, cx);
+                    }
+                });
+            }));
+        }
         items.extend(copy_file_menu_items(pick, copy_context, cx));
         let copy = player::clipboard_text(pick, &title, cx);
         let menu = ContextMenu::new(position, items).with_title(title, kind);

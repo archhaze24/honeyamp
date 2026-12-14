@@ -1,0 +1,46 @@
+{
+  "api": 1,
+  "id": "example.counter",
+  "name": "Counter",
+  "version": "1.1.0",
+  "runtime": "native",
+  "license": "GPL-3.0-or-later",
+  "permissions": ["native_code", "library_read", "input"],
+  "settings": {
+    "watch": {
+      "label": "Watch the library at startup",
+      "description": "Run the library monitor until you stop it or quit.",
+      "default": false,
+      "kind": { "type": "bool" }
+    }
+  },
+  "actions": {
+    "watch": {
+      "label": "Watch the library",
+      "description": "Show the library revision in the task indicator.",
+      "mode": "service",
+      "start_when": "watch"
+    },
+    "type": {
+      "label": "Type a search",
+      "description": "After two seconds, type rain in the focused field.",
+      "mode": "service"
+    },
+    "count": {
+      "label": "Count to 100",
+      "description": "Count for ten seconds. Repeat the command to stop.",
+      "mode": "job"
+    },
+    "inspect": {
+      "label": "Count selected files",
+      "description": "Count the local files for this album or track.",
+      "targets": ["album", "track"],
+      "mode": "job"
+    },
+    "move": {
+      "label": "Move right once",
+      "description": "After two seconds, send Right if the player has focus.",
+      "mode": "service"
+    }
+  }
+}

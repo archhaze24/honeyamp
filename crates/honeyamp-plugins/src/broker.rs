@@ -16,6 +16,20 @@ use crate::{
 /// The host implements only the public operations allowed below. It checks
 /// global settings (including offline mode) immediately before each effect.
 pub trait Host {
+    fn account_request(
+        &mut self,
+        _account: &crate::manifest::Account,
+        _key: &str,
+        _params: Value,
+        _current: &dyn Fn() -> bool,
+    ) -> Result<Value, String> {
+        Err("account access unavailable".into())
+    }
+
+    fn cancelled(&self) -> bool {
+        false
+    }
+
     fn deadline(&self) -> Option<Instant> {
         None
     }
@@ -39,24 +53,41 @@ struct Effect {
     params: Value,
     #[serde(default)]
     state: Value,
+    #[serde(default)]
+    on_error: bool,
+}
+
+fn operation_error(message: &str) -> Value {
+    let code = match message {
+        "the playlist has changed since it was opened" | "invalid plugin: storage revision changed" => "stale_revision",
+        "invalid plugin: storage quota exceeded" => "quota_exceeded",
+        "Sign in to this music service." => "sign_in_required",
+        _ => "host_error",
+    };
+    let message = if message.starts_with("plugin database:") { "Plugin storage unavailable." } else { message };
+    json!({"code":code,"message":message})
+}
+
+fn executable(package: &Package) -> Result<tempfile::TempPath, String> {
+    let mut file = tempfile::Builder::new()
+        .prefix("honeyamp-")
+        .suffix(std::env::consts::EXE_SUFFIX)
+        .tempfile()
+        .map_err(|e| e.to_string())?;
+    file.write_all(package.payload()).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.as_file().set_permissions(std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+    }
+    Ok(file.into_temp_path())
 }
 
 fn run(package: &Package, request: &[u8], deadline: Option<Instant>) -> Result<Vec<u8>, String> {
     match package.manifest().runtime {
         Runtime::Wasm => wasm::invoke(package.payload(), request),
         Runtime::Native => {
-            let mut file = tempfile::Builder::new()
-                .prefix("honeyamp-")
-                .suffix(std::env::consts::EXE_SUFFIX)
-                .tempfile()
-                .map_err(|e| e.to_string())?;
-            file.write_all(package.payload()).map_err(|e| e.to_string())?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                file.as_file().set_permissions(std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
-            }
-            let path = file.into_temp_path();
+            let path = executable(package)?;
             let max = Duration::from_secs(5);
             let timeout = deadline.map_or(max, |end| end.saturating_duration_since(Instant::now()).min(max));
             if timeout.is_zero() {
@@ -69,8 +100,11 @@ fn run(package: &Package, request: &[u8], deadline: Option<Instant>) -> Result<V
 
 fn permission(method: &str, params: &Value) -> Result<Permission, String> {
     Ok(match method {
+        "input.key" => Permission::Input,
+        "playback.command" => Permission::PlaybackControl,
         "player.state" | "events.read" | "queue.list" => Permission::PlayerRead,
         "library.tracks" | "library.albums" => Permission::LibraryRead,
+        "history.read" | "history.counts" => Permission::HistoryRead,
         "playlists.get" | "playlists.list" => Permission::PlaylistRead,
         "playlists.create"
         | "playlists.rename"
@@ -135,6 +169,7 @@ enum Guest<'a> {
 }
 
 struct Session<'a> {
+    process: Option<&'a mut native::Process>,
     selected: Option<(&'a str, &'a str)>,
     host: &'a mut dyn Host,
     remaining: usize,
@@ -143,7 +178,7 @@ struct Session<'a> {
 
 impl<'a> Session<'a> {
     fn new(host: &'a mut dyn Host) -> Self {
-        Self { selected: None, host, remaining: 16, chain: Vec::new() }
+        Self { selected: None, host, remaining: 16, chain: Vec::new(), process: None }
     }
 
     fn call(&mut self, guest: Guest<'_>, method: &str, params: Value) -> Result<Value, String> {
@@ -165,9 +200,15 @@ impl<'a> Session<'a> {
             if bytes.len() > MAX_MESSAGE {
                 return Err("plugin input too large".into());
             }
-            let reply = match guest {
-                Guest::Installed { package, .. } => run(package, &bytes, self.host.deadline())?,
-                Guest::Linked { invoke, .. } => invoke(&bytes),
+            let reply = match (guest, self.process.as_deref_mut()) {
+                (Guest::Installed { .. }, Some(process)) if depth == 1 => {
+                    let max = Duration::from_secs(5);
+                    let timeout =
+                        self.host.deadline().map_or(max, |end| end.saturating_duration_since(Instant::now()).min(max));
+                    process.exchange(&bytes, timeout, || self.host.cancelled())?
+                }
+                (Guest::Installed { package, .. }, _) => run(package, &bytes, self.host.deadline())?,
+                (Guest::Linked { invoke, .. }, _) => invoke(&bytes),
             };
             self.check(guest, None)?;
             if reply.len() > MAX_MESSAGE {
@@ -183,7 +224,7 @@ impl<'a> Session<'a> {
                 }
                 return Ok(value);
             };
-            let Effect { method, params, interface, state } =
+            let Effect { method, params, interface, state, on_error } =
                 serde_json::from_value(call.clone()).map_err(|e| e.to_string())?;
             if !params.is_object() {
                 return Err("expected an object".into());
@@ -192,6 +233,8 @@ impl<'a> Session<'a> {
             if self.remaining < depth + usize::from(interface.is_some()) {
                 return Err("plugin call budget exceeded".into());
             }
+            // Only operation errors may reach a continuation. Authorization, routing
+            // and execution limits always terminate the call.
             let result = if let Some(interface) = interface {
                 let Guest::Installed { registry, routes, package } = guest else {
                     return Err("no authorized interface provider".into());
@@ -201,7 +244,32 @@ impl<'a> Session<'a> {
                 self.check(guest, Some(&Permission::Interface(interface.clone())))?;
                 let provider = registry.authorized(target).map_err(|e| e.to_string())?;
                 let next = Guest::Installed { registry, routes, package: &provider };
-                self.call(next, "interface.call", interface_request(&interface, &method, params)?)?
+                Ok(self.call(next, "interface.call", interface_request(&interface, &method, params)?)?)
+            } else if method == "account.request" {
+                let Guest::Installed { registry, package, .. } = guest else {
+                    return Err("account unavailable".into());
+                };
+                if depth != 1 {
+                    return Err("account access cannot be delegated".into());
+                }
+                let account = package.manifest().account.as_ref().ok_or("account unavailable")?;
+                self.check(guest, Some(&Permission::Network(account.api_host.clone())))?;
+                let key = registry.account_key(&package.manifest().id, package.digest()).map_err(|e| e.to_string())?;
+                let current = || registry.account_key(&package.manifest().id, package.digest()).is_ok_and(|k| k == key);
+                let reply = self.host.account_request(account, &key, params, &current);
+                if !current() {
+                    return Err("account approval changed".into());
+                }
+                reply
+            } else if matches!(method.as_str(), "storage.get" | "storage.set" | "storage.remove" | "storage.list") {
+                let Guest::Installed { registry, package, .. } = guest else {
+                    return Err("storage unavailable".into());
+                };
+                let reply = registry.storage(&package.manifest().id, package.digest(), &method, params);
+                if reply.as_ref().is_err_and(|e| *e == Error::Disabled.to_string()) {
+                    return Err("plugin permission denied".into());
+                }
+                reply
             } else if method == "settings.get" {
                 if params != json!({}) {
                     return Err("settings.get takes no parameters".into());
@@ -213,17 +281,25 @@ impl<'a> Session<'a> {
                 if !current.enabled || current.digest != package.digest() {
                     return Err("plugin permission denied".into());
                 }
-                json!(current.settings)
+                Ok(json!(current.settings))
             } else {
                 self.check(guest, Some(&permission(&method, &params)?))?;
-                self.host.call(&method, params)?
+                self.host.call(&method, params)
             };
-            request = json!({"api":1,"method":"resume","params":{"state":state,"result":result}});
+            let params = match result {
+                Ok(value) => json!({"state":state,"result":value}),
+                Err(message) if on_error => json!({"state":state,"error":operation_error(&message)}),
+                Err(message) => return Err(message),
+            };
+            request = json!({"api":1,"method":"resume","params":params});
         }
     }
 
     // A provider cannot lend its own privileges to a less privileged caller.
     fn check(&self, guest: Guest<'_>, required: Option<&Permission>) -> Result<(), String> {
+        if self.host.cancelled() {
+            return Err("plugin action cancelled".into());
+        }
         if self.host.deadline().is_some_and(|end| Instant::now() >= end) {
             return Err("plugin deadline exceeded".into());
         }
@@ -266,7 +342,64 @@ impl<'a> Session<'a> {
     }
 }
 
+/// A resident action keeps its executable and original grants across bounded turns.
+/// Drop the child before removing its executable on Windows.
+pub struct Resident<'a> {
+    process: native::Process,
+    path: Option<tempfile::TempPath>,
+    package: Package,
+    registry: &'a Registry,
+    routes: Resolution,
+    action: String,
+    started: bool,
+}
+
+impl Resident<'_> {
+    /// Stop the child even if a host request is still waiting for a response.
+    pub fn watch_cancel(&mut self, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<(), String> {
+        let path = self.path.take().ok_or("already watching cancellation")?;
+        self.process.watch_cancel(stop, path)
+    }
+
+    pub fn step(&mut self, context: Value, host: &mut dyn Host) -> Result<Value, String> {
+        let method = if self.started { "action.tick" } else { "action.run" };
+        self.started = true;
+        let mut session = Session::new(host);
+        session.process = Some(&mut self.process);
+        session.call(
+            Guest::Installed { registry: self.registry, routes: &self.routes, package: &self.package },
+            method,
+            json!({"action": self.action, "context":context}),
+        )
+    }
+}
+
 impl Registry {
+    pub fn resident(&self, id: &str, digest: [u8; 32], action: &str) -> Result<Resident<'_>, String> {
+        let package = self.authorized(id).map_err(|e| e.to_string())?;
+        use crate::manifest::ActionMode;
+        if package.digest() != digest
+            || !matches!(
+                package.manifest().actions.get(action).and_then(|a| a.mode),
+                Some(ActionMode::Job | ActionMode::Service)
+            )
+        {
+            return Err("unavailable background action".into());
+        }
+        let routes = self.resolution().map_err(|e| e.to_string())?;
+        let path = executable(&package)?;
+        let process = native::Process::start(&path)?;
+        Ok(Resident {
+            process,
+            path: Some(path),
+            package,
+            registry: self,
+            routes,
+            action: action.into(),
+            started: false,
+        })
+    }
+
     fn invoke_package(
         &self,
         package: &Package,
@@ -282,12 +415,18 @@ impl Registry {
         };
         let mut session = Session::new(host);
         session.selected = selected;
+        if matches!(selected, Some(("honeyamp.playlist-rules", _))) {
+            session.remaining = 256;
+        }
         session.call(Guest::Installed { registry: self, routes: &routes, package }, method, params)
     }
 
     /// Invoke on a worker thread. Every continuation and nested call shares
     /// the same execution budget and rechecks the original approvals.
     pub fn invoke(&self, id: &str, method: &str, params: Value, host: &mut dyn Host) -> Result<Value, String> {
+        if matches!(method, "resume" | "action.tick" | "action.cancel") {
+            return Err("reserved plugin continuation".into());
+        }
         if method == "player.changed" {
             return Err("reserved player event".into());
         }
@@ -310,10 +449,39 @@ impl Registry {
 
     pub fn invoke_action(&self, id: &str, action: &str, host: &mut dyn Host) -> Result<Value, String> {
         let package = self.authorized(id).map_err(|e| e.to_string())?;
-        if !package.manifest().actions.contains_key(action) {
+        let Some(declared) = package.manifest().actions.get(action) else {
             return Err("unknown plugin action".into());
+        };
+        if declared.mode.is_some() {
+            return Err("use resident for background actions".into());
+        }
+        if !declared.targets.is_empty() {
+            return Err("select a source item".into());
         }
         self.invoke_package(&package, "action.run", json!({"action":action}), None, host)
+    }
+
+    /// Only the selected build may receive a row from its own page.
+    pub fn invoke_item_action(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        action: &str,
+        item: &source::Item,
+        host: &mut dyn Host,
+    ) -> Result<Value, String> {
+        let package = self.authorized(id).map_err(|e| e.to_string())?;
+        if package.digest() != digest
+            || !package
+                .manifest()
+                .actions
+                .get(action)
+                .is_some_and(|a| a.targets.contains(&crate::manifest::ActionTarget::Item))
+        {
+            return Err("unavailable item action".into());
+        }
+        let params = json!({"action":action,"context":{"selection":item}});
+        self.invoke_package(&package, "action.run", params, Some((source::SOURCE, id)), host)
     }
 
     /// Pin opaque IDs to the exact source the user selected. A separate playback
@@ -341,6 +509,32 @@ impl Registry {
             source::Reply::Playback(playback) => Ok(playback),
             _ => Err("expected playback reply".into()),
         }
+    }
+
+    /// Keep a radio queue bound to its original provider when the listener switches libraries.
+    pub fn radio_next(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        cursor: &str,
+        host: &mut dyn Host,
+    ) -> Result<source::RadioPage, String> {
+        if !crate::settings::valid_text(cursor, 1024) {
+            return Err("invalid radio cursor".into());
+        }
+        let package = self.authorized(id).map_err(|e| e.to_string())?;
+        let m = package.manifest();
+        if package.digest() != digest
+            || !provides_v1(m, source::SOURCE)
+            || !provides_v1(m, source::PLAYBACK)
+            || !provides_v1(m, "honeyamp.radio")
+            || !m.permissions.iter().any(|p| matches!(p, Permission::Network(_)))
+        {
+            return Err("unavailable radio capability".into());
+        }
+        let params = interface_request("honeyamp.radio", "next", json!({"cursor":cursor}))?;
+        let value = self.invoke_package(&package, "interface.call", params, None, host)?;
+        source::radio_reply(value, cursor)
     }
 
     /// Playback 1.1 looks up a page without signing a URL per track.

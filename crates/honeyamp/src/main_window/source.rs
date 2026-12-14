@@ -1,5 +1,6 @@
 //! Provider pages live outside the local grid. Only a current, explicit play
 //! request can replace the queue, even if an old guest replies after a switch.
+mod artwork;
 use super::{CenterView, MainWindow};
 use crate::{api, app, player};
 use gpui::{prelude::*, *};
@@ -10,27 +11,105 @@ use honeyamp_core::{
     queue::Placement,
 };
 use honeyamp_i18n::tr;
-use honeyamp_plugins::source::{Descriptor, Page, Playback, Reply, Request};
+use honeyamp_plugins::source::{Descriptor, Item, Kind, Layout, Page, Playback, Reply, Request};
 use honeyamp_ui::{
+    album_grid::{GridLayout, GridMetrics, layout::move_rows},
     controls::button_surface,
     format::duration_seconds,
     icon::{Icon, icon},
     motion::{Clock, Motion, Tween},
-    theme::{Frame, text},
+    sized::sized,
+    theme::{self, Frame, radius, text},
+    tint::Palette,
 };
+use std::collections::HashMap;
 
 #[derive(Default)]
 pub(super) struct Browser {
+    artwork: artwork::Artwork,
     pub(super) active: bool,
+    lists: bool,
+    query: String,
+    list_filter: String,
+    local_place: Option<super::Place>,
+    saved: HashMap<String, Saved>,
     selected: Option<api::SourceId>,
     descriptor: Option<Descriptor>,
     tab: usize,
     current: Option<Location>,
     history: Vec<Location>,
     scroll: ScrollHandle,
+    grid: Option<GridLayout>,
     generation: u64,
     busy: bool,
-    pending: Option<Request>,
+    pending: Option<(Request, Option<Command>)>,
+}
+
+struct Saved {
+    digest: [u8; 32],
+    tab: String,
+    lists: bool,
+    query: String,
+    list_filter: String,
+    current: Option<Location>,
+    history: Vec<Location>,
+}
+
+impl Browser {
+    fn reset_scroll(&mut self) {
+        self.scroll = ScrollHandle::new();
+        self.grid = None;
+        if let Some(loc) = self.current.as_ref().filter(|loc| loc.page.layout == Layout::Rows) {
+            self.scroll.scroll_to_item(loc.cursor + 1);
+        }
+    }
+
+    fn showing(&self) -> bool {
+        self.active || self.lists
+    }
+
+    fn remember(&mut self, text: &str) {
+        if !self.showing() {
+            return;
+        }
+        let Some((id, digest)) = &self.selected else { return };
+        let Some(tab) = self.descriptor.as_ref().and_then(|d| d.tabs.get(self.tab)) else { return };
+        if self.lists {
+            self.list_filter = text.into();
+        } else {
+            self.query = text.into();
+        }
+        self.saved.insert(
+            id.clone(),
+            Saved {
+                digest: *digest,
+                tab: tab.id.clone(),
+                lists: self.lists,
+                query: std::mem::take(&mut self.query),
+                list_filter: std::mem::take(&mut self.list_filter),
+                current: self.current.take(),
+                history: std::mem::take(&mut self.history),
+            },
+        );
+    }
+
+    fn restore(&mut self, playlists: bool) -> usize {
+        let Some((id, digest)) = &self.selected else { return 0 };
+        let Some(saved) = self.saved.remove(id).filter(|s| s.digest == *digest) else { return 0 };
+        let Some(d) = &self.descriptor else { return 0 };
+        let Some(tab) = d.tabs.iter().position(|tab| tab.id == saved.tab) else { return 0 };
+        self.tab = tab;
+        self.query = saved.query;
+        self.list_filter = saved.list_filter;
+        self.current = saved.current;
+        self.history = saved.history;
+        if saved.lists && playlists { d.tabs.len() } else { tab }
+    }
+
+    fn cancel_requests(&mut self) {
+        self.generation += 1;
+        self.pending = None;
+    }
 }
 
 struct Location {
@@ -62,20 +141,39 @@ impl MainWindow {
         if self.source.selected == selected {
             return;
         }
+        self.hide_source(window, cx);
         self.source.descriptor = None;
-        self.leave_source(window, cx);
+        self.title.update(cx, |title, cx| {
+            title.source_return = None;
+            cx.notify();
+        });
         self.source.selected = selected;
+        if let Some((id, digest)) = &self.source.selected {
+            self.source.saved.retain(|name, saved| name != id || saved.digest == *digest);
+        }
         if self.source.selected.is_some() {
+            api::browse_local(false, cx);
+            self.switch_playlist_library(cx);
             self.fetch_source(Request::Describe, cx);
         }
     }
 
     pub(super) fn leave_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        api::browse_local(true, cx);
+        self.switch_playlist_library(cx);
+        self.hide_source(window, cx);
+    }
+
+    fn hide_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.source.remember(self.filter.read(cx).text());
+        self.restore_local_view(window, cx);
         let s = &mut self.source;
-        s.generation += 1;
-        s.pending = None;
+        s.artwork.clear();
+        s.cancel_requests();
         s.history.clear();
         s.current = None;
+        s.lists = false;
+        s.tab = 0;
         if s.active {
             self.filter.update(cx, |field, cx| field.set_text(&self.filter_shown, window, cx));
             s.active = false;
@@ -100,10 +198,20 @@ impl MainWindow {
         let Some(id) = self.source.selected.clone() else { return };
         self.source.generation += 1;
         if self.source.busy {
-            self.source.pending = Some(req);
+            self.source.pending = Some((req, action));
             return;
         }
         let generation = self.source.generation;
+        let radio = match &req {
+            Request::Resolve { id } => self
+                .source
+                .current
+                .as_ref()
+                .and_then(|loc| loc.page.items.get(loc.cursor))
+                .filter(|item| item.id == *id)
+                .and_then(|item| item.radio_cursor.clone()),
+            _ => None,
+        };
         self.source.busy = true;
         let job = api::source_job(id.clone(), req.clone(), cx);
         let handle = self.window_handle;
@@ -121,11 +229,12 @@ impl MainWindow {
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.source.busy = false;
-                    if let Some(next) = this.source.pending.take() {
-                        this.fetch_source(next, cx);
+                    if let Some((next, action)) = this.source.pending.take() {
+                        this.fetch_source_at(next, action, cx);
                         return;
                     }
                     if this.source.generation != generation || api::selected_source(cx).as_ref() != Some(&id) {
+                        this.center.update(cx, |_, cx| cx.notify());
                         return;
                     }
                     match result {
@@ -142,7 +251,7 @@ impl MainWindow {
                                 s.history.push(old);
                             }
                             s.current = Some(Location { request: req, page, cursor: 0 });
-                            s.scroll = ScrollHandle::new();
+                            s.reset_scroll();
                         }
                         Ok(Reply::Playback(playback)) => {
                             let placement = match action {
@@ -170,11 +279,15 @@ impl MainWindow {
                                         );
                                         return;
                                     }
-                                    PlayerRequest::Selection(vec![Target::Track(key)], placement)
+                                    PlayerRequest::LibrarySelection(id.0, vec![Target::Track(key)], placement)
                                 }
                                 Playback::Remote { stream } => {
                                     let Request::Resolve { id: track } = req else { return };
-                                    let item = std::sync::Arc::new(Remote::new(id.0, id.1, track, &stream));
+                                    let mut item = Remote::new(id.0, id.1, track, &stream);
+                                    if !add && placement.is_none() {
+                                        item.radio_cursor = radio;
+                                    }
+                                    let item = std::sync::Arc::new(item);
                                     if add {
                                         this.add_source_to_playlist(
                                             honeyamp_core::store::PlaylistTrack::Stream(item),
@@ -207,32 +320,97 @@ impl MainWindow {
         .detach();
     }
 
+    // The core renders the built-in playlist grid. Address its view directly so a
+    // provider tab with the same name cannot intercept this request.
+    fn show_core_view(&mut self, view: &str, filter: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.filter.update(cx, |field, cx| field.set_text(filter, window, cx));
+        if self.view_name != view {
+            self.navigating = Some(view.into());
+            self.show_view(view, cx);
+        }
+        player::with(cx, |p, cx| {
+            p.source_request(PlayerRequest::Command(Command::View(view.into())));
+            p.filter(filter, cx);
+        });
+    }
+
+    fn restore_local_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = self.source.local_place.take() else { return };
+        if app::state(cx).config.resolve_tab(&place.view).is_some() {
+            self.show_core_view(&place.view, &place.filter, window, cx);
+            if app::state(cx).config.playlist_tab() != Some(&place.view) {
+                self.pending_place = Some(place);
+            }
+        }
+    }
+
     pub(super) fn source_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let playlist = app::state(cx).config.playlist_tab();
+        // The extra tab in Local always emits index zero, regardless of where we left.
+        let returning = !self.source.showing();
+        let index = if returning { self.source.restore(playlist.is_some()) } else { index };
         let Some(d) = self.source.descriptor.as_ref() else { return };
-        let Some(tab) = d.tabs.get(index) else {
+        let lists = playlist.filter(|_| index == d.tabs.len());
+        if lists.is_none() && index >= d.tabs.len() {
             self.leave_source(window, cx);
             return;
-        };
-        let request = Request::Browse { tab: tab.id.clone(), cursor: None };
-        let mut names: Vec<SharedString> = d.tabs.iter().map(|t| t.title.clone().into()).collect();
-        names.push(tr("source-local").into());
+        }
+        let tab = d.tabs.get(index).map(|tab| tab.id.clone());
+        let names = tab_names(d, playlist.is_some());
+        self.source.cancel_requests();
+        api::browse_local(false, cx);
+        self.switch_playlist_library(cx);
         self.title.update(cx, |t, cx| {
             t.close_more(cx);
             t.source_return = None;
             t.source_tabs = Some((names, index));
             cx.notify()
         });
+
+        if let Some(playlist) = lists {
+            if self.source.lists {
+                return;
+            }
+            if self.source.active {
+                self.source.query = self.filter.read(cx).text().into();
+            }
+            self.source.local_place = Some(self.place(cx));
+            self.source.artwork.clear();
+            self.source.active = false;
+            self.source.lists = true;
+            self.center.update(cx, |center, cx| {
+                center.source = None;
+                cx.notify();
+            });
+            let filter = self.source.list_filter.clone();
+            self.show_core_view(playlist, &filter, window, cx);
+            return;
+        }
+
+        let resume = (returning || self.source.lists) && self.source.tab == index && self.source.current.is_some();
+        if self.source.lists {
+            self.source.list_filter = self.filter.read(cx).text().into();
+            self.restore_local_view(window, cx);
+        }
         self.source.active = true;
+        self.source.lists = false;
         self.source.tab = index;
-        self.source.current = None;
-        self.source.history.clear();
-        self.filter.update(cx, |field, cx| field.set_text("", window, cx));
+        if !resume {
+            self.source.current = None;
+            self.source.history.clear();
+            self.source.query.clear();
+        }
+        self.filter.update(cx, |field, cx| field.set_text(&self.source.query, window, cx));
         let owner = cx.weak_entity();
         self.center.update(cx, |center, cx| {
             center.source = Some(owner);
             cx.notify()
         });
-        self.fetch_source(request, cx);
+        if self.source.current.is_some() {
+            self.source.reset_scroll();
+        } else if let Some(tab) = tab {
+            self.fetch_source(Request::Browse { tab, cursor: None }, cx);
+        }
     }
 
     /// Numbered gt addresses the visible tab bar, including its return tab.
@@ -243,8 +421,8 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) -> Option<bool> {
         let d = self.source.descriptor.as_ref()?;
-        if self.source.active {
-            if position > d.tabs.len() {
+        if self.source.showing() {
+            if position > d.tabs.len() + usize::from(app::state(cx).config.playlist_tab().is_some()) {
                 return Some(false);
             }
             self.source_tab(position, window, cx);
@@ -258,8 +436,8 @@ impl MainWindow {
 
     pub(crate) fn source_view(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(d) = &self.source.descriptor else { return false };
-        if !self.source.active {
-            let config = &app::state(cx).config;
+        let config = &app::state(cx).config;
+        if !self.source.showing() {
             let position = config.resolve_tab(&self.view_name);
             let edge = match command {
                 Command::NextView => position.is_some_and(|i| i + 1 == config.tab_names().len()),
@@ -271,17 +449,26 @@ impl MainWindow {
             }
             return edge;
         }
-        let n = d.tabs.len() + 1;
+        let playlist = config.playlist_tab();
+        let n = d.tabs.len() + 1 + usize::from(playlist.is_some());
+        let current = if self.source.lists { d.tabs.len() } else { self.source.tab };
         let index = match command {
-            Command::NextView => (self.source.tab + 1) % n,
-            Command::PreviousView => (self.source.tab + n - 1) % n,
+            Command::NextView => (current + 1) % n,
+            Command::PreviousView => (current + n - 1) % n,
             Command::View(name) => {
-                if let Some(index) =
+                if playlist.is_some_and(|p| {
+                    builtin_name().eq_ignore_ascii_case(name)
+                        || (self.navigating.is_some() && p.eq_ignore_ascii_case(name))
+                }) {
+                    d.tabs.len()
+                } else if let Some(index) =
                     d.tabs.iter().position(|t| t.id.eq_ignore_ascii_case(name) || t.title.eq_ignore_ascii_case(name))
                 {
                     index
+                } else if playlist.is_some_and(|p| p.eq_ignore_ascii_case(name)) {
+                    d.tabs.len()
                 } else {
-                    if app::state(cx).config.resolve_tab(name).is_some() {
+                    if config.resolve_tab(name).is_some() {
                         self.leave_source(window, cx);
                     }
                     return false;
@@ -312,14 +499,29 @@ impl MainWindow {
         self.focus_grid(window, cx);
     }
 
+    pub(crate) fn search_source(&mut self, query: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if api::active_library(cx).is_none() || !self.source.descriptor.as_ref().is_some_and(|d| d.search) {
+            return false;
+        }
+        if !self.source.active {
+            self.source_tab(self.source.tab, window, cx);
+        }
+        let query = query.unwrap_or_default();
+        self.filter.update(cx, |field, cx| field.set_text(&query, window, cx));
+        if !query.trim().is_empty() {
+            self.source_filter(window, cx);
+        } else {
+            window.focus(&self.filter.read(cx).focus_handle(cx), cx);
+        }
+        true
+    }
+
     fn source_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.source.generation += 1;
-        self.source.pending = None;
+        self.source.cancel_requests();
         if let Some(old) = self.source.history.pop() {
             self.filter.update(cx, |field, cx| field.set_text(old.query(), window, cx));
-            self.source.scroll = ScrollHandle::new();
-            self.source.scroll.scroll_to_item(old.cursor + 1);
             self.source.current = Some(old);
+            self.source.reset_scroll();
             self.center.update(cx, |_, cx| cx.notify());
         } else {
             self.leave_source(window, cx);
@@ -342,8 +544,54 @@ impl MainWindow {
         self.fetch_source(request, cx);
     }
 
+    pub(crate) fn selected_source_item(&self, source: &api::SourceId) -> Option<Item> {
+        let s = &self.source;
+        if !s.active || s.busy || s.lists || s.selected.as_ref() != Some(source) {
+            return None;
+        }
+        let loc = s.current.as_ref()?;
+        loc.page.items.get(loc.cursor).cloned()
+    }
+
+    fn source_menu(&mut self, index: usize, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::dispatch::{Action, Origin};
+        use honeyamp_ui::context_menu::ContextMenu;
+        let Some(source) = self.source.selected.clone() else { return };
+        let Some(loc) = self.source.current.as_mut() else { return };
+        if self.source.busy || index >= loc.page.items.len() {
+            return;
+        }
+        let items: Vec<_> = api::item_actions(&source, cx)
+            .into_iter()
+            .map(|(action, label)| {
+                let command = Command::Plugin { id: source.0.clone(), action };
+                super::mouse::menu_action(
+                    &label,
+                    honeyamp_core::keymap::Context::Grid,
+                    Some(command.clone()),
+                    Action::Command(command),
+                    Origin::Window,
+                    cx,
+                )
+            })
+            .collect();
+        if items.is_empty() {
+            return;
+        }
+        loc.cursor = index;
+        self.focus_grid(window, cx);
+        self.context_menu = Some(ContextMenu::new(position, items));
+        self.center.update(cx, |_, cx| cx.notify());
+        cx.notify();
+    }
+
     pub(super) fn source_command(&mut self, cmd: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match cmd {
+            Command::ContextMenu => {
+                if let Some(loc) = &self.source.current {
+                    self.source_menu(loc.cursor, self.source.scroll.bounds().center(), window, cx);
+                }
+            }
             Command::Back | Command::Close => self.source_back(window, cx),
             Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist => {
                 if matches!(cmd, Command::AddToPlaylist) && !app::state(cx).config.library.playlists {
@@ -365,7 +613,9 @@ impl MainWindow {
                     self.source_pick(current.cursor, window, cx)
                 }
             }
-            Command::Move(Direction::Left | Direction::Right) => {
+            Command::Move(Direction::Left | Direction::Right)
+                if !self.source.current.as_ref().is_some_and(|loc| loc.page.layout == Layout::Grid) =>
+            {
                 self.source_view(
                     if matches!(cmd, Command::Move(Direction::Left)) {
                         &Command::PreviousView
@@ -377,7 +627,15 @@ impl MainWindow {
                 );
             }
             Command::Move(_) | Command::Top | Command::Bottom | Command::Page(_) | Command::HalfPage(_) => {
-                if let Some(loc) = &mut self.source.current {
+                if let Some(loc) = &mut self.source.current
+                    && loc.page.layout == Layout::Grid
+                {
+                    if let Some(grid) = &self.source.grid {
+                        loc.cursor = grid_cursor(grid, loc.cursor, cmd);
+                        reveal(grid, &self.source.scroll, loc.cursor);
+                        self.center.update(cx, |_, cx| cx.notify());
+                    }
+                } else if let Some(loc) = &mut self.source.current {
                     let delta = match cmd {
                         Command::Top => -isize::MAX,
                         Command::Bottom => isize::MAX,
@@ -401,6 +659,19 @@ impl MainWindow {
     }
 }
 
+fn builtin_name() -> String {
+    format!("{} · honeyamp", tr("app-playlists"))
+}
+
+fn tab_names(d: &Descriptor, playlists: bool) -> Vec<SharedString> {
+    let mut names: Vec<_> = d.tabs.iter().map(|t| SharedString::from(t.title.clone())).collect();
+    if playlists {
+        names.push(builtin_name().into());
+    }
+    names.push(tr("source-local").into());
+    names
+}
+
 fn source_icon(kind: honeyamp_plugins::source::Icon, color: Rgba) -> Svg {
     use honeyamp_plugins::source::Icon::*;
     let path = match kind {
@@ -420,11 +691,173 @@ fn source_icon(kind: honeyamp_plugins::source::Icon, color: Rgba) -> Svg {
     svg().data(data.as_bytes()).size(px(19.)).flex_none().text_color(color)
 }
 
+fn grid_cursor(grid: &GridLayout, cursor: usize, cmd: &Command) -> usize {
+    let page = ((grid.height / grid.row_pitch()).floor() as isize).max(1);
+    let half = (page / 2).max(1);
+    let last = grid.count.saturating_sub(1);
+    let rows = match cmd {
+        Command::Top => return 0,
+        Command::Bottom => return last,
+        Command::Move(Direction::Left) => return cursor.saturating_sub(usize::from(!cursor.is_multiple_of(grid.cols))),
+        Command::Move(Direction::Right) => return (cursor + usize::from(cursor % grid.cols + 1 < grid.cols)).min(last),
+        Command::Move(Direction::Up) => -1,
+        Command::Move(Direction::Down) => 1,
+        Command::Page(Vertical::Up) => -page,
+        Command::Page(Vertical::Down) => page,
+        Command::HalfPage(Vertical::Up) => -half,
+        Command::HalfPage(Vertical::Down) => half,
+        _ => return cursor,
+    };
+    move_rows(cursor, rows, grid.cols, grid.count).unwrap_or(cursor)
+}
+
+fn reveal(grid: &GridLayout, scroll: &ScrollHandle, cursor: usize) {
+    if let Some(top) = grid.scroll_to_reveal(grid.row_of(cursor), -f32::from(scroll.offset().y)) {
+        scroll.set_offset(point(px(0.), px(-top)));
+    }
+}
+
+fn glyph(item: &Item, color: Rgba) -> Svg {
+    use honeyamp_plugins::source::Icon as Glyph;
+    let kind = match item.kind {
+        Kind::Artist => Glyph::Radio,
+        Kind::Album => Glyph::Disc,
+        Kind::Playlist | Kind::Collection => Glyph::Folder,
+        Kind::Track => Glyph::Music,
+    };
+    source_icon(kind, color)
+}
+
+fn grid_layout(width: f32, height: f32, count: usize) -> GridLayout {
+    let metrics = GridMetrics::default();
+    GridLayout::new(metrics, count, metrics.columns_for(width), width, height, vec![])
+}
+
+fn grid_body(
+    owner: Entity<MainWindow>,
+    size: Size<Pixels>,
+    p: Palette,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    owner.update(cx, |main, cx| {
+        let s = &mut main.source;
+        let Some(loc) = &s.current else { return div().into_any_element() };
+        let count = loc.page.items.len() + usize::from(loc.page.next_cursor.is_some());
+        let grid = grid_layout(size.width.into(), size.height.into(), count);
+        if s.grid.as_ref() != Some(&grid) {
+            reveal(&grid, &s.scroll, loc.cursor);
+        }
+        s.artwork.update(s.selected.as_ref(), Some(&loc.page), Some(&grid), &s.scroll, cx);
+        let visible = grid.visible_rows(-f32::from(s.scroll.offset().y));
+        let mut content = div().relative().w_full().h(px(grid.total_height(false)));
+        let generation = s.generation;
+        let side = grid.cover;
+        for i in grid.albums_in(visible.start.saturating_sub(1)..visible.end + 1) {
+            let item = loc.page.items.get(i);
+            let pick = owner.clone();
+            let menu = owner.clone();
+            let mut card = button_surface(("source-card", i), p.white(0.), p.white(0.06), window, cx)
+                .absolute()
+                .left(px(grid.column_left(i % grid.cols)))
+                .top(px(grid.row_top(grid.row_of(i), false)))
+                .w(px(side))
+                .h(px(grid.cell_height()))
+                .rounded(px(radius::COVER))
+                .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                    menu.update(cx, |main, cx| {
+                        if main.source.generation == generation {
+                            main.source_menu(i, event.position, window, cx);
+                        }
+                    });
+                })
+                .on_click(move |_, window, cx| {
+                    pick.update(cx, |main, cx| {
+                        if main.source.generation == generation {
+                            main.source_pick(i, window, cx);
+                        }
+                    });
+                });
+            let artist = item.is_some_and(|item| item.kind == Kind::Artist);
+            let corner = px(if artist { side / 2. } else { radius::COVER });
+            let mut cover = div()
+                .size(px(side))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(corner)
+                .bg(p.white(0.06))
+                .border_1()
+                .border_color(p.white(0.08))
+                .shadow(theme::drop_shadow(10., 26., -12., 0.75));
+            let title = if let Some(item) = item {
+                if let Some((image, opacity)) = item.artwork.as_ref().and_then(|u| s.artwork.image(u, window, cx)) {
+                    cover = cover.child(img(image).size_full().rounded(corner).opacity(opacity));
+                } else {
+                    cover = cover.child(glyph(item, p.text_2).size(px(side * 0.32)));
+                }
+                item.title.clone()
+            } else {
+                cover = cover.child(icon(Icon::ChevronRight, 32., p.accent));
+                tr("source-next").to_owned()
+            };
+            card = card.child(cover).child(
+                div()
+                    .mt(px(9.))
+                    .truncate()
+                    .text_size(px(text::BODY.size))
+                    .line_height(px(text::BODY.line))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+            );
+            if let Some(sub) = item.and_then(|item| item.subtitle.as_ref()) {
+                card = card.child(
+                    div()
+                        .truncate()
+                        .text_size(px(text::SMALL.size))
+                        .line_height(px(text::SMALL.line))
+                        .text_color(p.text_2)
+                        .child(sub.clone()),
+                );
+            }
+            content = content.child(card);
+        }
+        let x = super::playlists::glide("source-grid-x".into(), grid.column_left(loc.cursor % grid.cols), window, cx);
+        let top = grid.row_top(grid.row_of(loc.cursor), false);
+        let y = super::playlists::glide("source-grid-y".into(), top, window, cx);
+        let artist = loc.page.items.get(loc.cursor).is_some_and(|item| item.kind == Kind::Artist);
+        content = content.child(
+            div()
+                .absolute()
+                .left(px(x - 5.))
+                .top(px(y - 5.))
+                .size(px(side + 10.))
+                .rounded(px(if artist { side / 2. + 5. } else { radius::COVER + 5. }))
+                .border(px(2.))
+                .border_color(p.text)
+                .shadow(theme::glow(p.white(0.30), 30., 0.)),
+        );
+        s.grid = Some(grid);
+        div()
+            .id("source-grid")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&s.scroll)
+            .child(content)
+            .into_any_element()
+    })
+}
+
 pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<CenterView>) -> AnyElement {
     let frame = Frame::begin(window, cx);
     let p = frame.palette;
     owner.update(cx, |main, cx| {
-        let s = &main.source;
+        let s = &mut main.source;
+        let page = s.current.as_ref().map(|loc| &loc.page);
+        let grid = page.is_some_and(|page| page.layout == Layout::Grid && !page.items.is_empty());
+        if !grid {
+            s.artwork.update(s.selected.as_ref(), page, None, &s.scroll, cx);
+        }
         let Some(d) = &s.descriptor else { return div().into_any_element() };
         let mut header = div().flex().items_center().gap_3().h(px(48.)).flex_none();
         let back = owner.clone();
@@ -461,28 +894,29 @@ pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Co
                 }
                 tween.value(now)
             });
-            let mut list = div()
-                .relative()
-                .top(px((1. - amount) * 9.))
-                .opacity(0.65 + 0.35 * amount)
-                .id("source-items")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .track_scroll(&s.scroll);
+            let body = div().relative().top(px((1. - amount) * 9.)).opacity(0.65 + 0.35 * amount).flex_1().min_h_0();
+            if grid {
+                let owner = owner.clone();
+                return root
+                    .child(body.child(sized(move |bounds, window, cx| grid_body(owner, bounds.size, p, window, cx))))
+                    .into_any_element();
+            }
+            let mut list = body.id("source-items").overflow_y_scroll().track_scroll(&s.scroll);
             let count = loc.page.items.len() + usize::from(loc.page.next_cursor.is_some());
+            let artwork = loc.page.items.iter().any(|item| item.artwork.is_some());
             if count == 0 {
                 list = list.child(div().pt_6().text_center().text_color(p.text_2).child(tr("source-empty")));
             }
             if count > 0 {
-                let y = super::playlists::glide("source-ring".into(), loc.cursor as f32 * 48., window, cx);
+                let top = loc.cursor as f32 * artwork::ROW_HEIGHT;
+                let y = super::playlists::glide("source-ring".into(), top, window, cx);
                 list = list.child(
                     div()
                         .absolute()
                         .top(px(y))
                         .left_0()
                         .right_0()
-                        .h(px(48.))
+                        .h(px(artwork::ROW_HEIGHT))
                         .rounded_lg()
                         .bg(p.white(0.08))
                         .border_1()
@@ -492,15 +926,43 @@ pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Co
             for i in 0..count {
                 let item = loc.page.items.get(i);
                 let pick = owner.clone();
+                let menu = owner.clone();
+                let generation = s.generation;
                 let mut row = button_surface(("source-row", i), p.white(0.), p.white(0.06), window, cx)
+                    .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                        menu.update(cx, |main, cx| {
+                            if main.source.generation == generation {
+                                main.source_menu(i, event.position, window, cx);
+                            }
+                        });
+                    })
                     .flex()
                     .items_center()
                     .gap_3()
-                    .h(px(48.))
+                    .h(px(artwork::ROW_HEIGHT))
                     .px_3()
                     .rounded_lg()
                     .cursor_pointer();
                 if let Some(item) = item {
+                    if artwork {
+                        let mut tile = div()
+                            .flex_none()
+                            .size(px(36.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .bg(p.white(0.06))
+                            .rounded_md()
+                            .overflow_hidden();
+                        if let Some((image, opacity)) =
+                            item.artwork.as_ref().and_then(|u| s.artwork.image(u, window, cx))
+                        {
+                            tile = tile.child(img(image).size_full().opacity(opacity).rounded_md());
+                        } else {
+                            tile = tile.child(glyph(item, p.text_2));
+                        }
+                        row = row.child(tile);
+                    }
                     let mut labels = div().flex_1().min_w_0().child(div().truncate().child(item.title.clone()));
                     if let Some(sub) = &item.subtitle {
                         labels = labels.child(
@@ -529,4 +991,129 @@ pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Co
         }
         root.into_any_element()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Browser, Command, Descriptor, Direction, Location, Page, Request, ScrollHandle, Vertical, grid_cursor,
+        grid_layout, reveal, tab_names, tr,
+    };
+    use honeyamp_plugins::source::Tab;
+
+    fn browser() -> Browser {
+        Browser {
+            active: true,
+            selected: Some(("one".into(), [1; 32])),
+            descriptor: Some(Descriptor {
+                name: "Library".into(),
+                icon: None,
+                search: true,
+                tabs: vec![
+                    Tab { id: "artists".into(), title: "Artists".into() },
+                    Tab { id: "mix".into(), title: tr("app-playlists").into() },
+                ],
+            }),
+            tab: 1,
+            ..Default::default()
+        }
+    }
+
+    fn location(cursor: usize) -> Location {
+        Location {
+            request: Request::Search { query: "night".into(), cursor: None },
+            page: Page { items: Vec::new(), next_cursor: None, layout: Default::default() },
+            cursor,
+        }
+    }
+
+    #[test]
+    fn card_navigation_matches_the_visible_columns_and_the_short_final_row() {
+        let grid = grid_layout(666., 450., 10);
+        assert_eq!(grid.cols, 4);
+        assert_eq!(grid.rows, 3);
+        assert_eq!(grid.cover, 150.);
+        let step = |at, direction| grid_cursor(&grid, at, &Command::Move(direction));
+        assert_eq!(step(0, Direction::Left), 0);
+        assert_eq!(step(3, Direction::Right), 3);
+        assert_eq!(step(3, Direction::Down), 7);
+        assert_eq!(step(7, Direction::Down), 9);
+        assert_eq!(step(9, Direction::Down), 9);
+        assert_eq!(step(9, Direction::Left), 8);
+        assert_eq!(step(8, Direction::Up), 4);
+        assert_eq!(grid_cursor(&grid, 1, &Command::Page(Vertical::Down)), 9);
+        assert_eq!(grid_cursor(&grid, 9, &Command::HalfPage(Vertical::Up)), 5);
+        assert_eq!(grid_cursor(&grid, 9, &Command::Top), 0);
+        assert_eq!(grid_cursor(&grid, 0, &Command::Bottom), 9);
+    }
+
+    #[test]
+    fn restoring_or_resizing_a_grid_reveals_the_selected_card() {
+        let scroll = ScrollHandle::new();
+        for width in [666., 330., 995.] {
+            let grid = grid_layout(width, 420., 100);
+            reveal(&grid, &scroll, 63);
+            let top = -f32::from(scroll.offset().y);
+            assert!(top > 0.);
+            assert!(grid.albums_in(grid.visible_rows(top)).contains(&63));
+            let y = grid.row_top(grid.row_of(63), false);
+            assert!(top <= y && y + grid.cell_height() <= top + grid.height);
+        }
+        reveal(&grid_layout(666., 420., 100), &scroll, 0);
+        assert_eq!(f32::from(scroll.offset().y), 0.);
+    }
+
+    #[test]
+    fn provider_places_follow_tab_ids_and_do_not_cross_packages() {
+        let mut b = browser();
+        b.current = Some(location(17));
+        b.history.push(location(4));
+        b.remember("night");
+        b.selected = Some(("two".into(), [1; 32]));
+        assert_eq!(b.restore(true), 0);
+        assert!(b.current.is_none());
+        assert!(b.history.is_empty());
+        b.selected = Some(("one".into(), [1; 32]));
+        b.descriptor.as_mut().unwrap().tabs.reverse();
+        assert_eq!(b.restore(true), 0);
+        assert_eq!(b.query, "night");
+        assert_eq!(b.current.as_ref().unwrap().cursor, 17);
+        assert_eq!(b.history[0].cursor, 4);
+        b.remember("night");
+        b.selected = Some(("one".into(), [2; 32]));
+        assert_eq!(b.restore(true), 0);
+        assert!(b.current.is_none());
+        assert!(b.saved.is_empty());
+    }
+
+    #[test]
+    fn built_in_lists_have_a_separate_tab_and_filter() {
+        let mut b = browser();
+        let descriptor = b.descriptor.as_ref().unwrap();
+        let tabs = tab_names(descriptor, true);
+        assert_eq!(tabs.len(), 4);
+        assert_ne!(tabs[1], tabs[2]);
+        assert_eq!(tabs[3].as_ref(), tr("source-local"));
+        assert_eq!(tab_names(descriptor, false).len(), 3);
+        b.query = "night".into();
+        b.active = false;
+        b.lists = true;
+        b.remember("party");
+        assert_eq!(b.restore(true), 2);
+        assert_eq!(b.tab, 1);
+        assert_eq!(b.query, "night");
+        assert_eq!(b.list_filter, "party");
+        b.remember("party");
+        assert_eq!(b.restore(false), 1);
+    }
+
+    #[test]
+    fn leaving_invalidates_a_running_request_and_discards_queued_playback() {
+        let mut b = browser();
+        let started = b.generation;
+        b.pending = Some((Request::Resolve { id: "track".into() }, Some(Command::PlayNext)));
+        b.cancel_requests();
+        assert_ne!(started, b.generation);
+        assert!(b.pending.is_none());
+    }
 }

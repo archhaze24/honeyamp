@@ -311,6 +311,31 @@ mod playback_tests {
     use honeyamp_audio::{Engine, EngineConfig, Event, MediaSource, StreamSource, Track, output::NullSink};
     use std::sync::atomic::AtomicUsize;
 
+    impl StreamReader {
+        pub(in crate::net) fn tone(allowed: Allowed, cancelled: Arc<AtomicBool>) -> io::Result<Self> {
+            let fetch = ranges(tone(10).into(), Arc::default());
+            Self::new(fetch, allowed, cancelled)
+        }
+    }
+
+    fn ranges(bytes: Arc<[u8]>, requests: Arc<AtomicUsize>) -> Fetch {
+        Box::new(move |start, end, tag| {
+            let len = bytes.len() as u64;
+            let end = end.min(len - 1);
+            if tag.is_some_and(|tag| tag != "\"fixture\"") || start > end {
+                return Err(invalid());
+            }
+            requests.fetch_add(1, Ordering::Relaxed);
+            Ok(Response::builder()
+                .status(206)
+                .header("content-range", format!("bytes {start}-{end}/{len}"))
+                .header("content-length", end - start + 1)
+                .header("etag", "\"fixture\"")
+                .body(Body::builder().data(bytes[start as usize..=end as usize].to_vec()))
+                .unwrap())
+        })
+    }
+
     struct Ranges {
         audio: Arc<[u8]>,
         extension: String,
@@ -328,20 +353,7 @@ mod playback_tests {
             &self.extension
         }
         fn open(&self) -> io::Result<Box<dyn MediaSource>> {
-            let bytes = self.audio.clone();
-            let requests = self.requests.clone();
-            let fetch: Fetch = Box::new(move |start, end, _| {
-                let len = bytes.len() as u64;
-                let end = end.min(len - 1);
-                requests.fetch_add(1, Ordering::Relaxed);
-                Ok(Response::builder()
-                    .status(206)
-                    .header("content-range", format!("bytes {start}-{end}/{len}"))
-                    .header("content-length", end - start + 1)
-                    .header("etag", "\"fixture\"")
-                    .body(Body::builder().data(bytes[start as usize..=end as usize].to_vec()))
-                    .unwrap())
-            });
+            let fetch = ranges(self.audio.clone(), self.requests.clone());
             Ok(Box::new(StreamReader::new(fetch, Arc::new(|| true), Arc::default())?))
         }
     }
@@ -365,17 +377,26 @@ mod playback_tests {
         frames.load(Ordering::Relaxed)
     }
 
+    // Mono PCM at 48 kHz with a 500 Hz square wave.
+    fn tone(seconds: u32) -> Vec<u8> {
+        let size = 96_000 * seconds;
+        let mut bytes = b"RIFF".to_vec();
+        bytes.extend((size + 36).to_le_bytes());
+        bytes.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+        bytes.extend(48_000_u32.to_le_bytes());
+        bytes.extend(96_000_u32.to_le_bytes());
+        bytes.extend(b"\x02\0\x10\0data");
+        bytes.extend(size.to_le_bytes());
+        for frame in 0..size / 2 {
+            let sample: i16 = if frame % 96 < 48 { 4000 } else { -4000 };
+            bytes.extend(sample.to_le_bytes());
+        }
+        bytes
+    }
+
     #[test]
     fn decoder_seeks_and_plays_across_http_ranges() {
-        let mut bytes = b"RIFF".to_vec();
-        bytes.extend(384036u32.to_le_bytes());
-        bytes.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
-        bytes.extend(48000u32.to_le_bytes());
-        bytes.extend(96000u32.to_le_bytes());
-        bytes.extend(b"\x02\0\x10\0data");
-        bytes.extend(384000u32.to_le_bytes());
-        bytes.resize(384044, 0);
-        assert_eq!(play(bytes, "wav".into()), 144000);
+        assert_eq!(play(tone(4), "wav".into()), 144000);
     }
 
     #[test]

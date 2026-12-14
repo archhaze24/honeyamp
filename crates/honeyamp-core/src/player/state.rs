@@ -31,6 +31,8 @@ pub enum Playback {
 /// playing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlayerState {
+    /// The provider that owns the current queue. None means Local.
+    pub playing_library: Option<String>,
     /// Local setup and plugin consent, if the profile could be read.
     pub setup: Option<crate::store::SetupStatus>,
     /// Playing, paused or stopped.
@@ -493,6 +495,7 @@ mod tests {
             artist: "Sky".into(),
             album: "Night".into(),
             duration_ms: 42000,
+            radio_cursor: None,
             extension: "flac".into(),
         };
         tracks.push(Arc::new(remote).queued());

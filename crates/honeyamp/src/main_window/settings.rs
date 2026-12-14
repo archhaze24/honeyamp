@@ -225,6 +225,13 @@ fn destination(at: usize, count: usize, key: Key, shift: bool) -> usize {
 }
 
 impl Settings {
+    pub(super) fn reviewing_grants(&self) -> bool {
+        matches!(
+            self.dialog.as_ref().map(|d| &d.prompt),
+            Some(Prompt::Plugin(_) | Prompt::Permission(_) | Prompt::AddSource)
+        )
+    }
+
     pub(super) fn new(
         config: &Config,
         grants: [bool; 2],

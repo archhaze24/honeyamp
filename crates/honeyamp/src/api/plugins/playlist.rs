@@ -8,7 +8,7 @@ use gpui::App;
 use honeyamp_core::store::PlaylistTrack;
 use honeyamp_plugins::{Registry, source};
 
-use super::{BrowseHost, Directory, PlayerHost, app, open_registry};
+use super::{BrowseHost, Directory, PlayerHost, open_registry};
 
 // Each directory snapshot owns its own cache. Updates and changes to grants
 // detach outstanding lookups, so they cannot populate the next snapshot.
@@ -32,11 +32,7 @@ impl Lookup {
     fn new(cx: &App) -> Self {
         let directory = cx.try_global::<Directory>();
         Self {
-            host: BrowseHost(PlayerHost {
-                online: crate::main_window::setup::plugin_network(cx),
-                events: app::state(cx).events.clone(),
-                started: Instant::now(),
-            }),
+            host: BrowseHost(PlayerHost::new(cx)),
             enabled: directory.map(|d| d.approved.clone()).unwrap_or_default(),
             batched: directory.map(|d| d.batched.clone()).unwrap_or_default(),
             cache: directory.map(|d| d.metadata.clone()).unwrap_or_default(),

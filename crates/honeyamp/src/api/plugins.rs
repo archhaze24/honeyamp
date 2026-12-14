@@ -1,10 +1,17 @@
 //! Run guest code on a dedicated worker. Host calls return to the existing
 //! event pump, which can still handle playback and UI while a guest waits.
 
+mod background;
+mod history;
+mod http;
 pub(super) mod notifications;
 mod playlist;
+pub(super) mod radio;
+mod rules;
+pub(crate) use background::{background_chip, context_action, context_actions, plugin_focus, stop_plugins};
 use playlist::MetadataCache;
 pub(crate) use playlist::{cached_playlist_tracks, playlist_preview, playlist_resolver};
+pub(crate) use rules::{library_changed, library_revision, playlists_changed, rule_job};
 
 use std::{
     sync::mpsc::SyncSender,
@@ -35,12 +42,39 @@ struct Call {
 }
 
 struct PlayerHost {
+    scope: std::sync::Arc<std::sync::atomic::AtomicBool>,
     events: async_channel::Sender<AppEvent>,
     started: Instant,
     online: crate::main_window::setup::Online,
 }
 
+impl PlayerHost {
+    fn new(cx: &App) -> Self {
+        Self {
+            scope: cx
+                .try_global::<Directory>()
+                .map(|d| d.changes.revisions.scope.lock().expect("library scope").clone())
+                .unwrap_or_default(),
+            online: crate::main_window::setup::plugin_network(cx),
+            events: app::state(cx).events.clone(),
+            started: Instant::now(),
+        }
+    }
+}
+
 impl Host for PlayerHost {
+    fn account_request(
+        &mut self,
+        account: &honeyamp_plugins::manifest::Account,
+        key: &str,
+        params: Value,
+        current: &dyn Fn() -> bool,
+    ) -> Result<Value, String> {
+        honeyamp_core::net::account::request(account, key, params, false, self.started + Duration::from_secs(6), || {
+            self.online.allowed() && current()
+        })
+    }
+
     fn deadline(&self) -> Option<Instant> {
         Some(self.started + Duration::from_secs(7))
     }
@@ -50,34 +84,35 @@ impl Host for PlayerHost {
             return Err("plugin deadline exceeded".into());
         }
         if method == "http.get" {
-            #[derive(Deserialize)]
-            #[serde(deny_unknown_fields)]
-            struct Get {
-                host: String,
-                path: String,
-                #[serde(default)]
-                base64: bool,
-            }
-            let Get { host, path, base64 } = serde_json::from_value(params).map_err(|_| "invalid HTTPS request")?;
-            if !path.starts_with('/') || path.starts_with("//") || path.len() > 8192 {
-                return Err("invalid request path".into());
-            }
-            let end = self.started + Duration::from_secs(6);
-            let bytes = honeyamp_core::net::plugin_http::fetch_for(
-                &format!("https://{host}{path}"),
-                &host,
-                256 * 1024,
-                end.saturating_duration_since(Instant::now()),
-                || self.online.allowed() && Instant::now() < end,
-            )?;
-            if base64 {
-                use base64::{Engine, engine::general_purpose::STANDARD};
-                return Ok(json!({"base64": STANDARD.encode(bytes)}));
-            }
-            let text = String::from_utf8(bytes).map_err(|_| "expected a UTF-8 response")?;
-            return Ok(json!({"text":text}));
+            return http::get(params, self.started + Duration::from_secs(6), || self.online.allowed());
+        }
+        if matches!(method, "history.read" | "history.counts") {
+            return history::call(method, params);
         }
         let (method, params) = match method {
+            "playback.command" => {
+                let command = params["command"].as_str().ok_or("missing playback command")?;
+                let parsed = honeyamp_core::command::parse(command).map_err(|e| e.to_string())?;
+                if !matches!(
+                    parsed,
+                    Command::Play
+                        | Command::Pause
+                        | Command::PlayPause
+                        | Command::Stop
+                        | Command::Next
+                        | Command::Previous
+                        | Command::NextAlbum
+                        | Command::PreviousAlbum
+                        | Command::Volume(_)
+                        | Command::Seek(_)
+                        | Command::ToggleMute
+                        | Command::Shuffle(_)
+                        | Command::Repeat(_)
+                ) {
+                    return Err("not a playback command".into());
+                }
+                ("command.run", json!({"command":command}))
+            }
             "player.state"
             | "events.read"
             | "queue.list"
@@ -103,8 +138,17 @@ impl Host for PlayerHost {
             }
             _ => return Err("unsupported host method".into()),
         };
-        let request = Request::Api(json!({"api":1,"method":method,"params":params}).to_string());
-        match app::ask_app(&self.events, request) {
+        let text = json!({"api":1,"method":method,"params":params}).to_string();
+        let response = if method.starts_with("playlists.") {
+            let (reply, rx) = std::sync::mpsc::sync_channel(1);
+            self.events
+                .try_send(AppEvent::PluginPlaylist { text, reply, scope: self.scope.clone() })
+                .map_err(|_| "player unavailable")?;
+            rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "playlist operation timed out")?
+        } else {
+            app::ask_app(&self.events, Request::Api(text))
+        };
+        match response {
             Reply::Ok(Some(text)) => {
                 let mut value: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
                 if let Some(result) = value.get_mut("result") {
@@ -145,14 +189,30 @@ fn open_registry() -> Result<Registry, String> {
 struct BrowseHost(PlayerHost);
 
 impl Host for BrowseHost {
+    fn account_request(
+        &mut self,
+        account: &honeyamp_plugins::manifest::Account,
+        key: &str,
+        params: Value,
+        current: &dyn Fn() -> bool,
+    ) -> Result<Value, String> {
+        honeyamp_core::net::account::request(
+            account,
+            key,
+            params,
+            true,
+            self.0.started + Duration::from_secs(6),
+            || self.0.online.allowed() && current(),
+        )
+    }
+
     fn deadline(&self) -> Option<Instant> {
         self.0.deadline()
     }
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         match method {
-            "library.tracks" | "library.albums" | "playlists.list" | "playlists.get" | "http.get" => {
-                self.0.call(method, params)
-            }
+            "library.tracks" | "library.albums" | "playlists.list" | "playlists.get" | "http.get" | "history.read"
+            | "history.counts" => self.0.call(method, params),
             _ => Err("operation unavailable during source browsing".into()),
         }
     }
@@ -213,11 +273,7 @@ fn dispatch(registry: &Registry, method: &str, input: Value, mut host: PlayerHos
 }
 
 pub(super) fn answer(id: Value, method: String, input: Value, sender: SyncSender<Reply>, cx: &App) {
-    let host = PlayerHost {
-        online: crate::main_window::setup::plugin_network(cx),
-        events: app::state(cx).events.clone(),
-        started: Instant::now(),
-    };
+    let host = PlayerHost::new(cx);
     let worker = sender.clone();
     let request_id = id.clone();
     if let Err(error) = std::thread::Builder::new().name("ha-plugin".into()).spawn(move || {
@@ -230,7 +286,13 @@ pub(super) fn answer(id: Value, method: String, input: Value, sender: SyncSender
 /// Cache discovery metadata only. Every invocation checks live grants in the registry.
 #[derive(Default)]
 struct Directory {
+    loaded: bool,
+    changes: rules::Changes,
+    rules: Option<SourceId>,
+    local: bool,
+    background: background::Actions,
     actions: Vec<(String, String, String)>,
+    item_actions: BTreeMap<(String, String), String>,
     transport: Option<String>,
     source: Option<SourceId>,
     approved: BTreeMap<String, [u8; 32]>,
@@ -242,12 +304,21 @@ struct Directory {
 impl gpui::Global for Directory {}
 
 const TRANSPORT: &str = "honeyamp.transport";
+const RULES: &str = "honeyamp.playlist-rules";
+
+pub(crate) fn rule_provider(cx: &App) -> Option<SourceId> {
+    if active_library(cx).is_some() {
+        return None;
+    }
+    cx.try_global::<Directory>()?.rules.clone()
+}
 
 pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, String>, cx: &mut App) {
     notifications::sync(list, cx);
     let grants = list.iter().filter(|e| e.enabled).map(|e| (e.manifest.id.clone(), e.digest)).collect();
     crate::player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::StreamGrants(grants)));
     let directory = cx.default_global::<Directory>();
+    let start = directory.background.sync(list);
     let approved = list.iter().filter(|e| e.enabled).map(|e| (e.manifest.id.clone(), e.digest)).collect();
     let grants_changed = directory.approved != approved;
     if grants_changed {
@@ -256,10 +327,19 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     }
     directory.batched.clear();
     directory.actions.clear();
+    directory.item_actions.clear();
     directory.transport = None;
+    let previous_rules = directory.rules.take();
+    directory.changes.automatic = false;
     let previous = directory.source.take();
     for entry in list.iter().filter(|e| e.enabled) {
         let manifest = &entry.manifest;
+        if selected.get(RULES) == Some(&manifest.id)
+            && manifest.provides.get(RULES).is_some_and(|v| v.major == 1 && v.pre.is_empty())
+        {
+            directory.rules = Some((manifest.id.clone(), entry.digest));
+            directory.changes.automatic = manifest.provides[RULES].minor >= 1;
+        }
         if manifest.provides.get(source::PLAYBACK).is_some_and(|v| v.major == 1 && v.minor >= 1 && v.pre.is_empty()) {
             directory.batched.insert(manifest.id.clone());
         }
@@ -273,23 +353,66 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
         {
             directory.transport = Some(manifest.id.clone());
         }
-        directory.actions.extend(manifest.actions.iter().map(|(id, action)| {
-            (format!("plugin {} {id}", manifest.id), action.label.clone(), action.description.clone())
-        }));
+        for (id, action) in &manifest.actions {
+            if action.targets.contains(&honeyamp_plugins::manifest::ActionTarget::Item) {
+                directory.item_actions.insert((manifest.id.clone(), id.clone()), action.label.clone());
+                if selected.get(source::SOURCE) != Some(&manifest.id) {
+                    continue;
+                }
+            }
+            directory.actions.push((
+                format!("plugin {} {id}", manifest.id),
+                action.label.clone(),
+                action.description.clone(),
+            ));
+        }
     }
     let source_changed = directory.source != previous;
+    let rules_changed = previous_rules != directory.rules;
+    let cleanup = grants_changed || !directory.loaded;
+    directory.loaded = true;
+    if source_changed || rules_changed {
+        directory.changes.invalidate();
+    }
+    if source_changed {
+        directory.local = false;
+        super::interrupt_playlists(true, cx);
+    }
+    if cleanup {
+        cx.background_spawn(async {
+            if let Ok(registry) = open_registry()
+                && let Ok(keys) = registry.retired_accounts()
+            {
+                for key in keys {
+                    if honeyamp_core::net::account::logout(&key).is_ok() {
+                        let _ = registry.account_removed(&key);
+                    }
+                }
+            }
+        })
+        .detach();
+    }
     cx.defer(move |cx| {
+        if rules_changed || source_changed {
+            rules::schedule(cx);
+        }
         if let Some(window) = app::main_window(cx) {
             let _ = window.update(cx, |main, window, cx| {
                 if grants_changed {
                     main.reset_playlist_metadata(cx);
                 }
                 if source_changed {
+                    main.switch_playlist_library(cx);
                     main.sync_source(window, cx);
                 }
             });
         }
     });
+    for (id, name) in start {
+        if let Err(error) = background::toggle(&id, &name, None, cx) {
+            app::notify_main_window(format!("{id} · {error}"), cx);
+        }
+    }
 }
 
 pub(crate) type SourceId = (String, [u8; 32]);
@@ -303,16 +426,29 @@ pub(crate) fn selected_source(cx: &App) -> Option<SourceId> {
     cx.try_global::<Directory>()?.source.clone()
 }
 
+pub(crate) fn active_library(cx: &App) -> Option<SourceId> {
+    let d = cx.try_global::<Directory>()?;
+    if d.local { None } else { d.source.clone() }
+}
+
+pub(crate) fn browse_local(local: bool, cx: &mut App) {
+    let directory = cx.default_global::<Directory>();
+    if directory.local != local {
+        directory.local = local;
+        directory.changes.invalidate();
+        super::interrupt_playlists(true, cx);
+        if local {
+            cx.defer(rules::schedule);
+        }
+    }
+}
+
 pub(crate) fn source_job(
     (id, digest): SourceId,
     req: source::Request,
     cx: &App,
 ) -> impl FnOnce() -> Result<source::Reply, String> + Send + 'static {
-    let mut host = BrowseHost(PlayerHost {
-        online: crate::main_window::setup::plugin_network(cx),
-        events: app::state(cx).events.clone(),
-        started: Instant::now(),
-    });
+    let mut host = BrowseHost(PlayerHost::new(cx));
     move || open_registry()?.invoke_source(&id, digest, &req, &mut host)
 }
 
@@ -348,18 +484,43 @@ pub(crate) fn load_directory(cx: &mut App) {
     .detach();
 }
 
+pub(crate) fn item_actions(source: &SourceId, cx: &App) -> Vec<(String, String)> {
+    let Some(directory) = cx.try_global::<Directory>() else { return Vec::new() };
+    if active_library(cx).as_ref() != Some(source) {
+        return Vec::new();
+    }
+    directory
+        .item_actions
+        .iter()
+        .filter(|((id, _), _)| id == &source.0)
+        .map(|((_, name), label)| (name.clone(), label.clone()))
+        .collect()
+}
+
 pub(crate) fn plugin_actions(cx: &App) -> Vec<(String, String, String)> {
-    cx.try_global::<Directory>().map(|d| d.actions.clone()).unwrap_or_default()
+    let Some(directory) = cx.try_global::<Directory>() else { return Vec::new() };
+    let mut actions = directory.actions.clone();
+    directory.background.label_running(&mut actions);
+    actions
 }
 
 pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), String> {
-    let mut host = PlayerHost {
-        online: crate::main_window::setup::plugin_network(cx),
-        events: app::state(cx).events.clone(),
-        started: Instant::now(),
-    };
+    if background::handles(id, action, cx) {
+        return background::toggle(id, action, None, cx);
+    }
+    let selected =
+        if cx.try_global::<Directory>().is_some_and(|d| d.item_actions.contains_key(&(id.into(), action.into()))) {
+            let source = active_library(cx).filter(|s| s.0 == id).ok_or_else(|| honeyamp_i18n::tr("app-none"))?;
+            let row = app::main_window(cx)
+                .and_then(|main| main.read(cx).ok()?.selected_source_item(&source))
+                .ok_or_else(|| honeyamp_i18n::tr("app-none"))?;
+            Some((source.1, row))
+        } else {
+            None
+        };
+    let mut host = PlayerHost::new(cx);
     let directory = cx.default_global::<Directory>();
-    if directory.running >= 8 {
+    if directory.running + directory.background.count() >= 8 {
         return Err("Too many plugin actions in progress.".into());
     }
     directory.running += 1;
@@ -367,7 +528,10 @@ pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), 
     let label = id.clone();
     let (tx, rx) = async_channel::bounded(1);
     if let Err(e) = std::thread::Builder::new().name("ha-action".into()).spawn(move || {
-        let result = open_registry().and_then(|registry| registry.invoke_action(&id, &action, &mut host));
+        let result = open_registry().and_then(|registry| match selected {
+            Some((digest, item)) => registry.invoke_item_action(&id, digest, &action, &item, &mut host),
+            None => registry.invoke_action(&id, &action, &mut host),
+        });
         let _ = tx.try_send(result);
     }) {
         directory.running -= 1;
@@ -479,7 +643,12 @@ fn decide_transport(cx: &mut App) {
 mod tests {
     use super::*;
     pub(super) fn host() -> PlayerHost {
-        PlayerHost { events: async_channel::bounded(1).0, started: Instant::now(), online: Default::default() }
+        PlayerHost {
+            scope: Default::default(),
+            events: async_channel::bounded(1).0,
+            started: Instant::now(),
+            online: Default::default(),
+        }
     }
 
     #[test]

@@ -74,6 +74,7 @@ impl Board {
 
 impl MainWindow {
     pub(super) fn choose_playlist_cover(&mut self, summary: PlaylistSummary, cx: &mut Context<Self>) {
+        let generation = self.playlists.library_generation;
         let pick = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -83,12 +84,12 @@ impl MainWindow {
         cx.spawn(async move |this, cx| {
             let Ok(result) = pick.await else { return };
             let _ = this.update(cx, |this, cx| match result {
-                Ok(Some(mut paths)) => {
+                Ok(Some(mut paths)) if generation == this.playlists.library_generation => {
                     if let Some(path) = paths.pop() {
                         this.save_playlist(Change::Cover(summary, Some(path)), cx);
                     }
                 }
-                Ok(None) => {}
+                Ok(_) => {}
                 Err(_) => this.notify_error(tr("playlist-cover-error").to_owned(), cx),
             });
         })
@@ -115,13 +116,14 @@ impl MainWindow {
             return;
         }
         let generation = art.generation;
+        let library = board.library.clone();
         let job = cx.background_spawn(async move {
             let mut db = store().ok();
             wanted
                 .into_iter()
                 .map(|key| {
                     let image = db.as_mut().and_then(|db| {
-                        let (_, bytes) = db.playlists(true).cover(key.0 as i64).ok()??;
+                        let (_, bytes) = db.playlists_for(true, library.as_deref()).cover(key.0 as i64).ok()??;
                         crate::backend::playlist_image(&bytes, 384)
                     });
                     (key, image)
@@ -173,11 +175,12 @@ impl MainWindow {
             return;
         }
         let generation = art.queue_generation;
+        let library = self.playlists.library.clone();
         let blocks = art.blocks.clone();
         let job = cx.background_spawn(async move {
             let mut headers = HashMap::new();
             if let Ok(mut db) = store() {
-                let lists = db.playlists(true);
+                let lists = db.playlists_for(true, library.as_deref());
                 let mut cache = HashMap::new();
                 for (block, id) in blocks {
                     let image = cache.entry(id).or_insert_with(|| {

@@ -15,6 +15,7 @@
 //! The HTTP client is behind the [`Http`] trait, so that tests answer from fixtures and
 //! never touch the network.
 
+pub mod account;
 pub(crate) mod lrclib;
 pub(crate) mod lyrics;
 pub(crate) mod pictures;

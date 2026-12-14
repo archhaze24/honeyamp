@@ -25,10 +25,11 @@ The CLI prints one JSON object to standard output with `api`, `id` and either `r
 - `player.state` returns `playback` (`playing`, `paused` or `stopped`), `current` (track details or
   `null`), `position_ms`, `volume`, `muted`, `shuffle`, `repeat` and `queue_size`. For a now-playing display,
   read `current.title`, `artist`, `album`, `album_id` and `duration_ms` from `current`.
+  `playing_library` is the queue's plugin ID or `null` for Local, even when browsing another source.
 - `queue.list` returns tracks in queue order. Use `entry_id` to distinguish repeats of the same track.
   In both `player.state` and `queue.list`, a streamed track has `"source":"provider"`, the plugin ID in `provider` and the provider’s track ID in `id`.
 - `library.albums` and `library.tracks` return local albums and tracks. Use the track's string `id`
-  when adding it to a playlist.
+  when adding it to a playlist. Pass an album's `id` as `album_id` to `library.tracks` to read only that album.
 - `command.run` runs a [command](commands.md) with the same authority as `honeyamp cmd`. Only pass
   trusted commands. For example, `honeyamp api command.run '{"command":"volume 30"}'` sets the
   volume to 30%. Use `honeyamp cmd` directly for `merge-data` and `build-caches` estimates.
@@ -85,6 +86,9 @@ The `repeat` values are `off`, `all` (queue), `block` (current album or playlist
 Read `queue.list` when `queue_changed` is true and `player.state` for elapsed time.
 
 ## Playlists
+
+All `playlists.*` methods use the library you are browsing. List playlists again after switching libraries.
+Existing playlists, including those with provider tracks, stay in Local. Disabling a source hides its lists until you enable it again.
 
 Playlists stay on this computer. Turning off [library.playlists](configuration.md#library) blocks
 access and keeps saved playlists. A playlist summary contains `id`, `name`, `revision` and `entry_count`.

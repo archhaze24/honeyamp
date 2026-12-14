@@ -4,7 +4,15 @@ use wasmi::{Config, EnforcedLimits, Engine, Instance, Module, Store, StoreLimits
 
 use crate::{MAX_MESSAGE, MAX_MODULE};
 
-const FUEL: u64 = 10_000_000;
+const BASE_FUEL: u64 = 10_000_000;
+const MAX_FUEL: u64 = 256_000_000;
+
+// Parsing the host's reply costs more for larger catalogs. Keep a hard ceiling
+// even if a guest pads its continuation state to the message limit.
+fn fuel(bytes: usize) -> u64 {
+    (BASE_FUEL + 640 * bytes as u64).min(MAX_FUEL)
+}
+
 const MAX_MEMORY: usize = 32 * 1024 * 1024;
 const MAX_TABLE_ELEMENTS: usize = 65_536;
 
@@ -40,7 +48,7 @@ pub fn invoke(module: &[u8], request: &[u8]) -> Result<Vec<u8>, String> {
     let mut store = Store::new(&engine, limits);
     store.limiter(|limits| limits);
     // Instantiation runs the start function, which shares the call's fuel budget.
-    store.set_fuel(FUEL).map_err(|e| e.to_string())?;
+    store.set_fuel(fuel(request.len())).map_err(|e| e.to_string())?;
     let instance = Instance::new(&mut store, &module, &[]).map_err(|e| e.to_string())?;
     let memory = instance.get_memory(&store, "memory").ok_or("Missing plugin memory")?;
     let alloc = instance
@@ -128,6 +136,36 @@ mod tests {
         }
         let module = plugin("", "i32.const 0", "i64.const 0xffffffff");
         assert!(invoke(&module, b"").unwrap_err().contains("reply too large"));
+    }
+
+    #[test]
+    fn scales_work_for_large_replies_up_to_a_fixed_ceiling() {
+        assert_eq!(fuel(0), BASE_FUEL);
+        assert_eq!(fuel(MAX_MESSAGE), MAX_FUEL);
+        let module = plugin(
+            "",
+            "i32.const 0",
+            "i32.const 4000000 local.set 0
+             loop local.get 0 i32.const 1 i32.sub local.tee 0 br_if 0 end
+             i64.const 0",
+        );
+        assert!(invoke(&module, b"").unwrap_err().contains("fuel"));
+        assert!(invoke(&module, &vec![0; 65536]).is_ok());
+    }
+
+    #[test]
+    #[ignore = "requires the release Wasm Echo example"]
+    fn handles_a_large_unicode_catalog_in_the_rust_sdk() {
+        use serde_json::{Value, json};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let target = root.join(std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into()));
+        let module = std::fs::read(target.join("wasm32-unknown-unknown/release/examples/echo.wasm")).unwrap();
+        let track = json!({"title":"Музыка","artist":"夏","duration_ms":100000,"id":123});
+        let params = json!({"tracks":vec![track; 5200]});
+        let request = serde_json::to_vec(&json!({"api":1,"method":"echo","params":params})).unwrap();
+        assert!((321 * 1024..512 * 1024).contains(&request.len()));
+        let reply = invoke(&module, &request).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&reply).unwrap()["result"], params);
     }
 
     #[test]

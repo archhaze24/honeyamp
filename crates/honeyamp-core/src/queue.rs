@@ -1085,6 +1085,16 @@ impl Queue {
         self.cursor
     }
 
+    /// A restored session must not reuse entry IDs held by windows or the engine.
+    pub(crate) fn install_session(&mut self, mut saved: Self) {
+        for entry in &mut saved.entries {
+            entry.id = EntryId(self.next_entry);
+            self.next_entry += 1;
+        }
+        saved.next_entry = self.next_entry;
+        *self = saved;
+    }
+
     /// Undo must never recycle IDs that a window or the audio engine may still hold.
     pub(crate) fn restore_edit(&mut self, mut saved: Self) {
         saved.next_entry = self.next_entry.max(saved.next_entry);

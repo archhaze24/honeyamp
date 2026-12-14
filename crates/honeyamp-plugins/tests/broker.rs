@@ -27,9 +27,13 @@ fn expecting(effect: Value, repeat: bool, result: Value) -> Vec<u8> {
 }
 
 fn matching(expected: Option<Value>, otherwise: Value) -> Vec<u8> {
+    matching_reply(expected, otherwise, json!(true))
+}
+
+fn matching_reply(expected: Option<Value>, otherwise: Value, result: Value) -> Vec<u8> {
     let reply = otherwise.to_string();
     let expected = expected.map(|v| v.to_string()).unwrap_or_default();
-    let done = json!({"result":true}).to_string();
+    let done = json!({"result":result}).to_string();
     wat::parse_str(format!(
         r#"(module
             (memory (export "memory") 1)
@@ -53,6 +57,103 @@ fn matching(expected: Option<Value>, otherwise: Value) -> Vec<u8> {
         size = reply.len(),
     ))
     .unwrap()
+}
+
+#[test]
+fn host_errors_resume_only_by_request_and_never_bypass_permissions() {
+    struct Stale;
+    const MESSAGE: &str = "the playlist has changed since it was opened";
+    impl Host for Stale {
+        fn call(&mut self, method: &str, _: Value) -> Result<Value, String> {
+            assert_eq!(method, "playlists.replace");
+            Err(MESSAGE.into())
+        }
+    }
+
+    let run = |on_error: bool, permissions: Value| {
+        let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+        let effect = json!({"method":"playlists.replace","params":{},"state":7,"on_error":on_error});
+        let response = json!({"state":7,"error":{"code":"stale_revision","message":MESSAGE}});
+        let expected = json!({"api":1,"method":"resume","params":response});
+        let module = matching(Some(expected), json!({"result":{"$call":effect}}));
+        install(&mut registry, json!({"id":"editor","permissions":permissions}), &module);
+        registry.invoke("editor", "start", json!({}), &mut Stale)
+    };
+    assert_eq!(run(true, json!(["playlist_write"])), Ok(json!(true)));
+    assert_eq!(run(false, json!(["playlist_write"])).unwrap_err(), MESSAGE);
+    assert_eq!(run(true, json!([])).unwrap_err(), "plugin permission denied");
+}
+
+#[test]
+fn storage_conflicts_can_resume_with_the_saved_state() {
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let params = json!({"area":"data","key":"rules","value":[],"if_revision":1});
+    let effect = json!({"method":"storage.set","params":params,"state":{"id":7},"on_error":true});
+    let error = json!({"code":"stale_revision","message":"invalid plugin: storage revision changed"});
+    let resume = json!({"api":1,"method":"resume","params":{"state":{"id":7},"error":error}});
+    let module = matching(Some(resume), json!({"result":{"$call":effect}}));
+    install(&mut registry, json!({"id":"editor"}), &module);
+    assert_eq!(registry.invoke("editor", "start", json!({}), &mut Player::default()), Ok(json!(true)));
+}
+
+#[test]
+fn radio_pages_use_the_original_approved_source_without_a_selection() {
+    let params = json!({"interface":"honeyamp.radio","method":"next","params":{"cursor":"one"}});
+    let request = json!({"api":1,"method":"interface.call","params":params});
+    let stream = json!({"title":"Sun","artist":"Sky","album":"Light","duration_ms":1000,"extension":"flac"});
+    let reply = json!({"items":[{"id":"song","stream":stream}],"next_cursor":"two"});
+    let module = matching_reply(Some(request), json!({"error":"unexpected request"}), reply);
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let manifest = json!({
+        "id":"station","permissions":[{"network":"audio.example.org"}],
+        "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":"1.0.0","honeyamp.radio":"1.1.0"}
+    });
+    install(&mut registry, manifest.clone(), &module);
+    let mut host = Player::default();
+    let digest = registry.get("station").unwrap().digest;
+    let page = registry.radio_next("station", digest, "one", &mut host).unwrap();
+    assert_eq!(page.items[0].id, "song");
+    assert_eq!(page.next_cursor.as_deref(), Some("two"));
+    assert!(registry.radio_next("station", [0; 32], "one", &mut host).is_err());
+    assert!(registry.radio_next("station", digest, "", &mut host).is_err());
+    registry.revoke("station").unwrap();
+    assert!(registry.radio_next("station", digest, "one", &mut host).is_err());
+    for field in ["honeyamp.music-source", "honeyamp.playback", "honeyamp.radio", "permissions"] {
+        let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+        let mut invalid = manifest.clone();
+        if field == "permissions" {
+            invalid["permissions"] = json!([]);
+        } else {
+            invalid["provides"][field] = json!("2.0.0");
+        }
+        install(&mut registry, invalid, &module);
+        let digest = registry.get("station").unwrap().digest;
+        assert!(registry.radio_next("station", digest, "one", &mut host).is_err(), "{field}");
+    }
+}
+
+#[test]
+fn only_the_selected_source_receives_its_own_item() {
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let row: honeyamp_plugins::source::Item =
+        serde_json::from_value(json!({"kind":"album","title":"Rain","id":"a","open":true})).unwrap();
+    let request = json!({"api":1,"method":"action.run","params":{"action":"bookmark","context":{"selection":row}}});
+    let module = matching(Some(request), json!({"error":"wrong request"}));
+    let action = json!({"label":"Bookmark","description":"Save this item","targets":["item"]});
+    install(
+        &mut registry,
+        json!({"id":"example","actions":{"bookmark":action},"provides":{"honeyamp.music-source":"1.0.0"}}),
+        &module,
+    );
+    let digest = registry.get("example").unwrap().digest;
+    let mut host = Player::default();
+    assert!(registry.invoke_action("example", "bookmark", &mut host).is_err());
+    assert!(registry.invoke_item_action("example", digest, "bookmark", &row, &mut host).is_err());
+    registry.select("honeyamp.music-source", Some("example")).unwrap();
+    assert_eq!(registry.invoke_item_action("example", digest, "bookmark", &row, &mut host), Ok(json!(true)));
+    assert!(registry.invoke_item_action("example", [0; 32], "bookmark", &row, &mut host).is_err());
+    registry.revoke("example").unwrap();
+    assert!(registry.invoke_item_action("example", digest, "bookmark", &row, &mut host).is_err());
 }
 
 #[test]
