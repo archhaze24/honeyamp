@@ -19,7 +19,7 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - Plugins using the `honeyamp.playlist-rules` 1.2 interface save the name, tracks and rules together. Cancelling an update leaves the previous list intact.
 - If a music source fails to load its first page, press Enter to retry without leaving the source.
 - Each music source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
-- Plugins can add album grids, smart playlist rules, account sign-in and radio queues. Native plugins can run cancellable tasks, handle controller input and add actions to album and track menus.
+- Plugins can add album grids, smart playlist rules, [account sign-in](docs/plugins.md#account-sign-in) through the system browser and radio queues. Native plugins can run cancellable tasks, handle controller input and add actions to album and track menus.
 - Choose a playlist cover from a JPEG or PNG file. Plugins can supply covers too. Your choice takes priority.
 - Press `gp` to find the playing playlist or album and `gP` to jump straight to the playing track.
 - Click Shuffle or Repeat beside the volume control, or press `s` or `R`. Repeat loops the queue, the current album or playlist, or one track. Next still skips a track on single-track repeat.

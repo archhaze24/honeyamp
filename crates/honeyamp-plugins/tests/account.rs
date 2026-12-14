@@ -23,6 +23,30 @@ fn parse(value: &Value) -> Result<Manifest, String> {
 }
 
 #[test]
+fn api_auth_is_part_of_the_approved_package() {
+    use honeyamp_plugins::manifest::ApiAuth;
+
+    let mut m = manifest();
+    let original = music(m.clone());
+    let account = original.manifest().account.as_ref().unwrap();
+    assert_eq!(account.api_auth, ApiAuth::Bearer);
+    assert!(serde_json::to_value(account).unwrap().get("api_auth").is_none());
+    m["account"]["api_auth"] = json!("oauth");
+    let updated = music(m.clone());
+    assert_ne!(original.digest(), updated.digest());
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    install(&mut db, &updated);
+    let installed = db.get("music").unwrap();
+    assert_eq!(installed.manifest.account.unwrap().api_auth, ApiAuth::OAuth);
+    assert!(db.account_key("music", original.digest()).is_err());
+    assert!(db.account_key("music", updated.digest()).is_ok());
+    for scheme in [json!("Basic"), json!("oauth\r\n"), json!(null), json!({"oauth":true})] {
+        m["account"]["api_auth"] = scheme;
+        assert!(parse(&m).is_err());
+    }
+}
+
+#[test]
 fn requires_both_actions_and_exact_https_grants() {
     assert_eq!(parse(&manifest()).unwrap().account.unwrap().port, 0);
     for (field, invalid) in [

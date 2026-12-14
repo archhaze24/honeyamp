@@ -485,9 +485,11 @@ underscores or hyphens. Queries are rejected. Browsing and stream resolution rem
 
 ### Account sign-in
 
-For OAuth authorization code flows with PKCE, register a desktop client with the service.
-Use a loopback redirect such as `http://127.0.0.1:8391/callback`. Add these fields to the manifest,
-substituting your client ID, endpoints and scope.
+Register a public desktop client that supports the OAuth authorization code flow with PKCE
+without a client secret. The player uses PKCE to prevent another app from redeeming the code.
+For the example below, register exactly `http://127.0.0.1:8391/callback`. Only the port can change.
+Use the same port in both places. Substitute your client ID, endpoints and scope in the manifest.
+Add a `network` permission for each distinct host in `authorization`, `token_url` and `api_host`.
 
 ```json
 {
@@ -500,8 +502,13 @@ substituting your client ID, endpoints and scope.
 }
 ```
 
-The player opens the system browser and keeps bearer and refresh tokens in the system credential store.
-Call `account.request` with `{"path":"/me"}` for a GET on `api_host`. Actions can also specify
+The player opens the system browser and keeps access and refresh tokens in the system credential store.
+The token endpoint must return
+`"token_type":"bearer"` (case insensitive). By default the player sends `Authorization: Bearer <token>`
+to `api_host`. If the service requires `Authorization: OAuth <token>` instead, add `"api_auth":"oauth"`
+inside `account`.
+
+Call `account.request` with a path on `api_host`, for example `{"path":"/me"}` for a GET. Actions can also specify
 `method` as `POST` or `PUT` with a JSON `body`. Read `status` and, on success, `text` (up to 512 KiB).
 Sign-out and disabling a plugin revoke local access. To revoke the service's grant, use its account settings.
 

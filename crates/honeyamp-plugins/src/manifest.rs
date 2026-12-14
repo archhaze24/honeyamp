@@ -71,6 +71,21 @@ pub enum ActionMode {
     Logout,
 }
 
+/// How the service expects an access token on requests to its API.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum ApiAuth {
+    #[default]
+    Bearer,
+    OAuth,
+}
+
+impl ApiAuth {
+    fn is_default(&self) -> bool {
+        *self == Self::Bearer
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Account {
@@ -78,6 +93,9 @@ pub struct Account {
     pub authorization: String,
     pub token_url: String,
     pub api_host: String,
+    /// Applies to the API host only. The token exchange still uses PKCE.
+    #[serde(default, skip_serializing_if = "ApiAuth::is_default")]
+    pub api_auth: ApiAuth,
     pub scope: String,
     /// Explicit paths where an active radio queue may request another page.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]

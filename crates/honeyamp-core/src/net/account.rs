@@ -1,6 +1,9 @@
 //! The player owns OAuth tokens. Plugins can only address the approved API host.
 use super::plugin_http;
-use honeyamp_plugins::{manifest::Account, oauth};
+use honeyamp_plugins::{
+    manifest::{Account, ApiAuth},
+    oauth,
+};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -58,6 +61,27 @@ struct Tokens {
     expires_at: u64,
 }
 
+impl Tokens {
+    fn needs_refresh(&self, now: u64) -> Result<bool> {
+        // Without a refresh grant the last seconds of access are still usable.
+        if self.refresh_token.is_some() {
+            Ok(self.expires_at <= now.saturating_add(15))
+        } else if self.expires_at <= now {
+            Err(SIGN_IN.into())
+        } else {
+            Ok(false)
+        }
+    }
+
+    fn authorization(&self, scheme: ApiAuth) -> String {
+        let prefix = match scheme {
+            ApiAuth::Bearer => "Bearer",
+            ApiAuth::OAuth => "OAuth",
+        };
+        format!("{prefix} {}", self.access_token)
+    }
+}
+
 fn tokens(bytes: &[u8], previous: Option<String>, now: u64) -> Result<Tokens> {
     #[derive(Deserialize)]
     struct Response {
@@ -82,15 +106,9 @@ fn tokens(bytes: &[u8], previous: Option<String>, now: u64) -> Result<Tokens> {
     })
 }
 
-fn exchange(
-    account: &Account,
-    grant: Option<oauth::Grant>,
-    refresh: Option<String>,
-    end: Instant,
-    allowed: &dyn Fn() -> bool,
-) -> Result<Tokens> {
+fn exchange_form(client_id: &str, grant: Option<oauth::Grant>, refresh: Option<&str>) -> Result<String> {
     let encode = |s: &str| utf8_percent_encode(s, NON_ALPHANUMERIC).to_string();
-    let mut body = format!("client_id={}", encode(&account.client_id));
+    let mut body = format!("client_id={}", encode(client_id));
     if let Some(grant) = grant {
         body.push_str(&format!(
             "&grant_type=authorization_code&code={}&redirect_uri={}&code_verifier={}",
@@ -99,11 +117,19 @@ fn exchange(
             encode(&grant.verifier)
         ));
     } else {
-        body.push_str(&format!(
-            "&grant_type=refresh_token&refresh_token={}",
-            encode(refresh.as_deref().ok_or(SIGN_IN)?)
-        ));
+        body.push_str(&format!("&grant_type=refresh_token&refresh_token={}", encode(refresh.ok_or(SIGN_IN)?)));
     }
+    Ok(body)
+}
+
+fn exchange(
+    account: &Account,
+    grant: Option<oauth::Grant>,
+    refresh: Option<String>,
+    end: Instant,
+    allowed: &dyn Fn() -> bool,
+) -> Result<Tokens> {
+    let body = exchange_form(&account.client_id, grant, refresh.as_deref())?;
     let (uri, _) = plugin_http::target(&account.token_url)?;
     if !allowed() || Instant::now() >= end {
         return Err(DENIED.into());
@@ -207,7 +233,7 @@ pub fn request(
         if !allowed() {
             return Err(DENIED.into());
         }
-        if current.expires_at <= super::unix_now().saturating_add(15) && !refreshed {
+        if !refreshed && current.needs_refresh(super::unix_now())? {
             current = exchange(account, None, current.refresh_token, end, &allowed)?;
             store(key, &current, &allowed)?;
             refreshed = true;
@@ -216,14 +242,17 @@ pub fn request(
             return Err(DENIED.into());
         }
         let agent = plugin_http::agent(end.saturating_duration_since(Instant::now()));
-        let bearer = format!("Bearer {}", current.access_token);
+        let authorization = current.authorization(account.api_auth);
         let response = match request.method.as_deref() {
             Some(method @ ("POST" | "PUT")) => {
                 let builder = if method == "POST" { agent.post(uri.clone()) } else { agent.put(uri.clone()) };
                 let body = request.body.as_ref().map(Value::to_string).unwrap_or_default();
-                builder.header("Authorization", bearer).header("Content-Type", "application/json").send(body.as_bytes())
+                builder
+                    .header("Authorization", authorization)
+                    .header("Content-Type", "application/json")
+                    .send(body.as_bytes())
             }
-            _ => agent.get(uri.clone()).header("Authorization", bearer).call(),
+            _ => agent.get(uri.clone()).header("Authorization", authorization).call(),
         }
         .map_err(|_| "Account request failed.")?;
         let status = response.status().as_u16();
@@ -262,6 +291,51 @@ pub fn request(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn public_client_forms_encode_pkce_and_refresh_without_a_secret() {
+        let grant = oauth::Grant {
+            code: "a+b".into(),
+            redirect_uri: "http://127.0.0.1:8391/callback".into(),
+            verifier: "v_2".into(),
+        };
+        assert_eq!(
+            exchange_form("a&b", Some(grant), None).unwrap(),
+            concat!(
+                "client_id=a%26b&grant_type=authorization_code&code=a%2Bb",
+                "&redirect_uri=http%3A%2F%2F127%2E0%2E0%2E1%3A8391%2Fcallback&code_verifier=v%5F2"
+            )
+        );
+        assert_eq!(
+            exchange_form("app", None, Some("r+1")).unwrap(),
+            "client_id=app&grant_type=refresh_token&refresh_token=r%2B1"
+        );
+        assert_eq!(exchange_form("app", None, None).unwrap_err(), SIGN_IN);
+    }
+
+    #[test]
+    fn a_short_grant_only_refreshes_early_if_possible() {
+        let mut grant = Tokens { access_token: "sample".into(), refresh_token: None, expires_at: 20 };
+        assert!(!grant.needs_refresh(19).unwrap());
+        assert_eq!(grant.needs_refresh(20).unwrap_err(), SIGN_IN);
+        grant.refresh_token = Some("prior".into());
+        assert!(!grant.needs_refresh(4).unwrap());
+        assert!(grant.needs_refresh(5).unwrap());
+        assert!(grant.needs_refresh(20).unwrap());
+    }
+
+    #[test]
+    fn token_exchange_and_api_scheme_are_independent() {
+        let reply = json!({"access_token":"sample","token_type":"bearer","expires_in":60});
+        let grant = tokens(&serde_json::to_vec(&reply).unwrap(), None, 10).unwrap();
+        assert_eq!(grant.authorization(ApiAuth::default()), "Bearer sample");
+        assert_eq!(grant.authorization(ApiAuth::OAuth), "OAuth sample");
+        for bad in ["", "a b", "a\r\nb"] {
+            let reply = json!({"access_token":bad,"token_type":"bearer"});
+            assert!(tokens(&serde_json::to_vec(&reply).unwrap(), None, 10).is_err());
+        }
+    }
+
     #[test]
     fn refresh_preserves_or_rotates_the_previous_grant() {
         let data = json!({"access_token":"sample","token_type":"Bearer","expires_in":30});
@@ -282,6 +356,7 @@ mod tests {
         for value in [
             json!({"path":"//other.example"}),
             json!({"path":"/","headers":{}}),
+            json!({"path":"/","api_auth":"oauth"}),
             json!({"path":"/","method":"POST"}),
             json!({"path":"/","body":{}}),
         ] {
