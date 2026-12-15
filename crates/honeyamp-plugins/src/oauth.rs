@@ -16,6 +16,16 @@ const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(
 const LOOPBACK_ERROR: &str = "Cannot listen for the browser response.";
 const POLL: Duration = Duration::from_millis(50);
 
+/// Derive a stable device identifier without sharing the local credential address.
+pub fn device_id(key: &str) -> String {
+    // Each approval has an independent random key. Set the UUID version and variant bits.
+    let mut digest = Sha256::digest(format!("honeyamp/device/v1/{key}"));
+    digest[6] = (digest[6] & 0x0f) | 0x40;
+    digest[8] = (digest[8] & 0x3f) | 0x80;
+    let hex = format!("{digest:x}");
+    format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
+}
+
 /// Pass the grant directly to the token exchange. Never log or persist these fields.
 pub struct Grant {
     pub code: String,

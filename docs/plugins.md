@@ -560,8 +560,13 @@ For services that exchange a device code with `grant_type=device_code` and `code
 set `device_code_url` to the HTTPS endpoint that issues codes and `authorization` to
 the browser page where listeners enter the short code. Both URLs must share the token
 endpoint's host. Omit `port` and `client_id`, and set `"scope":""`. This flow uses
-the app's registered permissions and needs no callback. The player displays the short
-code while it polls for approval. Click the code to cancel.
+the listener's own app registration and needs no callback. The player sends `client_id`,
+`device_name=honeyamp` and a UUID as `device_id`. Signing out or revoking approval resets the ID.
+The response must include a private `device_code` (1 to 4096 bytes) and a `user_code`
+(1 to 16 ASCII letters, digits or hyphens). The optional `interval` and `expires_in` fields
+are in seconds and default to 5 and 300 respectively.
+The browser opens the page in `authorization` even if the server suggests another URL.
+The player displays the short code while it polls for approval. Click the code to cancel.
 
 If each listener registers their own app, omit `client_id`. The player then adds **OAuth client**
 to the enabled plugin’s settings. The listener enters their app ID and, if required, its secret.
@@ -571,8 +576,8 @@ Keep secrets out of the manifest and ordinary text settings.
 The player opens the system browser and keeps credentials and tokens in the system credential store.
 Only the token endpoint receives the secret, during code exchange and refresh. Saving new credentials
 signs the listener out. Signing out through the plugin removes their saved credentials too.
-The token endpoint must return
-`"token_type":"bearer"` (case insensitive). By default the player sends `Authorization: Bearer <token>`
+The token endpoint must return `"token_type":"bearer"` (case insensitive) for PKCE.
+Device sign-in also accepts a missing `token_type`. By default the player sends `Authorization: Bearer <token>`
 to `api_host`. If the service requires `Authorization: OAuth <token>` instead, add `"api_auth":"oauth"`
 inside `account`.
 

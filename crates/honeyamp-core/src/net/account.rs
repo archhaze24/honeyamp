@@ -129,16 +129,20 @@ impl Tokens {
 }
 
 fn tokens(bytes: &[u8], previous: Option<String>, now: u64) -> Result<Tokens> {
+    parse_tokens(bytes, previous, now, false)
+}
+
+fn parse_tokens(bytes: &[u8], previous: Option<String>, now: u64, device: bool) -> Result<Tokens> {
     #[derive(Deserialize)]
     struct Response {
         access_token: String,
         refresh_token: Option<String>,
-        token_type: String,
+        token_type: Option<String>,
         expires_in: Option<u64>,
     }
     let reply: Response = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
     let valid = |s: &str| !s.is_empty() && s.len() <= 8192 && s.bytes().all(|b| b.is_ascii_graphic());
-    if !reply.token_type.eq_ignore_ascii_case("bearer")
+    if !reply.token_type.as_deref().map_or(device, |kind| kind.eq_ignore_ascii_case("bearer"))
         || !valid(&reply.access_token)
         || reply.refresh_token.as_deref().is_some_and(|s| !valid(s))
         || reply.expires_in == Some(0)
@@ -148,7 +152,7 @@ fn tokens(bytes: &[u8], previous: Option<String>, now: u64) -> Result<Tokens> {
     Ok(Tokens {
         access_token: reply.access_token,
         refresh_token: reply.refresh_token.or(previous),
-        expires_at: now.saturating_add(reply.expires_in.unwrap_or(3600)),
+        expires_at: now.saturating_add(reply.expires_in.unwrap_or(if device { u64::MAX } else { 3600 })),
     })
 }
 
@@ -194,7 +198,11 @@ fn exchange(
         return Err(SIGN_IN.into());
     }
     let bytes = plugin_http::read_body(response.into_body().into_reader(), 32 * 1024, allowed)?;
-    tokens(&bytes, refresh, super::unix_now())
+    if account.device_code_url.is_some() {
+        parse_tokens(&bytes, refresh, super::unix_now(), true)
+    } else {
+        tokens(&bytes, refresh, super::unix_now())
+    }
 }
 
 fn save_session(key: &str, personal: bool, client: &Client, tokens: &Tokens, allowed: &dyn Fn() -> bool) -> Result<()> {
@@ -232,7 +240,7 @@ pub fn login(
         Grant(oauth::Grant),
     }
     let result = if let Some(url) = &account.device_code_url {
-        Authorization::Tokens(device::authorize(account, url, &client, open, show_code, &allowed)?)
+        Authorization::Tokens(device::authorize(account, url, &client, key, open, show_code, &allowed)?)
     } else {
         Authorization::Grant(oauth::authorize(
             &account.authorization,
