@@ -553,6 +553,7 @@ plugins-disable = Nonaktifkan
 plugins-remove = Copot pemasangan
 plugins-rollback = Pulihkan versi sebelumnya
 plugins-closed = ⚠️ Lisensi sumber terbuka atau repositori kode sumber tidak dicantumkan.
+plugins-autostart = Berjalan otomatis secara bawaan
 plugins-native = ⚠️ Kode native berjalan dengan semua hak akses akun Anda, termasuk akses ke berkas dan jaringan.
 plugins-local = Berkas lokal · Penerbit belum diverifikasi
 plugins-none = Tidak ada izin yang diminta.

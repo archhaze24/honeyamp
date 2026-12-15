@@ -11,9 +11,16 @@ use std::time::{Duration, SystemTime};
 
 use crate::history::{Play, PlayCountRule};
 
+fn next_id() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 /// The listening of one queue entry, from its start to its end.
 #[derive(Debug)]
 pub(crate) struct Listen {
+    pub(crate) id: u64,
     track_key: String,
     album_key: String,
     started_at: SystemTime,
@@ -28,6 +35,7 @@ impl Listen {
     /// A listen that begins at `position` (a session restored mid-track begins there).
     pub(crate) fn new(track_key: String, album_key: String, length: Option<Duration>, position: Duration) -> Listen {
         Listen {
+            id: next_id(),
             track_key,
             album_key,
             started_at: SystemTime::now(),
@@ -43,6 +51,7 @@ impl Listen {
     /// seek to the start has landed.
     pub(crate) fn restarted(&self) -> Listen {
         Listen {
+            id: next_id(),
             track_key: self.track_key.clone(),
             album_key: self.album_key.clone(),
             started_at: SystemTime::now(),
@@ -193,6 +202,7 @@ mod tests {
         first.reached(secs(80));
         assert!(first.take_play(&rule).is_some());
         let mut again = first.restarted();
+        assert_ne!(again.id, first.id);
         // Nothing counts until the seek to the start lands.
         again.reached(secs(81));
         assert_eq!(again.heard(), Duration::ZERO);

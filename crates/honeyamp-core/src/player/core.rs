@@ -101,7 +101,7 @@ const ARTIST_PICTURES_SETTING: &str = "ui.artist_pictures";
 const FPS_SETTING: &str = "ui.fps";
 
 /// The newest position of the track shown as playing, for [`Player::position`](super::Player::position).
-pub(crate) type PositionSlot = Arc<Mutex<Option<(EntryId, Duration)>>>;
+pub(crate) type PositionSlot = Arc<Mutex<Option<super::PlaybackProgress>>>;
 
 /// What the player thread starts with.
 pub(crate) struct CoreSetup {
@@ -840,7 +840,8 @@ impl Core {
             self.next_lyrics_dirty = false;
             self.want_next_lyrics();
         }
-        *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) = self.shown_entry().zip(self.position());
+        *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) =
+            self.shown_entry().zip(self.position()).map(|(entry, time)| self.progress(entry, time));
         if !self.state_dirty {
             return;
         }
@@ -1280,6 +1281,11 @@ impl Core {
         }
     }
 
+    fn progress(&self, entry: EntryId, position: Duration) -> super::PlaybackProgress {
+        let listen = self.listening.as_ref().filter(|l| l.entry == entry);
+        super::PlaybackProgress { entry, position, listen: listen.map(|l| (l.listen.id, l.listen.heard())) }
+    }
+
     /// Reads the engine's position: counts heard time and publishes the position.
     fn follow_position(&mut self) {
         let Some(position) = self.engine.position() else { return };
@@ -1293,7 +1299,7 @@ impl Core {
         if self.shown_entry() == Some(entry) && self.last_position != Some((entry, time)) {
             self.last_position = Some((entry, time));
             self.session_dirty = true;
-            *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) = Some((entry, time));
+            *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(self.progress(entry, time));
             if self.position_updates {
                 self.send(Update::Position { entry, position: time });
             }

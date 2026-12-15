@@ -556,6 +556,7 @@ plugins-disable = Disable
 plugins-remove = Uninstall
 plugins-rollback = Restore previous version
 plugins-closed = ⚠️ No open-source license or source repository listed.
+plugins-autostart = Sets sail when ye board
 plugins-native = ⚠️ Native code runs with yer account’s full access, including files and the network.
 plugins-local = Local file · Publisher not verified
 plugins-none = No permissions requested.

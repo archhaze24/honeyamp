@@ -122,6 +122,7 @@ pub(crate) struct Palette {
     suggestions: Vec<Suggestion>,
     /// Plugin metadata is loaded at runtime, while core suggestions have static descriptions.
     action_descriptions: HashMap<String, String>,
+    aliases: std::collections::BTreeMap<String, String>,
     /// How many of the suggestions at the top are commands run before.
     recent: usize,
     selected: Option<usize>,
@@ -158,6 +159,7 @@ impl Palette {
             scroll: Some(cx.new(|_| PaletteScroll::default())),
             suggestions: Vec::new(),
             action_descriptions: HashMap::new(),
+            aliases: Default::default(),
             recent: 0,
             selected: None,
             context,
@@ -226,6 +228,7 @@ impl Palette {
         let views = app::state(cx).config.tab_names();
         let names: Vec<&str> = views.iter().map(String::as_str).collect();
         let actions = crate::api::plugin_actions(cx);
+        self.aliases = crate::api::plugin_aliases(cx);
         with_usage(cx, |usage| self.list_commands(text, &names, actions, usage, now));
         if crate::api::selected_source(cx).is_none()
             && let Some(i) = self.suggestions.iter().position(|row| row.line == "resume-library")
@@ -257,8 +260,16 @@ impl Palette {
                 || arguments.as_ref().is_some_and(|args| {
                     found.first().is_some_and(|(_, best)| command::parse(&format!("{} {args}", best.label)).is_ok())
                 }));
-        for (line, label, description) in actions {
-            if let Some((score, action)) = action_match(typed, line, label) {
+        let mut counts = HashMap::new();
+        for alias in self.aliases.values() {
+            *counts.entry(alias).or_insert(0) += 1;
+        }
+        for (line, label, mut description) in actions {
+            let alias = self.aliases.get(&line).filter(|name| counts[name] == 1 && command::find(name).is_none());
+            if alias.is_some() {
+                description = format!("{label} · {description}");
+            }
+            if let Some((score, action)) = action_match(typed, line, label, alias.map(String::as_str)) {
                 if plugin_args && self.action_descriptions.is_empty() {
                     // Replace the free-form argument placeholder with actual commands.
                     found.clear();
@@ -423,6 +434,11 @@ impl Palette {
                     item.description = SharedString::default();
                 }
                 item.state = state_of(suggestion, live, login).map(Into::into);
+                if let Some(id) =
+                    suggestion.line.strip_prefix("plugin ").and_then(|s| s.split_once(' ')).map(|(id, _)| id)
+                {
+                    item.state = Some(id.to_owned().into());
+                }
                 // The overlay is the app's, not the player's: its state is not in `live`.
                 if suggestion.kind == SuggestionKind::Command && suggestion.label == "debug" {
                     item.state = Some(if crate::profile::overlay_shown(cx) { "on" } else { "off" }.into());
@@ -688,9 +704,9 @@ fn matching(text: &str, views: &[&str]) -> (Vec<(u32, Suggestion)>, Option<Strin
 
 /// An action supplies all its arguments, even if a multi-word search would
 /// normally pass everything after the first word on to the chosen command.
-fn action_match(typed: &str, line: String, label: String) -> Option<(u32, Suggestion)> {
+fn action_match(typed: &str, line: String, label: String, alias: Option<&str>) -> Option<(u32, Suggestion)> {
     let args = line.strip_prefix("plugin ")?;
-    let (id, _) = args.split_once(' ')?;
+    args.split_once(' ')?;
     let (score, ranges) = if let Some(prefix) = typed.strip_prefix("plugin ") {
         // Once the command is explicit, never substitute another plugin
         // based on a matching display label.
@@ -703,21 +719,19 @@ fn action_match(typed: &str, line: String, label: String) -> Option<(u32, Sugges
     } else if typed.is_empty() {
         (0, Vec::new())
     } else {
-        let by_name = command::command_matches(typed, "", &label);
-        let by_line = command::command_matches(typed, "", args).or_else(|| command::command_matches(typed, "", &line));
+        let by_name = command::command_matches(typed, "", alias.unwrap_or(&label));
+        let by_line = command::command_matches(typed, "", args)
+            .or_else(|| command::command_matches(typed, "", &line))
+            .or_else(|| command::command_matches(typed, "", &label));
         match (by_name, by_line) {
-            (Some((points, ranges)), other) => {
-                let offset = id.len() + " · ".len();
-                let ranges = ranges.into_iter().map(|r| r.start + offset..r.end + offset).collect();
-                (points.max(other.map_or(0, |hit| hit.0)), ranges)
-            }
+            (Some((points, ranges)), other) => (points.max(other.map_or(0, |hit| hit.0)), ranges),
             (None, Some((points, _))) => (points, Vec::new()),
             (None, None) => return None,
         }
     };
     let suggestion = Suggestion {
         kind: SuggestionKind::Argument,
-        label: format!("{id} · {label}"),
+        label: alias.unwrap_or(&label).to_owned(),
         ranges,
         usage: line.clone(),
         line,
@@ -954,6 +968,7 @@ mod tests {
             scroll: None,
             suggestions: Vec::new(),
             action_descriptions: HashMap::new(),
+            aliases: Default::default(),
             recent: 0,
             selected: None,
             context: Context::Grid,
@@ -975,10 +990,27 @@ mod tests {
         for text in ["plugin ", "plugin example.echo he", line, "example.echo", "hello", "Show greeting"] {
             let actions = vec![(line.into(), "Show greeting".into(), "Say hello".into())];
             palette.list_commands(text, &[], actions, &CommandUsage::default(), SystemTime::now());
-            assert_eq!(palette.suggestions[0].label, "example.echo · Show greeting", "{text}");
+            assert_eq!(palette.suggestions[0].label, "Show greeting", "{text}");
             assert_eq!(palette.action_descriptions[line], "Say hello");
             assert_eq!(palette.take(text), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn plugin_alias_runs_the_canonical_action_and_cannot_override_play() {
+        let line = "plugin example.pad listen";
+        let mut palette = palette_for("");
+        let actions = vec![(line.to_owned(), "Controller".to_owned(), "Switch controller".to_owned())];
+        for alias in ["toggle-gamepad", "play"] {
+            palette.aliases.insert(line.into(), alias.into());
+            palette.list_commands(alias, &[], actions.clone(), &CommandUsage::default(), SystemTime::now());
+            let expected = if alias == "play" { "play" } else { line };
+            assert_eq!(palette.take(alias), Taken::Run(command::parse(expected).unwrap()));
+        }
+        palette.aliases.insert(line.into(), "toggle-gamepad".into());
+        palette.aliases.insert("plugin other listen".into(), "toggle-gamepad".into());
+        palette.list_commands("", &[], actions, &CommandUsage::default(), SystemTime::now());
+        assert!(!palette.suggestions.iter().any(|s| s.label == "toggle-gamepad"));
     }
 
     #[test]
@@ -1005,7 +1037,7 @@ mod tests {
         usage.record(line, now);
         let actions = vec![(line.into(), "Greeting".into(), String::new())];
         palette.list_commands("", &[], actions, &usage, now);
-        assert_eq!(palette.suggestions[0].label, "example.echo · Greeting");
+        assert_eq!(palette.suggestions[0].label, "Greeting");
         assert_eq!(palette.suggestions.iter().filter(|s| s.line == line).count(), 1);
         palette.list_commands("", &[], Vec::new(), &usage, now);
         assert!(palette.suggestions.iter().all(|s| s.line != line));

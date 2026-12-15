@@ -61,6 +61,10 @@ pub struct Client {
 }
 
 impl Client {
+    pub fn has_secret(&self) -> bool {
+        self.secret.is_some()
+    }
+
     pub fn new(id: String, secret: String) -> Option<Self> {
         if id.is_empty()
             || id.len() > 256

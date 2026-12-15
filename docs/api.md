@@ -25,6 +25,9 @@ The CLI prints one JSON object to standard output with `api`, `id` and either `r
 - `player.state` returns `playback` (`playing`, `paused` or `stopped`), `current` (track details or
   `null`), `position_ms`, `volume`, `muted`, `shuffle`, `repeat` and `queue_size`. For a now-playing display,
   read `current.title`, `artist`, `album`, `album_id` and `duration_ms` from `current`.
+  At the top level, `play_id` identifies a listen within the running player. A repeat or restart gets a
+  new ID. Seeking preserves it. `played_ms` counts playback time and excludes skipped time
+  and pauses. Both fields are `null` when the player has no listening data for the current entry.
   Hide seek controls when `current.seekable` is false. For streams, `current.format` starts as `""`.
   Once the decoder identifies the audio it shows a string such as `"FLAC · 16 bit · 44.1 kHz"`.
   `playing_library` is the queue's plugin ID or `null` for Local, even when browsing another source.

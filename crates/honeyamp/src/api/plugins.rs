@@ -313,6 +313,7 @@ struct Directory {
     local: bool,
     background: background::Actions,
     actions: Vec<(String, String, String)>,
+    aliases: BTreeMap<String, String>,
     item_actions: BTreeMap<(String, String), String>,
     transport: Option<String>,
     source: Option<SourceId>,
@@ -348,6 +349,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     }
     directory.batched.clear();
     directory.actions.clear();
+    directory.aliases.clear();
     directory.item_actions.clear();
     directory.transport = None;
     let previous_rules = directory.rules.take();
@@ -380,6 +382,9 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
                 if selected.get(source::SOURCE) != Some(&manifest.id) {
                     continue;
                 }
+            }
+            if let Some(alias) = &action.command {
+                directory.aliases.insert(format!("plugin {} {id}", manifest.id), alias.clone());
             }
             directory.actions.push((
                 format!("plugin {} {id}", manifest.id),
@@ -516,6 +521,10 @@ pub(crate) fn item_actions(source: &SourceId, cx: &App) -> Vec<(String, String)>
         .filter(|((id, _), _)| id == &source.0)
         .map(|((_, name), label)| (name.clone(), label.clone()))
         .collect()
+}
+
+pub(crate) fn plugin_aliases(cx: &App) -> BTreeMap<String, String> {
+    cx.try_global::<Directory>().map(|d| d.aliases.clone()).unwrap_or_default()
 }
 
 pub(crate) fn plugin_actions(cx: &App) -> Vec<(String, String, String)> {

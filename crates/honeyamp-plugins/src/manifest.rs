@@ -49,7 +49,10 @@ pub struct Action {
     pub description: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ActionMode>,
-    /// Optional boolean setting. Automatic startup always defaults to off.
+    /// Optional short command in the command palette.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// Boolean setting that controls startup after approval.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_when: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -289,12 +292,15 @@ impl Manifest {
             return Err("invalid account settings or missing login and logout actions".into());
         }
         for (key, action) in &self.actions {
+            if action.command.as_ref().is_some_and(|s| !identifier(s) || s.contains('.') || s.len() > 48) {
+                return Err("invalid plugin command".into());
+            }
             if let Some(setting) = &action.start_when
                 && (action.mode != Some(ActionMode::Service)
                     || !action.targets.is_empty()
-                    || self.settings.get(setting).is_none_or(|s| s.default != false))
+                    || self.settings.get(setting).is_none_or(|s| !s.default.is_boolean()))
             {
-                return Err("service startup requires a boolean setting that defaults to off".into());
+                return Err("service startup requires a boolean setting".into());
             }
             let resident = matches!(action.mode, Some(ActionMode::Job | ActionMode::Service));
             if matches!(action.mode, Some(ActionMode::Login | ActionMode::Logout)) && self.account.is_none() {
@@ -365,14 +371,20 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn service_startup_requires_an_explicit_opt_in() {
+    fn service_startup_requires_a_boolean_setting() {
         let mut m = json!({"api":1,"id":"example","version":"1.0.0","name":"Test","runtime":"native",
             "permissions":["native_code"],"actions":{"watch":{"label":"Watch","description":"Watch","mode":"service","start_when":"auto"}}});
         let parse = |v: &serde_json::Value| Manifest::parse(&serde_json::to_vec(v).unwrap());
         assert!(parse(&m).is_err());
         m["settings"] = json!({"auto":{"label":"Run at startup","description":"Start watching","kind":{"type":"bool"},"default":true}});
-        assert!(parse(&m).is_err());
+        assert!(parse(&m).is_ok());
         m["settings"]["auto"]["default"] = json!(false);
+        assert!(parse(&m).is_ok());
+        for invalid in ["play music", "a.b", "-a", "", &"a".repeat(49)] {
+            m["actions"]["watch"]["command"] = json!(invalid);
+            assert!(parse(&m).is_err());
+        }
+        m["actions"]["watch"]["command"] = json!("toggle-watch");
         assert!(parse(&m).is_ok());
         m["actions"]["watch"]["mode"] = json!("job");
         assert!(parse(&m).is_err());

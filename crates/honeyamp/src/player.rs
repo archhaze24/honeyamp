@@ -479,6 +479,7 @@ pub(crate) fn install(player: Box<dyn Player>, cx: &mut App) {
 
 /// Shared state at the time of a query. Serialization happens outside the UI thread.
 pub struct Snapshot {
+    pub(crate) listen: Option<(u64, std::time::Duration)>,
     pub(crate) state: Arc<honeyamp_core::player::PlayerState>,
     pub(crate) catalog: Arc<honeyamp_core::catalog::Catalog>,
     pub(crate) position: std::time::Duration,

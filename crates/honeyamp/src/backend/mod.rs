@@ -2029,13 +2029,14 @@ impl Player for LivePlayer {
         let shared = self.shared.borrow();
         let state = shared.state.clone()?;
         let catalog = shared.view.as_ref()?.catalog.clone();
-        let position = shared
+        let progress = shared
             .core
             .as_ref()?
-            .position()
-            .filter(|(entry, _)| state.now_playing.as_ref().is_some_and(|track| track.entry == *entry))
-            .map_or(shared.position, |(_, position)| position);
-        Some(crate::player::Snapshot { state, catalog, position })
+            .progress()
+            .filter(|p| state.now_playing.as_ref().is_some_and(|track| track.entry == p.entry));
+        let position = progress.map_or(shared.position, |p| p.position);
+        let listen = progress.and_then(|p| p.listen);
+        Some(crate::player::Snapshot { state, catalog, position, listen })
     }
 
     fn source_request(&mut self, request: Request) {

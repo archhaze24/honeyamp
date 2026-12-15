@@ -84,6 +84,8 @@ pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
             });
             Ok(json!({"playback":playback(state.playback),"current":current,"volume":state.volume,
                 "playing_library":state.playing_library,
+                "play_id":snapshot.listen.map(|(id,_)|id),
+                "played_ms":snapshot.listen.map(|(_,heard)|heard.as_millis() as u64),
                 "muted":state.muted,"shuffle":state.shuffle.name(),"repeat":state.repeat.name(),
                 "position_ms":snapshot.position.as_millis() as u64,
                 "queue_size":state.queue.track_count}))
@@ -235,6 +237,7 @@ mod tests {
     #[test]
     fn only_track_pages_accept_a_stable_album_id() {
         let snapshot = Snapshot {
+            listen: None,
             state: Arc::default(),
             catalog: Arc::new(honeyamp_core::catalog::Catalog::new(Arc::default())),
             position: Default::default(),

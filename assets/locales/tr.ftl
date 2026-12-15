@@ -556,6 +556,7 @@ plugins-disable = Devre dışı bırak
 plugins-remove = Kaldır
 plugins-rollback = Önceki sürümü geri yükle
 plugins-closed = ⚠️ Açık kaynak lisansı veya kaynak kod deposu belirtilmemiş.
+plugins-autostart = Varsayılan olarak otomatik başlar
 plugins-native = ⚠️ Yerel kod, dosya ve ağ erişimi dahil hesabınızın tüm yetkileriyle çalışır.
 plugins-local = Yerel dosya · Yayımcı doğrulanmadı
 plugins-none = İzin istenmiyor.

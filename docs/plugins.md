@@ -118,7 +118,7 @@ honeyamp api plugins.call '{"id":"example.echo","method":"format","params":{"tex
 The manifest can define up to 64 settings. Use lowercase keys such as `case` or `max-items`.
 Each setting needs a label, a description, a default
 and a kind. Use `{"type":"bool"}`, `{"type":"integer","min":1,"max":10}`,
-`{"type":"string","max_length":80}` (up to 256 characters) or a choice of 2–32 distinct
+`{"type":"string","max_length":80}` (up to 256 characters) or a choice of 2 to 64 distinct
 strings as shown above. Settings are stored in plain text. Keep credentials out of them.
 
 For a path, use `"kind":{"type":"string","max_length":256,"picker":"directory"}`
@@ -218,6 +218,11 @@ The `actions` map in Echo’s manifest gives each action a key, a label and a de
 After enabling Echo, press `:`, type `Say hello` and press Enter. You can also run
 `:plugin example.echo hello` or assign the command a [shortcut](configuration.md#keymap).
 
+Add `"command":"say-hello"` to the action to offer `:say-hello` in the palette.
+Start with a lowercase ASCII letter and use up to 48 lowercase letters, digits or hyphens.
+Each plugin action shows its plugin ID on the right in the palette. If the name matches a built-in command or another enabled
+action's short name, use the full command. Always use the full command for key bindings.
+
 Type `:plugin ` with a trailing space to list enabled actions. The selected row shows
 the full command. Open `:open-config`, add this binding under `[keymap.grid]` and run
 `:reload-config`. Press `,` then `e` with the album grid focused.
@@ -246,7 +251,10 @@ Run `:plugin example.counter type` and focus a text field within two seconds to 
 
 In the [manifest](../crates/honeyamp-plugin-sdk/examples/counter.json), set an action's `mode` to
 `job` for finite work or `service` to keep listening. For optional service startup, set `start_when`
-to the name of a boolean setting that defaults to false. Turning it on starts the service.
+to the name of a boolean setting. A true default starts the service when the user approves
+and enables the plugin. Turning the setting off stops the service. Turning it back on starts it.
+Repeating a running service's command or shortcut stops it until the next player launch,
+unless you start it again or toggle the setting.
 Use `honeyamp_plugin_sdk::run_session` to handle one JSON request and reply per line.
 
 - `action.run` includes `params.action` and `params.context` with profile directories `data_dir`
@@ -254,6 +262,8 @@ Use `honeyamp_plugin_sdk::run_session` to handle one JSON request and reply per 
   `context.selection` with `kind` and `tracks`, each with a local `id` and `path`.
 - Return `{"progress":{"done":2,"total":8,"message":"Importing"},"next_ms":100}` to request
   `action.tick`. Delays range from 16 to 1000 ms. Each turn includes `focused` in the context.
+  Check `context.network_allowed` before each network request. Native plugins must respect
+  this preference themselves. Treat a missing flag on older players as offline.
   Compare `library_revision`, `playlist_revision` and `player_revision` across turns to detect changes.
   These require `library_read`, `playlist_read` and `player_events`, respectively.
 - Read controller events in your plugin with a library such as SDL. With `input`, call

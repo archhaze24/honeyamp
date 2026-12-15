@@ -360,6 +360,7 @@ impl Worker {
             if spec.events {
                 context["player_revision"] = self.changes.player.load(Ordering::Acquire).into();
             }
+            context["network_allowed"] = self.player.online.allowed().into();
             context["focused"] = self.focused.load(Ordering::Acquire).into();
             if spec.input {
                 self.input_context(&mut context);

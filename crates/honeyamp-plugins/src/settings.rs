@@ -55,7 +55,7 @@ impl Setting {
             && match &self.kind {
                 SettingKind::String { max_length, .. } => (1..=256).contains(max_length),
                 SettingKind::Choice { options } => {
-                    (2..=32).contains(&options.len())
+                    (2..=64).contains(&options.len())
                         && options.iter().all(|s| valid_text(s, 128))
                         && options.iter().collect::<BTreeSet<_>>().len() == options.len()
                 }

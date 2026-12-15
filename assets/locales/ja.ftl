@@ -553,6 +553,7 @@ plugins-disable = 無効にする
 plugins-remove = アンインストール
 plugins-rollback = 前のバージョンに戻す
 plugins-closed = ⚠️ オープンソースライセンスまたはソースコードのリポジトリが記載されていません。
+plugins-autostart = 既定で自動的に起動
 plugins-native = ⚠️ ネイティブコードは、ファイルやネットワークへのアクセスを含む、アカウントのすべての権限で実行されます。
 plugins-local = ローカルファイル · 発行元未確認
 plugins-none = 権限の要求はありません。

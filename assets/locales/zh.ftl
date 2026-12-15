@@ -553,6 +553,7 @@ plugins-disable = 停用
 plugins-remove = 卸载
 plugins-rollback = 恢复上一版本
 plugins-closed = ⚠️ 未注明开源许可证或源代码仓库。
+plugins-autostart = 默认自动启动
 plugins-native = ⚠️ 原生代码以你账户的全部权限运行，包括访问文件和网络的权限。
 plugins-local = 本地文件 · 发布者未经验证
 plugins-none = 未请求任何权限。

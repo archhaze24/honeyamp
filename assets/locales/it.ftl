@@ -559,6 +559,7 @@ plugins-disable = Disattiva
 plugins-remove = Disinstalla
 plugins-rollback = Ripristina la versione precedente
 plugins-closed = ⚠️ Manca la licenza open source o il repository del codice sorgente.
+plugins-autostart = Avvio automatico per impostazione predefinita
 plugins-native = ⚠️ Il codice nativo viene eseguito con tutti i permessi del tuo account, compreso l’accesso ai file e alla rete.
 plugins-local = File locale · Autore non verificato
 plugins-none = Nessun permesso richiesto.

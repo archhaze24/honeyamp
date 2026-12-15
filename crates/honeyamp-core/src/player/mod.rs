@@ -607,6 +607,14 @@ impl std::fmt::Debug for Player {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct PlaybackProgress {
+    pub entry: EntryId,
+    pub position: Duration,
+    /// Process-local play ID and audio heard, excluding skipped time.
+    pub listen: Option<(u64, Duration)>,
+}
+
 impl Player {
     /// Starts the player. `on_update` is called from the player's threads and must not
     /// block: hand the update to where it is shown.
@@ -806,6 +814,11 @@ impl Player {
     /// (about 30 times a second while playing): cheap enough to call whenever the
     /// interface draws. `None` when nothing plays.
     pub fn position(&self) -> Option<(EntryId, Duration)> {
+        self.progress().map(|p| (p.entry, p.position))
+    }
+
+    /// Return position and listening time from the same engine update.
+    pub fn progress(&self) -> Option<PlaybackProgress> {
         *self.position.lock().unwrap_or_else(PoisonError::into_inner)
     }
 

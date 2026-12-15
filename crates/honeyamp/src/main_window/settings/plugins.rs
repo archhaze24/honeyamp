@@ -178,6 +178,13 @@ impl Review {
         if manifest.runtime == Runtime::Native {
             lines.push(tr("plugins-native").into())
         }
+        for action in manifest.actions.values() {
+            if let Some(key) = &action.start_when
+                && manifest.settings.get(key).is_some_and(|s| s.default == true)
+            {
+                lines.push(format!("{} · {}", tr("plugins-autostart"), action.label));
+            }
+        }
         if let Some(account) = &manifest.account {
             lines.push(honeyamp_i18n::format(
                 "plugins-account",
@@ -334,6 +341,12 @@ impl MainWindow {
             }
             _ => return,
         };
+        let client_saved = match &setting {
+            Some(SettingEdit::Client { id, client, .. }) => {
+                Some((format!("plugin:{id}:oauth:client"), client.has_secret()))
+            }
+            _ => None,
+        };
         let selected = action.as_ref().map(|r| r.manifest.id.clone());
         let turn = crate::api::directory_update(cx);
         let job = async move {
@@ -389,6 +402,11 @@ impl MainWindow {
                             Err(e) => view.error = Some(e),
                         }
                         view.rows.set_plugins(list);
+                        if let Some((key, secret)) = client_saved
+                            && let Some(field) = view.rows.fields.iter_mut().find(|f| f.key == key)
+                        {
+                            field.info = if secret { "✓ client_id   ✓ client_secret" } else { "✓ client_id" }.into();
+                        }
                         if let Some(super::Dialog { prompt: Prompt::Plugin(review), .. }) = &mut view.dialog {
                             review.update = view.rows.installed.iter().any(|e| e.manifest.id == review.manifest.id);
                         }
