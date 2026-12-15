@@ -8,7 +8,7 @@ use honeyamp_core::audio::PanelAudio;
 use honeyamp_ui::images::{ImageStore, render_image};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, VecDeque},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -22,9 +22,42 @@ impl Global for AudioMode {}
 
 #[derive(Default)]
 struct Input {
-    keys: BTreeSet<String>,
+    keys: BTreeMap<String, VecDeque<bool>>,
     focused: bool,
     volume: f32,
+}
+
+impl Input {
+    // Preserve taps that begin and end between two ticks. Keep the final physical
+    // state, but drop the oldest pair of edges if a slow job falls behind.
+    fn key(&mut self, key: &str, down: bool) {
+        if !self.focused || key.len() > 24 {
+            return;
+        }
+        let name = key.to_ascii_lowercase();
+        if let Some(edges) = self.keys.get_mut(&name) {
+            if edges.back().copied().unwrap_or(true) != down {
+                if edges.len() == 4 {
+                    edges.drain(..2);
+                }
+                edges.push_back(down);
+            }
+        } else if down && self.keys.len() < 32 {
+            self.keys.insert(name, VecDeque::from([true]));
+        }
+    }
+
+    fn snapshot(&mut self) -> Value {
+        let mut keys = Vec::new();
+        self.keys.retain(|name, edges| {
+            let down = edges.pop_front().unwrap_or(true);
+            if down {
+                keys.push(name.clone());
+            }
+            down || !edges.is_empty()
+        });
+        json!({"focused":self.focused,"keys":keys})
+    }
 }
 
 struct Panel {
@@ -97,8 +130,8 @@ impl Worker {
 
     pub fn context(&mut self, context: &mut Value) {
         if self.active() {
-            let input = self.input.lock().unwrap_or_else(|e| e.into_inner());
-            context["panel"] = json!({"focused":input.focused,"keys":input.keys});
+            let mut input = self.input.lock().unwrap_or_else(|e| e.into_inner());
+            context["panel"] = input.snapshot();
             if !input.focused
                 && let Some(audio) = self.audio.as_mut()
             {
@@ -263,18 +296,15 @@ pub(crate) fn overlay(cx: &App) -> Option<impl IntoElement + use<>> {
                 if key == "escape" {
                     stop.store(true, Ordering::Release);
                 } else if !event.is_held
-                    && key.len() <= 24
                     && let Ok(mut state) = input.lock()
-                    && state.focused
-                    && state.keys.len() < 32
                 {
-                    state.keys.insert(key.to_ascii_lowercase());
+                    state.key(key, true);
                 }
             })
             .on_key_up(move |event: &KeyUpEvent, _, cx| {
                 cx.stop_propagation();
                 if let Ok(mut state) = release.lock() {
-                    state.keys.remove(&event.keystroke.key.to_ascii_lowercase());
+                    state.key(&event.keystroke.key, false);
                 }
             })
             .child(div().flex().justify_between().p(px(12.)).child(panel.name.clone()).child(
@@ -362,6 +392,22 @@ pub(crate) fn transport(window: &mut gpui::Window, cx: &App) -> Option<impl Into
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn short_taps_survive_between_frames_and_held_keys_release_immediately() {
+        let mut input = Input { focused: true, ..Default::default() };
+        input.key("tab", true);
+        input.key("tab", false);
+        input.key("tab", true);
+        input.key("tab", false);
+        for expected in [json!(["tab"]), json!([]), json!(["tab"]), json!([])] {
+            assert_eq!(input.snapshot()["keys"], expected);
+        }
+        input.key("w", true);
+        assert_eq!(input.snapshot()["keys"], json!(["w"]));
+        input.key("w", false);
+        assert_eq!(input.snapshot()["keys"], json!([]));
+    }
+
     #[test]
     fn bounded_frame_and_audio() {
         for value in

@@ -30,6 +30,7 @@ type Key = (String, String);
 struct Spec {
     auto: bool,
     panel: bool,
+    plugin_name: String,
     external: bool,
     input: bool,
     playlists: bool,
@@ -73,6 +74,7 @@ impl Actions {
                                 .start_when
                                 .as_ref()
                                 .is_some_and(|s| entry.settings.get(s) == Some(&Value::Bool(true))),
+                            plugin_name: entry.manifest.name.clone(),
                             panel: action.mode == Some(ActionMode::Job)
                                 && action.start_when.is_none()
                                 && entry.manifest.permissions.contains(&Permission::Panel),
@@ -450,7 +452,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     let changes = directory.changes.revisions.clone();
     let mut worker = Worker {
         external: super::external::start(chip, stop.clone(), cx),
-        panel: crate::panels::Worker::new(chip, stop.clone(), id, cx),
+        panel: crate::panels::Worker::new(chip, stop.clone(), &spec.plugin_name, cx),
         input: input::Session::default(),
         stop: stop.clone(),
         focused,
