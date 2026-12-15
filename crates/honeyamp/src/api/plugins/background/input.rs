@@ -1,6 +1,6 @@
 //! A controller can replace only the character it just entered in this field.
 use super::{Worker, app, keystroke};
-use gpui::{App, KeyUpEvent, Keystroke, PlatformInput};
+use gpui::{App, Focusable, KeyUpEvent, Keystroke, PlatformInput};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -53,10 +53,21 @@ enum Request {
 }
 
 enum Reply {
+    Navigation,
     Editing(u64),
     Inserted(u64),
     Accepted,
     Rejected,
+}
+
+impl Reply {
+    fn context(&self) -> (Option<u64>, bool) {
+        match self {
+            Self::Editing(id) => (Some(*id), false),
+            Self::Navigation => (None, false),
+            _ => (None, true),
+        }
+    }
 }
 
 pub(crate) struct PluginInput {
@@ -99,8 +110,16 @@ impl Request {
                 if !window.is_window_active() {
                     return None;
                 }
+                // The filter exists even when the library has keyboard focus.
+                // Only an active editor can suspend navigation during composition.
+                let editor =
+                    field.as_ref().map(|f| f.read(cx)).filter(|input| input.focus_handle(cx).is_focused(window));
+                let focus = match editor {
+                    Some(input) => Reply::Editing(input.editing_id(window)?),
+                    None => Reply::Navigation,
+                };
                 match self {
-                    Self::Focus => field?.read(cx).editing_id(window).map(Reply::Editing),
+                    Self::Focus => Some(focus),
                     Self::Text(edit) => field?.update(cx, |input, cx| {
                         input
                             .commit_character(edit.focus_id, edit.replace_id, edit.text, window, cx)
@@ -130,10 +149,9 @@ impl Worker {
     }
 
     pub(super) fn input_context(&mut self, context: &mut Value) {
-        let focus = match self.request_input(Request::Focus) {
-            Ok(Reply::Editing(id)) => Some(id),
-            _ => None,
-        };
+        let reply = self.request_input(Request::Focus).unwrap_or(Reply::Rejected);
+        let (focus, blocked) = reply.context();
+        context["input_blocked"] = blocked.into();
         if self.input.focus_id != focus {
             self.input.last = None;
             self.input.focus_id = focus;
@@ -166,6 +184,13 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controllers_can_distinguish_navigation_from_unavailable_input() {
+        assert_eq!(Reply::Editing(7).context(), (Some(7), false));
+        assert_eq!(Reply::Navigation.context(), (None, false));
+        assert_eq!(Reply::Rejected.context(), (None, true));
+    }
 
     #[test]
     fn text_requires_a_field_and_one_printable_character() {

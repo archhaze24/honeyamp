@@ -258,7 +258,10 @@ Use `honeyamp_plugin_sdk::run_session` to handle one JSON request and reply per 
 - Read controller events in your plugin with a library such as SDL. With `input`, call
   `input.key` with `{"key":"right","shift":true}` or one character such as
   `{"text":"a"}`. Other modifiers are `control`, `alt` and `platform`. Check `accepted` before sending more.
-  The player rejects input outside the focused player window and during plugin approval.
+  When `context.input_blocked` is true, discard held keys and pending gestures. This includes
+  loss of focus, permission and credential dialogs, and text composition. During ordinary
+  navigation, both `input_blocked` and `editing` are false. Older players omit `input_blocked`.
+  In that case, use `context.focused` and stop on rejection. Wait for a new press before retrying.
 - To type into a specific field, wait for `context.editing` and send `input.text` with
   `{"focus_id":42,"text":"a"}`, using the current `context.focus_id`. Send one printable
   character per call. A successful reply includes `accepted:true` and a `replace_id`.
