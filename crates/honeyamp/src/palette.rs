@@ -437,7 +437,7 @@ impl Palette {
                 if let Some(id) =
                     suggestion.line.strip_prefix("plugin ").and_then(|s| s.split_once(' ')).map(|(id, _)| id)
                 {
-                    item.state = Some(id.to_owned().into());
+                    item.state = Some(crate::api::plugin_name(id, cx).into());
                 }
                 // The overlay is the app's, not the player's: its state is not in `live`.
                 if suggestion.kind == SuggestionKind::Command && suggestion.label == "debug" {
@@ -824,6 +824,9 @@ fn assist(text: &str, suggestions: &[Suggestion], selected: Option<usize>) -> As
     let typed = text.trim_start();
     let chosen = selected.and_then(|index| suggestions.get(index)).or_else(|| suggestions.first());
     let Some(chosen) = chosen.filter(|_| !typed.is_empty()) else { return Assist::default() };
+    if chosen.line.starts_with("plugin ") && !typed.starts_with("plugin ") {
+        return Assist { completion: chosen.label.strip_prefix(typed).unwrap_or_default().to_owned(), hint: None };
+    }
     let completion = chosen.line.strip_prefix(typed).unwrap_or_default().trim_end().to_string();
     // Command rows already give the full usage and description. Keep the
     // syntax above argument choices, where the row only names the value.
@@ -1004,6 +1007,11 @@ mod tests {
         for alias in ["toggle-gamepad", "play"] {
             palette.aliases.insert(line.into(), alias.into());
             palette.list_commands(alias, &[], actions.clone(), &CommandUsage::default(), SystemTime::now());
+            if alias == "toggle-gamepad" {
+                let hint = assist("toggle-g", &palette.suggestions, Some(0));
+                assert_eq!(hint.completion, "amepad");
+                assert!(hint.hint.is_none());
+            }
             let expected = if alias == "play" { "play" } else { line };
             assert_eq!(palette.take(alias), Taken::Run(command::parse(expected).unwrap()));
         }

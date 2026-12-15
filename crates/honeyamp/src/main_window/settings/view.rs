@@ -373,7 +373,11 @@ impl View<'_> {
             return row().child(button.child(field.name.clone()));
         }
         let choice = matches!(field.kind, PreferenceKind::Choice(_));
-        let label: gpui::SharedString = field.display(&field.value).into();
+        let mut label = field.display(&field.value);
+        if matches!(field.item, Item::Provider(_)) {
+            label = state.rows.provider_name(&label);
+        }
+        let label: gpui::SharedString = label.into();
         let run = gpui::TextRun {
             len: label.len(),
             font: self.font.clone(),
@@ -848,7 +852,13 @@ impl View<'_> {
         let height = self.effects.dimension("choice-height".into(), desired.min(available)).min(available);
         let top = if up { f32::from(anchor.top()) - height - 4.0 } else { f32::from(anchor.bottom()) + 4.0 };
         let options = menu.choices.iter().map(String::as_str).enumerate().map(|(index, option)| {
-            let text = if menu.sections { state.rows.title(option) } else { state.visible[state.index].label(option) };
+            let text = if menu.sections {
+                state.rows.title(option)
+            } else if matches!(state.visible[state.index], Item::Provider(_)) {
+                state.rows.provider_name(option)
+            } else {
+                state.visible[state.index].label(option)
+            };
             let focused = index == menu.index && !menu.filtering;
             let amount = self.effects.value(format!("option-{option}"), focused);
             self.click("settings-choice", index, Event::Choose(index))

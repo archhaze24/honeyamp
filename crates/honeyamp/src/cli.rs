@@ -68,8 +68,20 @@ pub struct Cli {
     #[arg(long)]
     background: bool,
 
+    /// Open a local .hamp plugin package for review.
+    #[arg(value_name = "PACKAGE.hamp", conflicts_with = "background", value_parser = package_path)]
+    package: Option<std::path::PathBuf>,
+
     #[command(subcommand)]
     command: Option<CliCommand>,
+}
+
+fn package_path(value: &str) -> Result<std::path::PathBuf, String> {
+    let path = Path::new(value);
+    if !crate::app::is_package(path) {
+        return Err("Expected a .hamp plugin package.".into());
+    }
+    std::path::absolute(path).map_err(|e| e.to_string())
 }
 
 /// The commands of `honeyamp`.
@@ -216,7 +228,7 @@ impl Cli {
     }
 
     fn invocation_with_token(self, activation_token: Option<String>) -> Result<Invocation, CliError> {
-        let options = StartOptions { autohide: !self.no_autohide, background: self.background };
+        let options = StartOptions { autohide: !self.no_autohide, background: self.background, package: self.package };
         let send = |text: String| Invocation::Send(Request::Command(text));
         Ok(match self.command {
             None | Some(CliCommand::Show) => {
@@ -309,9 +321,17 @@ mod tests {
     }
 
     #[test]
+    fn packages_are_local_paths_not_commands() {
+        let Invocation::Start { options, .. } = invocation(&["my plugin.hamp"]) else { panic!() };
+        assert!(options.package.unwrap().is_absolute());
+        assert!(Cli::try_parse_from(["honeyamp", "song.mp3"]).is_err());
+        assert!(Cli::try_parse_from(["honeyamp", "--background", "file.hamp"]).is_err());
+    }
+
+    #[test]
     fn no_command_and_show_start_the_player() {
         let start = |autohide, demo| Invocation::Start {
-            options: StartOptions { autohide, background: false },
+            options: StartOptions { autohide, background: false, package: None },
             demo,
             null_audio: false,
         };
@@ -322,7 +342,7 @@ mod tests {
         assert!(matches!(invocation(&["--null-audio"]), Invocation::Start { null_audio: true, .. }));
         assert!(matches!(
             invocation(&["--background"]),
-            Invocation::Start { options: StartOptions { background: true, autohide: true }, .. }
+            Invocation::Start { options: StartOptions { background: true, autohide: true, package: None }, .. }
         ));
     }
 

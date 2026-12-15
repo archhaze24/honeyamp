@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-honeyamp-plugin">
+    <comment>honeyamp Plugin</comment>
+    <glob pattern="*.hamp"/>
+  </mime-type>
+</mime-info>

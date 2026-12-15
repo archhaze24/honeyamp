@@ -76,6 +76,10 @@ pub(crate) fn initialize(options: &PlayerOptions, cx: &mut App) {
     cx.set_global(Setup { online, path: options.user_store.clone(), status: None, preview: None });
 }
 
+pub(super) fn loading(cx: &App) -> bool {
+    cx.try_global::<Setup>().is_some_and(|s| s.status.is_none())
+}
+
 pub(crate) fn network_changed(network: &NetworkConfig, cx: &mut App) {
     if cx.has_global::<Setup>() {
         cx.global_mut::<Setup>().online.configure(network);

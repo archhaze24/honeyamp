@@ -16,6 +16,7 @@ app=$stage/build
 install -Dm755 "$target/release/honeyamp" "$app/files/bin/honeyamp"
 share=$app/files/share
 install -Dm644 "packaging/linux/$id.desktop" -t "$share/applications"
+install -Dm644 "packaging/linux/$id.xml" -t "$share/mime/packages"
 mkdir -p "$share/icons"
 cp -R packaging/linux/icons/hicolor "$share/icons/"
 install -Dm644 LICENSE "$target/release/THIRD-PARTY.txt" -t "$share/licenses/$id"

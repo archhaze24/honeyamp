@@ -39,6 +39,7 @@ serde_json = "1"
 toml = "1"
 thiserror = "2"
 tempfile = "3"
+url = "2"
 
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
 global-hotkey = "0.11"
@@ -139,6 +140,7 @@ recommends = "mesa-vulkan-drivers | vulkan-icd"
 assets = [
     ["target/release/honeyamp", "usr/bin/", "755"],
     ["../../packaging/linux/io.github.archhaze24.honeyamp.desktop", "usr/share/applications/", "644"],
+    ["../../packaging/linux/io.github.archhaze24.honeyamp.xml", "usr/share/mime/packages/", "644"],
     ["../../packaging/linux/icons/hicolor/*/apps/io.github.archhaze24.honeyamp.*", "usr/share/icons/hicolor/", "644"],
     ["../../README.md", "usr/share/doc/honeyamp/", "644"],
     ["target/release/THIRD-PARTY.txt", "usr/share/doc/honeyamp/", "644"],
@@ -149,6 +151,7 @@ require-sh = false
 assets = [
     { source = "target/release/honeyamp", dest = "/usr/bin/honeyamp", mode = "755" },
     { source = "../../packaging/linux/io.github.archhaze24.honeyamp.desktop", dest = "/usr/share/applications/io.github.archhaze24.honeyamp.desktop", mode = "644" },
+    { source = "../../packaging/linux/io.github.archhaze24.honeyamp.xml", dest = "/usr/share/mime/packages/io.github.archhaze24.honeyamp.xml", mode = "644" },
     { source = "../../packaging/linux/icons/hicolor/*/apps/io.github.archhaze24.honeyamp.*", dest = "/usr/share/icons/hicolor/", mode = "644" },
     { source = "../../LICENSE", dest = "/usr/share/licenses/honeyamp/LICENSE", mode = "644", doc = true },
     { source = "target/release/THIRD-PARTY.txt", dest = "/usr/share/licenses/honeyamp/THIRD-PARTY.txt", mode = "644" },

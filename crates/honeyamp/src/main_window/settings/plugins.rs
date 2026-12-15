@@ -271,7 +271,7 @@ pub(super) fn registry() -> Result<Registry, String> {
 }
 
 fn read_package(path: PathBuf) -> Result<Package, String> {
-    if path.extension().is_none_or(|ext| ext != "hamp") || !path.is_file() {
+    if !crate::app::is_package(&path) || !path.is_file() {
         return Err(tr("plugins-type").into());
     }
     let mut bytes = Vec::new();
@@ -482,7 +482,18 @@ impl MainWindow {
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.settings.is_some() || self.welcome.is_some() {
+        if self.welcome.is_some() || crate::main_window::setup::loading(cx) {
+            if self.pending_package.is_some() {
+                return false;
+            }
+            self.pending_package = Some(path);
+            return true;
+        }
+        if self
+            .settings
+            .as_ref()
+            .is_some_and(|v| v.working || v.dialog.is_some() || v.menu.is_some() || v.closing.is_some())
+        {
             return false;
         }
         self.open_settings(window, cx);

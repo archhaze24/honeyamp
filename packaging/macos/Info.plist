@@ -6,6 +6,43 @@
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>honeyamp</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>honeyamp Plugin</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>io.github.archhaze24.honeyamp.plugin</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>io.github.archhaze24.honeyamp.plugin</string>
+			<key>UTTypeDescription</key>
+			<string>honeyamp Plugin</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>hamp</string>
+				</array>
+				<key>public.mime-type</key>
+				<string>application/x-honeyamp-plugin</string>
+			</dict>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>honeyamp</string>
 	<key>CFBundleIconFile</key>

@@ -59,18 +59,53 @@ const CLAIM_PAUSE: Duration = Duration::from_millis(100);
 /// closed it (by taking the keyboard from it), not one to open it again.
 const PANEL_REOPEN_DELAY: Duration = Duration::from_millis(300);
 
+pub(crate) fn is_package(path: &std::path::Path) -> bool {
+    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("hamp"))
+}
+
+fn package_url(value: &str) -> Option<PathBuf> {
+    let url = url::Url::parse(value).ok()?;
+    if url.scheme() != "file" || url.host_str().is_some() || url.query().is_some() || url.fragment().is_some() {
+        return None;
+    }
+    let path = url.to_file_path().ok()?;
+    (path.is_absolute() && is_package(&path)).then_some(path)
+}
+
+#[cfg(test)]
+mod package_tests {
+    use super::*;
+    #[test]
+    fn only_local_package_urls_are_accepted() {
+        #[cfg(unix)]
+        assert_eq!(package_url("file:///tmp/%D0%9C%20%23.HAMP"), Some(PathBuf::from("/tmp/М #.HAMP")));
+        for url in [
+            "https://example.org/a.hamp",
+            "file://example.org/a.hamp",
+            "file:///tmp/a.mp3",
+            "file:///tmp/a.hamp?x",
+            "file:///tmp/a.hamp#x",
+        ] {
+            assert_eq!(package_url(url), None);
+        }
+    }
+}
+
 /// How the app starts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StartOptions {
     /// Whether the search popup goes away when it loses the keyboard focus.
     pub autohide: bool,
     /// Whether the app starts in the menu bar or tray without opening its window, as
     /// at login (`--background`). A player already running is left as it is.
     pub background: bool,
+    /// Local plugin package to review after opening the window.
+    pub package: Option<PathBuf>,
 }
 
 /// What other threads ask of the main thread.
 pub(crate) enum AppEvent {
+    Package(PathBuf),
     PluginPlaylist {
         scope: std::sync::Arc<std::sync::atomic::AtomicBool>,
         text: String,
@@ -163,7 +198,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             return ExitCode::FAILURE;
         }
     };
-    let primary = match become_instance(&endpoint, options.background) {
+    let primary = match become_instance(&endpoint, &options) {
         Ok(Some(primary)) => primary,
         Ok(None) if options.background => {
             println!("honeyamp is already running");
@@ -200,11 +235,21 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
     honeyamp_i18n::select(config.appearance.language);
 
     let application = honeyamp_ui::application().with_quit_mode(QuitMode::Explicit);
+    let files = events.clone();
+    application.on_open_urls(move |urls| {
+        if let [url] = urls.as_slice()
+            && let Some(path) = package_url(url)
+        {
+            let _ = files.try_send(AppEvent::Package(path));
+        }
+    });
     let reopen = events.clone();
     application.on_reopen(move |_| {
         let action = Action::Command(Command::ShowWindow);
         let _ = reopen.try_send(AppEvent::Dispatch { action, origin: Origin::System });
     });
+    let mut options = options;
+    let package = options.package.take();
     application.run(move |cx: &mut App| {
         let gnome_overlay = cfg!(target_os = "linux")
             && cx.compositor_name() == "Wayland"
@@ -257,12 +302,15 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
         .detach();
         // An app moved or replaced since the login item was made still starts at login.
         login::refresh();
-        if options.background {
+        if state(cx).options.background {
             // In the menu bar only: out of the Dock and the app switcher (macOS) until
             // the window opens.
             cx.set_activation_policy(ActivationPolicy::Accessory);
         } else if let Err(error) = show_main_window(cx) {
             log::warn(&error);
+        }
+        if let Some(path) = package {
+            handle_event(AppEvent::Package(path), cx);
         }
         cx.spawn(async move |cx: &mut AsyncApp| {
             while let Ok(event) = receiver.recv().await {
@@ -279,12 +327,31 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
 
 /// Takes the lock and the socket, or shows the window of the instance that has them
 /// (`Ok(None)`); a `background` start leaves that instance as it is.
-fn become_instance(endpoint: &Endpoint, background: bool) -> Result<Option<Primary>, String> {
+fn become_instance(endpoint: &Endpoint, options: &StartOptions) -> Result<Option<Primary>, String> {
+    let request = match &options.package {
+        Some(path) => {
+            let path = path.to_str().ok_or("Invalid package path.")?;
+            let review = serde_json::json!({"api":1,"id":1,"method":"plugins.review","params":{"path":path}});
+            Request::Api(review.to_string())
+        }
+        None => Request::Show,
+    };
     for _ in 0..CLAIM_ATTEMPTS {
         match endpoint.claim().map_err(|error| error.to_string())? {
             Claim::Primary(primary) => return Ok(Some(primary)),
-            Claim::Running if background => return Ok(None),
-            Claim::Running => match endpoint.send(&Request::Show) {
+            Claim::Running if options.background => return Ok(None),
+            Claim::Running => match endpoint.send(&request) {
+                Ok(Reply::Ok(Some(text))) if options.package.is_some() => {
+                    let reply: serde_json::Value =
+                        serde_json::from_str(&text).map_err(|_| "Invalid package review response.")?;
+                    if reply["result"]["accepted"] != true {
+                        return Err(reply["error"]["message"]
+                            .as_str()
+                            .unwrap_or("Cannot review the package.")
+                            .to_owned());
+                    }
+                    return Ok(None);
+                }
                 Ok(Reply::Ok(_)) => return Ok(None),
                 Ok(Reply::Error(message)) => {
                     return Err(format!("the running honeyamp cannot show its window: {message}"));
@@ -437,6 +504,13 @@ fn handle_event(event: AppEvent, cx: &mut App) {
                 drop(done);
             })
             .detach();
+        }
+        AppEvent::Package(path) => {
+            if show_main_window(cx).is_ok()
+                && let Some(handle) = main_window(cx)
+            {
+                let _ = handle.update(cx, |view, window, cx| view.review_local_file(path, window, cx));
+            }
         }
         AppEvent::PluginInput(input) => input.apply(cx),
         AppEvent::Panel(update) => update.apply(cx),

@@ -438,6 +438,16 @@ impl Rows {
         Some((picker?, plugin.digest))
     }
 
+    pub fn provider_name(&self, id: &str) -> String {
+        let Some(p) = self.installed.iter().find(|p| p.manifest.id == id) else { return id.into() };
+        let name = &p.manifest.name;
+        if self.installed.iter().any(|other| other.manifest.id != id && other.manifest.name == *name) {
+            format!("{name} ({id})")
+        } else {
+            name.clone()
+        }
+    }
+
     pub fn choices(&self, item: Item, default: &[&str]) -> Vec<String> {
         if let Item::Provider(index) = item {
             let (interface, providers) = &self.routes[index];

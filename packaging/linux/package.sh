@@ -56,6 +56,7 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/$NAME/bin" "$STAGE/$NAME/share/applications" "$STAGE/$NAME/share/icons"
 cp "$BIN" "$STAGE/$NAME/bin/honeyamp"
 cp "$HERE/io.github.archhaze24.honeyamp.desktop" "$STAGE/$NAME/share/applications/"
+install -Dm644 "$HERE/io.github.archhaze24.honeyamp.xml" "$STAGE/$NAME/share/mime/packages/io.github.archhaze24.honeyamp.xml"
 cp -R "$HERE/icons/hicolor" "$STAGE/$NAME/share/icons/"
 cp LICENSE README.md "$NOTICES" "$STAGE/$NAME/"
 tar -C "$STAGE" --owner=0 --group=0 --numeric-owner -czf "$OUT/$NAME.tar.gz" "$NAME"

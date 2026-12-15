@@ -89,8 +89,12 @@ If you built from source, start the player with `cargo run -p honeyamp` and use
 `cargo run -p honeyamp -- api` in place of `honeyamp api` in another terminal.
 ### Install Echo
 
-In Settings → Plugins → Installed, choose **Install from file…** and select `echo.hamp`. Review the
+Drop `echo.hamp` on the main window or run `honeyamp echo.hamp`. On macOS, you can also
+open the file in Finder with honeyamp.app. Finish or skip the first setup screen if it appears.
+To choose the file manually, use Settings → Plugins → Installed → **Install from file…**. Review the
 permissions. **Install** becomes available after five seconds. Select Echo, then **Allow and enable**.
+To check installation in the player, press `:`, type `Say hello` and press Enter.
+For the Terminal examples on macOS, [link the command](getting-started.md#macos) first.
 Run `honeyamp api plugins.call '{"id":"example.echo","method":"echo","params":{"id":7}}'`.
 You should see `"result":{"id":7}` in the reply.
 For your own crate, substitute `demo.hamp` and `example.demo` in the same steps.
@@ -218,9 +222,9 @@ The `actions` map in Echo’s manifest gives each action a key, a label and a de
 After enabling Echo, press `:`, type `Say hello` and press Enter. You can also run
 `:plugin example.echo hello` or assign the command a [shortcut](configuration.md#keymap).
 
-Add `"command":"say-hello"` to the action to offer `:say-hello` in the palette.
+To offer `:say-hello` in the palette, add `"command":"say-hello"` to the action before packing.
 Start with a lowercase ASCII letter and use up to 48 lowercase letters, digits or hyphens.
-Each plugin action shows its plugin ID on the right in the palette. If the name matches a built-in command or another enabled
+The badge on the right shows the plugin name. If the name matches a built-in command or another enabled
 action's short name, use the full command. Always use the full command for key bindings.
 
 Type `:plugin ` with a trailing space to list enabled actions. The selected row shows

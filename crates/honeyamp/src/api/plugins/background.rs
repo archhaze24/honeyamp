@@ -487,6 +487,8 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     let (done, result) = async_channel::bounded(1);
     let job = key.clone();
     let digest = spec.digest;
+    let display = spec.plugin_name.clone();
+    let stopped_label = spec.label.clone();
     let may_rescan = spec.library && spec.mode == ActionMode::Job;
     let progress = (spec.mode != ActionMode::Service).then(Progress::default);
     let handle = std::thread::Builder::new()
@@ -537,7 +539,8 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
                 && let Some(window) = app::main_window(cx)
             {
                 let text: String = message.chars().filter(|c| !c.is_control()).take(180).collect();
-                let text = format!("{} · {text}", key.0);
+                let label = if stopped { &stopped_label } else { &display };
+                let text = format!("{label} · {text}");
                 let _ = window.update(cx, |main, w, cx| {
                     if !stopped && result.is_err() {
                         main.notify_error(text, cx)

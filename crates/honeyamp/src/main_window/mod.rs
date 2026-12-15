@@ -280,6 +280,7 @@ pub struct MainWindow {
     /// what its keys chose.
     about: bool,
     welcome: Option<welcome::Welcome>,
+    pending_package: Option<std::path::PathBuf>,
     source: source::Browser,
     playlists: playlists::Board,
     settings: Option<settings::Settings>,
@@ -579,6 +580,7 @@ impl MainWindow {
             palette_content: PaletteContent::default(),
             about: false,
             welcome: Self::initial_setup(cx),
+            pending_package: None,
             playlists: playlists::Board::new(window, grid_focus, cx),
             source: Default::default(),
             settings: None,
@@ -3552,6 +3554,14 @@ impl Render for MainWindow {
         let content = div()
             .size_full()
             .relative()
+            .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
+                if let [path] = paths.0.as_slice()
+                    && path.is_absolute()
+                    && crate::app::is_package(path)
+                {
+                    this.review_local_file(path.clone(), window, cx);
+                }
+            }))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, window, cx| {
                 if this.awaiting_key_up.as_deref() == Some(event.keystroke.key.as_str()) {
@@ -3590,6 +3600,15 @@ impl Render for MainWindow {
             .when(self.playlists.dialog.is_some(), |content| content.child(self.render_playlist_dialog(window, cx)))
             .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
             .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)));
+        if self.welcome.is_none()
+            && !setup::loading(cx)
+            && let Some(path) = self.pending_package.take()
+        {
+            let view = cx.weak_entity();
+            window.defer(cx, move |window, cx| {
+                let _ = view.update(cx, |this, cx| this.review_local_file(path, window, cx));
+            });
+        }
         shell::decorate(window, content)
     }
 }

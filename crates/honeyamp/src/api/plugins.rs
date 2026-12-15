@@ -186,14 +186,18 @@ pub(super) fn review(input: Value, cx: &mut App) -> Answer {
         path: std::path::PathBuf,
     }
     let file: File = params(input)?;
-    if !file.path.is_absolute() || file.path.extension().is_none_or(|ext| ext != "hamp") {
+    if !file.path.is_absolute() || !app::is_package(&file.path) {
         return Err(ApiError::invalid("Expected an absolute path to a .hamp file."));
     }
     app::show_main_window(cx).map_err(|e| ApiError::new("unavailable", e))?;
     let opened = app::main_window(cx).is_some_and(|handle| {
         handle.update(cx, |view, window, cx| view.review_local_file(file.path, window, cx)).unwrap_or(false)
     });
-    if opened { Ok(json!({"accepted":true})) } else { Err(ApiError::new("busy", "Close settings or setup first.")) }
+    if opened {
+        Ok(json!({"accepted":true}))
+    } else {
+        Err(ApiError::new("busy", "Finish the current dialog before opening another package."))
+    }
 }
 
 fn open_registry() -> Result<Registry, String> {
@@ -313,6 +317,7 @@ struct Directory {
     local: bool,
     background: background::Actions,
     actions: Vec<(String, String, String)>,
+    names: BTreeMap<String, String>,
     aliases: BTreeMap<String, String>,
     item_actions: BTreeMap<(String, String), String>,
     transport: Option<String>,
@@ -349,6 +354,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     }
     directory.batched.clear();
     directory.actions.clear();
+    directory.names.clear();
     directory.aliases.clear();
     directory.item_actions.clear();
     directory.transport = None;
@@ -357,6 +363,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     let previous = directory.source.take();
     for entry in list.iter().filter(|e| e.enabled) {
         let manifest = &entry.manifest;
+        directory.names.insert(manifest.id.clone(), manifest.name.clone());
         if selected.get(RULES) == Some(&manifest.id)
             && manifest.provides.get(RULES).is_some_and(|v| v.major == 1 && v.pre.is_empty())
         {
@@ -436,7 +443,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     });
     for (id, name) in start {
         if let Err(error) = background::toggle(&id, &name, None, cx) {
-            app::notify_main_window(format!("{id} · {error}"), cx);
+            app::notify_main_window(format!("{} · {error}", plugin_name(&id, cx)), cx);
         }
     }
 }
@@ -523,6 +530,10 @@ pub(crate) fn item_actions(source: &SourceId, cx: &App) -> Vec<(String, String)>
         .collect()
 }
 
+pub(crate) fn plugin_name(id: &str, cx: &App) -> String {
+    cx.try_global::<Directory>().and_then(|d| d.names.get(id)).cloned().unwrap_or_else(|| id.to_owned())
+}
+
 pub(crate) fn plugin_aliases(cx: &App) -> BTreeMap<String, String> {
     cx.try_global::<Directory>().map(|d| d.aliases.clone()).unwrap_or_default()
 }
@@ -555,7 +566,7 @@ pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), 
     }
     directory.running += 1;
     let (id, action) = (id.to_owned(), action.to_owned());
-    let label = id.clone();
+    let label = directory.names.get(&id).cloned().unwrap_or_else(|| id.clone());
     let source = selected.as_ref().map(|(digest, _)| (id.clone(), *digest));
     let (tx, rx) = async_channel::bounded(1);
     if let Err(e) = std::thread::Builder::new().name("ha-action".into()).spawn(move || {
