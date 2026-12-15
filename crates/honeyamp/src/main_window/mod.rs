@@ -3586,7 +3586,7 @@ impl Render for MainWindow {
             .children(debug)
             .child(painted)
             .children(context_menu)
-            .children(crate::panels::overlay(cx))
+            .children(crate::panels::overlay(window, cx))
             .when(self.playlists.dialog.is_some(), |content| content.child(self.render_playlist_dialog(window, cx)))
             .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
             .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)));

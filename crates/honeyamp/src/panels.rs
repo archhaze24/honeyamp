@@ -2,7 +2,6 @@
 use crate::{app, player};
 use gpui::{
     App, FocusHandle, Global, KeyDownEvent, KeyUpEvent, MouseButton, ObjectFit, RenderImage, div, img, prelude::*, px,
-    rgb,
 };
 use honeyamp_core::audio::PanelAudio;
 use honeyamp_ui::images::{ImageStore, render_image};
@@ -62,6 +61,7 @@ impl Input {
 
 struct Panel {
     id: u64,
+    size: (u32, u32),
     name: String,
     focus: FocusHandle,
     stop: Arc<AtomicBool>,
@@ -171,6 +171,7 @@ impl Worker {
         let (tx, rx) = mpsc::sync_channel(1);
         let update = Update {
             id: self.id,
+            size,
             name: self.name.clone(),
             input: self.input.clone(),
             stop: self.stop.clone(),
@@ -201,6 +202,7 @@ impl Worker {
 
 pub(crate) struct Update {
     id: u64,
+    size: (u32, u32),
     name: String,
     input: Arc<Mutex<Input>>,
     stop: Arc<AtomicBool>,
@@ -222,6 +224,7 @@ impl Update {
                 window.focus(&focus, cx);
                 cx.default_global::<Slot>().0 = Some(Panel {
                     id: self.id,
+                    size: self.size,
                     name: self.name,
                     focus,
                     stop: self.stop,
@@ -274,8 +277,21 @@ pub(crate) fn finish(id: u64, cx: &mut App) {
     }
 }
 
-pub(crate) fn overlay(cx: &App) -> Option<impl IntoElement + use<>> {
+const HEADER: f32 = 44.;
+
+fn frame_size(width: f32, height: f32, (w, h): (u32, u32)) -> (f32, f32) {
+    let margin = honeyamp_ui::theme::size::TITLE_BAR.max(height * 0.1);
+    let max_height = (height - margin * 2. - HEADER - 2.).clamp(1., 640.);
+    let max_width = (width * 0.84).clamp(1., 960.);
+    let scale = (max_width / w as f32).min(max_height / h as f32);
+    (w as f32 * scale, h as f32 * scale)
+}
+
+pub(crate) fn overlay(window: &mut gpui::Window, cx: &App) -> Option<impl IntoElement + use<>> {
     let panel = cx.try_global::<Slot>()?.0.as_ref()?;
+    let palette = honeyamp_ui::controls::palette(window, cx);
+    let viewport = window.viewport_size();
+    let (width, height) = frame_size(viewport.width.into(), viewport.height.into(), panel.size);
     let input = panel.input.clone();
     let release = input.clone();
     let stop = panel.stop.clone();
@@ -285,10 +301,10 @@ pub(crate) fn overlay(cx: &App) -> Option<impl IntoElement + use<>> {
             .absolute()
             .inset_0()
             .occlude()
-            .bg(rgb(0x101014))
-            .text_color(rgb(0xeeeeee))
+            .bg(palette.black(0.48))
             .flex()
-            .flex_col()
+            .items_center()
+            .justify_center()
             .track_focus(&panel.focus)
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 cx.stop_propagation();
@@ -307,17 +323,45 @@ pub(crate) fn overlay(cx: &App) -> Option<impl IntoElement + use<>> {
                     state.key(&event.keystroke.key, false);
                 }
             })
-            .child(div().flex().justify_between().p(px(12.)).child(panel.name.clone()).child(
-                div().cursor_pointer().child(honeyamp_i18n::tr("panel-close")).on_mouse_down(
-                    MouseButton::Left,
-                    move |_, _, cx| {
-                        cx.stop_propagation();
-                        close.store(true, Ordering::Release);
-                    },
-                ),
-            ))
-            .children(
-                panel.image.clone().map(|image| img(image).w_full().flex_1().min_h_0().object_fit(ObjectFit::Contain)),
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .w(px((width + 2.).max(320.).min(f32::from(viewport.width) * 0.9)))
+                    .rounded(px(14.))
+                    .overflow_hidden()
+                    .border_1()
+                    .border_color(palette.line)
+                    .shadow_lg()
+                    .bg(honeyamp_ui::tint::over(palette.overlay, palette.ground))
+                    .text_color(palette.white(0.95))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .h(px(HEADER))
+                            .px(px(12.))
+                            .gap(px(10.))
+                            .child(div().flex_1().min_w_0().truncate().child(panel.name.clone()))
+                            .child(
+                                div()
+                                    .cursor_pointer()
+                                    .rounded(px(7.))
+                                    .px(px(8.))
+                                    .py(px(5.))
+                                    .text_sm()
+                                    .text_color(palette.white(0.8))
+                                    .hover(move |s| s.bg(palette.white(0.1)))
+                                    .child(honeyamp_i18n::tr("panel-close"))
+                                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                                        cx.stop_propagation();
+                                        close.store(true, Ordering::Release);
+                                    }),
+                            ),
+                    )
+                    .child(div().h(px(height)).bg(gpui::black()).children(
+                        panel.image.clone().map(|image| img(image).size_full().object_fit(ObjectFit::Contain)),
+                    )),
             ),
     )
 }
@@ -392,6 +436,18 @@ pub(crate) fn transport(window: &mut gpui::Window, cx: &App) -> Option<impl Into
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn popup_fits_below_the_title_bar_and_preserves_frame_shape() {
+        for (width, height) in [(640., 400.), (1000., 615.), (1280., 800.), (2560., 1440.)] {
+            for size in [(320, 200), (240, 480), (1024, 256)] {
+                let (w, h) = frame_size(width, height, size);
+                assert!(w <= width * 0.9 && w <= 960.);
+                assert!(h + HEADER + 2. <= height - 2. * honeyamp_ui::theme::size::TITLE_BAR);
+                assert!((w / h - size.0 as f32 / size.1 as f32).abs() < 0.001);
+            }
+        }
+    }
+
     #[test]
     fn short_taps_survive_between_frames_and_held_keys_release_immediately() {
         let mut input = Input { focused: true, ..Default::default() };
