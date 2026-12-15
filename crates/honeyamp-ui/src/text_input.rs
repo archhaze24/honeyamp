@@ -223,6 +223,7 @@ impl EditSession {
 pub struct TextInput {
     focus_handle: FocusHandle,
     session: EditSession,
+    secret: Option<String>,
     content: SharedString,
     placeholder: SharedString,
     /// The rest of a completion, shown dimmed after the text.
@@ -252,6 +253,18 @@ pub struct TextInput {
 impl EventEmitter<TextInputEvent> for TextInput {}
 
 impl TextInput {
+    /// A masked ASCII credential field with no copy, cut or undo history.
+    pub fn new_secret(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut field = Self::new("", window, cx);
+        field.secret = Some(String::new());
+        field
+    }
+
+    /// Read the credential only when committing the dialog.
+    pub fn secret(&self) -> Option<&str> {
+        self.secret.as_deref()
+    }
+
     /// An empty field showing `placeholder` while it is empty.
     pub fn new(placeholder: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
@@ -280,6 +293,7 @@ impl TextInput {
         Self {
             focus_handle,
             session: EditSession::default(),
+            secret: None,
             content: SharedString::default(),
             placeholder: placeholder.into(),
             completion: SharedString::default(),
@@ -311,7 +325,12 @@ impl TextInput {
     /// Replaces the whole text and puts the caret at the end. The history is cleared.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.session.reset();
-        self.content = single_line(text).into_owned().into();
+        if let Some(secret) = &mut self.secret {
+            secret.clear();
+            self.content = SharedString::default();
+        } else {
+            self.content = single_line(text).into_owned().into();
+        }
         self.is_selecting = false;
         self.selected_range = self.content.len()..self.content.len();
         self.selection_reversed = false;
@@ -341,7 +360,8 @@ impl TextInput {
 
     /// Returns an ID for this editing session while the field accepts external input.
     pub fn editing_id(&self, window: &Window) -> Option<u64> {
-        (self.session.focus_id != 0
+        (self.secret.is_none()
+            && self.session.focus_id != 0
             && self.focus_handle.is_focused(window)
             && window.is_window_active()
             && !self.is_selecting
@@ -665,6 +685,9 @@ impl TextInput {
     /// Copies selected text. Returns whether text editing owns the copy, including
     /// while an input method is composing text at the caret.
     pub fn copy_selection(&self, cx: &mut App) -> bool {
+        if self.secret.is_some() {
+            return false;
+        }
         if !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(self.content[self.selected_range.clone()].to_string()));
             return true;
@@ -673,6 +696,9 @@ impl TextInput {
     }
 
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
+        if self.secret.is_some() {
+            return;
+        }
         if !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(self.content[self.selected_range.clone()].to_string()));
             self.replace_text_in_range(None, "", window, cx)
@@ -797,6 +823,9 @@ impl TextInput {
     /// Remembers the state before an edit. Characters typed one after the other
     /// are undone together.
     fn record_edit(&mut self, typed: bool) {
+        if self.secret.is_some() {
+            return;
+        }
         if !(typed && self.typing) {
             self.undo.push(self.snapshot());
             if self.undo.len() > HISTORY {
@@ -847,6 +876,27 @@ fn index_in_content(content: &str, laid_out: &str, index: usize) -> usize {
 
 /// A range from an input method as a valid range of `content`: in order, inside the
 /// text and on character boundaries.
+// OAuth secrets are printable ASCII. One mask byte per byte keeps all cursor
+// and composition offsets valid without exposing the original to the renderer.
+fn mask_edit(secret: &mut String, range: Range<usize>, text: &str) -> Option<String> {
+    if !text.bytes().all(|b| b.is_ascii_graphic()) || secret.len() - range.len() + text.len() > 1024 {
+        return None;
+    }
+    secret.replace_range(range, text);
+    Some("*".repeat(text.len()))
+}
+
+#[test]
+fn secret_edits_keep_byte_offsets_and_reject_invalid_pastes() {
+    let mut value = String::new();
+    assert_eq!(mask_edit(&mut value, 0..0, "abc").unwrap(), "***");
+    assert_eq!(mask_edit(&mut value, 1..2, "+&").unwrap(), "**");
+    assert!(mask_edit(&mut value, 0..4, "🔒").is_none());
+    assert_eq!(value, "a+&c");
+    assert_eq!(mask_edit(&mut value, 0..4, "").unwrap(), "");
+    assert!(value.is_empty());
+}
+
 fn valid_range(content: &str, range: Range<usize>) -> Range<usize> {
     let boundary = |mut offset: usize| {
         offset = offset.min(content.len());
@@ -943,12 +993,16 @@ impl EntityInputHandler for TextInput {
     ) {
         let _work = crate::debug::ui_work(cx, "input: text commit");
         self.session.last = None;
-        let new_text = single_line(new_text);
+        let mut new_text = single_line(new_text);
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
+        if let Some(secret) = &mut self.secret {
+            let Some(mask) = mask_edit(secret, range.clone(), &new_text) else { return };
+            new_text = std::borrow::Cow::Owned(mask);
+        }
         if range.is_empty() && new_text.is_empty() {
             return;
         }
@@ -979,12 +1033,16 @@ impl EntityInputHandler for TextInput {
     ) {
         let _work = crate::debug::ui_work(cx, "input: text composition");
         self.session.last = None;
-        let new_text = composition_line(new_text);
+        let mut new_text = composition_line(new_text);
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
+        if let Some(secret) = &mut self.secret {
+            let Some(mask) = mask_edit(secret, range.clone(), &new_text) else { return };
+            new_text = std::borrow::Cow::Owned(mask);
+        }
 
         if self.marked_range.is_none() {
             self.record_edit(false);

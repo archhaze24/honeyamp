@@ -485,8 +485,7 @@ underscores or hyphens. Queries are rejected. Browsing and stream resolution rem
 
 ### Account sign-in
 
-Register a public desktop client that supports the OAuth authorization code flow with PKCE
-without a client secret. The player uses PKCE to prevent another app from redeeming the code.
+Register a desktop client that supports the OAuth authorization code flow with PKCE. The player uses PKCE to prevent another app from redeeming the code.
 For the example below, register exactly `http://127.0.0.1:8391/callback`. Only the port can change.
 Use the same port in both places. Substitute your client ID, endpoints and scope in the manifest.
 Add a `network` permission for each distinct host in `authorization`, `token_url` and `api_host`.
@@ -502,7 +501,14 @@ Add a `network` permission for each distinct host in `authorization`, `token_url
 }
 ```
 
-The player opens the system browser and keeps access and refresh tokens in the system credential store.
+If each listener registers their own app, omit `client_id`. The player then adds **OAuth client**
+to the enabled plugin’s settings. The listener enters their app ID and, if required, its secret.
+Use `"scope":""` only if the service uses the permissions selected at registration.
+Keep secrets out of the manifest and ordinary text settings.
+
+The player opens the system browser and keeps credentials and tokens in the system credential store.
+Only the token endpoint receives the secret, during code exchange and refresh. Saving new credentials
+signs the listener out. Signing out through the plugin removes their saved credentials too.
 The token endpoint must return
 `"token_type":"bearer"` (case insensitive). By default the player sends `Authorization: Bearer <token>`
 to `api_host`. If the service requires `Authorization: OAuth <token>` instead, add `"api_auth":"oauth"`

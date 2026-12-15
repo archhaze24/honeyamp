@@ -46,6 +46,7 @@ pub(super) enum Item {
     Scalar(Preference),
     Extra(usize),
     PluginSetting(usize, usize),
+    PluginClient(usize),
     Provider(usize),
     Folders,
     Permission(usize),
@@ -65,6 +66,7 @@ pub(super) enum Item {
 impl Item {
     pub(super) fn label(self, raw: &str) -> String {
         match self {
+            Self::PluginClient(_) => return tr("settings-edit").to_owned(),
             Self::Provider(_) => return raw.to_owned(),
             Self::PluginSetting(..) if !raw.is_empty() && !matches!(raw, "false" | "true") => return raw.to_owned(),
             Self::Scalar(Preference::Language) => {
@@ -126,7 +128,7 @@ impl Field {
     }
 
     fn translate(&mut self) {
-        if matches!(self.item, Item::PluginSetting(..) | Item::Provider(_)) {
+        if matches!(self.item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_)) {
             return;
         }
         let id = self.key.split(':').next().unwrap_or_default().replace(['.', '_'], "-");
@@ -306,7 +308,7 @@ impl Rows {
 
     pub fn set_plugins(&mut self, installed: Vec<Installed>) {
         self.sections.retain(|s| !s.starts_with("plugin:"));
-        self.fields.retain(|f| !matches!(f.item, Item::PluginSetting(..) | Item::Provider(_)));
+        self.fields.retain(|f| !matches!(f.item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_)));
         self.routes.clear();
         let mut routes = std::collections::BTreeMap::<String, Vec<String>>::new();
         for p in installed.iter().filter(|p| p.enabled) {
@@ -372,11 +374,28 @@ impl Rows {
             self.routes.push((interface, providers));
         }
         for (i, p) in installed.iter().enumerate() {
-            if p.manifest.settings.is_empty() {
+            let personal = p.enabled && p.manifest.account.as_ref().is_some_and(|a| a.client_id.is_none());
+            if !personal && p.manifest.settings.is_empty() {
                 continue;
             }
             let category = format!("plugin:{}", p.manifest.id);
             self.sections.push(category.clone());
+            if personal {
+                self.fields.push(Field {
+                    item: Item::PluginClient(i),
+                    unavailable_pin: false,
+                    category: category.clone(),
+                    search: format!("{} OAuth client_id client_secret {}", p.manifest.name, tr("plugins-client"))
+                        .to_lowercase(),
+                    key: format!("{category}:oauth:client"),
+                    name: tr("plugins-client").into(),
+                    info: format!("{}, {}", tr("plugins-client-id"), tr("plugins-client-secret")).into(),
+                    kind: PreferenceKind::Text,
+                    value: SettingValue::Text(String::new()),
+                    default: SettingValue::Text(String::new()),
+                    bounds: Rc::default(),
+                });
+            }
             for (j, (key, setting)) in p.manifest.settings.iter().enumerate() {
                 let kind = match &setting.kind {
                     SettingKind::Bool => PreferenceKind::Toggle,
@@ -453,7 +472,7 @@ impl Rows {
                 setting.accepts(&v).then_some(v).ok_or_else(|| "invalid value".into())
             })
             .transpose()?;
-        Ok(Action::PluginSetting(super::plugins::SettingEdit {
+        Ok(Action::PluginSetting(super::plugins::SettingEdit::Value {
             id: p.manifest.id.clone(),
             digest: p.digest,
             key: key.clone(),
@@ -614,9 +633,10 @@ mod tests {
         let Ok(Action::PluginSetting(edit)) = rows.change(field, Some("/Моя музыка".into())) else {
             panic!("expected a plugin setting edit");
         };
-        assert_eq!(edit.digest, plugin.digest);
-        assert_eq!(edit.key, "path");
-        assert_eq!(edit.value, Some(Value::from("/Моя музыка")));
+        let super::super::plugins::SettingEdit::Value { key, value, digest, .. } = edit else { panic!() };
+        assert_eq!(digest, plugin.digest);
+        assert_eq!(key, "path");
+        assert_eq!(value, Some(Value::from("/Моя музыка")));
         plugin.digest = [2; 32];
         rows.set_plugins(vec![plugin]);
         assert_ne!(rows.path_picker(item), target);
@@ -674,8 +694,9 @@ mod tests {
         let field = rows.get(item).unwrap();
         assert!(rows.change(field, Some("unknown".into())).is_err());
         let Action::PluginSetting(reset) = rows.change(field, None).unwrap() else { panic!("wrong action") };
-        assert_eq!(reset.key, "case");
-        assert!(reset.value.is_none());
+        let super::super::plugins::SettingEdit::Value { key, value, .. } = reset else { panic!() };
+        assert_eq!(key, "case");
+        assert!(value.is_none());
         rows.set_plugins(vec![]);
         assert!(rows.visible("modified", "").is_empty());
         assert!(!rows.sections.iter().any(|id| id.starts_with("plugin:")));

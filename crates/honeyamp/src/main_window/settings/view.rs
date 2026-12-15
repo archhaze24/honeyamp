@@ -649,9 +649,10 @@ impl View<'_> {
         let controls = row()
             .flex_none()
             .justify_end()
-            .when(state.working && matches!(item, Item::PluginSetting(..) | Item::Provider(_)), |line| {
-                line.opacity(0.45)
-            })
+            .when(
+                state.working && matches!(item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_)),
+                |line| line.opacity(0.45),
+            )
             .gap(px(7.0))
             .when(editable, |controls| {
                 controls.w(px(self.editor_space(field) + if picker && self.narrow { 68.0 } else { 34.0 }))
@@ -1012,17 +1013,28 @@ impl View<'_> {
                     .child(small().child(tr("plugins-source-warning")));
                 "plugins-source-remove"
             }
-            Prompt::AddLink | Prompt::AddSource => {
+            Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => {
+                let client = matches!(dialog.prompt, Prompt::Client { .. });
+                let second = match &dialog.prompt {
+                    Prompt::Client { secret, .. } => secret,
+                    _ => &state.link_url,
+                };
                 let source = matches!(dialog.prompt, Prompt::AddSource);
-                content = content.child(title(tr(if source { "plugins-source-add" } else { "settings-link-add" })));
-                let labels = if source {
+                content = content.child(title(tr(if client {
+                    "plugins-client"
+                } else if source {
+                    "plugins-source-add"
+                } else {
+                    "settings-link-add"
+                })));
+                let labels = if client {
+                    ["plugins-client-id", "plugins-client-secret"]
+                } else if source {
                     ["plugins-source-url", "plugins-source-key"]
                 } else {
                     ["settings-link-label", "settings-link-url"]
                 };
-                for (index, (name, input)) in
-                    [(labels[0], &state.input), (labels[1], &state.link_url)].into_iter().enumerate()
-                {
+                for (index, (name, input)) in [(labels[0], &state.input), (labels[1], second)].into_iter().enumerate() {
                     let entity = self.entity.clone();
                     let focused = dialog.index == index;
                     let amount = state.motion.value(name, focused);
@@ -1043,11 +1055,16 @@ impl View<'_> {
                     content =
                         content.child(column().flex_none().gap(px(6.0)).child(small().child(tr(name))).child(field));
                 }
-                content = content.child(small().child(tr(if source {
-                    "plugins-source-check"
+                if let Prompt::Client { endpoint, .. } = &dialog.prompt {
+                    content =
+                        content.child(small().child(tr("plugins-client-help"))).child(small().child(endpoint.clone()));
                 } else {
-                    "settings-link-url-info"
-                })));
+                    content = content.child(small().child(tr(if source {
+                        "plugins-source-check"
+                    } else {
+                        "settings-link-url-info"
+                    })));
+                }
                 if source { "plugins-source-trust" } else { "settings-apply" }
             }
             Prompt::RemoveLink(_) => {

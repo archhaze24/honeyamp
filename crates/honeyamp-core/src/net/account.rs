@@ -54,6 +54,46 @@ fn lock(key: &str) -> Arc<Mutex<()>> {
     lock
 }
 
+#[derive(Serialize, Deserialize, PartialEq)]
+pub struct Client {
+    id: String,
+    secret: Option<String>,
+}
+
+impl Client {
+    pub fn new(id: String, secret: String) -> Option<Self> {
+        if id.is_empty()
+            || id.len() > 256
+            || secret.len() > 1024
+            || !id.bytes().chain(secret.bytes()).all(|b| b.is_ascii_graphic())
+        {
+            return None;
+        }
+        Some(Self { id, secret: (!secret.is_empty()).then_some(secret) })
+    }
+
+    fn load(account: &Account, key: &str) -> Result<Self> {
+        if let Some(id) = &account.client_id {
+            return Ok(Self { id: id.clone(), secret: None });
+        }
+        let bytes = keychain(key, Credential::Read)?.ok_or("Set up the OAuth client in plugin settings first.")?;
+        let saved: Personal = serde_json::from_slice(&bytes).map_err(|_| SIGN_IN)?;
+        Ok(saved.client)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Personal<C = Client, T = Tokens> {
+    client: C,
+    tokens: Option<T>,
+}
+
+pub fn configure(key: &str, client: Client, allowed: impl Fn() -> bool) -> Result<()> {
+    let lock = lock(key);
+    let _guard = lock.lock().map_err(|_| DENIED)?;
+    store(key, &Personal { client, tokens: None::<Tokens> }, &allowed)
+}
+
 #[derive(Serialize, Deserialize)]
 struct Tokens {
     access_token: String,
@@ -106,9 +146,13 @@ fn tokens(bytes: &[u8], previous: Option<String>, now: u64) -> Result<Tokens> {
     })
 }
 
-fn exchange_form(client_id: &str, grant: Option<oauth::Grant>, refresh: Option<&str>) -> Result<String> {
+fn exchange_form(client: &Client, grant: Option<oauth::Grant>, refresh: Option<&str>) -> Result<String> {
     let encode = |s: &str| utf8_percent_encode(s, NON_ALPHANUMERIC).to_string();
-    let mut body = format!("client_id={}", encode(client_id));
+    let mut body = format!("client_id={}", encode(&client.id));
+    if let Some(secret) = &client.secret {
+        body.push_str("&client_secret=");
+        body.push_str(&encode(secret));
+    }
     if let Some(grant) = grant {
         body.push_str(&format!(
             "&grant_type=authorization_code&code={}&redirect_uri={}&code_verifier={}",
@@ -124,12 +168,13 @@ fn exchange_form(client_id: &str, grant: Option<oauth::Grant>, refresh: Option<&
 
 fn exchange(
     account: &Account,
+    client: &Client,
     grant: Option<oauth::Grant>,
     refresh: Option<String>,
     end: Instant,
     allowed: &dyn Fn() -> bool,
 ) -> Result<Tokens> {
-    let body = exchange_form(&account.client_id, grant, refresh.as_deref())?;
+    let body = exchange_form(client, grant, refresh.as_deref())?;
     let (uri, _) = plugin_http::target(&account.token_url)?;
     if !allowed() || Instant::now() >= end {
         return Err(DENIED.into());
@@ -146,7 +191,11 @@ fn exchange(
     tokens(&bytes, refresh, super::unix_now())
 }
 
-fn store(key: &str, tokens: &Tokens, allowed: &dyn Fn() -> bool) -> Result<()> {
+fn save_session(key: &str, personal: bool, client: &Client, tokens: &Tokens, allowed: &dyn Fn() -> bool) -> Result<()> {
+    if personal { store(key, &Personal { client, tokens: Some(tokens) }, allowed) } else { store(key, tokens, allowed) }
+}
+
+fn store(key: &str, tokens: &impl Serialize, allowed: &dyn Fn() -> bool) -> Result<()> {
     if !allowed() {
         return Err(DENIED.into());
     }
@@ -167,12 +216,18 @@ pub fn login(
 ) -> Result<()> {
     plugin_http::target(&account.authorization)?;
     plugin_http::target(&account.token_url)?;
-    let grant =
-        oauth::authorize(&account.authorization, &account.client_id, &account.scope, account.port, open, &allowed)?;
+    if !allowed() {
+        return Err(DENIED.into());
+    }
+    let client = Client::load(account, key)?;
+    let grant = oauth::authorize(&account.authorization, &client.id, &account.scope, account.port, open, &allowed)?;
     let lock = lock(key);
     let _guard = lock.lock().map_err(|_| DENIED)?;
-    let tokens = exchange(account, Some(grant), None, Instant::now() + Duration::from_secs(15), &allowed)?;
-    store(key, &tokens, &allowed)
+    if !allowed() || Client::load(account, key)? != client {
+        return Err(DENIED.into());
+    }
+    let tokens = exchange(account, &client, Some(grant), None, Instant::now() + Duration::from_secs(15), &allowed)?;
+    save_session(key, account.client_id.is_none(), &client, &tokens, &allowed)
 }
 
 pub fn logout(key: &str) -> Result<()> {
@@ -227,15 +282,20 @@ pub fn request(
         return Err(DENIED.into());
     }
     let bytes = keychain(key, Credential::Read)?.ok_or(SIGN_IN)?;
-    let mut current: Tokens = serde_json::from_slice(&bytes).map_err(|_| SIGN_IN)?;
+    let (client, mut current) = if account.client_id.is_some() {
+        (Client::load(account, key)?, serde_json::from_slice(&bytes).map_err(|_| SIGN_IN)?)
+    } else {
+        let saved: Personal = serde_json::from_slice(&bytes).map_err(|_| SIGN_IN)?;
+        (saved.client, saved.tokens.ok_or(SIGN_IN)?)
+    };
     let mut refreshed = false;
     loop {
         if !allowed() {
             return Err(DENIED.into());
         }
         if !refreshed && current.needs_refresh(super::unix_now())? {
-            current = exchange(account, None, current.refresh_token, end, &allowed)?;
-            store(key, &current, &allowed)?;
+            current = exchange(account, &client, None, current.refresh_token, end, &allowed)?;
+            save_session(key, account.client_id.is_none(), &client, &current, &allowed)?;
             refreshed = true;
         }
         if !allowed() {
@@ -267,7 +327,9 @@ pub fn request(
         if response.status().is_success() {
             let bytes = plugin_http::read_body(response.into_body().into_reader(), 512 * 1024, allowed)?;
             let text = String::from_utf8(bytes).map_err(|_| "Expected UTF-8.")?;
-            if text.contains(&current.access_token) || current.refresh_token.as_ref().is_some_and(|s| text.contains(s))
+            if client.secret.as_ref().is_some_and(|s| text.contains(s))
+                || text.contains(&current.access_token)
+                || current.refresh_token.as_ref().is_some_and(|s| text.contains(s))
             {
                 return Err("Account response withheld.".into());
             }
@@ -293,6 +355,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn personal_sign_in_keeps_the_secret_out_of_the_browser_and_replaces_the_grant() {
+        let vault = Mutex::new(HashMap::new());
+        install(move |key, op| {
+            let mut rows = vault.lock().unwrap();
+            match op {
+                Credential::Read => return Ok(rows.get(&key).cloned()),
+                Credential::Write(bytes) => {
+                    rows.insert(key, bytes);
+                }
+                Credential::Delete => {
+                    rows.remove(&key);
+                }
+            }
+            Ok(None)
+        });
+        let account: Account = serde_json::from_value(json!({
+            "authorization":"https://auth.example.org/authorize","token_url":"https://auth.example.org/token",
+            "scope":"","api_host":"music.example.org"
+        }))
+        .unwrap();
+        let key = "a".repeat(48);
+        let client = || Client::new("listener".into(), "synthetic".into()).unwrap();
+        configure(&key, client(), || true).unwrap();
+        let mut opened = false;
+        let result = login(
+            &account,
+            &key,
+            |url| {
+                opened = true;
+                assert!(url.contains("client_id=listener") && url.contains("code_challenge_method=S256"));
+                assert!(!url.contains("synthetic") && !url.contains("secret") && !url.contains("scope="));
+                Err("cancel".into())
+            },
+            || true,
+        );
+        assert!(opened && result.is_err());
+        let grant = Tokens { access_token: "fake".into(), refresh_token: None, expires_at: 100 };
+        save_session(&key, true, &client(), &grant, &|| true).unwrap();
+        let read = || serde_json::from_slice::<Personal>(&keychain(&key, Credential::Read).unwrap().unwrap()).unwrap();
+        assert!(read().tokens.is_some() && read().client == client());
+        configure(&key, Client::new("next".into(), String::new()).unwrap(), || true).unwrap();
+        assert!(read().tokens.is_none() && read().client.secret.is_none());
+        logout(&key).unwrap();
+        assert!(Client::load(&account, &key).is_err());
+    }
+
+    #[test]
+    fn personal_client_secret_is_encoded_only_in_token_forms() {
+        assert!(Client::new("".into(), String::new()).is_none());
+        assert!(Client::new("app".into(), "bad\n".into()).is_none());
+        let client = Client::new("app".into(), "test&+".into()).unwrap();
+        let body = exchange_form(&client, None, Some("r")).unwrap();
+        assert!(body.starts_with("client_id=app&client_secret=test%26%2B&grant_type=refresh_token"));
+        let grant = oauth::Grant { code: "code".into(), redirect_uri: "callback".into(), verifier: "v".into() };
+        assert!(exchange_form(&client, Some(grant), None).unwrap().contains("&client_secret=test%26%2B&"));
+    }
+
+    #[test]
     fn public_client_forms_encode_pkce_and_refresh_without_a_secret() {
         let grant = oauth::Grant {
             code: "a+b".into(),
@@ -300,17 +420,17 @@ mod tests {
             verifier: "v_2".into(),
         };
         assert_eq!(
-            exchange_form("a&b", Some(grant), None).unwrap(),
+            exchange_form(&Client::new("a&b".into(), String::new()).unwrap(), Some(grant), None).unwrap(),
             concat!(
                 "client_id=a%26b&grant_type=authorization_code&code=a%2Bb",
                 "&redirect_uri=http%3A%2F%2F127%2E0%2E0%2E1%3A8391%2Fcallback&code_verifier=v%5F2"
             )
         );
         assert_eq!(
-            exchange_form("app", None, Some("r+1")).unwrap(),
+            exchange_form(&Client::new("app".into(), String::new()).unwrap(), None, Some("r+1")).unwrap(),
             "client_id=app&grant_type=refresh_token&refresh_token=r%2B1"
         );
-        assert_eq!(exchange_form("app", None, None).unwrap_err(), SIGN_IN);
+        assert_eq!(exchange_form(&Client::new("app".into(), String::new()).unwrap(), None, None).unwrap_err(), SIGN_IN);
     }
 
     #[test]

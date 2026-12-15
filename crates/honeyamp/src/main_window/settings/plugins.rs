@@ -80,11 +80,9 @@ impl Settings {
     }
 }
 
-pub(in crate::main_window) struct SettingEdit {
-    pub(super) id: String,
-    pub(super) digest: [u8; 32],
-    pub(super) key: String,
-    pub(super) value: Option<serde_json::Value>,
+pub(in crate::main_window) enum SettingEdit {
+    Client { id: String, digest: [u8; 32], client: honeyamp_core::net::account::Client },
+    Value { id: String, digest: [u8; 32], key: String, value: Option<serde_json::Value> },
 }
 
 const DELAY: Duration = Duration::from_secs(5);
@@ -183,7 +181,17 @@ impl Review {
         if let Some(account) = &manifest.account {
             lines.push(honeyamp_i18n::format(
                 "plugins-account",
-                &[("host", account.api_host.clone().into()), ("scope", account.scope.clone().into())],
+                &[
+                    ("host", account.api_host.clone().into()),
+                    (
+                        "scope",
+                        if account.scope.is_empty() {
+                            tr("plugins-client-scope").into()
+                        } else {
+                            account.scope.clone().into()
+                        },
+                    ),
+                ],
             ));
             lines.extend([account.authorization.clone(), account.token_url.clone()]);
             lines.extend(account.radio_post.iter().map(|path| format!("{} POST {path}", tr("plugins-radio-post"))));
@@ -332,9 +340,24 @@ impl MainWindow {
                 registry.select(&interface, provider.as_deref()).map_err(|e| e.to_string())?;
             }
             if let Some(edit) = setting {
-                registry
-                    .set_reviewed_setting(&edit.id, edit.digest, &edit.key, edit.value)
-                    .map_err(|e| e.to_string())?;
+                match edit {
+                    SettingEdit::Value { id, digest, key, value } => {
+                        registry.set_reviewed_setting(&id, digest, &key, value).map_err(|e| e.to_string())?
+                    }
+                    SettingEdit::Client { id, digest, client } => {
+                        let installed = registry.get(&id).map_err(|e| e.to_string())?;
+                        if !installed.enabled
+                            || installed.digest != digest
+                            || !installed.manifest.account.is_some_and(|a| a.client_id.is_none())
+                        {
+                            return Err("Account unavailable.".into());
+                        }
+                        let key = registry.account_key(&id, digest).map_err(|e| e.to_string())?;
+                        honeyamp_core::net::account::configure(&key, client, || {
+                            registry.account_key(&id, digest).is_ok_and(|k| k == key)
+                        })?;
+                    }
+                }
             }
             let installed = match action {
                 Some(review) => apply(&mut registry, *review)?,

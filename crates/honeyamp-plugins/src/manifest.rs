@@ -89,7 +89,8 @@ impl ApiAuth {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Account {
-    pub client_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
     pub authorization: String,
     pub token_url: String,
     pub api_host: String,
@@ -146,9 +147,8 @@ impl Account {
                     })
             })
             && (self.port == 0 || self.port >= 1024)
-            && valid_text(&self.client_id, 256)
-            && self.client_id.is_ascii()
-            && valid_text(&self.scope, 512)
+            && self.client_id.as_ref().is_none_or(|id| valid_text(id, 256) && id.is_ascii())
+            && (valid_text(&self.scope, 512) || (self.client_id.is_none() && self.scope.is_empty()))
             && self.scope.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
     }
 }

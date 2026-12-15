@@ -128,6 +128,7 @@ enum Prompt {
     Folders(Vec<PathBuf>),
     AddLink,
     AddSource,
+    Client { id: String, digest: [u8; 32], endpoint: String, secret: Entity<TextInput> },
     RemoveSource(String),
     RemoveLink(String),
 }
@@ -160,7 +161,9 @@ impl Dialog {
             Prompt::Folders(folders) => self.scroll.scroll_to_item(self.index.min(folders.len()) + 1),
             Prompt::Plugin(_) | Prompt::Permission(_) if self.index == 0 => self.scroll.set_offset(Default::default()),
             Prompt::Plugin(_) => {}
-            Prompt::AddLink | Prompt::AddSource => self.scroll.scroll_to_item(self.index.min(2) + 1),
+            Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => {
+                self.scroll.scroll_to_item(self.index.min(2) + 1)
+            }
             _ if self.index == 0 => self.scroll.set_offset(Default::default()),
             _ => self.scroll.set_offset(-self.scroll.max_offset()),
         }
@@ -170,7 +173,7 @@ impl Dialog {
         match &self.prompt {
             Prompt::Folders(folders) => folders.len() + 1,
             prompt if prompt.author_url().is_some() => 1,
-            Prompt::AddLink | Prompt::AddSource => 2,
+            Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => 2,
             _ => 0,
         }
     }
@@ -229,7 +232,7 @@ impl Settings {
     pub(super) fn reviewing_grants(&self) -> bool {
         matches!(
             self.dialog.as_ref().map(|d| &d.prompt),
-            Some(Prompt::Plugin(_) | Prompt::Permission(_) | Prompt::AddSource)
+            Some(Prompt::Plugin(_) | Prompt::Permission(_) | Prompt::AddSource | Prompt::Client { .. })
         )
     }
 
@@ -356,7 +359,10 @@ impl Settings {
     pub(super) fn editing_text(&self) -> bool {
         self.menu.as_ref().is_some_and(|m| m.filtering)
             || matches!(self.focus, Focus::Search | Focus::Edit)
-            || matches!(self.dialog, Some(Dialog { prompt: Prompt::AddLink | Prompt::AddSource, index: 0 | 1, .. }))
+            || matches!(
+                self.dialog,
+                Some(Dialog { prompt: Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. }, index: 0 | 1, .. })
+            )
     }
 
     pub(super) fn plugin_input(&self) -> Option<Entity<TextInput>> {
@@ -433,6 +439,17 @@ impl Settings {
                 use honeyamp_plugins::registry::{OFFICIAL_KEY, OFFICIAL_URL};
                 return Some(Action::Catalog(Box::new(catalog::Job::Connect(OFFICIAL_URL.into(), OFFICIAL_KEY))));
             }
+            Item::PluginClient(i) if !self.working => {
+                let plugin = self.rows.installed.get(i)?;
+                let prompt = Prompt::Client {
+                    id: plugin.manifest.id.clone(),
+                    digest: plugin.digest,
+                    endpoint: plugin.manifest.account.as_ref()?.token_url.clone(),
+                    secret: cx.new(|cx| TextInput::new_secret(window, cx)),
+                };
+                self.prompt(prompt, 0);
+                self.edit_input("", window, cx);
+            }
             Item::AddSource if !self.working => {
                 self.prompt(Prompt::AddSource, 0);
                 self.link_url.update(cx, |input, cx| input.set_text("", window, cx));
@@ -503,7 +520,7 @@ impl Settings {
     }
 
     fn plugin_edit_busy(&mut self, item: Item) -> bool {
-        if self.working && matches!(item, Item::PluginSetting(..) | Item::Provider(_)) {
+        if self.working && matches!(item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_)) {
             self.error = Some(tr("plugins-busy").into());
             return true;
         }
@@ -561,8 +578,12 @@ impl Settings {
             Prompt::Reset if index > cancel => action = Some(Action::ResetAll),
             Prompt::ClearFolders if index > cancel => action = Some(Action::Folders(Vec::new())),
             Prompt::RemoveLink(key) if index > cancel => action = Some(Action::Extra(key.clone(), None)),
-            Prompt::AddLink | Prompt::AddSource if index < cancel => {
-                let input = if index == 0 { &self.input } else { &self.link_url };
+            Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } if index < cancel => {
+                let input = match (&dialog.prompt, index) {
+                    (_, 0) => &self.input,
+                    (Prompt::Client { secret, .. }, _) => secret,
+                    _ => &self.link_url,
+                };
                 window.focus(&input.read(cx).focus_handle(cx), cx);
                 dialog.index = index;
                 dialog.reveal();
@@ -572,6 +593,19 @@ impl Settings {
                 let job = catalog::Job::Remove(id.clone());
                 self.dialog = None;
                 return Some(Action::Catalog(Box::new(job)));
+            }
+            Prompt::Client { id, digest, secret, .. } if index > cancel => {
+                let Some(client) = honeyamp_core::net::account::Client::new(
+                    self.input.read(cx).text().trim().to_owned(),
+                    secret.read(cx).secret()?.to_owned(),
+                ) else {
+                    self.error = Some(tr("settings-invalid").into());
+                    return None;
+                };
+                let edit = plugins::SettingEdit::Client { id: id.clone(), digest: *digest, client };
+                self.dialog = None;
+                window.focus(&self.handle, cx);
+                return Some(Action::PluginSetting(edit));
             }
             Prompt::AddSource if index > cancel => {
                 let url = self.input.read(cx).text().trim();
@@ -802,14 +836,14 @@ impl Settings {
                     return handled;
                 }
             }
-            let link = matches!(dialog.prompt, Prompt::AddLink | Prompt::AddSource);
+            let link = matches!(dialog.prompt, Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. });
             if link && dialog.index < 2 && !matches!(key, Key::Enter | Key::Tab) {
                 return (false, None);
             }
             if key == Key::Enter && link && dialog.index < 2 {
                 Event::Dialog(if dialog.index == 0 {
                     1
-                } else if matches!(dialog.prompt, Prompt::AddSource) {
+                } else if matches!(dialog.prompt, Prompt::AddSource | Prompt::Client { .. }) {
                     window.focus(&self.handle, cx);
                     dialog.index = 3;
                     dialog.reveal();

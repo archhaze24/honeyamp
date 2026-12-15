@@ -23,6 +23,23 @@ fn parse(value: &Value) -> Result<Manifest, String> {
 }
 
 #[test]
+fn personal_clients_use_registered_permissions_and_never_package_secrets() {
+    let mut m = manifest();
+    m["account"]["scope"] = json!("");
+    assert!(parse(&m).is_err());
+    m["account"].as_object_mut().unwrap().remove("client_id");
+    let package = music(m.clone());
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    install(&mut db, &package);
+    let account = db.get("music").unwrap().manifest.account.unwrap();
+    assert!(account.client_id.is_none());
+    assert!(account.scope.is_empty());
+    assert!(serde_json::to_value(account).unwrap().get("client_id").is_none());
+    m["account"]["client_secret"] = json!("invalid");
+    assert!(parse(&m).is_err());
+}
+
+#[test]
 fn api_auth_is_part_of_the_approved_package() {
     use honeyamp_plugins::manifest::ApiAuth;
 
