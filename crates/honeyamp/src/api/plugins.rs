@@ -2,6 +2,7 @@
 //! event pump, which can still handle playback and UI while a guest waits.
 
 mod background;
+pub(crate) mod external;
 mod history;
 mod http;
 pub(super) mod notifications;
@@ -51,6 +52,15 @@ struct PlayerHost {
 }
 
 impl PlayerHost {
+    fn get_for(&self, plugin: &str, params: Value, active: impl Fn() -> bool) -> Result<Value, String> {
+        http::get_for_server(
+            params,
+            self.started + Duration::from_secs(6),
+            || active() && self.online.allowed(),
+            self.online.server(plugin),
+        )
+    }
+
     fn new(cx: &App) -> Self {
         Self {
             scope: cx
@@ -65,6 +75,10 @@ impl PlayerHost {
 }
 
 impl Host for PlayerHost {
+    fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
+        self.get_for(plugin, params, || true)
+    }
+
     fn account_request(
         &mut self,
         account: &honeyamp_plugins::manifest::Account,
@@ -86,6 +100,7 @@ impl Host for PlayerHost {
             return Err("plugin deadline exceeded".into());
         }
         if method == "http.get" {
+            // Delegated calls have no trusted plugin identity for a private server.
             return http::get(params, self.started + Duration::from_secs(6), || self.online.allowed());
         }
         if matches!(method, "history.read" | "history.counts") {
@@ -191,6 +206,10 @@ fn open_registry() -> Result<Registry, String> {
 struct BrowseHost(PlayerHost);
 
 impl Host for BrowseHost {
+    fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
+        self.0.http_get(plugin, params)
+    }
+
     fn account_request(
         &mut self,
         account: &honeyamp_plugins::manifest::Account,
@@ -528,10 +547,23 @@ pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), 
     directory.running += 1;
     let (id, action) = (id.to_owned(), action.to_owned());
     let label = id.clone();
+    let source = selected.as_ref().map(|(digest, _)| (id.clone(), *digest));
     let (tx, rx) = async_channel::bounded(1);
     if let Err(e) = std::thread::Builder::new().name("ha-action".into()).spawn(move || {
         let result = open_registry().and_then(|registry| match selected {
-            Some((digest, item)) => registry.invoke_item_action(&id, digest, &action, &item, &mut host),
+            Some((digest, item)) => {
+                let value = registry.invoke_item_action(&id, digest, &action, &item, &mut host)?;
+                if let Some(link) = value.get("open_url") {
+                    let entry = registry.get(&id).map_err(|e| e.to_string())?;
+                    if !entry.enabled
+                        || entry.digest != digest
+                        || !link.as_str().is_some_and(|url| entry.manifest.allows_link(url))
+                    {
+                        return Err("Website access denied.".into());
+                    }
+                }
+                Ok(value)
+            }
             None => registry.invoke_action(&id, &action, &mut host),
         });
         let _ = tx.try_send(result);
@@ -543,6 +575,13 @@ pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), 
         let result = rx.recv().await.unwrap_or_else(|_| Err("Plugin stopped.".into()));
         cx.update(|cx| {
             cx.default_global::<Directory>().running -= 1;
+            if let Some(source) = source
+                && active_library(cx).as_ref() == Some(&source)
+                && let Ok(value) = &result
+                && let Some(url) = value["open_url"].as_str()
+            {
+                cx.open_url(url);
+            }
             if let Some(window) = app::main_window(cx) {
                 let _ = window.update(cx, |main, w, cx| {
                     let message = match &result {

@@ -83,6 +83,7 @@ pub(crate) enum AppEvent {
         reply: mpsc::SyncSender<Result<Option<Vec<u8>>, String>>,
     },
     PluginInput(crate::api::PluginInput),
+    Panel(crate::panels::Update),
     /// A left click on the menu bar or tray icon: show the panel, or hide it.
     TogglePanel(Option<String>),
     /// A global shortcut and any activation token supplied by the compositor.
@@ -438,6 +439,7 @@ fn handle_event(event: AppEvent, cx: &mut App) {
             .detach();
         }
         AppEvent::PluginInput(input) => input.apply(cx),
+        AppEvent::Panel(update) => update.apply(cx),
         AppEvent::TogglePanel(activation_token) => toggle_panel(activation_token.as_deref(), cx),
         AppEvent::Hotkey { command, activation_token } => {
             let outcome = dispatch::dispatch_with_activation(
@@ -641,6 +643,7 @@ fn load_and_apply_config(cx: &mut App) -> Outcome {
     cx.global_mut::<AppState>().config_notice = None;
     let config = loaded.config;
     player::with(cx, |player, cx| player.config_changed(&config, cx));
+    crate::main_window::setup::network_changed(&config.network, cx);
     cx.global_mut::<AppState>().config = config;
     apply_appearance(cx);
     // The menus show the keymap's keys, the views and the library folders.

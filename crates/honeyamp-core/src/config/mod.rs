@@ -76,11 +76,13 @@ pub struct NetworkConfig {
     /// Fetch lyrics from LRCLIB and artist pictures from MusicBrainz and Wikimedia,
     /// until `network` changes it. Off, honeyamp makes no network request at all.
     pub enabled: bool,
+    /// One music plugin may use its approved HTTPS domain at this private address.
+    pub private_server: Option<crate::net::plugin_http::PrivateServer>,
 }
 
 impl Default for NetworkConfig {
     fn default() -> Self {
-        NetworkConfig { enabled: true }
+        NetworkConfig { enabled: true, private_server: None }
     }
 }
 
@@ -509,7 +511,11 @@ fn location_prefix(location: &Option<Location>) -> String {
 impl Config {
     /// Use conservative defaults while the user's network and library settings are unknown.
     pub fn after_load_error() -> Self {
-        Self { startup_fallback: true, network: NetworkConfig { enabled: false }, ..Self::default() }
+        Self {
+            startup_fallback: true,
+            network: NetworkConfig { enabled: false, private_server: None },
+            ..Self::default()
+        }
     }
 
     /// Reads the config file at `path`. A missing file gives the defaults.

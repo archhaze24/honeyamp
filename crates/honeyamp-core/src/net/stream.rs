@@ -19,6 +19,25 @@ const RANGE_TIMEOUT: Duration = Duration::from_secs(5);
 type Allowed = Arc<dyn Fn() -> bool + Send + Sync>;
 type Fetch = Box<dyn Fn(u64, u64, Option<&str>) -> io::Result<Response<Body>> + Send + Sync>;
 
+#[derive(Default)]
+pub(super) struct Targets {
+    pub(super) redirects: Vec<String>,
+    server: Option<plugin_http::PrivateServer>,
+}
+
+impl Targets {
+    pub(super) fn new(origin: &str, mut redirects: Vec<String>, server: Option<plugin_http::PrivateServer>) -> Self {
+        // A private pin applies only to a direct request. Neither side can redirect to the other.
+        if let Some(pin) = &server {
+            if pin.matches(origin) {
+                return Self { redirects: Vec::new(), server };
+            }
+            redirects.retain(|host| !pin.matches(host));
+        }
+        Self { redirects, server: None }
+    }
+}
+
 /// One immutable audio resource, scoped to a single playback grant.
 pub struct StreamReader {
     access: Access,
@@ -172,23 +191,23 @@ impl StreamReader {
     /// # Errors
     /// Also fails when playback is cancelled.
     pub fn open_cancellable(url: String, allowed: Allowed, cancelled: Arc<AtomicBool>) -> io::Result<Self> {
-        Self::open_granted(url, allowed, cancelled, Vec::new())
+        Self::open_granted(url, allowed, cancelled, Targets::default())
     }
 
     pub(super) fn open_granted(
         url: String,
         allowed: Allowed,
         cancelled: Arc<AtomicBool>,
-        hosts: Vec<String>,
+        targets: Targets,
     ) -> io::Result<Self> {
         let (uri, _) = plugin_http::target(&url).map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
-        let agent = plugin_http::agent(RANGE_TIMEOUT);
+        let agent = plugin_http::agent_for(RANGE_TIMEOUT, targets.server.as_ref());
         let access = Access { allowed: allowed.clone(), cancelled: cancelled.clone() };
         let cached = std::sync::Mutex::new(None);
         let fetch: Fetch = Box::new(move |start, end, etag| {
             let deadline = Instant::now() + RANGE_TIMEOUT;
             let mut cached = cached.lock().map_err(|_| invalid())?;
-            range_request(&uri, &hosts, &mut cached, |target| {
+            range_request(&uri, &targets.redirects, &mut cached, |target| {
                 access.check()?;
                 let remaining = deadline.checked_duration_since(Instant::now()).ok_or(ErrorKind::TimedOut)?;
                 let mut request = agent
@@ -303,6 +322,21 @@ mod tests {
     }
 
     #[test]
+    fn a_private_origin_never_participates_in_redirects() {
+        let pin = serde_json::from_value::<plugin_http::PrivateServer>(serde_json::json!({
+            "plugin": "music", "host": "music.example.org", "address": "192.168.10.2"
+        }))
+        .unwrap();
+        let hosts = vec!["music.example.org".into(), "cdn.example.org".into()];
+        let direct = Targets::new("music.example.org", hosts.clone(), Some(pin.clone()));
+        assert!(direct.redirects.is_empty());
+        assert_eq!(direct.server.as_ref(), Some(&pin));
+        let public = Targets::new("cdn.example.org", hosts, Some(pin));
+        assert_eq!(public.redirects, ["cdn.example.org"]);
+        assert!(public.server.is_none());
+    }
+
+    #[test]
     fn audio_redirects_require_an_exact_grant_on_every_hop() {
         let origin = "https://music.example.org/play".parse().unwrap();
         let hosts = ["node.example.org".into(), "cdn.example.org".into()];
@@ -355,8 +389,15 @@ mod tests {
     fn live_audio_range_redirects() {
         let url = std::env::var("HONEYAMP_RANGE_URL").unwrap();
         let hosts: Vec<String> = std::env::var("HONEYAMP_RANGE_HOSTS").unwrap().split(',').map(str::to_owned).collect();
-        let open =
-            || StreamReader::open_granted(url.clone(), Arc::new(|| true), Arc::default(), hosts.clone()).unwrap();
+        let open = || {
+            StreamReader::open_granted(
+                url.clone(),
+                Arc::new(|| true),
+                Arc::default(),
+                Targets::new("", hosts.clone(), None),
+            )
+            .unwrap()
+        };
         let mut reader = open();
         assert!(reader.len_bytes() > CHUNK);
         reader.seek(SeekFrom::End(-2)).unwrap();

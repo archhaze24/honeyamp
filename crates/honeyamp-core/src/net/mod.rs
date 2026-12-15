@@ -310,6 +310,9 @@ pub(crate) struct Gate {
     registry: Option<std::path::PathBuf>,
     switch: NetworkSwitch,
     permissions: NetworkPermissions,
+    // Decoder jobs keep a snapshot. Replacing it invalidates every copy of the old one.
+    server: Option<plugin_http::PrivateServer>,
+    server_revoked: Arc<AtomicBool>,
     timing: Arc<Mutex<HashMap<Service, ServiceTiming>>>,
     /// A build stays stopped after any network switch, even if it is switched back on.
     build: Option<(u64, Arc<AtomicBool>)>,
@@ -326,6 +329,8 @@ impl Gate {
             registry: None,
             switch,
             permissions: NetworkPermissions::new(true, true),
+            server: None,
+            server_revoked: Arc::default(),
             timing: Arc::default(),
             build: None,
             pictures: None,
@@ -335,6 +340,12 @@ impl Gate {
 
     pub(crate) fn with_registry(self, registry: Option<std::path::PathBuf>) -> Self {
         Self { registry, ..self }
+    }
+
+    pub(crate) fn set_server(&mut self, server: Option<plugin_http::PrivateServer>) {
+        self.server_revoked.store(true, Ordering::Release);
+        self.server_revoked = Arc::default();
+        self.server = server;
     }
 
     pub(crate) fn with_permissions(self, permissions: NetworkPermissions) -> Self {

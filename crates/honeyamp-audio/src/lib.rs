@@ -25,6 +25,7 @@ mod error;
 mod event;
 pub mod loudness;
 pub mod output;
+mod panel;
 mod pipeline;
 mod resample;
 mod wav;
@@ -37,5 +38,6 @@ pub use crate::engine::{
 };
 pub use crate::error::{AnalysisError, DecodeError, EngineError, OutputError};
 pub use crate::event::Event;
+pub use crate::panel::PanelAudio;
 pub use crate::wav::WavFormat;
 pub use symphonia::core::io::MediaSource;

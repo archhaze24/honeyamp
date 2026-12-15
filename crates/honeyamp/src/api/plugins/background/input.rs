@@ -92,7 +92,7 @@ impl Request {
     fn apply(self, cx: &mut App) -> Option<Reply> {
         let main = app::main_window(cx)?;
         let view = main.read(cx).ok()?;
-        if !view.accepts_plugin_input() {
+        if crate::panels::active(cx) || !view.accepts_plugin_input() {
             return None;
         }
         let active = cx.active_window()?;

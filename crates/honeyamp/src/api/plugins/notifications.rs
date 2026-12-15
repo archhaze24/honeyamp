@@ -116,6 +116,10 @@ pub(in crate::api) fn send(event: Value, cx: &mut App) {
 // Background calls cannot feed playback changes back into their own subscription.
 struct Reader(PlayerHost);
 impl Host for Reader {
+    fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
+        self.0.http_get(plugin, params)
+    }
+
     fn deadline(&self) -> Option<Instant> {
         self.0.deadline()
     }

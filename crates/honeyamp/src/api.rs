@@ -3,6 +3,7 @@
 
 mod playlists;
 mod plugins;
+pub(crate) use plugins::external;
 pub(crate) use plugins::notifications::stream_event;
 pub(crate) use plugins::{
     PluginInput, SourceId, active_library, background_chip, browse_local, cached_playlist_tracks, context_action,
@@ -427,13 +428,21 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
             let changed =
                 method.starts_with("playlists.") && !matches!(method.as_str(), "playlists.get" | "playlists.list");
             let library = active_library(cx).map(|s| s.0);
+            let external = external::snapshot(cx).cloned();
             let job = cx.background_spawn(async move {
                 let result = if method.starts_with("playlists.") {
                     playlist_store().and_then(|mut store| {
                         playlists::call(store.playlists_for(enabled, library.as_deref()), &method, input)
                     })
                 } else {
-                    queries::query(&snapshot, &method, input)
+                    queries::query(&snapshot, &method, input).map(|mut result| {
+                        if method == "player.state"
+                            && let Some(state) = external
+                        {
+                            result["external"] = json!(state);
+                        }
+                        result
+                    })
                 };
                 (result, library)
             });

@@ -371,6 +371,7 @@ impl MainWindow {
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |this, window, cx| {
             crate::api::plugin_focus(window.is_window_active(), cx);
+            crate::panels::focus(window.is_window_active(), cx);
             if !window.is_window_active() {
                 this.awaiting_key_up = None;
                 *cx.default_global::<keyseq::EnterPress>() = Default::default();
@@ -675,7 +676,17 @@ impl MainWindow {
     /// Gives the keyboard back to what the window shows, when what had it is no longer
     /// drawn: the area that had it if it is still on screen, else the panel shown in
     /// place of the grid, else the grid.
-    fn restore_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn panel_available(&self) -> bool {
+        self.settings.is_none()
+            && self.welcome.is_none()
+            && self.playlists.dialog.is_none()
+            && self.search.is_none()
+            && !self.command_open
+            && !self.about
+            && !self.confirming()
+    }
+
+    pub(crate) fn restore_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(search) = self.active_search(cx) {
             let focus = search.read(cx).search_focus(cx);
             window.focus(&focus, cx);
@@ -2113,6 +2124,10 @@ impl MainWindow {
     /// Enter, Escape, clipboard actions or text editing shortcuts.
     pub(crate) fn intercept(event: &gpui::KeystrokeEvent, window: &mut Window, cx: &mut App) {
         let Some(Some(root)) = window.root::<Self>() else { return };
+        if crate::panels::active(cx) {
+            cx.default_global::<keyseq::EnterPress>().release();
+            return;
+        }
         if cx.default_global::<keyseq::EnterPress>().consume_repeat(&event.keystroke.key) {
             cx.stop_propagation();
             return;
@@ -3557,6 +3572,7 @@ impl Render for MainWindow {
                 |content| content.child(self.zoom_gestures(cx)),
             )
             .child(self.shell.clone())
+            .children(crate::panels::transport(window, cx))
             .children(playing_details)
             .children(share)
             .children(toast)
@@ -3570,6 +3586,7 @@ impl Render for MainWindow {
             .children(debug)
             .child(painted)
             .children(context_menu)
+            .children(crate::panels::overlay(cx))
             .when(self.playlists.dialog.is_some(), |content| content.child(self.render_playlist_dialog(window, cx)))
             .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
             .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)));

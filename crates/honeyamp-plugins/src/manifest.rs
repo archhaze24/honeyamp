@@ -20,6 +20,8 @@ pub enum Permission {
     PlayerRead,
     PlayerEvents,
     PlaybackControl,
+    Panel,
+    OpenUrl(String),
     Input,
     LibraryRead,
     HistoryRead,
@@ -212,6 +214,15 @@ fn profile_url(url: &str) -> bool {
 }
 
 impl Manifest {
+    pub fn allows_link(&self, url: &str) -> bool {
+        profile_url(url)
+            && url.is_ascii()
+            && url
+                .strip_prefix("https://")
+                .and_then(|s| s.split_once('/'))
+                .is_some_and(|(host, _)| self.permissions.contains(&Permission::OpenUrl(host.into())))
+    }
+
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() > 64 * 1024 || !bytes.trim_ascii_start().starts_with(b"{") {
             return Err("invalid plugin manifest".into());
@@ -328,6 +339,10 @@ impl Manifest {
         }
         for permission in &self.permissions {
             match permission {
+                Permission::Panel if self.runtime != Runtime::Native => {
+                    return Err("only native jobs can present panels".into());
+                }
+                Permission::OpenUrl(host) if !domain(host) => return Err("invalid website domain".into()),
                 Permission::Input if self.runtime != Runtime::Native => {
                     return Err("only native plugins can send input".into());
                 }
@@ -361,6 +376,27 @@ mod tests {
         assert!(parse(&m).is_ok());
         m["actions"]["watch"]["mode"] = json!("job");
         assert!(parse(&m).is_err());
+    }
+
+    #[test]
+    fn browser_links_require_exact_permission() {
+        let mut m = json!({"api":1,"id":"example","version":"1.0.0","name":"Test","runtime":"wasm"});
+        let parse = |m: &serde_json::Value| Manifest::parse(&serde_json::to_vec(m).unwrap()).unwrap();
+        let link = "https://music.example.org/song/42";
+        assert!(!parse(&m).allows_link(link));
+        m["permissions"] = json!([{"open_url":"music.example.org"}]);
+        let manifest = parse(&m);
+        assert!(manifest.allows_link(link));
+        for url in [
+            "http://music.example.org/",
+            "https://music.example.org:443/",
+            "https://music.example.org.other.org/",
+            "https://music.example.org@other.org/",
+            "https://music.example.org/\\evil",
+            "https://music.example.org/\n",
+        ] {
+            assert!(!manifest.allows_link(url));
+        }
     }
 
     #[test]

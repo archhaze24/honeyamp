@@ -71,6 +71,27 @@ pub fn run(handle: Handler) -> std::io::Result<()> {
     std::io::stdout().lock().write_all(&invoke(&input, handle))
 }
 
+/// Write the binary prefix of a panel reply from a native session handler.
+/// Pass little-endian RGB565 pixels and optional stereo i16le audio at 44100 Hz.
+/// Call once, immediately before returning the matching panel dimensions.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn panel_frame(rgb565: &[u8], pcm: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    if rgb565.is_empty()
+        || !rgb565.len().is_multiple_of(2)
+        || !pcm.len().is_multiple_of(4)
+        || pcm.len() > 17640
+        || rgb565.len().saturating_add(pcm.len()) > LIMIT
+    {
+        return Err("invalid panel frame".into());
+    }
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "@panel {}", rgb565.len() + pcm.len())
+        .and_then(|_| out.write_all(rgb565))
+        .and_then(|_| out.write_all(pcm))
+        .map_err(|e| e.to_string())
+}
+
 /// Handle one JSON request per line until the host closes stdin or sends action.cancel.
 /// On cancellation, finish cleanup within 150 ms. The host ignores this last reply.
 /// The handler can keep state between requests. Reserve stdout for replies.

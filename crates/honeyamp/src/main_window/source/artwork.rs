@@ -104,7 +104,7 @@ impl Artwork {
             let side = if self.grid { 320 } else { 96 };
             let job = cx.background_spawn(async move {
                 let active = || online.allowed() && !cancel.load(Ordering::Acquire);
-                let result = fetch(&source, &url, side, active);
+                let result = fetch(&source, &url, side, active, online.server(&source.0));
                 (source, url, online, result)
             });
             cx.spawn(async move |this, cx| {
@@ -145,13 +145,14 @@ fn fetch(
     url: &ArtworkUrl,
     side: u32,
     active: impl Fn() -> bool,
+    server: Option<&plugin_http::PrivateServer>,
 ) -> Result<Option<Arc<RenderImage>>, Duration> {
     let Some(dir) = honeyamp_core::paths::data_dir().filter(|_| active()) else { return Ok(None) };
     let Ok(registry) = Registry::open(&dir.join("plugins.sqlite")) else { return Ok(None) };
     let Ok(host) = plugin_http::domain(url.as_str()) else { return Ok(None) };
     let allowed = || active() && url.allowed(&registry, &source.0, source.1);
     let Ok((response, retry)) =
-        plugin_http::fetch_status_for(url.as_str(), &host, MAX_BYTES, Duration::from_secs(5), allowed)
+        plugin_http::fetch_status_for_server(url.as_str(), &host, MAX_BYTES, Duration::from_secs(5), allowed, server)
     else {
         return Ok(None);
     };

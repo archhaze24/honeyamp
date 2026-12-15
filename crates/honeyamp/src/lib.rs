@@ -44,6 +44,7 @@ mod log;
 pub mod main_window;
 mod nap;
 mod palette;
+mod panels;
 mod platform;
 pub mod player;
 pub mod popup;

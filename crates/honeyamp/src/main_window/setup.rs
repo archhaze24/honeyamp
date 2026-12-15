@@ -10,7 +10,8 @@ use std::{
 use gpui::{App, Context, Global, PathPromptOptions};
 use honeyamp_core::{
     command::Command,
-    config::{Preference, SettingValue, edit_settings, replace_library_roots},
+    config::{NetworkConfig, Preference, SettingValue, edit_settings, replace_library_roots},
+    net::plugin_http::PrivateServer,
     player::{PlayerOptions, PlayerState},
     store::{SetupStatus, UserStore},
 };
@@ -23,17 +24,35 @@ use crate::app;
 
 /// Workers keep the token for one period of uninterrupted network consent.
 #[derive(Clone, Default)]
-pub(crate) struct Online(Arc<AtomicBool>);
+pub(crate) struct Online {
+    token: Arc<AtomicBool>,
+    server: Option<Arc<PrivateServer>>,
+}
 impl Online {
     pub(crate) fn allowed(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        self.token.load(Ordering::Acquire)
     }
+
+    pub(crate) fn server(&self, plugin: &str) -> Option<&PrivateServer> {
+        self.server.as_deref().filter(|s| s.plugin() == plugin)
+    }
+
+    fn configure(&mut self, network: &NetworkConfig) {
+        let changed = self.server.as_deref() != network.private_server.as_ref();
+        if changed || !network.enabled {
+            let resume = network.enabled && self.allowed();
+            self.set(false);
+            self.server = network.private_server.clone().map(Arc::new);
+            self.set(resume);
+        }
+    }
+
     fn set(&mut self, allow: bool) {
         if allow && !self.allowed() {
-            self.0 = Arc::new(AtomicBool::new(true))
+            self.token = Arc::new(AtomicBool::new(true))
         }
         if !allow {
-            self.0.store(false, Ordering::Release)
+            self.token.store(false, Ordering::Release)
         }
     }
 }
@@ -52,7 +71,15 @@ struct Setup {
 impl Global for Setup {}
 
 pub(crate) fn initialize(options: &PlayerOptions, cx: &mut App) {
-    cx.set_global(Setup { online: Online::default(), path: options.user_store.clone(), status: None, preview: None });
+    let mut online = Online::default();
+    online.configure(&options.config.network);
+    cx.set_global(Setup { online, path: options.user_store.clone(), status: None, preview: None });
+}
+
+pub(crate) fn network_changed(network: &NetworkConfig, cx: &mut App) {
+    if cx.has_global::<Setup>() {
+        cx.global_mut::<Setup>().online.configure(network);
+    }
 }
 
 pub(crate) fn sync(state: &PlayerState, cx: &mut App) -> (bool, bool) {
@@ -252,6 +279,36 @@ fn finish(state: &Welcome, skip: bool, cx: &mut App) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn private_access_follows_the_plugin_and_revokes_old_workers_on_reload() {
+        let mut network = NetworkConfig::default();
+        let mut online = Online::default();
+        online.set(true);
+        for address in ["10.0.0.1", "10.0.0.2"] {
+            let old = online.clone();
+            network.private_server = Some(
+                serde_json::from_value(serde_json::json!({
+                    "plugin":"music.source","host":"music.example.org","address":address
+                }))
+                .unwrap(),
+            );
+            online.configure(&network);
+            assert!(!old.allowed());
+            assert!(online.allowed());
+            assert!(online.server("music.source").is_some());
+            assert!(online.server("other.source").is_none());
+            let current = online.clone();
+            online.configure(&network);
+            assert!(current.allowed());
+        }
+        let old = online.clone();
+        online.configure(&NetworkConfig::default());
+        assert!(!old.allowed());
+        assert!(online.allowed());
+        assert!(online.server("music.source").is_none());
+    }
+
     #[test]
     fn permission_tokens_do_not_revive_after_going_offline() {
         let mut current = Online::default();

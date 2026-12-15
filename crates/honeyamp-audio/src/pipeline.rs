@@ -388,6 +388,11 @@ pub(crate) struct Feeder {
 }
 
 impl Feeder {
+    /// Live sources can skip samples that would otherwise wait in the carry buffer.
+    pub(crate) fn free_frames(&self) -> usize {
+        self.producer.slots() / CHANNELS
+    }
+
     /// Stream position after everything produced so far.
     pub(crate) fn produced(&self) -> u64 {
         self.pushed + ((self.carry.len() - self.carry_start) / CHANNELS) as u64
@@ -663,6 +668,11 @@ pub struct Renderer {
 }
 
 impl Renderer {
+    /// A short interactive sound may be the only packet the panel sends.
+    pub(crate) fn disable_prefill(&mut self) {
+        self.prefill = 0;
+    }
+
     /// Sample rate of the stream.
     pub fn sample_rate(&self) -> u32 {
         self.link.sample_rate

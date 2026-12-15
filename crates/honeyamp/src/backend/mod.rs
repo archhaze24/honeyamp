@@ -102,6 +102,7 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
 
     let mut player_options = PlayerOptions::new(config.clone())?;
     crate::main_window::setup::initialize(&player_options, cx);
+    cx.set_global(crate::panels::AudioMode(options.null_audio));
     if options.null_audio {
         player_options.output = OutputChoice::Null;
     }
@@ -946,8 +947,9 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     }
     let entry = state.now_playing.as_ref().map(|now| now.entry);
     let playing_now = state.playback == Playback::Playing;
-    nap::set_playing(playing_now);
+    nap::set_playing(playing_now || crate::api::external::snapshot(cx).is_some_and(|s| s.playing));
     media::player_state(&state, cx);
+    crate::api::external::confirm(&state, cx);
     // A confirmation is only valid for the folders and online work the listener saw.
     let (folders, online) = shared.borrow().state.as_ref().map_or((false, false), |old| {
         (

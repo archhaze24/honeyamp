@@ -29,6 +29,8 @@ type Key = (String, String);
 #[derive(Clone)]
 struct Spec {
     auto: bool,
+    panel: bool,
+    external: bool,
     input: bool,
     playlists: bool,
     events: bool,
@@ -71,6 +73,12 @@ impl Actions {
                                 .start_when
                                 .as_ref()
                                 .is_some_and(|s| entry.settings.get(s) == Some(&Value::Bool(true))),
+                            panel: action.mode == Some(ActionMode::Job)
+                                && action.start_when.is_none()
+                                && entry.manifest.permissions.contains(&Permission::Panel),
+                            external: action.mode == Some(ActionMode::Service)
+                                && action.start_when.is_none()
+                                && entry.manifest.permissions.contains(&Permission::PlaybackControl),
                             input: entry.manifest.permissions.contains(&Permission::Input),
                             playlists: entry.manifest.permissions.contains(&Permission::PlaylistRead),
                             events: entry.manifest.permissions.contains(&Permission::PlayerEvents),
@@ -119,14 +127,22 @@ pub(crate) fn plugin_focus(active: bool, cx: &mut App) {
 }
 
 pub(crate) fn stop_plugins(cx: &mut App) {
+    let external = super::external::shutdown(cx);
     let actions = &mut cx.default_global::<Directory>().background;
     for run in actions.running.values() {
+        if Some(run.chip) == external {
+            continue;
+        }
         run.stop.store(true, Ordering::Release);
     }
     // Never join a worker waiting for the UI thread.
     let start = Instant::now();
-    while actions.running.values().any(|r| !r.worker.is_finished()) && start.elapsed() < Duration::from_millis(220) {
+    let grace = Duration::from_millis(if external.is_some() { 500 } else { 220 });
+    while actions.running.values().any(|r| !r.worker.is_finished()) && start.elapsed() < grace {
         std::thread::sleep(Duration::from_millis(5));
+    }
+    for run in actions.running.values() {
+        run.stop.store(true, Ordering::Release);
     }
 }
 
@@ -156,6 +172,7 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
         progress.total.filter(|&t| t > 0).map(|total| (progress.done.min(total) as f32 / total as f32).min(0.99));
     let detail = fraction.map(|f| format!("{}%", (f * 100.) as u32)).unwrap_or_else(|| progress.done.to_string());
     let stop = run.stop.clone();
+    let chip = run.chip;
     let message = progress.message.as_deref().unwrap_or(&spec.label);
     Some(TaskChip {
         key: run.chip,
@@ -163,11 +180,17 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
         detail: detail.into(),
         fraction,
         tooltip: honeyamp_i18n::format("card-stop", &[("progress", message.to_owned().into())]).into(),
-        on_click: Some(Rc::new(move |_, _| stop.store(true, Ordering::Release))),
+        on_click: Some(Rc::new(move |_, cx| {
+            if !super::external::stop(chip, cx) {
+                stop.store(true, Ordering::Release);
+            }
+        })),
     })
 }
 
 struct Worker {
+    external: super::external::Worker,
+    panel: crate::panels::Worker,
     input: input::Session,
     changes: Arc<super::rules::Revisions>,
     player: PlayerHost,
@@ -176,6 +199,10 @@ struct Worker {
 }
 
 impl Host for Worker {
+    fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
+        self.player.get_for(plugin, params, || !self.cancelled())
+    }
+
     fn account_request(
         &mut self,
         account: &honeyamp_plugins::manifest::Account,
@@ -335,7 +362,12 @@ impl Worker {
             if spec.input {
                 self.input_context(&mut context);
             }
+            self.external.context(&mut context);
+            self.panel.context(&mut context);
+            let start = Instant::now();
             let reply = action.step(context, self)?;
+            self.external.report(&reply, spec.external)?;
+            self.panel.present(&reply, action.take_frame(), spec.panel, &self.player.events)?;
             if let Some(progress) = reply.get("progress") {
                 let progress: Progress =
                     serde_json::from_value(progress.clone()).map_err(|_| "invalid action progress")?;
@@ -348,8 +380,8 @@ impl Worker {
             }
             let Some(delay) = reply.get("next_ms") else { return Ok(reply) };
             let delay = delay.as_u64().ok_or("invalid action interval")?.clamp(16, 1000);
-            let until = Instant::now() + Duration::from_millis(delay);
-            while Instant::now() < until {
+            let until = if self.panel.active() { start } else { Instant::now() } + Duration::from_millis(delay);
+            while Instant::now() < until && !self.external.stopping() {
                 if self.cancelled() {
                     return Err("Action stopped.".into());
                 }
@@ -394,7 +426,10 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     let directory = cx.default_global::<Directory>();
     let actions = &mut directory.background;
     if let Some(run) = actions.running.get(&key) {
-        run.stop.store(true, Ordering::Release);
+        let (chip, stop) = (run.chip, run.stop.clone());
+        if !super::external::stop(chip, cx) {
+            stop.store(true, Ordering::Release);
+        }
         return Ok(());
     }
     if directory.running + actions.running.len() >= 8 {
@@ -412,11 +447,14 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     actions.serial += 1;
     let chip = u64::MAX - actions.serial;
     let focused = actions.focused.clone();
+    let changes = directory.changes.revisions.clone();
     let mut worker = Worker {
+        external: super::external::start(chip, stop.clone(), cx),
+        panel: crate::panels::Worker::new(chip, stop.clone(), id, cx),
         input: input::Session::default(),
         stop: stop.clone(),
         focused,
-        changes: directory.changes.revisions.clone(),
+        changes,
         player: PlayerHost::new(cx),
     };
     let selection = if !spec.targets.is_empty() { selection(pick, cx).unwrap_or_default() } else { Value::Null };
@@ -466,6 +504,8 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             let Some(run) = actions.running.remove(&key) else { return };
             let stopped = run.stop.load(Ordering::Acquire);
             let current = actions.specs.get(&key).is_some_and(|s| s.digest == digest);
+            super::external::finish(chip, cx);
+            crate::panels::finish(chip, cx);
             refresh(cx);
             if !current {
                 return;

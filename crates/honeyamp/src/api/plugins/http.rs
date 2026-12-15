@@ -20,17 +20,27 @@ struct Get {
 }
 
 pub(super) fn get(params: Value, end: Instant, allowed: impl Fn() -> bool) -> Result<Value, String> {
+    get_for_server(params, end, allowed, None)
+}
+
+pub(super) fn get_for_server(
+    params: Value,
+    end: Instant,
+    allowed: impl Fn() -> bool,
+    server: Option<&plugin_http::PrivateServer>,
+) -> Result<Value, String> {
     let request: Get = serde_json::from_value(params).map_err(|_| "invalid HTTPS request")?;
     let path = &request.path;
     if !path.starts_with('/') || path.starts_with("//") || path.len() > 8192 {
         return Err("invalid request path".into());
     }
-    let (response, retry_after) = plugin_http::fetch_status_for(
+    let (response, retry_after) = plugin_http::fetch_status_for_server(
         &format!("https://{}{path}", request.host),
         &request.host,
         MAX_BODY,
         end.saturating_duration_since(Instant::now()),
         || allowed() && Instant::now() < end,
+        server,
     )?;
     reply(response, retry_after, request.base64, request.include_status)
 }

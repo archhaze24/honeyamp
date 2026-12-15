@@ -165,9 +165,10 @@ Every plugin in a call chain needs permission for the operation. For `http.get`,
 `{"host":"api.example.org","path":"/tracks?q=night"}`. Enable network access in Settings.
 The reply contains `text`, up to 512 KiB of UTF-8. Set `"include_status":true` to receive
 `status` and, on HTTP 429, `retry_after_seconds` when available. Error bodies are withheld.
-Requests use public HTTPS addresses on
+By default, requests use public HTTPS addresses on
 port 443, with no redirects, custom headers or cookies. A local API call has about six
 seconds for host operations, including downloads.
+For a home server, [configure one private address](configuration.md#network) for the plugin. This also covers artwork and audio streams.
 
 To fetch a playlist cover in a plugin action, pass `{"host":"api.example.org","path":"/cover.jpg","base64":true}`
 to `http.get`. This returns the response bytes (up to 512 KiB) encoded in `base64` instead of `text`.
@@ -272,6 +273,36 @@ Use `honeyamp_plugin_sdk::run_session` to handle one JSON request and reply per 
   can include `"rescan":true` to rescan configured folders. Each native reply must arrive within five seconds.
   On cancellation an idle process gets `action.cancel` and up to 150 ms to exit. Save checkpoints as you go.
   The player can terminate the plugin immediately during a call. Manage any subprocesses you launch.
+
+### Interactive panels
+
+For a native job, add `"panel"` alongside `"native_code"` in `permissions`.
+Return `{"panel":{"width":320,"height":200},"next_ms":16}` to open a panel.
+To send a new frame, include those dimensions in the reply and immediately before it call
+`honeyamp_plugin_sdk::panel_frame(&pixels, &audio)` once. Keep the size fixed.
+Return just `{"next_ms":100}` to keep the last frame during a pause.
+Each side can be 1 to 1024 pixels, with at most 524288 pixels in all.
+Send RGB565 pixels in row order and up to 4410 interleaved stereo frames of signed 16-bit PCM
+at 44100 Hz. Both buffers use little endian byte order. Pass an empty audio slice for silence.
+
+Read `context.panel.keys` for the lowercase names of keys held on each tick, such as `left` or `enter`.
+Keep requesting ticks but pause the simulation when `context.panel.focused` is false. Escape closes the panel.
+
+### External playback
+
+To control another player, declare a native `service` with `playback_control` and omit
+`start_when`. Start it from a user action. Report the device state on every turn, for example
+`{"next_ms":100,"external":{"playing":false,"title":"Track","position_ms":0,"duration_ms":123000}}`.
+Send the first report in `action.run`. A later `action.tick` grants control with
+`context.external_control.command` set to `acquired`.
+Wait for `play` to start a paused device. Idle ticks omit `external_control`.
+Honeyamp pauses the local player and routes playback buttons and media keys to the service.
+
+Handle `play`, `pause`, `next`, `previous` and `seek` through the same field.
+For `seek`, read the absolute position from `context.external_control.position_ms`.
+Click the × on the playback bar to send `stop`. On `stop`, pause the device and return `{}`. The local queue stays paused.
+Honeyamp requests a stop on normal exit. If the service crashes or loses permission,
+the device may keep playing.
 
 ## Smart playlists
 
@@ -391,6 +422,13 @@ Handle `interface.call` with these methods. You can [try them from the command l
 - To play tracks, also provide `honeyamp.playback` version `1.0.0` or `1.1.0` in the same plugin.
   Set `play: true` on a `track` item. When the user selects it, `resolve` receives its `id`.
   For a local file, return `{"track_key":"…"}` with an ID from `library.tracks`. The player checks that the track still exists.
+
+### Open a link
+
+Add `{"open_url":"music.example.org"}` to `permissions`. When the listener chooses
+an action on a source item, return `{"open_url":"https://music.example.org/song/42"}`
+to open the link in the browser. Use HTTPS and the exact host with no port or credentials. The browser has its own network settings.
+This leaves the playback queue unchanged.
 
 ### Playlist metadata
 

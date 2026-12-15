@@ -708,7 +708,9 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
             }) {
                 with_main_window(cx, |main, cx| main.expect_feedback(topic, cx));
             }
-            if steps == 1 && crate::api::intercept_transport(&command, origin, cx) {
+            if crate::api::external::control(&command, steps, cx).map_err(DispatchError::Plugin)?
+                || steps == 1 && crate::api::intercept_transport(&command, origin, cx)
+            {
                 return Ok(None);
             }
             match PlayerCommand::new(command) {

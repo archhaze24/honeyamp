@@ -49,6 +49,9 @@ impl Global for Media {}
 /// The latest state, as reported.
 #[derive(Default)]
 struct State {
+    external: Option<Snapshot>,
+    external_id: Option<String>,
+    serial: u64,
     available: TransportAvailability,
     /// What the system's controls show; its position is the one at `at`.
     snapshot: Snapshot,
@@ -288,14 +291,23 @@ pub(crate) fn position(entry: EntryId, position: Duration, cx: &mut App) {
         held.at = Some(Instant::now());
         seeked
     };
+    if media.state.borrow().external.is_some() {
+        return;
+    }
+    update_position(media, position);
+    if seeked {
+        publish(true, cx);
+    }
+}
+
+fn update_position(media: &Media, position: Duration) {
+    #[cfg(target_os = "macos")]
+    let _ = (media, position);
     #[cfg(target_os = "linux")]
     media.mpris.set_position(position);
     #[cfg(windows)]
     if let Some(smtc) = &media.smtc {
         smtc.set_position(position);
-    }
-    if seeked {
-        publish(true, cx);
     }
 }
 
@@ -317,6 +329,21 @@ pub(crate) fn artwork(album: AlbumKey, image: Option<Arc<RenderImage>>, file: Op
 /// What the panel shows now, or `None` before the media controls are installed.
 pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
     let held = cx.try_global::<Media>()?.state.borrow();
+    if let Some(snapshot) = &held.external {
+        return Some(NowShowing {
+            available: TransportAvailability { play: true, next: true, previous: true },
+            links: TrackLinks::default(),
+            status: snapshot.status,
+            track: snapshot.track.clone(),
+            position: snapshot.position,
+            next: None,
+            cover: None,
+            colors: None,
+            peaks: None,
+            waveform_shown: false,
+            task: held.task.clone(),
+        });
+    }
     let cover = held.cover.as_ref().filter(|(album, _)| Some(*album) == held.album).map(|(_, image)| image.clone());
     let current = held.snapshot.track.as_ref().map(|track| track.id);
     let peaks = held.waveform.as_ref().filter(|(entry, _)| Some(entry.0) == current).map(|(_, peaks)| peaks.clone());
@@ -403,11 +430,62 @@ pub(crate) fn track_links(entry: EntryId, links: TrackLinks, cx: &mut App) {
     }
 }
 
+/// Keep the queue's snapshot intact so its artwork, links and position return
+/// even if the device disconnects while the main window is closed.
+pub(crate) fn external(cx: &mut App) {
+    let Some(media) = cx.try_global::<Media>() else { return };
+    let mut held = media.state.borrow_mut();
+    let Some(device) = crate::api::external::snapshot(cx) else {
+        held.external = None;
+        held.external_id = None;
+        crate::nap::set_playing(held.snapshot.status == Status::Playing);
+        drop(held);
+        publish(false, cx);
+        return;
+    };
+    crate::nap::set_playing(device.playing);
+    let status = if device.playing { Status::Playing } else { Status::Paused };
+    let position = Duration::from_millis(device.position_ms);
+    let duration = device.duration_ms.map(Duration::from_millis);
+    let mut track = Track {
+        id: u64::MAX - held.serial,
+        title: device.title.clone(),
+        artist: device.artist.clone(),
+        album: device.album.clone(),
+        sequential: duration.is_none(),
+        duration,
+        ..Default::default()
+    };
+    let last = held.external.as_ref();
+    let same_track = held.external_id == device.id && last.and_then(|s| s.track.as_ref()) == Some(&track);
+    let same = same_track && last.is_some_and(|s| s.status == status);
+    let seeked = same
+        && last.is_some_and(|s| {
+            s.position.abs_diff(position) > SEEK_TOLERANCE || status == Status::Paused && s.position != position
+        });
+    if !same_track {
+        held.serial += 1;
+        track.id = u64::MAX - held.serial;
+        held.external_id = device.id.clone();
+    }
+    held.external = Some(Snapshot { status, position, track: Some(track), artwork: None });
+    drop(held);
+    if same && !seeked {
+        update_position(media, position);
+        cx.global_mut::<Media>();
+    } else {
+        publish(seeked, cx);
+    }
+}
+
 /// Sends the current state to the system's controls and tells the observers of
 /// [`Media`] that it changed.
 fn publish(seeked: bool, cx: &mut App) {
     let Some(media) = cx.try_global::<Media>() else { return };
-    let snapshot = media.state.borrow().snapshot_now();
+    let snapshot = {
+        let held = media.state.borrow();
+        held.external.clone().unwrap_or_else(|| held.snapshot_now())
+    };
     #[cfg(target_os = "macos")]
     {
         let _ = seeked;

@@ -109,6 +109,7 @@ impl std::fmt::Debug for Source {
 struct Resolver<'a> {
     allowed: &'a dyn Fn() -> bool,
     end: Instant,
+    server: Option<&'a plugin_http::PrivateServer>,
 }
 impl Host for Resolver<'_> {
     fn account_request(
@@ -128,25 +129,43 @@ impl Host for Resolver<'_> {
         if method != "http.get" {
             return Err("only HTTPS lookups are available during stream resolution".into());
         }
+        self.get(input, None)
+    }
+
+    fn http_get(&mut self, plugin: &str, input: Value) -> Result<Value, String> {
+        self.get(input, self.server.filter(|s| s.plugin() == plugin))
+    }
+}
+
+impl Resolver<'_> {
+    fn get(&self, input: Value, server: Option<&plugin_http::PrivateServer>) -> Result<Value, String> {
         let host = input["host"].as_str().ok_or("missing host")?;
         let path = input["path"].as_str().ok_or("missing path")?;
         if !path.starts_with('/') || path.starts_with("//") || path.len() > 8192 {
             return Err("invalid path".into());
         }
-        let body = plugin_http::fetch_for(
+        let (response, _) = plugin_http::fetch_status_for_server(
             &format!("https://{host}{path}"),
             host,
             512 * 1024,
             self.end.saturating_duration_since(Instant::now()),
             || (self.allowed)() && Instant::now() < self.end,
+            server,
         )?;
-        Ok(json!({"text":String::from_utf8(body).map_err(|_|"invalid UTF-8")?}))
+        if !(200..300).contains(&response.status) {
+            return Err(format!("HTTP status {}", response.status));
+        }
+        Ok(json!({"text":String::from_utf8(response.body).map_err(|_|"invalid UTF-8")?}))
     }
 }
 
 impl StreamSource for Source {
     fn check_access(&self) -> io::Result<()> {
-        if self.gate.as_ref().is_some_and(Gate::is_on) { Ok(()) } else { Err(io::ErrorKind::PermissionDenied.into()) }
+        if self.gate.as_ref().is_some_and(|gate| gate.is_on() && !gate.server_revoked.load(Ordering::Acquire)) {
+            Ok(())
+        } else {
+            Err(io::ErrorKind::PermissionDenied.into())
+        }
     }
 
     fn extension(&self) -> &str {
@@ -156,27 +175,32 @@ impl StreamSource for Source {
         self.open_cancellable(Arc::default())
     }
     fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
-        let (url, allowed, hosts) = self.resolve(&cancelled)?;
+        let (url, allowed, targets) = self.resolve(&cancelled)?;
         #[cfg(test)]
         if url == tests::TONE {
             return Ok(Box::new(StreamReader::tone(allowed, cancelled)?));
         }
         if self.item.sequential {
-            return super::stream::sequential::open(&url, allowed, cancelled, &hosts);
+            return super::stream::sequential::open(&url, allowed, cancelled, &targets);
         }
-        Ok(Box::new(StreamReader::open_granted(url, allowed, cancelled, hosts)?))
+        Ok(Box::new(StreamReader::open_granted(url, allowed, cancelled, targets)?))
     }
 }
 
 type Access = Arc<dyn Fn() -> bool + Send + Sync>;
 
 impl Source {
-    fn resolve(&self, cancelled: &AtomicBool) -> io::Result<(String, Access, Vec<String>)> {
+    fn resolve(&self, cancelled: &AtomicBool) -> io::Result<(String, Access, super::stream::Targets)> {
         let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
         let gate = self.gate.clone().ok_or_else(denied)?;
         let path = gate.registry.clone().ok_or_else(denied)?;
         let epoch = gate.switch.0.load(Ordering::Acquire);
-        let online = move || gate.is_on() && gate.switch.0.load(Ordering::Acquire) == epoch;
+        let server = gate.server.clone().filter(|s| s.plugin() == self.item.provider);
+        let online = move || {
+            gate.is_on()
+                && gate.switch.0.load(Ordering::Acquire) == epoch
+                && !gate.server_revoked.load(Ordering::Acquire)
+        };
         if !online() || cancelled.load(Ordering::Acquire) {
             return Err(denied());
         }
@@ -190,6 +214,7 @@ impl Source {
             .transpose()
             .map_err(|_| denied())?;
         let mut host = Resolver {
+            server: server.as_ref(),
             allowed: &|| online() && !cancelled.load(Ordering::Acquire),
             end: Instant::now() + Duration::from_secs(6),
         };
@@ -213,6 +238,7 @@ impl Source {
                 _ => None,
             })
             .collect();
+        let targets = super::stream::Targets::new(&domain, hosts, server);
         let db = std::sync::Mutex::new(db);
         let allowed = Arc::new(move || {
             online()
@@ -226,7 +252,7 @@ impl Source {
                         })
                 })
         });
-        Ok((stream.url, allowed, hosts))
+        Ok((stream.url, allowed, targets))
     }
 }
 
@@ -302,7 +328,7 @@ mod tests {
         let (mut registry, digest) = install(&path, false);
         registry.select(source::SOURCE, Some("music")).unwrap();
         let request = source::Request::Resolve { id: "track".into() };
-        let mut host = Resolver { allowed: &|| false, end: Instant::now() + Duration::from_secs(5) };
+        let mut host = Resolver { allowed: &|| false, end: Instant::now() + Duration::from_secs(5), server: None };
         let reply = registry.invoke_source("music", digest, &request, &mut host).unwrap();
         let Reply::Playback(Playback::Remote { stream }) = reply else { panic!("expected a stream") };
         let item = Arc::new(Remote::new("music".into(), digest, "track".into(), &stream));
@@ -385,14 +411,31 @@ mod tests {
                 extension: "wav".into(),
             },
         );
-        let source = Source { item: Arc::new(item), gate: Some(gate) };
+        let mut source = Source { item: Arc::new(item), gate: Some(gate) };
         let (url, allowed, hosts) = source.resolve(&AtomicBool::new(false)).unwrap();
         assert_eq!(url, "https://audio.example.org/new.wav");
-        assert!(hosts.iter().any(|h| h == "audio.example.org"));
+        assert!(hosts.redirects.iter().any(|h| h == "audio.example.org"));
         assert!(allowed());
         switch.set(false);
         switch.set(true);
         assert!(!allowed());
+        let pin = |plugin: &str| {
+            serde_json::from_value(json!({
+                "plugin": plugin, "host": "audio.example.org", "address": "192.168.10.2"
+            }))
+            .unwrap()
+        };
+        source.gate.as_mut().unwrap().set_server(Some(pin("other")));
+        let (_, _, other) = source.resolve(&AtomicBool::new(false)).unwrap();
+        assert_eq!(other.redirects, hosts.redirects);
+        source.gate.as_mut().unwrap().set_server(Some(pin("music")));
+        let previous = Source { item: source.item.clone(), gate: source.gate.clone() };
+        let (_, private, targets) = source.resolve(&AtomicBool::new(false)).unwrap();
+        assert!(targets.redirects.is_empty());
+        assert!(private());
+        source.gate.as_mut().unwrap().set_server(None);
+        assert!(!private());
+        assert!(previous.check_access().is_err());
         let (_, allowed, _) = source.resolve(&AtomicBool::new(false)).unwrap();
         registry.sign_out("music", digest).unwrap();
         assert!(!allowed());

@@ -215,6 +215,8 @@ impl Review {
                 Permission::PlayerEvents => tr("plugins-player-events").to_owned(),
                 Permission::PlayerRead => tr("plugins-player-read").to_owned(),
                 Permission::PlaybackControl => tr("plugins-playback-control").to_owned(),
+                Permission::OpenUrl(host) => format!("{} {host}", tr("plugins-open-url")),
+                Permission::Panel => tr("plugins-panel").to_owned(),
                 Permission::Input => tr("plugins-input").to_owned(),
                 Permission::LibraryRead => tr("plugins-library-read").to_owned(),
                 Permission::HistoryRead => tr("plugins-history-read").to_owned(),

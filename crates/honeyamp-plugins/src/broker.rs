@@ -16,6 +16,10 @@ use crate::{
 /// The host implements only the public operations allowed below. It checks
 /// global settings (including offline mode) immediately before each effect.
 pub trait Host {
+    fn http_get(&mut self, _plugin: &str, params: Value) -> Result<Value, String> {
+        self.call("http.get", params)
+    }
+
     fn account_request(
         &mut self,
         _account: &crate::manifest::Account,
@@ -309,7 +313,14 @@ impl<'a> Session<'a> {
                 Ok(json!(current.settings))
             } else {
                 self.check(guest, Some(&permission(&method, &params)?))?;
-                self.host.call(&method, params)
+                if depth == 1
+                    && method == "http.get"
+                    && let Guest::Installed { package, .. } = guest
+                {
+                    self.host.http_get(&package.manifest().id, params)
+                } else {
+                    self.host.call(&method, params)
+                }
             };
             let params = match result {
                 Ok(value) => json!({"state":state,"result":value}),
@@ -380,6 +391,10 @@ pub struct Resident<'a> {
 }
 
 impl Resident<'_> {
+    pub fn take_frame(&mut self) -> Option<Vec<u8>> {
+        self.process.frame.lock().ok()?.take()
+    }
+
     /// Stop the child even if a host request is still waiting for a response.
     pub fn watch_cancel(&mut self, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<(), String> {
         let path = self.path.take().ok_or("already watching cancellation")?;

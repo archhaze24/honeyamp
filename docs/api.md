@@ -28,6 +28,9 @@ The CLI prints one JSON object to standard output with `api`, `id` and either `r
   Hide seek controls when `current.seekable` is false. For streams, `current.format` starts as `""`.
   Once the decoder identifies the audio it shows a string such as `"FLAC · 16 bit · 44.1 kHz"`.
   `playing_library` is the queue's plugin ID or `null` for Local, even when browsing another source.
+  While a plugin controls an external player, `player.state.external` reports its
+  `playing`, `title`, `artist`, `album`, `position_ms`, `duration_ms` and `id`.
+  Duration and track ID may be null. Without a session, `external` is absent. Top-level playback fields still describe the local queue.
 - `queue.list` returns tracks in queue order. Use `entry_id` to distinguish repeats of the same track.
   In both `player.state` and `queue.list`, a streamed track has `"source":"provider"`, the plugin ID in `provider` and the provider’s track ID in `id`.
 - `library.albums` and `library.tracks` return local albums and tracks. Use the track's string `id`

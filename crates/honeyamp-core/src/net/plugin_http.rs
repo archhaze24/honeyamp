@@ -2,7 +2,7 @@
 //! agent so no connection or cookie can carry over from another grant.
 
 use std::io::Read;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use super::HttpResponse;
@@ -14,6 +14,51 @@ use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
 const INVALID_URL: &str = "expected an HTTPS URL with a public DNS name on port 443";
 const DENIED: &str = "network access denied";
+
+/// A profile can pin one plugin's approved HTTPS host to one private DNS answer.
+#[derive(Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrivateServer {
+    plugin: String,
+    #[serde(deserialize_with = "server_host")]
+    host: String,
+    #[serde(deserialize_with = "private_address")]
+    address: IpAddr,
+}
+
+impl std::fmt::Debug for PrivateServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PrivateServer").finish_non_exhaustive()
+    }
+}
+
+impl PrivateServer {
+    /// Match this against the caller's installed package ID before passing the grant to the client.
+    pub fn plugin(&self) -> &str {
+        &self.plugin
+    }
+
+    pub(super) fn matches(&self, host: &str) -> bool {
+        self.host.eq_ignore_ascii_case(host)
+    }
+}
+
+fn server_host<'de, D: serde::Deserializer<'de>>(input: D) -> Result<String, D::Error> {
+    let host = <String as serde::Deserialize>::deserialize(input)?;
+    domain(&format!("https://{host}"))
+        .ok()
+        .filter(|name| name.eq_ignore_ascii_case(&host))
+        .ok_or_else(|| serde::de::Error::custom("expected a DNS name without a scheme, port or path"))
+}
+
+fn private_address<'de, D: serde::Deserializer<'de>>(input: D) -> Result<IpAddr, D::Error> {
+    let ip = <IpAddr as serde::Deserialize>::deserialize(input)?;
+    match ip {
+        IpAddr::V4(v4) if v4.is_private() => Ok(ip),
+        IpAddr::V6(v6) if v6.is_unique_local() => Ok(ip),
+        _ => Err(serde::de::Error::custom("expected a private IPv4 or unique local IPv6 address")),
+    }
+}
 
 /// Returns the lowercase DNS name to show when requesting permission.
 ///
@@ -70,14 +115,24 @@ fn public_address(ip: IpAddr) -> bool {
 }
 
 #[derive(Debug)]
-struct PublicResolver;
+struct PluginResolver(Option<PrivateServer>);
 
-impl Resolver for PublicResolver {
+impl PluginResolver {
+    fn permits(&self, host: &str, addresses: &[SocketAddr]) -> bool {
+        let server = self.0.as_ref().filter(|s| s.matches(host));
+        !addresses.is_empty()
+            && addresses.iter().all(|addr| {
+                addr.port() == 443 && server.map_or_else(|| public_address(addr.ip()), |s| s.address == addr.ip())
+            })
+    }
+}
+
+impl Resolver for PluginResolver {
     fn resolve(&self, uri: &Uri, config: &Config, timeout: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
         // Check the addresses handed to the connector. A separate DNS check
         // would let the host change its answer before the connection.
         let addresses = DefaultResolver::default().resolve(uri, config, timeout)?;
-        if addresses.iter().any(|addr| addr.port() != 443 || !public_address(addr.ip())) {
+        if !self.permits(uri.host().ok_or(ureq::Error::HostNotFound)?, &addresses) {
             return Err(ureq::Error::HostNotFound);
         }
         Ok(addresses)
@@ -123,6 +178,21 @@ pub fn fetch_status_for(
     timeout: Duration,
     allowed: impl Fn() -> bool,
 ) -> Result<(HttpResponse, Option<Duration>), String> {
+    fetch_status_for_server(url, host, max_bytes, timeout, allowed, None)
+}
+
+/// Like [`fetch_status_for`], with the calling plugin's optional private DNS pin.
+///
+/// # Errors
+/// Also rejects any other DNS answer for the pinned name.
+pub fn fetch_status_for_server(
+    url: &str,
+    host: &str,
+    max_bytes: usize,
+    timeout: Duration,
+    allowed: impl Fn() -> bool,
+    server: Option<&PrivateServer>,
+) -> Result<(HttpResponse, Option<Duration>), String> {
     if timeout.is_zero() {
         return Err(DENIED.into());
     }
@@ -130,7 +200,7 @@ pub fn fetch_status_for(
     if !name.eq_ignore_ascii_case(host) {
         return Err("host does not match the approved domain".into());
     }
-    let agent = agent(timeout);
+    let agent = agent_for(timeout, server);
     if !allowed() {
         return Err(DENIED.into());
     }
@@ -160,6 +230,10 @@ fn finish(
 }
 
 pub(super) fn agent(timeout: std::time::Duration) -> ureq::Agent {
+    agent_for(timeout, None)
+}
+
+pub(super) fn agent_for(timeout: Duration, server: Option<&PrivateServer>) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         .tls_config(super::tls_config())
         .user_agent(super::USER_AGENT)
@@ -170,7 +244,7 @@ pub(super) fn agent(timeout: std::time::Duration) -> ureq::Agent {
         .accept_encoding("identity")
         .http_status_as_error(false)
         .build();
-    ureq::Agent::with_parts(config, DefaultConnector::default(), PublicResolver)
+    ureq::Agent::with_parts(config, DefaultConnector::default(), PluginResolver(server.cloned()))
 }
 
 pub(super) fn read_body(
@@ -199,6 +273,47 @@ pub(super) fn read_body(
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn private_access_requires_one_explicit_pin() {
+        use crate::config::Config;
+        assert!(Config::default().network.private_server.is_none());
+        assert!(Config::after_load_error().network.private_server.is_none());
+        let parse = |host: &str, address: &str| {
+            Config::from_toml(&format!(
+                r#"[network.private_server]
+plugin = "music"
+host = "{host}"
+address = "{address}"
+"#
+            ))
+        };
+        for invalid in ["localhost", "example.org/path", "example.org:443", "*.example.org", "10.1.1.1", "x.local"] {
+            assert!(parse(invalid, "10.1.1.1").is_err());
+        }
+        let host = "music.example.org";
+        for invalid in ["127.0.0.1", "169.254.169.254", "100.64.0.1", "8.8.8.8", "::1", "::ffff:a00:1", "fe80::1"] {
+            assert!(parse(host, invalid).is_err());
+        }
+        for ip in ["10.1.1.1", "192.168.10.2", "172.20.2.3", "fd00::1"] {
+            let server = parse(host, ip).unwrap().config.network.private_server.unwrap();
+            assert_eq!(server.plugin(), "music");
+            assert!(!format!("{server:?}").contains(ip));
+            let private = SocketAddr::new(ip.parse().unwrap(), 443);
+            let public = "8.8.8.8:443".parse().unwrap();
+            let other = "10.1.2.3:443".parse().unwrap();
+            assert!(!PluginResolver(None).permits(host, &[private]));
+            let resolver = PluginResolver(Some(server));
+            assert!(resolver.permits("MUSIC.example.org", &[private]));
+            assert!(!resolver.permits(host, &[]));
+            assert!(!resolver.permits(host, &[public]));
+            assert!(!resolver.permits(host, &[private, public]));
+            assert!(!resolver.permits(host, &[private, other]));
+            assert!(!resolver.permits(host, &[SocketAddr::new(private.ip(), 80)]));
+            assert!(!resolver.permits("cdn.music.example.org", &[private]));
+            assert!(resolver.permits("cdn.music.example.org", &[public]));
+        }
+    }
 
     #[test]
     fn validates_the_whole_authority() {

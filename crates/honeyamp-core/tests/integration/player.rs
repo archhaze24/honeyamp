@@ -62,6 +62,34 @@ fn merge_data_command_imports_into_the_running_player() {
 }
 
 #[test]
+fn external_session_pauses_the_queue_until_explicit_resume() {
+    require_encoders!();
+    let fixture = Fixture::new(2000);
+    let mut h = Harness::start(fixture.options(fixture.config()));
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.wait("Alpha 1", |h| h.now() == Some("Alpha 1") && h.state.playback == Playback::Playing);
+    h.player.send(Request::ExternalSession(Some(42)));
+    h.wait("handover", |h| h.state.external_session == Some(42) && h.state.playback == Playback::Paused);
+    let queue = h.state.queue.clone();
+    let errors = h.events.len();
+    h.player.send(Request::Play(Target::Album(h.album("Blue Harbor"))));
+    h.player.send(Request::ResumeLibrary(None));
+    h.player.send(Request::Counted(Command::Next, 2));
+    h.player.send(Request::Command(Command::Play));
+    h.wait("refused local playback", |h| {
+        h.events[errors..].iter().filter(|e| matches!(e, PlayerEvent::Error(_))).count() >= 4
+    });
+    h.player.send(Request::ExternalSession(None));
+    h.wait("released", |h| h.state.external_session.is_none());
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert_eq!(h.state.queue, queue);
+    h.player.command(Command::Play).expect("resume");
+    h.wait("same track", |h| h.now() == Some("Alpha 1") && h.state.playback == Playback::Playing);
+    h.player.shutdown();
+}
+
+#[test]
 fn plays_an_album_and_counts_every_track() {
     require_encoders!();
     let fixture = Fixture::new(400);

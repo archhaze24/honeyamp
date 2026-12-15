@@ -68,6 +68,22 @@ into the file.
 On first launch, choose whether to allow LRCLIB and Artist Pictures to go online. Each needs your
 permission on this device, even when `enabled` is `true`. Skipping setup leaves the network setting
 unchanged and grants neither plugin access. To change either permission, open **Settings → Plugins**.
+
+To let one plugin reach a home server, add this table to `config.toml`.
+Replace all three values with the installed plugin ID, its approved hostname and your server's private address.
+
+```toml
+[network.private_server]
+plugin = "honeyamp.navidrome"
+host = "music.example.org"
+address = "192.168.10.2"
+```
+
+The plugin must already declare the hostname. If its package uses a placeholder,
+edit the hostname in `plugin.json`, [rebuild Navidrome](https://github.com/archhaze24/honeyamp-plugins/tree/feat/navidrome/plugins/navidrome)
+and approve the new package. Every DNS answer must match
+the address you chose (private IPv4 or IPv6 in `fc00::/7`). The server needs a publicly trusted
+HTTPS certificate for that name on port 443. Redirects and loopback addresses are blocked.
 Run `:network off` to stop all online lookups. Cached lyrics and pictures still appear.
 
 What is sent where, and only while the network is on:
@@ -80,7 +96,7 @@ What is sent where, and only while the network is on:
 - **Wikidata** (`wikidata.org`) gets the MusicBrainz ID of such an artist, and **Wikimedia Commons**
   (`commons.wikimedia.org`, `upload.wikimedia.org`) the name of the picture file Wikidata gives for it.
 
-Every request names honeyamp and its version in its `User-Agent`, and nothing else about you or your library: no
+Each of these built-in requests names honeyamp and its version in its `User-Agent`, and nothing else about you or your library: no
 account, no file names, no play history. The answers are kept in honeyamp's cache folder (`lyrics-lrclib/` and
 `artist-pictures/`), never in the music folders; see [The cache](library.md#the-cache).
 

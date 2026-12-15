@@ -12,13 +12,13 @@ pub(in crate::net) fn open(
     url: &str,
     allowed: Allowed,
     cancelled: Arc<AtomicBool>,
-    hosts: &[String],
+    targets: &super::Targets,
 ) -> io::Result<Box<dyn MediaSource>> {
     let (origin, _) = plugin_http::target(url).map_err(|_| invalid())?;
-    let agent = plugin_http::agent(RANGE_TIMEOUT);
+    let agent = plugin_http::agent_for(RANGE_TIMEOUT, targets.server.as_ref());
     let access = Access { allowed, cancelled };
     let deadline = Instant::now() + RANGE_TIMEOUT;
-    let response = follow(&origin, hosts, |target| {
+    let response = follow(&origin, &targets.redirects, |target| {
         access.check()?;
         let left = deadline.checked_duration_since(Instant::now()).ok_or(ErrorKind::TimedOut)?;
         // Do not charge time spent playing or paused to the network timeout.

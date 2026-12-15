@@ -30,6 +30,10 @@ struct RadioHost {
 }
 
 impl Host for RadioHost {
+    fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
+        self.browse.0.get_for(plugin, params, || !self.cancelled())
+    }
+
     fn cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Acquire)
     }

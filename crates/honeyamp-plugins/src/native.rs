@@ -74,6 +74,7 @@ enum Event {
 
 /// A resident native plugin with one request in flight at a time.
 pub struct Process {
+    pub(crate) frame: Arc<Mutex<Option<Vec<u8>>>>,
     state: Arc<Mutex<State>>,
     cancellation: Option<Arc<AtomicBool>>,
     events: Receiver<Result<Event, String>>,
@@ -124,7 +125,8 @@ impl Process {
         let mut stdin = child.stdin.take().expect("piped stdin");
         let mut stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
         let state = State { child, write, read, busy: false, executable: None };
-        let process = Self { state: Arc::new(Mutex::new(state)), cancellation: None, events };
+        let frame = Arc::new(Mutex::new(None));
+        let process = Self { frame: frame.clone(), state: Arc::new(Mutex::new(state)), cancellation: None, events };
         // Keep both pipes moving even when a reply fills stdout before the write finishes.
         // A descendant can inherit the pipes, so never block shutdown on joining workers.
         let received = sent.clone();
@@ -144,7 +146,7 @@ impl Process {
         thread::Builder::new()
             .spawn(move || {
                 for () in reads {
-                    if received.send(read_reply(&mut stdout).map(Event::Reply)).is_err() {
+                    if received.send(read_turn(&mut stdout, &frame).map(Event::Reply)).is_err() {
                         break;
                     }
                 }
@@ -236,6 +238,36 @@ impl Process {
                 return Ok(bytes);
             }
         }
+    }
+}
+
+// One bounded binary attachment can precede a resident JSON reply.
+fn read_turn(stdout: &mut impl BufRead, frame: &Mutex<Option<Vec<u8>>>) -> Result<Vec<u8>, String> {
+    let header = read_reply(stdout)?;
+    let Some(count) = header.strip_prefix(b"@panel ") else { return Ok(header) };
+    let len = std::str::from_utf8(count)
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| (2..=MAX_MESSAGE).contains(n))
+        .ok_or("invalid panel size")?;
+    let mut bytes = vec![0; len];
+    stdout.read_exact(&mut bytes).map_err(|_| "incomplete panel frame")?;
+    let line = read_reply(stdout)?;
+    let mut slot = frame.lock().map_err(|_| "panel unavailable")?;
+    if slot.is_some() {
+        return Err("unexpected extra panel frame".into());
+    }
+    *slot = Some(bytes);
+    Ok(line)
+}
+
+#[test]
+fn binary_turn_preserves_newlines_and_bounds() {
+    let slot = Mutex::new(None);
+    assert_eq!(read_turn(&mut &b"@panel 3\na\nb{}\n"[..], &slot).unwrap(), b"{}");
+    assert_eq!(slot.lock().unwrap().take().unwrap(), b"a\nb");
+    for bad in [b"@panel 1048577\n".as_slice(), b"@panel 20\nx", b"@panel 0\n"] {
+        assert!(read_turn(&mut &bad[..], &slot).is_err());
     }
 }
 

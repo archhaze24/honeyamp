@@ -171,6 +171,9 @@ pub enum Target {
 /// A request to the player. See [`Player::send`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
+    /// Pause the queue and reserve playback for an external session. Release
+    /// with None. The queue stays paused until the listener resumes it.
+    ExternalSession(Option<u64>),
     /// A command of the registry; the player ignores the ones that are not its own.
     Command(Command),
     /// A single key binding with a count. Only track steps, previous view
@@ -663,7 +666,10 @@ impl Player {
         let registry = options.test_registry.or(registry);
         let permissions = options.permissions.or_else(|| profile.clone());
         let gate = options.http.map(|http| {
-            Gate::new(http, network.clone()).with_registry(registry).with_permissions(permissions.expect("grants"))
+            let mut gate =
+                Gate::new(http, network.clone()).with_registry(registry).with_permissions(permissions.expect("grants"));
+            gate.set_server(options.config.network.private_server.clone());
+            gate
         });
         // On until the player thread has read the setting, which it does first thing.
         let artist_pictures = NetworkSwitch::new(true);

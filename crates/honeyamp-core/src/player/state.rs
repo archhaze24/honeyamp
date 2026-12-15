@@ -31,6 +31,8 @@ pub enum Playback {
 /// playing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlayerState {
+    /// The external session holding the queue paused, if any.
+    pub external_session: Option<u64>,
     /// The provider that owns the current queue. None means Local.
     pub playing_library: Option<String>,
     /// Local setup and plugin consent, if the profile could be read.

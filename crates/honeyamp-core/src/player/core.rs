@@ -223,6 +223,7 @@ struct Undo {
 }
 
 struct Core {
+    external_session: Option<u64>,
     config: Config,
     config_file: Option<PathBuf>,
     file_preferences: bool,
@@ -385,6 +386,27 @@ fn arrange_tab(
     Arc::new(albums)
 }
 
+fn starts_playback(request: &Request) -> bool {
+    use Command::*;
+    matches!(
+        request,
+        Request::Command(Play | PlayPause | Next | Previous | NextAlbum | PreviousAlbum | Undo)
+            | Request::Counted(Play | PlayPause | Next | Previous | NextAlbum | PreviousAlbum | Undo, _)
+            | Request::Play(_)
+            | Request::PlayTracks(_)
+            | Request::PlayFromLine(_)
+            | Request::JumpTo(_)
+            | Request::ResumeLibrary(_)
+            | Request::Playlist(_, _, None)
+            | Request::SavedPlaylist(_, _, _, None)
+            | Request::LibraryPlaylist(_, _, _, _, None)
+            | Request::Stream(_, None)
+            | Request::Selection(_, None)
+            | Request::LibrarySelection(_, _, None)
+            | Request::SelectionAtFiles(_, None)
+    )
+}
+
 impl Core {
     fn new(setup: CoreSetup, mut data: UserData) -> Core {
         let publish = setup.publish;
@@ -461,6 +483,7 @@ impl Core {
             order_view: view.clone(),
             view,
             last_played: HashMap::new(),
+            external_session: None,
             engine_active: false,
             listening: None,
             carried: None,
@@ -846,6 +869,7 @@ impl Core {
                 || self.online_lyrics.as_ref().is_some_and(|online| online.is_asking(&now.track))
         });
         PlayerState {
+            external_session: self.external_session,
             playing_library: (!self.playing_library.is_empty()).then(|| self.playing_library.clone()),
             setup: self.setup_status,
             playback: self.playback(),
@@ -1382,6 +1406,8 @@ impl Core {
     }
 
     fn start_playback(&mut self, position: Duration, paused: bool) {
+        // A decoder failure can advance the queue without a user request.
+        let paused = paused || self.external_session.is_some();
         self.close_stream(StreamPhase::Stopped);
         let Some(index) = self.queue.current_index() else {
             self.stop_engine();
@@ -1900,6 +1926,11 @@ impl Core {
     // Requests.
 
     fn request(&mut self, request: Request) {
+        // This also covers late stream resolutions and playlist lookups.
+        if self.external_session.is_some() && starts_playback(&request) {
+            self.error(tr("external-stop-first").into());
+            return;
+        }
         // A late radio reply must not publish a new state that triggers another
         // lookup. Entry IDs change even when a replacement ends in the same song.
         if let Request::ContinueLibrary { provider, digest, tail, tracks } = &request
@@ -1969,6 +2000,13 @@ impl Core {
             self.paused_at_zero_volume = false;
         }
         match request {
+            Request::ExternalSession(session) => {
+                self.external_session = session;
+                if session.is_some() {
+                    self.paused_at_zero_volume = false;
+                    self.command(Command::Pause, 1);
+                }
+            }
             Request::Command(command) => self.command(command, 1),
             Request::Counted(command, count) => self.command(command, count.clamp(1, 9999)),
             Request::Play(target) => self.play_target(target, false),
@@ -3006,6 +3044,17 @@ impl Core {
             config.views != self.config.views || config.playlist_index() != self.config.playlist_index();
         let view_name = self.view.name.clone();
         let recovering = self.config.startup_fallback;
+        if self.config.network.private_server != config.network.private_server
+            && let Some(gate) = &mut self.gate
+        {
+            gate.set_server(config.network.private_server.clone());
+            self.streams.get_mut().clear();
+            if self.engine_active && self.queue.current().is_some_and(|track| track.remote.is_some()) {
+                self.suspend_stream();
+            } else if self.queue.tracks().any(|track| track.remote.is_some()) {
+                self.refresh_streams(true);
+            }
+        }
         self.config = config;
         if recovering {
             self.restore_history_sync();
