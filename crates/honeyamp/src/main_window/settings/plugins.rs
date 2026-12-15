@@ -201,6 +201,7 @@ impl Review {
                 ],
             ));
             lines.extend([account.authorization.clone(), account.token_url.clone()]);
+            lines.extend(account.device_code_url.iter().cloned());
             lines.extend(account.radio_post.iter().map(|path| format!("{} POST {path}", tr("plugins-radio-post"))));
         }
         if manifest.repository.is_none() && !open_license(manifest.license.as_deref()) {

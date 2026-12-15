@@ -97,9 +97,11 @@ pub struct Account {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_id: Option<String>,
     pub authorization: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_code_url: Option<String>,
     pub token_url: String,
     pub api_host: String,
-    /// Applies to the API host only. The token exchange still uses PKCE.
+    /// Applies to the API host only. Independent of the sign-in flow.
     #[serde(default, skip_serializing_if = "ApiAuth::is_default")]
     pub api_auth: ApiAuth,
     pub scope: String,
@@ -140,6 +142,14 @@ impl Account {
         };
         endpoint(&self.authorization)
             && endpoint(&self.token_url)
+            && self.device_code_url.as_ref().is_none_or(|url| {
+                let origin = |url: &str| url.split('/').nth(2).map(str::to_owned);
+                self.port == 0
+                    && self.scope.is_empty()
+                    && endpoint(url)
+                    && origin(url) == origin(&self.authorization)
+                    && origin(url) == origin(&self.token_url)
+            })
             && network(&self.api_host)
             && self.radio_post.len() <= 4
             && self.radio_post.iter().all(|path| {
@@ -369,6 +379,23 @@ impl Manifest {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn device_endpoints_must_share_an_approved_origin() {
+        let mut account: Account = serde_json::from_value(json!({
+            "authorization":"https://auth.example.org/device","token_url":"https://auth.example.org/token",
+            "device_code_url":"https://auth.example.org/device/code","scope":"","api_host":"music.example.org"
+        }))
+        .unwrap();
+        let perms =
+            ["auth.example.org", "music.example.org"].into_iter().map(|h| Permission::Network(h.to_owned())).collect();
+        assert!(account.valid(&perms));
+        account.port = 8391;
+        assert!(!account.valid(&perms));
+        account.port = 0;
+        account.device_code_url = Some("https://music.example.org/device/code".to_owned());
+        assert!(!account.valid(&perms));
+    }
 
     #[test]
     fn service_startup_requires_a_boolean_setting() {

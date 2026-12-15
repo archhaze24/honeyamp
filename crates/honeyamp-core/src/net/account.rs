@@ -13,6 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod device;
+
 /// Implemented by the UI using the system credential store.
 pub enum Credential {
     Read,
@@ -216,6 +218,7 @@ pub fn login(
     account: &Account,
     key: &str,
     open: impl FnOnce(String) -> Result<()>,
+    show_code: impl FnOnce(String) -> Result<()>,
     allowed: impl Fn() -> bool,
 ) -> Result<()> {
     plugin_http::target(&account.authorization)?;
@@ -224,13 +227,33 @@ pub fn login(
         return Err(DENIED.into());
     }
     let client = Client::load(account, key)?;
-    let grant = oauth::authorize(&account.authorization, &client.id, &account.scope, account.port, open, &allowed)?;
+    enum Authorization {
+        Tokens(Tokens),
+        Grant(oauth::Grant),
+    }
+    let result = if let Some(url) = &account.device_code_url {
+        Authorization::Tokens(device::authorize(account, url, &client, open, show_code, &allowed)?)
+    } else {
+        Authorization::Grant(oauth::authorize(
+            &account.authorization,
+            &client.id,
+            &account.scope,
+            account.port,
+            open,
+            &allowed,
+        )?)
+    };
     let lock = lock(key);
     let _guard = lock.lock().map_err(|_| DENIED)?;
     if !allowed() || Client::load(account, key)? != client {
         return Err(DENIED.into());
     }
-    let tokens = exchange(account, &client, Some(grant), None, Instant::now() + Duration::from_secs(15), &allowed)?;
+    let tokens = match result {
+        Authorization::Tokens(tokens) => tokens,
+        Authorization::Grant(grant) => {
+            exchange(account, &client, Some(grant), None, Instant::now() + Duration::from_secs(15), &allowed)?
+        }
+    };
     save_session(key, account.client_id.is_none(), &client, &tokens, &allowed)
 }
 
@@ -392,6 +415,7 @@ mod tests {
                 assert!(!url.contains("synthetic") && !url.contains("secret") && !url.contains("scope="));
                 Err("cancel".into())
             },
+            |_| unreachable!(),
             || true,
         );
         assert!(opened && result.is_err());

@@ -552,6 +552,13 @@ Add a `network` permission for each distinct host in `authorization`, `token_url
 }
 ```
 
+For services that exchange a device code with `grant_type=device_code` and `code`,
+set `device_code_url` to the HTTPS endpoint that issues codes and `authorization` to
+the browser page where listeners enter the short code. Both URLs must share the token
+endpoint's host. Omit `port` and `client_id`, and set `"scope":""`. This flow uses
+the app's registered permissions and needs no callback. The player displays the short
+code while it polls for approval. Click the code to cancel.
+
 If each listener registers their own app, omit `client_id`. The player then adds **OAuth client**
 to the enabled plugin’s settings. The listener enters their app ID and, if required, its secret.
 Use `"scope":""` only if the service uses the permissions selected at registration.

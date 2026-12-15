@@ -167,12 +167,20 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
         .running
         .iter()
         .filter(|(k, r)| r.progress.is_some() && !r.stop.load(Ordering::Acquire) && actions.specs.contains_key(*k))
-        .min_by_key(|(k, _)| actions.specs[*k].mode == ActionMode::Service)?;
+        .min_by_key(|(k, _)| match actions.specs[*k].mode {
+            ActionMode::Login => 0,
+            ActionMode::Service => 2,
+            _ => 1,
+        })?;
     let spec = actions.specs.get(key)?;
     let progress = run.progress.as_ref()?;
     let fraction =
         progress.total.filter(|&t| t > 0).map(|total| (progress.done.min(total) as f32 / total as f32).min(0.99));
-    let detail = fraction.map(|f| format!("{}%", (f * 100.) as u32)).unwrap_or_else(|| progress.done.to_string());
+    let detail = if spec.mode == ActionMode::Login {
+        progress.message.clone().unwrap_or_default()
+    } else {
+        fraction.map(|f| format!("{}%", (f * 100.) as u32)).unwrap_or_else(|| progress.done.to_string())
+    };
     let stop = run.stop.clone();
     let chip = run.chip;
     let message = progress.message.as_deref().unwrap_or(&spec.label);
@@ -332,6 +340,10 @@ impl Worker {
                     &account,
                     &address,
                     |url| crate::app::open_account_browser(url, &self.stop),
+                    |code| {
+                        tx.try_send(Progress { message: Some(code), ..Default::default() })
+                            .map_err(|_| "Sign-in cancelled.".to_owned())
+                    },
                     || {
                         !self.cancelled()
                             && self.player.online.allowed()
