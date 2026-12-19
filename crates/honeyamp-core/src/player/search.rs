@@ -381,6 +381,48 @@ pub(crate) struct SearchHandle {
 #[derive(Clone)]
 pub struct AlbumSearch(Arc<SearchShared>);
 
+/// A complete release that fits the requested time.
+pub struct AlbumSuggestion {
+    /// Album in the requested catalog.
+    pub id: AlbumId,
+    /// Most recent counted play of any track.
+    pub last: Option<SystemTime>,
+    /// Matching text outside the album title and artist.
+    pub detail: Option<String>,
+}
+
+struct DigMatch {
+    tier: honeyamp_search::Tier,
+    found: honeyamp_search::MatchedIn,
+    track: Option<honeyamp_library::TrackKey>,
+}
+
+impl DigMatch {
+    // Resolve display strings only for the three winners, using the current catalog.
+    fn detail(&self, query: &Query, catalog: &Catalog, id: AlbumId) -> Option<String> {
+        let library = catalog.library();
+        if let Some(key) = self.track {
+            let track = library.track(catalog.track(key)?)?;
+            if self.found.name {
+                return Some(format!("♪ {}", track.title));
+            }
+            if self.found.artist {
+                return Some(track.artist.clone());
+            }
+        }
+        let album = library.album(id)?;
+        if self.found.genre || !query.filters().is_empty() {
+            let mut genres = album.genres.iter().filter_map(|&id| library.genre(id));
+            if let Some(genre) =
+                genres.find(|g| (self.found.genre && query.matches_genre(g)) || query.matches_genre_filter(g))
+            {
+                return Some(genre.to_owned());
+            }
+        }
+        album.year.filter(|_| self.found.year).map(|year| year.to_string())
+    }
+}
+
 impl AlbumSearch {
     /// Up to three complete albums within the time budget. Any counted track
     /// updates that album's last play. Break ties by fit and then stable key.
@@ -391,8 +433,9 @@ impl AlbumSearch {
         limit_ms: u64,
         current: Option<AlbumKey>,
         history: &HashMap<String, SystemTime>,
-    ) -> Option<Vec<(AlbumId, Option<SystemTime>)>> {
-        let matches = if text.is_empty() { None } else { Some(self.matching(text)?) };
+    ) -> Option<Vec<AlbumSuggestion>> {
+        let query = Query::parse(text);
+        let matches = if text.is_empty() { None } else { Some(self.matching(&query)?) };
         let library = catalog.library();
         let mut best = Vec::with_capacity(4);
         for &id in catalog.albums() {
@@ -400,35 +443,59 @@ impl AlbumSearch {
             if album.kind != honeyamp_library::AlbumKind::Album
                 || !(1..=limit_ms).contains(&album.duration_ms)
                 || current == Some(album.key)
-                || matches.as_ref().is_some_and(|keys| !keys.contains(&album.key))
+                || matches.as_ref().is_some_and(|keys| !keys.contains_key(&album.key))
                 || library.album_tracks(id).iter().any(|t| t.duration_ms == 0)
             {
                 continue;
             }
             let last = if history.is_empty() { None } else { history.get(&album.key.to_string()).copied() };
-            let rank = (last, std::cmp::Reverse(album.duration_ms), album.key);
+            let tier = matches.as_ref().and_then(|hits| hits.get(&album.key)).map(|hit| hit.tier);
+            let rank = (tier, last, std::cmp::Reverse(album.duration_ms), album.key);
             let at = best.partition_point(|(other, _)| *other < rank);
             if at < 3 {
                 best.insert(at, (rank, id));
                 best.truncate(3);
             }
         }
-        Some(best.into_iter().map(|((last, _, _), id)| (id, last)).collect())
+        Some(
+            best.into_iter()
+                .map(|((_, last, _, key), id)| {
+                    let detail = matches
+                        .as_ref()
+                        .and_then(|hits| hits.get(&key))
+                        .and_then(|hit| hit.detail(&query, catalog, id));
+                    AlbumSuggestion { id, last, detail }
+                })
+                .collect(),
+        )
     }
 
     /// Return stable release keys so a concurrent rescan cannot redirect a match.
     /// A pending filter must not silently broaden the selection.
-    fn matching(&self, text: &str) -> Option<HashSet<AlbumKey>> {
-        let query = Query::parse(text);
+    fn matching(&self, query: &Query) -> Option<HashMap<AlbumKey, DigMatch>> {
         if query.is_empty() || !query.pending_filters().is_empty() {
-            return Some(HashSet::new());
+            return Some(HashMap::new());
         }
-        let names = self.0.engine.match_names(&query, &Cancel::new()).ok()?;
+        let names = self.0.engine.match_names(query, &Cancel::new()).ok()?;
         let index = self.0.catalog(names.generation)?;
         let library = index.catalog.library();
-        let albums = names.albums.into_iter().filter_map(|id| library.album(AlbumId(id as u32)));
-        let tracks = names.tracks.into_iter().filter_map(|id| library.album_of(TrackId(id as u32)));
-        Some(albums.chain(tracks).map(|album| album.key).collect())
+        let mut hits = HashMap::new();
+        for (at, id) in names.albums.into_iter().enumerate() {
+            let album = library.album(AlbumId(id as u32))?;
+            let found = names.albums_in[at];
+            hits.insert(album.key, DigMatch { tier: names.albums_relevance[at].tier, found, track: None });
+        }
+        for (at, id) in names.tracks.into_iter().enumerate() {
+            let track = library.track(TrackId(id as u32))?;
+            let key = library.album(track.album)?.key;
+            let tier = names.tracks_relevance[at].tier;
+            if hits.get(&key).is_some_and(|hit| hit.tier <= tier) {
+                continue;
+            }
+            let found = names.tracks_in[at];
+            hits.insert(key, DigMatch { tier, found, track: Some(track.key) });
+        }
+        Some(hits)
     }
 }
 
@@ -819,7 +886,7 @@ mod tests {
                 .suggest(&catalog, "", limit, current, &history)
                 .unwrap()
                 .into_iter()
-                .map(|(id, _)| catalog.library().album(id).unwrap().title.as_str())
+                .map(|pick| catalog.library().album(pick.id).unwrap().title.as_str())
                 .collect::<Vec<_>>()
         };
         assert_eq!(titles(360_000, None), ["Exact", "Short", "Old"]);
@@ -838,12 +905,35 @@ mod tests {
                 .suggest(&catalog, "", 180_000, None, &HashMap::new())
                 .unwrap()
                 .into_iter()
-                .map(|(id, _)| catalog.library().album(id).unwrap().key)
+                .map(|pick| catalog.library().album(pick.id).unwrap().key)
                 .collect::<Vec<_>>()
         };
         let albums = picks(["North", "South", "East", "West"]);
         assert_eq!(albums.len(), 3);
         assert_eq!(albums, picks(["West", "East", "South", "North"]));
+    }
+
+    #[test]
+    fn dig_prefers_an_exact_genre_to_a_fragment_of_a_track_title() {
+        use crate::testlib::{AlbumSpec, library};
+        let catalog = library(&[
+            AlbumSpec::new("Long", "Band", 2001)
+                .genres(&["Post-Rock", "Rock"])
+                .tracks(&["A Poor Man's Memory", "Other"]),
+            AlbumSpec::new("Short", "Duo", 1999).genres(&["Emo"]).tracks(&["Home"]),
+        ]);
+        let shared = Arc::new(SearchShared::new(Some(2)).unwrap());
+        index_with_lyrics(&shared, catalog.clone(), &[]);
+        let search = AlbumSearch(shared);
+        let picks = |text| search.suggest(&catalog, text, 3_000_000, None, &HashMap::new()).unwrap();
+        let free = picks("emo");
+        assert_eq!(free.len(), 2);
+        assert_eq!(free[0].detail.as_deref(), Some("Emo"));
+        assert_eq!(free[1].detail.as_deref(), Some("♪ A Poor Man's Memory"));
+        let genre = picks("genre:emo");
+        assert_eq!(genre.len(), 1);
+        assert_eq!(genre[0].id, free[0].id);
+        assert_eq!(genre[0].detail.as_deref(), Some("Emo"));
     }
 
     #[test]
@@ -857,11 +947,12 @@ mod tests {
         index_with_lyrics(&shared, catalog.clone(), &[]);
         let search = AlbumSearch(shared);
         let key = catalog.library().albums.iter().find(|a| a.title == "Quiet Water").unwrap().key;
-        assert_eq!(search.matching("genre:shoegaze").unwrap().len(), 2);
+        let matching = |text| search.matching(&Query::parse(text)).unwrap();
+        assert_eq!(matching("genre:shoegaze").len(), 2);
         for filter in ["genre:shoegaze year:1990s", "artist:\"tin foxes\"", "album:quiet", "harbor"] {
-            assert_eq!(search.matching(filter).unwrap(), HashSet::from([key]), "{filter}");
+            assert_eq!(matching(filter).into_keys().collect::<Vec<_>>(), [key], "{filter}");
         }
-        assert!(search.matching("genre:shoegaze year:").unwrap().is_empty());
+        assert!(matching("genre:shoegaze year:").is_empty());
     }
 
     #[test]

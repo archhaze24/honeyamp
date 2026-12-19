@@ -427,15 +427,19 @@ impl Palette {
         let keymap = &app::state(cx).config.keymap;
         if let Some(dig) = &self.dig {
             let mut shortcuts = crate::popup::field_shortcuts(keymap, Context::CommandLine);
-            if self.selected.is_none() {
+            let items = dig.items();
+            // Enter targets the first incoming result. Keep its highlight and footer steady.
+            let selected = self.selected.or_else(|| (!items.is_empty()).then_some(0));
+            if selected.is_none() {
                 shortcuts.activate = None;
             }
             return PaletteContent {
-                items: dig.rows.iter().map(|(_, item)| item.clone()).collect(),
+                items,
+                preview: dig.rows.is_empty(),
+                summary: dig.summary.into(),
                 scroll: self.scroll.clone(),
-                selected: self.selected,
+                selected,
                 empty: dig.empty.into(),
-                reserved_rows: dig.reserved,
                 enter: honeyamp_i18n::tr("app-play").into(),
                 shortcuts,
                 ..PaletteContent::default()
@@ -549,7 +553,7 @@ impl Palette {
             summary,
             shortcuts: Default::default(),
             mode: PaletteMode::Keys,
-            reserved_rows: 0,
+            preview: false,
             chord: self.chord.as_ref().map(|(key, _)| key_sheet::chord_text(key)),
             empty: if self.chord.is_some() {
                 honeyamp_i18n::tr("app-unbound")

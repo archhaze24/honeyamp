@@ -498,6 +498,12 @@ impl Query {
         let genre = fold(genre);
         self.field_readings().any(|atom| field_genre(&genre, &atom.text))
     }
+
+    /// Whether this tag satisfies any explicit `genre:` filter.
+    pub fn matches_genre_filter(&self, genre: &str) -> bool {
+        let genre = fold(genre);
+        self.prepared.genres.iter().any(|wanted| crate::names::genre_matches(&genre, wanted))
+    }
 }
 
 /// Separates filters from free text, and finds the filters that have no value yet.

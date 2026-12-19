@@ -90,7 +90,7 @@ mod lyrics;
 mod peaks;
 mod picks;
 mod search;
-pub use search::AlbumSearch;
+pub use search::{AlbumSearch, AlbumSuggestion};
 mod state;
 mod stream_events;
 pub use stream_events::{StreamEvent, StreamPhase};

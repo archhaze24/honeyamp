@@ -13,7 +13,7 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 ### Added
 
-- Press `:` in the player and type `dig 40 genre:shoegaze` to see up to three albums, each at most 40 minutes long. Change the minutes, combine [search filters](docs/search.md#field-filters) or leave them out. Unplayed albums come first, then those you heard longest ago. Press Enter to play the selected album.
+- Press `:` and type `dig 40 genre:shoegaze` to see up to three shoegaze albums, each at most 40 minutes long. Change the minutes, combine [search filters](docs/search.md#field-filters) or leave them out. With plain text, closer matches come first. Among equal matches, unplayed albums come first, then those you heard longest ago. Press Enter to play the selected album.
 - The queue labels each disc of a multi-disc album. The arrow keys skip the labels.
 
 - Music plugins can play tracks from servers without byte ranges and [receive playback events](docs/plugins.md#receive-playback-events) for their own tracks. These streams play from the beginning and cannot seek.
@@ -47,6 +47,8 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - Install plugins from local files or [signed catalogs](docs/plugins.md#connect-a-plugin-catalog). Review permissions, check for updates and restore the previous version in Settings.
 
 ### Changed
+
+- The library filter puts matches in the current tab's names first. In Artists, `radio` finds Radiohead before artists with a track called "Radio".
 
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.

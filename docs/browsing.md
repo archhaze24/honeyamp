@@ -214,7 +214,9 @@ a query typed in the wrong keyboard layout or in Latin letters for a Cyrillic na
 `genre:`, `artist:` and `album:` narrow the results. The field shows how many tiles match.
 
 Press `:` in the grid to open the [command palette](commands.md).
-The best matches come first. `:filter-order view` keeps the order of the view instead; `:filter-order` switches back,
+Matches in an album title or group name come before matches inside it. In Artists, for example,
+`radio` finds Radiohead before artists with a track called "Radio".
+`:filter-order view` keeps the order of the view instead; `:filter-order` switches back,
 and the choice is kept. An open album shows why it matched: small chips under the title (`artist`, `year 1993`,
 `genre Shoegaze`) and a mark on each matching track.
 
@@ -227,7 +229,7 @@ In the field:
 | Down, Up (Control+N, Control+P) | Select the next or previous match. |
 | Command+Enter (macOS), Alt+Enter (Windows and Linux, even if you chose Ctrl for shortcuts) | Play from the matching lyric line. |
 
-Use `filter-next` and `filter-previous` to move between matches. If an album is open, press Esc to close it,
+Use `:filter-next` and `:filter-previous` to move between matches. If an album is open, press Esc to close it,
 then Esc again to clear the filter. To clear it immediately, click **×** at the left of the field, choose **Clear filter**
 in the title-bar menu (…), or run `:filter-clear`.
 

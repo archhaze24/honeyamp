@@ -20,7 +20,8 @@ pub(super) struct Dig {
     token: Arc<()>,
     status: Status,
     submit: Option<async_channel::Sender<()>>,
-    pub(super) reserved: usize,
+    preview: Vec<Item>,
+    pub(super) summary: &'static str,
     pub(super) rows: Vec<(AlbumKey, Item)>,
     pub(super) empty: &'static str,
 }
@@ -34,7 +35,12 @@ enum Status {
 
 pub(crate) struct Answer {
     token: Arc<()>,
-    rows: Option<Vec<(AlbumKey, Item)>>,
+    result: ResultState,
+}
+
+enum ResultState {
+    Slow,
+    Finished(Option<Vec<(AlbumKey, Item)>>),
 }
 
 fn parse(text: &str) -> Option<(u64, &str)> {
@@ -72,7 +78,7 @@ fn load(
     let candidates = search.suggest(&snapshot.catalog, filter, limit, current, &history)?;
     let now = SystemTime::now();
     let mut rows = Vec::new();
-    for (id, last) in candidates {
+    for honeyamp_core::player::AlbumSuggestion { id, last, detail } in candidates {
         let album = library.album(id)?;
         let cover = CoverSource::of_album(library, id)
             .and_then(|source| cache.load(&source, Variant::Small).ok())
@@ -82,7 +88,9 @@ fn load(
         let item = Item {
             cover,
             name: album.title.clone().into(),
-            description: album.artist.clone().into(),
+            description: detail
+                .map_or_else(|| album.artist.clone(), |text| format!("{text} · {}", album.artist))
+                .into(),
             state: Some(format!("{duration} · {}", reason(last, now)).into()),
             ..Item::default()
         };
@@ -92,6 +100,15 @@ fn load(
 }
 
 impl Dig {
+    // Only finished rows have keys. A preview cannot be selected or played.
+    pub(super) fn items(&self) -> Vec<Item> {
+        if self.rows.is_empty() {
+            self.preview.clone()
+        } else {
+            self.rows.iter().map(|(_, item)| item.clone()).collect()
+        }
+    }
+
     pub(super) fn new(text: &str, previous: Option<&Self>) -> Option<Self> {
         let text = text.trim_start();
         if !text.split_once(char::is_whitespace).is_some_and(|(name, _)| name == "dig") {
@@ -104,8 +121,9 @@ impl Dig {
             rows: Vec::new(),
             status: if valid { Status::New } else { Status::Done },
             submit: None,
-            reserved: if valid { previous.map_or(0, |d| d.rows.len().max(d.reserved)) } else { 0 },
-            empty: if valid { tr("ui-searching") } else { tr("app-dig-usage") },
+            preview: previous.filter(|_| valid).map(Self::items).unwrap_or_default(),
+            summary: "",
+            empty: if valid { previous.map_or(tr("app-dig-usage"), |d| d.empty) } else { tr("app-dig-usage") },
         })
     }
 }
@@ -146,9 +164,18 @@ impl Palette {
         let Some((snapshot, (search, cache))) = player::with(cx, |p, _| p.snapshot().zip(p.album_search())) else {
             dig.empty = tr("app-unavailable");
             dig.status = Status::Done;
-            dig.reserved = 0;
+            dig.preview.clear();
             return;
         };
+        let request = Arc::downgrade(&token);
+        let slow = cx.background_executor().timer(Duration::from_millis(300));
+        cx.spawn(async move |this, cx| {
+            slow.await;
+            if let Some(token) = request.upgrade() {
+                this.update(cx, |this, cx| deliver(this, Answer { token, result: ResultState::Slow }, cx)).ok();
+            }
+        })
+        .detach();
         let delay = cx.background_executor().timer(Duration::from_millis(85));
         cx.spawn(async move |this, cx| {
             delay.await;
@@ -156,17 +183,29 @@ impl Palette {
                 return;
             }
             let rows = cx.background_spawn(async move { load(&text, snapshot, search, cache) }).await;
-            this.update(cx, |this, cx| deliver(this, Answer { token, rows }, cx)).ok();
+            this.update(cx, |this, cx| deliver(this, Answer { token, result: ResultState::Finished(rows) }, cx)).ok();
         })
         .detach();
     }
 
     pub(crate) fn finish_dig(&mut self, answer: Answer) -> bool {
         let Some(dig) = self.dig.as_mut().filter(|d| Arc::ptr_eq(&d.token, &answer.token)) else { return false };
-        dig.empty = if answer.rows.is_some() { tr("app-dig-empty") } else { tr("app-unavailable") };
-        dig.rows = answer.rows.unwrap_or_default();
+        let ResultState::Finished(rows) = answer.result else {
+            if dig.status != Status::Loading {
+                return false;
+            }
+            if dig.preview.is_empty() {
+                dig.empty = tr("ui-searching");
+            } else {
+                dig.summary = tr("ui-searching");
+            }
+            return true;
+        };
+        dig.empty = if rows.is_some() { tr("app-dig-empty") } else { tr("app-unavailable") };
+        dig.rows = rows.unwrap_or_default();
         dig.status = Status::Done;
-        dig.reserved = 0;
+        dig.preview.clear();
+        dig.summary = "";
         self.selected = (!dig.rows.is_empty()).then_some(0);
         if let Some(submit) = dig.submit.take()
             && self.selected.is_some()
@@ -198,7 +237,7 @@ mod tests {
             let (send, ready) = async_channel::bounded(1);
             dig.submit = Some(send);
             let rows = found.then(|| (AlbumKey(1), Item::default())).into_iter().collect();
-            let answer = Answer { token: dig.token.clone(), rows: Some(rows) };
+            let answer = Answer { token: dig.token.clone(), result: ResultState::Finished(Some(rows)) };
             palette.dig = Some(dig);
             assert!(palette.finish_dig(answer));
             assert_eq!(ready.try_recv().is_ok(), found);
@@ -207,15 +246,46 @@ mod tests {
     }
 
     #[test]
+    fn edits_keep_a_preview_without_playable_keys_until_the_latest_answer() {
+        let mut palette = super::super::tests::palette_for("");
+        let mut first = Dig::new("dig 50", None).unwrap();
+        first.rows.push((AlbumKey(1), Item::default()));
+        palette.dig = Some(first);
+        for text in ["dig 50 e", "dig 50 em", "dig 50 emo", "dig 50 em"] {
+            palette.dig = Dig::new(text, palette.dig.as_ref());
+            assert_eq!(palette.dig.as_ref().unwrap().items().len(), 1);
+            palette.select(0);
+            assert_eq!(palette.take(text), super::super::Taken::Invalid);
+        }
+        let current = palette.dig.as_mut().unwrap();
+        current.status = Status::Loading;
+        let token = current.token.clone();
+        let slow = || Answer { token: token.clone(), result: ResultState::Slow };
+        assert!(palette.finish_dig(slow()));
+        assert_eq!(palette.dig.as_ref().unwrap().summary, tr("ui-searching"));
+        assert!(palette.finish_dig(Answer { token: token.clone(), result: ResultState::Finished(Some(vec![])) }));
+        assert!(!palette.finish_dig(slow()));
+        assert!(palette.dig.as_ref().unwrap().items().is_empty());
+        palette.cancel_dig();
+        assert!(!palette.finish_dig(slow()));
+    }
+
+    #[test]
     fn a_replaced_request_cannot_steal_the_selection_or_submit() {
         let mut palette = super::super::tests::palette_for("");
         let mut first = Dig::new("dig 30", None).unwrap();
         let (send, ready) = async_channel::bounded(1);
         first.submit = Some(send);
-        let stale = Answer { token: first.token.clone(), rows: Some(vec![(AlbumKey(1), Item::default())]) };
+        let stale = Answer {
+            token: first.token.clone(),
+            result: ResultState::Finished(Some(vec![(AlbumKey(1), Item::default())])),
+        };
         palette.dig = Some(first);
         let second = Dig::new("dig 40", palette.dig.as_ref()).unwrap();
-        let answer = Answer { token: second.token.clone(), rows: Some(vec![(AlbumKey(2), Item::default())]) };
+        let answer = Answer {
+            token: second.token.clone(),
+            result: ResultState::Finished(Some(vec![(AlbumKey(2), Item::default())])),
+        };
         palette.dig = Some(second);
         assert!(!palette.finish_dig(stale));
         assert!(ready.is_closed());

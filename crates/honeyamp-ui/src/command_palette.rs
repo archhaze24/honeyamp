@@ -105,8 +105,8 @@ pub struct PaletteContent {
     pub scroll: Option<Entity<PaletteScroll>>,
     /// The suggestions, best first.
     pub items: Vec<Suggestion>,
-    /// Keep the previous height while replacement suggestions are pending.
-    pub reserved_rows: usize,
+    /// Previous results are visible but cannot be picked.
+    pub preview: bool,
     /// The one selected, if any.
     pub selected: Option<usize>,
     /// The line under the field.
@@ -130,7 +130,7 @@ pub struct PaletteContent {
 impl PaletteContent {
     /// Keep the card steady without leaving stale suggestions clickable.
     pub fn fitted_height(&self, room: f32) -> f32 {
-        fitted_height(self.items.len().max(self.reserved_rows), self.hint.is_some(), room)
+        fitted_height(self.items.len(), self.hint.is_some(), room)
     }
 
     /// Return true if Enter brought a suggestion hidden by wheel scrolling
@@ -421,7 +421,7 @@ impl RenderOnce for CommandPalette {
                 if searched { tr("ui-clear") } else { tr("ui-close") },
             )
         });
-        let on_pick = self.on_pick;
+        let on_pick = self.on_pick.filter(|_| !content.preview);
         let scroll = content
             .scroll
             .unwrap_or_else(|| window.use_keyed_state("palette-scroll", cx, |_, _| PaletteScroll::default()));
@@ -516,7 +516,7 @@ impl RenderOnce for CommandPalette {
             move |index: usize, width: f32, window: &mut Window, cx: &mut App| {
                 let item = &content.items[index];
                 let selected = cursor == Some(index);
-                let hover = palette.white(if selected { 0.0 } else { 0.06 });
+                let hover = palette.white(if selected || content.preview { 0.0 } else { 0.06 });
                 let on_pick = on_pick.clone();
                 let stacked = content.mode == PaletteMode::Keys && width < 620.0;
                 let name = div()
