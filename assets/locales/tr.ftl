@@ -532,6 +532,7 @@ source-next = Sonraki sayfa
 source-back = Geri
 source-loading = Yükleniyor…
 source-empty = Sonuç bulunamadı.
+source-load-error = Sayfa yüklenemedi
 plugins-actions = Eylemler
 plugins-stop-action = { $action } işlemini durdur
 plugins-official = Resmî kataloğa bağlan

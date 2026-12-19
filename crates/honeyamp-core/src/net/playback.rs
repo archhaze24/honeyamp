@@ -40,6 +40,9 @@ pub struct Remote {
     /// Opaque continuation for the last track in a radio queue, never a URL or token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radio_cursor: Option<String>,
+    /// The station that supplied this queue occurrence in the current session.
+    #[serde(skip)]
+    pub station_id: Option<String>,
     /// Provider-owned in-memory reference for this queue occurrence.
     #[serde(skip)]
     pub event_context: Option<String>,
@@ -66,6 +69,7 @@ impl Remote {
             album: stream.album,
             duration_ms: stream.duration_ms,
             radio_cursor: None,
+            station_id: None,
             event_context: None,
             sequential: stream.sequential,
             extension: stream.extension,

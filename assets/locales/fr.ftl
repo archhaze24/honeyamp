@@ -535,6 +535,7 @@ source-next = Page suivante
 source-back = Retour
 source-loading = Chargement…
 source-empty = Aucun résultat.
+source-load-error = Impossible de charger cette page
 plugins-actions = Actions
 plugins-stop-action = Arrêter { $action }
 plugins-official = Connecter le catalogue officiel

@@ -16,6 +16,10 @@ use crate::{
 /// The host implements only the public operations allowed below. It checks
 /// global settings (including offline mode) immediately before each effect.
 pub trait Host {
+    fn account_active(&self, _key: &str) -> bool {
+        false
+    }
+
     fn locale(&self) -> Option<&str> {
         None
     }
@@ -659,7 +663,13 @@ impl Registry {
         {
             return Err("unavailable source or playback capability".into());
         }
-        let input = request.localized_params(package.manifest().provides[source::SOURCE].minor, host.locale())?;
+        let mut input = request.localized_params(package.manifest().provides[source::SOURCE].minor, host.locale())?;
+        if input.get("action_labels").is_some()
+            && package.manifest().account.is_some()
+            && self.account_key(id, digest).is_ok_and(|key| host.account_active(&key))
+        {
+            input["likes"] = json!(true);
+        }
         let params = interface_request(request.interface(), request.method(), input)?;
         let result = self.invoke_package(&package, "interface.call", params, selected, host)?;
         let reply = request.reply(result)?;

@@ -424,6 +424,39 @@ const PICK_HOLD: f32 = 1.5;
 /// longer text wraps into centred lines.
 const EMPTY_HINT_WIDTH: f32 = 640.0;
 
+pub(super) fn empty_message(
+    frame: &Frame,
+    heading: impl Into<SharedString>,
+    detail: Option<&'static str>,
+    action: Option<Button>,
+) -> gpui::Div {
+    let palette = frame.palette;
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(8.0))
+        .child(
+            div()
+                .font_family(frame.display_font.clone())
+                .font_weight(FontWeight::BOLD)
+                .text_size(px(theme::text::HEADING.size))
+                .line_height(px(theme::text::HEADING.line))
+                .text_color(palette.text_2)
+                .child(heading.into()),
+        )
+        .children(detail.map(|detail| {
+            div()
+                .max_w(px(EMPTY_HINT_WIDTH))
+                .px(px(theme::size::GAP * 2.0))
+                .text_center()
+                .text_color(palette.text_3)
+                .child(detail)
+        }))
+        .children(action)
+}
+
 /// Which entry of the letter index is marked: the letter of the first tile of the
 /// row at the top of the grid, or, right after a click, the letter clicked. That
 /// letter's first tile may sit in the middle of the row at the top, after tiles of
@@ -694,7 +727,6 @@ impl Render for CenterView {
                 .child(div().flex_1().min_h_0().w_full().child(grid.cached(StyleRefinement::default().size_full())))
                 .children(selection);
         }
-        let palette = frame.palette;
         let empty = self.grid.read(cx).is_empty();
         let message = empty.then(|| self.empty_action());
         if self.empty != message {
@@ -786,33 +818,10 @@ impl Render for CenterView {
             .when_some(message.filter(|m| *m != EmptyAction::Reading || self.reading_visible), |center, message| {
                 let (heading, detail, action) = message.content();
                 center.child(
-                    div()
+                    empty_message(&frame, heading, Some(detail), action)
                         .opacity(self.empty_shown.value(frame.now))
                         .absolute()
-                        .inset_0()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .justify_center()
-                        .gap(px(8.0))
-                        .child(
-                            div()
-                                .font_family(frame.display_font.clone())
-                                .font_weight(FontWeight::BOLD)
-                                .text_size(px(theme::text::HEADING.size))
-                                .line_height(px(theme::text::HEADING.line))
-                                .text_color(palette.text_2)
-                                .child(heading),
-                        )
-                        .child(
-                            div()
-                                .max_w(px(EMPTY_HINT_WIDTH))
-                                .px(px(theme::size::GAP * 2.0))
-                                .text_center()
-                                .text_color(palette.text_3)
-                                .child(detail),
-                        )
-                        .children(action),
+                        .inset_0(),
                 )
             })
     }
@@ -881,7 +890,7 @@ impl NowPlayingView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             shown: None,
-            fades: PanelFades::new(&PanelTrack::plain(honeyamp_i18n::tr("app-nothing"), NOTHING_PLAYING)),
+            fades: PanelFades::new(&PanelTrack::plain(honeyamp_i18n::tr("ui-nothing-playing"), NOTHING_PLAYING)),
             lyrics,
             format_shown: false,
             no_lyrics: false,
@@ -947,7 +956,7 @@ impl NowPlayingView {
     fn current_track(&self) -> PanelTrack {
         match &self.shown {
             Some(shown) => self.panel_track(shown),
-            None => PanelTrack::plain(honeyamp_i18n::tr("app-nothing"), NOTHING_PLAYING),
+            None => PanelTrack::plain(honeyamp_i18n::tr("ui-nothing-playing"), NOTHING_PLAYING),
         }
     }
 

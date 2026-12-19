@@ -427,12 +427,23 @@ With `honeyamp.music-source` version `1.2.0`, check for `params.item_actions: tr
 Omitting it allows all declared item actions. An empty array allows none. Unknown IDs grant no access.
 Always check eligibility in `action.run`, since older players cannot filter actions.
 When `context.selection.actions` is present, a successful `action.run` can return
-`{"item_state":{"liked":true,"actions":["unlike"]}}` to update that item's menu.
+`{"item_state":{"liked":true,"actions":["unlike"]}}` to update that item's menu and heart.
+For a heart, include `like` in the item's actions when the status is unknown or false, and `unlike` when `liked` is true.
 
 To build your own source, declare `honeyamp.music-source` version `1.0.0` under `provides`.
-For localized tabs and results, declare version `1.1.0` or `1.2.0` instead. The player supplies the interface language in
+For localized tabs and results, declare version `1.1.0` or later in the 1.x series. The player supplies the interface language in
 `params.locale` (for example, `"ru"`) for `describe`, `browse`, `detail`, `search` and `submit`.
 Older players that accept version 1.x omit this field. Use a default language in that case. Version `1.0.0` receives no locale.
+
+Version `1.3.0` lets the player show navigation above the results. Check each request flag before returning the corresponding fields, including on cached pages.
+
+- When `describe` receives `params.links: true`, you can move secondary tabs into page links. On `browse` or `detail` with that flag, the page can include up to eight `links` such as `[{"id":"songs:42","title":"All tracks"}]`. Each link on the page needs a distinct ID. Selecting it calls `detail` with that ID. The same flag enables a page `heading` with a required `title` and optional `subtitle` and `artwork`.
+- On `search` with `params.categories: true`, return up to eight categories with distinct prefixes and the selected prefix, even for an empty result. For example, return `{"categories":[{"title":"Tracks","prefix":"track:"},{"title":"Albums","prefix":"album:"}],"selected_category":"track:","items":[]}`. Choosing Albums for `rain` sends `album:rain`. Switching back sends `track:rain`. Both start without a cursor. Keep navigation out of `items`.
+- On `detail` with `params.subject: true`, a page with a heading can also include a `subject`. Pass the non-playable item you opened, with the same ID as the request. The first entry in its `actions` appears above the tracks. Right-click the heading to see all its actions.
+- With `params.action_labels: true`, supply localized labels for declared item actions in the page, for example `"action_labels":{"like":"Me gusta"}`.
+- With `params.likes: true`, you can request the user's favorites to fill in missing `liked` values. The player sends this hint after a successful sign-in or authenticated request. Check account access on every request.
+- On `browse` or `detail` with `params.liked_collection: true`, return `"liked_collection":true` for a page of favorites. Its tiles show hearts only on hover or keyboard focus. Keep each item's `liked` and `actions` fields.
+- When `params.rank` is true, add a positive integer `rank` to each chart item. Keep the chart positions across pages.
 
 Handle `interface.call` with these methods. You can [try them from the command line](api.md#music-sources).
 

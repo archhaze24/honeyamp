@@ -529,6 +529,7 @@ source-next = 次のページ
 source-back = 戻る
 source-loading = 読み込み中…
 source-empty = 検索結果がありません。
+source-load-error = ページを読み込めませんでした
 plugins-actions = アクション
 plugins-stop-action = { $action } を停止
 plugins-official = 公式カタログに接続

@@ -529,6 +529,7 @@ source-next = Halaman berikutnya
 source-back = Kembali
 source-loading = Memuat…
 source-empty = Tidak ada hasil.
+source-load-error = Halaman tidak dapat dimuat
 plugins-actions = Tindakan
 plugins-stop-action = Hentikan { $action }
 plugins-official = Hubungkan katalog resmi

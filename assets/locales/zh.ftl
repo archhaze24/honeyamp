@@ -529,6 +529,7 @@ source-next = 下一页
 source-back = 返回
 source-loading = 加载中…
 source-empty = 没有结果。
+source-load-error = 无法加载此页面
 plugins-actions = 操作
 plugins-stop-action = 停止{ $action }
 plugins-official = 连接官方目录

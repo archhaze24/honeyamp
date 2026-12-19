@@ -13,6 +13,8 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 ### Added
 
+- Click the heart on a streaming track, album or artist to add it to your favorites or remove it. This works in search results and inside an open album when the service supports likes.
+- Music sources can show chart positions, artist profiles and shortcuts above the results. Press ↑ from the first row or an empty result to reach the shortcuts or search categories. Use ← and → to choose one and Enter to open it. Press ↓ to return to the results.
 - Press `:` in the player and type `dig 40 genre:shoegaze` to see up to three albums, each at most 40 minutes long. Change the minutes, combine [search filters](docs/search.md#field-filters) or leave them out. Unplayed albums come first, then those you heard longest ago. Press Enter to play the selected album.
 - The queue labels each disc of a multi-disc album. The arrow keys skip the labels.
 
@@ -33,7 +35,7 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - Open Settings with Command+, on macOS, Ctrl+, on Windows and Linux, or `:settings`. Search settings, review modified values and reset individual preferences. `:open-config` still opens the file in your editor.
 - First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). When you upgrade, honeyamp asks only about network access and keeps your library.
 - Use [the JSON API](docs/api.md) to search your library, control playback, read player events and manage playlists from scripts.
-- Start a [radio station](docs/plugins.md#radio-queues) from a music source.
+- Select a [radio station](docs/plugins.md#radio-queues) and press Enter to start it. Its card shows the current track. Press Enter again to pause or resume.
 - Plugins can post form data and send playback feedback to approved paths for their own radio tracks.
 - If a seekable stream link expires during playback, the player requests a fresh link and retries the failed part.
 - [Build plugins in Rust](docs/plugins.md) as WebAssembly modules or native executables. The SDK includes an echo example.

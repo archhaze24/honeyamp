@@ -58,6 +58,7 @@ impl Artwork {
         page: Option<&Page>,
         grid: Option<Range<usize>>,
         scroll: &ScrollHandle,
+        tracks: &[(super::AlbumKey, &ArtworkUrl)],
         cx: &mut Context<MainWindow>,
     ) {
         let online = setup::plugin_network(cx);
@@ -71,7 +72,12 @@ impl Artwork {
         }
         let offset = -f32::from(scroll.offset().y);
         let rows = grid.unwrap_or_else(|| nearby(offset, f32::from(scroll.bounds().size.height), page.items.len()));
-        let wanted = page.items[rows].iter().filter_map(|row| row.artwork.as_ref());
+        let wanted = page
+            .heading
+            .iter()
+            .filter_map(|h| h.artwork.as_ref())
+            .chain(tracks.iter().map(|(_, url)| *url))
+            .chain(page.items[rows].iter().filter_map(|row| row.artwork.as_ref()));
         for (url, cancel) in &self.pending {
             if !wanted.clone().any(|u| u == url) {
                 cancel.store(true, Ordering::Release);

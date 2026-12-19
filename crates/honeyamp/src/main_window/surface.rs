@@ -432,6 +432,7 @@ impl MainWindow {
     /// panel, the playing marks of the grid, the tint and the ground of the window.
     /// The waveform is cleared until [`MainWindow::set_peaks`].
     pub fn set_now_playing(&mut self, now: Option<NowPlaying>, cx: &mut Context<Self>) {
+        self.refresh_station(None, cx);
         if self.playlists.active {
             self.visual_cover_ready(cx);
         }
@@ -575,6 +576,7 @@ impl MainWindow {
 
     /// Shows the play or pause symbol and controls the countdown in lyric gaps.
     pub fn set_playing(&mut self, playing: bool, cx: &mut Context<Self>) {
+        self.refresh_station(Some(playing), cx);
         self.player_bar.update(cx, |bar, cx| bar.set_playing(playing, cx));
         self.screen.update(cx, |screen, cx| screen.set_playing(playing, cx));
         self.lyrics.update(cx, |lyrics, cx| lyrics.set_playing(playing, cx));

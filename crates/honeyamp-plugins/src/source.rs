@@ -28,7 +28,7 @@ pub enum Request {
 #[serde(untagged)]
 pub enum Reply {
     Descriptor(Descriptor),
-    Page(Page),
+    Page(Box<Page>),
     Playback(Playback),
 }
 
@@ -66,6 +66,22 @@ pub struct Tab {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct Category {
+    pub prefix: String,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Heading {
+    pub title: String,
+    pub subtitle: Option<String>,
+    #[serde(skip_serializing)]
+    pub artwork: Option<ArtworkUrl>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Page {
     /// Ordered occurrences. A playlist may contain the same track more than once.
     pub items: Vec<Item>,
@@ -75,6 +91,20 @@ pub struct Page {
     pub layout: Layout,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<Section>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Tab>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heading: Option<Heading>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject: Option<Box<Item>>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub action_labels: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub liked_collection: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<Category>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_category: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form: Option<Form>,
 }
@@ -140,6 +170,8 @@ pub struct Item {
     pub disc: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artist_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -474,6 +506,21 @@ impl Request {
         if self.interface() == SOURCE && minor >= 2 {
             params["item_actions"] = json!(true);
         }
+        if minor >= 3 && matches!(self, Self::Describe) {
+            params["links"] = json!(true);
+        }
+        if minor >= 3 && matches!(self, Self::Detail { .. }) {
+            params["subject"] = json!(true);
+        }
+        if minor >= 3 && matches!(self, Self::Search { .. } | Self::Browse { .. } | Self::Detail { .. }) {
+            params["rank"] = json!(true);
+            params["action_labels"] = json!(true);
+            if !matches!(self, Self::Search { .. }) {
+                params["liked_collection"] = json!(true);
+            }
+            let key = if matches!(self, Self::Search { .. }) { "categories" } else { "links" };
+            params[key] = json!(true);
+        }
         Ok(params)
     }
 
@@ -541,6 +588,45 @@ impl Request {
                     return Err(error.into());
                 }
                 let page: Page = serde_json::from_value(value).map_err(|_| error)?;
+                let mut ids = BTreeSet::new();
+                if page.links.len() > 8
+                    || (page.liked_collection && !matches!(self, Self::Browse { .. } | Self::Detail { .. }))
+                    || page.action_labels.len() > 32
+                    || page
+                        .action_labels
+                        .iter()
+                        .any(|(key, label)| !crate::manifest::identifier(key) || !valid_text(label, 128))
+                    || page.subject.as_ref().is_some_and(|item| {
+                        !matches!(self, Self::Detail { id, .. } if id == &item.id)
+                            || page.heading.is_none()
+                            || item.play
+                            || page.form.is_some()
+                    })
+                    || page.categories.len() > 8
+                    || page.heading.as_ref().is_some_and(|h| {
+                        !matches!(self, Self::Browse { .. } | Self::Detail { .. })
+                            || !valid_text(&h.title, 512)
+                            || h.subtitle.as_ref().is_some_and(|s| !valid_text(s, 512))
+                            || h.artwork.as_ref().is_some_and(|url| !url.valid())
+                    })
+                    || (!page.links.is_empty() && !matches!(self, Self::Browse { .. } | Self::Detail { .. }))
+                    || (!page.categories.is_empty() && !matches!(self, Self::Search { .. }))
+                    || page
+                        .links
+                        .iter()
+                        .any(|l| !valid_text(&l.id, 256) || !valid_text(&l.title, 64) || !ids.insert(&l.id))
+                    || page
+                        .categories
+                        .iter()
+                        .any(|c| !valid_text(&c.prefix, 32) || !valid_text(&c.title, 64) || !ids.insert(&c.prefix))
+                    || match &page.selected_category {
+                        Some(prefix) => !page.categories.iter().any(|c| &c.prefix == prefix),
+                        None => !page.categories.is_empty(),
+                    }
+                    || (page.form.is_some() && !ids.is_empty())
+                {
+                    return Err(error.into());
+                }
                 if page
                     .next_cursor
                     .as_deref()
@@ -552,10 +638,11 @@ impl Request {
                     || page.sections.first().is_some_and(|s| s.start != 0)
                     || page.sections.windows(2).any(|pair| pair[0].start >= pair[1].start)
                     || page.sections.iter().any(|s| s.start >= page.items.len() || !valid_text(&s.title, 128))
-                    || page.items.iter().any(|item| {
+                    || page.items.iter().chain(page.subject.as_deref()).any(|item| {
                         item.actions.as_deref().is_some_and(|ids| !valid_actions(ids))
                             || item.disc == Some(0)
                             || item.number == Some(0)
+                            || item.rank == Some(0)
                             || item.artist_id.iter().chain(&item.album_id).any(|id| !valid_text(id, 256))
                             || !valid_text(&item.id, 256)
                             || !valid_text(&item.title, 512)
@@ -580,7 +667,7 @@ impl Request {
                 {
                     return Err(error.into());
                 }
-                Ok(Reply::Page(page))
+                Ok(Reply::Page(Box::new(page)))
             }
         }
     }
@@ -678,6 +765,56 @@ mod tests {
         }
         let play = Request::Resolve { id: "song".into() };
         assert_eq!(play.localized_params(2, Some("ru")), play.params());
+    }
+
+    #[test]
+    fn navigation_fields_are_opt_in_and_scoped_to_the_request() {
+        let search = Request::Search { query: "artist:Sky".into(), cursor: None };
+        let detail = Request::Detail { id: "sky".into(), cursor: None };
+        let params = search.localized_params(3, None).unwrap();
+        assert_eq!(Request::Describe.localized_params(3, None).unwrap()["links"], true);
+        assert_eq!(params["categories"], true);
+        assert_eq!(params["rank"], true);
+        assert_eq!(params["action_labels"], true);
+        assert!(params.get("liked_collection").is_none());
+        assert_eq!(detail.localized_params(3, None).unwrap()["liked_collection"], true);
+        let favorites = json!({"items":[], "liked_collection":true});
+        assert!(search.reply(favorites.clone()).is_err());
+        assert!(detail.reply(favorites).is_ok());
+        assert!(detail.reply(json!({"items":[], "action_labels":{"not an id":"Like"}})).is_err());
+        assert!(detail.reply(json!({"items":[], "subject":{"kind":"artist","id":"sky","title":"Sky"}})).is_err());
+        assert!(params.get("links").is_none());
+        assert!(search.localized_params(2, None).unwrap().get("categories").is_none());
+        assert_eq!(detail.localized_params(3, None).unwrap()["links"], true);
+        let mut page =
+            json!({"items":[], "categories":[{"prefix":"artist:","title":"Artists"}],"selected_category":"artist:"});
+        assert!(search.reply(page.clone()).is_ok());
+        assert!(detail.reply(page.clone()).is_err());
+        page["selected_category"] = json!("album:");
+        assert!(search.reply(page.clone()).is_err());
+        page["selected_category"] = json!("artist:");
+        let duplicate = page["categories"][0].clone();
+        page["categories"].as_array_mut().unwrap().push(duplicate);
+        assert!(search.reply(page).is_err());
+        let mut page = json!({
+            "items":[{"kind":"track","id":"song","title":"Song","rank":1}],
+            "heading":{"title":"Sky","artwork":"https://art.example.org/sky"},
+            "links":[{"id":"all","title":"All tracks"}]
+        });
+        let value = detail.reply(page.clone()).unwrap().into_value();
+        let mut profile = page.clone();
+        profile["subject"] = json!({"kind":"artist","id":"sky","title":"Sky","actions":["like"]});
+        assert!(detail.reply(profile.clone()).is_ok());
+        profile["subject"]["id"] = json!("other");
+        assert!(detail.reply(profile).is_err());
+        assert!(value["heading"].get("artwork").is_none());
+        assert_eq!(value["items"][0]["rank"], 1);
+        assert!(search.reply(page.clone()).is_err());
+        page["items"][0]["rank"] = json!(0);
+        assert!(detail.reply(page.clone()).is_err());
+        page["items"][0]["rank"] = json!(1);
+        page["heading"]["artwork"] = json!("file:///private");
+        assert!(detail.reply(page).is_err());
     }
 
     #[test]

@@ -1,0 +1,319 @@
+use super::*;
+use honeyamp_ui::controls::{Button, ButtonStyle};
+
+impl Browser {
+    pub(super) fn retry_label(&self, cx: &App) -> String {
+        if self.sign_in
+            && let Some(source) = &self.selected
+            && let Some((_, label)) = api::source_login(source, cx)
+        {
+            return label;
+        }
+        tr("playlist-retry").to_owned()
+    }
+}
+
+enum Control {
+    Back,
+    Destination(usize),
+    Play { shuffle: bool },
+    Action(String),
+}
+
+impl Browser {
+    fn controls(&self, cx: &App) -> Vec<(String, Control)> {
+        let Some(loc) = &self.current else { return Vec::new() };
+        let mut controls = Vec::new();
+        if !self.history.is_empty() {
+            controls.push((tr("source-back").into(), Control::Back));
+        }
+        let labels = loc.page.categories.iter().map(|c| &c.title).chain(loc.page.links.iter().map(|l| &l.title));
+        controls.extend(labels.enumerate().map(|(i, title)| (title.clone(), Control::Destination(i))));
+        if loc.page.heading.is_some() && loc.page.items.iter().any(|i| i.play && i.kind == Kind::Track) {
+            controls.push((tr("ui-play").into(), Control::Play { shuffle: false }));
+            controls.push((tr("platform-shuffle").into(), Control::Play { shuffle: true }));
+        }
+        if let Some(item) = loc.page.subject.as_deref()
+            && let Some(provider) = &self.selected
+        {
+            for id in item.actions.iter().flatten().take(1) {
+                if let Some((_, label)) = api::item_actions(provider, cx).into_iter().find(|(key, _)| key == id) {
+                    let label = loc.page.action_labels.get(id).cloned().unwrap_or(label);
+                    controls.push((label, Control::Action(id.clone())));
+                }
+            }
+        }
+        controls
+    }
+}
+
+impl Location {
+    fn selected_category(&self) -> Option<usize> {
+        let selected = self.page.selected_category.as_ref()?;
+        self.page.categories.iter().position(|c| &c.prefix == selected)
+    }
+
+    fn destination(&self, index: usize) -> Option<Request> {
+        if let Some(category) = self.page.categories.get(index) {
+            return Some(Request::Search { query: format!("{}{}", category.prefix, self.query()), cursor: None });
+        }
+        self.page.links.get(index).map(|link| Request::Detail { id: link.id.clone(), cursor: None })
+    }
+
+    pub(super) fn focus_navigation(&mut self, index: Option<usize>, cx: &mut Context<MainWindow>) {
+        self.native.navigation = index;
+        if let Some(grid) = &self.native.grid {
+            grid.update(cx, |grid, cx| grid.set_cursor_enabled(index.is_none(), cx));
+        }
+    }
+}
+
+impl MainWindow {
+    pub(super) fn subject_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
+        let Some(loc) = &self.source.current else { return };
+        let Some(subject) = loc.page.subject.as_deref() else { return };
+        let Some(source) = &self.source.selected else { return };
+        let mut items = Vec::new();
+        for (action, label) in api::item_actions(source, cx) {
+            if !subject.allows_action(&action) {
+                continue;
+            }
+            let label = loc.page.action_labels.get(&action).cloned().unwrap_or(label);
+            let source = source.clone();
+            let subject = subject.clone();
+            let owner = cx.weak_entity();
+            items.push(MenuItem::new(label, None, move |_, cx| {
+                if let Err(error) = api::subject_action(&source, subject.clone(), &action, cx) {
+                    let _ = owner.update(cx, |m, cx| m.notify_error(error, cx));
+                }
+            }));
+        }
+        if !items.is_empty() {
+            self.context_menu = Some(ContextMenu::new(position, items));
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn open_source_detail(
+        &mut self,
+        provider: &api::SourceId,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.source.selected.as_ref() != Some(provider) || self.source.descriptor.is_none() {
+            return false;
+        }
+        if !self.source.active {
+            self.source_tab(self.source.tab, window, cx);
+        }
+        self.focus_grid(window, cx);
+        self.fetch_source(Request::Detail { id, cursor: None }, cx);
+        true
+    }
+
+    fn follow_navigation(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((_, control)) = self.source.controls(cx).into_iter().nth(index) else { return };
+        let Some(loc) = self.source.current.as_mut() else { return };
+        loc.focus_navigation(None, cx);
+        self.center.update(cx, |_, cx| cx.notify());
+        let index = match control {
+            Control::Back => return self.source_back(window, cx),
+            Control::Play { shuffle } => {
+                let mut tracks: Vec<_> = loc
+                    .page
+                    .items
+                    .iter()
+                    .filter(|i| i.play && i.kind == Kind::Track)
+                    .map(|i| (i.id.clone(), i.event_context.clone()))
+                    .collect();
+                if shuffle {
+                    fastrand::shuffle(&mut tracks);
+                }
+                self.focus_grid(window, cx);
+                return self.play_source_tracks(tracks, Command::PlayAlbum, None, cx);
+            }
+            Control::Action(action) => {
+                if let Some(subject) = loc.page.subject.as_deref()
+                    && let Some(provider) = &self.source.selected
+                    && let Err(error) = api::subject_action(provider, subject.clone(), &action, cx)
+                {
+                    self.notify_error(error, cx);
+                }
+                self.focus_grid(window, cx);
+                return;
+            }
+            Control::Destination(i) => i,
+        };
+        let Some(request) = loc.destination(index) else { return };
+        if let Request::Detail { id, .. } = request {
+            if let Some(provider) = self.source.selected.clone() {
+                self.open_source_detail(&provider, id, window, cx);
+            }
+        } else {
+            if loc.selected_category() != Some(index) {
+                self.filter.update(cx, |f, cx| f.set_text(loc.query(), window, cx));
+                self.fetch_source(request, cx);
+            }
+            self.focus_grid(window, cx);
+        }
+        self.center.update(cx, |_, cx| cx.notify());
+    }
+
+    pub(super) fn navigation_command(&mut self, cmd: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let controls = self.source.controls(cx);
+        let count = controls.len();
+        let split =
+            controls.iter().position(|(_, control)| matches!(control, Control::Play { .. } | Control::Action(_)));
+        let back = usize::from(!self.source.history.is_empty());
+        let Some(loc) = self.source.current.as_mut() else { return false };
+        if count == 0 {
+            return false;
+        }
+        let next = match (loc.native.navigation, cmd) {
+            (None, Command::Move(Direction::Up)) if loc.scroll_index() == 0 || loc.page.sections.is_empty() => {
+                if let Some(grid) = &loc.native.grid {
+                    if grid.update(cx, |g, cx| g.step(super::super::grid_step(Direction::Up), cx)) {
+                        return true;
+                    }
+                } else if loc.cursor != 0 {
+                    return false;
+                }
+                Some(split.unwrap_or((back + loc.selected_category().unwrap_or(0)).min(count - 1)))
+            }
+            (Some(i), Command::Move(Direction::Up)) if split.is_some_and(|s| i >= s && s > 0) => {
+                Some(back.min(split.unwrap() - 1))
+            }
+            (Some(i), Command::Move(Direction::Down)) if split.is_some_and(|s| i < s) => split,
+            (Some(i), Command::Move(Direction::Left)) => Some(i.saturating_sub(1)),
+            (Some(i), Command::Move(Direction::Right)) => Some((i + 1).min(count - 1)),
+            (Some(i), Command::Open | Command::Activate) => {
+                self.follow_navigation(i, window, cx);
+                return true;
+            }
+            (Some(_), Command::Move(Direction::Down) | Command::Back | Command::Close) => None,
+            (Some(_), Command::Move(Direction::Up)) => return true,
+            (Some(_), Command::ContextMenu) if loc.page.subject.is_some() => {
+                let position = loc.native.scroll.bounds().center();
+                self.subject_menu(position, cx);
+                return true;
+            }
+            (Some(_), _) => {
+                loc.focus_navigation(None, cx);
+                self.center.update(cx, |_, cx| cx.notify());
+                return false;
+            }
+            _ => return false,
+        };
+        loc.focus_navigation(next, cx);
+        self.center.update(cx, |_, cx| cx.notify());
+        true
+    }
+}
+
+pub(super) fn header(
+    owner: &Entity<MainWindow>,
+    loc: &Location,
+    source: &Browser,
+    frame: &Frame,
+    actions: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Div> {
+    let selected = loc.selected_category();
+    let mut bar = div().flex().flex_wrap().items_center().gap_2().pb_2();
+    if let Some(previous) = source.history.last().filter(|_| !actions) {
+        if loc.page.heading.is_none()
+            && let Request::Detail { id, .. } = &loc.request
+        {
+            let title = previous
+                .page
+                .links
+                .iter()
+                .find(|l| &l.id == id)
+                .map(|l| &l.title)
+                .or_else(|| previous.page.items.iter().find(|item| &item.id == id).map(|item| &item.title));
+            if let Some(title) = title {
+                bar = bar.child(
+                    div()
+                        .max_w(px(280.))
+                        .truncate()
+                        .text_size(px(text::TITLE.size))
+                        .font_family(frame.display_font.clone())
+                        .font_weight(FontWeight::BOLD)
+                        .child(title.clone()),
+                );
+            }
+        }
+    } else if !actions && loc.page.links.is_empty() && loc.page.categories.is_empty() {
+        return None;
+    }
+    for (i, (title, control)) in source.controls(cx).into_iter().enumerate() {
+        if matches!(control, Control::Play { .. } | Control::Action(_)) != actions {
+            continue;
+        }
+        let pick = owner.clone();
+        let primary = matches!(control, Control::Destination(index) if selected==Some(index))
+            || matches!(control, Control::Play { shuffle: false });
+        let style = if primary { ButtonStyle::Primary } else { ButtonStyle::Secondary };
+        let button = if matches!(&control, Control::Action(id) if id == "like" || id == "unlike")
+            && let Some(subject) = loc.page.subject.as_deref()
+        {
+            honeyamp_ui::controls::like_button(
+                ("source-navigation", i),
+                subject.liked == Some(true),
+                title.into(),
+                window,
+                cx,
+            )
+            .on_click(move |_, w, cx| {
+                cx.stop_propagation();
+                pick.update(cx, |m, cx| m.follow_navigation(i, w, cx));
+            })
+            .into_any_element()
+        } else {
+            Button::new(("source-navigation", i), title)
+                .style(style)
+                .on_click(move |_, w, cx| {
+                    pick.update(cx, |m, cx| m.follow_navigation(i, w, cx));
+                })
+                .into_any_element()
+        };
+        bar = bar.child(
+            div()
+                .rounded_full()
+                .border_1()
+                .border_color(if loc.native.navigation == Some(i) {
+                    frame.palette.text
+                } else {
+                    frame.palette.white(0.)
+                })
+                .child(button),
+        );
+    }
+    Some(bar)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Location, Reply, Request};
+    #[test]
+    fn category_switch_preserves_query_and_clears_pagination() {
+        let request = Request::Search { query: "album:radiohead".into(), cursor: Some("next".into()) };
+        let Reply::Page(page) = request
+            .reply(serde_json::json!({
+                "items":[], "selected_category":"album:",
+                "categories":[{"prefix":"track:","title":"Tracks"},{"prefix":"album:","title":"Albums"}]
+            }))
+            .unwrap()
+        else {
+            panic!()
+        };
+        let loc = Location { request, page: *page, cursor: 0, native: Default::default() };
+        assert_eq!(loc.query(), "radiohead");
+        assert_eq!(loc.selected_category(), Some(1));
+        assert_eq!(loc.destination(0), Some(Request::Search { query: "track:radiohead".into(), cursor: None }));
+        assert_eq!(loc.destination(2), None);
+    }
+}

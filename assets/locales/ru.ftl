@@ -543,6 +543,7 @@ source-next = Следующая страница
 source-back = Назад
 source-loading = Загрузка…
 source-empty = Ничего не найдено.
+source-load-error = Не удалось загрузить страницу
 plugins-actions = Действия
 plugins-stop-action = Остановить { $action }
 plugins-official = Подключить официальный каталог

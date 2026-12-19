@@ -148,6 +148,14 @@ pub(crate) fn stop_plugins(cx: &mut App) {
     }
 }
 
+pub(crate) fn source_login(source: &super::SourceId, cx: &App) -> Option<(String, String)> {
+    let actions = &cx.try_global::<Directory>()?.background;
+    actions.specs.iter().find_map(|((id, action), spec)| {
+        (id == &source.0 && spec.digest == source.1 && spec.mode == ActionMode::Login)
+            .then(|| (action.clone(), spec.label.clone()))
+    })
+}
+
 pub(super) fn handles(id: &str, action: &str, cx: &App) -> bool {
     cx.try_global::<Directory>().is_some_and(|d| d.background.specs.contains_key(&(id.into(), action.into())))
 }
@@ -521,11 +529,18 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             let Some(run) = actions.running.remove(&key) else { return };
             let stopped = run.stop.load(Ordering::Acquire);
             let current = actions.specs.get(&key).is_some_and(|s| s.digest == digest);
+            let signed_in = !stopped && current && result.is_ok() && actions.specs[&key].mode == ActionMode::Login;
             super::external::finish(chip, cx);
             crate::panels::finish(chip, cx);
             refresh(cx);
             if !current {
                 return;
+            }
+            if signed_in
+                && super::active_library(cx).is_some_and(|s| s.0 == key.0 && s.1 == digest)
+                && let Some(window) = app::main_window(cx)
+            {
+                let _ = window.update(cx, |main, _, cx| main.refresh_source(cx));
             }
             if !stopped && may_rescan && result.as_ref().is_ok_and(|v| v["rescan"] == true) {
                 player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Rescan));

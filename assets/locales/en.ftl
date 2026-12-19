@@ -532,6 +532,7 @@ source-next = Next page
 source-back = Back
 source-loading = Loading…
 source-empty = No results.
+source-load-error = Could not load this page
 plugins-actions = Actions
 plugins-stop-action = Stop { $action }
 plugins-official = Connect official catalog

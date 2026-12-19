@@ -506,6 +506,7 @@ mod tests {
             album: "Night".into(),
             duration_ms: 42000,
             radio_cursor: None,
+            station_id: None,
             event_context: None,
             extension: "flac".into(),
         };

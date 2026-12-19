@@ -532,6 +532,7 @@ source-next = Next page
 source-back = Astern
 source-loading = Hauling in…
 source-empty = No catch.
+source-load-error = Lost this chart at sea
 plugins-actions = Actions
 plugins-stop-action = Stop { $action }
 plugins-official = Connect official catalog

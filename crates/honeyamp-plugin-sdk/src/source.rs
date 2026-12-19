@@ -14,9 +14,47 @@ pub enum Layout {
 pub struct Page {
     items: Vec<Value>,
     sections: Vec<Value>,
+    links: Vec<Value>,
+    heading: Option<Value>,
+    subject: Option<Value>,
+    action_labels: serde_json::Map<String, Value>,
+    liked_collection: bool,
+    categories: Vec<Value>,
+    selected_category: Option<String>,
 }
 
 impl Page {
+    /// Mark a browse or detail page of favorites when the host sends `liked_collection`.
+    pub fn liked_collection(&mut self) {
+        self.liked_collection = true;
+    }
+
+    /// Localize a declared action when the host sends `action_labels`.
+    pub fn action_label(&mut self, id: &str, label: &str) {
+        self.action_labels.insert(id.into(), label.into());
+    }
+
+    /// The non-playable detail item whose actions belong in this page's heading.
+    pub fn subject(&mut self, item: Value) {
+        self.subject = Some(item);
+    }
+
+    /// Add a page title and optional thumbnail when the host sends `links`.
+    pub fn heading(&mut self, title: &str, subtitle: Option<&str>, artwork: Option<&str>) {
+        self.heading = Some(json!({"title":title,"subtitle":subtitle,"artwork":artwork}));
+    }
+
+    /// Add a detail shortcut above the content when the host sends `links`.
+    pub fn link(&mut self, id: &str, title: &str) {
+        self.links.push(json!({"id":id,"title":title}));
+    }
+
+    /// The selected prefix must match one of the (prefix, title) pairs.
+    pub fn categories(&mut self, selected: &str, choices: &[(&str, &str)]) {
+        self.selected_category = Some(selected.into());
+        self.categories = choices.iter().map(|(prefix, title)| json!({"prefix":prefix,"title":title})).collect();
+    }
+
     /// Add one section. Empty sections have no heading.
     pub fn section(&mut self, title: &str, layout: Layout, items: impl IntoIterator<Item = Value>) {
         let start = self.items.len();
@@ -28,7 +66,27 @@ impl Page {
 
     /// The cursor belongs to the provider. Omit it on the last page.
     pub fn finish(self, next_cursor: Option<&str>) -> Value {
-        json!({"sections":self.sections,"items":self.items,"next_cursor":next_cursor})
+        let mut page = json!({"sections":self.sections,"items":self.items,"next_cursor":next_cursor});
+        if self.liked_collection {
+            page["liked_collection"] = json!(true);
+        }
+        if let Some(heading) = self.heading {
+            page["heading"] = heading;
+        }
+        if let Some(subject) = self.subject {
+            page["subject"] = subject;
+        }
+        if !self.action_labels.is_empty() {
+            page["action_labels"] = Value::Object(self.action_labels);
+        }
+        if !self.links.is_empty() {
+            page["links"] = Value::Array(self.links);
+        }
+        if let Some(selected) = self.selected_category {
+            page["categories"] = Value::Array(self.categories);
+            page["selected_category"] = Value::String(selected);
+        }
+        page
     }
 }
 
@@ -46,6 +104,27 @@ pub fn form(id: &str, title: &str, fields: &[(&str, &str)], submit: &str) -> Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn navigation_never_occupies_a_result_slot() {
+        let mut search = Page::default();
+        search.categories("track:", &[("track:", "Tracks"), ("album:", "Albums")]);
+        let output = search.finish(None);
+        assert_eq!(output["selected_category"], "track:");
+        assert_eq!(output["categories"][1]["prefix"], "album:");
+        assert_eq!(output["items"], json!([]));
+        assert!(output.get("links").is_none());
+        assert!(output.get("liked_collection").is_none());
+        let mut detail = Page::default();
+        detail.liked_collection();
+        detail.heading("Sky", None, None);
+        detail.link("all", "All tracks");
+        let output = detail.finish(None);
+        assert_eq!(output["links"][0]["id"], "all");
+        assert_eq!(output["heading"]["title"], "Sky");
+        assert_eq!(output["liked_collection"], true);
+        assert!(output.get("categories").is_none());
+    }
+
     #[test]
     fn sections_preserve_occurrences_and_skip_empty_groups() {
         let mut page = Page::default();

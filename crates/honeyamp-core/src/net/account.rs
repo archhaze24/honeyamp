@@ -25,7 +25,24 @@ pub enum Credential {
 type Result<T> = std::result::Result<T, String>;
 type Keychain = dyn Fn(String, Credential) -> Result<Option<Vec<u8>>> + Send + Sync;
 static KEYCHAIN: OnceLock<Box<Keychain>> = OnceLock::new();
-const SIGN_IN: &str = "Sign in to this music service.";
+/// Source requests can offer the provider's approved sign-in action for this failure.
+pub const SIGN_IN: &str = "Sign in to this music service.";
+// A hint for optional personalized metadata. Never use it to authorize a request.
+static ACTIVE: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
+
+pub fn has_session(key: &str) -> bool {
+    ACTIVE.lock().is_ok_and(|set| set.contains(key))
+}
+
+fn remember_session(key: &str, active: bool) {
+    if let Ok(mut set) = ACTIVE.lock() {
+        if active {
+            set.insert(key.to_owned());
+        } else {
+            set.remove(key);
+        }
+    }
+}
 const DENIED: &str = "Account access cancelled.";
 const INVALID: &str = "The service returned an invalid token response.";
 
@@ -262,12 +279,15 @@ pub fn login(
             exchange(account, &client, Some(grant), None, Instant::now() + Duration::from_secs(15), &allowed)?
         }
     };
-    save_session(key, account.client_id.is_none(), &client, &tokens, &allowed)
+    save_session(key, account.client_id.is_none(), &client, &tokens, &allowed)?;
+    remember_session(key, true);
+    Ok(())
 }
 
 pub fn logout(key: &str) -> Result<()> {
     let lock = lock(key);
     let _guard = lock.lock().map_err(|_| DENIED)?;
+    remember_session(key, false);
     keychain(key, Credential::Delete).map(|_| ())
 }
 
@@ -328,7 +348,10 @@ pub fn request(
     if !allowed() {
         return Err(DENIED.into());
     }
-    let bytes = keychain(key, Credential::Read)?.ok_or(SIGN_IN)?;
+    let bytes = keychain(key, Credential::Read)?.ok_or_else(|| {
+        remember_session(key, false);
+        SIGN_IN
+    })?;
     let (client, mut current) = if account.client_id.is_some() {
         (Client::load(account, key)?, serde_json::from_slice(&bytes).map_err(|_| SIGN_IN)?)
     } else {
@@ -371,6 +394,9 @@ pub fn request(
             return Err(DENIED.into());
         }
         let mut reply = json!({"status":status});
+        if status == 401 || status == 403 {
+            remember_session(key, false);
+        }
         if response.status().is_success() {
             let bytes = plugin_http::read_body(response.into_body().into_reader(), 512 * 1024, allowed)?;
             let text = String::from_utf8(bytes).map_err(|_| "Expected UTF-8.")?;
@@ -381,6 +407,7 @@ pub fn request(
                 return Err("Account response withheld.".into());
             }
             reply["text"] = text.into();
+            remember_session(key, true);
         } else if status == 429 {
             if let Some(delay) = response
                 .headers()

@@ -559,6 +559,8 @@ impl PlaylistPress {
 
 /// The album grid view.
 pub struct AlbumGrid {
+    likes: std::collections::HashMap<(AlbumKey, Option<usize>), (bool, SharedString)>,
+    liked_collection: bool,
     model: Model,
     cursor_enabled: bool,
     panel_end: Option<bool>,
@@ -648,6 +650,10 @@ pub(crate) fn collage_cells<T>(
 }
 
 impl EventEmitter<GridEvent> for AlbumGrid {}
+
+/// The tile itself, or a track inside its open panel.
+pub struct LikeEvent(pub AlbumKey, pub Option<usize>);
+impl EventEmitter<LikeEvent> for AlbumGrid {}
 impl EventEmitter<PlaylistEvent> for AlbumGrid {}
 
 impl Focusable for AlbumGrid {
@@ -670,6 +676,8 @@ impl AlbumGrid {
         Self {
             model: Model::new(albums),
             cursor_enabled: true,
+            likes: Default::default(),
+            liked_collection: false,
             panel_end: None,
             playlist_editing: false,
             playlist_press: None,
@@ -708,6 +716,44 @@ impl AlbumGrid {
             self.cursor_enabled = enabled;
             cx.notify();
         }
+    }
+
+    /// Only provider items with a declared action have a heart.
+    pub fn set_track_likes(
+        &mut self,
+        likes: std::collections::HashMap<(AlbumKey, Option<usize>), (bool, SharedString)>,
+        liked_collection: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.likes != likes || self.liked_collection != liked_collection {
+            self.liked_collection = liked_collection;
+            self.likes = likes;
+            cx.notify();
+        }
+    }
+
+    fn like_control(
+        &self,
+        key: AlbumKey,
+        track: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Stateful<Div>> {
+        let (liked, label) = self.likes.get(&(key, track))?;
+        Some(
+            crate::controls::like_button(
+                ("like", track.map_or(key.0, |i| u64::MAX - i as u64)),
+                *liked,
+                label.clone(),
+                window,
+                cx,
+            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                cx.stop_propagation();
+                window.focus(&this.focus, cx);
+                cx.emit(LikeEvent(key, track));
+            })),
+        )
     }
 
     /// Follow the same keyboard focus and sidebar animation as the library.
@@ -1887,6 +1933,17 @@ impl AlbumGrid {
                 }
             }))
             .child(art)
+            .children(
+                self.like_control(key, None, window, cx)
+                    .filter(|_| {
+                        !self.liked_collection
+                            || self.pointer_tile == Some(key)
+                            || (self.cursor_enabled && self.focus.is_focused(window) && self.model.selected == index)
+                    })
+                    .map(|heart| {
+                        div().absolute().top_1().right_1().rounded_full().bg(palette.black(0.62)).child(heart)
+                    }),
+            )
             .children(self.visual.cover(Scope::Tiles, index, key, side, frame))
             .children(notes);
         let Some(title) = caption else {
@@ -2480,6 +2537,10 @@ impl AlbumGrid {
                             dim_shift,
                             palette,
                             info,
+                            self.like_control(key, Some(track_index), window, cx).map(|heart| {
+                                let liked = self.likes[&(key, Some(track_index))].0;
+                                heart.opacity(if liked || drawn { 1. } else { hover })
+                            }),
                         );
                         if self.playlist_editing && self.open_album() == Some(key) && self.visual_count().is_none() {
                             line = line.on_mouse_down(
@@ -2961,6 +3022,7 @@ fn track_line(
     dim_shift: f32,
     palette: &Palette,
     info: Option<(&TrackSource, Div, f32)>,
+    heart: Option<gpui::Stateful<Div>>,
 ) -> gpui::Stateful<Div> {
     let white = |alpha: f32| palette.white(alpha);
     let track = &body.details.tracks[track_index];
@@ -3056,6 +3118,7 @@ fn track_line(
         .child(number)
         .children(mark)
         .child(content)
+        .children(heart)
         .child(
             div()
                 .flex_none()

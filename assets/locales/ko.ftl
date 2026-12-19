@@ -529,6 +529,7 @@ source-next = 다음 페이지
 source-back = 뒤로
 source-loading = 불러오는 중…
 source-empty = 검색 결과가 없습니다.
+source-load-error = 페이지를 불러올 수 없습니다
 plugins-actions = 작업
 plugins-stop-action = { $action } 중지
 plugins-official = 공식 카탈로그 연결

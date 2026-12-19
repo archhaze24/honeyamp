@@ -2767,6 +2767,7 @@ dependencies = [
  "block2 0.6.2",
  "clap",
  "embed-resource",
+ "fastrand",
  "futures-util",
  "global-hotkey",
  "gpui-unofficial",
