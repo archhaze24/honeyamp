@@ -68,6 +68,7 @@ pub mod history;
 mod history_sync;
 pub mod keymap;
 pub mod keys;
+pub mod media_cache;
 pub mod net;
 pub mod paths;
 pub mod player;

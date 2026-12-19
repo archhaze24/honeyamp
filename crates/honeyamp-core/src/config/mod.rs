@@ -73,6 +73,8 @@ impl Default for LibraryConfig {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct NetworkConfig {
+    /// Disk budget for authorized audio ranges. Zero disables storage.
+    pub audio_cache_gib: u16,
     /// Fetch lyrics from LRCLIB and artist pictures from MusicBrainz and Wikimedia,
     /// until `network` changes it. Off, honeyamp makes no network request at all.
     pub enabled: bool,
@@ -82,7 +84,7 @@ pub struct NetworkConfig {
 
 impl Default for NetworkConfig {
     fn default() -> Self {
-        NetworkConfig { enabled: true, private_server: None }
+        NetworkConfig { audio_cache_gib: 5, enabled: true, private_server: None }
     }
 }
 
@@ -513,7 +515,7 @@ impl Config {
     pub fn after_load_error() -> Self {
         Self {
             startup_fallback: true,
-            network: NetworkConfig { enabled: false, private_server: None },
+            network: NetworkConfig { enabled: false, ..NetworkConfig::default() },
             ..Self::default()
         }
     }
@@ -699,6 +701,19 @@ mod tests {
 
     fn load(text: &str) -> LoadedConfig {
         Config::from_toml(text).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    #[test]
+    fn audio_budget_accepts_whole_gibibytes_including_zero() {
+        assert_eq!(Config::default().network.audio_cache_gib, 5);
+        for value in [0, 1, 25, u16::MAX] {
+            let loaded = load(&format!("[network]\naudio_cache_gib = {value}"));
+            assert!(loaded.warnings.is_empty());
+            assert_eq!(loaded.config.network.audio_cache_gib, value);
+        }
+        for invalid in ["-1", "1.5", "65536"] {
+            assert!(Config::from_toml(&format!("[network]\naudio_cache_gib = {invalid}")).is_err());
+        }
     }
 
     fn error(text: &str) -> (Option<(usize, usize)>, ConfigProblem) {

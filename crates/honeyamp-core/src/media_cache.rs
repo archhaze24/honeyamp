@@ -1,0 +1,222 @@
+//! Profile-local media. The caller must validate live grants before using a hit.
+mod source;
+use rusqlite::{Connection, OptionalExtension, params};
+use sha2::{Digest, Sha256};
+pub use source::SourceCache;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
+
+const GIB: u64 = 1 << 30;
+const METADATA: u64 = 512 << 20;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CacheKind {
+    Audio,
+    Metadata,
+    All,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CacheUsage {
+    pub audio_bytes: u64,
+    pub metadata_bytes: u64,
+}
+
+#[derive(Clone)]
+pub struct MediaCache {
+    pub(crate) audio: Store,
+    metadata: Store,
+}
+
+#[derive(Clone)]
+pub(crate) struct Store {
+    path: Arc<PathBuf>,
+    limit: Arc<AtomicU64>,
+}
+
+impl MediaCache {
+    pub(crate) fn new(root: &Path, gib: u16) -> Self {
+        let cache = Self {
+            audio: Store::new(root, "audio-v1.sqlite", u64::from(gib) * GIB),
+            metadata: Store::new(root, "metadata-v1.sqlite", METADATA),
+        };
+        if cache.audio.path.exists() {
+            cache.trim_audio();
+        }
+        cache
+    }
+
+    pub(crate) fn set_limit(&self, gib: u16) {
+        let limit = u64::from(gib) * GIB;
+        if self.audio.limit.swap(limit, Ordering::Relaxed) > limit {
+            self.trim_audio();
+        }
+    }
+
+    fn trim_audio(&self) {
+        let audio = self.audio.clone();
+        let _ = std::thread::Builder::new().name("ha-cache-trim".into()).spawn(move || {
+            let _ = audio.write(None);
+        });
+    }
+
+    /// Payload bytes, excluding SQLite overhead. Run on a worker.
+    pub fn usage(&self) -> io::Result<CacheUsage> {
+        Ok(CacheUsage { audio_bytes: self.audio.size()?, metadata_bytes: self.metadata.size()? })
+    }
+
+    /// Drop stored data without interrupting an active decoder. Run on a worker.
+    pub fn clear(&self, kind: CacheKind) -> io::Result<()> {
+        if kind != CacheKind::Metadata {
+            self.audio.clear()?;
+        }
+        if kind != CacheKind::Audio {
+            self.metadata.clear()?;
+        }
+        Ok(())
+    }
+}
+
+/// Length prefixes keep adjacent variable-length fields unambiguous.
+pub(crate) fn key(parts: &[&[u8]]) -> [u8; 32] {
+    let mut hash = Sha256::new();
+    for part in parts {
+        hash.update((part.len() as u64).to_le_bytes());
+        hash.update(part);
+    }
+    hash.finalize().into()
+}
+
+impl Store {
+    fn new(root: &Path, file: &str, limit: u64) -> Self {
+        Self { path: Arc::new(root.join("media").join(file)), limit: Arc::new(AtomicU64::new(limit)) }
+    }
+
+    fn open(&self) -> io::Result<Connection> {
+        let mut dir = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut dir, 0o700);
+        dir.recursive(true).create(self.path.parent().unwrap())?;
+        let db = Connection::open(&*self.path).map_err(io::Error::other)?;
+        db.busy_timeout(std::time::Duration::from_millis(250)).map_err(io::Error::other)?;
+        db.execute_batch(
+            "PRAGMA auto_vacuum=FULL;
+             CREATE TABLE IF NOT EXISTS entries (
+                 id BLOB PRIMARY KEY, used INTEGER NOT NULL, size INTEGER NOT NULL,
+                 checksum BLOB NOT NULL, data BLOB NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS lru ON entries(used, size);",
+        )
+        .map_err(io::Error::other)?;
+        Ok(db)
+    }
+
+    fn size(&self) -> io::Result<u64> {
+        if !self.path.try_exists()? {
+            return Ok(0);
+        }
+        total(&self.open()?).map_err(io::Error::other)
+    }
+
+    fn clear(&self) -> io::Result<()> {
+        if self.path.try_exists()? {
+            self.open()?.execute("DELETE FROM entries", []).map_err(io::Error::other)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn get(&self, id: &[u8; 32], max: usize) -> Option<Vec<u8>> {
+        if self.limit.load(Ordering::Relaxed) == 0 {
+            return None;
+        }
+        let db = self.open().ok()?;
+        let (checksum, data): (Vec<u8>, Vec<u8>) = db
+            .query_row(
+                "UPDATE entries SET used=(SELECT max(used)+1 FROM entries)
+             WHERE id=?1 AND length(data)<=?2 RETURNING checksum,data",
+                params![id, max as i64],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .ok()??;
+        (checksum == key(&[&data])).then_some(data)
+    }
+
+    pub(crate) fn put(&self, id: &[u8; 32], data: &[u8]) {
+        if !data.is_empty() && data.len() as u64 <= self.limit.load(Ordering::Relaxed) {
+            let _ = self.write(Some((id, data)));
+        }
+    }
+
+    fn write(&self, entry: Option<(&[u8; 32], &[u8])>) -> rusqlite::Result<()> {
+        let mut db = self.open().map_err(|_| rusqlite::Error::InvalidPath((*self.path).clone()))?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let limit = self.limit.load(Ordering::Relaxed);
+        if limit == 0 {
+            tx.execute("DELETE FROM entries", [])?;
+            return tx.commit();
+        }
+        if let Some((id, data)) = entry {
+            tx.execute(
+                "INSERT OR REPLACE INTO entries VALUES
+                 (?1,(SELECT coalesce(max(used),0)+1 FROM entries),?2,?3,?4)",
+                params![id, data.len() as i64, key(&[data]), data],
+            )?;
+        }
+        let mut size = total(&tx)?;
+        while size > limit {
+            let removed: i64 = tx.query_row(
+                "DELETE FROM entries WHERE rowid=(SELECT rowid FROM entries ORDER BY used LIMIT 1) RETURNING size",
+                [],
+                |r| r.get(0),
+            )?;
+            size = size.saturating_sub(removed as u64);
+        }
+        tx.commit()
+    }
+}
+
+fn total(db: &Connection) -> rusqlite::Result<u64> {
+    db.query_row("SELECT coalesce(sum(size),0) FROM entries", [], |r| r.get::<_, i64>(0).map(|size| size as u64))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn budget_survives_restart_and_hits_update_recency() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = MediaCache::new(root.path(), 5);
+        let audio = &cache.audio;
+        audio.limit.store(5, Ordering::Relaxed);
+        audio.put(&[1; 32], b"aa");
+        audio.put(&[2; 32], b"bb");
+        assert_eq!(audio.get(&[1; 32], 2).unwrap(), b"aa");
+        audio.put(&[3; 32], b"ccc");
+        assert!(audio.get(&[2; 32], 2).is_none());
+        cache.metadata.put(&[1; 32], b"art");
+        let reopened = MediaCache::new(root.path(), 5);
+        assert_eq!(reopened.usage().unwrap(), CacheUsage { audio_bytes: 5, metadata_bytes: 3 });
+        assert_eq!(reopened.audio.get(&[1; 32], 2).unwrap(), b"aa");
+        reopened.clear(CacheKind::Metadata).unwrap();
+        assert_eq!(reopened.usage().unwrap().audio_bytes, 5);
+        reopened.clear(CacheKind::All).unwrap();
+        assert_eq!(reopened.usage().unwrap(), CacheUsage::default());
+    }
+
+    #[test]
+    fn disabled_and_corrupt_entries_are_misses() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = MediaCache::new(root.path(), 0);
+        cache.audio.put(&[0; 32], b"audio");
+        assert_eq!(cache.usage().unwrap().audio_bytes, 0);
+        cache.metadata.put(&[0; 32], b"image");
+        cache.metadata.open().unwrap().execute("UPDATE entries SET data=x'00'", []).unwrap();
+        assert!(cache.metadata.get(&[0; 32], 100).is_none());
+    }
+}

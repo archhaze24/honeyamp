@@ -306,6 +306,7 @@ struct ServiceTiming {
 /// The way every request goes: refused while the network is off, spaced per service.
 #[derive(Clone)]
 pub(crate) struct Gate {
+    pub(crate) media_cache: Option<crate::media_cache::MediaCache>,
     http: Arc<dyn Http>,
     registry: Option<std::path::PathBuf>,
     switch: NetworkSwitch,
@@ -325,6 +326,7 @@ pub(crate) struct Gate {
 impl Gate {
     pub(crate) fn new(http: Arc<dyn Http>, switch: NetworkSwitch) -> Gate {
         Gate {
+            media_cache: None,
             http,
             registry: None,
             switch,

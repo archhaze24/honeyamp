@@ -1490,6 +1490,10 @@ impl LivePlayer {
 }
 
 impl Player for LivePlayer {
+    fn media_cache(&self) -> Option<honeyamp_core::media_cache::MediaCache> {
+        self.shared.borrow().core.as_ref().map(CorePlayer::media_cache)
+    }
+
     fn album_search(&self) -> Option<(honeyamp_core::player::AlbumSearch, CoverCache)> {
         let shared = self.shared.borrow();
         Some((shared.core.as_ref()?.album_search(), shared.cache.clone()))

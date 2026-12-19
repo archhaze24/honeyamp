@@ -193,6 +193,18 @@ pub fn fetch_status_for_server(
     allowed: impl Fn() -> bool,
     server: Option<&PrivateServer>,
 ) -> Result<(HttpResponse, Option<Duration>), String> {
+    fetch_media(url, host, max_bytes, timeout, allowed, server).map(|(response, retry, _)| (response, retry))
+}
+
+/// Return an optional storage lifetime alongside the response and retry delay.
+pub fn fetch_media(
+    url: &str,
+    host: &str,
+    max_bytes: usize,
+    timeout: Duration,
+    allowed: impl Fn() -> bool,
+    server: Option<&PrivateServer>,
+) -> Result<(HttpResponse, Option<Duration>, Option<Duration>), String> {
     if timeout.is_zero() {
         return Err(DENIED.into());
     }
@@ -208,7 +220,27 @@ pub fn fetch_status_for_server(
     let status = response.status().as_u16();
     let retry_after = response.headers().get("retry-after").and_then(|value| value.to_str().ok());
     let delay = retry_after.and_then(|value| super::retry_delay(value, super::unix_now()));
-    finish(status, delay, response.into_body().into_reader(), max_bytes, allowed)
+    let lifetime = storage_lifetime(response.headers());
+    let (response, retry) = finish(status, delay, response.into_body().into_reader(), max_bytes, allowed)?;
+    Ok((response, retry, lifetime))
+}
+
+pub(super) fn storage_lifetime(headers: &ureq::http::HeaderMap) -> Option<Duration> {
+    let mut seconds = 86400;
+    for header in headers.get_all("cache-control") {
+        for directive in header.to_str().ok()?.split(',') {
+            let mut parts = directive.trim().splitn(2, '=');
+            match parts.next()?.trim().to_ascii_lowercase().as_str() {
+                "no-store" | "no-cache" | "must-revalidate" => return None,
+                "max-age" => seconds = seconds.min(parts.next()?.trim().trim_matches('"').parse::<u64>().ok()?),
+                _ => {}
+            }
+        }
+    }
+    if let Some(age) = headers.get("age") {
+        seconds = seconds.saturating_sub(age.to_str().ok()?.parse().ok()?);
+    }
+    (seconds > 0).then(|| Duration::from_secs(seconds))
 }
 
 fn finish(
@@ -345,6 +377,18 @@ address = "{address}"
         assert!(fetch(url, "example.org", 1, || panic!("wrong host")).is_err());
         assert_eq!(fetch(url, "api.example.org", 1, || false).unwrap_err(), DENIED);
         assert_eq!(fetch_status_for(url, "api.example.org", 1, Duration::ZERO, || true).unwrap_err(), DENIED);
+    }
+
+    #[test]
+    fn media_lifetime_honors_revalidation_and_age() {
+        let mut headers = ureq::http::HeaderMap::new();
+        headers.insert("cache-control", "private, max-age=60".parse().unwrap());
+        headers.insert("age", "10".parse().unwrap());
+        assert_eq!(storage_lifetime(&headers), Some(Duration::from_secs(50)));
+        headers.append("cache-control", "No-Store".parse().unwrap());
+        assert_eq!(storage_lifetime(&headers), None);
+        headers.insert("cache-control", "no-cache".parse().unwrap());
+        assert_eq!(storage_lifetime(&headers), None);
     }
 
     #[test]

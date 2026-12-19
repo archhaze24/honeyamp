@@ -234,6 +234,7 @@ impl Source {
         let path = gate.registry.clone().ok_or_else(denied)?;
         let epoch = gate.switch.0.load(Ordering::Acquire);
         let server = gate.server.clone().filter(|s| s.plugin() == self.item.provider);
+        let media_cache = gate.media_cache.clone();
         let online = move || {
             gate.is_on()
                 && gate.switch.0.load(Ordering::Acquire) == epoch
@@ -245,6 +246,7 @@ impl Source {
         let db = Registry::open(&path).map_err(|_| denied())?;
         let item = self.item.clone();
         let installed = db.get(&item.provider).map_err(|_| denied())?;
+        let session = db.session_epoch(&item.provider, item.digest).ok();
         let account = installed
             .manifest
             .account
@@ -273,12 +275,31 @@ impl Source {
                 _ => None,
             })
             .collect();
-        let targets = super::stream::Targets::new(&domain, hosts, server);
+        let mut targets = super::stream::Targets::new(&domain, hosts, server);
+        // Stream serialization omits the signed URL and includes format and quality metadata.
+        if targets.cacheable()
+            && let Some(epoch) = session
+            && let Some(cache) = &media_cache
+            && let Ok(metadata) = serde_json::to_vec(&stream)
+        {
+            let scope = crate::media_cache::key(&[
+                item.provider.as_bytes(),
+                &item.digest,
+                &epoch.to_le_bytes(),
+                account.as_deref().unwrap_or_default().as_bytes(),
+                item.id.as_bytes(),
+                domain.as_bytes(),
+                &metadata,
+            ]);
+            targets.cache = Some((cache.audio.clone(), scope));
+        }
         let db = std::sync::Mutex::new(db);
         let allowed = Arc::new(move || {
             online()
                 && db.lock().is_ok_and(|registry| {
                     registry.stream_allowed(&item.provider, item.digest, &domain)
+                        && session
+                            .is_none_or(|epoch| registry.session_epoch(&item.provider, item.digest).ok() == Some(epoch))
                         && account.as_ref().is_none_or(|key| {
                             registry
                                 .account_key(&item.provider, item.digest)
@@ -345,6 +366,48 @@ mod tests {
         registry.install(&package, "local").unwrap();
         registry.approve("music", package.digest()).unwrap();
         (registry, package.digest())
+    }
+
+    #[test]
+    fn page_and_cover_cache_follow_selection_account_and_locale() {
+        use crate::media_cache::{MediaCache, SourceCache};
+        use honeyamp_plugins::source::{Reply, Request, SOURCE};
+        let root = tempfile::tempdir().unwrap();
+        let (mut registry, digest) = install(&root.path().join("plugins.sqlite"), true);
+        registry.select(SOURCE, Some("music")).unwrap();
+        let media = MediaCache::new(root.path(), 5);
+        let req = Request::Search { query: "private-search".into(), cursor: None };
+        let Reply::Page(page) = req
+            .reply(json!({"items":[{"kind":"album","title":"Result","id":"a",
+            "artwork":"https://audio.example.org/a?signature=private-url"}]}))
+            .unwrap()
+        else {
+            panic!()
+        };
+        let url = page.items[0].artwork.as_ref().unwrap();
+        let cache = SourceCache::new(&registry, "music", digest, &media, "en").unwrap();
+        cache.save_preview(&req, &page);
+        cache.save_cover(url, b"art", Duration::from_secs(60));
+        assert_eq!(cache.preview(&req).unwrap().items[0].title, "Result");
+        assert_eq!(cache.cover(url, 3).unwrap(), b"art");
+        assert!(cache.cover(url, 2).is_none());
+        assert!(SourceCache::new(&registry, "music", digest, &media, "ru").unwrap().preview(&req).is_none());
+        let account = registry.account_key("music", digest).unwrap();
+        registry
+            .replace_session("music", digest, &account, || {
+                assert!(cache.preview(&req).is_none());
+                assert!(cache.cover(url, 3).is_none());
+            })
+            .unwrap();
+        let new = SourceCache::new(&registry, "music", digest, &media, "en").unwrap();
+        assert!(new.preview(&req).is_none());
+        assert!(new.cover(url, 3).is_none());
+        new.save_preview(&req, &page);
+        let mut other = Registry::open(&root.path().join("plugins.sqlite")).unwrap();
+        other.revoke("music").unwrap();
+        assert!(new.preview(&req).is_none());
+        let file = std::fs::read(root.path().join("media/metadata-v1.sqlite")).unwrap();
+        assert!(!file.windows(8).any(|s| s == b"private-"));
     }
 
     #[test]

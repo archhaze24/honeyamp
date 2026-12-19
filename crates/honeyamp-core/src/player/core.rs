@@ -105,6 +105,7 @@ pub(crate) type PositionSlot = Arc<Mutex<Option<super::PlaybackProgress>>>;
 
 /// What the player thread starts with.
 pub(crate) struct CoreSetup {
+    pub(crate) media_cache: crate::media_cache::MediaCache,
     pub(crate) profile: Option<crate::net::NetworkPermissions>,
     pub(crate) search: SearchHandle,
     pub(crate) config: Config,
@@ -271,6 +272,7 @@ struct Core {
     /// Whether artist pictures are looked up.
     artist_pictures: NetworkSwitch,
     gate: Option<Gate>,
+    media_cache: crate::media_cache::MediaCache,
     /// Lyrics from LRCLIB for tracks without local synced lyrics.
     online_lyrics: Option<OnlineLyrics>,
     /// The playlist tab follows the configured album views.
@@ -479,6 +481,7 @@ impl Core {
             network: setup.network,
             artist_pictures: setup.artist_pictures,
             gate: setup.gate,
+            media_cache: setup.media_cache,
             online_lyrics,
             view_index,
             order_view: view.clone(),
@@ -3078,6 +3081,7 @@ impl Core {
                 self.refresh_streams(true);
             }
         }
+        self.media_cache.set_limit(config.network.audio_cache_gib);
         self.config = config;
         if recovering {
             self.restore_history_sync();
