@@ -45,11 +45,13 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
 - Global search shows the same cover collage as the grid.
-- Settings now scroll smoothly with the mouse wheel. Clicking a switch keeps keyboard focus on the section list.
+- Settings scroll smoothly with the keyboard and mouse wheel. Press Esc to return from search to the setting you left. Clicking a switch keeps keyboard focus on the section list.
+- Plugin updates highlight new permissions. Cancel to keep your current version, or approve all requested permissions together when you enable the plugin. Before you disable a plugin, you can see which other plugins will stop working and whether you will need to sign in again.
+- For compatible local plugin updates, check the box below the permissions to [enable the update with your saved account](docs/plugins.md#updating-a-plugin-with-a-saved-account). Leave it unchecked to install the update disabled and sign in again later.
 - Album and playlist backgrounds use softer gradients based on the cover colours.
 - LRCLIB and Artist Pictures now use the [plugin SDK](docs/plugins.md#build-the-bundled-providers). Both ship with the player and keep your cached lyrics and photos.
 - In Settings and first-run setup, the keyboard cursor moves smoothly between controls. Switches, menus and permission changes animate too.
-- Commands such as `:network off` now update `config.toml`. honeyamp copies existing preferences into the file once, so later edits take effect with `:reload-config`.
+- Commands such as `:network off` now update `config.toml`. On the first launch after upgrading, preferences saved in the player overwrite matching values in the file. Other settings and comments stay in place. Apply later edits with `:reload-config`.
 
 ### Fixed
 

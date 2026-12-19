@@ -1,10 +1,13 @@
 //! The settings card, scrollable panes and the two types of overlay: a
 //! value list anchored to a control, or a prompt with explicit confirmation.
 
+mod review;
+
 use gpui::{Context, Div, Entity, FontWeight, MouseButton, Rgba, Stateful, Window, div, prelude::*, px, rgb, svg};
 use honeyamp_core::config::{Preference, PreferenceKind};
 use honeyamp_i18n::tr;
 use honeyamp_ui::{
+    controls::Tooltip,
     icon::{Icon, icon},
     motion::{Clock, Motion},
     scrollbar,
@@ -55,6 +58,8 @@ fn section_icon(section: &str, color: Rgba) -> gpui::Svg {
         }
     }
     let data = match if section.starts_with("plugin:") { "plugins" } else { section } {
+        "account" => path!("M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0"),
+        "radio" => path!("M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M8 7q-5 5 0 10m8-10q5 5 0 10M5 4q-8 8 0 16M19 4q8 8 0 16"),
         "general" => path!("M4 5h16M4 12h16M4 19h16M9 2v6m6 1v6m-7 1v6"),
         "library" => path!("M4 3v18m5-18v18m4-17 6 16m-4-1 6-2"),
         "appearance" => path!("M12 3a9 9 0 1 0 0 18c5 0-3-7 4-7h2c5 0 4-11-6-11ZM7 10h1m3-3h1m3 2h1"),
@@ -85,7 +90,7 @@ struct View<'a> {
     state: &'a Settings,
     section: &'a str,
     visible: &'a [Item],
-    scroll: &'a gpui::ScrollHandle,
+    scroll: &'a super::Pane,
     effects: &'a super::PopupMotion,
     outgoing: bool,
     window: &'a Window,
@@ -97,34 +102,17 @@ struct View<'a> {
 }
 
 impl View<'_> {
-    fn wheel(
-        &self,
-        pane: &'static str,
-        scroll: &gpui::ScrollHandle,
-    ) -> impl Fn(&gpui::ScrollEvent, &mut Window, &mut gpui::App) + use<> {
-        let entity = self.entity.clone();
-        let scroll = scroll.clone();
-        // GPUI also applies the wheel delta. Start at the last painted offset,
-        // before that native step, and let the next frame set the actual position.
-        let painted = f32::from(scroll.offset().y);
-        move |event, _, cx| {
-            entity.update(cx, |this, cx| {
-                let Some(state) = &mut this.settings else { return };
-                let gpui::ScrollDelta::Lines(lines) = event.delta else {
-                    // Trackpads already supply pixel-precise motion and momentum.
-                    state.wheel = None;
-                    return;
-                };
-                if state.wheel.as_ref().is_none_or(|wheel| wheel.pane != pane) {
-                    state.wheel =
-                        Some(super::Wheel { pane, scroll: scroll.clone(), spring: super::Spring::rest(painted) });
-                }
-                if let Some(wheel) = &mut state.wheel {
-                    let target = (wheel.spring.target() + lines.y * 44.0).clamp(-f32::from(scroll.max_offset().y), 0.0);
-                    Clock::global(cx).spring_to(&mut wheel.spring, target, super::Spring::SCROLL);
-                    cx.notify();
-                }
-            });
+    fn wheel(&self, pane: &super::Pane) -> impl Fn(&gpui::ScrollEvent, &mut Window, &mut gpui::App) + use<> {
+        let pane = pane.clone();
+        let painted = -f32::from(pane.handle.offset().y);
+        move |event, window, cx| {
+            let gpui::ScrollDelta::Lines(lines) = event.delta else {
+                pane.manual();
+                return;
+            };
+            // GPUI applies the native wheel step too. Start from the painted position.
+            pane.by(-lines.y * 44.0, painted, Clock::global(cx));
+            window.refresh();
             cx.stop_propagation();
         }
     }
@@ -137,6 +125,7 @@ impl View<'_> {
         let entity = self.entity.clone();
         let hovered = self.state.hovered.clone();
         let key = (id, index);
+        let pointer = self.state.keyboard_pointer.clone();
         let hover = self.effects.value(format!("hover-{id}-{index}"), hovered.get() == Some(key));
         row()
             .id(key)
@@ -145,7 +134,21 @@ impl View<'_> {
             .when(hover > 0.0, |button| {
                 button.child(div().absolute().inset_0().rounded(px(8.0)).bg(white(0.09 * hover)))
             })
+            .on_mouse_move({
+                let hovered = hovered.clone();
+                let pointer = pointer.clone();
+                move |event, window, _| {
+                    if pointer.get().is_some_and(|at| at != event.position) {
+                        pointer.set(None);
+                        hovered.set(Some(key));
+                        window.refresh();
+                    }
+                }
+            })
             .on_hover(move |inside, window, _| {
+                if pointer.get().is_some() {
+                    return;
+                }
                 let target = inside.then_some(key);
                 if (*inside || hovered.get() == Some(key)) && hovered.replace(target) != target {
                     window.refresh();
@@ -189,7 +192,8 @@ impl View<'_> {
                         .child("a"),
                 )
             });
-            if row_index.is_none() {
+            if row_index.is_none() && !matches!(self.state.dialog.as_ref().map(|d| &d.prompt), Some(Prompt::Plugin(_)))
+            {
                 return Some(column().min_w_0().gap(px(2.)).child(line).child(small().child(url.to_owned())));
             }
         } else {
@@ -199,8 +203,16 @@ impl View<'_> {
     }
 
     fn button_marker(&self) -> Div {
+        // Absolute children start inside the 1 px button border.
         let edge = px(-4.0);
-        div().absolute().left(edge).top(edge).right(edge).bottom(edge).child(self.state.motion.marker())
+        let radius = px(8.0) - edge - px(1.0);
+        div()
+            .absolute()
+            .left(edge)
+            .top(edge)
+            .right(edge)
+            .bottom(edge)
+            .child(self.state.motion.marker_with_radius(radius))
     }
 
     fn button(&self, id: &'static str, index: usize, event: Event, focused: bool) -> Stateful<Div> {
@@ -336,11 +348,24 @@ impl View<'_> {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .track_scroll(&state.sidebar)
-                    .on_scroll(self.wheel("sidebar", &state.sidebar))
+                    .track_scroll(&state.sidebar.handle)
+                    .on_scroll(self.wheel(&state.sidebar))
                     .children(nav),
             )
             .child(config)
+    }
+
+    fn label_width(&self, label: gpui::SharedString) -> f32 {
+        let run = gpui::TextRun {
+            len: label.len(),
+            font: self.font.clone(),
+            color: rgb(INK).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+
+        f32::from(self.window.text_system().shape_line(label, px(12.0), &[run], None).width).ceil()
     }
 
     fn control(&self, field: &Field, index: usize) -> Div {
@@ -370,7 +395,13 @@ impl View<'_> {
             return row().child(button.child(format!("{}…", tr("settings-edit"))));
         }
         if field.key == "link-add" || field.key.starts_with("link-remove:") {
-            return row().child(button.child(field.name.clone()));
+            let name = field.name.clone();
+            return row().child(
+                button
+                    .max_w(px(if self.narrow { 136. } else { 205. }))
+                    .tooltip(move |_, cx| Tooltip::view(name.clone(), cx))
+                    .child(div().min_w_0().truncate().child(field.name.clone())),
+            );
         }
         let choice = matches!(field.kind, PreferenceKind::Choice(_));
         let mut label = field.display(&field.value);
@@ -378,16 +409,7 @@ impl View<'_> {
             label = state.rows.provider_name(&label);
         }
         let label: gpui::SharedString = label.into();
-        let run = gpui::TextRun {
-            len: label.len(),
-            font: self.font.clone(),
-            color: rgb(INK).into(),
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let text_width =
-            f32::from(self.window.text_system().shape_line(label.clone(), px(12.0), &[run], None).width).ceil();
+        let text_width = self.label_width(label.clone());
         let limit = if self.narrow {
             102.0
         } else if choice {
@@ -414,6 +436,10 @@ impl View<'_> {
                 .child(state.motion.marker())
                 .child(state.input.clone());
         }
+        let button = button.when(natural < text_width + if choice { 41. } else { 23. }, |button| {
+            let full = label.clone();
+            button.tooltip(move |_, cx| Tooltip::view(full.clone(), cx))
+        });
         let anchor = field.bounds.clone();
         let open = state.menu.is_some() && state.index == index;
         row()
@@ -797,8 +823,8 @@ impl View<'_> {
                 .min_h_0()
                 .w_full()
                 .overflow_y_scroll()
-                .track_scroll(self.scroll)
-                .when(!self.outgoing, |list| list.on_scroll(self.wheel("content", self.scroll)))
+                .track_scroll(&self.scroll.handle)
+                .when(!self.outgoing, |list| list.on_scroll(self.wheel(self.scroll)))
                 .px(padding)
                 .pb(padding)
                 .when_some(scrolling_title, |list, title| list.pt(padding).child(title))
@@ -840,7 +866,21 @@ impl View<'_> {
         } else {
             return div();
         };
-        let width = (self.viewport.0 - 20.0).clamp(1.0, 202.0);
+        let labels: Vec<_> = menu
+            .choices
+            .iter()
+            .map(|option| {
+                if menu.sections {
+                    state.rows.title(option)
+                } else if matches!(state.visible[state.index], Item::Provider(_)) {
+                    state.rows.provider_name(option)
+                } else {
+                    state.visible[state.index].label(option)
+                }
+            })
+            .collect();
+        let longest = labels.iter().map(|label| label.chars().count()).max().unwrap_or_default();
+        let width = (self.viewport.0 - 20.0).clamp(1.0, (longest as f32 * 8. + 58.).clamp(202., 360.));
         let left = (f32::from(anchor.right()) - width).min(self.viewport.0 - width - 8.0).max(8.0);
         let search_height = if menu.languages.is_some() { 36.0 } else { 0.0 };
         let count = menu.choices.len().max(1);
@@ -850,18 +890,15 @@ impl View<'_> {
         let up = below < if menu.languages.is_some() { 248.0 + search_height } else { desired } && above > below;
         let available = (if up { above } else { below }).max(64.0);
         let height = self.effects.dimension("choice-height".into(), desired.min(available)).min(available);
-        let top = if up { f32::from(anchor.top()) - height - 4.0 } else { f32::from(anchor.bottom()) + 4.0 };
-        let options = menu.choices.iter().map(String::as_str).enumerate().map(|(index, option)| {
-            let text = if menu.sections {
-                state.rows.title(option)
-            } else if matches!(state.visible[state.index], Item::Provider(_)) {
-                state.rows.provider_name(option)
-            } else {
-                state.visible[state.index].label(option)
-            };
+        let top = (if up { f32::from(anchor.top()) - height - 4.0 } else { f32::from(anchor.bottom()) + 4.0 })
+            .clamp(8., (self.viewport.1 - height - 8.).max(8.));
+        let options = labels.into_iter().enumerate().map(|(index, text)| {
+            let option = &menu.choices[index];
+            let full = text.clone();
             let focused = index == menu.index && !menu.filtering;
             let amount = self.effects.value(format!("option-{option}"), focused);
             self.click("settings-choice", index, Event::Choose(index))
+                .tooltip(move |_, cx| Tooltip::view(full.clone(), cx))
                 .w_full()
                 .h(px(30.0))
                 .px(px(10.0))
@@ -875,7 +912,7 @@ impl View<'_> {
         let thumb = scrollbar::thumb(
             height - 12.0 - search_height,
             menu.choices.len() as f32 * 30.0,
-            -f32::from(menu.scroll.offset().y),
+            -f32::from(menu.scroll.handle.offset().y),
         );
         div()
             .absolute()
@@ -941,8 +978,8 @@ impl View<'_> {
                                 )
                             })
                             .overflow_y_scroll()
-                            .track_scroll(&menu.scroll)
-                            .on_scroll(self.wheel("choices", &menu.scroll))
+                            .track_scroll(&menu.scroll.handle)
+                            .on_scroll(self.wheel(&menu.scroll))
                             .children(options),
                     )
                     .when_some(thumb, |menu, thumb| menu.child(scrollbar::bar(thumb, white(0.28)))),
@@ -957,14 +994,16 @@ impl View<'_> {
             .min_h_0()
             .gap(px(12.0))
             .overflow_y_scroll()
-            .track_scroll(&dialog.scroll)
-            .on_scroll(self.wheel("dialog", &dialog.scroll));
+            .track_scroll(&dialog.scroll.handle)
+            .on_scroll(self.wheel(&dialog.scroll));
         let confirm = match &dialog.prompt {
             Prompt::Plugin(review) => {
                 content = content
-                    .child(bold().text_size(px(20.0)).line_height(px(25.0)).child(review.manifest.name.clone()))
-                    .children(self.author(&review.manifest, None))
-                    .children(review.lines().into_iter().map(|line| div().child(line)));
+                    // Reserve 12 px between the cards and the 4 px thumb with its 3 px inset.
+                    .when(review.grants() || dialog.scroll.handle.max_offset().y > px(0.), |body| body.pr(px(19.)))
+                    .child(self.review(review))
+                    .children(self.account_choice(review, dialog))
+                    .when(review.grants(), |body| body.child(self.package_info(review)));
                 review.label()
             }
             Prompt::ClearFolders => {
@@ -1085,6 +1124,10 @@ impl View<'_> {
             }
         };
         let remaining = if let Prompt::Plugin(review) = &dialog.prompt { review.remaining() } else { 0 };
+        let view_height = f32::from(dialog.scroll.handle.bounds().size.height);
+        let max = f32::from(dialog.scroll.handle.max_offset().y);
+        let at = -f32::from(dialog.scroll.handle.offset().y);
+        let thumb = scrollbar::thumb(view_height, view_height + max, at);
         let buttons = row()
             .flex_none()
             .justify_end()
@@ -1095,6 +1138,11 @@ impl View<'_> {
             )
             .child(
                 self.button("settings-ok", 0, Event::Dialog(cancel + 1), dialog.index > cancel && remaining == 0)
+                    // Ending the countdown must not move Cancel out from under the pointer.
+                    .when(matches!(confirm, "plugins-install" | "plugins-update"), |button| {
+                        let widest = format!("{} · 5 {}", tr(confirm), tr("plugins-seconds"));
+                        button.min_w(px(self.label_width(widest.into()) + 24.))
+                    })
                     .when(remaining > 0, |button| {
                         button.opacity(0.65).when(dialog.index > cancel, |button| button.child(self.button_marker()))
                     })
@@ -1109,7 +1157,7 @@ impl View<'_> {
                 .gap(px(12.0))
                 .relative()
                 .top(px(9.0 * (1.0 - progress)))
-                .w(px(418.0))
+                .w(px(if matches!(dialog.prompt, Prompt::Plugin(_)) { 690.0 } else { 418.0 }))
                 .max_w(px((self.viewport.0 - 36.0).max(1.0)))
                 .max_h(px((self.viewport.1 - 36.0).max(1.0)))
                 .rounded(px(17.0))
@@ -1118,7 +1166,13 @@ impl View<'_> {
                 .border_color(white(0.14))
                 .bg(rgb(0x262527))
                 .shadow(theme::drop_shadow(9.0, 28.0, 0.0, 0.6))
-                .child(content)
+                .child(
+                    column()
+                        .relative()
+                        .min_h_0()
+                        .child(content)
+                        .when_some(thumb, |pane, thumb| pane.child(scrollbar::bar(thumb, white(0.5)))),
+                )
                 .when_some(state.error.clone(), |dialog, error| {
                     dialog.child(
                         small()
@@ -1166,14 +1220,12 @@ impl MainWindow {
         let frame = Frame::begin(window, cx);
         let clock = Clock::global(cx);
         let now = frame.now;
-        if let Some(wheel) = &mut state.wheel {
-            let moving = wheel.spring.settle(now);
-            wheel.scroll.set_offset(gpui::point(px(0.0), px(wheel.spring.value(now))));
-            if moving {
-                honeyamp_ui::debug::animate(window, cx, "settings scroll");
-            } else {
-                state.wheel = None;
-            }
+        let mut scrolling = state.sidebar.advance(clock, now);
+        scrolling |= state.scroll.advance(clock, now);
+        scrolling |= state.menu.as_ref().is_some_and(|m| m.scroll.advance(clock, now));
+        scrolling |= state.dialog.as_ref().is_some_and(|d| d.scroll.advance(clock, now));
+        if scrolling {
+            honeyamp_ui::debug::animate(window, cx, "settings scroll");
         }
         let opened = *state.opened.get_or_insert(now);
         let amount = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(now);
@@ -1185,11 +1237,14 @@ impl MainWindow {
         let incoming = transition(0.245);
         let outgoing = transition(0.125);
         let offset = state.previous.as_ref().map_or(0.0, |old| old.direction * 13.0 * (1.0 - incoming));
-        state.motion.align_while_sliding(match layer {
-            1 => menu_opacity < 1.0,
-            2 => dialog_opacity < 1.0,
-            _ => amount < 1.0 || state.closing.is_some() || (offset != 0.0 && state.focus == Focus::Row),
-        });
+        state.motion.align_while_sliding(
+            scrolling
+                || match layer {
+                    1 => menu_opacity < 1.0,
+                    2 => dialog_opacity < 1.0,
+                    _ => amount < 1.0 || state.closing.is_some() || (offset != 0.0 && state.focus == Focus::Row),
+                },
+        );
         if incoming >= 1.0 {
             state.previous = None;
         }

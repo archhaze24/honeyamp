@@ -585,6 +585,15 @@ Call `account.request` with a path on `api_host`, for example `{"path":"/me"}` f
 `method` as `POST` or `PUT` with a JSON `body`. Read `status` and, on success, `text` (up to 512 KiB).
 Sign-out and disabling a plugin revoke local access. To revoke the service's grant, use its account settings.
 
+### Updating a plugin with a saved account
+
+When you open a newer local `.hamp` file, honeyamp checks whether the enabled plugin and its
+replacement both use WebAssembly and the same sign-in registration. If the update can use your
+saved account, a checkbox appears below the permissions. Review the domains and radio requests.
+Check the box to enable the update with all listed permissions and let it use the saved account.
+Otherwise the update starts disabled. Enable it in Settings → Plugins → Installed and sign in
+again. Catalog updates and rollbacks also require you to enable the plugin and sign in again.
+
 ## Build the bundled providers
 
 [LRCLIB and Artist Pictures](https://github.com/archhaze24/honeyamp-plugins) use the Rust SDK. The player

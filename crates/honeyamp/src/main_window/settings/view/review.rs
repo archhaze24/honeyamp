@@ -1,0 +1,355 @@
+//! Show the permissions before the account choice and package metadata.
+use honeyamp_plugins::{Manifest, Permission};
+
+use super::*;
+use crate::main_window::settings::Review;
+
+fn purpose(manifest: &Manifest) -> String {
+    let labels: Vec<_> = manifest
+        .provides
+        .keys()
+        .filter_map(|id| match id.as_str() {
+            "honeyamp.music-source" => Some(tr("plugins-music-source")),
+            "honeyamp.transport" => Some(tr("plugins-transport")),
+            "honeyamp.playlist-rules" => Some(tr("plugins-playlist-rules")),
+            "honeyamp.lyrics" => Some(tr("app-lyrics")),
+            "honeyamp.artist-picture" => Some(tr("settings-section-pictures")),
+            _ => None,
+        })
+        .collect();
+    if labels.is_empty() {
+        manifest.actions.values().take(3).map(|a| a.label.as_str()).collect::<Vec<_>>().join(" · ")
+    } else {
+        labels.join(" · ")
+    }
+}
+
+#[derive(Default)]
+struct Access {
+    new: Vec<String>,
+    player: Vec<String>,
+    library: Vec<String>,
+    network: Vec<String>,
+    links: Vec<String>,
+    account_changed: bool,
+    radio_added: bool,
+}
+
+fn access(manifest: &Manifest, previous: Option<&Manifest>) -> Access {
+    use Permission::*;
+    let mut groups = Access::default();
+    for permission in &manifest.permissions {
+        let (group, label) = match permission {
+            PlayerEvents => (&mut groups.player, tr("plugins-player-events").to_owned()),
+            PlayerRead => (&mut groups.player, tr("plugins-player-read").to_owned()),
+            PlaybackControl => (&mut groups.player, tr("plugins-playback-control").to_owned()),
+            Panel => (&mut groups.player, tr("plugins-panel").to_owned()),
+            Input => (&mut groups.player, tr("plugins-input").to_owned()),
+            Interface(name) => (&mut groups.player, format!("{} {name}", tr("plugins-interface"))),
+            LibraryRead => (&mut groups.library, tr("plugins-library-read").to_owned()),
+            HistoryRead => (&mut groups.library, tr("plugins-history-read").to_owned()),
+            PlaylistRead => (&mut groups.library, tr("plugins-playlist-read").to_owned()),
+            PlaylistWrite => (&mut groups.library, tr("plugins-playlist-write").to_owned()),
+            Network(host) => (&mut groups.network, host.clone()),
+            OpenUrl(host) => (&mut groups.links, host.clone()),
+            NativeCode => {
+                if previous.is_some_and(|p| !p.permissions.contains(permission)) {
+                    groups.new.push(tr("plugins-native").into());
+                }
+                continue;
+            }
+        };
+        if previous.is_some_and(|p| !p.permissions.contains(permission)) {
+            groups.new.push(match permission {
+                Network(host) => format!("{} {host}", tr("plugins-network")),
+                OpenUrl(host) => format!("{} {host}", tr("plugins-open-url")),
+                _ => label,
+            });
+        } else {
+            group.push(label);
+        }
+    }
+    if let Some(account) = &manifest.account {
+        let old = previous.and_then(|m| m.account.as_ref());
+        groups.account_changed = previous.is_some()
+            && old.is_none_or(|a| {
+                a.api_host != account.api_host
+                    || a.scope != account.scope
+                    || a.authorization != account.authorization
+                    || a.device_code_url != account.device_code_url
+                    || a.token_url != account.token_url
+                    || a.client_id != account.client_id
+                    || a.port != account.port
+                    || a.api_auth != account.api_auth
+            });
+        groups.radio_added = previous.is_some() && old.is_none_or(|a| !account.radio_post.is_subset(&a.radio_post));
+    }
+    for action in manifest.actions.values() {
+        if let Some(key) = &action.start_when
+            && manifest.settings.get(key).is_some_and(|s| s.default == true)
+        {
+            groups.player.push(format!("{} · {}", tr("plugins-autostart"), action.label));
+        }
+    }
+    if manifest.permissions.is_empty() {
+        groups.player.push(tr("plugins-none").into());
+    }
+    groups
+}
+
+fn pills(items: impl IntoIterator<Item = String>) -> Div {
+    row().flex_wrap().gap(px(5.)).children(items.into_iter().map(|text| {
+        div()
+            .min_w_0()
+            .max_w_full()
+            .text_size(px(12.))
+            .line_height(px(17.))
+            .rounded(px(6.))
+            .px(px(7.))
+            .py(px(2.))
+            .bg(white(0.075))
+            .child(text)
+    }))
+}
+
+impl View<'_> {
+    pub(super) fn review(&self, review: &Review) -> Div {
+        let manifest = &review.manifest;
+        let old = self.state.rows.installed.iter().find(|e| e.manifest.id == manifest.id).map(|e| &e.manifest);
+        let source = if review.source == "local" {
+            tr("plugins-local").to_owned()
+        } else {
+            format!("{} · {}", tr("plugins-source-signed"), review.source)
+        };
+        let version = if let Some(previous) = old.filter(|_| review.update) {
+            format!("{} → {}", previous.version, manifest.version)
+        } else {
+            review.version()
+        };
+        let purpose = purpose(manifest);
+        let accent = self.palette.accent_soft;
+        let mut body = column()
+            .flex_none()
+            .gap(px(8.))
+            .child(
+                row()
+                    .flex_wrap()
+                    .gap(px(9.))
+                    .child(bold().min_w_0().text_size(px(21.)).line_height(px(26.)).child(manifest.name.clone()))
+                    .child(small().px(px(7.)).rounded(px(5.)).bg(white(0.07)).child(version))
+                    .when(!purpose.is_empty(), |line| line.child(small().child(purpose))),
+            )
+            .child(row().flex_wrap().gap(px(12.)).children(self.author(manifest, None)).when(review.grants(), |line| {
+                line.child(
+                    row()
+                        .gap(px(5.))
+                        .when(review.source == "local", |tag| {
+                            tag.child(icon(Icon::Warning, 14., accent)).text_color(accent)
+                        })
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(source),
+                )
+            }))
+            .children(review.warnings().into_iter().map(|label| bold().text_color(accent).child(label)));
+        let group = |symbol: &str, label: &'static str, content: Div, highlight: bool| {
+            let stacked = self.viewport.0 < 545.;
+            let color = if highlight { accent } else { rgb(0xdcd9d6) };
+            div()
+                .flex()
+                .flex_none()
+                .w_full()
+                .gap(px(if stacked { 6. } else { 12. }))
+                .when(stacked, |block| block.flex_col())
+                .rounded(px(10.))
+                .p(px(11.))
+                .bg(if highlight { self.palette.accent_wash(0.11) } else { white(0.042) })
+                .child(
+                    row()
+                        .flex_none()
+                        .items_start()
+                        .gap(px(7.))
+                        .when(!stacked, |head| head.w(px(136.)))
+                        .child(section_icon(symbol, color))
+                        .child(bold().min_w_0().text_color(color).child(tr(label))),
+                )
+                .child(content.min_w_0().when(!stacked, |content| content.flex_1()))
+        };
+        let list = |lines: Vec<String>| {
+            column().gap(px(5.)).children(lines.into_iter().map(|line| {
+                row()
+                    .items_start()
+                    .gap(px(8.))
+                    .child(div().mt(px(7.)).size(px(4.)).flex_none().rounded_full().bg(white(0.6)))
+                    .child(div().min_w_0().child(line))
+            }))
+        };
+        if !review.grants() || review.update {
+            let mut effects = Vec::new();
+            if review.disabling() {
+                effects.push(tr("plugins-stop-info").to_owned());
+            } else if review.removing() {
+                effects.push(tr("plugins-removed").to_owned());
+            }
+            if let Some(account) = &old.unwrap_or(manifest).account {
+                effects.push(format!("{} · {}", account.api_host, tr("plugins-sign-in-again")));
+            }
+            if review.account_update.is_some() {
+                // Keep the checkbox stationary when the user changes their mind.
+                let mut consequences = list(effects);
+                if !review.affected.is_empty() {
+                    consequences = consequences
+                        .child(bold().child(tr("plugins-also-disabled")))
+                        .child(list(review.affected.clone()));
+                }
+                body = body.child(group("plugins", "plugins-unchecked", consequences, !review.keep_account));
+            } else if !effects.is_empty() {
+                body = body.child(group("plugins", review.label(), list(effects), true));
+            }
+            if review.account_update.is_none() && !review.affected.is_empty() {
+                body = body.child(group("plugins", "plugins-also-disabled", list(review.affected.clone()), true));
+            }
+        }
+        if !review.grants() {
+            return body;
+        }
+        let groups = access(manifest, old.filter(|_| review.update));
+        if !groups.new.is_empty() {
+            body = body.child(group("modified", "plugins-new-access", list(groups.new), true));
+        }
+        if let Some(account) = &manifest.account {
+            let mut account_info = column().gap(px(4.)).child(bold().child(account.api_host.clone())).child(
+                div().child(if account.scope.is_empty() {
+                    tr("plugins-client-scope").to_owned()
+                } else {
+                    account.scope.clone()
+                }),
+            );
+            if groups.account_changed {
+                account_info = account_info.child(small().text_color(accent).child(tr("plugins-new-access")));
+            }
+            body = body.child(group("account", "plugins-account-title", account_info, groups.account_changed));
+            if !account.radio_post.is_empty() {
+                let info = column()
+                    .gap(px(6.))
+                    .when(groups.radio_added, |line| {
+                        line.child(bold().text_color(accent).child(tr("plugins-new-access")))
+                    })
+                    .child(div().child(honeyamp_i18n::format(
+                        "plugins-radio-post",
+                        &[("host", account.api_host.as_str().into())],
+                    )))
+                    .child(pills(account.radio_post.iter().map(|path| format!("POST {path}"))));
+                body = body.child(group("radio", "plugins-radio-title", info, groups.radio_added));
+            }
+        }
+        if !groups.network.is_empty() {
+            body = body.child(group("network", "plugins-network", pills(groups.network), false));
+        }
+        if !groups.links.is_empty() {
+            body = body.child(group("links", "plugins-open-url", pills(groups.links), false));
+        }
+        if !groups.library.is_empty() {
+            body = body.child(group("library", "settings-section-library", list(groups.library), false));
+        }
+        if !groups.player.is_empty() {
+            body = body.child(group("general", "settings-permissions", list(groups.player), false));
+        }
+        if !manifest.actions.is_empty() {
+            body = body.child(group(
+                "playback",
+                "plugins-actions",
+                pills(manifest.actions.values().map(|a| a.label.clone())),
+                false,
+            ));
+        }
+        body
+    }
+
+    pub(super) fn account_choice(&self, review: &Review, dialog: &Dialog) -> Option<Stateful<Div>> {
+        review.account_update.as_ref()?;
+        let index = dialog.cancel() - 1;
+        let checked = self.effects.value("account-consent", review.keep_account);
+        Some(
+            self.click("plugin-account", 0, Event::Dialog(index))
+                .flex_none()
+                .w_full()
+                .gap(px(10.))
+                .p(px(9.))
+                .rounded(px(9.))
+                .bg(self.palette.accent_wash(0.06 + 0.08 * checked))
+                .when(dialog.index == index, |line| line.child(self.state.motion.marker_with_radius(px(9.))))
+                .child(
+                    row()
+                        .flex_none()
+                        .justify_center()
+                        .size(px(17.))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(self.palette.accent_soft)
+                        .child(div().opacity(checked).child("✓")),
+                )
+                .child(div().min_w_0().flex_1().child(tr("plugins-account-update"))),
+        )
+    }
+
+    pub(super) fn package_info(&self, review: &Review) -> Div {
+        let m = &review.manifest;
+        let mut lines = vec![format!("{} · {:?}", m.id, m.runtime)];
+        lines.extend(m.license.iter().chain(&m.repository).chain(&m.author_link).cloned());
+        if let Some(account) = &m.account {
+            lines.extend([account.authorization.clone(), account.token_url.clone()]);
+            lines.extend(account.device_code_url.iter().cloned());
+        }
+        column()
+            .flex_none()
+            .gap(px(3.))
+            .pt(px(9.))
+            .border_t_1()
+            .border_color(white(0.12))
+            .child(small().font_weight(FontWeight::SEMIBOLD).child(tr("plugins-package-title")))
+            .children(lines.into_iter().map(|line| small().child(line)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_radio_paths_and_changed_account_scope_are_distinct() {
+        let mut old = Manifest::parse(include_bytes!("../../../../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
+        old.account = Some(
+            serde_json::from_value(serde_json::json!({
+                "authorization": "https://auth.example.org/authorize",
+                "token_url": "https://auth.example.org/token",
+                "api_host": "music.example.org",
+                "scope": "read"
+            }))
+            .unwrap(),
+        );
+        let mut next = old.clone();
+        next.account.as_mut().unwrap().radio_post.insert("/radio/play".to_owned());
+        let groups = access(&next, Some(&old));
+        assert!(groups.radio_added);
+        assert!(!groups.account_changed);
+        next.account.as_mut().unwrap().scope = "read write".into();
+        assert!(access(&next, Some(&old)).account_changed);
+        assert!(!access(&old, Some(&next)).radio_added);
+    }
+
+    #[test]
+    fn updates_separate_new_domains_from_existing_access() {
+        let mut old = Manifest::parse(include_bytes!("../../../../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
+        old.permissions.insert(Permission::Network("music.example.org".into()));
+        let mut next = old.clone();
+        next.permissions.insert(Permission::Network("images.example.org".into()));
+        next.permissions.insert(Permission::HistoryRead);
+        let groups = access(&next, Some(&old));
+        assert_eq!(groups.new.len(), 2);
+        assert!(groups.new.iter().any(|label| label.contains("images.example.org")));
+        assert_eq!(groups.network.len(), 1);
+        assert!(groups.network[0].contains("music.example.org"));
+        assert!(access(&next, None).new.is_empty());
+    }
+}
