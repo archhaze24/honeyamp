@@ -132,6 +132,14 @@ impl PopupMotion {
         }
     }
 
+    /// Carry the ring with the pane without losing its velocity between rows.
+    pub(super) fn scroll_by(&self, delta: Pixels) {
+        if let Some([_, top, _, bottom]) = &mut self.0.borrow_mut().ring {
+            top.shift(delta.into());
+            bottom.shift(delta.into());
+        }
+    }
+
     pub(super) fn layer(&self, layer: u8) {
         let mut state = self.0.borrow_mut();
         if state.layer != layer {
@@ -240,6 +248,21 @@ mod tests {
         assert_eq!(motion.0.borrow_mut().bounds(), target(90.));
         assert_eq!(motion.value("option", true), 1.);
         assert_eq!(motion.dimension("control".into(), 60.), 24.);
+    }
+
+    #[test]
+    fn scrolling_carries_the_cursor_without_snapping_to_the_new_row() {
+        let motion = PopupMotion::default();
+        let target = |y| Some(Bounds::new(point(px(10.), px(y)), size(px(80.), px(24.))));
+        motion.0.borrow_mut().target = target(40.);
+        motion.0.borrow_mut().bounds();
+        motion.scroll_by(px(-10.));
+        let mut state = motion.0.borrow_mut();
+        state.target = target(70.);
+        assert_eq!(state.bounds(), target(30.));
+        state.now = Time(0.02);
+        let y = state.bounds().unwrap().top();
+        assert!(y > px(30.) && y < px(70.));
     }
 
     #[test]

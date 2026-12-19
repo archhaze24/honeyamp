@@ -313,6 +313,10 @@ impl PopupWindow {
             return;
         }
         match current.take(&typed) {
+            Taken::Source(id) => {
+                self.hide(window, cx);
+                crate::api::select_source(id, cx);
+            }
             Taken::Play(album) => {
                 self.hide(window, cx);
                 dispatch::post(Action::Play(Pick::Album { album }), Origin::Popup, cx);

@@ -19,9 +19,12 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - Music plugins can play tracks from servers without byte ranges and [receive playback events](docs/plugins.md#receive-playback-events) for their own tracks. These streams play from the beginning and cannot seek.
 
 - Plugin settings can open a file or folder chooser. Press `p` on a path setting or click its folder button.
+- In Settings → Plugins → Installed, each plugin shows its current status. Click a plugin or press Enter to review permissions, enable, disable or uninstall it. After an update you can also restore the previous version. Press Esc to go back without confirming a change.
 - Plugins using the `honeyamp.playlist-rules` 1.2 interface save the name, tracks and rules together. Cancelling an update leaves the previous list intact.
 - If a music source fails to load its first page, press Enter to retry without leaving the source.
-- Each music source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
+- Type `:source` to switch between your local library and music plugins. Each source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
+- If a plugin requires your own app registration, follow its setup guide. "Saved" beside OAuth client confirms that honeyamp stored the app details. Press `:` and choose the plugin's sign-in action. If a code appears, click it or press Enter to copy it, then paste it in the browser. The player confirms successful sign-in. Press Esc to cancel.
+- In Settings → Network, check how much music, cover art and metadata honeyamp has cached. Clear either cache or change the music limit. The default is 5 GiB. Set it to 0 to stop caching music.
 - Plugins can add smart playlist rules, [account sign-in](docs/plugins.md#account-sign-in) through the system browser. Native plugins can run cancellable tasks and handle controller input. Both WebAssembly and native sources can add actions to their own items.
 - Choose a playlist cover from a JPEG or PNG file. Plugins can supply covers too. Your choice takes priority.
 - Press `gp` to find the playing playlist or album and `gP` to jump straight to the playing track.
@@ -44,7 +47,7 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - See a plugin’s author in Settings and during installation. Select the name to open the author’s profile when a link is available.
 - Plugins can add their own [settings](docs/plugins.md#plugin-settings) to the sidebar. Search for them or reset changes under Settings → Modified.
 - Connect the [official plugin catalog](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog) from Settings → Plugins.
-- Install plugins from local files or [signed catalogs](docs/plugins.md#connect-a-plugin-catalog). Review permissions, check for updates and restore the previous version in Settings.
+- Install plugins from local files or [signed catalogs](docs/plugins.md#connect-a-plugin-catalog). Check for updates in Settings.
 
 ### Changed
 

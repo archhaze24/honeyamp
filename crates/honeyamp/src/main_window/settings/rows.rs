@@ -58,8 +58,7 @@ pub(super) enum Item {
     RemoveSource(usize),
     Release(usize, usize),
     Plugin(usize),
-    RemovePlugin(usize),
-    RollbackPlugin(usize),
+    ClearCache(honeyamp_core::media_cache::CacheKind),
     ResetAll,
 }
 
@@ -216,6 +215,7 @@ impl PluginTab {
 pub(super) struct Rows {
     pub plugin_tab: PluginTab,
     pub fields: Vec<Field>,
+    pub saved_clients: std::collections::BTreeSet<String>,
     pub sources: Vec<honeyamp_plugins::registry::Source>,
     pub installed: Vec<honeyamp_plugins::registry::Installed>,
     pub sections: Vec<String>,
@@ -286,6 +286,7 @@ impl Rows {
             .collect();
         Self {
             plugin_tab: PluginTab::Installed,
+            saved_clients: Default::default(),
             sources: Vec::new(),
             installed: Vec::new(),
             selections: Default::default(),
@@ -558,13 +559,6 @@ impl Rows {
                     continue;
                 }
                 items.push(Item::Plugin(index));
-                if !query.is_empty() {
-                    continue;
-                }
-                if entry.rollback.is_some() {
-                    items.push(Item::RollbackPlugin(index));
-                }
-                items.push(Item::RemovePlugin(index));
             }
         }
         if !query.is_empty() {
@@ -595,6 +589,10 @@ impl Rows {
             match section {
                 "plugins" => items.push(Item::AddPlugin),
                 "general" => items.push(Item::Setup),
+                "network" => {
+                    use honeyamp_core::media_cache::CacheKind;
+                    items.extend([Item::ClearCache(CacheKind::Audio), Item::ClearCache(CacheKind::Metadata)]);
+                }
                 "modified"
                     if items.iter().any(|item| matches!(item, Item::Scalar(pref) if *pref != Preference::Network)) =>
                 {
@@ -696,7 +694,8 @@ mod tests {
             settings: [("case".into(), Value::from("Uppercase"))].into(),
         }]);
         assert!(rows.visible("general", "archhaze24").contains(&Item::Plugin(0)));
-        assert!(!rows.visible("general", "archhaze24").contains(&Item::RemovePlugin(0)));
+        let installed = rows.visible("plugins", "");
+        assert!(installed.ends_with(&[Item::Plugin(0), Item::AddPlugin]));
         let item = Item::PluginSetting(0, 0);
         assert_eq!(rows.visible("plugin:example.echo", ""), [item]);
         assert_eq!(rows.visible("general", "letter case"), [item]);
@@ -748,6 +747,23 @@ mod tests {
             assert!(rows.visible("plugins", &bundled.name).contains(&Item::Release(0, 0)));
         }
     }
+    #[test]
+    fn network_lists_both_caches_and_edits_the_music_limit_as_an_integer() {
+        use honeyamp_core::media_cache::CacheKind;
+        let rows = Rows::new(&Config::default(), [false; 2], vec![]);
+        assert!(
+            rows.visible("network", "")
+                .ends_with(&[Item::ClearCache(CacheKind::Audio), Item::ClearCache(CacheKind::Metadata)])
+        );
+        let item = Item::Scalar(Preference::AudioCache);
+        assert_eq!(rows.visible("general", "network.audio_cache_gib"), [item]);
+        let field = rows.get(item).unwrap();
+        assert_eq!(field.value, SettingValue::Integer(5));
+        let Action::Edit(edit) = field.change(Some("0".into())).unwrap() else { panic!() };
+        assert_eq!(edit.value, Some(SettingValue::Integer(0)));
+        assert!(field.change(Some("0.5".into())).is_err());
+    }
+
     #[test]
     fn search_includes_config_paths_and_omits_actions() {
         let rows = Rows::new(&Config::default(), [false; 2], vec![]);

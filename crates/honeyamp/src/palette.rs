@@ -106,6 +106,7 @@ fn with_usage<R>(cx: &App, f: impl FnOnce(&CommandUsage) -> R) -> R {
 /// What Return takes from the palette.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Taken {
+    Source(Option<String>),
     Play(honeyamp_ui::album_grid::AlbumKey),
     /// A command that needs an argument: its line goes into the field, to be completed.
     Fill(String),
@@ -236,6 +237,12 @@ impl Palette {
             self.recent = 0;
             return;
         }
+        if let Some(query) =
+            text.trim_start().strip_prefix("source").filter(|rest| rest.is_empty() || rest.starts_with(' '))
+        {
+            self.list_sources(query, crate::api::music_sources(cx), crate::api::selected_source(cx).map(|s| s.0));
+            return;
+        }
         let views = app::state(cx).config.tab_names();
         let names: Vec<&str> = views.iter().map(String::as_str).collect();
         let actions = crate::api::plugin_actions(cx);
@@ -250,6 +257,49 @@ impl Palette {
             }
             self.selected = first_selected(text, &self.suggestions);
         }
+    }
+
+    fn list_sources(
+        &mut self,
+        query: &str,
+        sources: std::collections::BTreeMap<String, String>,
+        current: Option<String>,
+    ) {
+        self.arguments = None;
+        self.recent = 0;
+        self.action_descriptions.clear();
+        let query = query.trim().to_lowercase();
+        let local = (String::new(), honeyamp_i18n::tr("source-local").to_owned());
+        let mut counts = HashMap::new();
+        for name in sources.values().chain(std::iter::once(&local.1)) {
+            *counts.entry(name.to_lowercase()).or_insert(0) += 1;
+        }
+        self.suggestions = std::iter::once(local)
+            .chain(sources)
+            .filter_map(|(id, label)| {
+                let arg = if id.is_empty() { "local".to_owned() } else { format!("plugin {id}") };
+                if !label.to_lowercase().contains(&query) && !arg.to_lowercase().contains(&query) {
+                    return None;
+                }
+                let line = format!("source {arg}");
+                if !id.is_empty() && counts[&label.to_lowercase()] > 1 {
+                    self.action_descriptions.insert(line.clone(), id);
+                }
+                Some(Suggestion {
+                    kind: SuggestionKind::Argument,
+                    label,
+                    line,
+                    ranges: Vec::new(),
+                    usage: String::new(),
+                    description: "",
+                })
+            })
+            .collect();
+        self.selected = self
+            .suggestions
+            .iter()
+            .position(|row| row.line.strip_prefix("source plugin ") == current.as_deref())
+            .or_else(|| (!self.suggestions.is_empty()).then_some(0));
     }
 
     fn list_commands(
@@ -378,6 +428,10 @@ impl Palette {
                 None => Taken::Nothing,
             });
         }
+        if typed.trim_start() == "source" || typed.trim_start().starts_with("source ") {
+            let Some(row) = self.selected.and_then(|i| self.suggestions.get(i)) else { return Ok(Taken::Invalid) };
+            return Ok(Taken::Source(row.line.strip_prefix("source plugin ").map(str::to_owned)));
+        }
         let completed = self.suggestions.first().filter(|best| {
             let typed = typed.trim_start();
             !typed.is_empty() && best.line != typed && best.line.starts_with(typed) && command::parse(typed).is_err()
@@ -413,6 +467,7 @@ impl Palette {
 
     fn enter_hint(&self, text: &str) -> (&'static str, bool) {
         match self.resolve(text) {
+            Ok(Taken::Source(_)) => (honeyamp_i18n::tr("app-run"), false),
             Ok(Taken::Play(_)) => (honeyamp_i18n::tr("app-play"), false),
             Ok(Taken::Run(command)) => (honeyamp_i18n::tr("app-run"), crate::dispatch::keeps_palette(&command)),
             Ok(Taken::Fill(_)) => (honeyamp_i18n::tr("app-complete"), false),
@@ -465,6 +520,13 @@ impl Palette {
                     item.description = SharedString::default();
                 }
                 item.state = state_of(suggestion, live, login).map(Into::into);
+                if suggestion.kind == SuggestionKind::Argument
+                    && suggestion.line.starts_with("source ")
+                    && suggestion.line.strip_prefix("source plugin ")
+                        == crate::api::selected_source(cx).as_ref().map(|s| s.0.as_str())
+                {
+                    item.state = Some("✓".into());
+                }
                 if let Some(id) =
                     suggestion.line.strip_prefix("plugin ").and_then(|s| s.split_once(' ')).map(|(id, _)| id)
                 {
@@ -708,6 +770,20 @@ struct Assist {
 fn scored(text: &str, views: &[&str]) -> Vec<(u32, Suggestion)> {
     let mut found = command::suggest_scored(text, views);
     let typed = text.trim_start();
+    if "source".starts_with(typed) {
+        let (score, ranges) = command::command_matches(typed, "", "source").unwrap_or_default();
+        found.push((
+            score,
+            Suggestion {
+                kind: SuggestionKind::Command,
+                label: "source".into(),
+                line: "source ".into(),
+                ranges,
+                usage: "source".into(),
+                description: honeyamp_i18n::tr("plugins-music-source-info"),
+            },
+        ));
+    }
     if "dig".starts_with(typed) {
         let (score, ranges) = command::command_matches(typed, "", "dig").unwrap_or_default();
         found.push((
@@ -873,6 +949,9 @@ fn assist(text: &str, suggestions: &[Suggestion], selected: Option<usize>) -> As
     let typed = text.trim_start();
     let chosen = selected.and_then(|index| suggestions.get(index)).or_else(|| suggestions.first());
     let Some(chosen) = chosen.filter(|_| !typed.is_empty()) else { return Assist::default() };
+    if chosen.kind == SuggestionKind::Argument && chosen.line.starts_with("source ") {
+        return Assist::default();
+    }
     if chosen.line.starts_with("plugin ") && !typed.starts_with("plugin ") {
         return Assist { completion: chosen.label.strip_prefix(typed).unwrap_or_default().to_owned(), hint: None };
     }
@@ -910,7 +989,7 @@ mod tests {
     #[test]
     fn nothing_typed_lists_every_command_without_a_completion() {
         let found = suggestions("", &[]);
-        assert_eq!(found.len(), command::commands().len() + 1, "every command plus the palette's dig shortcut");
+        assert_eq!(found.len(), command::commands().len() + 2, "every command plus dig and source");
         assert!(found.iter().any(|s| s.line == "dig "));
         assert_eq!(assist("", &found, None), Assist::default());
     }
@@ -1008,6 +1087,24 @@ mod tests {
         assert_eq!(item(&found[0], Vec::new()).arguments.as_ref(), "");
         let seek = suggestions("seek", &[]);
         assert!(item(&seek[0], Vec::new()).arguments.starts_with('<'), "{:?}", item(&seek[0], Vec::new()));
+    }
+
+    #[test]
+    fn source_picker_matches_names_and_keeps_plugin_ids_distinct() {
+        let mut palette = palette_for("sourc");
+        assert_eq!(palette.take("sourc"), Taken::Fill("source ".into()));
+        let sources =
+            std::collections::BTreeMap::from([("local".into(), "Radio".into()), ("other".into(), "Radio".into())]);
+        palette.list_sources("", sources.clone(), Some("other".into()));
+        assert_eq!(palette.take("source"), Taken::Source(Some("other".into())));
+        assert!(palette.completion("source").is_empty());
+        assert_eq!(palette.action_descriptions.len(), 2);
+        palette.selected = Some(0);
+        assert_eq!(palette.take("source "), Taken::Source(None));
+        palette.list_sources("RAD", sources.clone(), None);
+        assert_eq!(palette.take("source RAD"), Taken::Source(Some("local".into())));
+        palette.list_sources("missing", sources, None);
+        assert_eq!(palette.take("source missing"), Taken::Invalid);
     }
 
     /// A palette as it would be with `text` typed, outside a running app.

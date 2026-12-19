@@ -5,6 +5,9 @@ use super::*;
 use crate::main_window::settings::Review;
 
 fn purpose(manifest: &Manifest) -> String {
+    if let Some(description) = &manifest.description {
+        return description.clone();
+    }
     let labels: Vec<_> = manifest
         .provides
         .keys()
@@ -115,7 +118,8 @@ fn pills(items: impl IntoIterator<Item = String>) -> Div {
 impl View<'_> {
     pub(super) fn review(&self, review: &Review) -> Div {
         let manifest = &review.manifest;
-        let old = self.state.rows.installed.iter().find(|e| e.manifest.id == manifest.id).map(|e| &e.manifest);
+        let installed = self.state.rows.installed.iter().find(|e| e.manifest.id == manifest.id);
+        let old = installed.map(|e| &e.manifest);
         let source = if review.source == "local" {
             tr("plugins-local").to_owned()
         } else {
@@ -136,25 +140,33 @@ impl View<'_> {
                     .flex_wrap()
                     .gap(px(9.))
                     .child(bold().min_w_0().text_size(px(21.)).line_height(px(26.)).child(manifest.name.clone()))
-                    .child(small().px(px(7.)).rounded(px(5.)).bg(white(0.07)).child(version))
-                    .when(!purpose.is_empty(), |line| line.child(small().child(purpose))),
+                    .child(small().px(px(7.)).rounded(px(5.)).bg(white(0.07)).child(version)),
             )
-            .child(row().flex_wrap().gap(px(12.)).children(self.author(manifest, None)).when(review.grants(), |line| {
-                line.child(
-                    row()
-                        .gap(px(5.))
-                        .when(review.source == "local", |tag| {
-                            tag.child(icon(Icon::Warning, 14., accent)).text_color(accent)
-                        })
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(source),
-                )
-            }))
+            .when(!purpose.is_empty(), |body| body.child(small().child(purpose)))
+            .child(row().flex_wrap().gap(px(12.)).children(self.author(manifest, None)).when(
+                review.shows_access(),
+                |line| {
+                    line.child(
+                        row()
+                            .gap(px(5.))
+                            .when(review.source == "local", |tag| {
+                                tag.child(icon(Icon::Warning, 14., accent)).text_color(accent)
+                            })
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(source),
+                    )
+                },
+            ))
             .children(review.warnings().into_iter().map(|label| bold().text_color(accent).child(label)));
         let group = |symbol: &str, label: &'static str, content: Div, highlight: bool| {
             let stacked = self.viewport.0 < 545.;
-            let color = if highlight { accent } else { rgb(0xdcd9d6) };
+            let amount = if label == "plugins-unchecked" {
+                1.0 - self.effects.value("account-consent", review.keep_account)
+            } else {
+                f32::from(highlight)
+            };
+            let color = mix(rgb(0xdcd9d6), accent, amount);
             div()
                 .flex()
                 .flex_none()
@@ -163,7 +175,7 @@ impl View<'_> {
                 .when(stacked, |block| block.flex_col())
                 .rounded(px(10.))
                 .p(px(11.))
-                .bg(if highlight { self.palette.accent_wash(0.11) } else { white(0.042) })
+                .bg(mix(white(0.042), self.palette.accent_wash(0.11), amount))
                 .child(
                     row()
                         .flex_none()
@@ -184,14 +196,25 @@ impl View<'_> {
                     .child(div().min_w_0().child(line))
             }))
         };
-        if !review.grants() || review.update {
+        if !review.shows_access() || review.update {
             let mut effects = Vec::new();
             if review.disabling() {
                 effects.push(tr("plugins-stop-info").to_owned());
+            } else if review.restoring() {
+                effects.push(tr("plugins-rollback-info").to_owned());
             } else if review.removing() {
-                effects.push(tr("plugins-removed").to_owned());
+                effects.push(
+                    tr(if installed.is_some_and(|p| p.rollback.is_some()) {
+                        "plugins-removed"
+                    } else {
+                        "plugins-remove-single"
+                    })
+                    .to_owned(),
+                );
             }
-            if let Some(account) = &old.unwrap_or(manifest).account {
+            if let Some(account) =
+                installed.filter(|entry| entry.enabled).and_then(|entry| entry.manifest.account.as_ref())
+            {
                 effects.push(format!("{} · {}", account.api_host, tr("plugins-sign-in-again")));
             }
             if review.account_update.is_some() {
@@ -210,7 +233,7 @@ impl View<'_> {
                 body = body.child(group("plugins", "plugins-also-disabled", list(review.affected.clone()), true));
             }
         }
-        if !review.grants() {
+        if !review.shows_access() {
             return body;
         }
         let groups = access(manifest, old.filter(|_| review.update));
@@ -293,7 +316,23 @@ impl View<'_> {
         )
     }
 
-    pub(super) fn package_info(&self, review: &Review) -> Div {
+    pub(super) fn package_info(&self, review: &Review, dialog: &Dialog) -> Div {
+        let mut body = column().flex_none().gap(px(3.)).pt(px(9.)).border_t_1().border_color(white(0.12));
+        if review.is_details() {
+            let index = dialog.cancel() - 1;
+            let arrow = if dialog.technical { "▾" } else { "▸" };
+            body = body.child(
+                row().child(
+                    self.button("plugin-technical", index, Event::Dialog(index), dialog.index == index)
+                        .child(format!("{arrow} {}", tr("plugins-technical"))),
+                ),
+            );
+            if !dialog.technical {
+                return body;
+            }
+        } else {
+            body = body.child(small().font_weight(FontWeight::SEMIBOLD).child(tr("plugins-package-title")));
+        }
         let m = &review.manifest;
         let mut lines = vec![format!("{} · {:?}", m.id, m.runtime)];
         lines.extend(m.license.iter().chain(&m.repository).chain(&m.author_link).cloned());
@@ -301,14 +340,7 @@ impl View<'_> {
             lines.extend([account.authorization.clone(), account.token_url.clone()]);
             lines.extend(account.device_code_url.iter().cloned());
         }
-        column()
-            .flex_none()
-            .gap(px(3.))
-            .pt(px(9.))
-            .border_t_1()
-            .border_color(white(0.12))
-            .child(small().font_weight(FontWeight::SEMIBOLD).child(tr("plugins-package-title")))
-            .children(lines.into_iter().map(|line| small().child(line)))
+        body.children(lines.into_iter().map(|line| small().child(line)))
     }
 }
 

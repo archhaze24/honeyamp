@@ -2138,6 +2138,10 @@ impl MainWindow {
     /// Enter, Escape, clipboard actions or text editing shortcuts.
     pub(crate) fn intercept(event: &gpui::KeystrokeEvent, window: &mut Window, cx: &mut App) {
         let Some(Some(root)) = window.root::<Self>() else { return };
+        if crate::api::device::key(&event.keystroke, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if crate::panels::active(cx) {
             cx.default_global::<keyseq::EnterPress>().release();
             return;
@@ -3128,6 +3132,10 @@ impl MainWindow {
         }
         let typed = self.command.read(cx).text().to_string();
         match self.palette.take(&typed) {
+            Taken::Source(id) => {
+                self.close_command_line(window, cx);
+                crate::api::select_source(id, cx);
+            }
             Taken::Play(album) => {
                 self.close_command_line(window, cx);
                 dispatch::post(Action::Play(Pick::Album { album }), Origin::CommandLine, cx);
@@ -3611,6 +3619,7 @@ impl Render for MainWindow {
             .when(self.playlists.dialog.is_some(), |content| content.child(self.render_playlist_dialog(window, cx)))
             .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
             .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)))
+            .children(crate::api::device::overlay(cx))
             .child(crate::profile::painted());
         if self.welcome.is_none()
             && !setup::loading(cx)

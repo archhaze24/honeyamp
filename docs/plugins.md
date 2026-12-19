@@ -43,6 +43,12 @@ It requests no permissions.
 }
 ```
 
+The optional top-level `description` takes one line of up to 512 characters.
+It requires an unreleased player with "Technical details" in the installed
+plugin dialog. Omit it for earlier builds, which reject unknown fields.
+Without it, Settings shows translated names for recognized features in
+`provides`. If none match, it shows up to three action labels when available.
+
 Both author fields are optional. Set `author` to a name (up to 128 characters).
 Add `author_link` to make the name clickable in Settings and during installation.
 In Settings, focus the plugin and press `a` to open the profile.

@@ -176,6 +176,8 @@ pub struct Manifest {
     pub api: u32,
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub version: Version,
     pub runtime: Runtime,
     pub license: Option<String>,
@@ -255,6 +257,9 @@ impl Manifest {
             || self.name.chars().any(char::is_control)
         {
             return Err("invalid plugin identity".into());
+        }
+        if self.description.as_ref().is_some_and(|s| !valid_text(s, 512)) {
+            return Err("invalid plugin description".into());
         }
         if self.author.as_ref().is_some_and(|s| {
             !valid_text(s, 128)
@@ -379,6 +384,20 @@ impl Manifest {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn plugin_description_is_optional_and_single_line() {
+        let mut m = Manifest::parse(include_bytes!("../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
+        assert!(m.description.is_none());
+        assert!(serde_json::to_value(&m).unwrap().get("description").is_none());
+        m.description = Some("曲".repeat(512));
+        let parsed = Manifest::parse(&serde_json::to_vec(&m).unwrap()).unwrap();
+        assert_eq!(parsed.description, m.description);
+        for invalid in [" ".into(), "one\ntwo".into(), "x".repeat(513)] {
+            m.description = Some(invalid);
+            assert!(m.validate().is_err());
+        }
+    }
 
     #[test]
     fn device_endpoints_must_share_an_approved_origin() {

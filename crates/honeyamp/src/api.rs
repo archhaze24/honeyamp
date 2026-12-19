@@ -3,15 +3,16 @@
 
 mod playlists;
 mod plugins;
-pub(crate) use plugins::external;
 pub(crate) use plugins::notifications::stream_event;
 pub(crate) use plugins::radio::start_radio_job;
 pub(crate) use plugins::{
     PluginInput, SourceId, active_library, background_chip, browse_local, cached_playlist_tracks, context_action,
     context_actions, directory_update, intercept_transport, item_actions, library_changed, library_revision,
-    load_directory, playlist_preview, playlists_changed, plugin_action, plugin_actions, plugin_aliases, plugin_focus,
-    plugin_name, rule_job, rule_provider, selected_source, set_directory, source_job, stop_plugins,
+    load_directory, music_sources, playlist_preview, playlists_changed, plugin_action, plugin_actions, plugin_aliases,
+    plugin_focus, plugin_name, rule_job, rule_provider, select_source, selected_source, set_directory, source_job,
+    stop_plugins,
 };
+pub(crate) use plugins::{device, external};
 mod queries;
 pub(crate) use plugins::playlist_resolver;
 use plugins::stream_available;

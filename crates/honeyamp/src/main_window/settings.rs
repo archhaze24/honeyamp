@@ -17,7 +17,7 @@ use honeyamp_ui::motion::{Clock, Time};
 use honeyamp_ui::text_input::{SelectAll, TextInput, TextInputEvent};
 
 use super::{MainWindow, popup_motion::PopupMotion};
-use plugins::{Operation, Review};
+use plugins::Review;
 use rows::{Item, PluginTab, Rows, raw};
 use scroll::Pane;
 
@@ -35,6 +35,7 @@ pub(super) enum Action {
     PickFolders,
     Folders(Vec<PathBuf>),
     Permission(usize, bool),
+    ClearCache(honeyamp_core::media_cache::CacheKind),
     ResetAll,
 }
 
@@ -136,6 +137,8 @@ enum Prompt {
 }
 
 struct Dialog {
+    technical: bool,
+    previous: Option<Box<Dialog>>,
     prompt: Prompt,
     index: usize,
     scroll: Pane,
@@ -161,7 +164,9 @@ impl Dialog {
     fn reveal(&self) {
         match &self.prompt {
             Prompt::Folders(folders) => self.scroll.follow(self.index.min(folders.len()) + 1),
-            Prompt::Plugin(review) if review.account_update.is_some() && self.index + 1 == self.cancel() => {
+            Prompt::Plugin(review)
+                if (review.account_update.is_some() || review.is_details()) && self.index + 1 == self.cancel() =>
+            {
                 self.scroll.follow(1)
             }
             Prompt::Plugin(_) | Prompt::Permission(_) if self.index == 0 => self.scroll.follow(0),
@@ -172,11 +177,20 @@ impl Dialog {
         }
     }
 
+    fn button_count(&self) -> usize {
+        let actions = match &self.prompt {
+            Prompt::Plugin(review) => review.actions().map_or(1, |a| a.len()),
+            _ => 1,
+        };
+        self.cancel() + 1 + actions
+    }
+
     fn cancel(&self) -> usize {
         match &self.prompt {
             Prompt::Folders(folders) => folders.len() + 1,
             Prompt::Plugin(review) => {
-                usize::from(self.prompt.author_url().is_some()) + usize::from(review.account_update.is_some())
+                usize::from(self.prompt.author_url().is_some())
+                    + usize::from(review.account_update.is_some() || review.is_details())
             }
             prompt if prompt.author_url().is_some() => 1,
             Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => 2,
@@ -186,6 +200,9 @@ impl Dialog {
 }
 
 pub(super) struct Settings {
+    cache_usage: Option<honeyamp_core::media_cache::CacheUsage>,
+    cache_busy: bool,
+    client_check: u64,
     pub(super) original: Config,
     pub(super) error: Option<String>,
     rows: Rows,
@@ -273,6 +290,9 @@ impl Settings {
         .detach();
         Self {
             rows,
+            cache_usage: None,
+            cache_busy: false,
+            client_check: 0,
             original: config.clone(),
             section: section.into(),
             visible,
@@ -303,13 +323,49 @@ impl Settings {
         }
     }
 
+    pub(super) fn update_cache(
+        &mut self,
+        clear: Option<honeyamp_core::media_cache::CacheKind>,
+        cx: &mut Context<MainWindow>,
+    ) {
+        if self.cache_busy {
+            return;
+        }
+        let Some(cache) = crate::player::with(cx, |p, _| p.media_cache()) else { return };
+        self.cache_busy = true;
+        let handle = self.handle.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    if let Some(kind) = clear {
+                        cache.clear(kind)?;
+                    }
+                    cache.usage()
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                let Some(view) = this.settings.as_mut().filter(|v| v.handle == handle) else { return };
+                view.cache_busy = false;
+                match result {
+                    Ok(usage) => view.cache_usage = Some(usage),
+                    Err(error) => view.error = Some(error.to_string()),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(super) fn refresh(&mut self, config: &Config, grants: [bool; 2], extras: Vec<Extra>) {
         let installed = std::mem::take(&mut self.rows.installed);
         let sources = std::mem::take(&mut self.rows.sources);
         let selections = std::mem::take(&mut self.rows.selections);
+        let saved_clients = std::mem::take(&mut self.rows.saved_clients);
         let tab = self.rows.plugin_tab;
         self.rows = Rows::new(config, grants, extras);
         self.rows.plugin_tab = tab;
+        self.rows.saved_clients = saved_clients;
         self.rows.selections = selections;
         self.rows.set_plugins(installed);
         self.rows.sources = sources;
@@ -413,7 +469,7 @@ impl Settings {
     }
 
     fn prompt(&mut self, prompt: Prompt, index: usize) {
-        let mut dialog = Dialog { prompt, index, scroll: Pane::default() };
+        let mut dialog = Dialog { technical: false, previous: None, prompt, index, scroll: Pane::default() };
         if matches!(dialog.prompt, Prompt::Plugin(_) | Prompt::Permission(_)) {
             dialog.index = dialog.cancel();
         }
@@ -477,17 +533,13 @@ impl Settings {
                 self.prompt(Prompt::RemoveSource(self.rows.sources.get(n)?.id.clone()), 0)
             }
             Item::AddPlugin if !self.working => return Some(Action::PickPlugin),
-            Item::Plugin(i) | Item::RemovePlugin(i) | Item::RollbackPlugin(i) if !self.working => {
-                let entry = self.rows.installed.get(i)?;
-                let operation = match item {
-                    Item::RemovePlugin(_) => Operation::Uninstall,
-                    Item::RollbackPlugin(_) => Operation::Rollback(entry.rollback.clone()?),
-                    _ if entry.enabled => Operation::Disable,
-                    _ => Operation::Enable,
-                };
-                self.review_plugin(Review::installed(entry, operation));
+            Item::Plugin(i) if !self.working => {
+                let review = Review::details(self.rows.installed.get(i)?);
+                self.select(index);
+                self.review_plugin(review);
             }
             Item::Setup => return Some(Action::Setup),
+            Item::ClearCache(kind) => return Some(Action::ClearCache(kind)),
             Item::ResetAll => self.prompt(Prompt::Reset, 0),
             Item::Folders => self.prompt(Prompt::Folders(self.rows.folders.clone()), self.rows.folders.len()),
             Item::Permission(i) => self.prompt(Prompt::Permission(i), 0),
@@ -548,10 +600,19 @@ impl Settings {
     fn dialog_action(&mut self, index: usize, window: &mut Window, cx: &mut Context<MainWindow>) -> Option<Action> {
         let dialog = self.dialog.as_mut()?;
         let cancel = dialog.cancel();
+        if index == cancel {
+            return self.event(Event::Cancel, window, cx);
+        }
         if index == 0
             && let Some(url) = dialog.prompt.author_url()
         {
             cx.open_url(url);
+            return None;
+        }
+        if index + 1 == cancel && matches!(&dialog.prompt, Prompt::Plugin(r) if r.is_details()) {
+            dialog.technical = !dialog.technical;
+            dialog.index = index;
+            dialog.reveal();
             return None;
         }
         let mut action = None;
@@ -578,6 +639,15 @@ impl Settings {
             }
             Prompt::Plugin(review) if index > cancel => {
                 if review.remaining() > 0 || self.working {
+                    return None;
+                }
+                if review.actions().is_some() {
+                    let chosen = review.choose(index - cancel - 1)?;
+                    dialog.index = index;
+                    let previous = self.dialog.take().map(Box::new);
+                    self.review_plugin(chosen);
+                    self.dialog.as_mut()?.previous = previous;
+                    self.motion.jump();
                     return None;
                 }
                 let review = review.clone();
@@ -750,7 +820,12 @@ impl Settings {
                 return self.change(Some(menu.choices.get(index)?.to_string()));
             }
             Event::Cancel => {
-                if self.menu.take().is_some() || self.dialog.take().is_some() {
+                if self.menu.take().is_some() {
+                    return None;
+                }
+                if let Some(dialog) = self.dialog.take() {
+                    self.dialog = dialog.previous.map(|d| *d);
+                    self.motion.jump();
                     return None;
                 }
                 if self.focus == Focus::Edit {
@@ -810,7 +885,7 @@ impl Settings {
         }
         if key == Key::Space {
             if let Some(dialog) = &self.dialog
-                && matches!(&dialog.prompt, Prompt::Plugin(r) if r.account_update.is_some())
+                && matches!(&dialog.prompt, Prompt::Plugin(r) if r.account_update.is_some() || r.is_details())
                 && dialog.index + 1 == dialog.cancel()
             {
                 if repeat {
@@ -885,7 +960,7 @@ impl Settings {
             } else if activate && !repeat {
                 Event::Dialog(dialog.index)
             } else if vertical || left || right || key == Key::Tab {
-                dialog.index = destination(dialog.index, dialog.cancel() + 2, key, shift);
+                dialog.index = destination(dialog.index, dialog.button_count(), key, shift);
                 if link && dialog.index < 2 {
                     Event::Dialog(dialog.index)
                 } else {

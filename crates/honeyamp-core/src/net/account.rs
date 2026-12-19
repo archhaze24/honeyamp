@@ -94,6 +94,14 @@ struct Personal<C = Client, T = Tokens> {
     tokens: Option<T>,
 }
 
+/// Check personal client configuration independently of the sign-in session.
+pub fn client_saved(key: &str) -> bool {
+    keychain(key, Credential::Read)
+        .ok()
+        .flatten()
+        .is_some_and(|bytes| serde_json::from_slice::<Personal>(&bytes).is_ok())
+}
+
 /// An approved address can outlive a sign-in. Invalidate cached media when
 /// replacing credentials, but keep the same scope on ordinary token refresh.
 pub struct Binding<'a> {
@@ -493,8 +501,10 @@ mod tests {
         assert_eq!(epoch(), initial);
         binding.configure(Client::new("next".into(), String::new()).unwrap()).unwrap();
         assert_ne!(epoch(), initial);
+        assert!(client_saved(&key));
         assert!(read().tokens.is_none() && read().client.secret.is_none());
         logout(&key).unwrap();
+        assert!(!client_saved(&key));
         assert!(Client::load(&account, &key).is_err());
     }
 

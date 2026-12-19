@@ -10,7 +10,7 @@ mod playlist;
 pub(super) mod radio;
 mod rules;
 pub(crate) use background::{
-    PluginInput, background_chip, context_action, context_actions, plugin_focus, stop_plugins,
+    PluginInput, background_chip, context_action, context_actions, device, plugin_focus, stop_plugins,
 };
 use playlist::MetadataCache;
 pub(crate) use playlist::{cached_playlist_tracks, playlist_preview, playlist_resolver};
@@ -325,6 +325,7 @@ struct Directory {
     aliases: BTreeMap<String, String>,
     item_actions: BTreeMap<(String, String), String>,
     transport: Option<String>,
+    sources: BTreeMap<String, String>,
     source: Option<SourceId>,
     source_settings: BTreeMap<String, Value>,
     approved: BTreeMap<String, [u8; 32]>,
@@ -360,6 +361,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     directory.batched.clear();
     directory.actions.clear();
     directory.names.clear();
+    directory.sources.clear();
     directory.aliases.clear();
     directory.item_actions.clear();
     directory.transport = None;
@@ -379,11 +381,12 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
         if manifest.provides.get(source::PLAYBACK).is_some_and(|v| v.major == 1 && v.minor >= 1 && v.pre.is_empty()) {
             directory.batched.insert(manifest.id.clone());
         }
-        if selected.get(source::SOURCE) == Some(&manifest.id)
-            && manifest.provides.get(source::SOURCE).is_some_and(|v| v.major == 1 && v.pre.is_empty())
-        {
-            directory.source = Some((manifest.id.clone(), entry.digest));
-            directory.source_settings.clone_from(&entry.settings);
+        if manifest.provides.get(source::SOURCE).is_some_and(|v| v.major == 1 && v.pre.is_empty()) {
+            directory.sources.insert(manifest.id.clone(), manifest.name.clone());
+            if selected.get(source::SOURCE) == Some(&manifest.id) {
+                directory.source = Some((manifest.id.clone(), entry.digest));
+                directory.source_settings.clone_from(&entry.settings);
+            }
         }
         if selected.get(TRANSPORT) == Some(&manifest.id)
             && manifest.provides.get(TRANSPORT).is_some_and(|v| v.major == 1 && v.pre.is_empty())
@@ -463,6 +466,32 @@ pub(crate) type SourceId = (String, [u8; 32]);
 pub(crate) fn stream_available(item: &honeyamp_core::net::playback::Remote, cx: &App) -> bool {
     crate::main_window::setup::plugin_network(cx).allowed()
         && cx.try_global::<Directory>().is_some_and(|d| d.approved.get(&item.provider) == Some(&item.digest))
+}
+
+pub(crate) fn music_sources(cx: &App) -> BTreeMap<String, String> {
+    cx.try_global::<Directory>().map(|d| d.sources.clone()).unwrap_or_default()
+}
+
+pub(crate) fn select_source(id: Option<String>, cx: &mut App) {
+    let turn = directory_update(cx);
+    cx.spawn(async move |cx| {
+        let _turn = turn.await;
+        let result = cx
+            .background_spawn(async move {
+                let mut registry = open_registry()?;
+                registry.select(source::SOURCE, id.as_deref()).map_err(|e| e.to_string())?;
+                Ok::<_, String>((
+                    registry.list().map_err(|e| e.to_string())?,
+                    registry.selections().map_err(|e| e.to_string())?,
+                ))
+            })
+            .await;
+        cx.update(|cx| match result {
+            Ok((list, selections)) => set_directory(&list, &selections, cx),
+            Err(error) => app::notify_main_window(error, cx),
+        });
+    })
+    .detach();
 }
 
 pub(crate) fn selected_source(cx: &App) -> Option<SourceId> {
