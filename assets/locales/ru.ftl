@@ -494,6 +494,12 @@ app-development = Тестовая сборка для разработки
 app-preview = honeyamp ещё в разработке, многое изменится
 app-commit = Тестовая сборка из коммита { $commit }
 app-commands = Команд: { $count }
+app-dig-usage = dig <минуты> · dig 40 genre:shoegaze
+app-dig-new = Ещё не слушали
+app-dig-recent = За последние сутки
+app-dig-days = { $days } дн. назад
+app-dig-months = { $months } мес. назад
+app-dig-empty = Нет подходящих альбомов. Увеличьте время или уберите часть фильтров.
 app-found = Найдено: { $count }
 
 welcome-title = Добро пожаловать в honeyamp

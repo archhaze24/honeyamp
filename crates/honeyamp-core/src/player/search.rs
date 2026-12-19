@@ -368,7 +368,66 @@ pub(crate) struct SearchHandle {
     filter_text: Arc<Mutex<String>>,
 }
 
+/// A read-only query on the existing index, independent of the popup and view filter.
+#[derive(Clone)]
+pub struct AlbumSearch(Arc<SearchShared>);
+
+impl AlbumSearch {
+    /// Up to three complete albums within the time budget. Any counted track
+    /// updates that album's last play. Break ties by fit and then stable key.
+    pub fn suggest(
+        &self,
+        catalog: &Catalog,
+        text: &str,
+        limit_ms: u64,
+        current: Option<AlbumKey>,
+        history: &HashMap<String, SystemTime>,
+    ) -> Option<Vec<(AlbumId, Option<SystemTime>)>> {
+        let matches = if text.is_empty() { None } else { Some(self.matching(text)?) };
+        let library = catalog.library();
+        let mut best = Vec::with_capacity(4);
+        for &id in catalog.albums() {
+            let Some(album) = library.album(id) else { continue };
+            if album.kind != honeyamp_library::AlbumKind::Album
+                || !(1..=limit_ms).contains(&album.duration_ms)
+                || current == Some(album.key)
+                || matches.as_ref().is_some_and(|keys| !keys.contains(&album.key))
+                || library.album_tracks(id).iter().any(|t| t.duration_ms == 0)
+            {
+                continue;
+            }
+            let last = if history.is_empty() { None } else { history.get(&album.key.to_string()).copied() };
+            let rank = (last, std::cmp::Reverse(album.duration_ms), album.key);
+            let at = best.partition_point(|(other, _)| *other < rank);
+            if at < 3 {
+                best.insert(at, (rank, id));
+                best.truncate(3);
+            }
+        }
+        Some(best.into_iter().map(|((last, _, _), id)| (id, last)).collect())
+    }
+
+    /// Return stable release keys so a concurrent rescan cannot redirect a match.
+    /// A pending filter must not silently broaden the selection.
+    fn matching(&self, text: &str) -> Option<HashSet<AlbumKey>> {
+        let query = Query::parse(text);
+        if query.is_empty() || !query.pending_filters().is_empty() {
+            return Some(HashSet::new());
+        }
+        let names = self.0.engine.match_names(&query, &Cancel::new()).ok()?;
+        let index = self.0.catalog(names.generation)?;
+        let library = index.catalog.library();
+        let albums = names.albums.into_iter().filter_map(|id| library.album(AlbumId(id as u32)));
+        let tracks = names.tracks.into_iter().filter_map(|id| library.album_of(TrackId(id as u32)));
+        Some(albums.chain(tracks).map(|album| album.key).collect())
+    }
+}
+
 impl SearchHandle {
+    pub(crate) fn albums(&self) -> AlbumSearch {
+        AlbumSearch(self.shared.clone())
+    }
+
     fn send(&self, job: Job) {
         // The thread ends only when the client is dropped.
         let _ = self.jobs.send(job);
@@ -724,6 +783,72 @@ pub(super) fn filter_now(shared: &SearchShared, view: Arc<ArrangedView>, text: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn album_suggestions_fit_the_budget_and_keep_recent_plays_as_fallbacks() {
+        use crate::testlib::{AlbumSpec, library};
+        let catalog = library(&[
+            AlbumSpec::new("Long", "Band", 1999).tracks(&["A", "B", "C"]),
+            AlbumSpec::new("Exact", "Band", 1999).tracks(&["D", "E"]),
+            AlbumSpec::new("Short", "Band", 1999).tracks(&["F"]),
+            AlbumSpec::new("Recent", "Band", 1999).tracks(&["G"]),
+            AlbumSpec::new("Old", "Band", 1999).tracks(&["H"]),
+        ]);
+        let search = AlbumSearch(Arc::new(SearchShared::new(Some(2)).unwrap()));
+        let key = |name| AlbumKey::from_names("Band", name);
+        let history = HashMap::from([
+            (key("Old").to_string(), SystemTime::UNIX_EPOCH),
+            (key("Recent").to_string(), SystemTime::UNIX_EPOCH + Duration::from_secs(60)),
+        ]);
+        let titles = |limit, current| {
+            search
+                .suggest(&catalog, "", limit, current, &history)
+                .unwrap()
+                .into_iter()
+                .map(|(id, _)| catalog.library().album(id).unwrap().title.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(titles(360_000, None), ["Exact", "Short", "Old"]);
+        assert_eq!(titles(359_999, None), ["Short", "Old", "Recent"]);
+        assert_eq!(titles(360_000, Some(key("Short"))), ["Exact", "Old", "Recent"]);
+        assert!(titles(179_999, None).is_empty());
+    }
+
+    #[test]
+    fn equal_suggestions_survive_a_rescan_in_another_order() {
+        use crate::testlib::{AlbumSpec, library};
+        let search = AlbumSearch(Arc::new(SearchShared::new(Some(2)).unwrap()));
+        let picks = |titles: [&str; 4]| {
+            let catalog = library(&titles.map(|name| AlbumSpec::new(name, "Duo", 2000).tracks(&["Theme"])));
+            search
+                .suggest(&catalog, "", 180_000, None, &HashMap::new())
+                .unwrap()
+                .into_iter()
+                .map(|(id, _)| catalog.library().album(id).unwrap().key)
+                .collect::<Vec<_>>()
+        };
+        let albums = picks(["North", "South", "East", "West"]);
+        assert_eq!(albums.len(), 3);
+        assert_eq!(albums, picks(["West", "East", "South", "North"]));
+    }
+
+    #[test]
+    fn album_search_keeps_complete_releases_and_combines_filters() {
+        use crate::testlib::{AlbumSpec, library};
+        let catalog = library(&[
+            AlbumSpec::new("Quiet Water", "The Tin Foxes", 1995).genres(&["Shoegaze"]).tracks(&["Harbor Lights"]),
+            AlbumSpec::new("Night Drive", "Velvet North", 2007).genres(&["Shoegaze"]).tracks(&["Echo"]),
+        ]);
+        let shared = Arc::new(SearchShared::new(Some(2)).unwrap());
+        index_with_lyrics(&shared, catalog.clone(), &[]);
+        let search = AlbumSearch(shared);
+        let key = catalog.library().albums.iter().find(|a| a.title == "Quiet Water").unwrap().key;
+        assert_eq!(search.matching("genre:shoegaze").unwrap().len(), 2);
+        for filter in ["genre:shoegaze year:1990s", "artist:\"tin foxes\"", "album:quiet", "harbor"] {
+            assert_eq!(search.matching(filter).unwrap(), HashSet::from([key]), "{filter}");
+        }
+        assert!(search.matching("genre:shoegaze year:").unwrap().is_empty());
+    }
 
     #[test]
     fn popularity_scale() {

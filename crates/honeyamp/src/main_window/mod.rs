@@ -3020,6 +3020,7 @@ impl MainWindow {
     }
 
     fn close_command_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.palette.cancel_dig();
         if self.command_open {
             let clock = Clock::global(cx);
             let now = clock.now();
@@ -3057,6 +3058,11 @@ impl MainWindow {
 
     /// Refresh the field and the next frame's suggestions once per change.
     fn show_palette(&mut self, cx: &mut Context<Self>) {
+        self.palette.start_dig(cx, |this, answer, cx| {
+            if this.command_open && this.palette.finish_dig(answer) {
+                this.show_palette(cx);
+            }
+        });
         let text = self.command.read(cx).text().to_string();
         let completion = self.palette.completion(&text);
         self.palette_content = self.palette.content(&text, cx);
@@ -3101,8 +3107,15 @@ impl MainWindow {
         if !self.command_open {
             return;
         }
+        if self.palette.defer_dig(window, cx, |this, window, cx| this.run_command_line(false, window, cx)) {
+            return;
+        }
         let typed = self.command.read(cx).text().to_string();
         match self.palette.take(&typed) {
+            Taken::Play(album) => {
+                self.close_command_line(window, cx);
+                dispatch::post(Action::Play(Pick::Album { album }), Origin::CommandLine, cx);
+            }
             Taken::Fill(line) => {
                 self.command.update(cx, |input, cx| input.set_text(&line, window, cx));
                 self.palette.refresh(&line, cx);
@@ -3209,7 +3222,7 @@ impl MainWindow {
         }
         let content = self.palette_content.clone();
         let (top, card_width, maximum) = command_palette::overlay_layout(window);
-        let wanted = command_palette::fitted_height(content.items.len(), content.hint.is_some(), maximum);
+        let wanted = content.fitted_height(maximum);
         let clock = Clock::global(cx);
         let mut height = self.palette_height.unwrap_or_else(|| Spring::rest(wanted));
         if shown < 0.1 && self.command_open {

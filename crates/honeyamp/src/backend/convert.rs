@@ -547,6 +547,7 @@ pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Opt
                             time.future += track.duration;
                         }
                         QueueTrack {
+                            disc: track.disc,
                             id: track.entry.0,
                             upcoming,
                             number: if block.playlist {

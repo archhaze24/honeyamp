@@ -483,6 +483,12 @@ app-development = Dry dock · unreleased
 app-preview = Wet paint. Mind yer coat
 app-commit = Trial hull · { $commit }
 app-commands = { $count } orders
+app-dig-usage = dig <minutes> · dig 40 genre:shoegaze
+app-dig-new = Uncharted
+app-dig-recent = Last watch
+app-dig-days = { $days } suns ago
+app-dig-months = { $months } moons ago
+app-dig-empty = No whole chest fits. Spare more time or drop a bearing.
 app-found = { $count } caught
 
 welcome-title = Welcome aboard honeyamp

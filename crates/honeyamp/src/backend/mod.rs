@@ -10,6 +10,7 @@
 //! library's stable keys as [`keys`] describes.
 
 mod art;
+pub(crate) use art::render as render_cover;
 mod convert;
 pub(crate) mod keys;
 mod search_pictures;
@@ -1461,6 +1462,11 @@ impl LivePlayer {
 }
 
 impl Player for LivePlayer {
+    fn album_search(&self) -> Option<(honeyamp_core::player::AlbumSearch, CoverCache)> {
+        let shared = self.shared.borrow();
+        Some((shared.core.as_ref()?.album_search(), shared.cache.clone()))
+    }
+
     fn window_opened(&mut self, window: WeakEntity<MainWindow>, cx: &mut App) {
         let (view, state, lyrics, waveform, browse) = {
             let mut shared = self.shared.borrow_mut();

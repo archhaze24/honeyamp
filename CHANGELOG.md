@@ -13,6 +13,9 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 ### Added
 
+- Press `:` in the player and type `dig 40 genre:shoegaze` to see up to three albums, each at most 40 minutes long. Change the minutes, combine [search filters](docs/search.md#field-filters) or leave them out. Unplayed albums come first, then those you heard longest ago. Press Enter to play the selected album.
+- The queue labels each disc of a multi-disc album. The arrow keys skip the labels.
+
 - Music plugins can play tracks from servers without byte ranges and [receive playback events](docs/plugins.md#receive-playback-events) for their own tracks. These streams play from the beginning and cannot seek.
 
 - Plugin settings can open a file or folder chooser. Press `p` on a path setting or click its folder button.

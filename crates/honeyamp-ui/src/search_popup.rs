@@ -20,7 +20,7 @@ use gpui::{
 use honeyamp_i18n::tr;
 
 use crate::{
-    command_palette::{self, CommandPalette, PaletteContent, RowHighlight},
+    command_palette::{CommandPalette, PaletteContent, RowHighlight},
     controls::{Kbd, Tooltip},
     fades::ChangingLabel,
     highlight::highlighted,
@@ -806,7 +806,7 @@ impl SearchPopup {
 
     fn height_in(&self, room: f32) -> f32 {
         match &self.command {
-            Some(content) => command_palette::fitted_height(content.items.len(), content.hint.is_some(), room),
+            Some(content) => content.fitted_height(room),
             None => (FIELD + self.layout.height + FOOTER).min(room),
         }
     }

@@ -90,6 +90,7 @@ mod lyrics;
 mod peaks;
 mod picks;
 mod search;
+pub use search::AlbumSearch;
 mod state;
 mod stream_events;
 pub use stream_events::{StreamEvent, StreamPhase};
@@ -808,6 +809,11 @@ impl Player {
     /// view chosen, a rescan) is filtered too.
     pub fn filter(&self, text: &str) {
         self.search.handle().filter(text);
+    }
+
+    /// Query albums on a worker without changing either live search field.
+    pub fn album_search(&self) -> AlbumSearch {
+        self.search.handle().albums()
     }
 
     /// The track shown as playing and the position in it, as of the player's last look

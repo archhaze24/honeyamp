@@ -177,7 +177,7 @@ impl QueueView {
     }
 
     pub(super) fn row_frame(&self, block: usize, row: usize, now: Time) -> (f32, f32) {
-        let target = BLOCK_TOP + BLOCK_HEAD + row as f32 * self.geometry.row_heights[block];
+        let target = self.geometry.row_offset(block, row);
         let Some(flow) = &self.reflow else { return (target, 1.0) };
         let album = &self.albums[block];
         let id = album.tracks[row].id;
@@ -221,11 +221,9 @@ impl QueueView {
             let frame = self.block_frame(block, now);
             blocks.insert(album.id, frame);
             // Only rows near the viewport can visibly move within their block.
-            let height = self.geometry.row_heights[block];
-            let first = ((scroll - frame.top - BLOCK_TOP - BLOCK_HEAD) / height).floor() as isize;
-            let start = (first - 2).max(0) as usize;
-            let end = (first + (self.viewport / height).ceil() as isize + 3).max(0) as usize;
-            for row in start..end.min(album.tracks.len()) {
+            for row in
+                cover_window::moving_rows(&self.geometry, block, frame.top - scroll, self.viewport, album.tracks.len())
+            {
                 let (y, alpha) = self.row_frame(block, row, now);
                 rows.insert(album.tracks[row].id, RowFrame { block: album.id, y, alpha });
             }

@@ -480,6 +480,12 @@ app-development = Versi pengembangan yang belum dirilis resmi
 app-preview = honeyamp masih dalam tahap awal pengembangan. Banyak hal akan berubah
 app-commit = Versi pengembangan dari commit { $commit }
 app-commands = { $count } perintah
+app-dig-usage = dig <menit> · dig 40 genre:shoegaze
+app-dig-new = Belum diputar
+app-dig-recent = 24 jam terakhir
+app-dig-days = { $days } hari lalu
+app-dig-months = { $months } bulan lalu
+app-dig-empty = Tidak ada album lengkap yang cocok. Tambah waktu atau kurangi filter.
 app-found = { $count } ditemukan
 
 welcome-title = Selamat datang di honeyamp

@@ -35,11 +35,15 @@ fn request(visible: Range<usize>, count: usize, previous: Option<&Range<usize>>)
 }
 
 // Include neighbours that may slide across either viewport edge.
-fn moving_rows(top: f32, height: f32, row_height: f32, count: usize) -> Range<usize> {
-    let first = ((-top - BLOCK_TOP - BLOCK_HEAD) / row_height).floor() as isize;
-    let start = (first - 2).max(0) as usize;
-    let end = (first + (height / row_height).ceil() as isize + 3).max(0) as usize;
-    start..end.min(count)
+pub(super) fn moving_rows(
+    geometry: &super::Geometry,
+    block: usize,
+    top: f32,
+    height: f32,
+    count: usize,
+) -> Range<usize> {
+    let row = geometry.row_heights[block];
+    geometry.rows_in(block, -top - BLOCK_TOP - BLOCK_HEAD - 2.0 * row, height + 5.0 * row, count)
 }
 
 // A moving block can still be on screen far outside the destination
@@ -56,7 +60,7 @@ impl QueueView {
 
     pub(super) fn painted_rows(&self, block: usize, scroll: f32, height: f32, layout: BlockFrame) -> Range<usize> {
         if self.reflow.is_some() {
-            moving_rows(layout.top - scroll, height, self.geometry.row_heights[block], self.albums[block].tracks.len())
+            moving_rows(&self.geometry, block, layout.top - scroll, height, self.albums[block].tracks.len())
         } else {
             self.geometry.visible_rows(block, scroll, height)
         }
@@ -133,12 +137,16 @@ impl QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::queue::PLAYLIST_ROW;
+    use crate::queue::{Block, Geometry, PLAYLIST_ROW};
+
+    fn playlist(tracks: usize) -> Geometry {
+        Geometry::with_rows(vec![Block { tracks, folded: false }], |_| PLAYLIST_ROW)
+    }
 
     #[test]
     fn reordering_the_first_track_moves_the_previous_header_into_the_row_requests() {
         let requests = |ids: [u64; 3], in_window| {
-            let rows = moving_rows(0.0, 400.0, PLAYLIST_ROW, ids.len());
+            let rows = moving_rows(&playlist(ids.len()), 0, 0.0, 400.0, ids.len());
             artwork_rows(rows, in_window).map(|row| ids[row]).collect::<Vec<_>>()
         };
         assert_eq!(requests([11, 12, 13], true), [12, 13]);
@@ -150,7 +158,8 @@ mod tests {
     fn reopening_requests_only_rows_near_the_painted_viewport() {
         assert_eq!(artwork_rows(0..0, true).count(), 0);
         let top = -BLOCK_TOP - BLOCK_HEAD - PLAYLIST_ROW * 5000.0;
-        let rows = moving_rows(top, PLAYLIST_ROW * 8.0, PLAYLIST_ROW, 100_000);
+        let geometry = playlist(100_000);
+        let rows = moving_rows(&geometry, 0, top, PLAYLIST_ROW * 8.0, 100_000);
         assert!(artwork_rows(rows, true).eq(4998..5011));
     }
 

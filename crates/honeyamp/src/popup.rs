@@ -156,6 +156,9 @@ impl PopupWindow {
 
     /// Return the keyboard immediately. Only global search owns a window to remove.
     pub(crate) fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(palette) = &mut self.palette {
+            palette.cancel_dig();
+        }
         if self.hide_task.is_some() {
             return;
         }
@@ -255,6 +258,13 @@ impl PopupWindow {
     /// Shows the palette as it is: its suggestions, and the dimmed completion in the
     /// field.
     fn show_palette(&mut self, cx: &mut Context<Self>) {
+        if let Some(palette) = &mut self.palette {
+            palette.start_dig(cx, |this, answer, cx| {
+                if this.palette.as_mut().is_some_and(|palette| palette.finish_dig(answer)) {
+                    this.show_palette(cx);
+                }
+            });
+        }
         let Some(palette) = &self.palette else { return };
         let text = self.popup.read(cx).input().read(cx).text().to_string();
         let completion = palette.completion(&text);
@@ -295,7 +305,18 @@ impl PopupWindow {
     fn run_command(&mut self, stay: bool, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.popup.read(cx).input().read(cx).text().to_string();
         let Some(current) = &mut self.palette else { return };
+        if current.defer_dig(window, cx, |this, window, cx| {
+            if !this.is_hiding() {
+                this.run_command(false, window, cx);
+            }
+        }) {
+            return;
+        }
         match current.take(&typed) {
+            Taken::Play(album) => {
+                self.hide(window, cx);
+                dispatch::post(Action::Play(Pick::Album { album }), Origin::Popup, cx);
+            }
             Taken::Fill(line) => {
                 current.refresh(&line, cx);
                 self.popup

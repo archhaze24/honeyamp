@@ -480,6 +480,12 @@ app-development = 정식 출시 전 개발 빌드입니다
 app-preview = honeyamp는 개발 초기 단계로 앞으로 변경될 수 있습니다
 app-commit = 커밋 { $commit } 기반 개발 빌드
 app-commands = 명령 { $count }개
+app-dig-usage = dig <분> · dig 40 genre:shoegaze
+app-dig-new = 재생 이력 없음
+app-dig-recent = 지난 24시간
+app-dig-days = { $days }일 전
+app-dig-months = { $months }개월 전
+app-dig-empty = 조건에 맞는 앨범이 없습니다. 시간을 늘리거나 필터를 줄여 보세요.
 app-found = { $count }개 찾음
 
 welcome-title = honeyamp에 오신 것을 환영합니다

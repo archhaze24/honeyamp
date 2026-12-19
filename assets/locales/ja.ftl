@@ -480,6 +480,12 @@ app-development = 開発中のビルドです。正式版ではありません
 app-preview = honeyamp は開発初期のため、今後変更があります
 app-commit = コミット { $commit } の開発ビルド
 app-commands = コマンド{ $count }件
+app-dig-usage = dig <分> · dig 40 genre:shoegaze
+app-dig-new = 未再生
+app-dig-recent = 過去24時間
+app-dig-days = { $days }日前
+app-dig-months = { $months }か月前
+app-dig-empty = 条件に合うアルバムがありません。時間を延ばすか、フィルターを減らしてください。
 app-found = { $count }件見つかりました
 
 welcome-title = honeyamp へようこそ

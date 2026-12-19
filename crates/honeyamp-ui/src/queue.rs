@@ -76,6 +76,8 @@ pub struct QueueAlbum {
 /// A track of an album in the queue.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueueTrack {
+    /// Disc number in the source release.
+    pub disc: u16,
     /// Stable queue entry, distinct for every occurrence of the same song.
     pub id: u64,
     /// Position in the upcoming playback order, or None for current and past tracks.
@@ -243,6 +245,21 @@ struct Geometry {
     counts: Vec<usize>,
     folded: Vec<bool>,
     row_heights: Vec<f32>,
+    /// (track index, display line) for each non-interactive disc heading.
+    discs: Vec<Vec<(usize, usize)>>,
+}
+
+fn disc_lines(tracks: &[QueueTrack]) -> Vec<(usize, usize)> {
+    let mut lines = Vec::new();
+    for (i, pair) in tracks.windows(2).enumerate() {
+        if pair[0].disc != pair[1].disc {
+            if lines.is_empty() {
+                lines.push((0, 0));
+            }
+            lines.push((i + 1, i + 1 + lines.len()));
+        }
+    }
+    lines
 }
 
 /// A block of the queue for [`Geometry::new`].
@@ -265,18 +282,28 @@ impl Geometry {
         Self::with_rows(blocks, |_| ROW)
     }
 
+    #[cfg(test)]
     fn with_rows(blocks: Vec<Block>, row_height: impl Fn(usize) -> f32) -> Self {
+        Self::with_discs(blocks, row_height, |_| Vec::new())
+    }
+
+    fn with_discs(
+        blocks: Vec<Block>,
+        row_height: impl Fn(usize) -> f32,
+        headings: impl Fn(usize) -> Vec<(usize, usize)>,
+    ) -> Self {
+        let discs: Vec<_> = (0..blocks.len()).map(headings).collect();
         let row_heights: Vec<_> = (0..blocks.len()).map(row_height).collect();
         let mut tops = Vec::with_capacity(blocks.len() + 1);
         let mut top = PAD_TOP;
         let counts: Vec<usize> = blocks.iter().map(|block| if block.folded { 0 } else { block.tracks }).collect();
         let folded: Vec<bool> = blocks.iter().map(|block| block.folded).collect();
-        for ((count, folded), &height) in counts.iter().zip(&folded).zip(&row_heights) {
+        for (i, &count) in counts.iter().enumerate() {
             tops.push(top);
-            top += Self::block_height(*count, *folded, height) + BLOCK_GAP;
+            top += Self::block_height(count + discs[i].len(), folded[i], row_heights[i]) + BLOCK_GAP;
         }
         tops.push(if counts.is_empty() { top } else { top - BLOCK_GAP + PAD_BOTTOM });
-        Self { tops, counts, folded, row_heights }
+        Self { tops, counts, folded, row_heights, discs }
     }
 
     /// Stop zero is always the album header.
@@ -301,7 +328,7 @@ impl Geometry {
     }
 
     fn height_of(&self, block: usize) -> f32 {
-        Self::block_height(self.counts[block], self.folded[block], self.row_heights[block])
+        Self::block_height(self.counts[block] + self.discs[block].len(), self.folded[block], self.row_heights[block])
     }
 
     fn total(&self) -> f32 {
@@ -322,7 +349,24 @@ impl Geometry {
 
     /// Top of a track row in content coordinates.
     fn track_top(&self, album: usize, track: usize) -> f32 {
-        self.tops[album] + BLOCK_TOP + BLOCK_HEAD + track as f32 * self.row_heights[album]
+        self.tops[album] + self.row_offset(album, track)
+    }
+
+    fn row_offset(&self, album: usize, track: usize) -> f32 {
+        let headings = self.discs[album].partition_point(|&(row, _)| row <= track);
+        BLOCK_TOP + BLOCK_HEAD + (track + headings) as f32 * self.row_heights[album]
+    }
+
+    /// A separator belongs to the following track for clipping and drops only.
+    fn row_at(&self, album: usize, line: usize) -> usize {
+        line - self.discs[album].partition_point(|&(_, at)| at < line)
+    }
+
+    fn rows_in(&self, album: usize, offset: f32, viewport: f32, count: usize) -> Range<usize> {
+        let first = (offset / self.row_heights[album]).floor().max(0.0) as usize;
+        let end = ((offset + viewport) / self.row_heights[album]).ceil().max(0.0) as usize;
+        let last = end.checked_sub(1).map_or(0, |line| self.row_at(album, line) + 1);
+        self.row_at(album, first).min(count)..last.min(count)
     }
 
     /// Height of a stop.
@@ -350,10 +394,7 @@ impl Geometry {
         if self.folded[album] {
             return 0..0;
         }
-        let first_top = self.track_top(album, 0);
-        let first = ((scroll - first_top) / self.row_heights[album]).floor().max(0.0) as usize;
-        let end = ((scroll + viewport - first_top) / self.row_heights[album]).ceil().max(0.0) as usize;
-        first.min(self.counts[album])..end.min(self.counts[album])
+        self.rows_in(album, scroll - self.tops[album] - BLOCK_TOP - BLOCK_HEAD, viewport, self.counts[album])
     }
 
     fn stop_visible(&self, album: usize, stop: usize, scroll: f32, viewport: f32) -> bool {
@@ -635,7 +676,11 @@ impl QueueView {
                 block
             })
             .collect();
-        self.geometry = Geometry::with_rows(blocks, |i| if self.albums[i].playlist { PLAYLIST_ROW } else { ROW });
+        self.geometry = Geometry::with_discs(
+            blocks,
+            |i| if self.albums[i].playlist { PLAYLIST_ROW } else { ROW },
+            |i| if self.albums[i].playlist { Vec::new() } else { disc_lines(&self.albums[i].tracks) },
+        );
         if let Some(flow) = &mut self.reflow {
             flow.measure(&self.albums, &self.geometry, Clock::global(cx));
         }
@@ -1457,6 +1502,26 @@ impl QueueView {
                     continue;
                 }
                 let track = &album.tracks[row];
+                if self.geometry.discs[block].binary_search_by_key(&row, |&(track, _)| track).is_ok() {
+                    let label = honeyamp_i18n::format("ui-disc", &[("number", u32::from(track.disc).into())]);
+                    element = element.child(
+                        div()
+                            .absolute()
+                            .left(px(12.0))
+                            .right(px(12.0))
+                            .top(px(y - row_height))
+                            .h(px(row_height))
+                            .opacity(alpha)
+                            .flex()
+                            .items_center()
+                            .gap(px(9.0))
+                            .text_size(px(text::TINY.size))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(palette.text_3)
+                            .child(label)
+                            .child(div().flex_1().h(px(1.0)).bg(palette.white(0.16))),
+                    );
+                }
                 if self.reflow.is_some() {
                     self.reorder.record(top + y..top + (y + row_height).min(layout.height), block, Some(row));
                 }
@@ -1624,8 +1689,7 @@ impl QueueView {
             let y = self.geometry.stop_top(album, stop) + if header && !closed { BLOCK_TOP - 5.0 } else { 0.0 };
             let mut offset = self.block_frame(album, now).top - self.geometry.tops[album];
             if let Some(row) = Geometry::track_of(stop) {
-                offset += self.row_frame(album, row, now).0
-                    - (BLOCK_TOP + BLOCK_HEAD + row as f32 * self.geometry.row_heights[album]);
+                offset += self.row_frame(album, row, now).0 - self.geometry.row_offset(album, row);
             }
             let h = if header && !closed { COVER + 10.0 } else { self.geometry.stop_height(album, stop) };
             let corner = if closed {
