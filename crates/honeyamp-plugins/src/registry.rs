@@ -34,6 +34,46 @@ type Result<T> = std::result::Result<T, Error>;
 
 pub struct Registry(Connection);
 
+/// A review of two specific local builds and the current profile's grant.
+/// The opaque address is not proof of a live session in the system keychain.
+#[derive(Clone, PartialEq)]
+pub struct AccountUpdate {
+    previous: [u8; 32],
+    replacement: [u8; 32],
+    grant: String,
+}
+
+fn account_update(conn: &Connection, package: &Package, previous: [u8; 32]) -> Result<Option<AccountUpdate>> {
+    let m = package.manifest();
+    let old = get(conn, &m.id)?;
+    if old.digest != previous {
+        return Err(Error::Changed);
+    }
+    if !old.enabled
+        || old.source != "local"
+        || old.manifest.runtime != crate::manifest::Runtime::Wasm
+        || m.runtime != old.manifest.runtime
+        || m.version.cmp_precedence(&old.manifest.version).is_le()
+        || conn.prepare("SELECT 1 FROM sources WHERE id='local'")?.exists([])?
+    {
+        return Ok(None);
+    }
+    let (Some(mut before), Some(after)) = (old.manifest.account, &m.account) else { return Ok(None) };
+    // Radio endpoints are permissions reviewed with the new build, not OAuth registration fields.
+    before.radio_post.clone_from(&after.radio_post);
+    if &before != after {
+        return Ok(None);
+    }
+    let grant = conn
+        .query_row(
+            "SELECT key FROM account_keys JOIN packages USING(id) WHERE id=?1 AND digest=?2 AND approved=digest",
+            params![m.id, previous],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(grant.map(|grant| AccountUpdate { previous, replacement: package.digest(), grant }))
+}
+
 #[derive(Clone, Debug)]
 pub struct RollbackTarget {
     pub version: semver::Version,
@@ -161,10 +201,29 @@ impl Registry {
         if tx.prepare("SELECT 1 FROM sources WHERE id=?1")?.exists([source])? {
             return Err(Error::Conflict);
         }
-        Self::store(tx, package, source)
+        Self::store(tx, package, source, None)
     }
 
-    fn store(tx: rusqlite::Transaction<'_>, package: &Package, source: &str) -> Result<()> {
+    /// Check eligibility before asking whether to grant the replacement access to the saved account.
+    pub fn review_account_update(&self, package: &Package, old_digest: [u8; 32]) -> Result<Option<AccountUpdate>> {
+        account_update(&self.0, package, old_digest)
+    }
+
+    /// Only after explicit consent to enable this build with all its permissions and the saved account.
+    pub fn install_with_account(&mut self, package: &Package, consent: AccountUpdate) -> Result<()> {
+        let tx = self.0.transaction()?;
+        if account_update(&tx, package, consent.previous)?.as_ref() != Some(&consent) {
+            return Err(Error::Changed);
+        }
+        Self::store(tx, package, "local", Some(consent))
+    }
+
+    fn store(
+        tx: rusqlite::Transaction<'_>,
+        package: &Package,
+        source: &str,
+        consent: Option<AccountUpdate>,
+    ) -> Result<()> {
         let m = package.manifest();
         let previous = match get(&tx, &m.id) {
             Ok(old) => Some(old),
@@ -184,17 +243,22 @@ impl Registry {
             "INSERT INTO packages(id,source,binary,digest,manifest) VALUES(?1,?2,?3,?4,?5)
             ON CONFLICT(id) DO UPDATE SET previous=binary, previous_digest=digest, previous_version=?6,
             binary=excluded.binary,
-            digest=excluded.digest, manifest=excluded.manifest, approved=NULL",
+            digest=excluded.digest, manifest=excluded.manifest, approved=?7",
             params![
                 m.id,
                 source,
                 package.bytes(),
                 package.digest(),
                 manifest,
-                previous.map(|p| p.manifest.version.to_string())
+                previous.map(|p| p.manifest.version.to_string()),
+                consent.as_ref().map(|review| review.replacement)
             ],
         )?;
-        disable_dependents(&tx)?;
+        if consent.is_some() {
+            resolve(&tx)?;
+        } else {
+            disable_dependents(&tx)?;
+        }
         tx.commit()?;
         Ok(())
     }

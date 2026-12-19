@@ -198,6 +198,99 @@ fn sign_in_required_can_resume_but_logout_during_the_operation_cannot() {
 }
 
 #[test]
+fn only_the_reviewed_build_can_keep_the_current_grant() {
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    let old = music(manifest());
+    install(&mut db, &old);
+    let original = db.account_key("music", old.digest()).unwrap();
+    let mut m = manifest();
+    m["version"] = json!("1.1.0");
+    m["provides"]["honeyamp.radio"] = json!("1.0.0");
+    m["account"]["radio_post"] = json!(["/rotor/session/new"]);
+    m["permissions"].as_array_mut().unwrap().push(json!({"network":"audio.example.org"}));
+    let new = music(m.clone());
+    let review = db.review_account_update(&new, old.digest()).unwrap().unwrap();
+    m["name"] = json!("Different build");
+    assert!(db.install_with_account(&music(m), review.clone()).is_err());
+    assert!(db.account_key("music", old.digest()).unwrap() == original);
+    db.install_with_account(&new, review.clone()).unwrap();
+    assert!(db.account_key("music", old.digest()).is_err());
+    assert!(db.account_key("music", new.digest()).unwrap() == original);
+    assert!(db.retired_accounts().unwrap().is_empty());
+    assert!(db.install_with_account(&new, review).is_err());
+    db.rollback("music", old.digest()).unwrap();
+    assert!(db.retired_accounts().unwrap().contains(&original));
+}
+
+#[test]
+fn account_update_rechecks_the_grant_and_rolls_back_on_dependency_failure() {
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    let old = music(manifest());
+    install(&mut db, &old);
+    let mut m = manifest();
+    m["version"] = json!("1.1.0");
+    let new = music(m.clone());
+    let review = |db: &Registry| db.review_account_update(&new, old.digest()).unwrap().unwrap();
+    let before_logout = review(&db);
+    db.sign_out("music", old.digest()).unwrap();
+    assert!(db.install_with_account(&new, before_logout).is_err());
+    let before_revoke = review(&db);
+    db.revoke("music").unwrap();
+    assert!(db.review_account_update(&new, old.digest()).unwrap().is_none());
+    db.approve("music", old.digest()).unwrap();
+    assert!(db.install_with_account(&new, before_revoke).is_err());
+    let current = db.account_key("music", old.digest()).unwrap();
+    m["requires"] = json!({"missing":{"version":"^1"}});
+    m["permissions"].as_array_mut().unwrap().push(json!({"interface":"missing"}));
+    let broken = music(m);
+    let consent = db.review_account_update(&broken, old.digest()).unwrap().unwrap();
+    assert!(db.install_with_account(&broken, consent).is_err());
+    assert!(db.account_key("music", old.digest()).unwrap() == current);
+    assert!(db.get("music").unwrap().rollback.is_none());
+}
+
+#[test]
+fn changing_the_oauth_registration_requires_fresh_sign_in() {
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    let old = music(manifest());
+    install(&mut db, &old);
+    for (field, value) in [
+        ("client_id", "other"),
+        ("scope", "write"),
+        ("token_url", "https://auth.example.org/new"),
+        ("api_host", "auth.example.org"),
+        ("api_auth", "oauth"),
+    ] {
+        let mut m = manifest();
+        m["version"] = json!("1.1.0");
+        m["account"][field] = json!(value);
+        assert!(db.review_account_update(&music(m), old.digest()).unwrap().is_none(), "{field}");
+    }
+}
+
+#[test]
+fn expanded_access_does_not_inherit_the_previous_account() {
+    for radio in [false, true] {
+        let mut db = Registry::open(":memory:".as_ref()).unwrap();
+        let old = music(manifest());
+        install(&mut db, &old);
+        let original = db.account_key("music", old.digest()).unwrap();
+        let mut m = manifest();
+        m["version"] = json!("1.1.0");
+        if radio {
+            m["provides"]["honeyamp.radio"] = json!("1.0.0");
+            m["account"]["radio_post"] = json!(["/rotor/session/new"]);
+        } else {
+            m["permissions"].as_array_mut().unwrap().push(json!({"network":"audio.example.org"}));
+        }
+        let new = music(m);
+        install(&mut db, &new);
+        assert!(db.account_key("music", new.digest()).unwrap() != original);
+        assert!(db.retired_accounts().unwrap().contains(&original));
+    }
+}
+
+#[test]
 fn grants_are_unique_per_profile_and_approval() {
     let mut db = Registry::open(":memory:".as_ref()).unwrap();
     let mut other = Registry::open(":memory:".as_ref()).unwrap();

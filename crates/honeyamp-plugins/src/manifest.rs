@@ -91,7 +91,7 @@ impl ApiAuth {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Account {
     #[serde(default, skip_serializing_if = "Option::is_none")]
