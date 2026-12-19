@@ -554,6 +554,8 @@ impl PlaylistPress {
 /// The album grid view.
 pub struct AlbumGrid {
     model: Model,
+    cursor_enabled: bool,
+    panel_end: Option<bool>,
     playlist_editing: bool,
     playlist_press: Option<PlaylistPress>,
     drag_frame: Option<Time>,
@@ -661,6 +663,8 @@ impl AlbumGrid {
         crate::spectrum::observe(cx);
         Self {
             model: Model::new(albums),
+            cursor_enabled: true,
+            panel_end: None,
             playlist_editing: false,
             playlist_press: None,
             drag_frame: None,
@@ -680,6 +684,30 @@ impl AlbumGrid {
             cursor_target: None,
             morph: None,
         }
+    }
+
+    /// Report a new range when scrolling close to the last loaded track.
+    pub fn watch_panel_end(&mut self, more: bool) {
+        self.panel_end = more.then_some(false);
+    }
+
+    /// The open panel can request another page of tracks.
+    pub fn near_panel_end(&self) -> bool {
+        self.panel_end == Some(true)
+    }
+
+    /// Only the current section draws a cursor when several grids share focus.
+    pub fn set_cursor_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if enabled != self.cursor_enabled {
+            self.cursor_enabled = enabled;
+            cx.notify();
+        }
+    }
+
+    /// Follow the same keyboard focus and sidebar animation as the library.
+    pub fn share_library_view(&mut self, library: &Self) {
+        self.focus = library.focus.clone();
+        self.width_hint = library.width_hint.clone();
     }
 
     /// Use playlist actions and allow reordering the tracks of an open tile.
@@ -1392,6 +1420,17 @@ impl AlbumGrid {
                 self.model.set_cover(key, image, None);
             }
         }
+        if let Some(near) = &mut self.panel_end {
+            let layout = &prepared.layout;
+            let next = layout.panels.iter().any(|slot| {
+                slot.height_rest > 0.
+                    && layout.panel_top(slot.row, true) + slot.height_rest <= prepared.scroll + height + 200.
+            });
+            if *near != next {
+                *near = next;
+                self.model.report_range_again();
+            }
+        }
         self.model.report_range(&prepared, now);
         for event in self.model.take_events() {
             cx.emit(event);
@@ -1429,7 +1468,7 @@ impl AlbumGrid {
         self.bars_frame = self.bars.frame(window, cx);
         let mut content: Vec<AnyElement> = Vec::new();
         let selected = self.model.selected;
-        let grid_focused = self.focus.is_focused(window);
+        let grid_focused = self.cursor_enabled && self.focus.is_focused(window);
         // Where the selected cell is drawn this frame, for the ring to stay on it.
         let mut selected_place = None;
 
@@ -1511,7 +1550,7 @@ impl AlbumGrid {
         // cell is drawn, also while the cells glide to new columns, so that it never
         // leaves its cell or blinks.
         let model = &self.model;
-        if !model.albums.is_empty() {
+        if self.cursor_enabled && !model.albums.is_empty() {
             let (offset_x, offset_y) = (model.ring.0.value(now), model.ring.1.value(now));
             let outset = RING_GAP + RING_WIDTH;
             let place = selected_place.unwrap_or(Place {

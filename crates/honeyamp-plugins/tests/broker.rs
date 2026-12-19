@@ -151,6 +151,16 @@ fn only_the_selected_source_receives_its_own_item() {
     assert!(registry.invoke_item_action("example", digest, "bookmark", &row, &mut host).is_err());
     registry.select("honeyamp.music-source", Some("example")).unwrap();
     assert_eq!(registry.invoke_item_action("example", digest, "bookmark", &row, &mut host), Ok(json!(true)));
+    let mut filtered = row.clone();
+    for actions in [vec![], vec!["unknown".to_owned()]] {
+        filtered.actions = Some(actions);
+        for id in ["bookmark", "unknown"] {
+            assert_eq!(
+                registry.invoke_item_action("example", digest, id, &filtered, &mut host),
+                Err("unavailable item action".into())
+            );
+        }
+    }
     assert!(registry.invoke_item_action("example", [0; 32], "bookmark", &row, &mut host).is_err());
     registry.revoke("example").unwrap();
     assert!(registry.invoke_item_action("example", digest, "bookmark", &row, &mut host).is_err());

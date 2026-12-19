@@ -619,7 +619,7 @@ impl MainWindow {
         this._quit_flush = Some(app::before_quit(cx, move |cx| {
             if let Some(view) = flushed.upgrade() {
                 view.update(cx, |this, cx| {
-                    if this.save_timer.is_some() && this.pending_place.is_none() {
+                    if this.save_timer.is_some() {
                         this.save_now(cx);
                     }
                 });
@@ -630,7 +630,7 @@ impl MainWindow {
             if this.grid.read(cx).visual_count().is_some() {
                 covers::with(cx, |provider, _| provider.visual_covers(&[]));
             }
-            if this.save_timer.is_some() && this.pending_place.is_none() {
+            if this.save_timer.is_some() {
                 this.save_now(cx);
             }
         })
@@ -2113,6 +2113,7 @@ impl MainWindow {
         }
         match self.area(window, cx) {
             Area::Grid => match self.browse_screen() {
+                BrowseScreen::Source if self.source.in_tracks(cx) => KeyContext::Album,
                 BrowseScreen::Playlists if self.playlists.in_tracks(cx) => KeyContext::Album,
                 BrowseScreen::Library if self.grid.read(cx).in_tracks() => KeyContext::Album,
                 _ => KeyContext::Grid,
@@ -2323,7 +2324,7 @@ impl MainWindow {
             }
             return;
         }
-        if self.active_search(cx).is_some() {
+        if self.active_search(cx).is_some() || self.source_field_key(&event.keystroke, window, cx) {
             return;
         }
         let context = self.key_context(window, cx);
@@ -2743,8 +2744,8 @@ impl MainWindow {
     /// Tells the player where the listener is, a moment after the last change, so
     /// that a window that opens again comes back there.
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
-        // Nothing to keep while a place is still being reached.
-        if self.pending_place.is_some() {
+        // A remote source can be ready before the local catalog has arrived.
+        if self.pending_place.is_some() && !self.source.active {
             return;
         }
         self.save_timer = Some(cx.spawn(async move |this, cx| {
@@ -2760,6 +2761,10 @@ impl MainWindow {
     /// Tells the player where the listener is now.
     fn save_now(&mut self, cx: &mut App) {
         self.save_timer = None;
+        self.source.save_position(cx);
+        if self.pending_place.is_some() {
+            return;
+        }
         let place = self.place(cx);
         let browse = BrowsePlace {
             view: place.view,

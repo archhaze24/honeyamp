@@ -162,6 +162,7 @@ pub struct Filtered {
 
 impl MainWindow {
     pub(crate) fn refresh_language(&mut self, cx: &mut Context<Self>) {
+        self.refresh_source(cx);
         if self.now_playing.read(cx).no_lyrics() {
             self.show_lyrics_note(true, cx);
         }

@@ -1,4 +1,4 @@
-//! Continue only a queue that the listener started from a radio item.
+//! Start a station on explicit playback and continue its queue.
 //! Browsing another library has no effect on the playing provider.
 use super::{BrowseHost, PlayerHost, open_registry, stream_available};
 use gpui::{App, AppContext, Global};
@@ -20,18 +20,74 @@ use std::{
 #[derive(Default)]
 struct Radio {
     last: Option<(u64, Arc<Remote>)>,
+    refill: Refill,
     cancelled: Arc<AtomicBool>,
 }
 impl Global for Radio {}
 
+/// One speculative request on the penultimate track. If it fails, reaching the
+/// last track can consume a single retry, including when playback advanced first.
+#[derive(Default)]
+enum Refill {
+    Prefetching,
+    ReachedEnd,
+    WaitingForEnd,
+    #[default]
+    NoRetry,
+}
+
+impl Refill {
+    fn observe(&mut self, new_tail: bool, at_end: bool) -> bool {
+        if new_tail {
+            *self = if at_end { Self::NoRetry } else { Self::Prefetching };
+            return true;
+        }
+        if at_end {
+            match self {
+                Self::Prefetching => *self = Self::ReachedEnd,
+                Self::WaitingForEnd => {
+                    *self = Self::NoRetry;
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    fn complete(&mut self, retryable_failure: bool) -> bool {
+        let previous = std::mem::take(self);
+        if retryable_failure {
+            match previous {
+                Self::Prefetching => *self = Self::WaitingForEnd,
+                Self::ReachedEnd => return true,
+                _ => {}
+            }
+        }
+        false
+    }
+}
+
 struct RadioHost {
+    blocked: bool,
     browse: BrowseHost,
     cancelled: Arc<AtomicBool>,
 }
 
+fn blocks_retry(result: &Result<Value, String>) -> bool {
+    match result {
+        Ok(value) => {
+            matches!(value["status"].as_u64(), Some(401 | 403 | 429)) || value.get("retry_after_seconds").is_some()
+        }
+        Err(error) => matches!(error.as_str(), "HTTP status 401" | "HTTP status 403" | "HTTP status 429"),
+    }
+}
+
 impl Host for RadioHost {
     fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
-        self.browse.0.get_for(plugin, params, || !self.cancelled())
+        let result = self.browse.0.get_for(plugin, params, || !self.cancelled());
+        self.blocked |= blocks_retry(&result);
+        result
     }
 
     fn cancelled(&self) -> bool {
@@ -56,23 +112,45 @@ impl Host for RadioHost {
         let post =
             params["method"] == "POST" && params["path"].as_str().is_some_and(|path| account.allows_radio_post(path));
         let player = &self.browse.0;
-        honeyamp_core::net::account::request(
+        let result = honeyamp_core::net::account::request(
             account,
             key,
             params,
             !post,
             player.started + Duration::from_secs(6),
             || !self.cancelled() && player.online.allowed() && current(),
-        )
+        );
+        // Account access can fail before the server returns a status (revoked grant).
+        self.blocked |= result.is_err() || blocks_retry(&result);
+        result
     }
 }
 
-fn tracks(seed: &Remote, page: RadioPage) -> Vec<Arc<Remote>> {
+pub(crate) fn start_radio_job(
+    (provider, digest): super::SourceId,
+    cursor: String,
+    cx: &App,
+) -> impl FnOnce() -> Result<Arc<Remote>, String> + Send + 'static {
+    let mut host = RadioHost { blocked: false, browse: BrowseHost(PlayerHost::new(cx)), cancelled: Arc::default() };
+    move || {
+        let page = open_registry()?.radio_next(&provider, digest, &cursor, &mut host)?;
+        first_track(&provider, digest, page)
+    }
+}
+
+fn first_track(provider: &str, digest: [u8; 32], page: RadioPage) -> Result<Arc<Remote>, String> {
+    if page.items.len() != 1 {
+        return Err("Expected one track to start the station.".into());
+    }
+    Ok(tracks(provider, digest, page).pop().expect("one radio track"))
+}
+
+fn tracks(provider: &str, digest: [u8; 32], page: RadioPage) -> Vec<Arc<Remote>> {
     let mut items: Vec<_> = page
         .items
         .into_iter()
         .map(|row| {
-            let mut item = Remote::from_metadata(seed.provider.clone(), seed.digest, row.id, row.stream);
+            let mut item = Remote::from_metadata(provider.to_owned(), digest, row.id, row.stream);
             item.event_context = row.event_context;
             item
         })
@@ -112,21 +190,28 @@ pub(in crate::api) fn observe(state: &PlayerState, cx: &mut App) {
     };
     let radio = cx.default_global::<Radio>();
     let key = (tail, seed.clone());
-    if radio.last.as_ref() == Some(&key) {
+    let at_end = state.now_playing.as_ref().is_some_and(|now| now.entry.0 == tail);
+    if !radio.refill.observe(radio.last.as_ref() != Some(&key), at_end) {
         return;
     }
     radio.last = Some(key.clone());
     radio.cancelled.store(true, Ordering::Release);
     radio.cancelled = Arc::default();
     let cancelled = radio.cancelled.clone();
+    fetch(key, cancelled, cx);
+}
+
+fn fetch(key: (u64, Arc<Remote>), cancelled: Arc<AtomicBool>, cx: &mut App) {
+    let (tail, seed) = key.clone();
     let cursor = seed.radio_cursor.clone().expect("checked radio cursor");
-    let seed = seed.clone();
-    let mut host = RadioHost { browse: BrowseHost(PlayerHost::new(cx)), cancelled: cancelled.clone() };
+    let mut host = RadioHost { blocked: false, browse: BrowseHost(PlayerHost::new(cx)), cancelled: cancelled.clone() };
     cx.spawn(async move |cx| {
-        let result = cx
+        let (result, blocked) = cx
             .background_spawn(async move {
-                let page = open_registry()?.radio_next(&seed.provider, seed.digest, &cursor, &mut host)?;
-                Ok::<_, String>(tracks(&seed, page))
+                let result = open_registry()
+                    .and_then(|registry| registry.radio_next(&seed.provider, seed.digest, &cursor, &mut host))
+                    .map(|page| tracks(&seed.provider, seed.digest, page));
+                (result, host.blocked)
             })
             .await;
         cx.update(|cx| {
@@ -134,6 +219,10 @@ pub(in crate::api) fn observe(state: &PlayerState, cx: &mut App) {
                 || cx.default_global::<Radio>().last.as_ref() != Some(&key)
                 || !stream_available(&key.1, cx)
             {
+                return;
+            }
+            if cx.default_global::<Radio>().refill.complete(result.is_err() && !blocked) {
+                fetch(key, cancelled, cx);
                 return;
             }
             match result {
@@ -165,6 +254,47 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn retry_is_consumed_only_on_the_last_track_even_when_the_request_is_slow() {
+        for advance_first in [false, true] {
+            let mut refill = Refill::default();
+            assert!(refill.observe(true, false));
+            assert!(!refill.observe(false, false));
+            if advance_first {
+                assert!(!refill.observe(false, true));
+                assert!(!refill.observe(false, true));
+                assert!(refill.complete(true));
+            } else {
+                assert!(!refill.complete(true));
+                assert!(!refill.observe(false, false));
+                assert!(refill.observe(false, true));
+            }
+            assert!(!refill.observe(false, true));
+            assert!(!refill.complete(true));
+            assert!(!refill.observe(false, true));
+            assert!(refill.observe(true, true));
+            assert!(!refill.complete(true));
+            assert!(!refill.observe(false, true));
+        }
+    }
+
+    #[test]
+    fn success_authorization_and_rate_limits_never_trigger_a_tail_retry() {
+        for status in [401, 403, 429] {
+            assert!(blocks_retry(&Ok(json!({"status":status}))));
+            assert!(blocks_retry(&Err(format!("HTTP status {status}"))));
+        }
+        assert!(blocks_retry(&Ok(json!({"status":503,"retry_after_seconds":30}))));
+        assert!(!blocks_retry(&Ok(json!({"status":502}))));
+        for at_end in [false, true] {
+            let mut refill = Refill::default();
+            assert!(refill.observe(true, false));
+            assert!(!refill.observe(false, at_end));
+            assert!(!refill.complete(false));
+            assert!(!refill.observe(false, true));
+        }
+    }
+
+    #[test]
     fn only_a_live_radio_call_can_post_to_its_declared_endpoint() {
         let account: Account = serde_json::from_value(json!({
             "client_id":"test", "scope":"read", "authorization":"https://radio.example.org/login",
@@ -172,8 +302,11 @@ mod tests {
             "radio_post":["/radio/{session}/tracks"]
         }))
         .unwrap();
-        let mut radio =
-            RadioHost { browse: BrowseHost(super::super::tests::host()), cancelled: Arc::new(AtomicBool::new(true)) };
+        let mut radio = RadioHost {
+            blocked: false,
+            browse: BrowseHost(super::super::tests::host()),
+            cancelled: Arc::new(AtomicBool::new(true)),
+        };
         let next = json!({"method":"POST","path":"/radio/one/tracks"});
         let denied = "Invalid account request.";
         assert_eq!(radio.browse.account_request(&account, "", next.clone(), &|| true).unwrap_err(), denied);
@@ -194,12 +327,19 @@ mod tests {
             extension: "wav".into(),
             duration_ms: 9000,
         };
-        let seed = Remote::from_metadata("station".into(), [9; 32], "one".into(), metadata.clone());
+        let initial = RadioPage {
+            items: vec![RadioTrack { id: "one".into(), stream: metadata.clone(), event_context: Some("first".into()) }],
+            next_cursor: Some("two".into()),
+        };
+        let seed = first_track("station", [9; 32], initial).unwrap();
+        assert_eq!(seed.radio_cursor.as_deref(), Some("two"));
+        assert_eq!(seed.event_context.as_deref(), Some("first"));
+        assert!(first_track("station", [9; 32], RadioPage { items: vec![], next_cursor: None }).is_err());
         let items = ["two", "three"]
             .into_iter()
             .map(|id| RadioTrack { id: id.into(), stream: metadata.clone(), event_context: Some(id.into()) })
             .collect();
-        let rows = tracks(&seed, RadioPage { items, next_cursor: Some("four".into()) });
+        let rows = tracks(&seed.provider, seed.digest, RadioPage { items, next_cursor: Some("four".into()) });
         assert_eq!(rows.len(), 2);
         assert!(rows[0].radio_cursor.is_none());
         assert_eq!(rows[0].event_context.as_deref(), Some("two"));

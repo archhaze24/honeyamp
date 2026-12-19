@@ -193,6 +193,8 @@ pub enum Request {
     LibraryPlaylist(Option<String>, i64, String, Vec<(i64, crate::store::PlaylistTrack)>, Option<Placement>),
     /// Continue the library's last queue. None selects Local.
     ResumeLibrary(Option<String>),
+    /// Play or enqueue a source selection without requiring saved playlists.
+    SourceTracks(String, Vec<crate::store::PlaylistTrack>, Option<Placement>),
     /// Play or enqueue a track from a plugin, independent of playlist settings.
     Stream(std::sync::Arc<crate::net::playback::Remote>, Option<Placement>),
     /// Append a radio batch only while this provider's queue is still playing
@@ -220,6 +222,8 @@ pub enum Request {
     /// and for the next start ([`PlayerState::browse`]; the player then starts in its
     /// view). Send it now and then while it changes and when the window closes.
     SaveBrowseState(BrowseState),
+    /// Last source tab and position, without search text or provider URLs.
+    SaveSourcePlace(String),
     /// Remember how often and how lately each command was run from a command palette,
     /// for its suggestions at the next start ([`PlayerState::command_usage`]).
     SaveCommandUsage(crate::command::CommandUsage),

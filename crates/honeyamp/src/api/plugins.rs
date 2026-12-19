@@ -210,6 +210,10 @@ fn open_registry() -> Result<Registry, String> {
 struct BrowseHost(PlayerHost);
 
 impl Host for BrowseHost {
+    fn locale(&self) -> Option<&str> {
+        Some(honeyamp_i18n::locale())
+    }
+
     fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
         self.0.http_get(plugin, params)
     }
@@ -322,6 +326,7 @@ struct Directory {
     item_actions: BTreeMap<(String, String), String>,
     transport: Option<String>,
     source: Option<SourceId>,
+    source_settings: BTreeMap<String, Value>,
     approved: BTreeMap<String, [u8; 32]>,
     batched: BTreeSet<String>,
     metadata: MetadataCache,
@@ -361,6 +366,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     let previous_rules = directory.rules.take();
     directory.changes.automatic = false;
     let previous = directory.source.take();
+    let previous_settings = std::mem::take(&mut directory.source_settings);
     for entry in list.iter().filter(|e| e.enabled) {
         let manifest = &entry.manifest;
         directory.names.insert(manifest.id.clone(), manifest.name.clone());
@@ -377,6 +383,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
             && manifest.provides.get(source::SOURCE).is_some_and(|v| v.major == 1 && v.pre.is_empty())
         {
             directory.source = Some((manifest.id.clone(), entry.digest));
+            directory.source_settings.clone_from(&entry.settings);
         }
         if selected.get(TRANSPORT) == Some(&manifest.id)
             && manifest.provides.get(TRANSPORT).is_some_and(|v| v.major == 1 && v.pre.is_empty())
@@ -401,6 +408,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
         }
     }
     let source_changed = directory.source != previous;
+    let settings_changed = directory.source_settings != previous_settings;
     let rules_changed = previous_rules != directory.rules;
     let cleanup = grants_changed || !directory.loaded;
     directory.loaded = true;
@@ -437,6 +445,8 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
                 if source_changed {
                     main.switch_playlist_library(cx);
                     main.sync_source(window, cx);
+                } else if settings_changed {
+                    main.refresh_source(cx);
                 }
             });
         }
@@ -553,7 +563,7 @@ pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), 
         if cx.try_global::<Directory>().is_some_and(|d| d.item_actions.contains_key(&(id.into(), action.into()))) {
             let source = active_library(cx).filter(|s| s.0 == id).ok_or_else(|| honeyamp_i18n::tr("app-none"))?;
             let row = app::main_window(cx)
-                .and_then(|main| main.read(cx).ok()?.selected_source_item(&source))
+                .and_then(|main| main.read(cx).ok()?.selected_source_item(&source, cx))
                 .ok_or_else(|| honeyamp_i18n::tr("app-none"))?;
             Some((source.1, row))
         } else {
@@ -567,7 +577,7 @@ pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), 
     directory.running += 1;
     let (id, action) = (id.to_owned(), action.to_owned());
     let label = directory.names.get(&id).cloned().unwrap_or_else(|| id.clone());
-    let source = selected.as_ref().map(|(digest, _)| (id.clone(), *digest));
+    let source = selected.as_ref().map(|(digest, item)| ((id.clone(), *digest), item.kind, item.id.clone()));
     let (tx, rx) = async_channel::bounded(1);
     if let Err(e) = std::thread::Builder::new().name("ha-action".into()).spawn(move || {
         let result = open_registry().and_then(|registry| match selected {
@@ -595,12 +605,18 @@ pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), 
         let result = rx.recv().await.unwrap_or_else(|_| Err("Plugin stopped.".into()));
         cx.update(|cx| {
             cx.default_global::<Directory>().running -= 1;
-            if let Some(source) = source
+            if let Some((source, kind, item)) = source
                 && active_library(cx).as_ref() == Some(&source)
                 && let Ok(value) = &result
-                && let Some(url) = value["open_url"].as_str()
             {
-                cx.open_url(url);
+                if let Some(url) = value["open_url"].as_str() {
+                    cx.open_url(url);
+                }
+                if let Some(state) = source::ItemState::parse(&value["item_state"])
+                    && let Some(window) = app::main_window(cx)
+                {
+                    let _ = window.update(cx, |main, _, cx| main.update_source_item(kind, &item, &state, cx));
+                }
             }
             if let Some(window) = app::main_window(cx) {
                 let _ = window.update(cx, |main, w, cx| {

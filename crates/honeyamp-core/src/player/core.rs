@@ -400,6 +400,7 @@ fn starts_playback(request: &Request) -> bool {
             | Request::Playlist(_, _, None)
             | Request::SavedPlaylist(_, _, _, None)
             | Request::LibraryPlaylist(_, _, _, _, None)
+            | Request::SourceTracks(_, _, None)
             | Request::Stream(_, None)
             | Request::Selection(_, None)
             | Request::LibrarySelection(_, _, None)
@@ -1956,6 +1957,7 @@ impl Core {
         // What only the user data keeps changes nothing the interface shows now.
         let request = match request {
             Request::SaveWindowFrame(frame) => return self.save_setting(WINDOW_FRAME_SETTING, frame.to_setting()),
+            Request::SaveSourcePlace(place) => return self.save_setting("ui.source_place", place),
             Request::SaveBrowseState(state) => {
                 self.save_setting(BROWSE_STATE_SETTING, state.to_setting());
                 self.browse = Some(Arc::new(state));
@@ -1977,6 +1979,7 @@ impl Core {
                 | Request::Playlist(..)
                 | Request::SavedPlaylist(..)
                 | Request::LibraryPlaylist(..)
+                | Request::SourceTracks(..)
                 | Request::Stream(..)
                 | Request::PlayFromLine(_)
                 | Request::JumpTo(_)
@@ -2039,6 +2042,9 @@ impl Core {
                 self.queue.apply_selection(selection, Some(Placement::End));
                 self.sync_engine();
             }
+            Request::SourceTracks(provider, tracks, placement) => {
+                self.apply_tracks(Some(provider), None, tracks.into_iter().map(|t| (None, t)), placement)
+            }
             Request::Stream(item, placement) => {
                 if self.stream_enabled(&item) {
                     let library = item.provider.clone();
@@ -2070,6 +2076,7 @@ impl Core {
             }
             Request::PlayFromLine(target) => self.play_target(target, true),
             Request::SaveWindowFrame(_)
+            | Request::SaveSourcePlace(_)
             | Request::SaveBrowseState(_)
             | Request::SaveCommandUsage(_)
             | Request::SearchPicked { .. } => {}
@@ -2917,10 +2924,20 @@ impl Core {
         tracks: impl ExactSizeIterator<Item = (Option<crate::queue::PlaylistOrigin>, crate::store::PlaylistTrack)>,
         placement: Option<Placement>,
     ) {
-        use crate::store::PlaylistTrack;
         if !self.config.library.playlists {
             return self.error(crate::store::PlaylistError::Disabled.to_string());
         }
+        self.apply_tracks(library, name, tracks, placement)
+    }
+
+    fn apply_tracks(
+        &mut self,
+        library: Option<String>,
+        name: Option<String>,
+        tracks: impl ExactSizeIterator<Item = (Option<crate::queue::PlaylistOrigin>, crate::store::PlaylistTrack)>,
+        placement: Option<Placement>,
+    ) {
+        use crate::store::PlaylistTrack;
         if tracks.len() == 0 {
             return self.error("the playlist is empty".into());
         }

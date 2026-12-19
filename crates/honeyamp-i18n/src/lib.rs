@@ -172,6 +172,10 @@ pub fn select(language: Language) -> bool {
     let index = language.0.unwrap_or_else(|| *SYSTEM);
     ACTIVE.swap(index, Ordering::Relaxed) != index || changed
 }
+/// Language of the active catalog, including the resolved system preference.
+pub fn locale() -> &'static str {
+    CATALOGS.get(ACTIVE.load(Ordering::Relaxed)).map_or("en", |catalog| catalog.code)
+}
 fn current() -> &'static Messages {
     CATALOGS.get(ACTIVE.load(Ordering::Relaxed)).unwrap_or_else(|| &CATALOGS[*EN]).messages()
 }

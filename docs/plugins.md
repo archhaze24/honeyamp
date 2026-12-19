@@ -411,28 +411,53 @@ cargo run -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examp
 ```
 
 In Settings → Plugins → Installed → Install from file…, choose `shelf.hamp`, enable it and grant access to read your library.
-In Settings → Plugins → Installed → Music source, select `example.shelf`. Press `/`, type a query and
+In Settings → Plugins → Installed → Music source, select `example.shelf`. Close Settings, press `/`, type a query and
 press Enter to send it to Shelf. Use `j` and `k` to move and Enter to play the selected track.
 Browsing leaves the queue alone. Playing replaces it with that track. Press `i` to play it next, `a` to append it or `P` to add it to a playlist.
 Choose **Local library** in the tab bar to switch back for now, or in Settings to make it the default.
 
-Right-click a Shelf track or album and choose **Bookmark in Shelf**. Open **Bookmark** to see it.
+Right-click a Shelf track or album and choose **Bookmark in Shelf**. Open the **Bookmark** tab to see it.
 To handle a row in your own source, add `"targets":["item"]` to an action and omit `mode`.
 In `action.run`, `params.context.selection` is the current item object without the artwork URL,
 for example `{"kind":"album","id":"a1","title":"Rain","open":true,"play":false,"subtitle":null,"duration_ms":null}`.
 The same action works from the palette, a shortcut or the item's menu.
 
+With `honeyamp.music-source` version `1.2.0`, check for `params.item_actions: true` before adding
+`"actions":["like"]` to an item. Omit the field for older players, including on cached pages.
+Omitting it allows all declared item actions. An empty array allows none. Unknown IDs grant no access.
+Always check eligibility in `action.run`, since older players cannot filter actions.
+When `context.selection.actions` is present, a successful `action.run` can return
+`{"item_state":{"liked":true,"actions":["unlike"]}}` to update that item's menu.
+
 To build your own source, declare `honeyamp.music-source` version `1.0.0` under `provides`.
+For localized tabs and results, declare version `1.1.0` or `1.2.0` instead. The player supplies the interface language in
+`params.locale` (for example, `"ru"`) for `describe`, `browse`, `detail`, `search` and `submit`.
+Older players that accept version 1.x omit this field. Use a default language in that case. Version `1.0.0` receives no locale.
+
 Handle `interface.call` with these methods. You can [try them from the command line](api.md#music-sources).
 
 - `describe` returns a name, one to twelve tabs with unique IDs, and a boolean indicating search support.
+  The first tab opens by default. The player remembers the last tab and position. If your plugin offers a start tab
+  setting, move the chosen tab to the front. A change to the first tab overrides the remembered tab.
   For example, return `{"name":"Shelf","tabs":[{"id":"tracks","title":"Tracks"}],"search":true}`.
 - `browse` receives a tab ID in `tab`, `search` receives a `query` and `detail` receives an item ID in `id`.
   Each returns up to 100 items, for example `{"items":[{"kind":"album","id":"a1","title":"Rain","open":true}]}`.
   Set `open` to let the user request details. Include a string `next_cursor` for another page.
-  The next request includes that value in `cursor`.
+  The player requests more items as the listener approaches the end. Each request includes the previous
+  `next_cursor` in `cursor`. Omit `next_cursor` on the last page.
   Use `"layout":"grid"` on the page for cards. Each item can include an HTTPS `artwork` URL
   for a JPEG or PNG up to 2 MiB. Request network permission for the exact image host.
+- For an album or playlist in a grid, return tracks in playing order from `detail`.
+  Optional `disc` and `number` start at 1. Use `artist_id` and `album_id` for IDs accepted by
+  `detail`. Set `liked` to report the current state. Use an item action to change it.
+- To group results, add `sections` to a page. For example, with four albums followed by tracks,
+  use `[{"title":"Albums","start":0,"layout":"grid"},{"title":"Tracks","start":4,"layout":"rows"}]`.
+  Use up to 12 sections. Start at index 0 and increase the index for each section on the page.
+  The Rust SDK provides `source::Page::section` and `source::Page::finish` to build these pages.
+- For a form, return `{"items":[],"form":{"id":"find","title":"Find music","fields":[{"id":"artist","label":"Artist"}],"submit":"Find"}}`
+  or use the SDK's `source::form`. Use one to six text fields with unique IDs. Enter moves to the next field
+  or submits the last one. Handle `submit` with parameters such as `{"id":"find","fields":{"artist":"Cloud"}}`
+  and return a page. Use [account sign-in](#account-sign-in) for credentials.
 - To play tracks, also provide `honeyamp.playback` version `1.0.0` or `1.1.0` in the same plugin.
   Set `play: true` on a `track` item. When the user selects it, `resolve` receives its `id`.
   For a local file, return `{"track_key":"…"}` with an ID from `library.tracks`. The player checks that the track still exists.
@@ -524,7 +549,16 @@ dependencies cannot invoke music source, playback, radio or playback event inter
 ### Radio queues
 
 Provide `honeyamp.radio` version `1.0.0` alongside the music source and playback interfaces.
-In a `browse` reply, put `radio_cursor` beside `"play":true` on a track item.
+To show a station before choosing its first track, return an item like this in `browse`.
+
+```json
+{"kind":"station","id":"mix","title":"My mix","play":true,"radio_cursor":"start:mix"}
+```
+
+When the listener chooses Play, the player calls `next` with `{"cursor":"start:mix"}`.
+Return exactly one track and a `next_cursor` to continue. The listener cannot queue or save the station itself.
+
+To start with a known track, put `radio_cursor` beside `"play":true` on a track item.
 When the listener plays it directly, the player
 calls `next` with that string in `cursor` when one or two tracks remain. Return up to 20 items
 with an `id` and [stream metadata](#playlist-metadata), without URLs. For example,
@@ -538,8 +572,10 @@ The player discards a late batch if playback stops or the end of the queue chang
 
 If the service needs an authenticated POST for the next page, set `radio_post` inside
 [`account`](#account-sign-in) to a list of up to four paths, for example
-`["/stations/{session}/tracks"]`. In `next`, use `account.request` with
+`["/stations/{session}/tracks","/stations/{session}/feedback"]`. In `next`, use `account.request` with
 `{"method":"POST","path":"/stations/abc/tracks","body":{}}`.
+For feedback, put a nonsecret session ID such as `abc` in each track's `event_context`. In `event`,
+use it to POST to `/stations/abc/feedback`.
 The optional `{session}` segment matches one ID of up to 256 ASCII letters, digits,
 underscores or hyphens. Queries are rejected. Browsing and stream resolution remain read-only.
 

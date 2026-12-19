@@ -16,6 +16,10 @@ use crate::{
 /// The host implements only the public operations allowed below. It checks
 /// global settings (including offline mode) immediately before each effect.
 pub trait Host {
+    fn locale(&self) -> Option<&str> {
+        None
+    }
+
     fn http_get(&mut self, _plugin: &str, params: Value) -> Result<Value, String> {
         self.call("http.get", params)
     }
@@ -531,6 +535,7 @@ impl Registry {
     ) -> Result<Value, String> {
         let package = self.authorized(id).map_err(|e| e.to_string())?;
         if package.digest() != digest
+            || !item.allows_action(action)
             || !package
                 .manifest()
                 .actions
@@ -654,7 +659,8 @@ impl Registry {
         {
             return Err("unavailable source or playback capability".into());
         }
-        let params = interface_request(request.interface(), request.method(), request.params()?)?;
+        let input = request.localized_params(package.manifest().provides[source::SOURCE].minor, host.locale())?;
+        let params = interface_request(request.interface(), request.method(), input)?;
         let result = self.invoke_package(&package, "interface.call", params, selected, host)?;
         let reply = request.reply(result)?;
         if let source::Reply::Playback(source::Playback::Remote { stream }) = &reply
