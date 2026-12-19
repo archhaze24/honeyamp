@@ -10,8 +10,8 @@ use std::{
 use gpui::{AppContext, Context, PathPromptOptions};
 use honeyamp_core::paths;
 use honeyamp_i18n::tr;
-use honeyamp_plugins::registry::RollbackTarget;
-use honeyamp_plugins::{Manifest, Package, Permission, Registry, Runtime, package::MAX_PACKAGE, registry::Installed};
+use honeyamp_plugins::registry::{AccountUpdate, RollbackTarget};
+use honeyamp_plugins::{Manifest, Package, Registry, Runtime, package::MAX_PACKAGE, registry::Installed};
 
 use super::{Action, Focus, MainWindow, Prompt, Settings};
 
@@ -104,6 +104,9 @@ pub(in crate::main_window) struct Review {
     pub(super) source: String,
     pub(super) release: Option<honeyamp_plugins::catalog::Release>,
     pub update: bool,
+    pub(super) affected: Vec<String>,
+    pub(super) account_update: Option<AccountUpdate>,
+    pub(super) keep_account: bool,
     started: Instant,
 }
 
@@ -118,6 +121,9 @@ impl Review {
             release: None,
             operation: Operation::Install(Arc::new(package)),
             update,
+            affected: Vec::new(),
+            account_update: None,
+            keep_account: false,
             started: Instant::now(),
         }
     }
@@ -130,6 +136,9 @@ impl Review {
             release: None,
             operation,
             update: false,
+            affected: Vec::new(),
+            account_update: None,
+            keep_account: false,
             started: Instant::now(),
         }
     }
@@ -152,91 +161,63 @@ impl Review {
         }
     }
 
-    pub fn lines(&self) -> Vec<String> {
+    pub fn version(&self) -> String {
         let manifest = &self.manifest;
-        let version = match &self.operation {
+        match &self.operation {
             Operation::Rollback(target) => format!("{} → {}", manifest.version, target.version),
             _ => manifest.version.to_string(),
-        };
-        let mut lines = vec![
-            format!("{} · {version} · {:?}", manifest.id, manifest.runtime),
-            if self.source == "local" {
-                tr("plugins-local").to_owned()
-            } else {
-                format!("{} · {}", tr("plugins-source-signed"), self.source)
-            },
-        ];
-        if matches!(self.operation, Operation::Uninstall) {
-            lines.push(tr("plugins-removed").into());
         }
-        if matches!(self.operation, Operation::Disable | Operation::Uninstall | Operation::Rollback(_)) || self.update {
-            lines.push(tr("plugins-dependents").into());
-        }
-        if matches!(self.operation, Operation::Uninstall | Operation::Rollback(_)) {
-            return lines;
-        }
-        if manifest.runtime == Runtime::Native {
-            lines.push(tr("plugins-native").into())
-        }
-        for action in manifest.actions.values() {
-            if let Some(key) = &action.start_when
-                && manifest.settings.get(key).is_some_and(|s| s.default == true)
-            {
-                lines.push(format!("{} · {}", tr("plugins-autostart"), action.label));
+    }
+
+    pub fn grants(&self) -> bool {
+        matches!(self.operation, Operation::Install(_) | Operation::Enable)
+    }
+
+    pub fn disabling(&self) -> bool {
+        matches!(self.operation, Operation::Disable)
+    }
+
+    pub fn removing(&self) -> bool {
+        matches!(self.operation, Operation::Uninstall)
+    }
+
+    pub fn warnings(&self) -> Vec<&'static str> {
+        let mut warnings = Vec::new();
+        if self.grants() {
+            if self.manifest.runtime == Runtime::Native {
+                warnings.push(tr("plugins-native"));
+            }
+            if self.manifest.repository.is_none() && !open_license(self.manifest.license.as_deref()) {
+                warnings.push(tr("plugins-closed"));
             }
         }
-        if let Some(account) = &manifest.account {
-            lines.push(honeyamp_i18n::format(
-                "plugins-account",
-                &[
-                    ("host", account.api_host.clone().into()),
-                    (
-                        "scope",
-                        if account.scope.is_empty() {
-                            tr("plugins-client-scope").into()
-                        } else {
-                            account.scope.clone().into()
-                        },
-                    ),
-                ],
-            ));
-            lines.extend([account.authorization.clone(), account.token_url.clone()]);
-            lines.extend(account.device_code_url.iter().cloned());
-            lines.extend(account.radio_post.iter().map(|path| format!("{} POST {path}", tr("plugins-radio-post"))));
+        warnings
+    }
+
+    fn refresh(&mut self, rows: &super::Rows) {
+        self.update = matches!(self.operation, Operation::Install(_))
+            && rows.installed.iter().any(|e| e.manifest.id == self.manifest.id);
+        self.affected.clear();
+        if self.grants() && !self.update {
+            return;
         }
-        if manifest.repository.is_none() && !open_license(manifest.license.as_deref()) {
-            lines.push(tr("plugins-closed").into())
+        // Mirror Registry's cascade, respecting optional dependencies and pinned providers.
+        let mut enabled: Vec<_> = rows
+            .installed
+            .iter()
+            .filter(|entry| entry.enabled && entry.manifest.id != self.manifest.id)
+            .map(|entry| entry.manifest.clone())
+            .collect();
+        while let Err(honeyamp_plugins::interfaces::ResolveError::Missing { caller, .. }) =
+            honeyamp_plugins::interfaces::resolve(&enabled, &rows.selections)
+        {
+            let Some(index) = enabled.iter().position(|m| m.id == caller) else { break };
+            let plugin = enabled.remove(index);
+            self.affected.push(match plugin.account {
+                Some(account) => format!("{} · {} · {}", plugin.name, account.api_host, tr("plugins-sign-in-again")),
+                None => plugin.name,
+            });
         }
-        lines.extend(manifest.license.iter().chain(&manifest.repository).cloned());
-        if !manifest.actions.is_empty() {
-            lines.push(format!(
-                "{} · {}",
-                tr("plugins-actions"),
-                manifest.actions.values().map(|action| action.label.as_str()).collect::<Vec<_>>().join(", ")
-            ));
-        }
-        if manifest.permissions.is_empty() {
-            lines.push(tr("plugins-none").into());
-        }
-        for permission in &manifest.permissions {
-            let label = match permission {
-                Permission::PlayerEvents => tr("plugins-player-events").to_owned(),
-                Permission::PlayerRead => tr("plugins-player-read").to_owned(),
-                Permission::PlaybackControl => tr("plugins-playback-control").to_owned(),
-                Permission::OpenUrl(host) => format!("{} {host}", tr("plugins-open-url")),
-                Permission::Panel => tr("plugins-panel").to_owned(),
-                Permission::Input => tr("plugins-input").to_owned(),
-                Permission::LibraryRead => tr("plugins-library-read").to_owned(),
-                Permission::HistoryRead => tr("plugins-history-read").to_owned(),
-                Permission::PlaylistRead => tr("plugins-playlist-read").to_owned(),
-                Permission::PlaylistWrite => tr("plugins-playlist-write").to_owned(),
-                Permission::Network(host) => format!("{} {host}", tr("plugins-network")),
-                Permission::Interface(name) => format!("{} {name}", tr("plugins-interface")),
-                Permission::NativeCode => continue,
-            };
-            lines.push(format!("• {label}"));
-        }
-        lines
     }
 }
 
@@ -270,7 +251,7 @@ pub(super) fn registry() -> Result<Registry, String> {
     Registry::open(&dir.join("plugins.sqlite")).map_err(|e| e.to_string())
 }
 
-fn read_package(path: PathBuf) -> Result<Package, String> {
+fn read_package(path: PathBuf) -> Result<(Package, Option<AccountUpdate>), String> {
     if !crate::app::is_package(&path) || !path.is_file() {
         return Err(tr("plugins-type").into());
     }
@@ -278,7 +259,19 @@ fn read_package(path: PathBuf) -> Result<Package, String> {
     std::fs::File::open(path)
         .and_then(|f| f.take(MAX_PACKAGE as u64 + 1).read_to_end(&mut bytes))
         .map_err(|e| e.to_string())?;
-    Package::parse(bytes)
+    let package = Package::parse(bytes)?;
+    let mut account_update = None;
+    if package.manifest().account.is_some() {
+        let registry = registry()?;
+        match registry.get(&package.manifest().id) {
+            Ok(old) => {
+                account_update = registry.review_account_update(&package, old.digest).map_err(|e| e.to_string())?
+            }
+            Err(honeyamp_plugins::registry::Error::Missing) => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Ok((package, account_update))
 }
 
 fn apply(registry: &mut Registry, review: Review) -> Result<Vec<Installed>, String> {
@@ -294,6 +287,9 @@ fn apply(registry: &mut Registry, review: Review) -> Result<Vec<Installed>, Stri
     match review.operation {
         Operation::Install(package) => match review.release {
             Some(release) => registry.install_release(&review.source, &release, &package, super::catalog::now()),
+            None if review.keep_account => {
+                registry.install_with_account(&package, review.account_update.ok_or("Account unavailable.")?)
+            }
             None => registry.install(&package, "local"),
         },
         Operation::Enable => registry.approve(id, review.digest),
@@ -313,7 +309,8 @@ impl Settings {
         }
     }
 
-    pub fn review_plugin(&mut self, review: Review) {
+    pub fn review_plugin(&mut self, mut review: Review) {
+        review.refresh(&self.rows);
         self.error = None;
         self.prompt(Prompt::Plugin(Box::new(review)), 0);
     }
@@ -409,7 +406,7 @@ impl MainWindow {
                             field.info = if secret { "✓ client_id   ✓ client_secret" } else { "✓ client_id" }.into();
                         }
                         if let Some(super::Dialog { prompt: Prompt::Plugin(review), .. }) = &mut view.dialog {
-                            review.update = view.rows.installed.iter().any(|e| e.manifest.id == review.manifest.id);
+                            review.refresh(&view.rows);
                         }
                         view.reselect();
                         if let Some(id) = selected
@@ -498,9 +495,16 @@ impl MainWindow {
         }
         self.open_settings(window, cx);
         let Some(view) = self.settings.as_mut() else { return false };
+        // A file can arrive while a search field or another plugin tab is active.
+        view.previous = None;
+        view.before_search = None;
+        view.query.clear();
+        view.focus = Focus::Sidebar;
+        window.focus(&view.handle, cx);
+        view.rows.plugin_tab = super::PluginTab::Installed;
         view.section = "plugins".into();
         view.update_list();
-        view.sidebar.scroll_to_item(view.section_index());
+        view.sidebar.follow(view.section_index());
         self.pick_plugin(Some(path), cx);
         true
     }
@@ -544,8 +548,9 @@ impl MainWindow {
                     return;
                 };
                 match result {
-                    Ok(package) => {
-                        let review = Review::install(package, &view.rows.installed);
+                    Ok((package, account_update)) => {
+                        let mut review = Review::install(package, &view.rows.installed);
+                        review.account_update = account_update;
                         Self::present_package(view, review, cx);
                     }
                     Err(e) => view.error = Some(e),
@@ -580,6 +585,35 @@ mod tests {
     }
 
     #[test]
+    fn disabling_lists_only_enabled_dependents_that_lose_a_required_provider() {
+        let mut rows = super::super::Rows::new(&honeyamp_core::config::Config::default(), [false; 2], vec![]);
+        let manifest = Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
+        let entry = Installed {
+            manifest,
+            enabled: true,
+            settings: Default::default(),
+            digest: [0; 32],
+            source: "local".into(),
+            rollback: None,
+        };
+        let mut review = Review::installed(&entry, Operation::Disable);
+        let mut caller = entry.clone();
+        caller.manifest.name = "Caller".into();
+        caller.manifest.id = "example.caller".into();
+        caller.manifest.provides.clear();
+        let interface = "honeyamp.transport";
+        caller.manifest.requires.insert(interface.into(), serde_json::from_str(r#"{"version":"^1"}"#).unwrap());
+        caller.manifest.permissions.insert(honeyamp_plugins::Permission::Interface(interface.into()));
+        rows.installed = vec![entry, caller];
+        review.refresh(&rows);
+        assert!(!review.grants());
+        assert_eq!(review.affected, ["Caller"]);
+        rows.installed[1].manifest.requires.get_mut(interface).unwrap().optional = true;
+        review.refresh(&rows);
+        assert!(review.affected.is_empty());
+    }
+
+    #[test]
     fn rollback_shows_and_applies_only_the_reviewed_version() {
         let mut registry = Registry::open(":memory:".as_ref()).unwrap();
         let mut manifest =
@@ -592,7 +626,7 @@ mod tests {
         registry.install(&current, "local").unwrap();
         let entry = registry.get(&manifest.id).unwrap();
         let review = Review::installed(&entry, Operation::Rollback(entry.rollback.clone().unwrap()));
-        assert!(review.lines()[0].contains(&format!("{} → {}", manifest.version, old.manifest().version)));
+        assert!(review.version().contains(&format!("{} → {}", manifest.version, old.manifest().version)));
         registry.uninstall(&manifest.id).unwrap();
         manifest.version = "0.1.0".parse().unwrap();
         registry.install(&package(&manifest), "local").unwrap();

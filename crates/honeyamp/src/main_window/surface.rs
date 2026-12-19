@@ -162,6 +162,7 @@ pub struct Filtered {
 
 impl MainWindow {
     pub(crate) fn refresh_language(&mut self, cx: &mut Context<Self>) {
+        self.refresh_source(cx);
         if self.now_playing.read(cx).no_lyrics() {
             self.show_lyrics_note(true, cx);
         }
@@ -175,6 +176,19 @@ impl MainWindow {
             self.show_palette(cx);
         }
         self.context_menu = None;
+    }
+
+    /// The query changed but the same tiles remain in the same order.
+    pub(crate) fn refine_filter(&mut self, text: &str, correction: Option<String>, cx: &mut Context<Self>) {
+        if text != self.filter_shown {
+            text.clone_into(&mut self.filter_shown);
+            self.grid.update(cx, |grid, cx| {
+                grid.commit_visual_range(cx);
+                grid.jump_to_first(cx);
+            });
+        }
+        let count = Some(self.grid.read(cx).len());
+        self.finish_filter(count, correction, cx);
     }
 
     /// Shows albums in the grid, in order, without a filter or a letter index.
@@ -225,7 +239,10 @@ impl MainWindow {
             center.set_letters(letters, cx);
             cx.notify();
         });
-        let (count, correction) = (filtered.count, filtered.correction);
+        self.finish_filter(filtered.count, filtered.correction, cx);
+    }
+
+    fn finish_filter(&mut self, count: Option<usize>, correction: Option<String>, cx: &mut Context<Self>) {
         self.title.update(cx, |title, cx| title.set_filter_info(count, correction, cx));
         self.refresh_open(cx);
         self.arrive(cx);
@@ -579,6 +596,11 @@ impl MainWindow {
             self.line_seek = None;
         }
         self.position = position;
+        // Keep seeks and media controls current. The visibility observer applies
+        // the latest tick to the waveform and lyrics when frames resume.
+        if !self.visible {
+            return;
+        }
         self.player_bar.update(cx, |bar, cx| bar.set_position(position, cx));
         self.lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
         let screen_preview =
@@ -758,6 +780,7 @@ mod tests {
             cover: None,
             tracks: (0..count)
                 .map(|n| honeyamp_ui::queue::QueueTrack {
+                    disc: 1,
                     artist: None,
                     id: (id << 32) | n as u64,
                     upcoming: (if id == 1 { n } else { n + 3 }).checked_sub(2),

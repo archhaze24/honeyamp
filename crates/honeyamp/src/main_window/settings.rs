@@ -4,20 +4,22 @@
 mod catalog;
 mod plugins;
 mod rows;
-use plugins::{Operation, Review};
+mod scroll;
 mod view;
 
 use std::{cell::Cell, path::PathBuf, rc::Rc};
 
-use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, ScrollHandle, Window};
+use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Window};
 use honeyamp_core::config::{Config, PreferenceKind, SettingEdit, SettingValue};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_i18n::tr;
-use honeyamp_ui::motion::{Clock, Spring, Time};
+use honeyamp_ui::motion::{Clock, Time};
 use honeyamp_ui::text_input::{SelectAll, TextInput, TextInputEvent};
 
 use super::{MainWindow, popup_motion::PopupMotion};
+use plugins::{Operation, Review};
 use rows::{Item, PluginTab, Rows, raw};
+use scroll::Pane;
 
 pub(super) enum Action {
     Close,
@@ -75,7 +77,7 @@ enum Event {
 struct PreviousPage {
     section: String,
     visible: Vec<Item>,
-    scroll: ScrollHandle,
+    scroll: Pane,
     motion: PopupMotion,
     direction: f32,
 }
@@ -84,7 +86,7 @@ struct Menu {
     index: usize,
     selected: Option<usize>,
     choices: Vec<String>,
-    scroll: ScrollHandle,
+    scroll: Pane,
     sections: bool,
     languages: Option<Vec<String>>,
     filtering: bool,
@@ -94,8 +96,8 @@ struct Menu {
 impl Menu {
     fn new(choices: Vec<String>, selected: Option<usize>, sections: bool) -> Self {
         let index = selected.unwrap_or(0);
-        let scroll = ScrollHandle::new();
-        scroll.scroll_to_item(index);
+        let scroll = Pane::default();
+        scroll.follow(index);
         Self { index, selected, choices, scroll, sections, languages: None, filtering: false, query: String::new() }
     }
 
@@ -111,8 +113,8 @@ impl Menu {
             .cloned()
             .collect();
         self.index = self.choices.iter().position(|v| Some(v) == current).unwrap_or(0);
-        self.scroll.set_offset(Default::default());
-        self.scroll.scroll_to_item(self.index);
+        self.scroll = Pane::default();
+        self.scroll.follow(self.index);
     }
 
     fn selected_choice(&self, option: &str) -> bool {
@@ -136,7 +138,7 @@ enum Prompt {
 struct Dialog {
     prompt: Prompt,
     index: usize,
-    scroll: ScrollHandle,
+    scroll: Pane,
 }
 
 impl Prompt {
@@ -158,31 +160,29 @@ impl Dialog {
     // rows follow in keyboard order. The action buttons stay outside the pane.
     fn reveal(&self) {
         match &self.prompt {
-            Prompt::Folders(folders) => self.scroll.scroll_to_item(self.index.min(folders.len()) + 1),
-            Prompt::Plugin(_) | Prompt::Permission(_) if self.index == 0 => self.scroll.set_offset(Default::default()),
-            Prompt::Plugin(_) => {}
-            Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => {
-                self.scroll.scroll_to_item(self.index.min(2) + 1)
+            Prompt::Folders(folders) => self.scroll.follow(self.index.min(folders.len()) + 1),
+            Prompt::Plugin(review) if review.account_update.is_some() && self.index + 1 == self.cancel() => {
+                self.scroll.follow(1)
             }
-            _ if self.index == 0 => self.scroll.set_offset(Default::default()),
-            _ => self.scroll.set_offset(-self.scroll.max_offset()),
+            Prompt::Plugin(_) | Prompt::Permission(_) if self.index == 0 => self.scroll.follow(0),
+            Prompt::Plugin(_) => {}
+            Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => self.scroll.follow(self.index.min(2) + 1),
+            _ if self.index == 0 => self.scroll.handle.set_offset(Default::default()),
+            _ => self.scroll.handle.set_offset(-self.scroll.handle.max_offset()),
         }
     }
 
     fn cancel(&self) -> usize {
         match &self.prompt {
             Prompt::Folders(folders) => folders.len() + 1,
+            Prompt::Plugin(review) => {
+                usize::from(self.prompt.author_url().is_some()) + usize::from(review.account_update.is_some())
+            }
             prompt if prompt.author_url().is_some() => 1,
             Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => 2,
             _ => 0,
         }
     }
-}
-
-struct Wheel {
-    pane: &'static str,
-    scroll: ScrollHandle,
-    spring: Spring,
 }
 
 pub(super) struct Settings {
@@ -195,7 +195,8 @@ pub(super) struct Settings {
     index: usize,
     focus: Focus,
     after_edit: Focus,
-    wheel: Option<Wheel>,
+    before_search: Option<(Focus, usize, Pane)>,
+    keyboard_pointer: Rc<Cell<Option<gpui::Point<Pixels>>>>,
     handle: FocusHandle,
     prior: Option<FocusHandle>,
     query: String,
@@ -204,8 +205,8 @@ pub(super) struct Settings {
     menu: Option<Menu>,
     dialog: Option<Dialog>,
     section_bounds: Rc<Cell<Bounds<Pixels>>>,
-    sidebar: ScrollHandle,
-    scroll: ScrollHandle,
+    sidebar: Pane,
+    scroll: Pane,
     motion: PopupMotion,
     hovered: Rc<Cell<Option<(&'static str, usize)>>>,
     opened: Option<Time>,
@@ -283,14 +284,15 @@ impl Settings {
             index: 0,
             focus: Focus::Sidebar,
             after_edit: Focus::Row,
-            wheel: None,
+            before_search: None,
+            keyboard_pointer: Rc::default(),
             query: String::new(),
             menu: None,
             dialog: None,
             working: false,
             section_bounds: Rc::default(),
-            sidebar: ScrollHandle::new(),
-            scroll: ScrollHandle::new(),
+            sidebar: Pane::default(),
+            scroll: Pane::default(),
             motion: PopupMotion::default(),
             hovered: Rc::default(),
             opened: None,
@@ -383,10 +385,9 @@ impl Settings {
     }
 
     fn update_list(&mut self) {
-        self.wheel = None;
         self.visible = self.rows.visible(&self.section, &self.query);
         self.index = 0;
-        self.scroll.set_offset(Default::default());
+        self.scroll = Pane::default();
     }
 
     fn section_index(&self) -> usize {
@@ -400,7 +401,7 @@ impl Settings {
     fn reveal(&self) {
         // Plugin tabs stay pinned above the list. Other pages scroll their title.
         let title = self.section != "plugins" || !self.query.trim().is_empty();
-        self.scroll.scroll_to_item(self.index + usize::from(title));
+        self.scroll.follow(self.index + usize::from(title));
     }
 
     fn select(&mut self, index: usize) {
@@ -412,8 +413,10 @@ impl Settings {
     }
 
     fn prompt(&mut self, prompt: Prompt, index: usize) {
-        let index = index + usize::from(prompt.author_url().is_some());
-        let dialog = Dialog { prompt, index, scroll: ScrollHandle::new() };
+        let mut dialog = Dialog { prompt, index, scroll: Pane::default() };
+        if matches!(dialog.prompt, Prompt::Plugin(_) | Prompt::Permission(_)) {
+            dialog.index = dialog.cancel();
+        }
         dialog.reveal();
         self.dialog = Some(dialog);
     }
@@ -567,6 +570,12 @@ impl Settings {
                 let grant = self.rows.get(Item::Permission(*i))?.checked();
                 action = Some(Action::Permission(*i, !grant));
             }
+            Prompt::Plugin(review) if review.account_update.is_some() && index + 1 == cancel => {
+                review.keep_account = !review.keep_account;
+                dialog.index = index;
+                dialog.reveal();
+                return None;
+            }
             Prompt::Plugin(review) if index > cancel => {
                 if review.remaining() > 0 || self.working {
                     return None;
@@ -671,6 +680,8 @@ impl Settings {
             }
             Event::Search => {
                 self.previous = None;
+                let focus = if self.focus == Focus::Edit { self.after_edit } else { self.focus };
+                self.before_search.get_or_insert_with(|| (focus, self.index, self.scroll.clone()));
                 self.focus = Focus::Search;
                 self.edit_input(&self.query, window, cx);
             }
@@ -695,20 +706,22 @@ impl Settings {
                     self.previous = animate.then(|| PreviousPage {
                         section: std::mem::take(&mut self.section),
                         visible: std::mem::take(&mut self.visible),
-                        scroll: std::mem::replace(&mut self.scroll, ScrollHandle::new()),
+                        scroll: std::mem::take(&mut self.scroll),
                         motion: PopupMotion::default(),
                         direction,
                     });
                     self.changed = Some(now);
+                    self.section = self.rows.sections[index].clone();
+                    self.query.clear();
+                    self.update_list();
                 }
-                self.section = self.rows.sections[index].clone();
-                self.query.clear();
                 self.focus = Focus::Sidebar;
-                self.update_list();
-                self.sidebar.scroll_to_item(index);
+                self.before_search = None;
+                self.sidebar.follow(index);
             }
             Event::PluginTab(tab) => {
                 self.previous = None;
+                self.before_search = None;
                 self.rows.plugin_tab = tab;
                 self.update_list();
                 if self.visible.is_empty() || self.focus != Focus::Row {
@@ -742,11 +755,16 @@ impl Settings {
                 }
                 if self.focus == Focus::Edit {
                     self.focus = self.after_edit;
-                } else if self.focus == Focus::Search || !self.query.is_empty() {
-                    return self.event(Event::Section(self.section_index()), window, cx);
+                } else if let Some((focus, index, scroll)) = self.before_search.take() {
+                    self.query.clear();
+                    self.visible = self.rows.visible(&self.section, "");
+                    self.index = index.min(self.visible.len().saturating_sub(1));
+                    self.scroll = scroll;
+                    self.focus = if self.visible.is_empty() { Focus::Sidebar } else { focus };
+                    self.motion.jump();
                 } else if self.focus == Focus::Row {
                     self.focus = Focus::Sidebar;
-                    self.sidebar.scroll_to_item(self.section_index());
+                    self.sidebar.follow(self.section_index());
                 } else {
                     return self.event(Event::Close, window, cx);
                 }
@@ -784,14 +802,27 @@ impl Settings {
                 _ => return (false, None),
             }
         }
-        if repeat && (vertical || left || right) {
+        if repeat && (left || right) && !self.editing_text() {
+            return handled;
+        }
+        if repeat && vertical {
             self.motion.follow();
         }
         if key == Key::Space {
+            if let Some(dialog) = &self.dialog
+                && matches!(&dialog.prompt, Prompt::Plugin(r) if r.account_update.is_some())
+                && dialog.index + 1 == dialog.cancel()
+            {
+                if repeat {
+                    return handled;
+                }
+                return (true, self.event(Event::Dialog(dialog.index), window, cx));
+            }
             return (false, None);
         }
         if vertical || left || right || matches!(key, Key::Enter | Key::Escape | Key::Tab) {
             self.hovered.set(None);
+            self.keyboard_pointer.set(Some(window.mouse_position()));
         }
         let event = if key == Key::Char(',') && (modifiers.ctrl || modifiers.cmd) && !shift && !modifiers.alt {
             if repeat {
@@ -817,22 +848,22 @@ impl Settings {
                     if prior.abs_diff(menu.index) > 1 {
                         self.motion.jump();
                     }
-                    menu.scroll.scroll_to_item(menu.index);
+                    menu.scroll.follow(menu.index);
                 }
                 return handled;
             }
         } else if let Some(dialog) = &mut self.dialog {
             if vertical && matches!(dialog.prompt, Prompt::Plugin(_)) {
-                let max = f32::from(dialog.scroll.max_offset().y);
+                let max = f32::from(dialog.scroll.handle.max_offset().y);
                 if max > 0. {
-                    let offset = f32::from(dialog.scroll.offset().y);
-                    let next = match key {
-                        Key::Home => 0.,
-                        Key::End => -max,
-                        Key::Up | Key::Char('k') => offset + 44.,
-                        _ => offset - 44.,
+                    let offset = f32::from(dialog.scroll.handle.offset().y);
+                    let delta = match key {
+                        Key::Home => -max,
+                        Key::End => max,
+                        Key::Up | Key::Char('k') => -44.,
+                        _ => 44.,
                     };
-                    dialog.scroll.set_offset(gpui::point(gpui::px(0.), gpui::px(next.clamp(-max, 0.))));
+                    dialog.scroll.by(delta, -offset, Clock::global(cx));
                     return handled;
                 }
             }
@@ -866,13 +897,13 @@ impl Settings {
                 return handled;
             }
         } else if self.focus == Focus::Search {
-            if !matches!(key, Key::Enter | Key::Down | Key::Tab) {
+            if !matches!(key, Key::Enter | Key::Down | Key::Up | Key::Tab) {
                 return (false, None);
             }
             if self.visible.is_empty() {
                 return handled;
             }
-            Event::Row(0)
+            Event::Row(if shift || key == Key::Up { self.visible.len() - 1 } else { 0 })
         } else if self.focus == Focus::Edit {
             if !matches!(key, Key::Enter | Key::Tab) {
                 return (false, None);
@@ -904,16 +935,22 @@ impl Settings {
             } else if activate && self.focus == Focus::Config {
                 Event::Config
             } else if (right || activate || key == Key::Tab) && !self.visible.is_empty() {
-                Event::Row(0)
+                Event::Row(self.index)
             } else {
                 return handled;
             }
+        } else if left && self.before_search.is_some() {
+            Event::Search
         } else if left {
             self.focus = Focus::Sidebar;
-            self.sidebar.scroll_to_item(self.section_index());
+            self.sidebar.follow(self.section_index());
             return handled;
         } else if vertical || key == Key::Tab {
-            Event::Row(destination(self.index, self.visible.len(), key, shift))
+            let next = destination(self.index, self.visible.len(), key, shift);
+            if self.index.abs_diff(next) > 1 {
+                self.motion.jump();
+            }
+            Event::Row(next)
         } else if key == Key::Char('a')
             && matches!(self.visible.get(self.index), Some(Item::Plugin(_) | Item::Permission(_)))
         {
@@ -937,10 +974,10 @@ impl Settings {
 impl MainWindow {
     fn settings_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(state) = self.settings.as_mut() {
-            state.wheel = None;
             if matches!(event, Event::PluginTab(_)) {
                 state.focus = Focus::Sidebar;
             }
+            state.keyboard_pointer.set(None);
             // A pointer chooses the setting to change without navigating the keyboard cursor.
             if let Event::Row(index) | Event::Activate(index) | Event::Reset(index) = event {
                 if index >= state.visible.len() {
@@ -994,7 +1031,7 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(state) = self.settings.as_mut() else { return false };
-        state.wheel = None;
+
         let (handled, action) = state.key(stroke, repeat, window, cx);
         if handled {
             self.settings_dispatch(action, window, cx);

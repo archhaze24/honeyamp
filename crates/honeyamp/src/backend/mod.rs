@@ -10,6 +10,7 @@
 //! library's stable keys as [`keys`] describes.
 
 mod art;
+pub(crate) use art::render as render_cover;
 mod convert;
 pub(crate) mod keys;
 mod search_pictures;
@@ -142,15 +143,15 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     });
     let drained = shared.clone();
     cx.spawn(async move |cx| {
+        let mut batch = Vec::new();
         while let Ok(event) = receiver.recv().await {
             cx.update(|cx| {
                 let _work = honeyamp_ui::debug::ui_work(cx, "task: backend event pump");
                 // Whatever else is waiting goes in the same turn.
-                let mut batch = vec![event];
-                while let Ok(event) = receiver.try_recv() {
-                    batch.push(event);
+                for event in std::iter::once(event).chain(std::iter::from_fn(|| receiver.try_recv().ok())) {
+                    push_event(&mut batch, event);
                 }
-                for event in without_stale_positions(batch) {
+                for event in batch.drain(..) {
                     handle(&drained, event, cx);
                 }
                 flush_search_covers(&drained, cx);
@@ -165,20 +166,14 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     })
 }
 
-/// The events of a batch without the positions that the next event replaces. While
-/// the main thread was held up (the app hidden and throttled by the system, say),
-/// hundreds of positions may have piled up; showing each one would only delay the
-/// first frames once the window is back.
-fn without_stale_positions(batch: Vec<Event>) -> Vec<Event> {
+/// Consecutive position ticks can accumulate while a window is hidden. Keep just
+/// the latest, without crossing another update such as a track change.
+fn push_event(batch: &mut Vec<Event>, event: Event) {
     let is_position = |event: &Event| matches!(event, Event::Update(Update::Position { .. }));
-    let mut kept: Vec<Event> = Vec::with_capacity(batch.len());
-    for event in batch {
-        if is_position(&event) && kept.last().is_some_and(is_position) {
-            kept.pop();
-        }
-        kept.push(event);
+    if is_position(&event) && batch.last().is_some_and(is_position) {
+        batch.pop();
     }
-    kept
+    batch.push(event);
 }
 
 /// What the main thread knows of the player.
@@ -200,6 +195,8 @@ struct Shared {
     groups: HashMap<AlbumKey, usize>,
     /// The latest live filter, and the group views the links of open albums lead to.
     filter: Option<Arc<ViewFilter>>,
+    /// Settings used to build the filtered tiles currently on screen.
+    filtered_notes: Option<convert::NoteFilter>,
     links: HashMap<u64, convert::Link>,
     state: Option<Arc<PlayerState>>,
     lyrics: Option<Arc<CurrentLyrics>>,
@@ -284,6 +281,7 @@ impl Shared {
             keys: KeyTable::default(),
             groups: HashMap::new(),
             filter: None,
+            filtered_notes: None,
             links: HashMap::new(),
             state: None,
             lyrics: None,
@@ -774,7 +772,14 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
     if clashes > 0 {
         log::warn(format_args!("{clashes} album(s) share a grid key with another and are not shown"));
     }
-    let tiles = convert::tiles(&view, note_filter(&shared.borrow(), cx));
+    let tiles = {
+        let state = shared.borrow();
+        state
+            .filter_query
+            .trim()
+            .is_empty()
+            .then(|| convert::tiles(&view, note_filter(&state, cx), 0..view.unit_count()))
+    };
     // Compare only images the grid actually holds. Switching tabs and sorting
     // reuse the library, so they do not need to touch the image cache.
     {
@@ -798,7 +803,10 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
     }
     let shown = {
         let mut state = shared.borrow_mut();
-        if !state.first_view_logged && !tiles.is_empty() {
+        if !state.first_view_logged
+            && let Some(tiles) = &tiles
+            && !tiles.is_empty()
+        {
             state.first_view_logged = true;
             log::info(format_args!("{} tiles after {} ms", tiles.len(), state.started.elapsed().as_millis()));
         }
@@ -810,14 +818,14 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
             Units::Albums(_) => HashMap::new(),
         };
         state.view = Some(view.clone());
+        state.filtered_notes = None;
         prepare_colours(&mut state, &view);
         // The group tile the playing album is in belongs to the view: it changes with it.
         let playing = state.state.as_ref().and_then(|s| s.now_playing.as_ref()).map(|now| now.album);
         let playing_group = playing.and_then(|album| state.group_of(album));
         // While a filter is set, the grid waits for the filter of the new view, which
         // follows within milliseconds, instead of showing every tile in between.
-        let filtering = !state.filter_query.trim().is_empty();
-        let shown = (!filtering).then(|| Filtered {
+        let shown = tiles.map(|tiles| Filtered {
             view: view.name.clone(),
             generation: view.generation,
             text: String::new(),
@@ -857,6 +865,15 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
     load_art(shared, cx);
 }
 
+fn same_tiles(previous: &ViewFilter, next: &ViewFilter) -> bool {
+    previous.active
+        && next.active
+        && previous.view_generation == next.view_generation
+        && previous.order == next.order
+        && previous.units.len() == next.units.len()
+        && previous.units.iter().zip(&next.units).all(|(a, b)| a.index == b.index)
+}
+
 /// Shows the tiles of the current view that match the live filter.
 fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut App) {
     let shown = {
@@ -872,16 +889,27 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
         {
             honeyamp_ui::debug::measure(cx, "filter", sent.elapsed());
         }
+        let notes = note_filter(&state, cx);
+        // A more specific query can change the matching tracks without moving
+        // any album. Keep the grid and refresh only the open panel and count.
+        let reuse =
+            state.filtered_notes == Some(notes) && state.filter.as_ref().is_some_and(|old| same_tiles(old, &filter));
         state.filter = Some(filter.clone());
-        let all = convert::tiles(&view, note_filter(&state, cx));
+        state.filtered_notes =
+            (filter.active && app::state(cx).config.playlist_tab() != Some(view.name.as_str())).then_some(notes);
+        if reuse && state.filtered_notes.is_some() {
+            drop(state);
+            with_window(shared, cx, |window, cx| window.refine_filter(&filter.text, filter.correction.clone(), cx));
+            return;
+        }
         if filter.active {
-            let places: Vec<usize> = filter.units.iter().map(|unit| unit.index).filter(|i| *i < all.len()).collect();
+            let places = filter.units.iter().map(|unit| unit.index).filter(|i| *i < view.unit_count());
             // Units by relevance follow no letters: the index hides meanwhile.
             let letters = match filter.order {
                 FilterOrder::Relevance => Vec::new(),
-                FilterOrder::View => convert::letters_of(&view, &places),
+                FilterOrder::View => convert::letters(&view, places.clone()),
             };
-            let tiles = places.iter().map(|place| all[*place].clone()).collect::<Vec<_>>();
+            let tiles = convert::tiles(&view, notes, places);
             Filtered {
                 view: view.name.clone(),
                 generation: view.generation,
@@ -898,8 +926,8 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
                 generation: view.generation,
                 text: filter.text.clone(),
                 groups: view.group != GroupBy::None,
-                letters: convert::letters(&view, 0..all.len()),
-                tiles: all,
+                letters: convert::letters(&view, 0..view.unit_count()),
+                tiles: convert::tiles(&view, notes, 0..view.unit_count()),
                 count: None,
                 correction: None,
             }
@@ -915,6 +943,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         with_window(shared, cx, MainWindow::show_initial_setup);
     }
     if language_changed {
+        shared.borrow_mut().filtered_notes = None;
         crate::app::refresh_language(cx);
         let tasks = shared.borrow().shown_tasks();
         let credit = lyrics_credit(
@@ -1461,6 +1490,11 @@ impl LivePlayer {
 }
 
 impl Player for LivePlayer {
+    fn album_search(&self) -> Option<(honeyamp_core::player::AlbumSearch, CoverCache)> {
+        let shared = self.shared.borrow();
+        Some((shared.core.as_ref()?.album_search(), shared.cache.clone()))
+    }
+
     fn window_opened(&mut self, window: WeakEntity<MainWindow>, cx: &mut App) {
         let (view, state, lyrics, waveform, browse) = {
             let mut shared = self.shared.borrow_mut();
@@ -2286,8 +2320,58 @@ fn colour_prepared(shared: &Rc<RefCell<Shared>>, key: CoverKey, colour: LibraryR
 }
 
 #[cfg(test)]
-mod queue_window_tests {
-    use super::seed_window;
+mod tests {
+    use super::{Duration, EntryId, Event, Update, push_event, seed_window};
+
+    #[test]
+    fn keeping_tiles_requires_an_active_filter_on_the_same_view_and_order() {
+        use super::{FilterOrder, GroupKey, UnitKey, ViewFilter, same_tiles};
+        use honeyamp_core::player::{Place, Relevance, Tier, UnitMatch};
+        let unit = |index| UnitMatch {
+            index,
+            key: UnitKey::Group(GroupKey::Genre(format!("genre {index}"))),
+            name: true,
+            albums: vec![],
+            relevance: Relevance {
+                tier: Tier::Word,
+                detail: Tier::Word,
+                place: Place::Name,
+                boost: 0,
+                popularity: 0,
+                score: 1,
+            },
+        };
+        let old =
+            ViewFilter { active: true, text: "sky".into(), units: vec![unit(2), unit(0)], ..ViewFilter::default() };
+        let mut next = ViewFilter { text: "sky blue".into(), complete: true, ..old.clone() };
+        assert!(same_tiles(&old, &next));
+        next.units.reverse();
+        assert!(!same_tiles(&old, &next));
+        next.units.reverse();
+        next.order = FilterOrder::View;
+        assert!(!same_tiles(&old, &next));
+        next.order = old.order;
+        next.view_generation += 1;
+        assert!(!same_tiles(&old, &next));
+        assert!(!same_tiles(&old, &ViewFilter { active: false, ..old.clone() }));
+    }
+
+    #[test]
+    fn only_consecutive_position_ticks_are_replaced() {
+        let tick = |id| Event::Update(Update::Position { entry: EntryId(id), position: Duration::from_secs(id) });
+        let mut batch = Vec::new();
+        for event in [tick(1), tick(2), Event::Update(Update::Lyrics(None)), tick(3), tick(4)] {
+            push_event(&mut batch, event);
+        }
+        assert!(matches!(
+            batch.as_slice(),
+            [
+                Event::Update(Update::Position { entry: EntryId(2), .. }),
+                Event::Update(Update::Lyrics(None)),
+                Event::Update(Update::Position { entry: EntryId(4), .. })
+            ]
+        ));
+    }
 
     #[test]
     fn a_queue_snapshot_only_seeds_a_bounded_range() {

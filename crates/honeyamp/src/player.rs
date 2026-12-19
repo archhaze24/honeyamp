@@ -227,6 +227,11 @@ pub enum PlayerError {
 /// the main window or the popup is being updated: they only answer or start work, and
 /// must not update those windows synchronously.
 pub trait Player: 'static {
+    /// Search and artwork handles for album suggestions on a worker.
+    fn album_search(&self) -> Option<(honeyamp_core::player::AlbumSearch, honeyamp_core::library::covers::CoverCache)> {
+        None
+    }
+
     /// An immutable view for off-thread queries.
     fn snapshot(&self) -> Option<Snapshot> {
         None

@@ -13,13 +13,16 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 ### Added
 
+- Press `:` in the player and type `dig 40 genre:shoegaze` to see up to three albums, each at most 40 minutes long. Change the minutes, combine [search filters](docs/search.md#field-filters) or leave them out. Unplayed albums come first, then those you heard longest ago. Press Enter to play the selected album.
+- The queue labels each disc of a multi-disc album. The arrow keys skip the labels.
+
 - Music plugins can play tracks from servers without byte ranges and [receive playback events](docs/plugins.md#receive-playback-events) for their own tracks. These streams play from the beginning and cannot seek.
 
 - Plugin settings can open a file or folder chooser. Press `p` on a path setting or click its folder button.
 - Plugins using the `honeyamp.playlist-rules` 1.2 interface save the name, tracks and rules together. Cancelling an update leaves the previous list intact.
 - If a music source fails to load its first page, press Enter to retry without leaving the source.
 - Each music source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
-- Plugins can add album grids, smart playlist rules, [account sign-in](docs/plugins.md#account-sign-in) through the system browser and radio queues. Native plugins can run cancellable tasks, handle controller input and add actions to album and track menus.
+- Plugins can add smart playlist rules, [account sign-in](docs/plugins.md#account-sign-in) through the system browser. Native plugins can run cancellable tasks and handle controller input. Both WebAssembly and native sources can add actions to their own items.
 - Choose a playlist cover from a JPEG or PNG file. Plugins can supply covers too. Your choice takes priority.
 - Press `gp` to find the playing playlist or album and `gP` to jump straight to the playing track.
 - Click Shuffle or Repeat beside the volume control, or press `s` or `R`. Repeat loops the queue, the current album or playlist, or one track. Next still skips a track on single-track repeat.
@@ -30,11 +33,14 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - Open Settings with Command+, on macOS, Ctrl+, on Windows and Linux, or `:settings`. Search settings, review modified values and reset individual preferences. `:open-config` still opens the file in your editor.
 - First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). When you upgrade, honeyamp asks only about network access and keeps your library.
 - Use [the JSON API](docs/api.md) to search your library, control playback, read player events and manage playlists from scripts.
+- Start a [radio station](docs/plugins.md#radio-queues) from a music source.
+- Plugins can post form data and send playback feedback to approved paths for their own radio tracks.
+- If a seekable stream link expires during playback, the player requests a fresh link and retries the failed part.
 - [Build plugins in Rust](docs/plugins.md) as WebAssembly modules or native executables. The SDK includes an echo example.
 - Run [plugin actions](docs/plugins.md#actions-and-shortcuts) from the command palette or a keyboard shortcut. Choose a plugin to [handle Next and Previous](docs/plugins.md#change-how-the-player-skips-tracks) in Settings → Plugins.
 - Plugins can [receive playback and queue changes](docs/plugins.md#playback-notifications) in the background with your permission.
-- Play [seekable HTTPS audio](docs/plugins.md#stream-a-track) from a music source alongside local tracks in the queue and playlists.
-- Choose a [music source](docs/plugins.md#music-sources) in Settings → Plugins to change the library tabs and search. The Shelf example plays tracks from your local library.
+- When a [music source](docs/plugins.md#stream-a-track) offers local and streamed tracks, use `a` to queue either kind or `P` to add it to that source's playlists.
+- Choose a [music source](docs/plugins.md#music-sources) in Settings → Plugins to change the library tabs and search. Source albums and playlists open in the library grid. More results load as you scroll.
 - See a plugin’s author in Settings and during installation. Select the name to open the author’s profile when a link is available.
 - Plugins can add their own [settings](docs/plugins.md#plugin-settings) to the sidebar. Search for them or reset changes under Settings → Modified.
 - Connect the [official plugin catalog](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog) from Settings → Plugins.
@@ -44,12 +50,15 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
+- The search index uses less memory.
 - Global search shows the same cover collage as the grid.
-- Settings now scroll smoothly with the mouse wheel. Clicking a switch keeps keyboard focus on the section list.
+- Settings scroll smoothly with the keyboard and mouse wheel. Press Esc to return from search to the setting you left. Clicking a switch keeps keyboard focus on the section list.
+- Plugin updates highlight new permissions. Cancel to keep your current version, or approve all requested permissions together when you enable the plugin. Before you disable a plugin, you can see which other plugins will stop working and whether you will need to sign in again.
+- For compatible local plugin updates, check the box below the permissions to [enable the update with your saved account](docs/plugins.md#updating-a-plugin-with-a-saved-account). Leave it unchecked to install the update disabled and sign in again later.
 - Album and playlist backgrounds use softer gradients based on the cover colours.
 - LRCLIB and Artist Pictures now use the [plugin SDK](docs/plugins.md#build-the-bundled-providers). Both ship with the player and keep your cached lyrics and photos.
 - In Settings and first-run setup, the keyboard cursor moves smoothly between controls. Switches, menus and permission changes animate too.
-- Commands such as `:network off` now update `config.toml`. honeyamp copies existing preferences into the file once, so later edits take effect with `:reload-config`.
+- Commands such as `:network off` now update `config.toml`. On the first launch after upgrading, preferences saved in the player overwrite matching values in the file. Other settings and comments stay in place. Apply later edits with `:reload-config`.
 
 ### Fixed
 

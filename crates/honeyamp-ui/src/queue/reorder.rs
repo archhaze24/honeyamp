@@ -49,7 +49,12 @@ impl Reorder {
             let below = y >= (area.start + area.end) * 0.5;
             let row = track + usize::from(below);
             let line = if row == 0 {
-                area.start - BLOCK_TOP - BLOCK_HEAD - BLOCK_GAP * 0.5
+                let top = self
+                    .painted
+                    .iter()
+                    .find(|(_, other)| other.album == album && other.row.is_none())
+                    .map_or(area.start - BLOCK_TOP - BLOCK_HEAD, |(header, _)| header.start);
+                top - BLOCK_GAP * 0.5
             } else if row == tracks {
                 area.end + BLOCK_BOTTOM + BLOCK_GAP * 0.5
             } else if below {
@@ -102,9 +107,10 @@ impl Geometry {
         if album >= self.counts.len() || y >= self.tops[album] + self.height_of(album) {
             return None;
         }
-        let offset = y - self.track_top(album, 0);
-        let row = (!self.folded[album] && offset >= 0.0).then(|| (offset / self.row_heights[album]) as usize);
-        if row.is_some_and(|row| row >= self.counts[album]) {
+        let offset = y - self.tops[album] - BLOCK_TOP - BLOCK_HEAD;
+        let row = (!self.folded[album] && offset >= 0.0)
+            .then(|| self.row_at(album, (offset / self.row_heights[album]) as usize));
+        if row.is_some_and(|row| row >= self.counts[album] || y < self.track_top(album, row)) {
             return None;
         }
         Some(Selection { album, row })
@@ -112,11 +118,11 @@ impl Geometry {
 
     fn gap_at(&self, y: f32, tracks: usize, album: usize) -> (Gap, f32) {
         let top = self.tops[album];
-        let first = self.track_top(album, 0);
         let row = if self.folded[album] {
             if y < top + FOLDED / 2.0 { 0 } else { tracks }
         } else {
-            ((y - first) / self.row_heights[album]).round().clamp(0.0, tracks as f32) as usize
+            let line = ((y - top - BLOCK_TOP - BLOCK_HEAD) / self.row_heights[album]).round().max(0.0) as usize;
+            self.row_at(album, line).min(tracks)
         };
         let line = if row == 0 {
             top - BLOCK_GAP / 2.0
@@ -307,6 +313,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn disc_headings_are_visible_but_never_selected_or_dragged() {
+        let layout =
+            |folded| Geometry::with_discs(vec![Block { tracks: 4, folded }; 2], |_| ROW, |_| vec![(0, 0), (2, 3)]);
+        let geometry = layout(false);
+        let first = geometry.track_top(0, 0);
+        let second = geometry.track_top(0, 2);
+        assert_eq!(second, first + 3.0 * ROW);
+        for (row, top) in [(0, first), (2, second)] {
+            assert!(geometry.hit(top - 1.0).is_none());
+            assert_eq!(geometry.hit(top).unwrap().row, Some(row));
+            assert_eq!(geometry.gap_at(top - 1.0, 4, 0).0.row, row);
+            assert_eq!(geometry.visible_rows(0, top - ROW, ROW), row..row + 1);
+            assert_eq!(geometry.stop_top(0, row + 1), top);
+        }
+        assert_eq!(geometry.tops[1], second + 2.0 * ROW + BLOCK_BOTTOM + BLOCK_GAP);
+        assert_eq!(layout(true).height_of(0), FOLDED);
+        assert!(layout(true).visible_rows(0, 0.0, 900.0).is_empty());
+    }
+
+    #[test]
     fn playlist_rows_share_their_bounds_with_scrolling_and_drop_targets() {
         let geometry =
             Geometry::with_rows(
@@ -325,6 +351,16 @@ mod tests {
         assert_eq!(geometry.gap_at(second, 3, 1).0.row, 1);
         assert_eq!(geometry.tops[2], first + 3.0 * PLAYLIST_ROW + BLOCK_BOTTOM + BLOCK_GAP);
         assert_eq!(geometry.stop_height(2, 1), ROW);
+    }
+
+    #[test]
+    fn dropping_above_disc_one_uses_the_block_edge_during_motion() {
+        let mut drag = Reorder::default();
+        drag.record(100.0..170.0, 0, None);
+        drag.record(195.0..220.0, 0, Some(0));
+        let (gap, line) = drag.painted_gap(198.0, |_| 4).unwrap();
+        assert_eq!(gap.row, 0);
+        assert_eq!(line, 100.0 - BLOCK_GAP / 2.0);
     }
 
     #[test]

@@ -5,7 +5,6 @@ use gpui::{App, AppContext, Context, RenderImage, ScrollHandle, Window};
 use honeyamp_core::net::plugin_http;
 use honeyamp_plugins::{Registry, source::ArtworkUrl};
 use honeyamp_ui::{
-    album_grid::GridLayout,
     images::ImageStore,
     motion::{Clock, Motion, Tween},
 };
@@ -57,7 +56,7 @@ impl Artwork {
         &mut self,
         source: Option<&api::SourceId>,
         page: Option<&Page>,
-        grid: Option<&GridLayout>,
+        grid: Option<Range<usize>>,
         scroll: &ScrollHandle,
         cx: &mut Context<MainWindow>,
     ) {
@@ -71,21 +70,14 @@ impl Artwork {
             self.grid = grid.is_some();
         }
         let offset = -f32::from(scroll.offset().y);
-        let rows = if let Some(grid) = grid {
-            let visible = grid.visible_rows(offset);
-            let mut items = grid.albums_in(visible.start.saturating_sub(1)..visible.end + 1);
-            items.end = items.end.min(page.items.len());
-            items.start.min(items.end)..items.end
-        } else {
-            nearby(offset, f32::from(scroll.bounds().size.height), page.items.len())
-        };
+        let rows = grid.unwrap_or_else(|| nearby(offset, f32::from(scroll.bounds().size.height), page.items.len()));
         let wanted = page.items[rows].iter().filter_map(|row| row.artwork.as_ref());
         for (url, cancel) in &self.pending {
             if !wanted.clone().any(|u| u == url) {
                 cancel.store(true, Ordering::Release);
             }
         }
-        self.ready.retain(|url, _| page.items.iter().any(|item| item.artwork.as_ref() == Some(url)));
+        self.ready.retain(|url, _| wanted.clone().any(|item| item == url));
         if self.retry_after.is_some_and(|until| Instant::now() < until) {
             return;
         }
@@ -127,6 +119,10 @@ impl Artwork {
             })
             .detach();
         }
+    }
+
+    pub(super) fn cover(&self, url: &ArtworkUrl) -> Option<Arc<RenderImage>> {
+        Some(self.ready.get(url)?.as_ref()?.0.clone())
     }
 
     pub(super) fn image(&self, url: &ArtworkUrl, window: &Window, cx: &App) -> Option<(Arc<RenderImage>, f32)> {

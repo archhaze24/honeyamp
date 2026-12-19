@@ -367,23 +367,27 @@ impl<'v> Matched<'v> {
         let tracks = if flags & (ALBUM_TRACK | ALBUM_LYRICS) == 0 {
             Vec::new()
         } else {
-            album
-                .track_ids()
-                .filter_map(|track| {
-                    let flags = *self.tracks.get(track.index())?;
-                    if flags == 0 {
-                        return None;
-                    }
-                    Some(TrackMatch {
-                        id: track,
-                        key: library.track(track)?.key,
-                        title: flags & TRACK_TITLE != 0,
-                        artist: flags & TRACK_ARTIST != 0,
-                        lyrics: flags & TRACK_LYRICS != 0,
-                        line: self.lines.get(&track).map(|&ms| Duration::from_millis(u64::from(ms))),
-                    })
+            // Count in the compact flag array before touching the track records.
+            // A broad query otherwise grows thousands of small vectors in steps.
+            let hits = || {
+                album.track_ids().filter_map(|id| {
+                    let flags = *self.tracks.get(id.index())?;
+                    (flags != 0).then_some((id, flags))
                 })
-                .collect()
+            };
+            let mut tracks = Vec::with_capacity(hits().count());
+            for (id, flags) in hits() {
+                let Some(track) = library.track(id) else { continue };
+                tracks.push(TrackMatch {
+                    id,
+                    key: track.key,
+                    title: flags & TRACK_TITLE != 0,
+                    artist: flags & TRACK_ARTIST != 0,
+                    lyrics: flags & TRACK_LYRICS != 0,
+                    line: self.lines.get(&id).map(|&ms| Duration::from_millis(u64::from(ms))),
+                });
+            }
+            tracks
         };
         let found = self.album_fields.get(id.index()).copied().unwrap_or_default();
         let fields = album_fields(album, library, &self.query, found);

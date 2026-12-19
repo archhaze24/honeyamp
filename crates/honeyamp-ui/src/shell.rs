@@ -574,6 +574,7 @@ impl CoverFlight {
 /// The main window layout.
 pub struct Shell {
     slots: ShellSlots,
+    right_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     action_height: f32,
     notch: Option<Notch>,
     native_buttons: bool,
@@ -640,6 +641,7 @@ impl Shell {
         .detach();
         Self {
             slots,
+            right_overlay: None,
             notch: None,
             native_buttons: false,
             left: Side::new(true),
@@ -749,6 +751,12 @@ impl Shell {
     /// on screen once its animation is over.
     pub fn left_visible(&self) -> bool {
         self.left.target() > 0.0
+    }
+
+    /// Paint a moving detail above the cached right panel without invalidating
+    /// the panel's layout on each animation tick.
+    pub fn set_right_overlay(&mut self, overlay: impl Fn() -> gpui::AnyElement + 'static) {
+        self.right_overlay = Some(Box::new(overlay));
     }
 
     /// Whether the right panel is open and the window has room for it.
@@ -1213,6 +1221,8 @@ impl Render for Shell {
 
         let focused = self.focused;
         let outline = |width: f32| div().absolute().top_0().bottom(px(BAR_GAP)).w(px(width)).rounded(px(radius::CARD));
+        let panel_overlay =
+            |side| self.right_overlay.as_ref().filter(|_| side == ShellSide::Right).map(|build| build());
         let card = |view: &AnyView, width: f32, side: ShellSide| {
             // The panel with the keyboard says so with a lit edge.
             let lit = focused == Some(side);
@@ -1222,6 +1232,7 @@ impl Render for Shell {
                 .border_color(if lit { Rgba { a: 0.55, ..palette.accent_soft } } else { palette.line })
                 .overflow_hidden()
                 .child(view.clone().cached(StyleRefinement::default().size_full()))
+                .children(panel_overlay(side))
         };
         // The glow around the lit panel, drawn outside the room that clips the panel:
         // clipped there, it ended in a hard edge a gap away from the panel.
@@ -1271,7 +1282,8 @@ impl Render for Shell {
                     .h_full()
                     .w_full()
                     .when(!edge, |panel| panel.max_w(px(TAKEOVER_WIDTH)))
-                    .child(view.clone().cached(StyleRefinement::default().size_full())),
+                    .child(view.clone().cached(StyleRefinement::default().size_full()))
+                    .children(panel_overlay(side)),
             )
         };
         let drawn_in_place =

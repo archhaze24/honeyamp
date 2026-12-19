@@ -497,6 +497,12 @@ fn right_click_menu(
     })
 }
 
+// GPUI extends a shadow by three blur radii. Include its offset and a
+// pixel for snapping, ignoring the negative spread for a conservative bound.
+const COVER_SHADOW_Y: f32 = 10.0;
+const COVER_SHADOW_BLUR: f32 = 26.0;
+const COVER_SHADOW_TAIL: f32 = COVER_SHADOW_Y + 3.0 * COVER_SHADOW_BLUR + 1.0;
+
 /// Space between a cover and the selection ring, and the ring's width.
 const RING_GAP: f32 = 3.0;
 const RING_WIDTH: f32 = 2.0;
@@ -554,6 +560,8 @@ impl PlaylistPress {
 /// The album grid view.
 pub struct AlbumGrid {
     model: Model,
+    cursor_enabled: bool,
+    panel_end: Option<bool>,
     playlist_editing: bool,
     playlist_press: Option<PlaylistPress>,
     drag_frame: Option<Time>,
@@ -661,6 +669,8 @@ impl AlbumGrid {
         crate::spectrum::observe(cx);
         Self {
             model: Model::new(albums),
+            cursor_enabled: true,
+            panel_end: None,
             playlist_editing: false,
             playlist_press: None,
             drag_frame: None,
@@ -680,6 +690,30 @@ impl AlbumGrid {
             cursor_target: None,
             morph: None,
         }
+    }
+
+    /// Report a new range when scrolling close to the last loaded track.
+    pub fn watch_panel_end(&mut self, more: bool) {
+        self.panel_end = more.then_some(false);
+    }
+
+    /// The open panel can request another page of tracks.
+    pub fn near_panel_end(&self) -> bool {
+        self.panel_end == Some(true)
+    }
+
+    /// Only the current section draws a cursor when several grids share focus.
+    pub fn set_cursor_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if enabled != self.cursor_enabled {
+            self.cursor_enabled = enabled;
+            cx.notify();
+        }
+    }
+
+    /// Follow the same keyboard focus and sidebar animation as the library.
+    pub fn share_library_view(&mut self, library: &Self) {
+        self.focus = library.focus.clone();
+        self.width_hint = library.width_hint.clone();
     }
 
     /// Use playlist actions and allow reordering the tracks of an open tile.
@@ -1392,6 +1426,17 @@ impl AlbumGrid {
                 self.model.set_cover(key, image, None);
             }
         }
+        if let Some(near) = &mut self.panel_end {
+            let layout = &prepared.layout;
+            let next = layout.panels.iter().any(|slot| {
+                slot.height_rest > 0.
+                    && layout.panel_top(slot.row, true) + slot.height_rest <= prepared.scroll + height + 200.
+            });
+            if *near != next {
+                *near = next;
+                self.model.report_range_again();
+            }
+        }
         self.model.report_range(&prepared, now);
         for event in self.model.take_events() {
             cx.emit(event);
@@ -1429,7 +1474,7 @@ impl AlbumGrid {
         self.bars_frame = self.bars.frame(window, cx);
         let mut content: Vec<AnyElement> = Vec::new();
         let selected = self.model.selected;
-        let grid_focused = self.focus.is_focused(window);
+        let grid_focused = self.cursor_enabled && self.focus.is_focused(window);
         // Where the selected cell is drawn this frame, for the ring to stay on it.
         let mut selected_place = None;
 
@@ -1493,6 +1538,11 @@ impl AlbumGrid {
                 if album == selected {
                     selected_place = Some(place);
                 }
+                // A row includes its expanded panel. Its tiles can be several
+                // screens above us while the panel still intersects the viewport.
+                if place.top + place.side + layout.metrics.caption.max(COVER_SHADOW_TAIL) < 0.0 {
+                    continue;
+                }
                 let key = self.model.albums[album].key;
                 let title = if Some(key) == cursor_tile {
                     Title::Marquee { cursor: true }
@@ -1501,7 +1551,8 @@ impl AlbumGrid {
                 } else {
                     Title::Plain
                 };
-                let (cell, fading) = self.render_cell(album, place, opacity, title, layout, &frame, window, cx);
+                let caption = (place.top + place.side < height || title != Title::Plain).then_some(title);
+                let (cell, fading) = self.render_cell(album, place, opacity, caption, layout, &frame, window, cx);
                 animating |= fading;
                 content.push(cell);
             }
@@ -1511,7 +1562,7 @@ impl AlbumGrid {
         // cell is drawn, also while the cells glide to new columns, so that it never
         // leaves its cell or blinks.
         let model = &self.model;
-        if !model.albums.is_empty() {
+        if self.cursor_enabled && !model.albums.is_empty() {
             let (offset_x, offset_y) = (model.ring.0.value(now), model.ring.1.value(now));
             let outset = RING_GAP + RING_WIDTH;
             let place = selected_place.unwrap_or(Place {
@@ -1682,7 +1733,7 @@ impl AlbumGrid {
     fn tile_art(&self, album: &GridAlbum, side: f32, now: Time, hairline: Rgba) -> (AnyElement, bool) {
         let background = placeholder(album.colors.primary);
         let radius = px(radius::COVER);
-        let shadow = || theme::drop_shadow(10.0, 26.0, -12.0, 0.75);
+        let shadow = || theme::drop_shadow(COVER_SHADOW_Y, COVER_SHADOW_BLUR, -12.0, 0.75);
         let own = self.model.covers.get(&album.key);
         let collage = self.model.visible_collage(album, now);
         let outgoing = self.model.outgoing.get(&album.key);
@@ -1769,7 +1820,7 @@ impl AlbumGrid {
         index: usize,
         place: Place,
         opacity: f32,
-        title: Title,
+        caption: Option<Title>,
         layout: &GridLayout,
         frame: &Frame,
         window: &mut Window,
@@ -1811,7 +1862,6 @@ impl AlbumGrid {
                 }))
         });
 
-        let title_color = self.model.title_color(key, palette.text, frame.now);
         let menu = GridMenuTarget::Tile(key);
         let cell = cell
             .absolute()
@@ -1838,7 +1888,12 @@ impl AlbumGrid {
             }))
             .child(art)
             .children(self.visual.cover(Scope::Tiles, index, key, side, frame))
-            .children(notes)
+            .children(notes);
+        let Some(title) = caption else {
+            return (cell.into_any_element(), fading);
+        };
+        let title_color = self.model.title_color(key, palette.text, frame.now);
+        let cell = cell
             .child(
                 div()
                     .id(("cell-title", key.0))

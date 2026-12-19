@@ -7,8 +7,10 @@
 //! heights, and only what intersects the viewport becomes elements.
 
 use std::{
+    cell::Cell,
     collections::{HashMap, HashSet},
     ops::Range,
+    rc::Rc,
     sync::Arc,
     time::Duration,
 };
@@ -40,6 +42,15 @@ use crate::{
     theme::{self, Frame, TextSize, Theme, radius, tabular, text},
     tint::{ColorFade, CoverColors, Palette, mix},
 };
+
+/// The row supplies the actual marker bounds and clip during prepaint. They
+/// stay valid for as long as GPUI reuses that row's cached scene.
+#[derive(Clone, Copy)]
+struct Marker {
+    bounds: Bounds<Pixels>,
+    mask: gpui::ContentMask<Pixels>,
+    color: Rgba,
+}
 
 /// Paint the moving item last. Hit testing scans the painted order in reverse.
 fn paint_order(range: Range<usize>, lifted: impl Fn(usize) -> bool + Copy) -> impl Iterator<Item = usize> {
@@ -76,6 +87,8 @@ pub struct QueueAlbum {
 /// A track of an album in the queue.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueueTrack {
+    /// Disc number in the source release.
+    pub disc: u16,
     /// Stable queue entry, distinct for every occurrence of the same song.
     pub id: u64,
     /// Position in the upcoming playback order, or None for current and past tracks.
@@ -243,6 +256,21 @@ struct Geometry {
     counts: Vec<usize>,
     folded: Vec<bool>,
     row_heights: Vec<f32>,
+    /// (track index, display line) for each non-interactive disc heading.
+    discs: Vec<Vec<(usize, usize)>>,
+}
+
+fn disc_lines(tracks: &[QueueTrack]) -> Vec<(usize, usize)> {
+    let mut lines = Vec::new();
+    for (i, pair) in tracks.windows(2).enumerate() {
+        if pair[0].disc != pair[1].disc {
+            if lines.is_empty() {
+                lines.push((0, 0));
+            }
+            lines.push((i + 1, i + 1 + lines.len()));
+        }
+    }
+    lines
 }
 
 /// A block of the queue for [`Geometry::new`].
@@ -265,18 +293,28 @@ impl Geometry {
         Self::with_rows(blocks, |_| ROW)
     }
 
+    #[cfg(test)]
     fn with_rows(blocks: Vec<Block>, row_height: impl Fn(usize) -> f32) -> Self {
+        Self::with_discs(blocks, row_height, |_| Vec::new())
+    }
+
+    fn with_discs(
+        blocks: Vec<Block>,
+        row_height: impl Fn(usize) -> f32,
+        headings: impl Fn(usize) -> Vec<(usize, usize)>,
+    ) -> Self {
+        let discs: Vec<_> = (0..blocks.len()).map(headings).collect();
         let row_heights: Vec<_> = (0..blocks.len()).map(row_height).collect();
         let mut tops = Vec::with_capacity(blocks.len() + 1);
         let mut top = PAD_TOP;
         let counts: Vec<usize> = blocks.iter().map(|block| if block.folded { 0 } else { block.tracks }).collect();
         let folded: Vec<bool> = blocks.iter().map(|block| block.folded).collect();
-        for ((count, folded), &height) in counts.iter().zip(&folded).zip(&row_heights) {
+        for (i, &count) in counts.iter().enumerate() {
             tops.push(top);
-            top += Self::block_height(*count, *folded, height) + BLOCK_GAP;
+            top += Self::block_height(count + discs[i].len(), folded[i], row_heights[i]) + BLOCK_GAP;
         }
         tops.push(if counts.is_empty() { top } else { top - BLOCK_GAP + PAD_BOTTOM });
-        Self { tops, counts, folded, row_heights }
+        Self { tops, counts, folded, row_heights, discs }
     }
 
     /// Stop zero is always the album header.
@@ -301,7 +339,7 @@ impl Geometry {
     }
 
     fn height_of(&self, block: usize) -> f32 {
-        Self::block_height(self.counts[block], self.folded[block], self.row_heights[block])
+        Self::block_height(self.counts[block] + self.discs[block].len(), self.folded[block], self.row_heights[block])
     }
 
     fn total(&self) -> f32 {
@@ -322,7 +360,24 @@ impl Geometry {
 
     /// Top of a track row in content coordinates.
     fn track_top(&self, album: usize, track: usize) -> f32 {
-        self.tops[album] + BLOCK_TOP + BLOCK_HEAD + track as f32 * self.row_heights[album]
+        self.tops[album] + self.row_offset(album, track)
+    }
+
+    fn row_offset(&self, album: usize, track: usize) -> f32 {
+        let headings = self.discs[album].partition_point(|&(row, _)| row <= track);
+        BLOCK_TOP + BLOCK_HEAD + (track + headings) as f32 * self.row_heights[album]
+    }
+
+    /// A separator belongs to the following track for clipping and drops only.
+    fn row_at(&self, album: usize, line: usize) -> usize {
+        line - self.discs[album].partition_point(|&(_, at)| at < line)
+    }
+
+    fn rows_in(&self, album: usize, offset: f32, viewport: f32, count: usize) -> Range<usize> {
+        let first = (offset / self.row_heights[album]).floor().max(0.0) as usize;
+        let end = ((offset + viewport) / self.row_heights[album]).ceil().max(0.0) as usize;
+        let last = end.checked_sub(1).map_or(0, |line| self.row_at(album, line) + 1);
+        self.row_at(album, first).min(count)..last.min(count)
     }
 
     /// Height of a stop.
@@ -350,10 +405,7 @@ impl Geometry {
         if self.folded[album] {
             return 0..0;
         }
-        let first_top = self.track_top(album, 0);
-        let first = ((scroll - first_top) / self.row_heights[album]).floor().max(0.0) as usize;
-        let end = ((scroll + viewport - first_top) / self.row_heights[album]).ceil().max(0.0) as usize;
-        first.min(self.counts[album])..end.min(self.counts[album])
+        self.rows_in(album, scroll - self.tops[album] - BLOCK_TOP - BLOCK_HEAD, viewport, self.counts[album])
     }
 
     fn stop_visible(&self, album: usize, stop: usize, scroll: f32, viewport: f32) -> bool {
@@ -486,6 +538,9 @@ pub struct QueueView {
     moving: Option<reflow::Moved>,
     cursor_ring: Option<CursorRing>,
     albums: Vec<QueueAlbum>,
+    /// Block ids survive reordering. Resolve the cursor and playing marker without
+    /// scanning the queue on every animation frame.
+    positions: HashMap<u64, usize>,
     cover_provider: Option<QueueCoverProvider>,
     cover_window: Option<Range<usize>>,
     playlist_rows: Vec<(usize, usize, u64)>,
@@ -532,6 +587,7 @@ pub struct QueueView {
     highlight_glides: bool,
     /// The marker of the playing track: the music moves it only while it is on screen.
     bars: PlayingBars,
+    marker: Option<Rc<Cell<Option<Marker>>>>,
     /// The playing entry and its marker colour.
     playing_accent: Option<Rgba>,
     marker_color: Option<(u64, ColorFade)>,
@@ -563,6 +619,7 @@ impl QueueView {
             moving: None,
             cursor_ring: None,
             albums: Vec::new(),
+            positions: HashMap::new(),
             cover_provider: None,
             cover_window: None,
             playlist_rows: Vec::new(),
@@ -593,14 +650,44 @@ impl QueueView {
             crossfade: false,
             highlight_glides: false,
             bars: PlayingBars::default(),
+            marker: None,
             playing_accent: None,
             marker_color: None,
         }
     }
 
+    /// Install this beside the cached queue in the shell. A spectrum tick
+    /// then repaints three bars without laying out the queue's text again.
+    pub fn marker_overlay(&mut self) -> impl Fn() -> AnyElement + use<> {
+        let slot = Rc::new(Cell::new(None::<Marker>));
+        self.marker = Some(slot.clone());
+        move || {
+            let slot = slot.clone();
+            gpui::canvas(
+                move |_, window, cx| {
+                    let Marker { bounds, mask, color } = slot.get()?;
+                    let bars = playing_bars::heights(window, cx);
+                    let mut element = playing_bars::marker(bars, 12.0, color).into_any_element();
+                    window.with_content_mask(Some(mask), |window| {
+                        element.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+                    });
+                    Some((element, mask))
+                },
+                |_, marker, window, cx| {
+                    if let Some((mut element, mask)) = marker {
+                        window.with_content_mask(Some(mask), |window| element.paint(window, cx));
+                    }
+                },
+            )
+            .absolute()
+            .size_full()
+            .into_any_element()
+        }
+    }
+
     /// Whether the last frame showed the marker of the playing track.
     pub fn shows_playing_marker(&self) -> bool {
-        self.bars.is_drawn()
+        self.bars.is_drawn() || self.marker.as_ref().is_some_and(|slot| slot.get().is_some())
     }
 
     /// Whether the album at `index` starts folded: it is queued whole and does not play.
@@ -635,7 +722,11 @@ impl QueueView {
                 block
             })
             .collect();
-        self.geometry = Geometry::with_rows(blocks, |i| if self.albums[i].playlist { PLAYLIST_ROW } else { ROW });
+        self.geometry = Geometry::with_discs(
+            blocks,
+            |i| if self.albums[i].playlist { PLAYLIST_ROW } else { ROW },
+            |i| if self.albums[i].playlist { Vec::new() } else { disc_lines(&self.albums[i].tracks) },
+        );
         if let Some(flow) = &mut self.reflow {
             flow.measure(&self.albums, &self.geometry, Clock::global(cx));
         }
@@ -663,9 +754,6 @@ impl QueueView {
             self.cancel_drag(cx);
             self.reorder.begin_frame(self.reorder.scroll);
             self.visual.relocate(&self.albums, &albums);
-            let present: HashSet<_> = albums.iter().map(|album| album.id).collect();
-            self.closed.retain(|id| present.contains(id));
-            self.unfolded.retain(|id, _| present.contains(id));
         }
         self.covered.clear();
         for (index, album) in albums.iter().enumerate() {
@@ -682,6 +770,12 @@ impl QueueView {
                 // A wholesale replacement has no common occurrence to follow.
                 place = Some(self.geometry.flat(block, stop));
             }
+        }
+        // cursor_stop above still needs the old positions.
+        if changed {
+            self.positions = albums.iter().enumerate().map(|(index, album)| (album.id, index)).collect();
+            self.closed.retain(|id| self.positions.contains_key(id));
+            self.unfolded.retain(|id, _| self.positions.contains_key(id));
         }
         self.albums = albums;
         self.relayout(cx);
@@ -1041,7 +1135,7 @@ impl QueueView {
     }
 
     fn position_of(&self, entry: u64) -> Option<usize> {
-        self.albums.iter().position(|album| album.id == entry)
+        self.positions.get(&entry).copied()
     }
 
     /// Gives the marker the playing album's cover colours, including refinements
@@ -1129,6 +1223,7 @@ impl QueueView {
     }
 
     fn build(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let _work = crate::debug::ui_work(cx, "queue: build rows");
         let frame = Frame::begin(window, cx);
         let now = frame.now;
         let palette = frame.palette;
@@ -1236,6 +1331,34 @@ impl QueueView {
         };
         self.request_covers(visible, blocks.clone(), scroll, height, now, cx);
         let lifted = self.lifted(now);
+        // Keep the marker inside its row during fades and drag operations:
+        // the row can be translucent or painted underneath a lifted item.
+        if let Some(slot) = &self.marker {
+            slot.set(None);
+        }
+        let overlay = self.marker.as_ref().filter(|_| {
+            self.reflow.is_none() && lifted.is_none() && !self.reorder.dragged && self.empty_shown.value(now) == 0.0
+        });
+        let marker = || {
+            if let Some(slot) = overlay {
+                let slot = slot.clone();
+                gpui::canvas(
+                    move |bounds, window, _| {
+                        let mask = window.content_mask();
+                        if bounds.intersects(&mask.bounds) {
+                            slot.set(Some(Marker { bounds, mask, color: marker_color }));
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .size(px(12.0))
+                .flex_none()
+                .into_any_element()
+            } else {
+                self.bars.drew();
+                playing_bars::marker(bars, 12.0, marker_color).into_any_element()
+            }
+        };
         let lifted_block = |i: usize| lifted.as_ref().is_some_and(|(m, _)| m.contains(self.albums[i].id, true));
         let backing = Rgba { a: lifted.as_ref().map_or(0.0, |(_, alpha)| *alpha), ..palette.overlay };
         let highlight = |surface: gpui::Stateful<gpui::Div>, amount| {
@@ -1350,12 +1473,11 @@ impl QueueView {
                 .overflow_hidden()
                 .when(current, |line| line.opacity((2.0 * layout.summary - 1.0).abs()));
             let line = if let Some((row, track)) = summary {
-                self.bars.drew();
-                line.items_center()
-                    .gap(px(4.0))
-                    .text_color(palette.text)
-                    .child(playing_bars::marker(bars, 12.0, marker_color))
-                    .child(name("queue-playing", QueueLink::Track(row), track.title.clone()))
+                line.items_center().gap(px(4.0)).text_color(palette.text).child(marker()).child(name(
+                    "queue-playing",
+                    QueueLink::Track(row),
+                    track.title.clone(),
+                ))
             } else {
                 let (year, detail) = split_year(&album.detail);
                 let detail = crate::fades::LiveLabel::row(("queue-detail", entry), detail.to_owned().into());
@@ -1457,6 +1579,26 @@ impl QueueView {
                     continue;
                 }
                 let track = &album.tracks[row];
+                if self.geometry.discs[block].binary_search_by_key(&row, |&(track, _)| track).is_ok() {
+                    let label = honeyamp_i18n::format("ui-disc", &[("number", u32::from(track.disc).into())]);
+                    element = element.child(
+                        div()
+                            .absolute()
+                            .left(px(12.0))
+                            .right(px(12.0))
+                            .top(px(y - row_height))
+                            .h(px(row_height))
+                            .opacity(alpha)
+                            .flex()
+                            .items_center()
+                            .gap(px(9.0))
+                            .text_size(px(text::TINY.size))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(palette.text_3)
+                            .child(label)
+                            .child(div().flex_1().h(px(1.0)).bg(palette.white(0.16))),
+                    );
+                }
                 if self.reflow.is_some() {
                     self.reorder.record(top + y..top + (y + row_height).min(layout.height), block, Some(row));
                 }
@@ -1491,8 +1633,7 @@ impl QueueView {
                     .line_height(px(TRACK_DIM.line))
                     .text_color(dim);
                 let number = if is_playing {
-                    self.bars.drew();
-                    number.child(playing_bars::marker(bars, 12.0, marker_color))
+                    number.child(marker())
                 } else {
                     number.relative().top(px(dim_shift)).child(track.number.clone())
                 };
@@ -1624,8 +1765,7 @@ impl QueueView {
             let y = self.geometry.stop_top(album, stop) + if header && !closed { BLOCK_TOP - 5.0 } else { 0.0 };
             let mut offset = self.block_frame(album, now).top - self.geometry.tops[album];
             if let Some(row) = Geometry::track_of(stop) {
-                offset += self.row_frame(album, row, now).0
-                    - (BLOCK_TOP + BLOCK_HEAD + row as f32 * self.geometry.row_heights[album]);
+                offset += self.row_frame(album, row, now).0 - self.geometry.row_offset(album, row);
             }
             let h = if header && !closed { COVER + 10.0 } else { self.geometry.stop_height(album, stop) };
             let corner = if closed {

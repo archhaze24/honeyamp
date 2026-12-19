@@ -634,6 +634,7 @@ mod tests {
                 .iter()
                 .enumerate()
                 .map(|(i, &id)| QueueTrack {
+                    disc: 1,
                     artist: None,
                     id,
                     upcoming: Some(i),
@@ -644,6 +645,15 @@ mod tests {
                 .collect(),
             whole: true,
         }
+    }
+
+    #[test]
+    fn labels_follow_each_disc_change_in_manual_order() {
+        let mut block = album(&[1, 2, 3, 4, 5]);
+        assert!(disc_lines(&block.tracks).is_empty());
+        block.tracks[2].disc = 2;
+        block.tracks[4].disc = 2;
+        assert_eq!(disc_lines(&block.tracks), [(0, 0), (2, 3), (3, 5), (4, 7)]);
     }
 
     fn track(block: usize, row: usize) -> Stop {

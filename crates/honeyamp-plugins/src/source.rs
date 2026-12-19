@@ -20,6 +20,7 @@ pub enum Request {
     Browse { tab: String, cursor: Option<String> },
     Detail { id: String, cursor: Option<String> },
     Search { query: String, cursor: Option<String> },
+    Submit { id: String, fields: std::collections::BTreeMap<String, String>, cursor: Option<String> },
     Resolve { id: String },
 }
 
@@ -72,6 +73,45 @@ pub struct Page {
     /// Omit this on existing pages to keep the original list presentation.
     #[serde(default, skip_serializing_if = "Layout::is_rows")]
     pub layout: Layout,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<Section>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form: Option<Form>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Form {
+    pub id: String,
+    pub title: String,
+    pub fields: Vec<Field>,
+    pub submit: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Field {
+    pub id: String,
+    pub label: String,
+}
+
+impl Form {
+    fn valid(&self) -> bool {
+        let mut ids = BTreeSet::new();
+        valid_context(&self.id)
+            && valid_text(&self.title, 128)
+            && valid_text(&self.submit, 64)
+            && (1..=6).contains(&self.fields.len())
+            && self.fields.iter().all(|f| valid_context(&f.id) && valid_text(&f.label, 128) && ids.insert(&f.id))
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Section {
+    pub title: String,
+    pub start: usize,
+    pub layout: Layout,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -96,6 +136,19 @@ pub struct Item {
     pub title: String,
     pub subtitle: Option<String>,
     pub duration_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disc: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artist_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub liked: Option<bool>,
+    /// An omitted filter keeps all declared item actions. An empty one hides them all.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Vec<String>>,
     /// Optional thumbnail for display in the player. Keep signed URLs out of API replies.
     #[serde(skip_serializing)]
     pub artwork: Option<ArtworkUrl>,
@@ -109,6 +162,39 @@ pub struct Item {
     /// Opaque, non-secret reference to this occurrence, never saved in a playlist.
     #[serde(skip_serializing)]
     pub event_context: Option<String>,
+}
+
+fn valid_actions(actions: &[String]) -> bool {
+    actions.len() <= 64 && actions.iter().all(|id| crate::manifest::identifier(id))
+}
+
+impl Item {
+    /// This filter can only narrow the actions declared in the manifest.
+    pub fn allows_action(&self, action: &str) -> bool {
+        self.actions.as_ref().is_none_or(|ids| ids.iter().any(|id| id == action))
+    }
+
+    pub fn apply_state(&mut self, state: &ItemState) {
+        self.liked = Some(state.liked);
+        self.actions = Some(state.actions.clone());
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemState {
+    liked: bool,
+    actions: Vec<String>,
+}
+
+impl ItemState {
+    pub fn parse(value: &Value) -> Option<Self> {
+        if !value.is_object() {
+            return None;
+        }
+        let state: Self = serde_json::from_value(value.clone()).ok()?;
+        valid_actions(&state.actions).then_some(state)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -189,6 +275,7 @@ pub enum Kind {
     Track,
     Playlist,
     Collection,
+    Station,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -312,6 +399,7 @@ impl Request {
             Self::Browse { .. } => "browse",
             Self::Detail { .. } => "detail",
             Self::Search { .. } => "search",
+            Self::Submit { .. } => "submit",
             Self::Resolve { .. } => "resolve",
         }
     }
@@ -334,9 +422,10 @@ impl Request {
 
     fn cursor(&self) -> Option<&str> {
         match self {
-            Self::Browse { cursor, .. } | Self::Detail { cursor, .. } | Self::Search { cursor, .. } => {
-                cursor.as_deref()
-            }
+            Self::Submit { cursor, .. }
+            | Self::Browse { cursor, .. }
+            | Self::Detail { cursor, .. }
+            | Self::Search { cursor, .. } => cursor.as_deref(),
             _ => None,
         }
     }
@@ -347,6 +436,11 @@ impl Request {
             Self::Browse { tab, .. } => valid_text(tab, 64),
             Self::Detail { id, .. } | Self::Resolve { id } => valid_text(id, 256),
             Self::Search { query, .. } => valid_text(query, 512),
+            Self::Submit { id, fields, .. } => {
+                valid_context(id)
+                    && (1..=6).contains(&fields.len())
+                    && fields.iter().all(|(k, v)| valid_context(k) && (v.is_empty() || valid_text(v, 512)))
+            }
         };
         if !valid || self.cursor().is_some_and(|s| !valid_text(s, 1024)) {
             return Err("invalid source parameters".into());
@@ -361,9 +455,24 @@ impl Request {
             Self::Browse { tab, .. } => json!({"tab":tab}),
             Self::Detail { id, .. } | Self::Resolve { id } => json!({"id":id}),
             Self::Search { query, .. } => json!({"query":query}),
+            Self::Submit { id, fields, .. } => json!({"id":id,"fields":fields}),
         };
         if let Some(cursor) = self.cursor() {
             params["cursor"] = json!(cursor);
+        }
+        Ok(params)
+    }
+
+    pub(crate) fn localized_params(&self, minor: u64, locale: Option<&str>) -> Result<Value, String> {
+        let mut params = self.params()?;
+        if self.interface() == SOURCE
+            && minor >= 1
+            && let Some(locale) = locale
+        {
+            params["locale"] = json!(locale);
+        }
+        if self.interface() == SOURCE && minor >= 2 {
+            params["item_actions"] = json!(true);
         }
         Ok(params)
     }
@@ -418,6 +527,15 @@ impl Request {
                 let items = value["items"].as_array().ok_or(error)?;
                 if items.len() > MAX_ITEMS
                     || !items.iter().all(|item| item["kind"].is_string())
+                    || value.get("form").is_some_and(|form| {
+                        !form.is_object()
+                            || form["fields"]
+                                .as_array()
+                                .is_none_or(|fields| fields.len() > 6 || !fields.iter().all(Value::is_object))
+                    })
+                    || value.get("sections").is_some_and(|sections| {
+                        sections.as_array().is_none_or(|v| v.len() > 12 || v.iter().any(|s| !s["layout"].is_string()))
+                    })
                     || value.get("layout").is_some_and(|layout| !layout.is_string())
                 {
                     return Err(error.into());
@@ -427,8 +545,19 @@ impl Request {
                     .next_cursor
                     .as_deref()
                     .is_some_and(|s| !valid_text(s, 1024) || page.items.is_empty() || Some(s) == self.cursor())
+                    || page
+                        .form
+                        .as_ref()
+                        .is_some_and(|form| !form.valid() || !page.items.is_empty() || self.cursor().is_some())
+                    || page.sections.first().is_some_and(|s| s.start != 0)
+                    || page.sections.windows(2).any(|pair| pair[0].start >= pair[1].start)
+                    || page.sections.iter().any(|s| s.start >= page.items.len() || !valid_text(&s.title, 128))
                     || page.items.iter().any(|item| {
-                        !valid_text(&item.id, 256)
+                        item.actions.as_deref().is_some_and(|ids| !valid_actions(ids))
+                            || item.disc == Some(0)
+                            || item.number == Some(0)
+                            || item.artist_id.iter().chain(&item.album_id).any(|id| !valid_text(id, 256))
+                            || !valid_text(&item.id, 256)
                             || !valid_text(&item.title, 512)
                             || item.subtitle.as_ref().is_some_and(|s| !valid_text(s, 512))
                             || item.artwork.as_ref().is_some_and(|a| !a.valid())
@@ -437,7 +566,16 @@ impl Request {
                                 .radio_cursor
                                 .as_ref()
                                 .is_some_and(|s| !item.play || item.open || !valid_text(s, 1024))
-                            || (item.play && item.kind != Kind::Track)
+                            || match item.kind {
+                                Kind::Station => {
+                                    !item.play
+                                        || item.open
+                                        || item.radio_cursor.is_none()
+                                        || item.event_context.is_some()
+                                }
+                                Kind::Track => false,
+                                _ => item.play,
+                            }
                     })
                 {
                     return Err(error.into());
@@ -521,6 +659,46 @@ mod tests {
     }
 
     #[test]
+    fn locale_is_opt_in_and_never_sent_to_playback() {
+        for request in [
+            Request::Describe,
+            Request::Browse { tab: "albums".into(), cursor: None },
+            Request::Detail { id: "id".into(), cursor: None },
+            Request::Search { query: "piano".into(), cursor: None },
+            Request::Submit { id: "find".into(), fields: [("q".into(), "song".into())].into(), cursor: None },
+        ] {
+            assert_eq!(request.localized_params(0, Some("ru")), request.params());
+            assert_eq!(request.localized_params(1, None), request.params());
+            let v1 = request.localized_params(1, Some("ru")).unwrap();
+            assert_eq!(v1["locale"], "ru");
+            assert!(v1.get("item_actions").is_none());
+            let v2 = request.localized_params(2, Some("ru")).unwrap();
+            assert_eq!(v2["locale"], "ru");
+            assert_eq!(v2["item_actions"], true);
+        }
+        let play = Request::Resolve { id: "song".into() };
+        assert_eq!(play.localized_params(2, Some("ru")), play.params());
+    }
+
+    #[test]
+    fn successful_actions_replace_only_the_item_state() {
+        let mut row: Item = serde_json::from_value(json!({"id":"song","kind":"track","title":"Rain"})).unwrap();
+        assert!(row.allows_action("like"));
+        assert!(json!(row).get("actions").is_none());
+        row.actions = Some(vec![]);
+        assert!(!row.allows_action("like"));
+        for (liked, action, hidden) in [(true, "unlike", "like"), (false, "like", "unlike")] {
+            row.apply_state(&ItemState::parse(&json!({"liked":liked,"actions":[action]})).unwrap());
+            assert_eq!(row.liked, Some(liked));
+            assert!(row.allows_action(action));
+            assert!(!row.allows_action(hidden));
+            assert_eq!(json!(row)["actions"], json!([action]));
+        }
+        assert!(ItemState::parse(&json!({"liked":true,"actions":["bad id"]})).is_none());
+        assert!(ItemState::parse(&json!({"liked":true,"actions":[],"id":"other"})).is_none());
+    }
+
+    #[test]
     fn pages_keep_repeated_tracks_and_require_cursor_progress() {
         let detail = Request::Detail { id: "playlist".into(), cursor: Some("two".into()) };
         let track = json!({"id":"t","kind":"track","title":"Song","duration_ms":9000,"play":true});
@@ -541,6 +719,48 @@ mod tests {
             json!({"items":[{"kind":"track","id":"a","title":"A","duration_ms":-1}]}),
         ] {
             assert!(detail.reply(invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn forms_reject_ambiguous_fields_and_mixed_pages() {
+        let request = Request::Browse { tab: "find".into(), cursor: None };
+        let field = json!({"id":"city","label":"City"});
+        let mut page = json!({"items":[],"form":{"id":"find","title":"Find shows","submit":"Find","fields":[field]}});
+        assert!(request.reply(page.clone()).is_ok());
+        page["form"]["fields"] = json!([field, field]);
+        assert!(request.reply(page.clone()).is_err());
+        page["form"]["fields"] = json!([field]);
+        page["items"] = json!([{"id":"a","title":"A","kind":"album"}]);
+        assert!(request.reply(page).is_err());
+    }
+
+    #[test]
+    fn stations_only_start_with_an_explicit_radio_cursor() {
+        let request = Request::Browse { tab: "home".into(), cursor: None };
+        let station = json!({"kind":"station","id":"s","title":"Radio","play":true,"radio_cursor":"start:s"});
+        assert!(request.reply(json!({"items":[station]})).is_ok());
+        for (field, value) in [("radio_cursor", json!(null)), ("open", json!(true)), ("play", json!(false))] {
+            let mut invalid = station.clone();
+            invalid[field] = value;
+            assert!(request.reply(json!({"items":[invalid]})).is_err());
+        }
+    }
+
+    #[test]
+    fn sections_use_ordered_offsets_into_this_page() {
+        let request = Request::Browse { tab: "home".into(), cursor: None };
+        let item = json!({"kind":"track","id":"a","title":"A","disc":1,"number":2,"liked":false,"artist_id":"b"});
+        let section = json!({"title":"Tracks","start":0,"layout":"rows"});
+        let mut page = json!({"items":[item],"sections":[section]});
+        assert!(request.reply(page.clone()).is_ok());
+        for invalid in [
+            json!([section, section]),
+            json!([["Tracks", 0, "rows"]]),
+            json!([{"title":"A","start":1,"layout":"grid"}]),
+        ] {
+            page["sections"] = invalid;
+            assert!(request.reply(page.clone()).is_err());
         }
     }
 

@@ -190,7 +190,7 @@ impl Registry {
             let catalog = cached(&mut trust, row)?;
             trust.check_package(&catalog, selected, package, now).map_err(Error::Invalid)?;
         }
-        Self::store(tx, package, id)
+        Self::store(tx, package, id, None)
     }
 
     pub fn remove_source(&mut self, id: &str) -> Result<()> {

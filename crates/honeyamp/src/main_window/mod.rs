@@ -234,8 +234,10 @@ pub struct MainWindow {
     screen_return: Option<Area>,
     /// The width of the window, in logical pixels.
     width: f32,
-    /// The playback position last shown, in seconds.
+    /// The latest playback position, in seconds, even while the window is hidden.
     position: f32,
+    /// Whether the platform presents frames for this window.
+    visible: bool,
     /// The lyric line `seek-line` asked for last (its place and start) and when: the
     /// next one counts from it while the seek is on its way.
     line_seek: Option<(usize, f32, Instant)>,
@@ -369,6 +371,13 @@ impl MainWindow {
 
     fn new(window: &mut Window, restore_browse: bool, cx: &mut Context<Self>) -> Self {
         honeyamp_ui::debug::name_window(window, cx, "main");
+        cx.observe_window_visibility(window, |this, visibility, _, cx| {
+            this.visible = visibility.is_visible();
+            if this.visible {
+                this.set_position(this.position, cx);
+            }
+        })
+        .detach();
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |this, window, cx| {
             crate::api::plugin_focus(window.is_window_active(), cx);
@@ -426,6 +435,7 @@ impl MainWindow {
                 bottom: player_bar.clone().into(),
             };
             let mut shell = Shell::new(slots, cx);
+            shell.set_right_overlay(queue.update(cx, |queue, _| queue.marker_overlay()));
             // A left panel the window is too narrow for is the full-screen lyrics.
             shell.set_left_in_place(false, cx);
             shell
@@ -554,6 +564,7 @@ impl MainWindow {
             screen_return: None,
             width: f32::from(shell::content_size(window).width),
             position: 0.0,
+            visible: window.is_visible(),
             line_seek: None,
             filter,
             command,
@@ -619,7 +630,7 @@ impl MainWindow {
         this._quit_flush = Some(app::before_quit(cx, move |cx| {
             if let Some(view) = flushed.upgrade() {
                 view.update(cx, |this, cx| {
-                    if this.save_timer.is_some() && this.pending_place.is_none() {
+                    if this.save_timer.is_some() {
                         this.save_now(cx);
                     }
                 });
@@ -630,7 +641,7 @@ impl MainWindow {
             if this.grid.read(cx).visual_count().is_some() {
                 covers::with(cx, |provider, _| provider.visual_covers(&[]));
             }
-            if this.save_timer.is_some() && this.pending_place.is_none() {
+            if this.save_timer.is_some() {
                 this.save_now(cx);
             }
         })
@@ -2113,6 +2124,7 @@ impl MainWindow {
         }
         match self.area(window, cx) {
             Area::Grid => match self.browse_screen() {
+                BrowseScreen::Source if self.source.in_tracks(cx) => KeyContext::Album,
                 BrowseScreen::Playlists if self.playlists.in_tracks(cx) => KeyContext::Album,
                 BrowseScreen::Library if self.grid.read(cx).in_tracks() => KeyContext::Album,
                 _ => KeyContext::Grid,
@@ -2323,7 +2335,7 @@ impl MainWindow {
             }
             return;
         }
-        if self.active_search(cx).is_some() {
+        if self.active_search(cx).is_some() || self.source_field_key(&event.keystroke, window, cx) {
             return;
         }
         let context = self.key_context(window, cx);
@@ -2743,8 +2755,8 @@ impl MainWindow {
     /// Tells the player where the listener is, a moment after the last change, so
     /// that a window that opens again comes back there.
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
-        // Nothing to keep while a place is still being reached.
-        if self.pending_place.is_some() {
+        // A remote source can be ready before the local catalog has arrived.
+        if self.pending_place.is_some() && !self.source.active {
             return;
         }
         self.save_timer = Some(cx.spawn(async move |this, cx| {
@@ -2760,6 +2772,10 @@ impl MainWindow {
     /// Tells the player where the listener is now.
     fn save_now(&mut self, cx: &mut App) {
         self.save_timer = None;
+        self.source.save_position(cx);
+        if self.pending_place.is_some() {
+            return;
+        }
         let place = self.place(cx);
         let browse = BrowsePlace {
             view: place.view,
@@ -3020,6 +3036,7 @@ impl MainWindow {
     }
 
     fn close_command_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.palette.cancel_dig();
         if self.command_open {
             let clock = Clock::global(cx);
             let now = clock.now();
@@ -3057,6 +3074,11 @@ impl MainWindow {
 
     /// Refresh the field and the next frame's suggestions once per change.
     fn show_palette(&mut self, cx: &mut Context<Self>) {
+        self.palette.start_dig(cx, |this, answer, cx| {
+            if this.command_open && this.palette.finish_dig(answer) {
+                this.show_palette(cx);
+            }
+        });
         let text = self.command.read(cx).text().to_string();
         let completion = self.palette.completion(&text);
         self.palette_content = self.palette.content(&text, cx);
@@ -3101,8 +3123,15 @@ impl MainWindow {
         if !self.command_open {
             return;
         }
+        if self.palette.defer_dig(window, cx, |this, window, cx| this.run_command_line(false, window, cx)) {
+            return;
+        }
         let typed = self.command.read(cx).text().to_string();
         match self.palette.take(&typed) {
+            Taken::Play(album) => {
+                self.close_command_line(window, cx);
+                dispatch::post(Action::Play(Pick::Album { album }), Origin::CommandLine, cx);
+            }
             Taken::Fill(line) => {
                 self.command.update(cx, |input, cx| input.set_text(&line, window, cx));
                 self.palette.refresh(&line, cx);
@@ -3209,7 +3238,7 @@ impl MainWindow {
         }
         let content = self.palette_content.clone();
         let (top, card_width, maximum) = command_palette::overlay_layout(window);
-        let wanted = command_palette::fitted_height(content.items.len(), content.hint.is_some(), maximum);
+        let wanted = content.fitted_height(maximum);
         let clock = Clock::global(cx);
         let mut height = self.palette_height.unwrap_or_else(|| Spring::rest(wanted));
         if shown < 0.1 && self.command_open {
@@ -3361,38 +3390,21 @@ impl MainWindow {
         cx.notify();
     }
 
-    /// The debug overlay while it shows or fades, and the end of the frame for the
-    /// frame times: a canvas painted after everything else in the window.
-    fn debug_elements(
+    /// The debug overlay while it shows or fades.
+    fn debug_overlay(
         &mut self,
         now: honeyamp_ui::motion::Time,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (Option<gpui::Div>, gpui::AnyElement) {
+    ) -> Option<gpui::Div> {
         let shown = self.debug_shown.value(now);
         if !self.debug_shown.done(now) {
             honeyamp_ui::debug::animate(window, cx, "debug overlay fade");
         }
-        let overlay = (shown > 0.0).then(|| {
+        (shown > 0.0).then(|| {
             let palette = honeyamp_ui::controls::palette(window, cx);
             crate::profile::overlay(&crate::profile::readout(cx), shown, palette, window)
-        });
-        let painted = canvas(|_, _, _| (), |_, _, window, cx| honeyamp_ui::debug::frame_painted(window, cx));
-        // It draws nothing and takes no clicks.
-        (overlay, painted.absolute().size_full().into_any_element())
-    }
-
-    /// An element that marks the start of the prepaint and of the paint of each frame
-    /// for the trace; placed first in the root, it draws nothing.
-    fn phase_marks() -> gpui::AnyElement {
-        use honeyamp_ui::debug::{FramePhase, frame_phase};
-        canvas(
-            |_, window, cx| frame_phase(window, cx, FramePhase::Prepaint),
-            |_, _, window, cx| frame_phase(window, cx, FramePhase::Paint),
-        )
-        .absolute()
-        .size_full()
-        .into_any_element()
+        })
     }
 }
 
@@ -3542,7 +3554,7 @@ impl Render for MainWindow {
         let palette = self.palette_element(now, window, cx);
         let about = self.about_element(now, window, cx);
         let playing_details = self.playing_details_element(now, window, cx);
-        let (debug, painted) = self.debug_elements(now, window, cx);
+        let debug = self.debug_overlay(now, window, cx);
         let context_menu = ContextMenu::frame(&mut self.context_menu, now).map(|menu| {
             menu.on_dismiss(cx.listener(|this, (), _, cx| {
                 this.dismiss_menu(cx);
@@ -3572,7 +3584,7 @@ impl Render for MainWindow {
                 }
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
-            .child(Self::phase_marks())
+            .child(crate::profile::phase_marks())
             .when(
                 !self.about
                     && !confirming
@@ -3594,12 +3606,12 @@ impl Render for MainWindow {
             .children(self.search.clone().map(|search| div().absolute().inset_0().child(search)))
             .children(about)
             .children(debug)
-            .child(painted)
             .children(context_menu)
             .children(crate::panels::overlay(window, cx))
             .when(self.playlists.dialog.is_some(), |content| content.child(self.render_playlist_dialog(window, cx)))
             .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
-            .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)));
+            .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)))
+            .child(crate::profile::painted());
         if self.welcome.is_none()
             && !setup::loading(cx)
             && let Some(path) = self.pending_package.take()

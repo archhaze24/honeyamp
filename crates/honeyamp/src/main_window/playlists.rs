@@ -438,9 +438,9 @@ impl MainWindow {
         .detach();
     }
 
-    pub(super) fn add_source_to_playlist(&mut self, track: PlaylistTrack, cx: &mut Context<Self>) {
+    pub(super) fn add_source_to_playlist(&mut self, tracks: Vec<PlaylistTrack>, cx: &mut Context<Self>) {
         if app::state(cx).config.library.playlists {
-            self.load_playlists(Some(Kind::AddTo(vec![track])), cx);
+            self.load_playlists(Some(Kind::AddTo(tracks)), cx);
         }
     }
 

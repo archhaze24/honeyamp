@@ -20,7 +20,7 @@ mod overlay;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
-use gpui::{App, AppContext, Global, Task};
+use gpui::{AnyElement, App, AppContext, Global, Task, canvas, prelude::*};
 use honeyamp_core::audio::EngineReading;
 use honeyamp_core::command::DebugAction;
 use honeyamp_ui::debug::{self, Snapshot};
@@ -29,6 +29,23 @@ use crate::dispatch::Outcome;
 use crate::{app, log, player};
 use cpu::{CpuMeter, CpuReading};
 pub(crate) use overlay::overlay;
+
+/// Place these empty canvases first and last in each window root. Embedded
+/// search shares the main window's frame and must not end it early.
+pub(crate) fn phase_marks() -> AnyElement {
+    use debug::{FramePhase, frame_phase};
+    canvas(
+        |_, window, cx| frame_phase(window, cx, FramePhase::Prepaint),
+        |_, _, window, cx| frame_phase(window, cx, FramePhase::Paint),
+    )
+    .absolute()
+    .size_full()
+    .into_any_element()
+}
+
+pub(crate) fn painted() -> AnyElement {
+    canvas(|_, _, _| (), |_, _, window, cx| debug::frame_painted(window, cx)).absolute().size_full().into_any_element()
+}
 
 /// How often the overlay's numbers are taken.
 const EVERY: Duration = Duration::from_millis(250);

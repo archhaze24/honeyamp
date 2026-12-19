@@ -17,6 +17,7 @@
 //! command used a lot is lifted among those that match alike, and with nothing typed
 //! the commands run most come first.
 
+mod dig;
 use std::collections::HashMap;
 use std::time::SystemTime;
 
@@ -105,6 +106,7 @@ fn with_usage<R>(cx: &App, f: impl FnOnce(&CommandUsage) -> R) -> R {
 /// What Return takes from the palette.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Taken {
+    Play(honeyamp_ui::album_grid::AlbumKey),
     /// A command that needs an argument: its line goes into the field, to be completed.
     Fill(String),
     /// A command to run.
@@ -118,6 +120,7 @@ pub(crate) enum Taken {
 /// The palette's suggestions, the one selected and its line of help.
 #[derive(Clone, Debug)]
 pub(crate) struct Palette {
+    dig: Option<dig::Dig>,
     scroll: Option<Entity<PaletteScroll>>,
     suggestions: Vec<Suggestion>,
     /// Plugin metadata is loaded at runtime, while core suggestions have static descriptions.
@@ -156,6 +159,7 @@ impl Palette {
 
     fn with_mode(mode: PaletteMode, context: Context, cx: &mut App) -> Self {
         let mut palette = Self {
+            dig: None,
             scroll: Some(cx.new(|_| PaletteScroll::default())),
             suggestions: Vec::new(),
             action_descriptions: HashMap::new(),
@@ -225,6 +229,13 @@ impl Palette {
             self.selected = (searched && !self.rows.is_empty()).then_some(0);
             return;
         }
+        self.dig = dig::Dig::new(text, self.dig.as_ref());
+        if self.dig.is_some() {
+            self.suggestions.clear();
+            self.selected = None;
+            self.recent = 0;
+            return;
+        }
         let views = app::state(cx).config.tab_names();
         let names: Vec<&str> = views.iter().map(String::as_str).collect();
         let actions = crate::api::plugin_actions(cx);
@@ -290,7 +301,7 @@ impl Palette {
     /// How many rows the palette lists.
     fn len(&self) -> usize {
         match self.mode {
-            PaletteMode::Commands => self.suggestions.len(),
+            PaletteMode::Commands => self.dig.as_ref().map_or(self.suggestions.len(), |d| d.rows.len()),
             PaletteMode::Keys => self.rows.len(),
         }
     }
@@ -356,6 +367,9 @@ impl Palette {
 
     /// Keep the footer and the action in sync even for partial names and arguments.
     fn resolve(&self, typed: &str) -> Result<Taken, String> {
+        if let Some(dig) = &self.dig {
+            return Ok(self.selected.and_then(|i| dig.rows.get(i)).map_or(Taken::Invalid, |row| Taken::Play(row.0)));
+        }
         // The keys mode runs the row chosen, or the best one; nothing chosen closes it.
         if self.mode == PaletteMode::Keys {
             return Ok(match self.selected.and_then(|index| self.rows.get(index)) {
@@ -399,6 +413,7 @@ impl Palette {
 
     fn enter_hint(&self, text: &str) -> (&'static str, bool) {
         match self.resolve(text) {
+            Ok(Taken::Play(_)) => (honeyamp_i18n::tr("app-play"), false),
             Ok(Taken::Run(command)) => (honeyamp_i18n::tr("app-run"), crate::dispatch::keeps_palette(&command)),
             Ok(Taken::Fill(_)) => (honeyamp_i18n::tr("app-complete"), false),
             Ok(Taken::Nothing) => (honeyamp_i18n::tr("app-close"), false),
@@ -410,6 +425,22 @@ impl Palette {
     /// values, the line of help, what Return does and how many match.
     pub(crate) fn content(&self, text: &str, cx: &App) -> PaletteContent {
         let keymap = &app::state(cx).config.keymap;
+        if let Some(dig) = &self.dig {
+            let mut shortcuts = crate::popup::field_shortcuts(keymap, Context::CommandLine);
+            if self.selected.is_none() {
+                shortcuts.activate = None;
+            }
+            return PaletteContent {
+                items: dig.rows.iter().map(|(_, item)| item.clone()).collect(),
+                scroll: self.scroll.clone(),
+                selected: self.selected,
+                empty: dig.empty.into(),
+                reserved_rows: dig.reserved,
+                enter: honeyamp_i18n::tr("app-play").into(),
+                shortcuts,
+                ..PaletteContent::default()
+            };
+        }
         if self.mode == PaletteMode::Keys {
             let mut content = self.keys_content(text);
             content.shortcuts = crate::popup::field_shortcuts(keymap, honeyamp_core::keymap::Context::CommandLine);
@@ -451,7 +482,7 @@ impl Palette {
         let (enter, stay_open) = self.enter_hint(text);
         let found = self.suggestions.len() - self.recent;
         let summary: SharedString = if text.trim().is_empty() {
-            let count = command::commands().len() + self.action_descriptions.len();
+            let count = command::commands().len() + 1 + self.action_descriptions.len();
             honeyamp_i18n::format("app-commands", &[("count", count.into())]).into()
         } else {
             match found {
@@ -489,6 +520,7 @@ impl Palette {
                 keys.sort_by_key(|(_, lit)| !*lit);
                 keys.truncate(ROW_KEYS_SHOWN);
                 Item {
+                    cover: None,
                     name: row.label.clone().into(),
                     matches: row.matches.clone(),
                     arguments: SharedString::default(),
@@ -517,6 +549,7 @@ impl Palette {
             summary,
             shortcuts: Default::default(),
             mode: PaletteMode::Keys,
+            reserved_rows: 0,
             chord: self.chord.as_ref().map(|(key, _)| key_sheet::chord_text(key)),
             empty: if self.chord.is_some() {
                 honeyamp_i18n::tr("app-unbound")
@@ -674,6 +707,21 @@ struct Assist {
 /// how well it matches; `views` are the names of the views, for `view`.
 fn scored(text: &str, views: &[&str]) -> Vec<(u32, Suggestion)> {
     let mut found = command::suggest_scored(text, views);
+    let typed = text.trim_start();
+    if "dig".starts_with(typed) {
+        let (score, ranges) = command::command_matches(typed, "", "dig").unwrap_or_default();
+        found.push((
+            score,
+            Suggestion {
+                kind: SuggestionKind::Command,
+                label: "dig".into(),
+                line: "dig ".into(),
+                ranges,
+                usage: honeyamp_i18n::tr("app-dig-usage").into(),
+                description: "",
+            },
+        ));
+    }
     found.truncate(LISTED);
     found
 }
@@ -807,6 +855,7 @@ fn item(suggestion: &Suggestion, keys: Vec<String>) -> Item {
         SuggestionKind::Argument => String::new(),
     };
     Item {
+        cover: None,
         name: suggestion.label.clone().into(),
         matches: suggestion.ranges.clone(),
         arguments: arguments.into(),
@@ -861,7 +910,8 @@ mod tests {
     #[test]
     fn nothing_typed_lists_every_command_without_a_completion() {
         let found = suggestions("", &[]);
-        assert_eq!(found.len(), command::commands().len(), "every command fits");
+        assert_eq!(found.len(), command::commands().len() + 1, "every command plus the palette's dig shortcut");
+        assert!(found.iter().any(|s| s.line == "dig "));
         assert_eq!(assist("", &found, None), Assist::default());
     }
 
@@ -961,13 +1011,14 @@ mod tests {
     }
 
     /// A palette as it would be with `text` typed, outside a running app.
-    fn palette_for(text: &str) -> Palette {
+    pub(super) fn palette_for(text: &str) -> Palette {
         palette_used(text, &CommandUsage::default())
     }
 
     /// A palette with `text` typed after the commands of `usage` were run.
     fn palette_used(text: &str, usage: &CommandUsage) -> Palette {
         let mut palette = Palette {
+            dig: None,
             scroll: None,
             suggestions: Vec::new(),
             action_descriptions: HashMap::new(),

@@ -277,6 +277,7 @@ struct Request {
     path: String,
     method: Option<String>,
     body: Option<Value>,
+    form: Option<std::collections::BTreeMap<String, String>>,
 }
 
 impl Request {
@@ -289,11 +290,22 @@ impl Request {
             || request.path.contains(['#', '\\'])
             || (read_only && method != "GET")
             || (method == "GET" && request.body.is_some())
+            || (request.form.is_some() && (method != "POST" || request.body.is_some()))
             || !matches!(method, "GET" | "POST" | "PUT")
         {
             return Err("Invalid account request.".into());
         }
         Ok(request)
+    }
+
+    fn payload(&self) -> (&'static str, String) {
+        if let Some(fields) = &self.form {
+            let encode = |s: &str| utf8_percent_encode(s, NON_ALPHANUMERIC).to_string();
+            let body = fields.iter().map(|(k, v)| format!("{}={}", encode(k), encode(v))).collect::<Vec<_>>().join("&");
+            ("application/x-www-form-urlencoded", body)
+        } else {
+            ("application/json", self.body.as_ref().map(Value::to_string).unwrap_or_default())
+        }
     }
 }
 
@@ -341,10 +353,10 @@ pub fn request(
         let response = match request.method.as_deref() {
             Some(method @ ("POST" | "PUT")) => {
                 let builder = if method == "POST" { agent.post(uri.clone()) } else { agent.put(uri.clone()) };
-                let body = request.body.as_ref().map(Value::to_string).unwrap_or_default();
+                let (content_type, body) = request.payload();
                 builder
                     .header("Authorization", authorization)
-                    .header("Content-Type", "application/json")
+                    .header("Content-Type", content_type)
                     .send(body.as_bytes())
             }
             _ => agent.get(uri.clone()).header("Authorization", authorization).call(),
@@ -507,6 +519,23 @@ mod tests {
         next["token_type"] = "Basic".into();
         assert!(tokens(&serde_json::to_vec(&next).unwrap(), None, 70).is_err());
     }
+    #[test]
+    fn form_posts_encode_fields_and_require_write_access() {
+        let post = json!({"method":"POST","path":"/likes","form":{"track-ids":"123&x=+","a":"a b"}});
+        assert!(Request::parse(post.clone(), true).is_err());
+        assert_eq!(
+            Request::parse(post.clone(), false).unwrap().payload(),
+            ("application/x-www-form-urlencoded", "a=a%20b&track%2Dids=123%26x%3D%2B".into())
+        );
+        for (key, value) in
+            [("method", json!("GET")), ("method", json!("PUT")), ("body", json!({})), ("form", json!({"a":1}))]
+        {
+            let mut invalid = post.clone();
+            invalid[key] = value;
+            assert!(Request::parse(invalid, false).is_err());
+        }
+    }
+
     #[test]
     fn no_guest_headers_or_mutations_while_browsing() {
         for value in [

@@ -95,6 +95,7 @@ impl Remote {
     }
 }
 
+#[derive(Clone)]
 struct Source {
     item: Arc<Remote>,
     gate: Option<Gate>,
@@ -144,7 +145,11 @@ impl Resolver<'_> {
         if !path.starts_with('/') || path.starts_with("//") || path.len() > 8192 {
             return Err("invalid path".into());
         }
-        let (response, _) = plugin_http::fetch_status_for_server(
+        let include_status = match input.get("include_status") {
+            None => false,
+            Some(value) => value.as_bool().ok_or("invalid include_status")?,
+        };
+        let (response, retry_after) = plugin_http::fetch_status_for_server(
             &format!("https://{host}{path}"),
             host,
             512 * 1024,
@@ -152,11 +157,27 @@ impl Resolver<'_> {
             || (self.allowed)() && Instant::now() < self.end,
             server,
         )?;
-        if !(200..300).contains(&response.status) {
-            return Err(format!("HTTP status {}", response.status));
-        }
-        Ok(json!({"text":String::from_utf8(response.body).map_err(|_|"invalid UTF-8")?}))
+        lookup_reply(response, retry_after, include_status)
     }
+}
+
+fn lookup_reply(
+    super::HttpResponse { status, body }: super::HttpResponse,
+    retry_after: Option<Duration>,
+    include_status: bool,
+) -> Result<Value, String> {
+    let mut reply = json!({});
+    if include_status {
+        reply["status"] = json!(status);
+    }
+    if (200..300).contains(&status) {
+        reply["text"] = Value::String(String::from_utf8(body).map_err(|_| "invalid UTF-8")?);
+    } else if !include_status {
+        return Err(format!("HTTP status {status}"));
+    } else if let Some(delay) = retry_after {
+        reply["retry_after_seconds"] = json!(delay.as_secs());
+    }
+    Ok(reply)
 }
 
 impl StreamSource for Source {
@@ -175,7 +196,7 @@ impl StreamSource for Source {
         self.open_cancellable(Arc::default())
     }
     fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
-        let (url, allowed, targets) = self.resolve(&cancelled)?;
+        let (url, allowed, mut targets) = self.resolve(&cancelled)?;
         #[cfg(test)]
         if url == tests::TONE {
             return Ok(Box::new(StreamReader::tone(allowed, cancelled)?));
@@ -183,6 +204,15 @@ impl StreamSource for Source {
         if self.item.sequential {
             return super::stream::sequential::open(&url, allowed, cancelled, &targets);
         }
+        let source = self.clone();
+        let stop = cancelled.clone();
+        targets.renew = Some(Box::new(move |end| {
+            let (url, allowed, _) = source.resolve_until(&stop, end)?;
+            if !allowed() {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            Ok(url)
+        }));
         Ok(Box::new(StreamReader::open_granted(url, allowed, cancelled, targets)?))
     }
 }
@@ -191,6 +221,14 @@ type Access = Arc<dyn Fn() -> bool + Send + Sync>;
 
 impl Source {
     fn resolve(&self, cancelled: &AtomicBool) -> io::Result<(String, Access, super::stream::Targets)> {
+        self.resolve_until(cancelled, Instant::now() + Duration::from_secs(6))
+    }
+
+    fn resolve_until(
+        &self,
+        cancelled: &AtomicBool,
+        end: Instant,
+    ) -> io::Result<(String, Access, super::stream::Targets)> {
         let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
         let gate = self.gate.clone().ok_or_else(denied)?;
         let path = gate.registry.clone().ok_or_else(denied)?;
@@ -213,11 +251,8 @@ impl Source {
             .map(|_| db.account_key(&item.provider, item.digest))
             .transpose()
             .map_err(|_| denied())?;
-        let mut host = Resolver {
-            server: server.as_ref(),
-            allowed: &|| online() && !cancelled.load(Ordering::Acquire),
-            end: Instant::now() + Duration::from_secs(6),
-        };
+        let mut host =
+            Resolver { server: server.as_ref(), allowed: &|| online() && !cancelled.load(Ordering::Acquire), end };
         let Playback::Remote { stream } = db
             .resolve_queued(&item.provider, item.digest, &item.id, &mut host)
             .map_err(|_| io::Error::other("stream unavailable"))?
@@ -263,6 +298,19 @@ mod tests {
     use honeyamp_plugins::{Manifest, Package};
 
     pub(super) const TONE: &str = "https://audio.example.org/new.wav";
+
+    #[test]
+    fn stream_lookups_report_requested_status_without_error_bodies() {
+        let response = |status| crate::net::HttpResponse { status, body: b"data".to_vec() };
+        assert_eq!(lookup_reply(response(200), None, false).unwrap(), json!({"text":"data"}));
+        assert_eq!(lookup_reply(response(200), None, true).unwrap(), json!({"status":200,"text":"data"}));
+        for status in [403, 410] {
+            assert_eq!(lookup_reply(response(status), None, true).unwrap(), json!({"status":status}));
+            assert_eq!(lookup_reply(response(status), None, false).unwrap_err(), format!("HTTP status {status}"));
+        }
+        let delay = Some(Duration::from_secs(30));
+        assert_eq!(lookup_reply(response(429), delay, true).unwrap(), json!({"status":429,"retry_after_seconds":30}));
+    }
 
     fn install(path: &std::path::Path, with_account: bool) -> (Registry, [u8; 32]) {
         let mut registry = Registry::open(path).unwrap();

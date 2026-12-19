@@ -1,5 +1,7 @@
 //! Rust entry points for Honeyamp plugins.
 
+pub mod source;
+
 use serde::{Deserialize, Serialize};
 pub use serde_json::Value;
 

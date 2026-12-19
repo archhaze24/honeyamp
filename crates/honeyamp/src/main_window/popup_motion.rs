@@ -43,6 +43,7 @@ struct State {
     layer: u8,
     opacity: f32,
     target: Option<Bounds<Pixels>>,
+    radius: Pixels,
     ring: Option<[Spring; 4]>,
     values: HashMap<String, Change>,
 }
@@ -156,12 +157,18 @@ impl PopupMotion {
     }
 
     pub(super) fn marker(&self) -> Canvas<()> {
+        self.marker_with_radius(px(8.))
+    }
+
+    pub(super) fn marker_with_radius(&self, radius: Pixels) -> Canvas<()> {
         let state = self.0.clone();
         canvas(
             move |bounds, window, _| {
                 let clip = window.content_mask().bounds;
                 if bounds.intersects(&clip) {
-                    state.borrow_mut().target = Some(bounds.intersect(&clip));
+                    let mut state = state.borrow_mut();
+                    state.target = Some(bounds.intersect(&clip));
+                    state.radius = radius;
                 }
             },
             |_, _, _, _| {},
@@ -182,7 +189,7 @@ impl PopupMotion {
                     let white = |a| Rgba { a: a * state.opacity, ..rgb(0xffffff) };
                     window.paint_quad(quad(
                         bounds,
-                        Corners::all(px(8.0)),
+                        Corners::all(state.radius),
                         white(0.012),
                         Edges::all(px(1.0)),
                         white(0.69),

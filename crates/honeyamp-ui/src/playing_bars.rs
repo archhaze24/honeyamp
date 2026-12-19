@@ -49,7 +49,7 @@ impl PlayingBars {
     pub fn frame(&mut self, window: &Window, cx: &App) -> [f32; BARS] {
         self.was_drawn = self.drawn.replace(false);
         if self.was_drawn {
-            self.heights = spectrum::levels(window, cx, "playing marker", spectrum::Pace::Marker).bars(REST, FLOOR);
+            self.heights = heights(window, cx);
         }
         self.heights
     }
@@ -71,6 +71,10 @@ impl PlayingBars {
             crate::debug::animate(window, cx, "playing marker");
         }
     }
+}
+
+pub(crate) fn heights(window: &Window, cx: &App) -> [f32; BARS] {
+    spectrum::levels(window, cx, "playing marker", spectrum::Pace::Marker).bars(REST, FLOOR)
 }
 
 /// The marker `size` wide and tall in `color`, its bars at `heights` (shares of the

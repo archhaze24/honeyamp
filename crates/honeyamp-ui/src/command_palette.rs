@@ -31,10 +31,29 @@ use crate::{
     theme::{Frame, TextSize, radius, tabular, text},
 };
 
+/// Artwork shared by frames of an album suggestion.
+#[derive(Clone)]
+pub struct AlbumCover(pub std::sync::Arc<gpui::RenderImage>);
+
+impl std::fmt::Debug for AlbumCover {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("AlbumCover").field(&self.0.id).finish()
+    }
+}
+
+impl PartialEq for AlbumCover {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.id == other.0.id
+    }
+}
+impl Eq for AlbumCover {}
+
 /// A suggestion of the palette: a command or an argument value that fits what is
 /// typed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Suggestion {
+    /// The release cover for an album suggestion.
+    pub cover: Option<AlbumCover>,
     /// What is typed when it is taken, such as `seek` or `left`.
     pub name: SharedString,
     /// The byte ranges of `name` that match what is typed, marked.
@@ -86,6 +105,8 @@ pub struct PaletteContent {
     pub scroll: Option<Entity<PaletteScroll>>,
     /// The suggestions, best first.
     pub items: Vec<Suggestion>,
+    /// Keep the previous height while replacement suggestions are pending.
+    pub reserved_rows: usize,
     /// The one selected, if any.
     pub selected: Option<usize>,
     /// The line under the field.
@@ -107,6 +128,11 @@ pub struct PaletteContent {
 }
 
 impl PaletteContent {
+    /// Keep the card steady without leaving stale suggestions clickable.
+    pub fn fitted_height(&self, room: f32) -> f32 {
+        fitted_height(self.items.len().max(self.reserved_rows), self.hint.is_some(), room)
+    }
+
     /// Return true if Enter brought a suggestion hidden by wheel scrolling
     /// back into view. A subsequent press can take the suggestion.
     pub fn reveal_selection(&self, cx: &mut App) -> bool {
@@ -567,6 +593,10 @@ impl RenderOnce for CommandPalette {
                     .px(px(12.0))
                     .rounded(px(11.0))
                     .when_some(on_pick, |row, on_pick| row.on_click(move |_, window, cx| on_pick(index, window, cx)))
+                    .when_some(item.cover.as_ref(), |row, cover| {
+                        crate::images::ImageStore::track(cx, &cover.0);
+                        row.child(gpui::img(cover.0.clone()).size(px(32.0)).flex_none().rounded(px(5.0)))
+                    })
                     .child(name)
                     .child(details)
                     .into_any_element()

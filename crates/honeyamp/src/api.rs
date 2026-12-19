@@ -5,6 +5,7 @@ mod playlists;
 mod plugins;
 pub(crate) use plugins::external;
 pub(crate) use plugins::notifications::stream_event;
+pub(crate) use plugins::radio::start_radio_job;
 pub(crate) use plugins::{
     PluginInput, SourceId, active_library, background_chip, browse_local, cached_playlist_tracks, context_action,
     context_actions, directory_update, intercept_transport, item_actions, library_changed, library_revision,
@@ -12,7 +13,8 @@ pub(crate) use plugins::{
     plugin_name, rule_job, rule_provider, selected_source, set_directory, source_job, stop_plugins,
 };
 mod queries;
-use plugins::{playlist_resolver, stream_available};
+pub(crate) use plugins::playlist_resolver;
+use plugins::stream_available;
 pub(crate) use queries::record;
 
 use std::{

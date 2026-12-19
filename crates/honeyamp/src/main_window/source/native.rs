@@ -1,0 +1,613 @@
+use super::*;
+use honeyamp_ui::album_grid::{
+    AlbumDetails, AlbumTrack, GridAlbum, GridEvent, GridMenuTarget, MetaPart, PanelLayout, TrackSource, fallback_colors,
+};
+use std::{collections::HashSet, ops::Range};
+
+#[derive(Default)]
+pub(super) struct View {
+    pub grid: Option<Entity<AlbumGrid>>,
+    pub scroll: ScrollHandle,
+    pub fields: Vec<Entity<honeyamp_ui::text_input::TextInput>>,
+    pub sections: Vec<(Range<usize>, Entity<AlbumGrid>)>,
+    visible: Range<usize>,
+    seen: HashSet<String>,
+    panel_seen: HashSet<String>,
+    after_load: Option<(usize, Command)>,
+    pub panel: Option<(AlbumKey, Page)>,
+}
+
+fn tiles(page: &Page, range: Range<usize>) -> Vec<GridAlbum> {
+    page.items
+        .iter()
+        .enumerate()
+        .take(range.end)
+        .skip(range.start)
+        .map(|(i, item)| GridAlbum {
+            key: AlbumKey(i as u64),
+            title: item.title.clone().into(),
+            artist: item.subtitle.clone().unwrap_or_default().into(),
+            missing_cover: item.artwork.is_none(),
+            colors: fallback_colors(i),
+            collage: vec![],
+            notes: vec![],
+        })
+        .collect()
+}
+
+fn details(item: &Item, page: &Page) -> AlbumDetails {
+    let tracks = page
+        .items
+        .iter()
+        .enumerate()
+        .map(|(i, track)| AlbumTrack {
+            id: i as u128,
+            disc: track.disc.unwrap_or(1),
+            number: track.number.map_or_else(|| (i + 1).to_string(), |n| n.to_string()).into(),
+            title: track.title.clone().into(),
+            duration: track.duration_ms.map(|ms| duration_seconds(ms / 1000)).unwrap_or_default().into(),
+            mark: Default::default(),
+        })
+        .collect();
+    let layout = if item.kind == Kind::Playlist {
+        PanelLayout::Playlist(
+            page.items
+                .iter()
+                .map(|track| TrackSource {
+                    artist: track.subtitle.clone().unwrap_or_default().into(),
+                    album: "".into(),
+                    cover: None,
+                })
+                .collect(),
+        )
+    } else {
+        PanelLayout::Album
+    };
+    let meta = item
+        .subtitle
+        .iter()
+        .map(
+            |name| {
+                if item.artist_id.is_some() { MetaPart::link(name.clone(), 0) } else { MetaPart::text(name.clone()) }
+            },
+        )
+        .collect();
+    AlbumDetails { layout, tracks, meta, playing: None, reasons: vec![], notes: vec![] }
+}
+
+impl View {
+    fn grid_for(&self, index: usize) -> Option<&Entity<AlbumGrid>> {
+        if self.sections.is_empty() {
+            self.grid.as_ref()
+        } else {
+            self.sections.iter().find(|(r, _)| r.contains(&index)).map(|(_, grid)| grid)
+        }
+    }
+
+    pub(super) fn set_section(&mut self, index: usize, cx: &mut Context<MainWindow>) {
+        let next = self.grid_for(index).cloned();
+        if self.grid != next {
+            if let Some(g) = self.grid.take() {
+                g.update(cx, |g, cx| {
+                    g.set_cursor_enabled(false, cx);
+                    g.close(cx);
+                });
+            }
+            if let Some(g) = &next {
+                g.update(cx, |g, cx| g.set_cursor_enabled(true, cx));
+            }
+            self.panel = None;
+            self.after_load = None;
+            self.grid = next;
+        }
+    }
+}
+
+impl Location {
+    pub(super) fn more_tracks(&self) -> Option<Request> {
+        let (key, panel) = self.native.panel.as_ref()?;
+        let cursor = panel.next_cursor.clone()?;
+        Some(Request::Detail { id: self.page.items.get(key.0 as usize)?.id.clone(), cursor: Some(cursor) })
+    }
+
+    fn sync_grids(&mut self, library: &Entity<AlbumGrid>, window: &mut Window, cx: &mut Context<MainWindow>) {
+        let page = &self.page;
+        let native = &mut self.native;
+        let metrics = library.read(cx).metrics();
+        let make_grid = |range: Range<usize>, cx: &mut Context<MainWindow>| {
+            let grid = cx.new(|cx| {
+                let mut g = AlbumGrid::new(tiles(page, range.clone()), cx);
+                g.share_library_view(library.read(cx));
+                g.set_cursor_enabled(range.start == 0, cx);
+                g.set_metrics(metrics, cx);
+                g
+            });
+            cx.subscribe_in(&grid, window, MainWindow::source_grid_event).detach();
+            grid
+        };
+        if !page.sections.is_empty() {
+            for (i, section) in page.sections.iter().enumerate() {
+                if section.layout == Layout::Grid {
+                    let end = page.sections.get(i + 1).map_or(page.items.len(), |s| s.start);
+                    let range = section.start..end;
+                    if let Some((old, grid)) = native.sections.iter_mut().find(|(r, _)| r.start == range.start) {
+                        if *old != range {
+                            grid.update(cx, |g, cx| g.set_albums(tiles(page, range.clone()), cx));
+                            *old = range;
+                        }
+                        continue;
+                    }
+                    let grid = make_grid(range.clone(), cx);
+                    if section.start == 0 {
+                        native.grid = Some(grid.clone());
+                    }
+                    native.sections.push((range, grid));
+                }
+            }
+        } else if page.layout == Layout::Grid && !page.items.is_empty() {
+            if let Some(grid) = &native.grid {
+                grid.update(cx, |g, cx| g.set_albums(tiles(page, 0..page.items.len()), cx));
+            } else {
+                native.grid = Some(make_grid(0..page.items.len(), cx));
+            }
+        }
+    }
+
+    fn append(&mut self, mut page: Page) {
+        let offset = self.page.items.len();
+        if let Some(cursor) = self.page.next_cursor.take() {
+            self.native.seen.insert(cursor);
+        }
+        self.page.next_cursor = page.next_cursor.filter(|c| !self.native.seen.contains(c));
+        if self.page.sections.is_empty() {
+            page.sections.clear();
+        }
+        for section in &mut page.sections {
+            section.start += offset;
+        }
+        self.page.sections.extend(page.sections);
+        self.page.items.extend(page.items);
+    }
+}
+
+impl MainWindow {
+    pub(super) fn retry_source(&mut self, cx: &mut Context<Self>) {
+        if let Some((req, action)) = self.source.retry.take() {
+            self.fetch_source_at(req, action, cx);
+        }
+    }
+
+    pub(super) fn accept_source_page(
+        &mut self,
+        req: Request,
+        page: Page,
+        action: Option<Command>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let s = &mut self.source;
+        if let Some(loc) = &mut s.current {
+            if loc.next().as_ref() == Some(&req) {
+                loc.append(page);
+                loc.sync_grids(&self.grid, window, cx);
+                return;
+            }
+            if let Request::Detail { id, cursor: Some(cursor) } = &req {
+                if loc.more_tracks().as_ref() != Some(&req) {
+                    return;
+                }
+                let Some(grid) = &loc.native.grid else { return };
+                let Some((key, panel)) = &mut loc.native.panel else { return };
+                if grid.read(cx).open_album() != Some(*key) || !page.items.iter().all(|i| i.kind == Kind::Track) {
+                    return;
+                }
+                let item = &loc.page.items[key.0 as usize];
+                if &item.id != id {
+                    return;
+                }
+                loc.native.panel_seen.insert(cursor.clone());
+                panel.items.extend(page.items);
+                panel.next_cursor = page.next_cursor.filter(|c| !loc.native.panel_seen.contains(c));
+                grid.update(cx, |g, cx| {
+                    g.watch_panel_end(panel.next_cursor.is_some());
+                    g.refresh(*key, details(item, panel), cx);
+                });
+                if let Some((index, cmd)) = loc.native.after_load.take() {
+                    self.play_source_row(index, cmd, cx);
+                }
+                return;
+            }
+            if let Request::Detail { id, .. } = &req
+                && let Some(grid) = &loc.native.grid
+                && let Some((i, item)) = loc
+                    .page
+                    .items
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, item)| item.id == *id)
+                    .min_by_key(|(i, _)| i.abs_diff(loc.cursor))
+                && matches!(item.kind, Kind::Album | Kind::Playlist)
+                && !page.items.is_empty()
+                && page.items.iter().all(|t| t.kind == Kind::Track)
+            {
+                let key = AlbumKey(i as u64);
+                loc.native.panel_seen.clear();
+                loc.native.after_load = None;
+                grid.update(cx, |g, cx| {
+                    g.watch_panel_end(page.next_cursor.is_some());
+                    g.open(key, details(item, &page), cx);
+                });
+                loc.native.panel = Some((key, page));
+                if let Some(cmd) = action {
+                    self.play_source_row(0, cmd, cx);
+                }
+                return;
+            }
+        }
+        if let Some(old) = s.current.take().filter(|_| !s.reloading) {
+            if s.history.len() >= 32 {
+                s.history.remove(0);
+            }
+            s.history.push(old);
+        }
+        s.reloading = false;
+        let mut native = View::default();
+        if let Some(form) = &page.form {
+            native.fields = super::form::inputs(form, window, cx);
+        }
+        let mut loc = Location { request: req, page, cursor: 0, native };
+        loc.sync_grids(&self.grid, window, cx);
+        s.current = Some(loc);
+    }
+
+    pub(super) fn prepare_source(&mut self, cx: &mut Context<Self>) {
+        let s = &mut self.source;
+        let Some(loc) = &s.current else { return };
+        let count = loc.page.items.len();
+        let metrics = self.grid.read(cx).metrics();
+        for grid in loc.native.grid.iter().chain(loc.native.sections.iter().map(|(_, grid)| grid)) {
+            if grid.read(cx).metrics() != metrics {
+                grid.update(cx, |g, cx| g.set_metrics(metrics, cx));
+            }
+        }
+        let range = if !loc.native.sections.is_empty() {
+            Some(0..count)
+        } else {
+            loc.native
+                .grid
+                .as_ref()
+                .map(|_| loc.native.visible.start.saturating_sub(4).min(count)..(loc.native.visible.end + 4).min(count))
+        };
+        s.artwork.update(s.selected.as_ref(), Some(&loc.page), range.clone(), &loc.native.scroll, cx);
+        let near_end = if let Some(range) = range {
+            for i in range {
+                let Some(grid) = loc.native.grid_for(i) else { continue };
+                let key = AlbumKey(i as u64);
+                if !grid.read(cx).has_cover(key)
+                    && let Some(image) = loc.page.items[i].artwork.as_ref().and_then(|u| s.artwork.cover(u))
+                {
+                    grid.update(cx, |g, cx| g.set_cover(key, image, cx));
+                }
+            }
+            if loc.native.sections.is_empty() {
+                loc.native.visible.end + 4 >= count
+            } else {
+                loc.cursor + 5 >= count
+                    || (loc.native.scroll.bounds().size.height > px(0.)
+                        && loc.native.scroll.max_offset().y + loc.native.scroll.offset().y < px(160.))
+            }
+        } else {
+            let bottom = f32::from(loc.native.scroll.bounds().size.height) - f32::from(loc.native.scroll.offset().y);
+            loc.cursor + 5 >= count || bottom >= count.saturating_sub(5) as f32 * artwork::ROW_HEIGHT
+        };
+        let tracks = loc.native.grid.as_ref().filter(|g| g.read(cx).near_panel_end()).and_then(|_| loc.more_tracks());
+        if (near_end || s.position.is_some() || tracks.is_some())
+            && !s.busy
+            && !s.resolving
+            && s.retry.is_none()
+            && let Some(next) = tracks.or_else(|| loc.next())
+        {
+            let owner = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = owner.update(cx, |this, cx| {
+                    let s = &this.source;
+                    if s.active
+                        && !s.busy
+                        && !s.resolving
+                        && s.retry.is_none()
+                        && s.current.as_ref().is_some_and(|l| {
+                            l.next().as_ref() == Some(&next) || l.more_tracks().as_ref() == Some(&next)
+                        })
+                    {
+                        this.fetch_source(next, cx);
+                    }
+                });
+            });
+        }
+    }
+
+    fn source_grid_event(
+        &mut self,
+        grid: &Entity<AlbumGrid>,
+        event: &GridEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.schedule_save(cx);
+        let Some(loc) = self.source.current.as_mut().filter(|_| self.source.active) else { return };
+        if loc.native.grid.as_ref() != Some(grid) {
+            let Some((range, _)) = loc.native.sections.iter().find(|(_, g)| g == grid) else { return };
+            if matches!(event, GridEvent::RangeChanged { .. } | GridEvent::Closed(_)) {
+                return;
+            }
+            loc.cursor = range.start + grid.read(cx).selected();
+            loc.native.set_section(loc.cursor, cx);
+        }
+        match event {
+            GridEvent::Selected(key) => loc.cursor = key.0 as usize,
+            GridEvent::RangeChanged { visible, nearby, .. } => {
+                if loc.native.sections.is_empty() {
+                    loc.native.visible = visible.clone();
+                }
+                grid.update(cx, |g, cx| g.trim_covers(nearby, None, cx));
+                self.center.update(cx, |_, cx| cx.notify());
+            }
+            GridEvent::OpenRequested(key) => self.source_pick(key.0 as usize, window, cx),
+            GridEvent::Closed(key) => {
+                if loc.native.panel.as_ref().is_some_and(|(k, _)| k == key) {
+                    loc.native.panel = None;
+                    loc.native.after_load = None;
+                    self.center.update(cx, |_, cx| cx.notify());
+                }
+            }
+            GridEvent::TrackActivated { track, .. } => self.play_source_row(*track, Command::Activate, cx),
+            GridEvent::TrackPlayNext { track, .. } => self.play_source_row(*track, Command::PlayNext, cx),
+            GridEvent::TrackEnqueue { track, .. } => self.play_source_row(*track, Command::QueueAdd, cx),
+            GridEvent::Play(key) | GridEvent::PlayNext(key) | GridEvent::Enqueue(key) => {
+                loc.cursor = key.0 as usize;
+                let cmd = match event {
+                    GridEvent::PlayNext(_) => Command::PlayNext,
+                    GridEvent::Enqueue(_) => Command::QueueAdd,
+                    _ => Command::PlayAlbum,
+                };
+                if matches!(event, GridEvent::Play(_))
+                    && loc.page.items.get(loc.cursor).is_some_and(|i| i.kind == Kind::Station)
+                {
+                    self.source_pick(key.0 as usize, window, cx);
+                } else {
+                    self.source_album_action(cmd, cx);
+                }
+            }
+            GridEvent::LinkActivated { album, .. } => {
+                if let Some(id) = loc.page.items.get(album.0 as usize).and_then(|item| item.artist_id.clone()) {
+                    self.fetch_source(Request::Detail { id, cursor: None }, cx);
+                }
+            }
+            GridEvent::ContextMenu { target, position } => {
+                let key = match target {
+                    GridMenuTarget::Tile(k) | GridMenuTarget::Album(k) | GridMenuTarget::AlbumStrip(k) => k,
+                    GridMenuTarget::Track { album, track } => {
+                        grid.update(cx, |g, cx| g.put_track_cursor(*track, cx));
+                        album
+                    }
+                };
+                self.source_menu(key.0 as usize, *position, window, cx);
+            }
+            _ => {}
+        }
+    }
+
+    fn source_album_action(&mut self, cmd: Command, cx: &mut Context<Self>) {
+        let Some(loc) = &self.source.current else { return };
+        if loc.native.panel.as_ref().is_some_and(|(key, _)| key.0 as usize == loc.cursor) {
+            self.play_source_row(0, cmd, cx);
+        } else if let Some(item) =
+            loc.page.items.get(loc.cursor).filter(|i| i.open && matches!(i.kind, Kind::Album | Kind::Playlist))
+        {
+            self.fetch_source_at(Request::Detail { id: item.id.clone(), cursor: None }, Some(cmd), cx);
+        }
+    }
+
+    fn play_source_row(&mut self, index: usize, cmd: Command, cx: &mut Context<Self>) {
+        use honeyamp_core::store::PlaylistTrack;
+        let Some(id) = self.source.selected.clone() else { return };
+        let Some((_, page)) = self.source.current.as_ref().and_then(|l| l.native.panel.as_ref()) else { return };
+        let Some(item) = page.items.get(index).filter(|i| i.play) else { return };
+        let placement = match cmd {
+            Command::QueueAdd => Some(Placement::End),
+            Command::PlayNext => Some(Placement::Next),
+            _ => None,
+        };
+        if (matches!(cmd, Command::AddToPlaylist) || placement.is_some())
+            && self.source.current.as_ref().and_then(|l| l.native.grid.as_ref()).is_some_and(|g| g.read(cx).in_tracks())
+        {
+            self.fetch_source_at(Request::Resolve { id: item.id.clone() }, Some(cmd), cx);
+            return;
+        }
+        if let Some(next) = self.source.current.as_ref().and_then(Location::more_tracks) {
+            if let Some(loc) = &mut self.source.current {
+                loc.native.after_load = Some((index, cmd));
+            }
+            self.fetch_source(next, cx);
+            return;
+        }
+        let contexts: Vec<_> = page.items[index..].iter().filter(|i| i.play).map(|i| i.event_context.clone()).collect();
+        let tracks = page.items[index..]
+            .iter()
+            .filter(|i| i.play)
+            .map(|i| PlaylistTrack::Provider { provider: id.0.clone(), id: i.id.clone() })
+            .collect();
+        self.source.cancel_requests();
+        let generation = self.source.generation;
+        self.source.resolving = true;
+        let resolve = api::playlist_resolver(cx, crate::dispatch::Origin::Window, || false);
+        cx.spawn(async move |this, cx| {
+            let resolved = cx.background_spawn(async move { resolve(tracks) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.source.generation != generation || api::active_library(cx).as_ref() != Some(&id) {
+                    return;
+                }
+                this.source.resolving = false;
+                let Some((mut tracks, grants)) = resolved else {
+                    this.notify_error(tr("playlist-missing").to_owned(), cx);
+                    return;
+                };
+                if !grants.valid(cx) {
+                    return;
+                }
+                if matches!(cmd, Command::AddToPlaylist) {
+                    this.add_source_to_playlist(tracks, cx);
+                    return;
+                }
+                for (track, context) in tracks.iter_mut().zip(contexts) {
+                    if let PlaylistTrack::Stream(remote) = track
+                        && context.is_some()
+                    {
+                        std::sync::Arc::make_mut(remote).event_context = context;
+                    }
+                }
+                if placement.is_none() {
+                    api::interrupt_playlists(true, cx);
+                }
+                player::with(cx, |p, _| p.source_request(PlayerRequest::SourceTracks(id.0, tracks, placement)));
+                if let Some(place) = placement {
+                    this.show_feedback(super::super::feedback::queued(place, None), cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn native_command(&mut self, cmd: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if let Some(loc) = &mut self.source.current
+            && !loc.page.sections.is_empty()
+        {
+            let index = loc.scroll_index();
+            if let Some(grid) = loc.native.grid.clone()
+                && let Command::Move(d) = cmd
+                && grid.update(cx, |g, cx| g.step(super::super::grid_step(*d), cx))
+            {
+                return true;
+            }
+            let at_top = loc.native.grid.is_some() || loc.page.sections[index].start == loc.cursor;
+            let at_end = loc.native.grid.is_some()
+                || loc.page.sections.get(index + 1).is_some_and(|s| s.start == loc.cursor + 1);
+            let next = match cmd {
+                Command::Top => Some(0),
+                Command::Bottom => Some(loc.page.items.len() - 1),
+                Command::Move(Direction::Up) if at_top && index > 0 => Some(loc.page.sections[index].start - 1),
+                Command::Move(Direction::Down) if at_end => loc.page.sections.get(index + 1).map(|s| s.start),
+                _ => None,
+            };
+            if let Some(i) = next {
+                loc.cursor = i;
+                loc.native.set_section(i, cx);
+                if let Some(g) = &loc.native.grid {
+                    g.update(cx, |g, cx| g.select_key(AlbumKey(i as u64), cx));
+                }
+                loc.native.scroll.scroll_to_item(loc.scroll_index());
+                self.center.update(cx, |_, cx| cx.notify());
+                return true;
+            }
+        }
+        let Some(grid) = self.source.current.as_ref().and_then(|l| l.native.grid.clone()) else { return false };
+        if matches!(cmd, Command::Open)
+            && let Some(item) = self
+                .source
+                .current
+                .as_ref()
+                .and_then(|loc| loc.focused_item(cx))
+                .filter(|item| item.open && item.kind == Kind::Track)
+        {
+            self.fetch_source(Request::Detail { id: item.id.clone(), cursor: None }, cx);
+            return true;
+        }
+        let row = grid.read(cx).track_cursor().filter(|_| grid.read(cx).in_tracks()).map(|(_, i)| i);
+        match cmd {
+            Command::Move(d) => {
+                grid.update(cx, |g, cx| g.step(super::super::grid_step(*d), cx));
+            }
+            Command::Open | Command::Activate => grid.update(cx, |g, cx| g.activate(cx)),
+            Command::Back | Command::Close => {
+                if !grid.update(cx, |g, cx| g.close_innermost(cx)) {
+                    self.source_back(window, cx)
+                }
+            }
+            Command::PlayAlbum | Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist => {
+                if let Some(i) = row.filter(|_| !matches!(cmd, Command::PlayAlbum)) {
+                    self.play_source_row(i, cmd.clone(), cx)
+                } else {
+                    self.source_album_action(cmd.clone(), cx)
+                }
+            }
+            Command::Top | Command::Bottom | Command::Page(_) | Command::HalfPage(_) if row.is_some() => {
+                grid.update(cx, |g, cx| {
+                    let n = g.half_track_page();
+                    g.move_track(
+                        match cmd {
+                            Command::Top => isize::MIN,
+                            Command::Bottom => isize::MAX,
+                            Command::Page(Vertical::Up) => -2 * n,
+                            Command::Page(_) => 2 * n,
+                            Command::HalfPage(Vertical::Up) => -n,
+                            _ => n,
+                        },
+                        cx,
+                    );
+                })
+            }
+            Command::Top | Command::Bottom | Command::Page(_) | Command::HalfPage(_) => {
+                use honeyamp_ui::album_grid as ag;
+                let action: &dyn gpui::Action = match cmd {
+                    Command::Top => &ag::JumpToStart,
+                    Command::Bottom => &ag::JumpToEnd,
+                    Command::Page(Vertical::Up) => &ag::PageUp,
+                    Command::Page(_) => &ag::PageDown,
+                    Command::HalfPage(Vertical::Up) => &ag::HalfPageUp,
+                    _ => &ag::HalfPageDown,
+                };
+                self.grid_action(action, window, cx);
+            }
+            Command::RevealCursor => grid.update(cx, |g, cx| g.reveal_cursor(cx)),
+            Command::ContextMenu => {
+                if let Some(p) = grid.read(cx).menu_anchor()
+                    && let Some(key) = grid.read(cx).selected_key()
+                {
+                    self.source_menu(key.0 as usize, p, window, cx);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AlbumKey, Location, Reply, Request, View, tiles};
+    use serde_json::json;
+
+    #[test]
+    fn subsequent_sections_keep_occurrences_and_stop_on_a_cursor_cycle() {
+        let request = Request::Browse { tab: "home".into(), cursor: None };
+        let page = |cursor: &str| {
+            let Reply::Page(page) = request
+                .reply(json!({
+                    "sections":[{"title":"Albums","layout":"grid","start":0}],
+                    "items":[{"kind":"album","title":"Rain","id":"a","open":true}],
+                    "next_cursor":cursor
+                }))
+                .unwrap()
+            else {
+                unreachable!()
+            };
+            page
+        };
+        let mut loc = Location { request: request.clone(), page: page("one"), cursor: 0, native: View::default() };
+        loc.append(page("two"));
+        loc.append(page("one"));
+        assert_eq!(loc.page.sections.iter().map(|s| s.start).collect::<Vec<_>>(), [0, 1, 2]);
+        assert_eq!(tiles(&loc.page, 2..3)[0].key, AlbumKey(2));
+        assert!(loc.next().is_none());
+    }
+}
