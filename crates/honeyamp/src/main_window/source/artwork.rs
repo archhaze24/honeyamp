@@ -136,7 +136,7 @@ impl Artwork {
     }
 }
 
-fn fetch(
+pub(crate) fn fetch(
     source: &api::SourceId,
     url: &ArtworkUrl,
     side: u32,
@@ -146,17 +146,35 @@ fn fetch(
     let Some(dir) = honeyamp_core::paths::data_dir().filter(|_| active()) else { return Ok(None) };
     let Ok(registry) = Registry::open(&dir.join("plugins.sqlite")) else { return Ok(None) };
     let Ok(host) = plugin_http::domain(url.as_str()) else { return Ok(None) };
-    let allowed = || active() && url.allowed(&registry, &source.0, source.1);
-    let Ok((response, retry)) =
-        plugin_http::fetch_status_for_server(url.as_str(), &host, MAX_BYTES, Duration::from_secs(5), allowed, server)
+    let cache = server
+        .is_none()
+        .then(|| honeyamp_core::media_cache::SourceCache::for_profile(&registry, &source.0, source.1))
+        .flatten();
+    let allowed =
+        || active() && url.allowed(&registry, &source.0, source.1) && cache.as_ref().is_none_or(|c| c.current());
+    if allowed()
+        && let Some(bytes) = cache.as_ref().and_then(|c| c.cover(url, MAX_BYTES))
+        && let Some(image) = crate::backend::playlist_image(&bytes, side)
+    {
+        return Ok(allowed().then_some(image));
+    }
+    let Ok((response, retry, lifetime)) =
+        plugin_http::fetch_media(url.as_str(), &host, MAX_BYTES, Duration::from_secs(5), allowed, server)
     else {
         return Ok(None);
     };
-    decode(response, retry, side, allowed)
+    let image = decode(&response, retry, side, allowed)?;
+    if image.is_some()
+        && let (Some(cache), Some(ttl)) = (&cache, lifetime)
+        && allowed()
+    {
+        cache.save_cover(url, &response.body, ttl);
+    }
+    Ok(image.filter(|_| allowed()))
 }
 
 fn decode(
-    response: honeyamp_core::net::HttpResponse,
+    response: &honeyamp_core::net::HttpResponse,
     retry: Option<Duration>,
     side: u32,
     allowed: impl Fn() -> bool,
@@ -180,17 +198,17 @@ mod tests {
         use honeyamp_core::net::HttpResponse;
         let png = include_bytes!("../../../../../assets/icon/menu-bar-template.png");
         let response = |status| HttpResponse { status, body: png.to_vec() };
-        assert!(decode(response(200), None, 320, || true).unwrap().is_some());
-        assert!(decode(response(206), None, 96, || true).unwrap().is_none());
+        assert!(decode(&response(200), None, 320, || true).unwrap().is_some());
+        assert!(decode(&response(206), None, 96, || true).unwrap().is_none());
         let revoked = AtomicBool::new(false);
-        assert!(decode(response(200), None, 96, || !revoked.swap(true, Ordering::Relaxed)).unwrap().is_none());
+        assert!(decode(&response(200), None, 96, || !revoked.swap(true, Ordering::Relaxed)).unwrap().is_none());
         let mut oversized = response(200);
         oversized.body.resize(MAX_BYTES + 1, 0);
-        assert!(decode(oversized, None, 96, || true).unwrap().is_none());
+        assert!(decode(&oversized, None, 96, || true).unwrap().is_none());
         let svg = HttpResponse { status: 200, body: b"<svg/>".to_vec() };
-        assert!(decode(svg, None, 96, || true).unwrap().is_none());
+        assert!(decode(&svg, None, 96, || true).unwrap().is_none());
         let delay = Duration::from_secs(100);
-        assert_eq!(decode(response(429), Some(delay), 96, || true).err(), Some(delay));
+        assert_eq!(decode(&response(429), Some(delay), 96, || true).err(), Some(delay));
     }
 
     #[test]

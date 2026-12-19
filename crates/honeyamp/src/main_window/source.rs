@@ -1,6 +1,6 @@
 //! Only a current, explicit play
 //! request can replace the queue, even if an old guest replies after a switch.
-mod artwork;
+pub(crate) mod artwork;
 mod form;
 mod native;
 mod position;
@@ -27,6 +27,8 @@ use std::collections::HashMap;
 
 #[derive(Default)]
 pub(super) struct Browser {
+    // Display only. History, actions and navigation always use the live location.
+    preview: Option<Location>,
     artwork: artwork::Artwork,
     pub(super) active: bool,
     lists: bool,
@@ -103,6 +105,7 @@ impl Browser {
     }
 
     fn cancel_requests(&mut self) {
+        self.preview = None;
         self.generation += 1;
         self.resolving = false;
         self.reloading = false;
@@ -287,6 +290,7 @@ impl MainWindow {
     }
 
     fn fetch_source_at(&mut self, req: Request, action: Option<Command>, cx: &mut Context<Self>) {
+        self.source.preview = None;
         let Some(id) = self.source.selected.clone() else { return };
         self.source.retry = None;
         self.source.resolving = false;
@@ -313,7 +317,9 @@ impl MainWindow {
             .is_some_and(|l| l.next().as_ref() == Some(&req) || l.more_tracks().as_ref() == Some(&req));
         self.source.busy = true;
         let describe = matches!(req, Request::Describe);
-        let job = api::source_job(id.clone(), req.clone(), cx);
+        let (preview, cached) = async_channel::bounded(1);
+        let job = api::source_job(id.clone(), req.clone(), preview, cx);
+        let online = super::setup::plugin_network(cx);
         let handle = self.window_handle;
         let (tx, rx) = async_channel::bounded(1);
         if let Err(e) = std::thread::Builder::new().name("music-source".into()).spawn(move || {
@@ -326,9 +332,25 @@ impl MainWindow {
         }
         self.center.update(cx, |_, cx| cx.notify());
         cx.spawn(async move |this, cx| {
+            if let Ok(page) = cached.recv().await && action.is_none() && rx.is_empty() {
+                let _ = handle.update(cx, |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        if this.source.generation == generation && online.allowed()
+                            && api::active_library(cx).as_ref() == Some(&id)
+                            && !matches!(req, Request::Detail { .. } if this.source.current.as_ref().is_some_and(|l| l.native.grid.is_some()))
+                        {
+                            let mut loc = Location { request: req.clone(), page, cursor: 0, native: native::View::default() };
+                            loc.sync_grids(&this.grid, window, cx);
+                            this.source.preview = Some(loc);
+                            this.center.update(cx, |_, cx| cx.notify());
+                        }
+                    });
+                });
+            }
             let (result, position) = rx.recv().await.unwrap_or_else(|e| (Err(e.to_string()), None));
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
+                    this.source.preview = None;
                     this.source.busy = false;
                     this.source.prefetch = false;
                     if let Some((next, action)) = this.source.pending.take() {
@@ -965,10 +987,10 @@ pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Co
                     .child(tr("playlist-retry"))
                     .on_click(move |_, _, cx| retry.update(cx, |m, cx| m.retry_source(cx))),
             );
-        } else if s.busy && s.current.is_none() {
+        } else if s.busy && s.current.is_none() && s.preview.is_none() {
             root = root.child(div().pt_6().text_center().text_color(p.text_2).child(tr("source-loading")));
         }
-        if let Some(loc) = &s.current {
+        if let Some(loc) = s.preview.as_ref().or(s.current.as_ref()) {
             if let Some(form) = &loc.page.form {
                 return root.child(form::render(owner.clone(), form, loc, window, cx)).into_any_element();
             }

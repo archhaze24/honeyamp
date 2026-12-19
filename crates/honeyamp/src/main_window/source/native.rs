@@ -110,7 +110,12 @@ impl Location {
         Some(Request::Detail { id: self.page.items.get(key.0 as usize)?.id.clone(), cursor: Some(cursor) })
     }
 
-    fn sync_grids(&mut self, library: &Entity<AlbumGrid>, window: &mut Window, cx: &mut Context<MainWindow>) {
+    pub(super) fn sync_grids(
+        &mut self,
+        library: &Entity<AlbumGrid>,
+        window: &mut Window,
+        cx: &mut Context<MainWindow>,
+    ) {
         let page = &self.page;
         let native = &mut self.native;
         let metrics = library.read(cx).metrics();

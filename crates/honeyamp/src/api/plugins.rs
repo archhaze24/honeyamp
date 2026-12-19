@@ -45,6 +45,7 @@ struct Call {
 }
 
 struct PlayerHost {
+    locale: &'static str,
     scope: std::sync::Arc<std::sync::atomic::AtomicBool>,
     events: async_channel::Sender<AppEvent>,
     started: Instant,
@@ -63,6 +64,7 @@ impl PlayerHost {
 
     fn new(cx: &App) -> Self {
         Self {
+            locale: honeyamp_i18n::locale(),
             scope: cx
                 .try_global::<Directory>()
                 .map(|d| d.changes.revisions.scope.lock().expect("library scope").clone())
@@ -211,7 +213,7 @@ struct BrowseHost(PlayerHost);
 
 impl Host for BrowseHost {
     fn locale(&self) -> Option<&str> {
-        Some(honeyamp_i18n::locale())
+        Some(self.0.locale)
     }
 
     fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
@@ -489,10 +491,37 @@ pub(crate) fn browse_local(local: bool, cx: &mut App) {
 pub(crate) fn source_job(
     (id, digest): SourceId,
     req: source::Request,
-    cx: &App,
+    preview: async_channel::Sender<source::Page>,
+    cx: &mut App,
 ) -> impl FnOnce() -> Result<source::Reply, String> + Send + 'static {
     let mut host = BrowseHost(PlayerHost::new(cx));
-    move || open_registry()?.invoke_source(&id, digest, &req, &mut host)
+    let locale = host.0.locale;
+    let media = crate::player::with(cx, |p, _| p.media_cache());
+    move || {
+        let registry = open_registry()?;
+        let online = host.0.online.clone();
+        let scope = host.0.scope.clone();
+        let active = || {
+            online.allowed() && locale == honeyamp_i18n::locale() && !scope.load(std::sync::atomic::Ordering::Acquire)
+        };
+        let cache = media
+            .as_ref()
+            .filter(|_| active() && online.server(&id).is_none())
+            .and_then(|media| honeyamp_core::media_cache::SourceCache::new(&registry, &id, digest, media, locale));
+        if let Some(page) = cache.as_ref().and_then(|cache| cache.preview(&req))
+            && active()
+        {
+            let _ = preview.try_send(page);
+        }
+        drop(preview);
+        let reply = registry.invoke_source(&id, digest, &req, &mut host)?;
+        if let (Some(cache), source::Reply::Page(page)) = (cache, &reply)
+            && active()
+        {
+            cache.save_preview(&req, page);
+        }
+        Ok(reply)
+    }
 }
 
 #[derive(Default)]
@@ -721,6 +750,7 @@ mod tests {
     use super::*;
     pub(super) fn host() -> PlayerHost {
         PlayerHost {
+            locale: honeyamp_i18n::locale(),
             scope: Default::default(),
             events: async_channel::bounded(1).0,
             started: Instant::now(),
