@@ -30,6 +30,8 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - Open Settings with Command+, on macOS, Ctrl+, on Windows and Linux, or `:settings`. Search settings, review modified values and reset individual preferences. `:open-config` still opens the file in your editor.
 - First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). When you upgrade, honeyamp asks only about network access and keeps your library.
 - Use [the JSON API](docs/api.md) to search your library, control playback, read player events and manage playlists from scripts.
+- Plugins can post form data and send playback feedback to approved paths for their own radio tracks.
+- If a seekable stream link expires during playback, the player requests a fresh link and retries the failed part.
 - [Build plugins in Rust](docs/plugins.md) as WebAssembly modules or native executables. The SDK includes an echo example.
 - Run [plugin actions](docs/plugins.md#actions-and-shortcuts) from the command palette or a keyboard shortcut. Choose a plugin to [handle Next and Previous](docs/plugins.md#change-how-the-player-skips-tracks) in Settings → Plugins.
 - Plugins can [receive playback and queue changes](docs/plugins.md#playback-notifications) in the background with your permission.

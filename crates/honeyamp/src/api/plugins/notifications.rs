@@ -114,19 +114,38 @@ pub(in crate::api) fn send(event: Value, cx: &mut App) {
 }
 
 // Background calls cannot feed playback changes back into their own subscription.
-struct Reader(PlayerHost);
+struct Reader {
+    player: PlayerHost,
+    stream_feedback: bool,
+}
 impl Host for Reader {
     fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
-        self.0.http_get(plugin, params)
+        self.player.http_get(plugin, params)
+    }
+
+    fn account_request(
+        &mut self,
+        account: &honeyamp_plugins::manifest::Account,
+        key: &str,
+        params: Value,
+        current: &dyn Fn() -> bool,
+    ) -> Result<Value, String> {
+        if !self.stream_feedback
+            || params["method"] != "POST"
+            || !params["path"].as_str().is_some_and(|path| account.allows_radio_post(path))
+        {
+            return Err("operation unavailable during notification".into());
+        }
+        self.player.account_request(account, key, params, current)
     }
 
     fn deadline(&self) -> Option<Instant> {
-        self.0.deadline()
+        self.player.deadline()
     }
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         match method {
             "player.state" | "events.read" | "queue.list" | "library.albums" | "library.tracks" | "playlists.list"
-            | "playlists.get" | "http.get" => self.0.call(method, params),
+            | "playlists.get" | "http.get" => self.player.call(method, params),
             _ => Err("operation unavailable during notification".into()),
         }
     }
@@ -134,14 +153,17 @@ impl Host for Reader {
 
 fn pump(cx: &mut App) {
     while let Some((key, event)) = cx.default_global::<Delivery>().take() {
-        let mut host = Reader(PlayerHost::new(cx));
+        let mut host = Reader { player: PlayerHost::new(cx), stream_feedback: false };
         let (tx, rx) = async_channel::bounded(1);
         let (id, digest) = key.clone();
         if std::thread::Builder::new()
             .name("ha-event".into())
             .spawn(move || {
                 let result = open_registry().and_then(|registry| match event.get("stream_event") {
-                    Some(payload) => registry.notify_stream(&id, digest, payload.clone(), &mut host),
+                    Some(payload) => {
+                        host.stream_feedback = payload["event_context"].as_str().is_some_and(|s| !s.is_empty());
+                        registry.notify_stream(&id, digest, payload.clone(), &mut host)
+                    }
                     None => registry.notify_player(&id, digest, event, &mut host),
                 });
                 let _ = tx.try_send(result.is_ok());
@@ -167,6 +189,27 @@ fn pump(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn feedback_needs_a_stream_context_and_an_approved_post_path() {
+        let account = serde_json::from_value(json!({
+            "client_id":"test", "scope":"read", "authorization":"https://radio.example.org/login",
+            "token_url":"https://radio.example.org/exchange", "api_host":"radio.example.org",
+            "radio_post":["/radio/{session}/feedback"]
+        }))
+        .unwrap();
+        let mut host = Reader { player: super::super::tests::host(), stream_feedback: false };
+        let post = json!({"method":"POST","path":"/radio/one/feedback"});
+        let denied = "operation unavailable during notification";
+        assert_eq!(host.account_request(&account, "", post.clone(), &|| false).unwrap_err(), denied);
+        host.stream_feedback = true;
+        for params in [json!({"path":"/radio/one/feedback"}), json!({"method":"POST","path":"/other"})] {
+            assert_eq!(host.account_request(&account, "", params, &|| false).unwrap_err(), denied);
+        }
+        assert_eq!(host.account_request(&account, "", post, &|| false).unwrap_err(), "Account access cancelled.");
+    }
+
     #[test]
     fn stream_events_only_reach_the_matching_build_and_keep_their_own_capacity() {
         let mut d = Delivery::default();

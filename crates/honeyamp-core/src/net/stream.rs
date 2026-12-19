@@ -18,9 +18,11 @@ const RANGE_TIMEOUT: Duration = Duration::from_secs(5);
 
 type Allowed = Arc<dyn Fn() -> bool + Send + Sync>;
 type Fetch = Box<dyn Fn(u64, u64, Option<&str>) -> io::Result<Response<Body>> + Send + Sync>;
+type Renew = Box<dyn Fn(Instant) -> io::Result<String> + Send + Sync>;
 
 #[derive(Default)]
 pub(super) struct Targets {
+    pub(super) renew: Option<Renew>,
     pub(super) redirects: Vec<String>,
     server: Option<plugin_http::PrivateServer>,
 }
@@ -30,11 +32,11 @@ impl Targets {
         // A private pin applies only to a direct request. Neither side can redirect to the other.
         if let Some(pin) = &server {
             if pin.matches(origin) {
-                return Self { redirects: Vec::new(), server };
+                return Self { redirects: Vec::new(), server, renew: None };
             }
             redirects.retain(|host| !pin.matches(host));
         }
-        Self { redirects, server: None }
+        Self { redirects, server: None, renew: None }
     }
 }
 
@@ -177,6 +179,38 @@ fn follow(
     }
 }
 
+struct RangeLocation {
+    origin: Uri,
+    cached: Option<Uri>,
+}
+
+impl RangeLocation {
+    fn request(
+        &mut self,
+        targets: &Targets,
+        deadline: Instant,
+        mut send: impl FnMut(&Uri) -> io::Result<Response<Body>>,
+    ) -> io::Result<Response<Body>> {
+        let response = range_request(&self.origin, &targets.redirects, &mut self.cached, &mut send)?;
+        let Some(renew) = &targets.renew else { return Ok(response) };
+        if !matches!(response.status().as_u16(), 403 | 410) {
+            return Ok(response);
+        }
+        drop(response);
+        if Instant::now() >= deadline {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        let (next, host) = plugin_http::target(&renew(deadline)?).map_err(|_| invalid())?;
+        // Keep private server pins and the original manifest's redirect boundary.
+        if next.host() != self.origin.host() && !targets.redirects.contains(&host) {
+            return Err(ErrorKind::PermissionDenied.into());
+        }
+        self.origin = next;
+        self.cached = None;
+        range_request(&self.origin, &targets.redirects, &mut self.cached, send)
+    }
+}
+
 impl StreamReader {
     /// The caller checks the exact domain grant for this URL and supplies its live permission check.
     ///
@@ -203,11 +237,11 @@ impl StreamReader {
         let (uri, _) = plugin_http::target(&url).map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
         let agent = plugin_http::agent_for(RANGE_TIMEOUT, targets.server.as_ref());
         let access = Access { allowed: allowed.clone(), cancelled: cancelled.clone() };
-        let cached = std::sync::Mutex::new(None);
+        let location = std::sync::Mutex::new(RangeLocation { origin: uri, cached: None });
         let fetch: Fetch = Box::new(move |start, end, etag| {
             let deadline = Instant::now() + RANGE_TIMEOUT;
-            let mut cached = cached.lock().map_err(|_| invalid())?;
-            range_request(&uri, &targets.redirects, &mut cached, |target| {
+            let mut location = location.lock().map_err(|_| invalid())?;
+            location.request(&targets, deadline, |target| {
                 access.check()?;
                 let remaining = deadline.checked_duration_since(Instant::now()).ok_or(ErrorKind::TimedOut)?;
                 let mut request = agent
@@ -299,6 +333,37 @@ mod tests {
 
     fn redirect(location: &str) -> Response<Body> {
         Response::builder().status(307).header("location", location).body(Body::builder().data(Vec::new())).unwrap()
+    }
+
+    #[test]
+    fn signed_origin_is_renewed_once_and_reused_for_later_ranges() {
+        let mut location = RangeLocation { origin: "https://music.example.org/old".parse().unwrap(), cached: None };
+        let targets =
+            Targets { renew: Some(Box::new(|_| Ok("https://music.example.org/new".into()))), ..Targets::default() };
+        let deadline = Instant::now() + RANGE_TIMEOUT;
+        let mut paths = Vec::new();
+        for _ in 0..2 {
+            location
+                .request(&targets, deadline, |uri| {
+                    paths.push(uri.path().to_owned());
+                    if uri.path() == "/old" {
+                        return Ok(Response::builder().status(410).body(Body::builder().data(Vec::new())).unwrap());
+                    }
+                    Ok(first(TAG))
+                })
+                .unwrap();
+        }
+        assert_eq!(paths, ["/old", "/new", "/new"]);
+        let mut attempts = 0;
+        let mut expired = |_: &Uri| {
+            attempts += 1;
+            Ok(Response::builder().status(403).body(Body::builder().data(Vec::new())).unwrap())
+        };
+        assert_eq!(location.request(&targets, deadline, &mut expired).unwrap().status(), 403);
+        let unapproved =
+            Targets { renew: Some(Box::new(|_| Ok("https://other.example.org/new".into()))), ..Targets::default() };
+        assert_eq!(location.request(&unapproved, deadline, expired).unwrap_err().kind(), ErrorKind::PermissionDenied);
+        assert_eq!(attempts, 3);
     }
 
     #[test]

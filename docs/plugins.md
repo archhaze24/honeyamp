@@ -476,7 +476,8 @@ Request permission for the audio file's exact host in the manifest, for example
 ```
 
 Use a stable track ID. The player can call `resolve` again when it opens a track, even after the
-listener switches sources. During playback, only HTTPS lookups via `http.get` and read-only `account.request` are available to the
+listener switches sources. If a byte range request returns HTTP 403 or 410, the player asks for a fresh URL
+and retries that range once. Keep the same audio file and strong ETag. During playback, only HTTPS lookups via `http.get` and read-only `account.request` are available to the
 resolver. The queue and playlists store the ID and display metadata. The player omits the URL from
 saved sessions and `source.resolve` replies. Keep credentials out of IDs and display fields.
 
@@ -513,6 +514,10 @@ Return `Ok(Value::Null)`. The [background handler restrictions](#playback-notifi
 To match a radio session, put `event_context` beside `id` on a playable browse item or
 a radio item. Use 1 to 128 ASCII letters, digits, underscores or hyphens. The value is
 `null` when absent or after a restart. Keep secrets out of it.
+For a track with a nonempty `event_context`, its provider can send feedback from `event` via
+`account.request`. Only POST to a path listed in [`account.radio_post`](#radio-queues) is allowed.
+General playback notifications and events for other tracks have no account access.
+
 Use the player's [source methods](api.md#music-sources) for music requests. Generic plugin calls and plugin
 dependencies cannot invoke music source, playback, radio or playback event interfaces.
 
@@ -582,7 +587,9 @@ to `api_host`. If the service requires `Authorization: OAuth <token>` instead, a
 inside `account`.
 
 Call `account.request` with a path on `api_host`, for example `{"path":"/me"}` for a GET. Actions can also specify
-`method` as `POST` or `PUT` with a JSON `body`. Read `status` and, on success, `text` (up to 512 KiB).
+`method` as `POST` or `PUT` with a JSON `body`. For a POST with form data, replace `body` with a `form` object
+whose values are strings, for example `{"method":"POST","path":"/likes","form":{"track-ids":"123"}}`.
+The player URL-encodes the fields. Read `status` and, on success, `text` (up to 512 KiB).
 Sign-out and disabling a plugin revoke local access. To revoke the service's grant, use its account settings.
 
 ## Build the bundled providers
