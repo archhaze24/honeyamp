@@ -50,30 +50,6 @@ pub(crate) fn seconds(duration: Duration) -> f32 {
     duration.as_secs_f32()
 }
 
-/// The albums of a view for the grid, in order. An album that a view lists more than
-/// once (in two genres) is shown at its first place: the grid needs unique keys.
-pub(crate) fn grid_albums(view: &ArrangedView, notes: NoteFilter) -> Vec<GridAlbum> {
-    let library = view.catalog.library();
-    let mut seen = HashSet::new();
-    view.albums()
-        .filter_map(|id| Some((id, library.album(id)?)))
-        .filter_map(|(id, album)| {
-            let key = grid_key(&album.key);
-            seen.insert(key).then_some((key, id, album))
-        })
-        .enumerate()
-        .map(|(place, (key, id, album))| GridAlbum {
-            missing_cover: album.cover.is_none(),
-            key,
-            title: album_title(album).into(),
-            artist: album.artist.clone().into(),
-            colors: colors(album.cover.as_ref().and_then(|cover| cover.colour), place),
-            collage: Vec::new(),
-            notes: tag_notes(library.album_notes(id), notes),
-        })
-        .collect()
-}
-
 /// Which tag notes are left out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct NoteFilter {
@@ -100,10 +76,10 @@ impl NoteFilter {
 
 /// The tag notes of an album as lines to read, without those `filter` leaves out.
 pub(crate) fn tag_notes(notes: &[TagNote], filter: NoteFilter) -> Vec<SharedString> {
-    notes.iter().filter(|note| filter.keeps(note)).map(|note| SharedString::from(note_text(note))).collect()
+    notes.iter().filter(|note| filter.keeps(note)).map(note_text).collect()
 }
 
-fn note_text(note: &TagNote) -> String {
+fn note_text(note: &TagNote) -> SharedString {
     use honeyamp_i18n::tr;
     fn list<T: std::fmt::Display>(items: &[T]) -> String {
         items.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
@@ -113,10 +89,10 @@ fn note_text(note: &TagNote) -> String {
         TagNote::ArtistMergedByName { name } => format!("{} · {name}", tr("note-merged")),
         TagNote::AmbiguousArtistName { name } => format!("{} · {name}", tr("note-ambiguous")),
         TagNote::NoArtistMbid { names } => format!("{} · {}", tr("note-artist"), list(names)),
-        TagNote::NoAlbumMbid => tr("note-release").into(),
+        TagNote::NoAlbumMbid => return tr("note-release").into(),
         TagNote::MissingYear { folder_year: Some(year) } => format!("{} · {year}", tr("note-year")),
-        TagNote::MissingYear { folder_year: None } => tr("note-no-year").into(),
-        TagNote::MissingCover => tr("note-cover").into(),
+        TagNote::MissingYear { folder_year: None } => return tr("note-no-year").into(),
+        TagNote::MissingCover => return tr("note-cover").into(),
         TagNote::MissingLoudness { tracks, total } => count("note-gain", tracks, total),
         TagNote::MixedAlbumArtists { artists, untagged, total } => {
             let mut parts = Vec::new();
@@ -146,6 +122,7 @@ fn note_text(note: &TagNote) -> String {
         }
         _ => note.to_string(),
     }
+    .into()
 }
 
 /// The grid key of a group tile. Group keys are hashed apart from album keys, so that
@@ -157,28 +134,61 @@ pub(crate) fn group_key(key: &GroupKey) -> AlbumKey {
     AlbumKey(hasher.finish())
 }
 
-/// The tiles of a view, in its order: its albums, or its groups with collages of their
-/// covers.
-pub(crate) fn tiles(view: &ArrangedView, notes: NoteFilter) -> Vec<GridAlbum> {
+/// Build only the requested tiles, in result order. Fallback colours belong to the
+/// original positions so a tile keeps its colour as the query changes.
+pub(crate) fn tiles(view: &ArrangedView, notes: NoteFilter, places: impl Iterator<Item = usize>) -> Vec<GridAlbum> {
     let library = view.catalog.library();
     match view.units() {
-        Units::Albums(_) => grid_albums(view, notes),
-        Units::Groups(groups) => groups
-            .iter()
-            .enumerate()
-            .map(|(place, group)| {
-                let albums: Vec<&Album> = group.albums.iter().filter_map(|id| library.album(*id)).collect();
-                let colour = albums.iter().find_map(|album| album.cover.as_ref().and_then(|cover| cover.colour));
+        Units::Albums(albums) => {
+            let count = places.size_hint().1.unwrap_or(0).min(albums.len());
+            let mut seen = HashSet::with_capacity(count);
+            let mut tiles: Vec<GridAlbum> = Vec::with_capacity(count);
+            let mut previous_notes = &[][..];
+            for place in places {
+                let Some(&id) = albums.get(place) else { continue };
+                let Some(album) = library.album(id) else { continue };
+                let key = grid_key(&album.key);
+                if !seen.insert(key) {
+                    continue;
+                }
+                // Neighbouring albums often have the same artist and tag warnings.
+                // Share the formatted strings without retaining a separate cache.
+                let warnings = library.album_notes(id);
+                let previous = tiles.last();
+                let artist = previous
+                    .filter(|tile| tile.artist.as_ref() == album.artist)
+                    .map_or_else(|| album.artist.clone().into(), |tile| tile.artist.clone());
+                let lines = previous
+                    .filter(|_| warnings == previous_notes)
+                    .map_or_else(|| tag_notes(warnings, notes), |tile| tile.notes.clone());
+                previous_notes = warnings;
+                tiles.push(GridAlbum {
+                    missing_cover: album.cover.is_none(),
+                    key,
+                    title: album_title(album).into(),
+                    artist,
+                    colors: colors(album.cover.as_ref().and_then(|cover| cover.colour), place),
+                    collage: Vec::new(),
+                    notes: lines,
+                });
+            }
+            tiles
+        }
+        Units::Groups(groups) => places
+            .filter_map(|place| {
+                let group = groups.get(place)?;
+                let albums = || group.albums.iter().filter_map(|id| library.album(*id));
+                let colour = albums().find_map(|album| album.cover.as_ref().and_then(|cover| cover.colour));
                 // Each cover of the collage stands for the first album that shows it.
                 let collage = group
                     .covers
                     .iter()
                     .filter_map(|cover| {
-                        albums.iter().find(|album| album.cover.as_ref().is_some_and(|own| own.key == *cover))
+                        albums().find(|album| album.cover.as_ref().is_some_and(|own| own.key == *cover))
                     })
                     .map(|album| grid_key(&album.key))
                     .collect();
-                GridAlbum {
+                Some(GridAlbum {
                     missing_cover: group.covers.is_empty(),
                     key: group_key(&group.key),
                     title: group.title.clone().into(),
@@ -187,7 +197,7 @@ pub(crate) fn tiles(view: &ArrangedView, notes: NoteFilter) -> Vec<GridAlbum> {
                     collage,
                     // A group's tile is no album: its albums carry their own notes.
                     notes: Vec::new(),
-                }
+                })
             })
             .collect(),
     }
@@ -195,20 +205,17 @@ pub(crate) fn tiles(view: &ArrangedView, notes: NoteFilter) -> Vec<GridAlbum> {
 
 /// The entries of the letter index for the units of a view at `places`, in that order:
 /// each letter with the first tile (counted among `places`) that has it.
-pub(crate) fn letters_of(view: &ArrangedView, places: &[usize]) -> Vec<(SharedString, usize)> {
+pub(crate) fn letters(view: &ArrangedView, places: impl Iterator<Item = usize>) -> Vec<(SharedString, usize)> {
+    if view.letters.is_empty() {
+        return Vec::new();
+    }
     let mut seen = HashSet::new();
     places
-        .iter()
         .enumerate()
-        .filter_map(|(tile, place)| Some((tile, *view.letters.get(*place)?)))
+        .filter_map(|(tile, place)| Some((tile, *view.letters.get(place)?)))
         .filter(|(_, letter)| seen.insert(*letter))
         .map(|(tile, letter)| (letter.to_string().into(), tile))
         .collect()
-}
-
-/// The entries of the letter index for the units of a view in `places`.
-pub(crate) fn letters(view: &ArrangedView, places: std::ops::Range<usize>) -> Vec<(SharedString, usize)> {
-    letters_of(view, &places.collect::<Vec<_>>())
 }
 
 /// Where a link leads: a group of the views that group by its kind (from the line
@@ -834,6 +841,35 @@ fn summary(query: &str, total: usize, correction: Option<String>) -> String {
 mod tests {
     use super::*;
     use honeyamp_core::player::{QueueAlbum as CoreBlock, QueueTrack as CoreTrack};
+
+    #[test]
+    fn filtered_groups_keep_their_colours_and_reindex_their_letters() {
+        use honeyamp_core::browse::IndexLetter;
+        use honeyamp_core::config::SortKey;
+        let view = ArrangedView {
+            name: "Genres".into(),
+            groups: ["Ambient", "Blues", "Classical"]
+                .map(|title| ViewGroup {
+                    title: title.into(),
+                    albums: Vec::new(),
+                    key: GroupKey::Genre(title.into()),
+                    sort_name: title.into(),
+                    covers: Vec::new(),
+                })
+                .into(),
+            catalog: Arc::new(honeyamp_core::catalog::Catalog::new(Arc::default())),
+            generation: 1,
+            group: GroupBy::Genre,
+            sort: SortKey::Title,
+            letters: ['A', 'B', 'C'].map(IndexLetter::Latin).into(),
+        };
+        let notes = NoteFilter::default();
+        let all = tiles(&view, notes, 0..3);
+        let places = [2, 0];
+        assert_eq!(tiles(&view, notes, places.into_iter()), [all[2].clone(), all[0].clone()]);
+        assert_eq!(letters(&view, places.into_iter()), [("C".into(), 0), ("A".into(), 1)]);
+        assert!(tiles(&view, notes, std::iter::empty()).is_empty());
+    }
 
     #[test]
     fn tag_notes_read_as_lines_and_loudness_only_counts_with_gain() {

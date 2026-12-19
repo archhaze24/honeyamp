@@ -100,15 +100,28 @@ impl Hays {
         self.inits.push(masks.map(|region| region.1));
     }
 
-    /// Whether `other` can be appended without overflowing the offsets.
-    pub(crate) fn fits(&self, other: &Hays) -> bool {
-        let limit = (WIDE - 1) as usize;
-        self.ascii.len() + other.ascii.len() <= limit
-            && self.wide.len() + other.wide.len() <= limit
-            && self.locs.len() + other.locs.len() <= limit
+    /// Allocate the final buffers once, after workers have folded the text.
+    pub(crate) fn for_parts<'a>(parts: impl Iterator<Item = &'a Hays>) -> Option<Self> {
+        let (mut ascii, mut wide, mut records) = (0, 0, 0);
+        for part in parts {
+            ascii += part.ascii.len();
+            wide += part.wide.len();
+            records += part.len();
+            if ascii >= WIDE as usize || wide >= WIDE as usize || records >= WIDE as usize {
+                return None;
+            }
+        }
+        Some(Self {
+            ascii: Vec::with_capacity(ascii),
+            wide: Vec::with_capacity(wide),
+            locs: Vec::with_capacity(records),
+            any: Vec::with_capacity(records),
+            masks: Vec::with_capacity(records),
+            inits: Vec::with_capacity(records),
+        })
     }
 
-    /// Appends the records of `other`; call [`Hays::fits`] first.
+    /// Appends a part counted by [`Hays::for_parts`].
     pub(crate) fn append(&mut self, other: Hays) {
         let bases = [self.ascii.len() as u32, self.wide.len() as u32];
         let moved = |off: u32| off + if off & WIDE == 0 { bases[0] } else { bases[1] };
@@ -180,10 +193,11 @@ mod tests {
         let mut second = Hays::default();
         second.push(["paper boats", "", ""]);
         second.push(["долгая зима", "", ""]);
-        assert!(first.fits(&second));
-        first.append(second);
-        assert_eq!(text(first.region(1, 0)), "белый шум");
-        assert_eq!(text(first.region(2, 0)), "paper boats");
-        assert_eq!(text(first.region(3, 0)), "долгая зима");
+        let mut joined = Hays::for_parts([&first, &second].into_iter()).unwrap();
+        joined.append(first);
+        joined.append(second);
+        assert_eq!(text(joined.region(1, 0)), "белый шум");
+        assert_eq!(text(joined.region(2, 0)), "paper boats");
+        assert_eq!(text(joined.region(3, 0)), "долгая зима");
     }
 }

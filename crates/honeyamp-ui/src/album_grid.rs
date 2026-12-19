@@ -497,6 +497,12 @@ fn right_click_menu(
     })
 }
 
+// GPUI extends a shadow by three blur radii. Include its offset and a
+// pixel for snapping, ignoring the negative spread for a conservative bound.
+const COVER_SHADOW_Y: f32 = 10.0;
+const COVER_SHADOW_BLUR: f32 = 26.0;
+const COVER_SHADOW_TAIL: f32 = COVER_SHADOW_Y + 3.0 * COVER_SHADOW_BLUR + 1.0;
+
 /// Space between a cover and the selection ring, and the ring's width.
 const RING_GAP: f32 = 3.0;
 const RING_WIDTH: f32 = 2.0;
@@ -1493,6 +1499,11 @@ impl AlbumGrid {
                 if album == selected {
                     selected_place = Some(place);
                 }
+                // A row includes its expanded panel. Its tiles can be several
+                // screens above us while the panel still intersects the viewport.
+                if place.top + place.side + layout.metrics.caption.max(COVER_SHADOW_TAIL) < 0.0 {
+                    continue;
+                }
                 let key = self.model.albums[album].key;
                 let title = if Some(key) == cursor_tile {
                     Title::Marquee { cursor: true }
@@ -1501,7 +1512,8 @@ impl AlbumGrid {
                 } else {
                     Title::Plain
                 };
-                let (cell, fading) = self.render_cell(album, place, opacity, title, layout, &frame, window, cx);
+                let caption = (place.top + place.side < height || title != Title::Plain).then_some(title);
+                let (cell, fading) = self.render_cell(album, place, opacity, caption, layout, &frame, window, cx);
                 animating |= fading;
                 content.push(cell);
             }
@@ -1682,7 +1694,7 @@ impl AlbumGrid {
     fn tile_art(&self, album: &GridAlbum, side: f32, now: Time, hairline: Rgba) -> (AnyElement, bool) {
         let background = placeholder(album.colors.primary);
         let radius = px(radius::COVER);
-        let shadow = || theme::drop_shadow(10.0, 26.0, -12.0, 0.75);
+        let shadow = || theme::drop_shadow(COVER_SHADOW_Y, COVER_SHADOW_BLUR, -12.0, 0.75);
         let own = self.model.covers.get(&album.key);
         let collage = self.model.visible_collage(album, now);
         let outgoing = self.model.outgoing.get(&album.key);
@@ -1769,7 +1781,7 @@ impl AlbumGrid {
         index: usize,
         place: Place,
         opacity: f32,
-        title: Title,
+        caption: Option<Title>,
         layout: &GridLayout,
         frame: &Frame,
         window: &mut Window,
@@ -1811,7 +1823,6 @@ impl AlbumGrid {
                 }))
         });
 
-        let title_color = self.model.title_color(key, palette.text, frame.now);
         let menu = GridMenuTarget::Tile(key);
         let cell = cell
             .absolute()
@@ -1838,7 +1849,12 @@ impl AlbumGrid {
             }))
             .child(art)
             .children(self.visual.cover(Scope::Tiles, index, key, side, frame))
-            .children(notes)
+            .children(notes);
+        let Some(title) = caption else {
+            return (cell.into_any_element(), fading);
+        };
+        let title_color = self.model.title_color(key, palette.text, frame.now);
+        let cell = cell
             .child(
                 div()
                     .id(("cell-title", key.0))

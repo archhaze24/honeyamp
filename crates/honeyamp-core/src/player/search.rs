@@ -206,7 +206,8 @@ pub(crate) fn index(shared: &SearchShared, job: IndexJob) -> Result<u64, honeyam
                 .unwrap_or_default()
         })
         .collect();
-    let mut items: Vec<Item<'_>> = Vec::with_capacity(library.tracks.len() + catalog.albums().len());
+    let mut items: Vec<Item<'_>> =
+        Vec::with_capacity(library.tracks.len() + catalog.albums().len() + library.artists.len());
     for (&id, genres) in catalog.albums().iter().zip(&genre_lists) {
         let Some(album) = library.album(id).filter(|album| !album.title.is_empty()) else { continue };
         items.push(Item {
@@ -258,6 +259,9 @@ pub(crate) fn index(shared: &SearchShared, job: IndexJob) -> Result<u64, honeyam
         }
     }
     let names = shared.engine.build_names(&items)?;
+    drop(items);
+    drop(track_credits);
+    drop(genre_lists);
 
     let mut sources: Vec<TrackSource<'_>> = Vec::new();
     if let Some(lyrics) = &job.lyrics {
@@ -287,18 +291,23 @@ pub(crate) fn index(shared: &SearchShared, job: IndexJob) -> Result<u64, honeyam
 /// it, so that a featured artist finds the track. `None` when the display string names
 /// them all.
 fn credits(track: &Track, library: &Library) -> Option<String> {
-    let shown = honeyamp_search::fold(&track.artist);
-    let mut credited = track.artist.clone();
+    let mut shown = None;
+    let mut credited = None;
     for artist in track.artists.iter().filter_map(|&id| library.artist(id)) {
+        if artist.name == track.artist {
+            continue;
+        }
+        let shown = shown.get_or_insert_with(|| honeyamp_search::fold(&track.artist));
         let name = honeyamp_search::fold(&artist.name);
         if !name.is_empty() && !shown.contains(&name) {
+            let credited = credited.get_or_insert_with(|| track.artist.clone());
             if !credited.is_empty() {
                 credited.push_str(" / ");
             }
             credited.push_str(&artist.name);
         }
     }
-    (credited.len() > track.artist.len()).then_some(credited)
+    credited
 }
 
 /// Whether a track's artist is not its album's: a guest on the track, or a track of a
@@ -504,6 +513,11 @@ fn run_filter(shared: &SearchShared, text: &str, cancel: &Cancel, deliver: &mut 
         .catalog(names.generation)
         .unwrap_or_else(|| IndexedCatalog { catalog: view.catalog.clone(), untimed: Arc::default() });
     let mut matched = Matched::new(&view, text, &query, &index.catalog, &names, order);
+    let generation = names.generation;
+    drop(names);
+    if cancel.is_cancelled() {
+        return;
+    }
     let lyrics_to_search = query.has_text() && !shared.engine.lyrics().is_empty();
     deliver(matched.filter(!lyrics_to_search));
     if !lyrics_to_search {
@@ -511,7 +525,7 @@ fn run_filter(shared: &SearchShared, text: &str, cancel: &Cancel, deliver: &mut 
     }
     let Ok(lyrics) = shared.engine.match_lyric_tracks(&query, cancel) else { return };
     // A new index between the two steps: its ids would not be the ones of `index`.
-    if lyrics.generation == names.generation {
+    if lyrics.generation == generation {
         matched.add_lyrics(&index.catalog, &lyrics, &index.untimed);
     }
     deliver(matched.filter(true));

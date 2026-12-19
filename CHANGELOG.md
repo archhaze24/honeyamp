@@ -44,6 +44,7 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
+- The search index uses less memory.
 - Global search shows the same cover collage as the grid.
 - Settings now scroll smoothly with the mouse wheel. Clicking a switch keeps keyboard focus on the section list.
 - Album and playlist backgrounds use softer gradients based on the cover colours.

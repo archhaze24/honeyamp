@@ -893,12 +893,14 @@ impl Render for PopupWindow {
                 }
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
+            .when(!self.embedded, |root| root.child(crate::profile::phase_marks()))
             .child(if self.embedded {
                 search_popup::embedded_content(&self.popup, toast, controls, window, cx)
             } else {
                 search_popup::window_content(&self.popup, self.gnome_overlay, toast, controls, window, cx)
             })
             .children(menu)
+            .when(!self.embedded, |root| root.child(crate::profile::painted()))
     }
 }
 

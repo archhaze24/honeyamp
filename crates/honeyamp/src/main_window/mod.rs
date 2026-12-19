@@ -234,8 +234,10 @@ pub struct MainWindow {
     screen_return: Option<Area>,
     /// The width of the window, in logical pixels.
     width: f32,
-    /// The playback position last shown, in seconds.
+    /// The latest playback position, in seconds, even while the window is hidden.
     position: f32,
+    /// Whether the platform presents frames for this window.
+    visible: bool,
     /// The lyric line `seek-line` asked for last (its place and start) and when: the
     /// next one counts from it while the seek is on its way.
     line_seek: Option<(usize, f32, Instant)>,
@@ -369,6 +371,13 @@ impl MainWindow {
 
     fn new(window: &mut Window, restore_browse: bool, cx: &mut Context<Self>) -> Self {
         honeyamp_ui::debug::name_window(window, cx, "main");
+        cx.observe_window_visibility(window, |this, visibility, _, cx| {
+            this.visible = visibility.is_visible();
+            if this.visible {
+                this.set_position(this.position, cx);
+            }
+        })
+        .detach();
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |this, window, cx| {
             crate::api::plugin_focus(window.is_window_active(), cx);
@@ -426,6 +435,7 @@ impl MainWindow {
                 bottom: player_bar.clone().into(),
             };
             let mut shell = Shell::new(slots, cx);
+            shell.set_right_overlay(queue.update(cx, |queue, _| queue.marker_overlay()));
             // A left panel the window is too narrow for is the full-screen lyrics.
             shell.set_left_in_place(false, cx);
             shell
@@ -554,6 +564,7 @@ impl MainWindow {
             screen_return: None,
             width: f32::from(shell::content_size(window).width),
             position: 0.0,
+            visible: window.is_visible(),
             line_seek: None,
             filter,
             command,
@@ -3361,38 +3372,21 @@ impl MainWindow {
         cx.notify();
     }
 
-    /// The debug overlay while it shows or fades, and the end of the frame for the
-    /// frame times: a canvas painted after everything else in the window.
-    fn debug_elements(
+    /// The debug overlay while it shows or fades.
+    fn debug_overlay(
         &mut self,
         now: honeyamp_ui::motion::Time,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (Option<gpui::Div>, gpui::AnyElement) {
+    ) -> Option<gpui::Div> {
         let shown = self.debug_shown.value(now);
         if !self.debug_shown.done(now) {
             honeyamp_ui::debug::animate(window, cx, "debug overlay fade");
         }
-        let overlay = (shown > 0.0).then(|| {
+        (shown > 0.0).then(|| {
             let palette = honeyamp_ui::controls::palette(window, cx);
             crate::profile::overlay(&crate::profile::readout(cx), shown, palette, window)
-        });
-        let painted = canvas(|_, _, _| (), |_, _, window, cx| honeyamp_ui::debug::frame_painted(window, cx));
-        // It draws nothing and takes no clicks.
-        (overlay, painted.absolute().size_full().into_any_element())
-    }
-
-    /// An element that marks the start of the prepaint and of the paint of each frame
-    /// for the trace; placed first in the root, it draws nothing.
-    fn phase_marks() -> gpui::AnyElement {
-        use honeyamp_ui::debug::{FramePhase, frame_phase};
-        canvas(
-            |_, window, cx| frame_phase(window, cx, FramePhase::Prepaint),
-            |_, _, window, cx| frame_phase(window, cx, FramePhase::Paint),
-        )
-        .absolute()
-        .size_full()
-        .into_any_element()
+        })
     }
 }
 
@@ -3542,7 +3536,7 @@ impl Render for MainWindow {
         let palette = self.palette_element(now, window, cx);
         let about = self.about_element(now, window, cx);
         let playing_details = self.playing_details_element(now, window, cx);
-        let (debug, painted) = self.debug_elements(now, window, cx);
+        let debug = self.debug_overlay(now, window, cx);
         let context_menu = ContextMenu::frame(&mut self.context_menu, now).map(|menu| {
             menu.on_dismiss(cx.listener(|this, (), _, cx| {
                 this.dismiss_menu(cx);
@@ -3572,7 +3566,7 @@ impl Render for MainWindow {
                 }
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
-            .child(Self::phase_marks())
+            .child(crate::profile::phase_marks())
             .when(
                 !self.about
                     && !confirming
@@ -3594,12 +3588,12 @@ impl Render for MainWindow {
             .children(self.search.clone().map(|search| div().absolute().inset_0().child(search)))
             .children(about)
             .children(debug)
-            .child(painted)
             .children(context_menu)
             .children(crate::panels::overlay(window, cx))
             .when(self.playlists.dialog.is_some(), |content| content.child(self.render_playlist_dialog(window, cx)))
             .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
-            .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)));
+            .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)))
+            .child(crate::profile::painted());
         if self.welcome.is_none()
             && !setup::loading(cx)
             && let Some(path) = self.pending_package.take()

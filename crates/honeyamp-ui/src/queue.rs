@@ -7,8 +7,10 @@
 //! heights, and only what intersects the viewport becomes elements.
 
 use std::{
+    cell::Cell,
     collections::{HashMap, HashSet},
     ops::Range,
+    rc::Rc,
     sync::Arc,
     time::Duration,
 };
@@ -40,6 +42,15 @@ use crate::{
     theme::{self, Frame, TextSize, Theme, radius, tabular, text},
     tint::{ColorFade, CoverColors, Palette, mix},
 };
+
+/// The row supplies the actual marker bounds and clip during prepaint. They
+/// stay valid for as long as GPUI reuses that row's cached scene.
+#[derive(Clone, Copy)]
+struct Marker {
+    bounds: Bounds<Pixels>,
+    mask: gpui::ContentMask<Pixels>,
+    color: Rgba,
+}
 
 /// Paint the moving item last. Hit testing scans the painted order in reverse.
 fn paint_order(range: Range<usize>, lifted: impl Fn(usize) -> bool + Copy) -> impl Iterator<Item = usize> {
@@ -486,6 +497,9 @@ pub struct QueueView {
     moving: Option<reflow::Moved>,
     cursor_ring: Option<CursorRing>,
     albums: Vec<QueueAlbum>,
+    /// Block ids survive reordering. Resolve the cursor and playing marker without
+    /// scanning the queue on every animation frame.
+    positions: HashMap<u64, usize>,
     cover_provider: Option<QueueCoverProvider>,
     cover_window: Option<Range<usize>>,
     playlist_rows: Vec<(usize, usize, u64)>,
@@ -532,6 +546,7 @@ pub struct QueueView {
     highlight_glides: bool,
     /// The marker of the playing track: the music moves it only while it is on screen.
     bars: PlayingBars,
+    marker: Option<Rc<Cell<Option<Marker>>>>,
     /// The playing entry and its marker colour.
     playing_accent: Option<Rgba>,
     marker_color: Option<(u64, ColorFade)>,
@@ -563,6 +578,7 @@ impl QueueView {
             moving: None,
             cursor_ring: None,
             albums: Vec::new(),
+            positions: HashMap::new(),
             cover_provider: None,
             cover_window: None,
             playlist_rows: Vec::new(),
@@ -593,14 +609,44 @@ impl QueueView {
             crossfade: false,
             highlight_glides: false,
             bars: PlayingBars::default(),
+            marker: None,
             playing_accent: None,
             marker_color: None,
         }
     }
 
+    /// Install this beside the cached queue in the shell. A spectrum tick
+    /// then repaints three bars without laying out the queue's text again.
+    pub fn marker_overlay(&mut self) -> impl Fn() -> AnyElement + use<> {
+        let slot = Rc::new(Cell::new(None::<Marker>));
+        self.marker = Some(slot.clone());
+        move || {
+            let slot = slot.clone();
+            gpui::canvas(
+                move |_, window, cx| {
+                    let Marker { bounds, mask, color } = slot.get()?;
+                    let bars = playing_bars::heights(window, cx);
+                    let mut element = playing_bars::marker(bars, 12.0, color).into_any_element();
+                    window.with_content_mask(Some(mask), |window| {
+                        element.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+                    });
+                    Some((element, mask))
+                },
+                |_, marker, window, cx| {
+                    if let Some((mut element, mask)) = marker {
+                        window.with_content_mask(Some(mask), |window| element.paint(window, cx));
+                    }
+                },
+            )
+            .absolute()
+            .size_full()
+            .into_any_element()
+        }
+    }
+
     /// Whether the last frame showed the marker of the playing track.
     pub fn shows_playing_marker(&self) -> bool {
-        self.bars.is_drawn()
+        self.bars.is_drawn() || self.marker.as_ref().is_some_and(|slot| slot.get().is_some())
     }
 
     /// Whether the album at `index` starts folded: it is queued whole and does not play.
@@ -663,9 +709,6 @@ impl QueueView {
             self.cancel_drag(cx);
             self.reorder.begin_frame(self.reorder.scroll);
             self.visual.relocate(&self.albums, &albums);
-            let present: HashSet<_> = albums.iter().map(|album| album.id).collect();
-            self.closed.retain(|id| present.contains(id));
-            self.unfolded.retain(|id, _| present.contains(id));
         }
         self.covered.clear();
         for (index, album) in albums.iter().enumerate() {
@@ -682,6 +725,12 @@ impl QueueView {
                 // A wholesale replacement has no common occurrence to follow.
                 place = Some(self.geometry.flat(block, stop));
             }
+        }
+        // cursor_stop above still needs the old positions.
+        if changed {
+            self.positions = albums.iter().enumerate().map(|(index, album)| (album.id, index)).collect();
+            self.closed.retain(|id| self.positions.contains_key(id));
+            self.unfolded.retain(|id, _| self.positions.contains_key(id));
         }
         self.albums = albums;
         self.relayout(cx);
@@ -1041,7 +1090,7 @@ impl QueueView {
     }
 
     fn position_of(&self, entry: u64) -> Option<usize> {
-        self.albums.iter().position(|album| album.id == entry)
+        self.positions.get(&entry).copied()
     }
 
     /// Gives the marker the playing album's cover colours, including refinements
@@ -1129,6 +1178,7 @@ impl QueueView {
     }
 
     fn build(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let _work = crate::debug::ui_work(cx, "queue: build rows");
         let frame = Frame::begin(window, cx);
         let now = frame.now;
         let palette = frame.palette;
@@ -1236,6 +1286,34 @@ impl QueueView {
         };
         self.request_covers(visible, blocks.clone(), scroll, height, now, cx);
         let lifted = self.lifted(now);
+        // Keep the marker inside its row during fades and drag operations:
+        // the row can be translucent or painted underneath a lifted item.
+        if let Some(slot) = &self.marker {
+            slot.set(None);
+        }
+        let overlay = self.marker.as_ref().filter(|_| {
+            self.reflow.is_none() && lifted.is_none() && !self.reorder.dragged && self.empty_shown.value(now) == 0.0
+        });
+        let marker = || {
+            if let Some(slot) = overlay {
+                let slot = slot.clone();
+                gpui::canvas(
+                    move |bounds, window, _| {
+                        let mask = window.content_mask();
+                        if bounds.intersects(&mask.bounds) {
+                            slot.set(Some(Marker { bounds, mask, color: marker_color }));
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .size(px(12.0))
+                .flex_none()
+                .into_any_element()
+            } else {
+                self.bars.drew();
+                playing_bars::marker(bars, 12.0, marker_color).into_any_element()
+            }
+        };
         let lifted_block = |i: usize| lifted.as_ref().is_some_and(|(m, _)| m.contains(self.albums[i].id, true));
         let backing = Rgba { a: lifted.as_ref().map_or(0.0, |(_, alpha)| *alpha), ..palette.overlay };
         let highlight = |surface: gpui::Stateful<gpui::Div>, amount| {
@@ -1350,12 +1428,11 @@ impl QueueView {
                 .overflow_hidden()
                 .when(current, |line| line.opacity((2.0 * layout.summary - 1.0).abs()));
             let line = if let Some((row, track)) = summary {
-                self.bars.drew();
-                line.items_center()
-                    .gap(px(4.0))
-                    .text_color(palette.text)
-                    .child(playing_bars::marker(bars, 12.0, marker_color))
-                    .child(name("queue-playing", QueueLink::Track(row), track.title.clone()))
+                line.items_center().gap(px(4.0)).text_color(palette.text).child(marker()).child(name(
+                    "queue-playing",
+                    QueueLink::Track(row),
+                    track.title.clone(),
+                ))
             } else {
                 let (year, detail) = split_year(&album.detail);
                 let detail = crate::fades::LiveLabel::row(("queue-detail", entry), detail.to_owned().into());
@@ -1491,8 +1568,7 @@ impl QueueView {
                     .line_height(px(TRACK_DIM.line))
                     .text_color(dim);
                 let number = if is_playing {
-                    self.bars.drew();
-                    number.child(playing_bars::marker(bars, 12.0, marker_color))
+                    number.child(marker())
                 } else {
                     number.relative().top(px(dim_shift)).child(track.number.clone())
                 };

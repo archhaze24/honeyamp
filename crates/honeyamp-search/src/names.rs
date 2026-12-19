@@ -447,9 +447,11 @@ struct Section {
     /// Where each item's genres end in `genre_ids`; they start where the previous end.
     genre_end: Vec<u32>,
     genre_ids: Vec<u16>,
-    /// The original strings, back to back, for mapping matches to highlight ranges.
-    original: String,
-    /// Starts of name, artist and album in `original`, and the end.
+    /// Unfolded text for highlight ranges. Consecutive tracks can share the
+    /// same artist and album without duplicating both strings for every title.
+    names: String,
+    contexts: String,
+    /// End of name in `names`, then artist start, album start and end in `contexts`.
     original_at: Vec<[u32; 4]>,
     /// While building: the folded genres that this part's `genre_ids` refer to.
     genres: Vec<String>,
@@ -482,18 +484,28 @@ fn build_part<G: AsRef<str> + Sync>(items: &[Item<'_, G>], picks: &[u32]) -> Sec
     let mut keys = [String::new(), String::new(), String::new()];
     // Tracks of one album repeat their contexts: fold each run once.
     let mut last: [Option<Option<&str>>; 2] = [None, None];
+    let mut context = [0; 3];
     let mut genre_ids: HashMap<&str, u16> = HashMap::new();
     for &pick in picks {
         let item = &items[pick as usize];
         fold_region(item.name, &mut folded[0]);
+        let mut context_changed = false;
         for (slot, context) in [item.artist, item.album].into_iter().enumerate() {
             if last[slot] != Some(context) {
+                context_changed = true;
                 folded[slot + 1].clear();
                 if let Some(text) = context {
                     fold_region(text, &mut folded[slot + 1]);
                 }
                 last[slot] = Some(context);
             }
+        }
+        if context_changed {
+            context[0] = part.contexts.len() as u32;
+            part.contexts.push_str(item.artist.unwrap_or(""));
+            context[1] = part.contexts.len() as u32;
+            part.contexts.push_str(item.album.unwrap_or(""));
+            context[2] = part.contexts.len() as u32;
         }
         part.main.push([&folded[0], &folded[1], &folded[2]]);
         words.add(&folded[0]);
@@ -533,13 +545,8 @@ fn build_part<G: AsRef<str> + Sync>(items: &[Item<'_, G>], picks: &[u32]) -> Sec
             part.genre_ids.push(id);
         }
         part.genre_end.push(part.genre_ids.len() as u32);
-        let start = part.original.len() as u32;
-        part.original.push_str(item.name);
-        let artist = part.original.len() as u32;
-        part.original.push_str(item.artist.unwrap_or(""));
-        let album = part.original.len() as u32;
-        part.original.push_str(item.album.unwrap_or(""));
-        part.original_at.push([start, artist, album, part.original.len() as u32]);
+        part.names.push_str(item.name);
+        part.original_at.push([part.names.len() as u32, context[0], context[1], context[2]]);
     }
     part.words.push(words);
     part.key_words.push(key_words);
@@ -570,22 +577,49 @@ impl Section {
         self.ids.len()
     }
 
-    /// Appends a part built by [`build_part`].
-    fn append(&mut self, part: Section, genres: &mut GenreTable) -> Result<(), Error> {
-        let fits_u32 = |a: usize, b: usize| a.checked_add(b).is_some_and(|sum| sum < u32::MAX as usize);
-        if !self.main.fits(&part.main) || !self.key.fits(&part.key) {
-            return Err(Error::TooLarge { what: "names" });
+    /// The workers already know the final sizes. Doubling these buffers as
+    /// parts arrive would retain spare capacity for the life of the index.
+    fn merge(parts: Vec<Section>, genres: &mut GenreTable) -> Result<Self, Error> {
+        let too_large = || Error::TooLarge { what: "names" };
+        let sum = |len: fn(&Section) -> usize| {
+            parts
+                .iter()
+                .map(len)
+                .try_fold(0usize, usize::checked_add)
+                .filter(|&n| n < u32::MAX as usize)
+                .ok_or_else(too_large)
+        };
+        let count = sum(Section::len)?;
+        let mut section = Self {
+            main: Hays::for_parts(parts.iter().map(|p| &p.main)).ok_or_else(too_large)?,
+            key: Hays::for_parts(parts.iter().map(|p| &p.key)).ok_or_else(too_large)?,
+            key_of: Vec::with_capacity(count),
+            ids: Vec::with_capacity(count),
+            popularity: Vec::with_capacity(count),
+            year: Vec::with_capacity(count),
+            artist_differs: Vec::with_capacity(count),
+            genre_end: Vec::with_capacity(count),
+            genre_ids: Vec::with_capacity(sum(|p| p.genre_ids.len())?),
+            names: String::with_capacity(sum(|p| p.names.len())?),
+            contexts: String::with_capacity(sum(|p| p.contexts.len())?),
+            original_at: Vec::with_capacity(count),
+            ..Self::default()
+        };
+        for part in parts {
+            section.append(part, genres)?;
         }
-        if !fits_u32(self.original.len(), part.original.len())
-            || !fits_u32(self.genre_ids.len(), part.genre_ids.len())
-            || part.genres.len() > u16::MAX as usize
-        {
+        Ok(section)
+    }
+
+    fn append(&mut self, part: Section, genres: &mut GenreTable) -> Result<(), Error> {
+        if part.genres.len() > u16::MAX as usize {
             return Err(Error::TooLarge { what: "names" });
         }
         let remap = part.genres.iter().map(|genre| genres.intern(genre)).collect::<Result<Vec<u16>, Error>>()?;
         let key_base = self.key.len() as u32;
         let genre_base = self.genre_ids.len() as u32;
-        let original_base = self.original.len() as u32;
+        let name_base = self.names.len() as u32;
+        let context_base = self.contexts.len() as u32;
         self.key_of.extend(part.key_of.iter().map(|key| if *key == NO_KEY { NO_KEY } else { key + key_base }));
         self.main.append(part.main);
         self.key.append(part.key);
@@ -595,8 +629,11 @@ impl Section {
         self.artist_differs.extend_from_slice(&part.artist_differs);
         self.genre_end.extend(part.genre_end.iter().map(|end| end + genre_base));
         self.genre_ids.extend(part.genre_ids.iter().map(|id| remap[*id as usize]));
-        self.original.push_str(&part.original);
-        self.original_at.extend(part.original_at.iter().map(|at| at.map(|offset| offset + original_base)));
+        self.names.push_str(&part.names);
+        self.contexts.push_str(&part.contexts);
+        self.original_at.extend(part.original_at.into_iter().map(|[name, artist, album, end]| {
+            [name + name_base, artist + context_base, album + context_base, end + context_base]
+        }));
         self.words.extend(part.words);
         self.key_words.extend(part.key_words);
         Ok(())
@@ -610,7 +647,12 @@ impl Section {
     /// The string region `region` of `item` was indexed from.
     fn original(&self, item: usize, region: usize) -> &str {
         let at = self.original_at[item];
-        &self.original[at[region] as usize..at[region + 1] as usize]
+        if region == 0 {
+            let start = if item == 0 { 0 } else { self.original_at[item - 1][0] };
+            &self.names[start as usize..at[0] as usize]
+        } else {
+            &self.contexts[at[region] as usize..at[region + 1] as usize]
+        }
     }
 
     fn heap_bytes(&self) -> usize {
@@ -621,7 +663,8 @@ impl Section {
             + (self.popularity.capacity() + self.year.capacity() + self.genre_ids.capacity()) * 2
             + self.artist_differs.capacity()
             + self.genre_end.capacity() * 4
-            + self.original.capacity()
+            + self.names.capacity()
+            + self.contexts.capacity()
             + self.original_at.capacity() * 16
     }
 }
@@ -1152,7 +1195,11 @@ impl SectionAcc {
         self.solid += other.solid;
         self.top = self.top.max(other.top);
         self.top_loose = self.top_loose.max(other.top_loose);
-        self.hits.extend(other.hits);
+        if self.hits.is_empty() {
+            self.hits = other.hits;
+        } else {
+            self.hits.extend(other.hits);
+        }
         self.keep_best(limit);
     }
 
@@ -1340,9 +1387,7 @@ impl NameIndex {
         let mut genres = GenreTable::default();
         let mut index = NameIndex::default();
         for (section, parts) in index.sections.iter_mut().zip(parts) {
-            for part in parts {
-                section.append(part, &mut genres)?;
-            }
+            *section = Section::merge(parts, &mut genres)?;
         }
         index.genres = genres.names;
         let mut words = Vec::new();
@@ -1704,31 +1749,29 @@ impl NameIndex {
             let mut matches = NameMatches::default();
             let mut corrected: Option<(Kind, Hit)> = None;
             for (section, kind) in acc.into_iter().zip(Kind::ALL) {
-                let hits = section.kept(cut_off, loose);
+                let mut hits = section.kept(cut_off, loose);
                 for hit in hits.iter().filter(|hit| hit.flags & WAS_CORRECTED != 0) {
                     if corrected.is_none_or(|(_, best)| better_first(hit, &best).is_lt()) {
                         corrected = Some((kind, *hit));
                     }
                 }
                 let ids = &self.sections[kind.index()].ids;
-                let mut found: Vec<(u64, u8, Relevance)> =
-                    hits.iter().map(|hit| (ids[hit.item as usize], hit.matched, hit.relevance())).collect();
-                found.sort_unstable_by_key(|(id, _, _)| *id);
-                // Copies of an item with one identifier: one entry, matched where any was,
-                // as relevant as the most relevant.
-                found.dedup_by(|later, kept| {
-                    let same = later.0 == kept.0;
-                    if same {
-                        kept.1 |= later.1;
-                        kept.2 = kept.2.max(later.2);
+                // A broad filter can match the entire library. Reuse the scan
+                // buffer instead of materializing a second list of all matches.
+                let id = |hit: &Hit| ids[hit.item as usize];
+                hits.sort_unstable_by_key(id);
+                let mut ids_found = Vec::with_capacity(hits.len());
+                let mut matched = Vec::with_capacity(hits.len());
+                let mut relevance = Vec::with_capacity(hits.len());
+                for copies in hits.chunk_by(|a, b| id(a) == id(b)) {
+                    let first = &copies[0];
+                    let mut bits = first.matched;
+                    let mut rel = first.relevance();
+                    for copy in &copies[1..] {
+                        bits |= copy.matched;
+                        rel = rel.max(copy.relevance());
                     }
-                    same
-                });
-                let mut ids_found = Vec::with_capacity(found.len());
-                let mut matched = Vec::with_capacity(found.len());
-                let mut relevance = Vec::with_capacity(found.len());
-                for (id, bits, rel) in found {
-                    ids_found.push(id);
+                    ids_found.push(id(first));
                     matched.push(MatchedIn::from_bits(bits));
                     relevance.push(rel);
                 }
@@ -1976,6 +2019,43 @@ pub(crate) fn merge_ranges(ranges: &mut Vec<Range<usize>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_filter_combines_fields_and_keeps_the_best_rank_for_duplicate_ids() {
+        let items = [
+            Item::new(Kind::Track, 7, "Night"),
+            Item::new(Kind::Track, 2, "Night Drive"),
+            Item { artist: Some("Night"), artist_differs: true, ..Item::new(Kind::Track, 7, "Sun") },
+        ];
+        let query = Query::parse("night");
+        let run = |items: &[Item<'_>]| NameIndex::build(items).unwrap().matching(&query, &Cancel::new()).unwrap();
+        let found = run(&items);
+        assert_eq!(found.tracks, [2, 7]);
+        assert!(found.tracks_in[1].name && found.tracks_in[1].artist);
+        assert_eq!(found.tracks_relevance[1], run(&items[..1]).tracks_relevance[0]);
+    }
+
+    #[test]
+    fn original_regions_survive_shared_contexts_and_chunk_boundaries() {
+        let mut items: Vec<_> = (0..BUILD_CHUNK + 3)
+            .map(|id| Item {
+                artist: Some("Свет"),
+                album: Some("Café"),
+                ..Item::new(Kind::Track, id as u64, if id % 2 == 0 { "一" } else { "Two" })
+            })
+            .collect();
+        items[1].artist = None;
+        items[2].album = None;
+        items[3].artist = Some("свет");
+        let index = NameIndex::build(&items).unwrap();
+        let tracks = &index.sections[Kind::Track.index()];
+        assert!(tracks.contexts.len() < 100);
+        for (i, item) in items.iter().enumerate() {
+            assert_eq!(tracks.original(i, 0), item.name);
+            assert_eq!(tracks.original(i, 1), item.artist.unwrap_or_default());
+            assert_eq!(tracks.original(i, 2), item.album.unwrap_or_default());
+        }
+    }
 
     #[test]
     fn ranges_merge() {
