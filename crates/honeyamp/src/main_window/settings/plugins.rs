@@ -365,10 +365,7 @@ impl MainWindow {
                         {
                             return Err("Account unavailable.".into());
                         }
-                        let key = registry.account_key(&id, digest).map_err(|e| e.to_string())?;
-                        honeyamp_core::net::account::configure(&key, client, || {
-                            registry.account_key(&id, digest).is_ok_and(|k| k == key)
-                        })?;
+                        honeyamp_core::net::account::Binding::new(&registry, &id, digest)?.configure(client)?;
                     }
                 }
             }

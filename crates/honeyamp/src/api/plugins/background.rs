@@ -326,7 +326,6 @@ impl Worker {
         if matches!(spec.mode, ActionMode::Login | ActionMode::Logout) {
             let installed = registry.get(&key.0).map_err(|e| e.to_string())?;
             let account = installed.manifest.account.ok_or("Account unavailable.")?;
-            let address = registry.account_key(&key.0, spec.digest).map_err(|e| e.to_string())?;
             let message = if spec.mode == ActionMode::Logout {
                 let address = registry.sign_out(&key.0, spec.digest).map_err(|e| e.to_string())?;
                 honeyamp_core::net::account::logout(&address)?;
@@ -338,17 +337,13 @@ impl Worker {
                 }
                 honeyamp_core::net::account::login(
                     &account,
-                    &address,
+                    &honeyamp_core::net::account::Binding::new(&registry, &key.0, spec.digest)?,
                     |url| crate::app::open_account_browser(url, &self.stop),
                     |code| {
                         tx.try_send(Progress { message: Some(code), ..Default::default() })
                             .map_err(|_| "Sign-in cancelled.".to_owned())
                     },
-                    || {
-                        !self.cancelled()
-                            && self.player.online.allowed()
-                            && registry.account_key(&key.0, spec.digest).is_ok_and(|k| k == address)
-                    },
+                    || !self.cancelled() && self.player.online.allowed(),
                 )?;
                 honeyamp_i18n::tr("plugins-signed-in")
             };

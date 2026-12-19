@@ -135,6 +135,25 @@ impl Registry {
             id TEXT PRIMARY KEY NOT NULL, key TEXT NOT NULL DEFAULT (lower(hex(randomblob(24))))
         );
         CREATE TABLE IF NOT EXISTS retired_accounts(key TEXT PRIMARY KEY NOT NULL);
+        CREATE TABLE IF NOT EXISTS media_epochs(
+            id TEXT PRIMARY KEY NOT NULL, session INTEGER NOT NULL DEFAULT (abs(random())),
+            pages INTEGER NOT NULL DEFAULT (abs(random())), changing INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TRIGGER IF NOT EXISTS reset_media_grant AFTER UPDATE OF approved ON packages
+            WHEN NEW.approved IS NULL BEGIN
+                DELETE FROM media_epochs WHERE id=NEW.id;
+                INSERT INTO media_epochs(id) VALUES(NEW.id);
+            END;
+        CREATE TRIGGER IF NOT EXISTS reset_media_install AFTER INSERT ON packages
+            BEGIN
+                DELETE FROM media_epochs WHERE id=NEW.id;
+                INSERT INTO media_epochs(id) VALUES(NEW.id);
+            END;
+        CREATE TRIGGER IF NOT EXISTS reset_media_logout AFTER DELETE ON account_keys
+            BEGIN
+                DELETE FROM media_epochs WHERE id=OLD.id;
+                INSERT INTO media_epochs(id) VALUES(OLD.id);
+            END;
         CREATE TRIGGER IF NOT EXISTS retire_account AFTER DELETE ON account_keys
             BEGIN INSERT OR IGNORE INTO retired_accounts(key) VALUES(OLD.key); END;
         CREATE TRIGGER IF NOT EXISTS remove_account_key AFTER DELETE ON packages
@@ -190,6 +209,10 @@ impl Registry {
             plugin.settings.remove(key);
         }
         save_overrides(&tx, &plugin.manifest, plugin.settings)?;
+        tx.execute(
+            "INSERT INTO media_epochs(id,session) VALUES(?1,0) ON CONFLICT(id) DO UPDATE SET pages=excluded.pages",
+            [id],
+        )?;
         tx.commit()?;
         Ok(())
     }
@@ -275,6 +298,50 @@ impl Registry {
         resolve(&tx)?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Scope cached responses to the current approval, settings and sign-in.
+    /// A failed lookup means callers must bypass the cache.
+    pub fn cache_epoch(&self, id: &str, digest: [u8; 32]) -> Result<u64> {
+        self.media_epochs(id, digest).map(|(_, pages)| pages)
+    }
+
+    /// Editing a display preference must not stop an active stream.
+    pub fn session_epoch(&self, id: &str, digest: [u8; 32]) -> Result<u64> {
+        self.media_epochs(id, digest).map(|(session, _)| session)
+    }
+
+    fn media_epochs(&self, id: &str, digest: [u8; 32]) -> Result<(u64, u64)> {
+        self.0
+            .query_row(
+                "SELECT coalesce(session,0),coalesce(pages,0) FROM packages LEFT JOIN media_epochs USING(id)
+             WHERE id=?1 AND digest=?2 AND approved=digest AND coalesce(changing,0)=0",
+                params![id, digest],
+                |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)),
+            )
+            .optional()?
+            .ok_or(Error::Disabled)
+    }
+
+    /// Call under the per-account lock. Never hold a SQLite transaction across a
+    /// keychain operation. If interrupted, skip cache hits until the next sign-in.
+    pub fn replace_session<T>(&self, id: &str, digest: [u8; 32], key: &str, save: impl FnOnce() -> T) -> Result<T> {
+        if self.0.execute(
+            "INSERT OR REPLACE INTO media_epochs(id,changing)
+             SELECT id,1 FROM packages JOIN account_keys USING(id)
+             WHERE id=?1 AND digest=?2 AND approved=digest AND key=?3",
+            params![id, digest, key],
+        )? != 1
+        {
+            return Err(Error::Changed);
+        }
+        let result = save();
+        self.0.execute(
+            "UPDATE media_epochs SET changing=0 WHERE id=?1
+             AND EXISTS(SELECT 1 FROM account_keys WHERE id=?1 AND key=?2)",
+            params![id, key],
+        )?;
+        Ok(result)
     }
 
     /// Opaque keychain address. A new approval after revocation gets a fresh address.
