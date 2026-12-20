@@ -893,6 +893,14 @@ impl AlbumGrid {
         self.model.panels.iter().any(|panel| !panel.progress.done(now))
     }
 
+    /// The page paints the moving outline between a header control and this grid.
+    pub fn set_page_morph(&mut self, moving: bool, cx: &mut Context<Self>) {
+        if self.page_morph != moving {
+            self.page_morph = moving;
+            cx.notify();
+        }
+    }
+
     /// Measure this section at the current panel animation frame. The parent
     /// scrolls the whole page and clips it once, outside the section shadows.
     pub fn layout_section(&mut self, viewport: Bounds<Pixels>, morph: bool, window: &Window, cx: &App) -> f32 {
@@ -1216,6 +1224,11 @@ impl AlbumGrid {
     /// Move the cursor out of the open panel without closing it.
     pub fn focus_tile(&mut self, album: usize, cx: &mut Context<Self>) {
         self.apply(cx, |model, clock| model.focus_tile(album, clock, clock.now()));
+    }
+
+    /// Enter an open album in this section's last row when moving up from the next section.
+    pub fn enter_section_from_below(&mut self, cx: &mut Context<Self>) {
+        self.apply(cx, |model, clock| model.enter_section_from_below(clock, clock.now()));
     }
 
     /// Selects a tile by its key and brings it into view.
@@ -1747,11 +1760,7 @@ impl AlbumGrid {
         // cell is drawn, also while the cells glide to new columns, so that it never
         // leaves its cell or blinks.
         let model = &self.model;
-        let section = if self.page_viewport.is_some() {
-            u8::from(self.cursor_enabled) as f32
-        } else {
-            focus_fade("grid-section", self.cursor_enabled, window, cx)
-        };
+        let section = u8::from(self.cursor_enabled) as f32;
         if section > 0. && !model.albums.is_empty() {
             let (offset_x, offset_y) = (model.ring.0.value(now), model.ring.1.value(now));
             let outset = RING_GAP + RING_WIDTH;
@@ -2295,7 +2304,7 @@ impl AlbumGrid {
         let mut settling = !reduce && age < LINES_DELAY + geometry.rows as f32 * stagger + LINE_FADE;
         let in_meta = place.focus == Some(GridFocus::Meta);
         let in_tracks = place.focus == Some(GridFocus::Tracks);
-        let morphing = self.morph.is_some();
+        let morphing = self.morph.is_some() || self.page_morph;
         let id_base = place.slot * 100_000;
         // Panel slots shift as preceding panels finish closing. The same album
         // can also appear in two groups during a transition.
@@ -3202,7 +3211,7 @@ fn track_line(
         title = title.font_weight(FontWeight::SEMIBOLD);
     }
     if track.explicit {
-        title = crate::controls::rated_title(title, true, white(ink::META)).flex_1();
+        title = crate::controls::rated_marquee(title, track.title.clone(), white(ink::META)).flex_1();
     }
     // What the filter matched: a dot for the title, a quotation mark for the lyrics.
     let mark = match track.mark {
@@ -3330,7 +3339,7 @@ impl Render for AlbumGrid {
                 // Open the mask into the heading while the top padding still
                 // separates it from the tiles. Scrolled rows stay below it.
                 let scroll = self.model.scroll.value(Clock::global(cx).now());
-                let above = (self.metrics().pad_top - RING_GAP - RING_WIDTH - scroll).max(0.);
+                let above = if scroll <= self.metrics().pad_top - RING_GAP - RING_WIDTH { 32. } else { 0. };
                 sized_rows_with_shadow(px(above), move |bounds, window, cx| {
                     entity.update(cx, |this, cx| this.build(bounds, window, cx))
                 })

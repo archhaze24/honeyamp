@@ -54,12 +54,23 @@ pub fn explicit_badge(color: Rgba) -> gpui::Div {
         .child("E")
 }
 
-/// Place the rating before a title without changing the layout of unrated rows.
+/// Place the rating after a title without changing the layout of unrated rows.
 pub fn rated_title(title: gpui::Div, explicit: bool, color: Rgba) -> gpui::Div {
     if !explicit {
         return title;
     }
-    div().flex().min_w_0().items_center().gap(px(5.0)).child(explicit_badge(color)).child(title.min_w_0())
+    div().flex().min_w_0().items_center().gap(px(5.0)).child(title.min_w_0()).child(explicit_badge(color))
+}
+
+/// A marquee fills its canvas. Measure the text so the badge follows short titles too.
+pub(crate) fn rated_marquee(title: gpui::Div, text: SharedString, color: Rgba) -> gpui::Div {
+    let measured = div()
+        .relative()
+        .whitespace_nowrap()
+        .overflow_hidden()
+        .child(div().opacity(0.0).child(crate::format::label(text)))
+        .child(div().absolute().inset_0().child(title));
+    rated_title(measured, true, color)
 }
 
 pub(crate) const LIKE_SIZE: f32 = 24.;

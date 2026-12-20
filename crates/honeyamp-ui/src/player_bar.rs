@@ -70,6 +70,8 @@ pub struct PlayerTrack {
     /// Whether the track has no loudness (ReplayGain) tags and plays as it is: a
     /// small mark beside the title says so.
     pub no_gain: bool,
+    /// Whether the service marks the track as explicit.
+    pub explicit: bool,
     /// The line under the title as text and links: the artists, then the album.
     /// Empty shows the artist and the album as plain text.
     pub line: Vec<MetaPart>,
@@ -105,6 +107,13 @@ pub enum PlayerBarEvent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerBarLink(pub u64);
 
+#[derive(Clone, PartialEq)]
+struct BarTitle {
+    text: SharedString,
+    no_gain: bool,
+    explicit: bool,
+}
+
 /// The player bar view.
 pub struct PlayerBar {
     track: Option<PlayerTrack>,
@@ -115,7 +124,7 @@ pub struct PlayerBar {
     pub(crate) flight: CoverFlight,
     /// The title with the mark of a track without loudness tags, and the line under
     /// it: each changes in two steps (out, then in), and only when it differs.
-    title: Swap<Option<(SharedString, bool)>>,
+    title: Swap<Option<BarTitle>>,
     line: Swap<Vec<MetaPart>>,
     codec: ChangingLabel,
     detail: ChangingLabel,
@@ -327,7 +336,11 @@ impl PlayerBar {
                 self.cover.clear(clock.now(), Motion::TRACK_CHANGE, clock);
             }
         }
-        let title = self.track.as_ref().map(|track| (track.title.clone(), track.no_gain));
+        let title = self.track.as_ref().map(|track| BarTitle {
+            text: track.title.clone(),
+            no_gain: track.no_gain,
+            explicit: track.explicit,
+        });
         self.title.set(title, |a, b| a == b, clock);
         let line = self.track.as_ref().map(line_of).unwrap_or_default();
         self.line.set(line, |a, b| same_text(a, b), clock);
@@ -484,8 +497,7 @@ impl PlayerBar {
     /// The title of a track at `opacity`, with the mark of a track without loudness
     /// tags. Only the current title takes clicks while the previous title fades.
     fn title_text(
-        title: &SharedString,
-        no_gain: bool,
+        title: &BarTitle,
         key: usize,
         current: bool,
         opacity: f32,
@@ -498,7 +510,7 @@ impl PlayerBar {
                 entity.update(cx, |_, cx| cx.emit(PlayerBarEvent::ShowTrack));
             }) as LinkHandler
         });
-        let parts = [MetaPart::link(title.clone(), 0)];
+        let parts = [MetaPart::link(title.text.clone(), 0)];
         div()
             .id(("bar-title", key))
             .absolute()
@@ -509,14 +521,15 @@ impl PlayerBar {
             .gap(px(6.0))
             .child(
                 link_row("title-link", crate::now_playing::LinkLine::Bar, &parts, 0, None, on_link, palette)
-                    .flex_1()
+                    .when(!title.explicit, |link| link.flex_1())
                     .min_w_0()
                     .h(px(text::TITLE.line))
                     .font_weight(FontWeight::BOLD)
                     .text_size(px(text::TITLE.size))
                     .line_height(px(text::TITLE.line)),
             )
-            .when(no_gain, |row| row.child(no_gain_mark(palette.text_3)))
+            .when(title.explicit, |row| row.child(crate::controls::explicit_badge(palette.text_2)))
+            .when(title.no_gain, |row| row.child(no_gain_mark(palette.text_3)))
             .into_any_element()
     }
 
@@ -706,16 +719,9 @@ impl PlayerBar {
         if show_title {
             let mut titles = div().h(px(text::TITLE.line)).relative();
             for title in self.title.frame(now) {
-                if let Some((text, no_gain)) = title.value {
-                    titles = titles.child(Self::title_text(
-                        text,
-                        *no_gain,
-                        title.key,
-                        title.current,
-                        title.opacity,
-                        &palette,
-                        cx,
-                    ));
+                if let Some(text) = title.value {
+                    titles =
+                        titles.child(Self::title_text(text, title.key, title.current, title.opacity, &palette, cx));
                 }
             }
             let mut lines = div().h(px(text::SMALL.line)).relative();

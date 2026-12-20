@@ -87,6 +87,8 @@ pub struct NowPlaying {
     pub backdrop: Option<Arc<RenderImage>>,
     /// Whether the track has no loudness tags and plays as it is.
     pub no_gain: bool,
+    /// Whether the service marks the track as explicit.
+    pub explicit: bool,
     /// The tile of the playing album's group in the current view, when the view shows
     /// groups.
     pub group: Option<AlbumKey>,
@@ -503,6 +505,7 @@ impl MainWindow {
             detail: now.detail.clone(),
             duration: now.duration,
             no_gain: now.no_gain,
+            explicit: now.explicit,
             line: bar_line(now),
         });
         self.player_bar.update(cx, |bar, cx| match track {

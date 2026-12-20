@@ -1520,8 +1520,8 @@ impl QueueView {
                     .gap(px(4.0))
                     .text_color(palette.text)
                     .child(marker())
-                    .when(track.explicit, |line| line.child(crate::controls::explicit_badge(palette.text_2)))
                     .child(name("queue-playing", QueueLink::Track(row), track.title.clone()))
+                    .when(track.explicit, |line| line.child(crate::controls::explicit_badge(palette.text_2)))
             } else {
                 let (year, detail) = split_year(&album.detail);
                 let detail = crate::fades::LiveLabel::row(("queue-detail", entry), detail.to_owned().into());
@@ -1772,7 +1772,9 @@ impl QueueView {
                                                     )),
                                             )
                                         })
-                                        .map(|title| crate::controls::rated_title(title, track.explicit, title_color)),
+                                        .when(track.explicit, |title| {
+                                            crate::controls::rated_marquee(title, track.title.clone(), title_color)
+                                        }),
                                 )
                                 .when_some(track.artist.as_ref().filter(|a| !a.is_empty()), |lines, artist| {
                                     lines.child(

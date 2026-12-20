@@ -535,6 +535,16 @@ fn send(
             return Err(DENIED.into());
         }
         let mut reply = json!({"status":status});
+        if matches!(status, 502..=504) && response.headers().contains_key("retry-after") {
+            reply["retry_after_seconds"] = response
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| super::retry_delay(s, super::unix_now()))
+                .unwrap_or(Duration::from_secs(10))
+                .as_secs()
+                .into();
+        }
         if response.status().is_success() {
             let bytes = plugin_http::read_body(response.into_body().into_reader(), 512 * 1024, allowed)?;
             let text = String::from_utf8(bytes).map_err(|_| "Expected UTF-8.")?;

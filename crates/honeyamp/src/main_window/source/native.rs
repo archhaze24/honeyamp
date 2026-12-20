@@ -8,6 +8,7 @@ use std::{collections::HashSet, ops::Range};
 #[derive(Default)]
 pub(super) struct View {
     pub navigation: Option<usize>,
+    pub header_mark: cursor::Mark,
     pub outline: cursor::Mark,
     pub section: std::cell::Cell<Option<(usize, Option<usize>)>>,
     pub outline_offset: std::cell::Cell<Pixels>,
@@ -167,13 +168,12 @@ impl View {
             if let Some(g) = self.grid.take() {
                 g.update(cx, |g, cx| {
                     g.set_cursor_enabled(false, cx);
-                    g.close(cx);
+                    g.focus_tile(g.selected(), cx);
                 });
             }
             if let Some(g) = &next {
                 g.update(cx, |g, cx| g.set_cursor_enabled(true, cx));
             }
-            self.panel = None;
             self.after_load = None;
             self.grid = next;
         }
@@ -181,6 +181,19 @@ impl View {
 }
 
 impl Location {
+    fn queue_rows(&self, range: Range<usize>, index: usize) -> (Vec<Item>, usize) {
+        let offset = index - range.start;
+        let (mut rows, start) = playable_rows(&self.page.items[range], offset);
+        if (self.native.artist.is_some() || self.page.subject.as_deref().is_some_and(|s| s.kind == Kind::Artist))
+            && let Some(prefix) = rows.get_mut(..=start)
+        {
+            // Start with the requested song, then play the remaining hits in provider order.
+            prefix.rotate_right(1);
+            return (rows, 0);
+        }
+        (rows, start)
+    }
+
     fn track_album(&self) -> Option<Range<usize>> {
         let subject = self.page.subject.as_deref().filter(|s| s.kind == Kind::Track)?;
         let album = subject.album_id.as_deref()?;
@@ -389,6 +402,13 @@ impl MainWindow {
                 && page.items.iter().all(|t| t.kind == Kind::Track)
             {
                 let key = AlbumKey(i as u64);
+                // Only opening a different panel replaces the previous section's album.
+                if let Some((old, _)) = &loc.native.panel
+                    && let Some(previous) = loc.native.grid_for(old.0 as usize)
+                    && previous != grid
+                {
+                    previous.update(cx, |g, cx| g.close(cx));
+                }
                 loc.native.panel_seen.clear();
                 loc.native.after_load = None;
                 grid.update(cx, |g, cx| {
@@ -636,8 +656,7 @@ impl MainWindow {
             self.fetch_source_at(next, Some(Command::Activate), cx);
             return;
         }
-        let offset = index - range.start;
-        let (rows, start) = playable_rows(&loc.page.items[range], offset);
+        let (rows, start) = loc.queue_rows(range, index);
         let context = self.source.list_context(index);
         self.play_source_tracks(rows, start, Command::Activate, None, context, cx);
         self.source.show_loading(Some((AlbumKey(index as u64), None)), false, cx);
@@ -787,6 +806,17 @@ impl MainWindow {
         if let Some(loc) = &mut self.source.current
             && !loc.page.sections.is_empty()
         {
+            if matches!(cmd, Command::Back | Command::Close)
+                && let Some((key, _)) = &loc.native.panel
+                && let Some(panel_grid) = loc.native.grid_for(key.0 as usize)
+                && loc.native.grid.as_ref() != Some(panel_grid)
+            {
+                panel_grid.update(cx, |g, cx| g.close(cx));
+                loc.native.panel = None;
+                loc.native.reveal_after_layout.set(true);
+                self.center.update(cx, |_, cx| cx.notify());
+                return true;
+            }
             let index = loc.scroll_index();
             if !matches!(cmd, Command::Move(Direction::Up | Direction::Down)) {
                 loc.native.column = None;
@@ -840,6 +870,11 @@ impl MainWindow {
                         );
                 }
                 loc.select_item(i, cx);
+                if matches!(cmd, Command::Move(Direction::Up))
+                    && let Some(grid) = &loc.native.grid
+                {
+                    grid.update(cx, |g, cx| g.enter_section_from_below(cx));
+                }
                 loc.reveal_selection(cx);
                 self.center.update(cx, |_, cx| cx.notify());
                 return true;
@@ -1043,6 +1078,9 @@ mod tests {
         let (rows, start) = super::playable_rows(&loc.page.items[range.clone()], 3 - range.start);
         assert_eq!(start, 1);
         assert_eq!(rows.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["same", "same", "last"]);
+        let (hits, start) = loc.queue_rows(range, 4);
+        assert_eq!(start, 0);
+        assert_eq!(hits.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["last", "same", "same"]);
         let browser = super::Browser { current: Some(loc), ..Default::default() };
         let launch = browser.list_context(3).unwrap();
         assert_eq!(launch.name, "Sky");

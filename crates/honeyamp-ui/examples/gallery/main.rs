@@ -842,6 +842,7 @@ impl Gallery {
                     detail: format!("48 kHz · {bitrate} kbps").into(),
                     duration,
                     no_gain: false,
+                    explicit: false,
                     line: Vec::new(),
                 }),
                 cx,

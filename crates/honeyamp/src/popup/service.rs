@@ -11,7 +11,6 @@ const COLLECTION_LIMIT: usize = 12;
 const PAGE_LIMIT: usize = 128;
 
 pub(super) struct Service {
-    pub(super) retired: bool,
     source: SourceId,
     index: Vec<Indexed>,
     ready: async_channel::Receiver<()>,
@@ -19,7 +18,7 @@ pub(super) struct Service {
     catalog_done: bool,
     catalog_error: bool,
     searchable: bool,
-    _index_job: Task<()>,
+    index_job: Option<Task<()>>,
     catalog_job: Option<Task<()>>,
     covers: Option<Task<()>>,
     attempted: HashSet<u64>,
@@ -66,14 +65,14 @@ fn accessible(item: &Item) -> bool {
     item.open || (item.play && item.kind == Kind::Track)
 }
 
-fn plays_result(item: &Item, choice: SearchChoice) -> bool {
+pub(super) fn plays_result(item: &Item, choice: SearchChoice) -> bool {
     if choice == SearchChoice::ShowInWindow {
         return false;
     }
     match item.kind {
         Kind::Track => item.play && choice != SearchChoice::PlayFromLine,
-        Kind::Album | Kind::Playlist => item.open && choice == SearchChoice::PlayFromLine,
-        Kind::Artist => item.open && choice != SearchChoice::PlayFromLine,
+        Kind::Playlist => item.open && choice == SearchChoice::PlayFromLine,
+        Kind::Artist | Kind::Album => item.open && choice != SearchChoice::PlayFromLine,
         _ => false,
     }
 }
@@ -82,17 +81,19 @@ pub(super) fn alternate(item: &Item) -> Option<&'static str> {
     Some(match item.kind {
         Kind::Artist => "app-open-artist",
         Kind::Track if item.open && item.play => "app-open-track",
-        Kind::Album => "app-play-album",
+        Kind::Album if item.artist_id.is_some() => "app-open-artist",
+        Kind::Album => "app-open-album",
         Kind::Playlist => "playlist-play",
         _ => return None,
     })
 }
 
-fn open_label(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Album => "app-open-album",
+fn primary_label(item: &Item) -> &'static str {
+    match item.kind {
+        Kind::Album => "app-play-album",
         Kind::Playlist => "app-open-playlist",
-        Kind::Artist => "app-open-artist",
+        Kind::Artist => "app-play-artist",
+        Kind::Track if item.play => "app-play-track",
         Kind::Track => "app-open-track",
         _ => "ui-open",
     }
@@ -110,7 +111,7 @@ fn category(kind: Kind) -> &'static str {
 
 fn rank(title: &str, query: &str, kind: Kind, personal: bool) -> (bool, bool, bool, bool, bool) {
     let exact = !query.is_empty() && title == query;
-    (!(exact && kind == Kind::Album), !exact, !personal, !title.starts_with(query), !title.contains(query))
+    (!personal, !(exact && kind == Kind::Album), !exact, !title.starts_with(query), !title.contains(query))
 }
 
 fn kind_label(kind: Kind) -> &'static str {
@@ -241,7 +242,6 @@ impl Service {
             });
         });
         Self {
-            retired: false,
             source,
             index: Vec::new(),
             ready,
@@ -249,7 +249,7 @@ impl Service {
             catalog_done: false,
             catalog_error: false,
             searchable: false,
-            _index_job: job,
+            index_job: Some(job),
             catalog_job: None,
             hits: Vec::new(),
             personal: Vec::new(),
@@ -262,6 +262,14 @@ impl Service {
             covers: None,
             attempted: HashSet::new(),
         }
+    }
+
+    // Stop requesting pages during the closing animation, before a tab switch
+    // starts its own requests. Keep row IDs until the window is gone.
+    pub(super) fn retire(&mut self) {
+        self.index_job = None;
+        self.catalog_job = None;
+        self.covers = None;
     }
 
     fn collect(&mut self, query: &str) {
@@ -314,12 +322,7 @@ impl Service {
                                 .unwrap_or_else(|| kind_label(item.kind).into())
                                 .into(),
                         ),
-                        action: tr(match item.kind {
-                            Kind::Track if item.play => "app-play-track",
-                            Kind::Artist => "app-play-artist",
-                            kind => open_label(kind),
-                        })
-                        .into(),
+                        action: tr(primary_label(item)).into(),
                         round: item.kind == Kind::Artist,
                         colors: honeyamp_ui::album_grid::fallback_colors(self.ids[index] as usize),
                         missing_cover: item.artwork.is_none(),
@@ -337,7 +340,7 @@ impl Service {
 
 impl PopupWindow {
     pub(super) fn current_service(&self, cx: &App) -> Option<&Service> {
-        self.service.as_ref().filter(|s| !s.retired && Some(&s.source) == api::active_library(cx).as_ref())
+        self.service.as_ref().filter(|s| s.index_job.is_some() && Some(&s.source) == api::active_library(cx).as_ref())
     }
 
     pub(super) fn service_search(&mut self, source: SourceId, cx: &mut Context<Self>) {
@@ -513,9 +516,8 @@ impl PopupWindow {
         };
         let mut items = Vec::new();
         if plays_result(item, SearchChoice::Play) {
-            let play = if item.kind == Kind::Artist { "app-play-artist" } else { "app-play-track" };
             items.extend([
-                action(play, Command::Activate, SearchChoice::Play),
+                action(primary_label(item), Command::Activate, SearchChoice::Play),
                 action("app-play-next", Command::PlayNext, SearchChoice::PlayNext),
                 action("app-enqueue", Command::QueueAdd, SearchChoice::Enqueue),
             ]);
@@ -529,11 +531,8 @@ impl PopupWindow {
             } else {
                 Command::ShowInWindow(None)
             };
-            items.push(action(
-                if item.open { open_label(item.kind) } else { "app-open-album" },
-                open,
-                SearchChoice::ShowInWindow,
-            ));
+            let label = if primary { primary_label(item) } else { alternate(item).unwrap_or("app-open-album") };
+            items.push(action(label, open, SearchChoice::ShowInWindow));
             if plays_result(item, SearchChoice::PlayFromLine)
                 && let Some(label) = alternate(item)
             {
@@ -591,7 +590,7 @@ mod tests {
     }
 
     #[test]
-    fn enter_plays_an_artist_but_opens_an_album() {
+    fn enter_plays_artists_and_albums_and_opens_playlists() {
         let mut item = track("one");
         assert!(plays_result(&item, SearchChoice::Play));
         item.open = true;
@@ -601,8 +600,13 @@ mod tests {
         assert!(!plays_result(&item, SearchChoice::PlayFromLine));
         assert!(!plays_result(&item, SearchChoice::ShowInWindow));
         item.kind = Kind::Album;
-        assert!(!plays_result(&item, SearchChoice::Play));
-        assert!(plays_result(&item, SearchChoice::PlayFromLine));
+        assert!(plays_result(&item, SearchChoice::Play));
+        assert!(plays_result(&item, SearchChoice::Enqueue));
+        assert!(!plays_result(&item, SearchChoice::PlayFromLine));
+        assert_eq!(primary_label(&item), "app-play-album");
+        assert_eq!(alternate(&item), Some("app-open-album"));
+        item.artist_id = Some("artist".into());
+        assert_eq!(alternate(&item), Some("app-open-artist"));
         item.kind = Kind::Playlist;
         assert!(!plays_result(&item, SearchChoice::Play));
         assert!(plays_result(&item, SearchChoice::PlayFromLine));
@@ -612,10 +616,11 @@ mod tests {
     }
 
     #[test]
-    fn exact_album_beats_a_saved_track_and_saved_editions_win_ties() {
+    fn saved_matches_precede_exact_catalog_albums() {
         let album = rank("blue", "blue", Kind::Album, false);
-        assert!(album < rank("blue", "blue", Kind::Track, true));
-        assert!(album < rank("blue deluxe", "blue", Kind::Album, true));
+        assert!(rank("blue", "blue", Kind::Track, true) < album);
+        assert!(rank("blue deluxe", "blue", Kind::Album, true) < album);
+        assert!(album < rank("blue", "blue", Kind::Track, false));
         assert!(rank("blue", "blue", Kind::Album, true) < album);
     }
 
@@ -626,6 +631,8 @@ mod tests {
         let mut groups = Vec::new();
         group_results(&mut groups, &hits, &[0], &[1, 0], "синий свет", false);
         assert_eq!(groups, [(Kind::Track, vec![0, 1])]);
+        group_results(&mut groups, &hits, &[0], &[1, 0, 2], "синий свет", false);
+        assert_eq!(groups, [(Kind::Track, vec![0, 1]), (Kind::Album, vec![2])]);
         group_results(&mut groups, &hits, &[0, 2], &[1, 0], "синий свет", true);
         assert_eq!(groups, [(Kind::Track, vec![0, 1]), (Kind::Album, vec![2])]);
         group_results(&mut groups, &hits, &[0, 2], &[1, 0], "синий свет", false);

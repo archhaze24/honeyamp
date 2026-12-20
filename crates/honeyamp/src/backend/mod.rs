@@ -726,6 +726,7 @@ impl Shared {
                 .or_else(|| art.and_then(|art| art.backdrop.clone())),
             no_gain: now.remote.is_none()
                 && self.state.as_ref().and_then(|state| state.gain).is_some_and(|gain| gain.missing_tags),
+            explicit: now.remote.as_deref().is_some_and(|track| track.explicit),
             group: self.group_of(now.album),
             artists,
             album_parts,

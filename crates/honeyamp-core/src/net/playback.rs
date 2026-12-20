@@ -207,7 +207,19 @@ impl Host for Resolver<'_> {
         params: Value,
         current: &dyn Fn() -> bool,
     ) -> Result<Value, String> {
-        let reply = super::account::request(account, key, params, true, self.end, || current() && (self.allowed)())?;
+        let allowed = || current() && (self.allowed)();
+        let mut reply = super::account::request(account, key, params.clone(), true, self.end, allowed)?;
+        // Only retry a read-only stream lookup, within the original playback deadline.
+        if matches!(reply["status"].as_u64(), Some(502..=504))
+            && reply.get("retry_after_seconds").is_none()
+            && self.end.saturating_duration_since(Instant::now()) > Duration::from_secs(1)
+            && allowed()
+        {
+            std::thread::sleep(Duration::from_millis(250));
+            if allowed() {
+                reply = super::account::request(account, key, params, true, self.end, allowed)?;
+            }
+        }
         if reply["status"] == 429 {
             rate_limited(reply["retry_after_seconds"].as_u64().map(Duration::from_secs));
         }

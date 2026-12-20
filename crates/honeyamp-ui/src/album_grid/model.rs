@@ -1982,6 +1982,12 @@ impl Model {
         }
     }
 
+    pub(super) fn enter_section_from_below(&mut self, clock: &Clock, now: Time) -> bool {
+        let cols = self.cols.max(1);
+        self.open_index().is_some_and(|album| album / cols == self.selected / cols)
+            && self.enter_tracks_column(true, clock, now)
+    }
+
     fn step_up(&mut self, clock: &Clock, now: Time) -> bool {
         let cols = self.cols.max(1);
         match self.focus() {
@@ -3720,6 +3726,22 @@ mod tests {
         assert!(model.counted_steps(GridStep::Down, 2, &clock));
         assert_eq!(model.focus(), GridFocus::Tiles);
         assert_eq!(model.selected, 17);
+    }
+
+    #[test]
+    fn returning_from_the_next_section_enters_the_open_album_from_below() {
+        let (mut model, clock) = grid();
+        let at = Time(2.);
+        model.select(49, &clock, Time(1.));
+        model.open(AlbumKey(49), details(1), &clock, Time(1.));
+        model.prepare(at, WIDTH, HEIGHT, 0., &clock);
+        assert!(model.step(GridStep::Down, &clock, at));
+        assert!(!model.step(GridStep::Down, &clock, at));
+        model.focus_tile(49, &clock, at);
+        assert_eq!(model.open_index(), Some(49));
+        assert!(model.enter_section_from_below(&clock, at));
+        assert!(model.in_tracks());
+        assert_eq!(model.track_cursor(), Some((AlbumKey(49), 0)));
     }
 
     #[test]

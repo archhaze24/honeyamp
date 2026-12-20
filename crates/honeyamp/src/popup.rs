@@ -173,6 +173,9 @@ impl PopupWindow {
         }
         self.keys.reset();
         self.key_timer = None;
+        if let Some(service) = &mut self.service {
+            service.retire();
+        }
         let fade = self.popup.update(cx, |popup, cx| popup.hide(cx));
         if self.embedded {
             self.dismiss_context_menu(cx);
@@ -205,11 +208,6 @@ impl PopupWindow {
     /// Brings back a popup that is fading out (its key pressed again meanwhile).
     pub(crate) fn reappear(&mut self, cx: &mut Context<Self>) {
         if self.hide_task.take().is_some() {
-            // A settings or account change can close the popup without changing
-            // the source ID. Reuse the window animation, but rebuild the index.
-            if let Some(service) = &mut self.service {
-                service.retired = true;
-            }
             self.popup.update(cx, |popup, cx| popup.reappear(cx));
         }
     }
@@ -575,12 +573,11 @@ impl PopupWindow {
     }
 
     fn refresh_result_hints(&mut self, cx: &mut Context<Self>) {
-        use honeyamp_plugins::source::Kind;
         let keymap = &app::state(cx).config.keymap;
         let shortcut = |wanted| shortcut_hint(keymap, KeyContext::Search, wanted);
         let selected = self.service_selection(cx);
         let alternate = selected.and_then(service::alternate);
-        let queue = selected.is_none_or(|item| item.kind == Kind::Artist || item.kind == Kind::Track && item.play);
+        let queue = selected.is_none_or(|item| service::plays_result(item, SearchChoice::Enqueue));
         if self.result_actions == Some((alternate, queue)) {
             return;
         }

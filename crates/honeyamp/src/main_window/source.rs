@@ -316,7 +316,7 @@ fn visible_rows(count: usize, offset: f32, height: f32) -> std::ops::Range<usize
 fn source_metrics(mut metrics: GridMetrics, page: &Page) -> GridMetrics {
     // Standalone grids lack the section heading above the first row.
     if page.sections.is_empty() {
-        metrics.pad_top = metrics.pad_top.max(SECTION_HEADER);
+        metrics.pad_top = metrics.pad_top.max(12.);
     }
     metrics
 }
@@ -740,9 +740,7 @@ impl MainWindow {
         let describe = matches!(req, Request::Describe);
         let history = describe.then(|| self.source.listened.read(id.clone())).flatten();
         let local = self.source.listened.page(&req, self.source.current.as_ref().map(|loc| &loc.page));
-        let (preview, cached) = async_channel::bounded(1);
-        let job = api::source_job(id.clone(), req.clone(), preview, cx);
-        let online = super::setup::plugin_network(cx);
+        let job = api::source_job(id.clone(), req.clone(), None, cx);
         let handle = self.window_handle;
         let (tx, rx) = async_channel::bounded(1);
         if let Err(e) = std::thread::Builder::new().name("music-source".into()).spawn(move || {
@@ -756,25 +754,6 @@ impl MainWindow {
         }
         self.center.update(cx, |_, cx| cx.notify());
         cx.spawn(async move |this, cx| {
-            if let Ok(page) = cached.recv().await && action.is_none() && rx.is_empty() {
-                let _ = handle.update(cx, |_, window, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        if this.source.generation == generation && this.source.preview.is_none() && online.allowed()
-                            && api::active_library(cx).as_ref() == Some(&id)
-                            && !matches!(req, Request::Detail { .. } if this.source.current.as_ref().is_some_and(|l| l.native.grid.is_some()))
-                        {
-                            let mut loc = Location { request: req.clone(), page, cursor: 0, native: native::View::default() };
-                            loc.sync_grids(&this.grid, window, cx);
-                            if let Some((_, album)) = &this.source.release {
-                                let Some(index) = release_index(&loc.page, album) else { return };
-                                loc.land_on_release(index, cx);
-                            }
-                            this.source.preview = Some(loc);
-                            this.center.update(cx, |_, cx| cx.notify());
-                        }
-                    });
-                });
-            }
             let (result, position, history) = rx.recv().await.unwrap_or_else(|e| (Err(e.to_string()), None, None));
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
@@ -804,7 +783,8 @@ impl MainWindow {
                             });
                             let detail = this.source.pending_detail.take();
                             let view = this.source.pending_view.take();
-                            let local = detail.is_none() && view.is_none() && position.as_ref().is_some_and(|p| p.local);
+                            let local =
+                                detail.is_none() && view.is_none() && position.as_ref().is_some_and(|p| p.local);
                             this.source.position = position;
                             this.source.descriptor = Some(d);
                             if local {
@@ -829,7 +809,13 @@ impl MainWindow {
                                 if let Some(subject) = page.subject.as_deref_mut() {
                                     subject.id.clone_from(&artist);
                                 }
-                                this.accept_source_page(Request::Detail { id: artist, cursor: None }, *page, action, window, cx);
+                                this.accept_source_page(
+                                    Request::Detail { id: artist, cursor: None },
+                                    *page,
+                                    action,
+                                    window,
+                                    cx,
+                                );
                                 if let Some(loc) = &mut this.source.current {
                                     loc.land_on_release(index, cx);
                                 }
@@ -839,7 +825,8 @@ impl MainWindow {
                                 this.accept_source_page(req, *page, action, window, cx);
                                 if play_rows
                                     && let Some(loc) = &this.source.current
-                                    && let Some(index) = loc.page.items.iter().position(|i| i.kind == Kind::Track && i.play)
+                                    && let Some(index) =
+                                        loc.page.items.iter().position(|i| i.kind == Kind::Track && i.play)
                                 {
                                     this.play_source_list(0..loc.page.items.len(), index, cx);
                                 }
@@ -917,7 +904,9 @@ impl MainWindow {
                             }
                             this.source.sign_in =
                                 e == honeyamp_core::net::account::SIGN_IN && api::source_login(&id, cx).is_some();
-                            if !this.source.sign_in && let Request::Resolve { id } = req {
+                            if !this.source.sign_in
+                                && let Request::Resolve { id } = req
+                            {
                                 this.retry_error(e, Retry::Resolve(generation, id, action.map(Box::new)), cx);
                             } else {
                                 this.source.retry = Some((req, action));
@@ -1674,8 +1663,36 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             if loc.page.sections.is_empty()
                 && let Some(grid) = &loc.native.grid
             {
+                let now = frame.now;
+                let transition = loc.native.transition.get().filter(|(_, _, tween)| !tween.done(now));
+                let header = loc.native.navigation.is_some();
+                grid.update(cx, |g, cx| g.set_page_morph(transition.is_some(), cx));
+                if transition.is_some() {
+                    honeyamp_ui::debug::animate(window, cx, "source cursor");
+                }
+                let active = grid.clone();
+                let mark = loc.native.header_mark.clone();
+                let outline = loc.native.outline.clone();
                 return root
+                    .relative()
                     .child(div().flex_1().min_h_0().child(grid.clone().cached(StyleRefinement::default().size_full())))
+                    .when(header || transition.is_some(), |root| {
+                        root.child(
+                            canvas(
+                                |_, _, _| (),
+                                move |_, _, window, cx| {
+                                    let target = if header { mark.get() } else { active.read(cx).cursor_shape() };
+                                    let Some(target) = target else { return };
+                                    let shape = transition
+                                        .map_or(target, |(from, _, tween)| from.towards(&target, tween.value(now)));
+                                    outline.set(Some(shape));
+                                    shape.paint(window);
+                                },
+                            )
+                            .absolute()
+                            .inset_0(),
+                        )
+                    })
                     .into_any_element();
             }
             let body = div().relative().flex_1().min_h_0();
@@ -2016,7 +2033,9 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 )
                 .absolute()
                 .inset_0();
-                root = root.child(div().flex_1().min_h_0().child(honeyamp_ui::sized::sized_rows(
+                let above = if offset == px(0.) { px(32.) } else { px(0.) };
+                root = root.child(div().flex_1().min_h_0().child(honeyamp_ui::sized::sized_rows_with_shadow(
+                    above,
                     move |bounds, window, cx| {
                         let width = f32::from(bounds.size.width);
                         let height = f32::from(bounds.size.height);
@@ -2281,10 +2300,10 @@ mod tests {
     }
 
     #[test]
-    fn standalone_grid_reserves_room_for_the_first_row_glow() {
+    fn standalone_grid_keeps_the_first_ring_close_to_the_header() {
         let base = super::GridMetrics::default();
         let adjusted = super::source_metrics(base, &location(0).page);
-        assert!(adjusted.pad_top >= 35.);
+        assert_eq!(adjusted.pad_top, 12.);
         assert_eq!(adjusted.cover, base.cover);
         assert_eq!(adjusted.pad_x, base.pad_x);
     }

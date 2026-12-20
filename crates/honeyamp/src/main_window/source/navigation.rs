@@ -88,6 +88,21 @@ impl Location {
     }
 
     pub(super) fn focus_navigation(&mut self, index: Option<usize>, cx: &mut Context<MainWindow>) {
+        if self.native.navigation != index
+            && self.page.sections.is_empty()
+            && let Some(grid) = &self.native.grid
+        {
+            let clock = Clock::global(cx);
+            let moving = self.native.transition.get().is_some_and(|(_, _, t)| !t.done(clock.now()));
+            let from = if moving {
+                self.native.outline.get()
+            } else if self.native.navigation.is_some() {
+                self.native.header_mark.get()
+            } else {
+                grid.read(cx).cursor_shape()
+            };
+            self.native.transition.set(from.map(|shape| (shape, px(0.), clock.tween(0., 1., Motion::REFLOW))));
+        }
         self.native.navigation = index;
         if let Some(grid) = &self.native.grid {
             grid.update(cx, |grid, cx| grid.set_cursor_enabled(index.is_none(), cx));
@@ -402,16 +417,21 @@ pub(super) fn header(
                 })
                 .into_any_element()
         };
+        let selected = loc.native.navigation == Some(i);
+        let grid_header = loc.page.sections.is_empty() && loc.native.grid.is_some();
         bar = bar.child(
             div()
+                .relative()
                 .rounded_full()
                 .border_1()
-                .border_color(if loc.native.navigation == Some(i) {
-                    frame.palette.text
-                } else {
-                    frame.palette.white(0.)
-                })
-                .child(button),
+                .border_color(if selected && !grid_header { frame.palette.text } else { frame.palette.white(0.) })
+                .child(button)
+                .when(selected && grid_header, |button| {
+                    button.child(cursor::marker(
+                        &loc.native.header_mark,
+                        cursor::Shape::ring(Default::default(), 16., 1., 1., 0.),
+                    ))
+                }),
         );
     }
     Some(bar)

@@ -21,7 +21,7 @@ impl Location {
                 }
             }
             if let Some((key, panel)) = &self.native.panel
-                && self.native.grid.as_ref() == Some(grid)
+                && self.native.grid_for(key.0 as usize) == Some(grid)
             {
                 for (i, item) in panel.items.iter().enumerate() {
                     if let Some(heart) = heart(item) {

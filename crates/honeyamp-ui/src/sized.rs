@@ -61,7 +61,8 @@ pub fn sized_rows(
     sized_rows_with_shadow(Pixels::default(), build)
 }
 
-pub(crate) fn sized_rows_with_shadow(
+/// Extends the top of the row clip for a shadow above the first item.
+pub fn sized_rows_with_shadow(
     above: Pixels,
     build: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> AnyElement + 'static,
 ) -> Canvas<AnyElement> {

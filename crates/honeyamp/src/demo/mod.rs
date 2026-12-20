@@ -328,6 +328,7 @@ fn show_track(state: &Rc<RefCell<State>>, cx: &mut App) {
             backdrop: art.and_then(|art| art.backdrop),
             // Every fifth made-up album lacks loudness tags, so that the mark shows.
             no_gain: album % 5 == 2,
+            explicit: false,
             group: None,
             // The made-up library has no views to link to.
             artists: Vec::new(),

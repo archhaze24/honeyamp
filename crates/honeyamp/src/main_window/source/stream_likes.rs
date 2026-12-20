@@ -66,7 +66,9 @@ impl MainWindow {
             || recent.is_empty()
             || loc.page.next_cursor.is_some()
             || loc.page.items.first().is_none_or(|i| i.kind != Kind::Station)
-            || loc.page.items.get(1).is_some_and(|item| item.kind == Kind::Track && item.id == recent[0].id)
+            || loc.page.items.get(1).is_some_and(|item| {
+                item.kind == Kind::Track && item.id == recent[0].id && item.artwork == recent[0].artwork
+            })
         {
             return;
         }
@@ -82,6 +84,8 @@ impl MainWindow {
             loc.page.links.retain(|l| l.id != super::history::ALL);
         }
         add_recent(&mut loc.page, recent);
+        // A full history shifts covers without changing the visible range.
+        self.source.artwork.invalidate_rows();
         if let Some((kind, id)) = focused
             && let Some(index) = loc.page.items.iter().position(|i| i.kind == kind && i.id == id)
         {
@@ -108,7 +112,18 @@ impl MainWindow {
             let selected = self.source.selected.as_ref() == Some(&id);
             let occurrence = (id.clone(), now.entry.0, remote.id.clone());
             if self.source.listened.last.as_ref() == Some(&occurrence) {
-                return;
+                // Radio metadata can arrive after playback has already started.
+                if !selected
+                    || remote.artwork.is_none()
+                    || !self
+                        .source
+                        .listened
+                        .items
+                        .first()
+                        .is_some_and(|row| row.id == remote.id && row.artwork.is_none())
+                {
+                    return;
+                }
             }
             self.source.listened.last = Some(occurrence);
             let mut item = subject(remote);

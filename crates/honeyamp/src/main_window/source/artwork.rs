@@ -92,6 +92,10 @@ impl Artwork {
         }
     }
 
+    pub(super) fn invalidate_rows(&mut self) {
+        self.viewport = None;
+    }
+
     pub(super) fn suspend(&mut self) {
         self.viewport = None;
         self.settled = false;
