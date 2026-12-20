@@ -418,6 +418,20 @@ fn hero_alpha(y: f32) -> f32 {
 /// one, a darker neighbour of the first. Colours are never made more saturated than
 /// the cover is, and no hue is made up: a neutral cover gives neutral colours.
 pub fn cover_colors(width: u32, height: u32, rgba: &[u8]) -> Option<CoverColors> {
+    sample_colors(downsample(width, height, rgba, COLOR_SAMPLES)?)
+}
+
+/// GPUI stores blue first. Swap the averaged channels instead of copying
+/// and converting the original texture.
+pub fn cover_colors_bgra(width: u32, height: u32, bgra: &[u8]) -> Option<CoverColors> {
+    let mut samples = downsample(width, height, bgra, COLOR_SAMPLES)?;
+    for pixel in &mut samples {
+        pixel.swap(0, 2);
+    }
+    sample_colors(samples)
+}
+
+fn sample_colors(samples: Vec<[f32; 3]>) -> Option<CoverColors> {
     /// Clusters looked for, and rounds of refining them.
     const CLUSTERS: usize = 5;
     const ROUNDS: usize = 8;
@@ -428,7 +442,7 @@ pub fn cover_colors(width: u32, height: u32, rgba: &[u8]) -> Option<CoverColors>
     const MIN_AREA: f32 = 0.08;
     const MIN_DISTANCE: f32 = 0.1;
 
-    let pixels: Vec<[f32; 3]> = downsample(width, height, rgba, COLOR_SAMPLES)?.into_iter().map(oklab).collect();
+    let pixels: Vec<[f32; 3]> = samples.into_iter().map(oklab).collect();
     if pixels.is_empty() {
         return None;
     }
@@ -915,6 +929,19 @@ mod tests {
         // A wide cover keeps its middle.
         let wide = hero(9, 3, &flat(9, 3, [10, 20, 30, 255])).expect("valid");
         assert_eq!(i32::from(wide.size(0).width), 3);
+    }
+
+    #[test]
+    fn palette_matches_for_both_texture_formats() {
+        for (width, height) in [(1, 1), (47, 59), (320, 320), (1024, 769)] {
+            let mut pixels: Vec<_> = (0..width * height * 4).map(|i| (i * 37 + i / 123) as u8).collect();
+            let expected = cover_colors(width, height, &pixels).unwrap();
+            for pixel in pixels.as_chunks_mut::<4>().0 {
+                pixel.swap(0, 2);
+            }
+            assert_eq!(cover_colors_bgra(width, height, &pixels), Some(expected));
+        }
+        assert!(cover_colors_bgra(2, 2, &[0; 15]).is_none());
     }
 
     #[test]

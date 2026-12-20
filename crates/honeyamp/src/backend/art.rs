@@ -34,11 +34,7 @@ impl Thumbnail {
 pub(crate) fn colors_of_image(image: &CoverImage) -> Option<CoverColors> {
     match image.format {
         PixelFormat::Rgba8 => images::cover_colors(image.width, image.height, &image.pixels),
-        PixelFormat::Bgra8 => {
-            let rgba: Vec<u8> =
-                image.pixels.as_chunks::<4>().0.iter().flat_map(|[b, g, r, a]| [*r, *g, *b, *a]).collect();
-            images::cover_colors(image.width, image.height, &rgba)
-        }
+        PixelFormat::Bgra8 => images::cover_colors_bgra(image.width, image.height, &image.pixels),
     }
 }
 

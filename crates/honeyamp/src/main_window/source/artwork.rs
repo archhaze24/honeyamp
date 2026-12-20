@@ -10,7 +10,7 @@ use honeyamp_ui::{
     tint::CoverColors,
 };
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     ops::Range,
     sync::{
         Arc,
@@ -35,19 +35,20 @@ pub(super) struct Picture {
 
 fn measure(image: &RenderImage) -> Option<CoverColors> {
     let size = image.size(0);
-    let mut rgba = image.as_bytes(0)?.to_vec();
-    for pixel in rgba.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
-    }
-    honeyamp_ui::images::cover_colors(i32::from(size.width) as u32, i32::from(size.height) as u32, &rgba)
+    honeyamp_ui::images::cover_colors_bgra(
+        i32::from(size.width) as u32,
+        i32::from(size.height) as u32,
+        image.as_bytes(0)?,
+    )
 }
 
 #[derive(Default)]
 pub(super) struct Artwork {
     grid: bool,
-    // Source pages are append-only within a revision. The same visible rows
-    // need no URL lookups on redraws once all their workers have returned.
-    settled: Option<(u64, Range<usize>)>,
+    // Source pages are append-only within a revision. Reconcile the visible
+    // URLs once, even when it takes many worker completions to fill the page.
+    viewport: Option<(u64, Range<usize>)>,
+    settled: bool,
     // At most one page, including failed lookups so redraws do not retry them.
     ready: HashMap<ArtworkUrl, Option<Picture>>,
     recent: VecDeque<(bool, ArtworkUrl, Picture)>,
@@ -92,7 +93,8 @@ impl Artwork {
     }
 
     pub(super) fn suspend(&mut self) {
-        self.settled = None;
+        self.viewport = None;
+        self.settled = false;
         self.retain(|_| false);
         // Keep cancelled jobs in the limit until the workers actually return.
         for cancel in self.pending.values() {
@@ -123,27 +125,20 @@ impl Artwork {
         let rows = grid.unwrap_or_else(|| nearby(offset, f32::from(scroll.bounds().size.height), page.items.len()));
         // Expanded playlists can change track artwork without moving the grid.
         let viewport = tracks.is_empty().then(|| (loc.native.revision, rows.clone()));
-        if viewport.is_some() && self.settled == viewport {
+        let unchanged = viewport.is_some() && self.viewport == viewport;
+        if unchanged && (self.settled || self.pending.len() >= WORKERS) {
             return;
         }
-        self.settled = None;
         let wanted = page
             .heading
             .iter()
             .filter_map(|h| h.artwork.as_ref())
             .chain(tracks.iter().map(|(_, url)| *url))
             .chain(page.items[rows].iter().filter_map(|row| row.artwork.as_ref()));
-        for (url, cancel) in &self.pending {
-            if !wanted.clone().any(|u| u == url) {
-                cancel.store(true, Ordering::Release);
-            }
-        }
-        self.retain(|url| wanted.clone().any(|item| item == url));
-        // Restore the entire viewport even while downloads are throttled.
-        for url in wanted.clone() {
-            if !self.ready.contains_key(url) {
-                self.restore(url);
-            }
+        if !unchanged {
+            self.viewport = viewport;
+            self.settled = false;
+            self.reconcile(wanted.clone());
         }
         if self.retry_after.is_some_and(|until| Instant::now() < until) {
             return;
@@ -202,8 +197,22 @@ impl Artwork {
             })
             .detach();
         }
-        if self.pending.is_empty() {
-            self.settled = viewport;
+        self.settled = self.pending.is_empty();
+    }
+
+    fn reconcile<'a>(&mut self, wanted: impl Iterator<Item = &'a ArtworkUrl> + Clone) {
+        let urls: HashSet<_> = wanted.clone().collect();
+        for (url, cancel) in &self.pending {
+            if !urls.contains(url) {
+                cancel.store(true, Ordering::Release);
+            }
+        }
+        self.retain(|url| urls.contains(url));
+        // Keep request priority even while downloads are throttled.
+        for url in wanted {
+            if !self.ready.contains_key(url) {
+                self.restore(url);
+            }
         }
     }
 
@@ -326,10 +335,29 @@ mod tests {
         art.grid = false;
         art.restore(&url(RECENT));
         assert!(Arc::ptr_eq(&art.cover(&url(RECENT)).unwrap().image, &image));
-        art.settled = Some((1, 0..1));
+        art.viewport = Some((1, 0..1));
+        art.settled = true;
         art.clear();
-        assert!(art.settled.is_none());
+        assert!(art.viewport.is_none() && !art.settled);
         assert!(art.ready.is_empty() && art.recent.is_empty());
+    }
+
+    #[test]
+    fn changing_rows_preserves_shared_artwork_and_cancels_only_obsolete_work() {
+        let mut art = Artwork::default();
+        let url = |i| serde_json::from_str::<ArtworkUrl>(&format!(r#""https://art.example.org/{i}""#)).unwrap();
+        let keep = Arc::new(AtomicBool::new(false));
+        let cancel = Arc::new(AtomicBool::new(false));
+        art.pending.insert(url(1), keep.clone());
+        art.pending.insert(url(2), cancel.clone());
+        art.ready.insert(url(3), None);
+        art.ready.insert(url(4), None);
+        art.reconcile([url(1), url(3), url(1)].iter());
+        assert!(cancel.load(Ordering::Acquire));
+        assert!(!keep.load(Ordering::Acquire));
+        assert!(art.ready.contains_key(&url(3)));
+        assert!(!art.ready.contains_key(&url(4)));
+        assert_eq!(art.pending.len(), WORKERS);
     }
 
     #[test]

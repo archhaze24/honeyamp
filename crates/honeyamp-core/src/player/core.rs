@@ -245,6 +245,7 @@ struct Core {
     /// An explicit selection or Play enables speculation. Session restore and
     /// internal restarts leave this flag alone.
     preload_requested: bool,
+    preload_dirty: bool,
     /// The output device in use, by name, once one was opened.
     output_device: Option<String>,
     /// The output delay correction kept for that device, in milliseconds.
@@ -465,6 +466,7 @@ impl Core {
             stream_grants: None,
             preload: Default::default(),
             preload_requested: false,
+            preload_dirty: false,
             output_device: None,
             delay_correction_ms: 0,
             reported_latency: None,
@@ -838,10 +840,13 @@ impl Core {
     }
 
     fn publish_state(&mut self) {
-        if self.queue_dirty {
+        if self.queue_dirty || self.preload_dirty {
+            self.preload_dirty = false;
             self.schedule_preload();
+        }
+        if self.queue_dirty {
             let shown = self.shown_index();
-            self.queue_view = Arc::new(QueueView::new(&self.queue, &self.catalog, shown));
+            self.queue_view = Arc::new(self.queue_view.updated(&self.queue, &self.catalog, shown));
             let mut up_next: Vec<EntryId> = Vec::new();
             if let Some(current) = self.queue.current_index().filter(|&current| Some(current) != shown) {
                 // The engine has started it, but it is not heard yet: it is still to come.
@@ -1797,7 +1802,9 @@ impl Core {
     fn heard(&mut self, pending: PendingStart) {
         let entry = pending.entry;
         self.state_dirty = true;
-        self.queue_dirty = true;
+        // A manual start already published this entry. A delayed transition
+        // or a stream metadata refresh still needs a new queue snapshot.
+        self.queue_dirty |= pending.shown.is_some() || pending.stream.is_some();
         let Some(index) = self.queue.index_of(entry) else { return };
         let start = match self.start_position.take() {
             Some((start, at)) if start == entry => at,
@@ -2349,7 +2356,8 @@ impl Core {
             Command::PlayPause => {
                 if self.engine_active {
                     self.preload_requested = true;
-                    self.queue_dirty = true;
+                    self.preload_dirty = true;
+                    self.state_dirty = true;
                     self.engine.toggle_pause();
                 } else {
                     self.play();
@@ -2589,7 +2597,8 @@ impl Core {
     fn play(&mut self) {
         if self.engine_active {
             self.preload_requested = true;
-            self.queue_dirty = true;
+            self.preload_dirty = true;
+            self.state_dirty = true;
             // A paused restore may already be visible while the engine is
             // still stopped. Let the engine apply Play in command order.
             self.engine.resume();
@@ -3274,6 +3283,7 @@ impl Core {
                     // so the view is not published again; the queue and the state pick
                     // them up.
                     self.catalog = catalog;
+                    self.queue_view = Arc::default();
                     self.queue_dirty = true;
                 } else {
                     self.set_catalog(catalog);
@@ -3344,6 +3354,7 @@ impl Core {
     fn set_catalog(&mut self, catalog: Arc<Catalog>) {
         let shown = self.shown_index().and_then(|i| self.queue.entry_id(i));
         self.catalog = catalog;
+        self.queue_view = Arc::default();
         // Files may have changed: peaks are read from the cache again when needed.
         self.peaks.get_mut().clear();
         if self.lyrics.as_ref().is_some_and(|lyrics| !lyrics.is_for(self.catalog.library())) {
@@ -3532,6 +3543,7 @@ impl Core {
         }
         self.playing_library = library;
         self.queue = queue;
+        self.queue_view = Arc::default();
         self.queue_changed();
         if !current_removed && self.queue.current_index().is_some() {
             self.preload_requested = false;

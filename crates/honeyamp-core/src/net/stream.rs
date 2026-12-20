@@ -414,7 +414,28 @@ impl StreamReader {
 
     pub(super) fn fill_cache(&self) {
         // Opening validated and stored range zero. No decoder is needed for successors.
-        for start in (CHUNK..self.len_bytes()).step_by(CHUNK as usize) {
+        let Some((store, version)) = &self.cache else { return };
+        // Consecutive tracks share most of their upcoming queue. On a warm
+        // preload, commit at most 2 MiB together and yield to foreground reads.
+        const BATCH: usize = 8;
+        let total = self.len_bytes();
+        let mut start = CHUNK;
+        while start < total && !Foreground::busy() {
+            if self.access.check().is_err() {
+                return;
+            }
+            let blocks = (start..total)
+                .step_by(CHUNK as usize)
+                .take(BATCH)
+                .take_while(|_| self.access.active() && !Foreground::busy())
+                .map(|at| (key(&[version, &at.to_le_bytes()]), (total - at).min(CHUNK) as usize));
+            let hits = store.refresh_prefix(blocks);
+            start = start.saturating_add(hits as u64 * CHUNK);
+            if hits < BATCH {
+                break;
+            }
+        }
+        for start in (start..total).step_by(CHUNK as usize) {
             if self.range(start).is_err() {
                 break;
             }
@@ -960,12 +981,37 @@ mod playback_tests {
         let cancelled = Arc::new(AtomicBool::new(true));
         reader.analysis_reader(cancelled).unwrap().fill_cache();
         assert_eq!(requests.load(Ordering::Relaxed), 1);
-        reader.analysis_reader(Arc::default()).unwrap().fill_cache();
-        assert_eq!(requests.load(Ordering::Relaxed), 3);
+        for _ in 0..2 {
+            reader.analysis_reader(Arc::default()).unwrap().fill_cache();
+            assert_eq!(requests.load(Ordering::Relaxed), 3);
+        }
         let mut replay = Vec::new();
         open().read_to_end(&mut replay).unwrap();
         assert_eq!(&replay[..], &bytes[..]);
         assert_eq!(requests.load(Ordering::Relaxed), 4);
+    }
+
+    #[test]
+    fn warm_preload_repairs_a_short_range_after_a_full_batch() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = crate::media_cache::MediaCache::new(root.path(), 1);
+        let requests = Arc::new(AtomicUsize::new(0));
+        let bytes: Arc<[u8]> = vec![47; (CHUNK * 10 + 700) as usize].into();
+        let mut reader =
+            StreamReader::new(ranges(bytes.clone(), requests.clone()), Arc::new(|| true), Arc::default()).unwrap();
+        reader.attach(Some((cache.audio.clone(), [1; 32])));
+        let background = reader.analysis_reader(Arc::default()).unwrap();
+        background.fill_cache();
+        assert_eq!(requests.load(Ordering::Relaxed), 11);
+        let (_, version) = reader.cache.as_ref().unwrap();
+        let id = key(&[version, &(9 * CHUNK).to_le_bytes()]);
+        assert!(cache.audio.put(&id, b"short"));
+        background.fill_cache();
+        assert_eq!(requests.load(Ordering::Relaxed), 12);
+        let mut replay = Vec::new();
+        reader.read_to_end(&mut replay).unwrap();
+        assert_eq!(&replay[..], &bytes[..]);
+        assert_eq!(requests.load(Ordering::Relaxed), 12);
     }
 
     #[test]

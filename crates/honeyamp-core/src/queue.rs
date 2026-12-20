@@ -23,6 +23,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::gain::{GainMode, GainSetting, choose_gain_mode};
+use crate::net::playback::Remote;
 
 /// What to play again at a natural track boundary.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -232,6 +233,60 @@ pub struct SnapshotEntry {
     pub group: Option<AlbumGroup>,
     /// The playlist it was queued with, if any.
     pub playlist: Option<PlaylistGroup>,
+}
+
+impl SnapshotEntry {
+    pub(crate) fn matches_row(
+        &self,
+        track: &Track,
+        group: Option<AlbumGroup>,
+        playlist: Option<&PlaylistGroup>,
+    ) -> bool {
+        self.group == group
+            && self.playlist.as_ref() == playlist
+            && self.track.key == track.key
+            && self.track.album_key == track.album_key
+            && self.track.path.as_os_str() == track.path.as_os_str()
+            && match (&self.track.remote, &track.remote) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b) || session_fields(a) == session_fields(b),
+                (None, None) => true,
+                _ => false,
+            }
+    }
+}
+
+// Match Remote's serialized fields. Destructure exhaustively so that new fields
+// require a decision here, too.
+fn session_fields(remote: &Remote) -> impl Eq + '_ {
+    let Remote {
+        explicit,
+        provider,
+        digest,
+        id,
+        artist_id,
+        album_id,
+        bitrate_kbps,
+        disc,
+        number,
+        title,
+        artist,
+        album,
+        duration_ms,
+        radio_cursor,
+        sequential,
+        extension,
+        liked: _,
+        actions: _,
+        artwork: _,
+        queue_context: _,
+        station_id: _,
+        event_context: _,
+    } = remote;
+    (
+        (provider, digest, id, artist_id, album_id, radio_cursor),
+        (title, artist, album, disc, number, explicit),
+        (bitrate_kbps, duration_ms, sequential, extension),
+    )
 }
 
 /// Everything needed to rebuild a queue, for session restore.
@@ -1114,14 +1169,16 @@ impl Queue {
         if fresh.is_empty() { self.rng.choice(candidates) } else { self.rng.choice(fresh) }
     }
 
-    /// Cursor movement alone needs no new copy of the entries or play order.
+    /// Cursor movement and transient source state need no new copy of the queue.
     pub(crate) fn matches_contents(&self, saved: &QueueSnapshot) -> bool {
         self.shuffle == saved.shuffle
             && self.order == saved.order
             && self.entries.len() == saved.entries.len()
-            && self.entries.iter().zip(&saved.entries).all(|(entry, old)| {
-                entry.group == old.group && entry.playlist == old.playlist && *entry.track == old.track
-            })
+            && self
+                .entries
+                .iter()
+                .zip(&saved.entries)
+                .all(|(entry, old)| old.matches_row(&entry.track, entry.group, entry.playlist.as_ref()))
     }
 
     pub(crate) fn cursor(&self) -> Cursor {

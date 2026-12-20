@@ -84,8 +84,11 @@ fn external_session_pauses_the_queue_until_explicit_resume() {
     h.wait("released", |h| h.state.external_session.is_none());
     assert_eq!(h.state.playback, Playback::Paused);
     assert_eq!(h.state.queue, queue);
+    let before = h.state.clone();
     h.player.command(Command::Play).expect("resume");
     h.wait("same track", |h| h.now() == Some("Alpha 1") && h.state.playback == Playback::Playing);
+    assert!(Arc::ptr_eq(&before.queue, &h.state.queue));
+    assert!(Arc::ptr_eq(&before.up_next, &h.state.up_next));
     h.player.shutdown();
 }
 

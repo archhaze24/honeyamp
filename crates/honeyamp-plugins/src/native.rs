@@ -3,9 +3,8 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -72,11 +71,65 @@ enum Event {
     Reply(Vec<u8>),
 }
 
+/// Shared by the worker and the independent cancellation watcher of one action.
+#[derive(Default)]
+pub struct ActionStop {
+    state: Mutex<StopState>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct StopState {
+    cancelled: bool,
+    dropped: bool,
+    tick: bool,
+}
+
+impl ActionStop {
+    pub fn cancelled(&self) -> bool {
+        self.state.lock().expect("action stop").cancelled
+    }
+
+    pub fn cancel(&self) {
+        self.state.lock().expect("action stop").cancelled = true;
+        self.changed.notify_all();
+    }
+
+    /// Deliver an external stop command on the next tick without killing the guest.
+    pub fn request_tick(&self) {
+        self.state.lock().expect("action stop").tick = true;
+        self.changed.notify_all();
+    }
+
+    pub fn wait_until(&self, until: Instant) -> Result<(), String> {
+        let state = self.state.lock().expect("action stop");
+        let (mut state, _) = self
+            .changed
+            .wait_timeout_while(state, until.saturating_duration_since(Instant::now()), |s| !s.cancelled && !s.tick)
+            .expect("action stop");
+        state.tick = false;
+        if state.cancelled {
+            return Err("Action stopped.".into());
+        }
+        Ok(())
+    }
+
+    fn wait_for_cancel(&self) -> bool {
+        let state = self.state.lock().expect("action stop");
+        self.changed.wait_while(state, |s| !s.cancelled && !s.dropped).expect("action stop").cancelled
+    }
+
+    fn process_dropped(&self) {
+        self.state.lock().expect("action stop").dropped = true;
+        self.changed.notify_all();
+    }
+}
+
 /// A resident native plugin with one request in flight at a time.
 pub struct Process {
     pub(crate) frame: Arc<Mutex<Option<Vec<u8>>>>,
     state: Arc<Mutex<State>>,
-    cancellation: Option<Arc<AtomicBool>>,
+    cancellation: Option<Arc<ActionStop>>,
     events: Receiver<Result<Event, String>>,
 }
 
@@ -111,8 +164,11 @@ impl State {
 
 impl Drop for Process {
     fn drop(&mut self) {
-        let cancelled = self.cancellation.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire));
+        let cancelled = self.cancellation.as_ref().is_some_and(|stop| stop.cancelled());
         let _ = self.state.lock().unwrap_or_else(|e| e.into_inner()).shutdown(cancelled);
+        if let Some(stop) = &self.cancellation {
+            stop.process_dropped();
+        }
     }
 }
 
@@ -157,7 +213,7 @@ impl Process {
 
     /// Reap the guest and release its executable even when the host worker is
     /// blocked on a network call or a system credential prompt.
-    pub fn watch_cancel(&mut self, stop: Arc<AtomicBool>, executable: tempfile::TempPath) -> Result<(), String> {
+    pub fn watch_cancel(&mut self, stop: Arc<ActionStop>, executable: tempfile::TempPath) -> Result<(), String> {
         if self.cancellation.is_some() {
             return Err("native plugin already has a cancellation watcher".into());
         }
@@ -166,10 +222,9 @@ impl Process {
         self.cancellation = Some(stop.clone());
         thread::Builder::new()
             .spawn(move || {
-                while !stop.load(Ordering::Acquire) && state.strong_count() != 0 {
-                    thread::sleep(Duration::from_millis(15));
-                }
-                if let Some(state) = state.upgrade() {
+                if stop.wait_for_cancel()
+                    && let Some(state) = state.upgrade()
+                {
                     let _ = state.lock().unwrap_or_else(|e| e.into_inner()).shutdown(true);
                 }
             })
@@ -184,7 +239,7 @@ impl Process {
         timeout: Duration,
         cancelled: impl Fn() -> bool,
     ) -> Result<Vec<u8>, String> {
-        let stopping = || self.cancellation.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire));
+        let stopping = || self.cancellation.as_ref().is_some_and(|stop| stop.cancelled());
         let result = self.request(request, timeout, || stopping() || cancelled());
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if result.is_err() {
@@ -370,10 +425,10 @@ mod tests {
             let executable = file.into_temp_path();
             let path = executable.to_path_buf();
             let mut process = Process::start(&path).unwrap();
-            let cancelled = Arc::new(AtomicBool::new(false));
+            let cancelled = Arc::new(ActionStop::default());
             process.watch_cancel(cancelled.clone(), executable).unwrap();
             assert_eq!(process.exchange(b"start", TIMEOUT, || false).unwrap(), b"ready");
-            cancelled.store(true, Ordering::Release);
+            cancelled.cancel();
             // Hold the Process without calling exchange or drop, as a blocked host would.
             let start = Instant::now();
             while path.exists() && start.elapsed() < TIMEOUT {
@@ -386,15 +441,47 @@ mod tests {
     }
 
     #[test]
+    fn dropping_a_finished_process_releases_the_watcher_without_cancelling() {
+        let mut process = Process::start(Path::new("/bin/cat")).unwrap();
+        let stop = Arc::new(ActionStop::default());
+        let file = tempfile::NamedTempFile::new().unwrap().into_temp_path();
+        process.watch_cancel(stop.clone(), file).unwrap();
+        drop(process);
+        let deadline = Instant::now() + TIMEOUT;
+        while Arc::strong_count(&stop) > 1 && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(Arc::strong_count(&stop), 1);
+        assert!(!stop.cancelled());
+    }
+
+    #[test]
+    fn cancellation_interrupts_the_tick_delay_and_persists() {
+        let stop = Arc::new(ActionStop::default());
+        let worker = stop.clone();
+        let (tx, rx) = mpsc::channel();
+        let deadline = Instant::now() + TIMEOUT;
+        let waiting = thread::spawn(move || {
+            tx.send(()).unwrap();
+            worker.wait_until(deadline)
+        });
+        rx.recv().unwrap();
+        stop.cancel();
+        assert!(waiting.join().unwrap().is_err());
+        assert!(stop.wait_until(deadline).is_err());
+        assert!(Instant::now() < deadline);
+    }
+
+    #[test]
     fn dropping_a_cancelled_process_waits_for_guest_cleanup() {
         let mut process = Process::start(Path::new("/bin/sh")).unwrap();
-        let token = Arc::new(AtomicBool::new(false));
+        let token = Arc::new(ActionStop::default());
         let file = tempfile::NamedTempFile::new().unwrap().into_temp_path();
         process.watch_cancel(token.clone(), file).unwrap();
         let script = b"echo ready; IFS= read -r line; case \"$line\" in *action.cancel*) exit 42 ;; *) exit 1 ;; esac";
         assert_eq!(process.exchange(script, TIMEOUT, || false).unwrap(), b"ready");
         let state = process.state.clone();
-        token.store(true, Ordering::Release);
+        token.cancel();
         drop(process);
         assert_eq!(state.lock().unwrap().child.try_wait().unwrap().unwrap().code(), Some(42));
     }

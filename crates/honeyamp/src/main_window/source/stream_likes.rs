@@ -55,12 +55,11 @@ pub(super) fn add_recent(page: &mut super::Page, recent: &[Item]) {
 }
 
 impl MainWindow {
-    pub(crate) fn set_stream_likes(&mut self, state: &PlayerState, cx: &mut Context<Self>) {
-        let source = api::active_library(cx);
+    pub(crate) fn remember_stream(&mut self, state: &PlayerState, cx: &mut Context<Self>) {
         if state.playback == honeyamp_core::player::Playback::Playing
             && let Some(remote) = state.now_playing.as_ref().and_then(|now| now.remote.as_deref())
-            && source.as_ref().is_some_and(|(id, digest)| *id == remote.provider && *digest == remote.digest)
             && self.source.listened.first().is_none_or(|i| i.id != remote.id)
+            && api::active_library(cx).is_some_and(|(id, digest)| id == remote.provider && digest == remote.digest)
         {
             let mut item = subject(remote);
             item.open = true;
@@ -69,6 +68,11 @@ impl MainWindow {
             self.source.listened.insert(0, item);
             self.source.listened.truncate(5);
         }
+    }
+
+    pub(crate) fn set_stream_likes(&mut self, state: &PlayerState, cx: &mut Context<Self>) {
+        self.remember_stream(state, cx);
+        let source = api::active_library(cx);
         let actions = source.as_ref().map(|s| api::item_actions(s, cx)).unwrap_or_default();
         let button = |remote: &Remote| {
             let (id, digest) = source.as_ref()?;

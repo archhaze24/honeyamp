@@ -521,9 +521,94 @@ pub(super) fn current_block_entry(view: &QueueView, key: &str, file: &std::path:
     block.tracks.iter().find(|row| row.key == key && row.file.as_deref() == Some(file)).map(|row| row.entry)
 }
 
+#[derive(Default)]
+pub(super) struct QueueRows {
+    positions: HashMap<EntryId, usize>,
+    rows: Vec<FormattedRow>,
+}
+
+struct FormattedRow {
+    source: Arc<honeyamp_core::player::QueueTrack>,
+    playlist_position: Option<usize>,
+    row: QueueTrack,
+}
+
+impl FormattedRow {
+    fn new(track: &Arc<honeyamp_core::player::QueueTrack>, playlist_position: Option<usize>) -> Self {
+        let row = QueueTrack {
+            disc: track.disc,
+            id: track.entry.0,
+            upcoming: None,
+            number: playlist_position
+                .or_else(|| track.number.map(usize::from))
+                .map(|number| number.to_string())
+                .unwrap_or_default()
+                .into(),
+            title: if track.remote.as_ref().is_some_and(|r| r.explicit) {
+                format!("{}  🅴", track.title).into()
+            } else {
+                track.title.clone().into()
+            },
+            artist: playlist_position.map(|_| track.artist.clone().into()),
+            duration: format::duration(seconds(track.duration)).into(),
+        };
+        Self { source: track.clone(), playlist_position, row }
+    }
+
+    fn matches(&self, track: &Arc<honeyamp_core::player::QueueTrack>, playlist_position: Option<usize>) -> bool {
+        let old = &self.source;
+        self.playlist_position == playlist_position
+            && (Arc::ptr_eq(old, track)
+                || (old.title == track.title
+                    && old.artist == track.artist
+                    && old.disc == track.disc
+                    && old.number == track.number
+                    && old.duration == track.duration
+                    && old.remote.as_ref().is_some_and(|r| r.explicit)
+                        == track.remote.as_ref().is_some_and(|r| r.explicit)))
+    }
+}
+
+impl QueueRows {
+    fn update(&mut self, view: &QueueView, next: &[EntryId]) {
+        let rows = view.albums.iter().flat_map(|block| {
+            block.tracks.iter().enumerate().map(move |(index, track)| (track, block.playlist.then_some(index + 1)))
+        });
+        if !self.rows.iter().map(|cached| cached.source.entry).eq(rows.clone().map(|(track, _)| track.entry)) {
+            self.positions.clear();
+            self.rows.clear();
+            for (index, (track, position)) in rows.enumerate() {
+                self.positions.insert(track.entry, index);
+                self.rows.push(FormattedRow::new(track, position));
+            }
+        } else {
+            for (cached, (track, position)) in self.rows.iter_mut().zip(rows) {
+                if !cached.matches(track, position) {
+                    *cached = FormattedRow::new(track, position);
+                } else {
+                    if !Arc::ptr_eq(&cached.source, track) {
+                        cached.source = track.clone();
+                    }
+                    cached.row.upcoming = None;
+                }
+            }
+        }
+        for (rank, entry) in next.iter().enumerate() {
+            if let Some(&index) = self.positions.get(entry) {
+                self.rows[index].row.upcoming = Some(rank);
+            }
+        }
+    }
+}
+
 /// The queue for the queue panel, with the playing track as `(block id, track)`.
-pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Option<(u64, usize)>, QueueTime) {
-    let order: HashMap<_, _> = next.iter().enumerate().map(|(rank, &entry)| (entry, rank)).collect();
+pub(super) fn queue(
+    view: &QueueView,
+    next: &[EntryId],
+    cache: &mut QueueRows,
+) -> (Vec<QueueAlbum>, Option<(u64, usize)>, QueueTime) {
+    cache.update(view, next);
+    let mut rows = cache.rows.iter();
     let mut time = QueueTime { empty: view.albums.is_empty(), ..QueueTime::default() };
     let mut playing = None;
     let albums = view
@@ -559,31 +644,14 @@ pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Opt
                 tracks: block
                     .tracks
                     .iter()
-                    .enumerate()
-                    .map(|(index, track)| {
-                        let upcoming = order.get(&track.entry).copied();
+                    .map(|track| {
+                        let row = &rows.next().expect("formatted queue row").row;
                         if track.current {
                             time.current = track.duration;
-                        } else if upcoming.is_some() {
+                        } else if row.upcoming.is_some() {
                             time.future += track.duration;
                         }
-                        QueueTrack {
-                            disc: track.disc,
-                            id: track.entry.0,
-                            upcoming,
-                            number: if block.playlist {
-                                (index + 1).to_string().into()
-                            } else {
-                                track.number.map(|number| number.to_string()).unwrap_or_default().into()
-                            },
-                            title: if track.remote.as_ref().is_some_and(|r| r.explicit) {
-                                format!("{}  🅴", track.title).into()
-                            } else {
-                                track.title.clone().into()
-                            },
-                            artist: block.playlist.then(|| track.artist.clone().into()),
-                            duration: format::duration(seconds(track.duration)).into(),
-                        }
+                        row.clone()
                     })
                     .collect(),
                 whole: block.whole || block.playlist,
@@ -947,7 +1015,7 @@ mod tests {
             year: Some(1999),
             cover_colour: None,
             cover: None,
-            tracks,
+            tracks: tracks.into_iter().map(Arc::new).collect(),
             whole: false,
         }
     }
@@ -975,7 +1043,7 @@ mod tests {
         let row = CoreTrack { artist: "Sky".into(), ..track(7, 42, true) };
         let mix = CoreBlock { playlist: true, title: "Mix".into(), year: None, ..block(7, vec![row]) };
         let view = QueueView { albums: vec![mix, block(8, vec![track(8, 1, false)])], ..QueueView::default() };
-        let (albums, playing, _) = queue(&view, &[]);
+        let (albums, playing, _) = queue(&view, &[], &mut QueueRows::default());
         assert_eq!(playing, Some((7, 0)));
         assert_eq!(albums[0].title.as_ref(), "Mix");
         assert_eq!(albums[0].tracks[0].number.as_ref(), "1");
@@ -996,15 +1064,16 @@ mod tests {
             track_count: 3,
             duration: Duration::from_secs(360),
         };
-        let (albums, playing, time) = queue(&view, &[EntryId(3)]);
+        let mut rows = QueueRows::default();
+        let (albums, playing, time) = queue(&view, &[EntryId(3)], &mut rows);
         assert_eq!(albums.len(), 2);
         assert_eq!(albums[0].detail.as_ref(), "1999 · 5:00");
         assert_eq!(playing, Some((1, 1)));
         // 150 s of the current track and the 60 s after it.
         assert_eq!(time.remaining(Duration::from_secs(50)).as_ref(), "3:30 left");
-        let empty = queue(&QueueView::default(), &[]).2;
+        let empty = queue(&QueueView::default(), &[], &mut QueueRows::default()).2;
         assert_eq!(empty.remaining(Duration::ZERO).as_ref(), "");
-        let (albums, _, shuffled) = queue(&view, &[EntryId(1)]);
+        let (albums, _, shuffled) = queue(&view, &[EntryId(1)], &mut rows);
         assert_eq!(albums[0].tracks[0].upcoming, Some(0));
         assert_eq!(albums[1].tracks[0].upcoming, None);
         assert_eq!(shuffled.remaining(Duration::from_secs(50)).as_ref(), "4:10 left");
@@ -1012,6 +1081,37 @@ mod tests {
         assert_eq!(shuffle_mode(Shuffle::Tracks), "Shuffle tracks");
         assert_eq!(shuffle_mode(Shuffle::Albums), "Shuffle albums");
         assert_eq!(shuffle_mode(Shuffle::Off), "");
+    }
+
+    #[test]
+    fn queue_switch_reuses_labels_but_refreshes_changed_metadata() {
+        // Long titles use shared storage instead of the inline string buffer.
+        let tracks = (1..=2273)
+            .map(|id| CoreTrack {
+                title: format!("A long title for a playlist track number {id}"),
+                ..track(id, 90, id == 1)
+            })
+            .collect();
+        let mut view = QueueView {
+            albums: vec![CoreBlock { playlist: true, ..block(1, tracks) }],
+            current: Some(EntryId(1)),
+            ..QueueView::default()
+        };
+        let mut rows = QueueRows::default();
+        let (before, _, _) = queue(&view, &[EntryId(2), EntryId(3)], &mut rows);
+        view.current = Some(EntryId(2));
+        Arc::make_mut(&mut view.albums[0].tracks[0]).current = false;
+        Arc::make_mut(&mut view.albums[0].tracks[1]).current = true;
+        let (after, playing, _) = queue(&view, &[EntryId(3)], &mut rows);
+        assert_eq!(playing, Some((1, 1)));
+        assert_eq!(after[0].tracks[1].upcoming, None);
+        assert_eq!(after[0].tracks[2].upcoming, Some(0));
+        for (old, new) in before[0].tracks.iter().zip(&after[0].tracks) {
+            assert_eq!(old.title.as_ptr(), new.title.as_ptr());
+        }
+        Arc::make_mut(&mut view.albums[0].tracks[2]).title = "Renamed".into();
+        let (updated, _, _) = queue(&view, &[], &mut rows);
+        assert_eq!(updated[0].tracks[2].title.as_ref(), "Renamed");
     }
 
     #[test]

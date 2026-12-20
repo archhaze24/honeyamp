@@ -213,6 +213,7 @@ struct Shared {
     /// The core reuses a snapshot until a queue or catalog edit. A new window
     /// still needs its own first copy, even when playback hasn't changed.
     shown_queue: Option<Arc<honeyamp_core::player::QueueView>>,
+    queue_rows: convert::QueueRows,
     queue_window: std::ops::Range<usize>,
     playlist_rows: Vec<(usize, usize, u64)>,
     queue_time: convert::QueueTime,
@@ -296,6 +297,7 @@ impl Shared {
             shown_entry: None,
             position: Duration::ZERO,
             shown_queue: None,
+            queue_rows: Default::default(),
             queue_window: 0..0,
             playlist_rows: Vec::new(),
             queue_time: Default::default(),
@@ -390,7 +392,7 @@ impl Shared {
         queue: &honeyamp_core::player::QueueView,
         next: &[EntryId],
     ) -> (Vec<honeyamp_ui::queue::QueueAlbum>, Option<(u64, usize)>) {
-        let (mut albums, playing, time) = convert::queue(queue, next);
+        let (mut albums, playing, time) = convert::queue(queue, next, &mut self.queue_rows);
         self.queue_time = time;
         // A moved block may be outside the old viewport until the animation
         // settles. Carry its current image only if the cover version still matches.
@@ -1129,6 +1131,8 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         window.set_queue_mode(convert::shuffle_mode(state.shuffle), cx);
         if albums.is_some() || changed {
             window.set_stream_likes(&state, cx);
+        } else if playback_changed {
+            window.remember_stream(&state, cx);
         }
         if let Some((albums, playing)) = albums {
             window.set_queue(albums, playing, remaining, cx);

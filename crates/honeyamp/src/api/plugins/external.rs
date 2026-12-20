@@ -6,13 +6,13 @@ use honeyamp_core::{
     command::Command,
     player::{Playback, PlayerState, Request},
 };
+use honeyamp_plugins::native::ActionStop;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, SyncSender},
     },
     time::{Duration, Instant},
@@ -78,6 +78,7 @@ pub(super) struct Worker {
 
 #[derive(Default)]
 struct Controls {
+    action: Arc<ActionStop>,
     pending: VecDeque<Value>,
     stopping: bool,
 }
@@ -90,6 +91,7 @@ impl Controls {
         self.pending.clear();
         self.pending.push_back(json!({"command":"stop"}));
         self.stopping = true;
+        self.action.request_tick();
         true
     }
 
@@ -107,9 +109,6 @@ impl Controls {
 }
 
 impl Worker {
-    pub(super) fn stopping(&self) -> bool {
-        self.commands.lock().expect("external controls").stopping
-    }
     pub(super) fn context(&mut self, context: &mut Value) {
         if let Some(command) = self.commands.lock().expect("external controls").pending.pop_front() {
             self.stopping = command["command"] == "stop";
@@ -182,14 +181,14 @@ pub(crate) fn snapshot(cx: &App) -> Option<&Snapshot> {
     session.acquired.then_some(&session.state)
 }
 
-pub(super) fn start(chip: u64, stopped: Arc<AtomicBool>, cx: &mut App) -> Worker {
+pub(super) fn start(chip: u64, stopped: Arc<ActionStop>, cx: &mut App) -> Worker {
     let (reports, rx) = async_channel::bounded::<Snapshot>(2);
     let (tx, grant) = mpsc::sync_channel(1);
-    let commands = Arc::new(Mutex::new(Controls::default()));
+    let commands = Arc::new(Mutex::new(Controls { action: stopped.clone(), ..Controls::default() }));
     let worker = Worker { reports, grant, commands: commands.clone(), acquired: false, stopping: false };
     cx.spawn(async move |cx| {
         while let Ok(state) = rx.recv().await {
-            if stopped.load(Ordering::Acquire) || rx.is_closed() {
+            if stopped.cancelled() || rx.is_closed() {
                 break;
             }
             cx.update(|cx| {
@@ -309,6 +308,16 @@ mod tests {
         }
         state.duration_ms = None;
         assert!(state.command(&Command::Seek(Change::By(-1))).is_none());
+    }
+
+    #[test]
+    fn stop_command_interrupts_the_tick_delay_without_cancelling_the_action() {
+        let mut queue = Controls::default();
+        queue.enqueue(json!({"command":"stop"}), 1).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        queue.action.wait_until(deadline).unwrap();
+        assert!(Instant::now() < deadline);
+        assert!(!queue.action.cancelled());
     }
 
     #[test]

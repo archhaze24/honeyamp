@@ -163,6 +163,35 @@ impl Store {
         bytes <= self.limit.load(Ordering::Relaxed)
     }
 
+    /// Validate consecutive preload hits and refresh their LRU positions in
+    /// one commit. No audio leaves the store. A miss or a damaged block ends
+    /// the prefix so the stream reader can fetch that exact range again.
+    pub(crate) fn refresh_prefix(&self, blocks: impl Iterator<Item = ([u8; 32], usize)>) -> usize {
+        let Some(mut db) = self.open().ok() else { return 0 };
+        let Ok(tx) = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate) else { return 0 };
+        let mut count = 0;
+        {
+            let Ok(mut read) = tx.prepare("SELECT checksum, data FROM entries WHERE id=?1 AND length(data)=?2") else {
+                return 0;
+            };
+            let Ok(mut touch) = tx.prepare("UPDATE entries SET used=(SELECT max(used)+1 FROM entries) WHERE id=?1")
+            else {
+                return 0;
+            };
+            for (id, len) in blocks {
+                let valid = read.query_row(params![id, len as i64], |row| {
+                    let checksum: [u8; 32] = row.get(0)?;
+                    Ok(row.get_ref(1)?.as_blob().is_ok_and(|bytes| key(&[bytes]) == checksum))
+                });
+                if !matches!(valid, Ok(true)) || touch.execute([id]).is_err() {
+                    break;
+                }
+                count += 1;
+            }
+        }
+        if tx.commit().is_ok() { count } else { 0 }
+    }
+
     pub(crate) fn put(&self, id: &[u8; 32], data: &[u8]) -> bool {
         !data.is_empty() && self.fits(data.len() as u64) && self.write(Some((id, data))).is_ok()
     }
@@ -249,6 +278,22 @@ mod tests {
         assert_eq!(reopened.usage().unwrap().audio_bytes, 5);
         reopened.clear(CacheKind::All).unwrap();
         assert_eq!(reopened.usage().unwrap(), CacheUsage::default());
+    }
+
+    #[test]
+    fn preloading_stops_at_missing_wrong_size_or_damaged_blocks_and_keeps_lru_order() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Store::new(root.path(), "ranges.sqlite", 6);
+        for i in 1..=3 {
+            assert!(store.put(&[i; 32], &[i; 2]));
+        }
+        let prefix = |blocks: &[(u8, usize)]| store.refresh_prefix(blocks.iter().map(|&(i, len)| ([i; 32], len)));
+        assert_eq!(prefix(&[(1, 2), (3, 2), (4, 2), (2, 2)]), 2);
+        assert!(store.put(&[4; 32], &[4; 2]));
+        assert!(store.get(&[2; 32], 2).is_none());
+        assert_eq!(prefix(&[(1, 1)]), 0);
+        store.open().unwrap().execute("UPDATE entries SET data=x'0000' WHERE id=?1", [[3u8; 32]]).unwrap();
+        assert_eq!(prefix(&[(1, 2), (3, 2), (4, 2)]), 1);
     }
 
     #[test]

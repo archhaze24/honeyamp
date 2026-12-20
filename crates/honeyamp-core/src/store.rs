@@ -15,7 +15,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -500,7 +500,7 @@ pub struct Session {
 pub struct UserStore {
     conn: Connection,
     /// Queue rows committed by this connection and SQLite's data_version at that time.
-    saved_queue: Option<(Weak<QueueSnapshot>, i64)>,
+    saved_queue: Option<(Arc<QueueSnapshot>, i64)>,
 }
 
 impl UserStore {
@@ -846,7 +846,7 @@ impl UserStore {
         cursor: Cursor,
         position: Duration,
     ) -> Result<(), StoreError> {
-        self.write_session(library, queue, cursor, position, Some(Arc::downgrade(queue)))
+        self.write_session(library, queue, cursor, position, Some(queue))
     }
 
     fn write_session(
@@ -855,7 +855,7 @@ impl UserStore {
         queue: &QueueSnapshot,
         cursor: Cursor,
         position: Duration,
-        identity: Option<Weak<QueueSnapshot>>,
+        identity: Option<&Arc<QueueSnapshot>>,
     ) -> Result<(), StoreError> {
         let (kind, at) = match cursor {
             Cursor::At(at) => ("at", to_i64(at)?),
@@ -866,18 +866,33 @@ impl UserStore {
         // session invalidate saved_queue directly, including retagged keys.
         let transaction = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: i64 = transaction.pragma_query_value(None, "data_version", |row| row.get(0))?;
-        if let (Some((saved, previous)), Some(current)) = (&self.saved_queue, &identity)
+        let previous_queue = if let (Some((saved, previous)), Some(current)) = (&self.saved_queue, identity)
             && *previous == version
-            && saved.ptr_eq(current)
+            && (Arc::ptr_eq(saved, current)
+                || (saved.shuffle == queue.shuffle
+                    && saved.entries.len() == queue.entries.len()
+                    && saved.order == queue.order))
             && transaction.execute(
                 "UPDATE session SET cursor_kind = ?1, cursor_position = ?2, position_ms = ?3
                  WHERE active = 1 AND library = ?4",
                 params![kind, at, millis, library],
             )? == 1
         {
-            transaction.commit()?;
-            return Ok(());
-        }
+            if Arc::ptr_eq(saved, current) {
+                transaction.commit()?;
+                return Ok(());
+            }
+            Some(saved)
+        } else {
+            transaction.execute("DELETE FROM session_entries WHERE library = ?1", [library])?;
+            transaction.execute("UPDATE session SET active = 0 WHERE active = 1 AND library != ?1", [library])?;
+            transaction.execute(
+                "INSERT OR REPLACE INTO session(library, active, cursor_kind, cursor_position, shuffle, position_ms)
+                 VALUES (?5, 1, ?1, ?2, ?3, ?4)",
+                params![kind, at, queue.shuffle.name(), millis, library],
+            )?;
+            None
+        };
         let mut play_positions = vec![None; queue.entries.len()];
         for (position, &index) in queue.order.iter().enumerate() {
             match play_positions.get_mut(index) {
@@ -885,20 +900,19 @@ impl UserStore {
                 _ => return Err(StoreError::CorruptSession("the play order is not a permutation")),
             }
         }
-        transaction.execute("DELETE FROM session_entries WHERE library = ?1", [library])?;
-        transaction.execute("UPDATE session SET active = 0 WHERE active = 1 AND library != ?1", [library])?;
-        transaction.execute(
-            "INSERT OR REPLACE INTO session(library, active, cursor_kind, cursor_position, shuffle, position_ms)
-             VALUES (?5, 1, ?1, ?2, ?3, ?4)",
-            params![kind, at, queue.shuffle.name(), millis, library],
-        )?;
         {
             let mut insert = transaction.prepare(
-                "INSERT INTO session_entries(list_index, play_position, track_key, album_key, path, group_id, group_size, \
-                 remote_json, playlist_id, playlist_name, source_playlist_id, source_entry_id, library) \
+                "INSERT OR REPLACE INTO session_entries(list_index, play_position, track_key, album_key, path, \
+                 group_id, group_size, remote_json, playlist_id, playlist_name, source_playlist_id, source_entry_id, library) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             )?;
             for (index, (entry, position)) in queue.entries.iter().zip(&play_positions).enumerate() {
+                // List index identifies the occurrence even if several rows share a track key.
+                if let Some(saved) = previous_queue
+                    && saved.entries[index].matches_row(&entry.track, entry.group, entry.playlist.as_ref())
+                {
+                    continue;
+                }
                 let position = position.ok_or(StoreError::CorruptSession("the play order misses a track"))?;
                 let path =
                     entry.track.path.to_str().ok_or_else(|| StoreError::PathNotUnicode(entry.track.path.clone()))?;
@@ -931,7 +945,7 @@ impl UserStore {
             }
         }
         transaction.commit()?;
-        self.saved_queue = identity.map(|queue| (queue, version));
+        self.saved_queue = identity.map(|queue| (queue.clone(), version));
         Ok(())
     }
 
@@ -1386,11 +1400,7 @@ mod tests {
         assert_eq!(store.output_delay_correction("odd").expect("read"), 0);
     }
 
-    #[test]
-    fn restored_streams_keep_the_provider_and_position_without_the_url() {
-        let (_dir, path) = temp();
-        let mut store = UserStore::open(&path).unwrap();
-        let mut saved = session();
+    fn remote_track() -> crate::net::playback::Remote {
         let stream = honeyamp_plugins::source::Stream {
             sequential: true,
             url: "https://cdn.example.org/test.wav?token=transient".into(),
@@ -1406,7 +1416,15 @@ mod tests {
             bitrate_kbps: Some(192),
             extension: "wav".into(),
         };
-        let remote = crate::net::playback::Remote::new("example.music".into(), [13; 32], "SongA".into(), &stream);
+        crate::net::playback::Remote::new("example.music".into(), [13; 32], "SongA".into(), &stream)
+    }
+
+    #[test]
+    fn restored_streams_keep_the_provider_and_position_without_the_url() {
+        let (_dir, path) = temp();
+        let mut store = UserStore::open(&path).unwrap();
+        let mut saved = session();
+        let remote = remote_track();
         let mut stored = remote.clone();
         stored.artwork = None;
         let stored = std::sync::Arc::new(stored);
@@ -1494,6 +1512,58 @@ mod tests {
     }
 
     #[test]
+    fn session_refresh_writes_only_the_changed_occurrence() {
+        let mut store = UserStore::open(":memory:").unwrap();
+        let mut item = remote_track();
+        item.artwork = None;
+        let entry = SnapshotEntry { track: Arc::new(item.clone()).queued(), group: None, playlist: None };
+        let mut queue = crate::queue::Queue::from_snapshot(
+            QueueSnapshot {
+                entries: vec![entry; 2273],
+                order: (0..2273).rev().collect(),
+                cursor: Cursor::At(0),
+                shuffle: Shuffle::Tracks,
+            },
+            fastrand::Rng::with_seed(1),
+        )
+        .unwrap();
+        let before = Arc::new(queue.snapshot());
+        store.save_playback("music", &before, before.cursor, Duration::ZERO).unwrap();
+        let changes = |store: &UserStore| -> i64 {
+            store.conn.query_row("SELECT total_changes()", [], |row| row.get(0)).unwrap()
+        };
+        let initial = changes(&store);
+        let mut transient = remote_track();
+        transient.liked = Some(true);
+        transient.actions = Some(vec!["unlike".into()]);
+        queue.refresh_remote(0, Arc::new(transient));
+        assert!(queue.matches_contents(&before));
+        item.bitrate_kbps = Some(320);
+        queue.refresh_remote(1, Arc::new(item));
+        assert!(!queue.matches_contents(&before));
+        drop(before);
+        let updated = Arc::new(queue.snapshot());
+        store.save_playback("music", &updated, updated.cursor, Duration::ZERO).unwrap();
+        assert_eq!(changes(&store) - initial, 2);
+        let saved = store.load_session().unwrap().unwrap().queue;
+        assert_eq!(saved.entries[0], saved.entries[2]);
+        assert_eq!(saved.entries[1], updated.entries[1]);
+        assert_eq!(saved.order, updated.order);
+    }
+
+    #[test]
+    fn session_row_changes_stay_in_the_active_library() {
+        let mut store = UserStore::open(":memory:").unwrap();
+        let mut queue = Arc::new(session().queue);
+        store.save_playback("first", &queue, queue.cursor, Duration::ZERO).unwrap();
+        store.save_playback("second", &queue, queue.cursor, Duration::ZERO).unwrap();
+        Arc::make_mut(&mut queue).entries[2].playlist.as_mut().unwrap().origin = Some((4, 8));
+        store.save_playback("second", &queue, queue.cursor, Duration::ZERO).unwrap();
+        assert_eq!(store.load_session().unwrap().unwrap().queue, *queue);
+        assert_eq!(store.load_session_for(Some("first")).unwrap().unwrap().1.queue, session().queue);
+    }
+
+    #[test]
     fn session_progress_after_an_external_write_replaces_the_whole_queue() {
         let (_dir, path) = temp();
         let mut store = UserStore::open(&path).unwrap();
@@ -1508,7 +1578,8 @@ mod tests {
     #[test]
     fn failed_session_write_cannot_mark_an_unsaved_queue_as_persisted() {
         let mut store = UserStore::open(":memory:").unwrap();
-        store.save_session(&session()).unwrap();
+        let previous = Arc::new(session().queue);
+        store.save_playback("", &previous, previous.cursor, session().position).unwrap();
         let mut changed = session();
         changed.queue.entries[0].track.key = "replacement".into();
         let queue = Arc::new(changed.queue.clone());

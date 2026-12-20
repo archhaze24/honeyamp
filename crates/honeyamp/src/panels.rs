@@ -4,15 +4,12 @@ use gpui::{
     App, FocusHandle, Global, KeyDownEvent, KeyUpEvent, MouseButton, ObjectFit, RenderImage, div, img, prelude::*, px,
 };
 use honeyamp_core::audio::PanelAudio;
+use honeyamp_plugins::native::ActionStop;
 use honeyamp_ui::images::{ImageStore, render_image};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, VecDeque},
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
+    sync::{Arc, Mutex, mpsc},
     time::Duration,
 };
 
@@ -64,7 +61,7 @@ struct Panel {
     size: (u32, u32),
     name: String,
     focus: FocusHandle,
-    stop: Arc<AtomicBool>,
+    stop: Arc<ActionStop>,
     input: Arc<Mutex<Input>>,
     image: Option<Arc<RenderImage>>,
 }
@@ -79,7 +76,7 @@ pub(crate) fn active(cx: &App) -> bool {
 pub(crate) struct Worker {
     id: u64,
     name: String,
-    stop: Arc<AtomicBool>,
+    stop: Arc<ActionStop>,
     input: Arc<Mutex<Input>>,
     size: Option<(u32, u32)>,
     null: bool,
@@ -112,7 +109,7 @@ fn decode(size: (u32, u32), bytes: &[u8]) -> Result<(Arc<RenderImage>, &[u8]), S
 }
 
 impl Worker {
-    pub fn new(id: u64, stop: Arc<AtomicBool>, name: &str, cx: &App) -> Self {
+    pub fn new(id: u64, stop: Arc<ActionStop>, name: &str, cx: &App) -> Self {
         Self {
             id,
             name: name.into(),
@@ -153,7 +150,7 @@ impl Worker {
             }
             return Ok(());
         };
-        if !allowed || self.stop.load(Ordering::Acquire) {
+        if !allowed || self.stop.cancelled() {
             return Err("panel unavailable".into());
         }
         let size = dimensions(panel)?;
@@ -205,7 +202,7 @@ pub(crate) struct Update {
     size: (u32, u32),
     name: String,
     input: Arc<Mutex<Input>>,
-    stop: Arc<AtomicBool>,
+    stop: Arc<ActionStop>,
     image: Option<Arc<RenderImage>>,
     tx: mpsc::SyncSender<bool>,
 }
@@ -213,7 +210,7 @@ impl Update {
     pub fn apply(self, cx: &mut App) {
         let Some(main) = app::main_window(cx) else { return };
         let _ = main.update(cx, |view, window, cx| {
-            if self.stop.load(Ordering::Acquire) || !view.panel_available() {
+            if self.stop.cancelled() || !view.panel_available() {
                 return;
             }
             if !active(cx) {
@@ -310,7 +307,7 @@ pub(crate) fn overlay(window: &mut gpui::Window, cx: &App) -> Option<impl IntoEl
                 cx.stop_propagation();
                 let key = event.keystroke.key.as_str();
                 if key == "escape" {
-                    stop.store(true, Ordering::Release);
+                    stop.cancel();
                 } else if !event.is_held
                     && let Ok(mut state) = input.lock()
                 {
@@ -355,7 +352,7 @@ pub(crate) fn overlay(window: &mut gpui::Window, cx: &App) -> Option<impl IntoEl
                                     .child(honeyamp_i18n::tr("panel-close"))
                                     .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                         cx.stop_propagation();
-                                        close.store(true, Ordering::Release);
+                                        close.cancel();
                                     }),
                             ),
                     )

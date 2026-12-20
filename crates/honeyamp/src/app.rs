@@ -379,8 +379,8 @@ struct VaultQueue(Option<async_channel::Receiver<()>>);
 impl Global for VaultQueue {}
 
 /// Called on the login worker. GPUI's open_url cannot report launch errors.
-pub(crate) fn open_account_browser(url: String, stop: &std::sync::atomic::AtomicBool) -> Result<(), String> {
-    if stop.load(std::sync::atomic::Ordering::Acquire) || !url.starts_with("https://") {
+pub(crate) fn open_account_browser(url: String, cancelled: bool) -> Result<(), String> {
+    if cancelled || !url.starts_with("https://") {
         return Err("Sign-in cancelled.".into());
     }
     launch_browser(&url).then_some(()).ok_or_else(|| "Cannot open the browser.".into())

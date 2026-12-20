@@ -1,12 +1,12 @@
 //! A controller can replace only the character it just entered in this field.
-use super::{Worker, app, keystroke};
+use super::{ActionStop, Worker, app, keystroke};
 use gpui::{App, Focusable, KeyUpEvent, Keystroke, PlatformInput};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::Ordering,
         mpsc::{self, SyncSender},
     },
     time::{Duration, Instant},
@@ -72,18 +72,15 @@ impl Reply {
 
 pub(crate) struct PluginInput {
     request: Request,
-    stop: Arc<AtomicBool>,
+    stop: Arc<ActionStop>,
     deadline: Instant,
     reply: SyncSender<Reply>,
 }
 
 impl PluginInput {
     pub(crate) fn apply(self, cx: &mut App) {
-        let result = if self.stop.load(Ordering::Acquire) || Instant::now() >= self.deadline {
-            None
-        } else {
-            self.request.apply(cx)
-        };
+        let result =
+            if self.stop.cancelled() || Instant::now() >= self.deadline { None } else { self.request.apply(cx) };
         let _ = self.reply.send(result.unwrap_or(Reply::Rejected));
     }
 }

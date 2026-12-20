@@ -404,7 +404,7 @@ impl Resident<'_> {
     }
 
     /// Stop the child even if a host request is still waiting for a response.
-    pub fn watch_cancel(&mut self, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<(), String> {
+    pub fn watch_cancel(&mut self, stop: std::sync::Arc<native::ActionStop>) -> Result<(), String> {
         let path = self.path.take().ok_or("already watching cancellation")?;
         self.process.watch_cancel(stop, path)
     }

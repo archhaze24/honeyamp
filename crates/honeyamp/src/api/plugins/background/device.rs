@@ -1,5 +1,5 @@
 //! Only the login worker can show a user code. The private polling code stays in core.
-use super::{Directory, Ordering, Running};
+use super::{Directory, Running};
 use gpui::{prelude::*, *};
 use honeyamp_i18n::tr;
 
@@ -20,7 +20,7 @@ fn active(cx: &App) -> Option<(&Running, &Code)> {
         .background
         .running
         .values()
-        .filter(|run| !run.stop.load(Ordering::Acquire))
+        .filter(|run| !run.stop.cancelled())
         .filter_map(|run| Some((run, run.device.as_ref()?)))
         .max_by_key(|(run, _)| run.chip)
 }
@@ -31,13 +31,13 @@ fn act(chip: u64, cancel: bool, cx: &mut App) {
         .background
         .running
         .values_mut()
-        .find(|r| r.chip == chip && !r.stop.load(Ordering::Acquire))
+        .find(|r| r.chip == chip && !r.stop.cancelled())
     else {
         return;
     };
     let Some(code) = &mut run.device else { return };
     if cancel {
-        run.stop.store(true, Ordering::Release);
+        run.stop.cancel();
         run.device = None;
     } else {
         code.copied = true;

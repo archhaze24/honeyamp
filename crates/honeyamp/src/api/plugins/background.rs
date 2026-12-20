@@ -10,6 +10,7 @@ use honeyamp_core::{paths, store::PlaylistTrack};
 use honeyamp_plugins::{
     Host, Permission,
     manifest::{ActionMode, ActionTarget},
+    native::ActionStop,
     registry::Installed,
 };
 use honeyamp_ui::task_chip::TaskChip;
@@ -45,7 +46,7 @@ struct Spec {
 
 struct Running {
     chip: u64,
-    stop: Arc<AtomicBool>,
+    stop: Arc<ActionStop>,
     digest: [u8; 32],
     progress: Option<Progress>,
     device: Option<device::Code>,
@@ -102,7 +103,7 @@ impl Actions {
                 .get(key)
                 .is_none_or(|s| s.digest != run.digest || (!s.auto && old.get(key).is_some_and(|o| o.auto)))
             {
-                run.stop.store(true, Ordering::Release);
+                run.stop.cancel();
             }
         }
         self.specs
@@ -137,7 +138,7 @@ pub(crate) fn stop_plugins(cx: &mut App) {
         if Some(run.chip) == external {
             continue;
         }
-        run.stop.store(true, Ordering::Release);
+        run.stop.cancel();
     }
     // Never join a worker waiting for the UI thread.
     let start = Instant::now();
@@ -146,7 +147,7 @@ pub(crate) fn stop_plugins(cx: &mut App) {
         std::thread::sleep(Duration::from_millis(5));
     }
     for run in actions.running.values() {
-        run.stop.store(true, Ordering::Release);
+        run.stop.cancel();
     }
 }
 
@@ -181,7 +182,7 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
     let (key, run) = actions
         .running
         .iter()
-        .filter(|(k, r)| r.progress.is_some() && !r.stop.load(Ordering::Acquire) && actions.specs.contains_key(*k))
+        .filter(|(k, r)| r.progress.is_some() && !r.stop.cancelled() && actions.specs.contains_key(*k))
         .min_by_key(|(k, _)| match actions.specs[*k].mode {
             ActionMode::Login => 0,
             ActionMode::Service => 2,
@@ -207,7 +208,7 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
         tooltip: honeyamp_i18n::format("card-stop", &[("progress", message.to_owned().into())]).into(),
         on_click: Some(Rc::new(move |_, cx| {
             if !super::external::stop(chip, cx) {
-                stop.store(true, Ordering::Release);
+                stop.cancel();
             }
         })),
     })
@@ -219,7 +220,7 @@ struct Worker {
     input: input::Session,
     changes: Arc<super::rules::Revisions>,
     player: PlayerHost,
-    stop: Arc<AtomicBool>,
+    stop: Arc<ActionStop>,
     focused: Arc<AtomicBool>,
 }
 
@@ -249,7 +250,7 @@ impl Host for Worker {
         self.player.deadline()
     }
     fn cancelled(&self) -> bool {
-        self.stop.load(Ordering::Acquire)
+        self.stop.cancelled()
     }
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         if matches!(method, "input.key" | "input.text") {
@@ -353,7 +354,7 @@ impl Worker {
                 honeyamp_core::net::account::login(
                     &account,
                     &honeyamp_core::net::account::Binding::new(&registry, &key.0, spec.digest)?,
-                    |url| crate::app::open_account_browser(url, &self.stop),
+                    |url| crate::app::open_account_browser(url, self.cancelled()),
                     |code| tx.try_send(Update::DeviceCode(code)).map_err(|_| "Sign-in cancelled.".to_owned()),
                     || !self.cancelled() && self.player.online.allowed(),
                 )?;
@@ -403,12 +404,7 @@ impl Worker {
             let Some(delay) = reply.get("next_ms") else { return Ok(reply) };
             let delay = delay.as_u64().ok_or("invalid action interval")?.clamp(16, 1000);
             let until = if self.panel.active() { start } else { Instant::now() } + Duration::from_millis(delay);
-            while Instant::now() < until && !self.external.stopping() {
-                if self.cancelled() {
-                    return Err("Action stopped.".into());
-                }
-                std::thread::sleep(until.saturating_duration_since(Instant::now()).min(Duration::from_millis(25)));
-            }
+            self.stop.wait_until(until)?;
             context = json!({});
         }
     }
@@ -450,7 +446,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     if let Some(run) = actions.running.get(&key) {
         let (chip, stop) = (run.chip, run.stop.clone());
         if !super::external::stop(chip, cx) {
-            stop.store(true, Ordering::Release);
+            stop.cancel();
         }
         return Ok(());
     }
@@ -461,11 +457,11 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     if spec.mode == ActionMode::Logout {
         for (other, run) in &actions.running {
             if other.0 == id && actions.specs.get(other).is_some_and(|s| s.mode == ActionMode::Login) {
-                run.stop.store(true, Ordering::Release);
+                run.stop.cancel();
             }
         }
     }
-    let stop = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(ActionStop::default());
     actions.serial += 1;
     let chip = u64::MAX - actions.serial;
     let focused = actions.focused.clone();
@@ -514,7 +510,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
         while let Ok(update) = rx.recv().await {
             cx.update(|cx| {
                 let actions = &mut cx.default_global::<Directory>().background;
-                let Some(run) = actions.running.get_mut(&key).filter(|r| !r.stop.load(Ordering::Acquire)) else {
+                let Some(run) = actions.running.get_mut(&key).filter(|r| !r.stop.cancelled()) else {
                     return;
                 };
                 match update {
@@ -532,7 +528,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
         cx.update(|cx| {
             let actions = &mut cx.default_global::<Directory>().background;
             let Some(run) = actions.running.remove(&key) else { return };
-            let stopped = run.stop.load(Ordering::Acquire);
+            let stopped = run.stop.cancelled();
             let current = actions.specs.get(&key).is_some_and(|s| s.digest == digest);
             let signed_in = !stopped && current && result.is_ok() && actions.specs[&key].mode == ActionMode::Login;
             super::external::finish(chip, cx);

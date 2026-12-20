@@ -292,7 +292,7 @@ pub struct QueueAlbum {
     /// The album's cover, for a thumbnail.
     pub cover: Option<CoverKey>,
     /// The tracks in list order.
-    pub tracks: Vec<QueueTrack>,
+    pub tracks: Vec<Arc<QueueTrack>>,
     /// Whether the block is the whole album: all its tracks, in album order. Such a block
     /// can be shown collapsed to one line.
     pub whole: bool,
@@ -344,6 +344,45 @@ impl QueueView {
             .map(|row| row.entry)
     }
 
+    /// Entry IDs survive cursor moves and shuffle. The player discards this
+    /// snapshot on a catalog change or when restoring a fresh set of IDs.
+    pub(crate) fn updated(&self, queue: &Queue, catalog: &Catalog, current: Option<usize>) -> Self {
+        if self.track_count != queue.len() {
+            return Self::new(queue, catalog, current);
+        }
+        let mut view = self.clone();
+        view.current = current.and_then(|index| queue.entry_id(index));
+        let rows = view.albums.iter_mut().flat_map(|block| block.tracks.iter_mut().enumerate());
+        for (index, (position, row)) in rows.enumerate() {
+            if queue.entry_id(index) != Some(row.entry)
+                || (index > 0 && queue.same_block(index - 1, index) != (position > 0))
+            {
+                return Self::new(queue, catalog, current);
+            }
+            // Stream refreshes replace links, likes and artwork on this occurrence.
+            if let Some(item) = queue.track(index).and_then(|track| track.remote.as_ref())
+                && let Some(old) = &row.remote
+                && !Arc::ptr_eq(old, item)
+            {
+                if old.title != item.title
+                    || old.artist != item.artist
+                    || old.album != item.album
+                    || old.number != item.number
+                    || old.disc != item.disc
+                    || old.duration_ms != item.duration_ms
+                    || old.queue_context != item.queue_context
+                {
+                    return Self::new(queue, catalog, current);
+                }
+                Arc::make_mut(row).remote = Some(item.clone());
+            }
+            if row.current != (current == Some(index)) {
+                Arc::make_mut(row).current = current == Some(index);
+            }
+        }
+        view
+    }
+
     /// Builds the view of `queue` with the display data from `catalog`; `current` is the
     /// index of the track shown as playing.
     pub(crate) fn new(queue: &Queue, catalog: &Catalog, current: Option<usize>) -> QueueView {
@@ -390,6 +429,7 @@ impl QueueView {
                 queue_track.duration = Duration::from_millis(remote.duration_ms);
             }
             view.duration += queue_track.duration;
+            let queue_track = Arc::new(queue_track);
             match (view.albums.last_mut(), playlist) {
                 (Some(block), _) if queue.same_block(index - 1, index) => block.tracks.push(queue_track),
                 (_, Some(playlist)) => view.albums.push(QueueAlbum {
@@ -519,6 +559,25 @@ mod tests {
     }
 
     #[test]
+    fn switching_repeated_tracks_only_copies_the_two_playing_markers() {
+        use crate::queue::Selection;
+        let catalog = library(&[AlbumSpec::new("One", "A", 2000).tracks(&["1"])]);
+        let song = catalog.queue_tracks(catalog.albums()[0]).remove(0);
+        let mut queue = Queue::new();
+        queue.apply_selection(vec![Selection::Playlist("Mix".into(), vec![(None, song); 2273])], None);
+        let before = QueueView::new(&queue, &catalog, Some(0));
+        let after = before.updated(&queue, &catalog, Some(1));
+        assert_eq!(after, QueueView::new(&queue, &catalog, Some(1)));
+        let reused = before.albums[0]
+            .tracks
+            .iter()
+            .zip(&after.albums[0].tracks)
+            .filter(|(old, new)| Arc::ptr_eq(old, new))
+            .count();
+        assert_eq!(reused, 2271);
+    }
+
+    #[test]
     fn playlist_streams_share_the_local_tracks_block() {
         let catalog = library(&[AlbumSpec::new("One", "A", 2000).tracks(&["1"])]);
         let mut tracks = catalog.queue_tracks(catalog.albums()[0]);
@@ -563,7 +622,9 @@ mod tests {
         let patch = honeyamp_plugins::source::ItemState { liked: true, actions: vec!["unlike".into()] };
         assert!(!queue.update_likes(&("example.music".into(), [2; 32]), "stream", &patch));
         assert!(queue.update_likes(&("example.music".into(), [1; 32]), "stream", &patch));
-        let updated = QueueView::new(&queue, &catalog, Some(1));
+        let updated = view.updated(&queue, &catalog, Some(2));
+        assert_eq!(updated, QueueView::new(&queue, &catalog, Some(2)));
+        assert!(Arc::ptr_eq(&view.albums[0].tracks[0], &updated.albums[0].tracks[0]));
         assert!(updated.albums[0].tracks[0].remote.is_none());
         for track in &updated.albums[0].tracks[1..] {
             let item = track.remote.as_ref().unwrap();
