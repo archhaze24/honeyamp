@@ -56,6 +56,8 @@ impl Browser {
         }
         let name = if let Some(title) = section {
             title.to_owned()
+        } else if loc.is_history() {
+            loc.page.heading.as_ref()?.title.clone()
         } else if let Request::Browse { tab, .. } = &loc.request {
             self.descriptor.as_ref()?.tabs.iter().find(|t| t.id == *tab)?.title.clone()
         } else {
@@ -183,10 +185,15 @@ impl View {
 }
 
 impl Location {
+    fn is_history(&self) -> bool {
+        matches!(&self.request, Request::Detail { id, .. } if id == super::history::ALL)
+    }
+
     fn queue_rows(&self, range: Range<usize>, index: usize) -> (Vec<Item>, usize) {
         let offset = index - range.start;
         let (mut rows, start) = playable_rows(&self.page.items[range], offset);
         if (self.native.artist.is_some()
+            || self.is_history()
             || self.page.subject.as_deref().is_some_and(|s| s.kind == Kind::Artist)
             || matches!(self.request, Request::Browse { .. }) && !self.page.sections.is_empty())
             && let Some(prefix) = rows.get_mut(..=start)
@@ -223,7 +230,7 @@ impl Location {
             return None;
         }
         if matches!(self.request, Request::Browse { .. } | Request::Detail { .. })
-            && (page.liked_collection || self.native.artist.is_some())
+            && (page.liked_collection || self.native.artist.is_some() || self.is_history())
             && page.sections.is_empty()
         {
             return Some(0..page.items.len());
@@ -239,8 +246,10 @@ impl Location {
             .then_some(0..page.items.len());
         }
         let section = page.sections.partition_point(|s| s.start <= index).checked_sub(1)?;
+        let rows = &page.sections[section];
+        let recent = section == 1 && rows.start == 1 && page.recent_title.as_ref() == Some(&rows.title);
         if !(matches!(self.request, Request::Detail { .. })
-            || matches!(self.request, Request::Browse { .. }) && page.sections[section].liked_collection)
+            || matches!(self.request, Request::Browse { .. }) && (rows.liked_collection || recent))
         {
             return None;
         }

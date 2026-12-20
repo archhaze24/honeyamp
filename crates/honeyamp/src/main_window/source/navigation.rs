@@ -359,6 +359,7 @@ pub(super) fn header(
     let selected = loc.selected_category();
     let (bar, hover) = hover_surface(if actions { "source-actions" } else { "source-links" }, window, cx, |_, _, _| {});
     let mut bar = bar.flex().flex_wrap().items_center().gap_2().pb_2().when(!actions, |bar| bar.pt_3().flex_none());
+    let mut heading = None;
     if let Some(previous) = source.history.last().filter(|_| !actions) {
         if loc.page.heading.is_none()
             && let Request::Detail { id, .. } = &loc.request
@@ -371,7 +372,7 @@ pub(super) fn header(
                 .map(|l| &l.title)
                 .or_else(|| previous.page.items.iter().find(|item| &item.id == id).map(|item| &item.title));
             if let Some(title) = title {
-                bar = bar.child(
+                heading = Some(
                     div()
                         .max_w(px(280.))
                         .truncate()
@@ -434,6 +435,9 @@ pub(super) fn header(
                     ))
                 }),
         );
+        if matches!(control, Control::Back) {
+            bar = bar.children(heading.take());
+        }
     }
     Some(bar)
 }

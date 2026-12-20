@@ -200,5 +200,14 @@ mod tests {
         let Some(Reply::Page(all)) = history.page(&req, Some(&home)) else { panic!() };
         assert_eq!(all.items.len(), LIMIT);
         assert_eq!(all.items.last().unwrap().id, "track:10");
+        let loc = super::super::Location {
+            request: Request::Browse { tab: "home".into(), cursor: None },
+            page: home,
+            cursor: 3,
+            native: Default::default(),
+        };
+        assert_eq!(loc.track_list(3), Some(1..6));
+        let full = super::super::Location { request: req, page: *all, ..loc };
+        assert_eq!(full.track_list(3), Some(0..LIMIT));
     }
 }
