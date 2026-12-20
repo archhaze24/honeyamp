@@ -28,7 +28,11 @@ pub(super) struct Service {
     // the catalog keeps its ID when a later collection page includes it.
     personal: Vec<usize>,
     pub(super) hold_order: bool,
-    first_id: u64,
+    next_id: u64,
+    ids: Vec<u64>,
+    previous: Vec<(Item, u64)>,
+    catalog: Vec<usize>,
+    groups: Vec<(Kind, Vec<usize>)>,
 }
 
 struct Indexed {
@@ -67,10 +71,46 @@ fn plays_result(item: &Item, choice: SearchChoice) -> bool {
         return false;
     }
     match item.kind {
-        Kind::Track => item.play,
+        Kind::Track => item.play && choice != SearchChoice::PlayFromLine,
+        Kind::Album | Kind::Playlist => item.open && choice == SearchChoice::PlayFromLine,
         Kind::Artist => item.open && choice != SearchChoice::PlayFromLine,
         _ => false,
     }
+}
+
+pub(super) fn alternate(item: &Item) -> Option<&'static str> {
+    Some(match item.kind {
+        Kind::Artist => "app-open-artist",
+        Kind::Track if item.open && item.play => "app-open-track",
+        Kind::Album => "app-play-album",
+        Kind::Playlist => "playlist-play",
+        _ => return None,
+    })
+}
+
+fn open_label(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Album => "app-open-album",
+        Kind::Playlist => "app-open-playlist",
+        Kind::Artist => "app-open-artist",
+        Kind::Track => "app-open-track",
+        _ => "ui-open",
+    }
+}
+
+fn category(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Artist => "app-artists",
+        Kind::Album => "app-albums",
+        Kind::Track => "app-tracks",
+        Kind::Playlist => "app-playlists",
+        _ => "source-catalog",
+    }
+}
+
+fn rank(title: &str, query: &str, kind: Kind, personal: bool) -> (bool, bool, bool, bool, bool) {
+    let exact = !query.is_empty() && title == query;
+    (!(exact && kind == Kind::Album), !exact, !personal, !title.starts_with(query), !title.contains(query))
 }
 
 fn kind_label(kind: Kind) -> &'static str {
@@ -83,12 +123,18 @@ fn kind_label(kind: Kind) -> &'static str {
     })
 }
 
-fn append_catalog(hits: &mut Vec<Item>, items: impl IntoIterator<Item = Item>) {
-    for item in items {
-        if accessible(&item) && !hits.iter().any(|old| old.id == item.id && old.kind == item.kind) {
+fn append_catalog(hits: &mut Vec<Item>, items: impl IntoIterator<Item = Item>) -> Vec<usize> {
+    let mut catalog = Vec::new();
+    for item in items.into_iter().filter(accessible) {
+        let index = hits.iter().position(|old| old.kind == item.kind && old.id == item.id).unwrap_or_else(|| {
             hits.push(item);
+            hits.len() - 1
+        });
+        if !catalog.contains(&index) {
+            catalog.push(index);
         }
     }
+    catalog
 }
 
 fn include_personal<'a>(
@@ -102,8 +148,7 @@ fn include_personal<'a>(
             break;
         }
         let index = match hits.iter().position(|old| old.id == item.id && old.kind == item.kind) {
-            // After keyboard navigation, moving an existing result to another
-            // heading can displace the selection even at scroll offset zero.
+            // Keep the current ranking after keyboard navigation.
             Some(_) if hold_order => continue,
             Some(index) => index,
             None => {
@@ -113,6 +158,37 @@ fn include_personal<'a>(
         };
         if !personal.contains(&index) {
             personal.push(index);
+        }
+    }
+}
+
+fn group_results(
+    groups: &mut Vec<(Kind, Vec<usize>)>,
+    hits: &[Item],
+    personal: &[usize],
+    catalog: &[usize],
+    query: &str,
+    hold_order: bool,
+) {
+    let mut order = personal.to_vec();
+    order.extend(catalog.iter().copied().filter(|i| !personal.contains(i)));
+    if !hold_order {
+        groups.clear();
+        order.sort_by_cached_key(|&i| {
+            let item = &hits[i];
+            rank(&item.title.to_lowercase(), query, item.kind, personal.contains(&i) || item.liked == Some(true))
+        });
+    }
+    // The best match sets the category order. Once the user navigates,
+    // append within each category without moving any existing choice.
+    for i in order {
+        let kind = hits[i].kind;
+        if let Some((_, group)) = groups.iter_mut().find(|(k, _)| *k == kind) {
+            if !group.contains(&i) {
+                group.push(i);
+            }
+        } else {
+            groups.push((kind, vec![i]));
         }
     }
 }
@@ -178,7 +254,11 @@ impl Service {
             hits: Vec::new(),
             personal: Vec::new(),
             hold_order: false,
-            first_id: 1,
+            next_id: 1,
+            ids: Vec::new(),
+            previous: Vec::new(),
+            catalog: Vec::new(),
+            groups: Vec::new(),
             covers: None,
             attempted: HashSet::new(),
         }
@@ -187,29 +267,45 @@ impl Service {
     fn collect(&mut self, query: &str) {
         let query = query.trim().to_lowercase();
         let mut matches: Vec<_> = self.index.iter().filter(|row| row.matches(&query)).collect();
-        if !query.is_empty() {
-            matches.sort_by_key(|row| {
-                let title = &row.text[..row.title_len];
-                (title != query, !title.starts_with(&query), !title.contains(&query))
-            });
+        if !self.hold_order {
+            self.personal.clear();
+        }
+        if !self.hold_order && !query.is_empty() {
+            matches.sort_by_key(|row| rank(&row.text[..row.title_len], &query, row.item.kind, true));
         }
         include_personal(&mut self.hits, &mut self.personal, matches.into_iter().map(|row| &row.item), self.hold_order);
+        for item in &self.hits[self.ids.len()..] {
+            let id = self
+                .previous
+                .iter()
+                .find(|(old, _)| old.kind == item.kind && old.id == item.id && old.artwork == item.artwork)
+                .map(|(_, id)| *id)
+                .unwrap_or_else(|| {
+                    let id = self.next_id;
+                    self.next_id += 1;
+                    id
+                });
+            self.ids.push(id);
+        }
+        group_results(&mut self.groups, &self.hits, &self.personal, &self.catalog, &query, self.hold_order);
+    }
+
+    fn hit(&self, id: u64) -> Option<&Item> {
+        self.hits.get(self.ids.iter().position(|&candidate| candidate == id)?)
     }
 
     fn sections(&self) -> Vec<SearchSection> {
         let mut sections = Vec::new();
-        let catalog: Vec<_> = (0..self.hits.len()).filter(|i| !self.personal.contains(i)).collect();
-        for (range, label) in [(&self.personal, "source-collection"), (&catalog, "source-catalog")] {
-            if range.is_empty() {
-                continue;
-            }
+        for (kind, range) in &self.groups {
+            let label = category(*kind);
             let rows = range
                 .iter()
                 .map(|&index| {
                     let item = &self.hits[index];
                     SearchRow {
-                        id: self.first_id + index as u64,
-                        title: item.display_title().into(),
+                        id: self.ids[index],
+                        title: item.title.clone().into(),
+                        explicit: item.explicit,
                         subtitle: item.subtitle.clone().unwrap_or_default().into(),
                         matches: Vec::new(),
                         meta: SearchMeta::Text(
@@ -221,11 +317,11 @@ impl Service {
                         action: tr(match item.kind {
                             Kind::Track if item.play => "app-play-track",
                             Kind::Artist => "app-play-artist",
-                            _ => "ui-open",
+                            kind => open_label(kind),
                         })
                         .into(),
                         round: item.kind == Kind::Artist,
-                        colors: honeyamp_ui::album_grid::fallback_colors(index),
+                        colors: honeyamp_ui::album_grid::fallback_colors(self.ids[index] as usize),
                         missing_cover: item.artwork.is_none(),
                         artist_picture: None,
                         covers: Vec::new(),
@@ -233,7 +329,7 @@ impl Service {
                     }
                 })
                 .collect();
-            sections.push(SearchSection { title: tr(label).into(), count: "".into(), rows });
+            sections.push(SearchSection { title: tr(label).into(), count: range.len().to_string().into(), rows });
         }
         sections
     }
@@ -246,14 +342,18 @@ impl PopupWindow {
 
     pub(super) fn service_search(&mut self, source: SourceId, cx: &mut Context<Self>) {
         // A click from the last frame must never resolve to a different source's row.
-        let first_id = self.service.as_ref().map_or(1, |s| s.first_id + s.hits.len() as u64 + 1);
+        let next_id = self.service.as_ref().map_or(1, |s| s.next_id);
         if self.current_service(cx).is_none() {
             self.popup.update(cx, |popup, cx| popup.service_results(Vec::new(), "", true, cx));
             self.service = Some(Service::new(source, cx));
         }
         let Some(service) = self.service.as_mut() else { return };
-        service.first_id = first_id;
-        service.hits.clear();
+        service.next_id = next_id;
+        if !service.hits.is_empty() {
+            service.previous = service.hits.drain(..).zip(service.ids.drain(..)).collect();
+        }
+        service.groups.clear();
+        service.catalog.clear();
         service.personal.clear();
         service.hold_order = false;
         service.catalog_done = self.query.trim().is_empty();
@@ -292,7 +392,7 @@ impl PopupWindow {
                     let Some(service) = this.service.as_mut() else { return };
                     service.catalog_done = true;
                     if let Some(Reply::Page(page)) = result {
-                        append_catalog(&mut service.hits, page.items);
+                        service.catalog = append_catalog(&mut service.hits, page.items);
                     } else {
                         service.catalog_error = true;
                     }
@@ -308,7 +408,13 @@ impl PopupWindow {
             return;
         }
         let Some(service) = self.service.as_mut() else { return };
+        let previous = service.groups.clone();
         service.collect(&self.query);
+        // Most collection pages add no visible matches. Leave the current
+        // highlight, cover requests and scroll animation alone in that case.
+        if !reset && !service.catalog_error && !previous.is_empty() && previous == service.groups {
+            return;
+        }
         let unavailable = service.ready.is_closed() && !service.searchable;
         let pending = !unavailable && service.hits.is_empty() && (service.indexing || !service.catalog_done);
         let summary = if unavailable {
@@ -341,8 +447,10 @@ impl PopupWindow {
         let wanted: Vec<_> = ids
             .iter()
             .filter_map(|&id| {
-                let row = service.hits.get(id.checked_sub(service.first_id)? as usize)?;
-                if service.attempted.contains(&id) {
+                let row = service.hit(id)?;
+                if service.attempted.contains(&id)
+                    || self.popup.read(cx).result(id).is_some_and(|r| !r.covers.is_empty())
+                {
                     return None;
                 }
                 Some((id, row.artwork.clone()?))
@@ -386,12 +494,12 @@ impl PopupWindow {
     pub(super) fn service_selection(&self, cx: &App) -> Option<&Item> {
         let service = self.current_service(cx)?;
         let id = self.popup.read(cx).selected_id()?;
-        service.hits.get(id.checked_sub(service.first_id)? as usize)
+        service.hit(id)
     }
 
     pub(super) fn service_menu(&self, id: u64, cx: &Context<Self>) -> Option<(&'static str, Vec<MenuItem>)> {
         let service = self.current_service(cx)?;
-        let item = service.hits.get(id.checked_sub(service.first_id)? as usize)?;
+        let item = service.hit(id)?;
         let action = |label, command: Command, choice| {
             let hint = mouse::shortcut_hint(cx, KeyContext::Search, &command);
             let host = cx.weak_entity();
@@ -413,15 +521,31 @@ impl PopupWindow {
             ]);
         }
         if item.open || item.album_id.is_some() {
-            let open = if item.kind == Kind::Artist { Command::PlayFromLine } else { Command::ShowInWindow(None) };
-            items.push(action("app-window", open, SearchChoice::ShowInWindow));
+            let primary = !plays_result(item, SearchChoice::Play);
+            let open = if primary {
+                Command::Activate
+            } else if item.open {
+                Command::PlayFromLine
+            } else {
+                Command::ShowInWindow(None)
+            };
+            items.push(action(
+                if item.open { open_label(item.kind) } else { "app-open-album" },
+                open,
+                SearchChoice::ShowInWindow,
+            ));
+            if plays_result(item, SearchChoice::PlayFromLine)
+                && let Some(label) = alternate(item)
+            {
+                items.push(action(label, Command::PlayFromLine, SearchChoice::PlayFromLine));
+            }
         }
         Some((kind_label(item.kind), items))
     }
 
     pub(super) fn activate_service(&self, id: u64, choice: SearchChoice, cx: &mut App) -> bool {
         let Some(service) = self.current_service(cx) else { return false };
-        let Some(item) = id.checked_sub(service.first_id).and_then(|i| service.hits.get(i as usize)) else {
+        let Some(item) = service.hit(id) else {
             return false;
         };
         if plays_result(item, choice) {
@@ -442,10 +566,11 @@ impl PopupWindow {
             } else {
                 return false;
             };
+            let artist = (item.kind == Kind::Album).then(|| item.artist_id.clone()).flatten();
             let source = service.source.clone();
             cx.defer(move |cx| {
                 if api::active_library(cx).as_ref() == Some(&source) {
-                    let _ = dispatch::open_target(Some(player::LinkTarget::Source(source, id, None)), cx);
+                    let _ = dispatch::open_target(Some(player::LinkTarget::Source(source, id, artist)), cx);
                 }
             });
         }
@@ -477,6 +602,34 @@ mod tests {
         assert!(!plays_result(&item, SearchChoice::ShowInWindow));
         item.kind = Kind::Album;
         assert!(!plays_result(&item, SearchChoice::Play));
+        assert!(plays_result(&item, SearchChoice::PlayFromLine));
+        item.kind = Kind::Playlist;
+        assert!(!plays_result(&item, SearchChoice::Play));
+        assert!(plays_result(&item, SearchChoice::PlayFromLine));
+        item.kind = Kind::Track;
+        item.play = true;
+        assert!(!plays_result(&item, SearchChoice::PlayFromLine));
+    }
+
+    #[test]
+    fn exact_album_beats_a_saved_track_and_saved_editions_win_ties() {
+        let album = rank("blue", "blue", Kind::Album, false);
+        assert!(album < rank("blue", "blue", Kind::Track, true));
+        assert!(album < rank("blue deluxe", "blue", Kind::Album, true));
+        assert!(rank("blue", "blue", Kind::Album, true) < album);
+    }
+
+    #[test]
+    fn late_exact_album_leads_until_the_user_moves() {
+        let mut hits = [track("saved"), track("catalog"), track("edition")];
+        hits[2].kind = Kind::Album;
+        let mut groups = Vec::new();
+        group_results(&mut groups, &hits, &[0], &[1, 0], "синий свет", false);
+        assert_eq!(groups, [(Kind::Track, vec![0, 1])]);
+        group_results(&mut groups, &hits, &[0, 2], &[1, 0], "синий свет", true);
+        assert_eq!(groups, [(Kind::Track, vec![0, 1]), (Kind::Album, vec![2])]);
+        group_results(&mut groups, &hits, &[0, 2], &[1, 0], "синий свет", false);
+        assert_eq!(groups, [(Kind::Album, vec![2]), (Kind::Track, vec![0, 1])]);
     }
 
     #[test]

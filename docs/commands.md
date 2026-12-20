@@ -14,6 +14,9 @@ marks the one in use as `current`.
 
 In the palette, type `source` to list your local library and enabled music sources. Select one and press Enter.
 Browsing another source leaves the current track playing. Use `resume-library` to resume the selected library's queue.
+Use `sync` to refresh the selected service's collection after you change it on another device.
+Use `data-saver on` to skip preloading upcoming tracks and reduce searches as you type.
+The current track can still download in full for its waveform. Use `data-saver off` to resume preloading.
 
 Suggestions that match alike are ordered by how often and how lately you ran them from the palette, so the commands
 you use come up first; with nothing typed, the commands you run most (with the arguments you gave them) come first,

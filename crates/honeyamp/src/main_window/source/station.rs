@@ -31,13 +31,16 @@ fn colors(cover: CoverColors) -> CoverColors {
 
 pub(in crate::main_window) fn thumbnail() -> Option<Arc<RenderImage>> {
     // Crop the bright part of the ribbon to a square for the queue.
-    let pixels = field(DEFAULT, 0);
+    crop(&field(DEFAULT, 0))
+}
+
+fn crop(pixels: &[u8]) -> Option<Arc<RenderImage>> {
     let crop =
         pixels.as_chunks::<{ WIDTH * 4 }>().0.iter().flat_map(|row| row[144 * 4..(144 + ROWS) * 4].iter().copied());
     images::render_image(ROWS as u32, ROWS as u32, crop.collect())
 }
 
-// Eight low-resolution fields per palette, 480 KiB of RGBA in total. The
+// Eight fields per palette, 480 KiB of RGBA plus 112.5 KiB of square crops. The
 // compositor interpolates adjacent fields without uploading pixels per frame.
 const FRAMES: usize = 8;
 const WIDTH: usize = 256;
@@ -46,6 +49,7 @@ const ROWS: usize = 60;
 struct Aurora {
     colors: CoverColors,
     frames: [Option<Arc<RenderImage>>; FRAMES],
+    thumbnails: [Option<Arc<RenderImage>>; FRAMES],
 }
 
 struct Transition {
@@ -56,6 +60,7 @@ struct Transition {
 
 #[derive(Default)]
 pub(super) struct Light {
+    playing: Cell<bool>,
     poster: OnceCell<Option<Arc<RenderImage>>>,
     textures: RefCell<Option<Transition>>,
     time: Cell<Option<honeyamp_ui::motion::Time>>,
@@ -126,8 +131,7 @@ fn field(colors: CoverColors, frame: usize) -> Vec<u8> {
     pixels
 }
 
-fn texture(colors: CoverColors, i: usize, cx: &App) -> Option<Arc<RenderImage>> {
-    let rgba = field(colors, i);
+fn texture(rgba: Vec<u8>, cx: &App) -> Option<Arc<RenderImage>> {
     let image = images::render_image(WIDTH as u32, ROWS as u32, rgba)?;
     ImageStore::track(cx, &image);
     Some(image)
@@ -135,17 +139,20 @@ fn texture(colors: CoverColors, i: usize, cx: &App) -> Option<Arc<RenderImage>> 
 
 impl Aurora {
     fn new(colors: CoverColors) -> Self {
-        Self { colors, frames: Default::default() }
+        Self { colors, frames: Default::default(), thumbnails: Default::default() }
     }
 
     // Only the two neighbours of the current phase are visible. A paused
     // station never needs the rest, even when its cover changes.
-    fn frame(&mut self, index: usize, cx: &App) -> Option<&Arc<RenderImage>> {
-        let slot = &mut self.frames[index];
-        if slot.is_none() {
-            *slot = texture(self.colors, index, cx);
+    fn frame(&mut self, index: usize, round: bool, cx: &App) -> Option<&Arc<RenderImage>> {
+        if self.frames[index].is_none() {
+            let pixels = field(self.colors, index);
+            let image = crop(&pixels)?;
+            ImageStore::track(cx, &image);
+            self.thumbnails[index] = Some(image);
+            self.frames[index] = texture(pixels, cx);
         }
-        slot.as_ref()
+        if round { self.thumbnails[index].as_ref() } else { self.frames[index].as_ref() }
     }
 }
 
@@ -165,14 +172,20 @@ impl Light {
         self.intensity.set(Some(intensity + (target - intensity) * (1. - (-dt * 18.).exp())));
     }
 
-    fn draw(&self, active: Option<bool>, window: &Window, cx: &App) -> Div {
+    fn draw(&self, active: Option<bool>, round: bool, window: &Window, cx: &App) -> Div {
         let mut layer = div().absolute().inset_0();
         let picture = |image: &Arc<RenderImage>| {
-            img(image.clone()).absolute().inset_0().size_full().object_fit(ObjectFit::Fill).rounded_xl()
+            img(image.clone())
+                .absolute()
+                .inset_0()
+                .size_full()
+                .object_fit(ObjectFit::Fill)
+                .rounded_xl()
+                .when(round, |image| image.rounded_full())
         };
         let Some(playing) = active else {
             return layer
-                .children(self.poster.get_or_init(|| texture(DEFAULT, 0, cx)).as_ref().map(picture))
+                .children(self.poster.get_or_init(|| texture(field(DEFAULT, 0), cx)).as_ref().map(picture))
                 .child(dim(0.87));
         };
         let clock = Clock::global(cx);
@@ -191,7 +204,8 @@ impl Light {
             });
             light.fade = clock.tween_at(now, 0., 1., Motion::TINT);
         }
-        if playing && !clock.reduce_motion() && !power::still(cx) {
+        let moving = playing && !clock.reduce_motion() && !power::still(cx);
+        if moving {
             let dt = self.time.replace(Some(now)).map_or(0., |last| now.since(last).min(0.08));
             let levels = spectrum::levels(window, cx, "station glow", power::Pace::Visual);
             let bass = super::super::about::beat(&levels);
@@ -200,6 +214,7 @@ impl Light {
             honeyamp_ui::debug::animate_at(window, cx, "station light", power::Pace::Visual);
         } else {
             self.time.set(None);
+            light.fade = Tween::fixed(1.);
         }
         let phase = self.phase.get();
         let intensity = self.intensity.get().unwrap_or(0.87);
@@ -213,13 +228,13 @@ impl Light {
         for (field, amount) in layers {
             for (offset, opacity) in weights(phase.fract(), amount).into_iter().enumerate() {
                 if opacity > 0.
-                    && let Some(image) = field.frame((phase as usize + offset) % FRAMES, cx)
+                    && let Some(image) = field.frame((phase as usize + offset) % FRAMES, round, cx)
                 {
                     layer = layer.child(picture(image).opacity(opacity));
                 }
             }
         }
-        layer.child(dim(intensity))
+        layer.child(dim(intensity).when(round, |shade| shade.rounded_full()))
     }
 }
 
@@ -229,7 +244,19 @@ fn dim(intensity: f32) -> Div {
 
 pub(super) const HEIGHT: f32 = 144.;
 
+struct Thumbnail(std::rc::Rc<Light>);
+
+impl Render for Thumbnail {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.0.draw(Some(self.0.playing.get()), true, window, cx)
+    }
+}
+
 impl Browser {
+    pub(in crate::main_window) fn station_view(&self, cx: &mut App) -> AnyView {
+        cx.new(|_| Thumbnail(self.station_light.clone())).into()
+    }
+
     pub(super) fn station_status(&self, id: &str, cx: &mut App) -> Option<(bool, String)> {
         let (provider, digest) = self.selected.as_ref()?;
         let state = player::with(cx, |p, _| p.snapshot())?.state;
@@ -245,10 +272,10 @@ impl Browser {
 impl MainWindow {
     pub(in crate::main_window) fn refresh_station(&mut self, playing: Option<bool>, cx: &mut Context<Self>) {
         if let Some(playing) = playing {
-            if self.source.station_playing == playing {
+            if self.source.station_light.playing.replace(playing) == playing {
                 return;
             }
-            self.source.station_playing = playing;
+            self.queue.update(cx, |_, cx| cx.notify());
         }
         if self.source.active
             && self.source.current.as_ref().is_some_and(|loc| loc.page.items.iter().any(|i| i.kind == Kind::Station))
@@ -306,7 +333,7 @@ pub(super) fn card(
         .rounded_xl()
         .border_1()
         .border_color(p.white(0.08 + 0.34 * focus))
-        .child(source.station_light.draw(active, window, cx))
+        .child(source.station_light.draw(active, false, window, cx))
         .child(div().absolute().inset_0().rounded_xl().bg(linear_gradient(
             90.,
             linear_color_stop(rgba(0x0b0718ed), 0.),
@@ -362,6 +389,22 @@ pub(super) fn card(
 #[cfg(test)]
 mod tests {
     use super::{CoverColors, Light, Rgb, colors, field, weights};
+
+    #[test]
+    fn queue_thumbnail_uses_the_same_ribbon_pixels_at_each_phase() {
+        let palette = colors(CoverColors { primary: Rgb::hex(0x413b21), secondary: Rgb::hex(0x794542) });
+        for phase in 0..super::FRAMES {
+            let pixels = field(palette, phase);
+            let image = super::crop(&pixels).unwrap();
+            let bytes = image.as_bytes(0).unwrap();
+            assert_eq!(bytes.len(), super::ROWS * super::ROWS * 4);
+            for (row, line) in bytes.as_chunks::<{ super::ROWS * 4 }>().0.iter().enumerate() {
+                let offset = (row * super::WIDTH + 144) * 4;
+                let [r, g, b, a] = pixels[offset..offset + 4] else { unreachable!() };
+                assert_eq!(line[..4], [b, g, r, a]);
+            }
+        }
+    }
 
     #[test]
     fn first_frame_after_pause_keeps_the_last_light() {

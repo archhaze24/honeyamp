@@ -79,6 +79,8 @@ pub enum SearchMeta {
 /// One search result.
 #[derive(Clone)]
 pub struct SearchRow {
+    /// Whether to show the explicit content badge beside the title.
+    pub explicit: bool,
     /// No album artwork exists, as opposed to a thumbnail still loading.
     pub missing_cover: bool,
     /// Identifies the result; events name the result by it, so that one chosen
@@ -289,6 +291,8 @@ pub struct SearchShortcutHints {
     pub play_next: Option<SearchShortcutHint>,
     /// Open the selected result in the main window.
     pub show_in_window: Option<SearchShortcutHint>,
+    /// Service action bound to the same shortcut as playing a lyric hit.
+    pub alternate: Option<&'static str>,
     /// Play a lyric hit from its line.
     pub play_from_line: Option<SearchShortcutHint>,
     /// Play by zero-based position among fully visible results.
@@ -834,14 +838,21 @@ impl SearchPopup {
         reset: bool,
         cx: &mut Context<Self>,
     ) {
+        if reset {
+            self.visible_service_rows.clear();
+        }
+        let previous: HashMap<_, _> = self.sections.iter().flat_map(|s| &s.rows).map(|r| (r.id, r)).collect();
         for row in sections.iter_mut().flat_map(|s| &mut s.rows) {
-            if let Some(old) = self.result(row.id) {
+            if let Some(old) = previous.get(&row.id) {
                 row.covers.clone_from(&old.covers);
             }
         }
         let clock = Clock::global(cx);
         let now = clock.now();
-        let fade = service_reveal(clock, now);
+        // Replacing a populated list must never leave a blank frame. The
+        // list opacity already animates the transition out of a pending query.
+        let replacing = (reset || self.has_pending_results()) && self.layout.rows > 0;
+        let fade = if replacing { Tween::fixed(1.) } else { service_reveal(clock, now) };
         self.arrivals = sections
             .iter()
             .flat_map(|s| &s.rows)
@@ -1072,7 +1083,7 @@ impl SearchPopup {
                     let section = &self.sections[section];
                     content.push(
                         div()
-                            .opacity(section.rows.first().map_or(1., |r| arrival(r.id)))
+                            .opacity(section.rows.iter().map(|r| arrival(r.id)).fold(0., f32::max))
                             .absolute()
                             .left(px(LIST_PAD_X))
                             .top(px(top))
@@ -1164,6 +1175,7 @@ impl SearchPopup {
                         .line_height(px(title_text.line))
                         .text_color(if selected { palette.text } else { palette.text_2 })
                         .child(highlighted(crate::format::label(data.title.clone()), &data.matches, palette.text));
+                    let title = crate::controls::rated_title(title, data.explicit, palette.text_2);
                     let subtitle = div()
                         .truncate()
                         .text_size(px(subtitle_text.size))
@@ -1223,18 +1235,20 @@ impl SearchPopup {
                     let slot = self.quick_picks.iter().position(|&pick| pick == Some(id));
                     let row_play = slot.and_then(|i| row_shortcut(&self.shortcuts.row_play, i, self.held));
                     let row_enqueue = slot.and_then(|i| row_shortcut(&self.shortcuts.row_enqueue, i, self.held));
-                    let selected_play =
-                        self.shortcuts.play.as_ref().filter(|_| !pending && selected && row_enqueue.is_none());
-                    let badge = |hint: &SearchShortcutHint, label: &'static str| {
+                    let alternate = held_alternate(&self.shortcuts, self.held);
+                    let selected_play = alternate
+                        .or(self.shortcuts.play.as_ref())
+                        .filter(|_| !pending && selected && row_enqueue.is_none());
+                    let badge = |hint: &SearchShortcutHint, key: &'static str, label: SharedString| {
                         div()
-                            .id((label, id))
+                            .id((key, id))
                             .flex()
                             .min_w_0()
                             .overflow_hidden()
                             .items_center()
                             .gap(px(3.0))
                             .children(hint.caps().map(HintKey::kbd))
-                            .tooltip(move |_, cx| Tooltip::view(label, cx))
+                            .tooltip(move |_, cx| Tooltip::view(label.clone(), cx))
                     };
                     let (row, amount) = crate::controls::hover_surface(("result", id), window, cx, |_, _, _| {});
                     content.push(
@@ -1267,8 +1281,16 @@ impl SearchPopup {
                             .child(cover)
                             .child(main)
                             .children(meta)
-                            .children(row_play.or(selected_play).map(|hint| badge(hint, tr("ui-play"))))
-                            .children(row_enqueue.map(|hint| badge(hint, tr("ui-enqueue"))))
+                            .children(row_play.or(selected_play).map(|hint| {
+                                let label = self
+                                    .shortcuts
+                                    .alternate
+                                    .filter(|_| selected && alternate.is_some() && row_play.is_none())
+                                    .map(SharedString::from)
+                                    .unwrap_or_else(|| data.action.clone());
+                                badge(hint, "activate", label)
+                            }))
+                            .children(row_enqueue.map(|hint| badge(hint, "enqueue", tr("ui-enqueue").into())))
                             .into_any_element(),
                     );
                 }
@@ -1597,6 +1619,11 @@ fn hidden_hints(shortcuts: &SearchShortcutHints, held: Modifiers, rows: usize) -
     FooterHints { hints, name_rank: 5 }
 }
 
+fn held_alternate(shortcuts: &SearchShortcutHints, held: Modifiers) -> Option<&SearchShortcutHint> {
+    shortcuts.alternate?;
+    shortcuts.play_from_line.as_ref().filter(|hint| hint.modifiers == held)
+}
+
 /// A held modifier can reveal per-row shortcuts, related facets, or both.
 fn search_hints(
     shortcuts: &SearchShortcutHints,
@@ -1610,7 +1637,8 @@ fn search_hints(
     let row_play = active_row(&shortcuts.row_play);
     let row_enqueue = active_row(&shortcuts.row_enqueue);
     let show_related = held.modified() && related.iter().any(|hint| hint.modifiers == held);
-    let contextual = held.modified() && (show_related || row_play || row_enqueue);
+    let contextual =
+        held.modified() && (show_related || row_play || row_enqueue || held_alternate(shortcuts, held).is_some());
     let mut hints = Vec::new();
     if row_play {
         hints.push(FooterHint::new(0, Vec::new(), tr("ui-play-keys")));
@@ -1626,7 +1654,9 @@ fn search_hints(
     };
     if let Some(action) = action {
         hints.extend(active_hint(&shortcuts.play, 0, action));
-        if from_line {
+        if let Some(label) = shortcuts.alternate {
+            hints.extend(active_hint(&shortcuts.play_from_line, if contextual { 0 } else { 1 }, label.into()));
+        } else if from_line {
             hints.extend(active_hint(
                 &shortcuts.play_from_line,
                 if contextual { 5 } else { 1 },
@@ -2316,6 +2346,16 @@ mod tests {
         assert_eq!(play.hints, [FooterHint::new(0, Vec::new(), "Play with the keys shown on each row")]);
         let enqueue = search_hints(&shortcuts, &[], ctrl_shift, 1, action, false);
         assert_eq!(enqueue.hints, [FooterHint::new(0, Vec::new(), "Queue with the keys shown on each row")]);
+    }
+
+    #[test]
+    fn command_prioritizes_the_selected_service_action() {
+        let mut shortcuts = selected_shortcuts();
+        shortcuts.alternate = Some("Play album");
+        let held = Modifiers { platform: true, ..Default::default() };
+        let hints = search_hints(&shortcuts, &[], held, 1, Some("Open album".into()), false);
+        assert_eq!(hints.hints[0].label.as_ref(), "Play album");
+        assert!(!hints.hints.iter().any(|hint| hint.label.as_ref() == "Open album"));
     }
 
     #[test]

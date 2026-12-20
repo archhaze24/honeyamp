@@ -602,6 +602,7 @@ impl Registry {
         }
         let mut input = json!({"cursor":cursor});
         if m.provides["honeyamp.radio"].minor >= 1 {
+            input["cache_reads"] = json!(true);
             input["stream_details"] = json!(true);
             input["item_actions"] = json!(true);
         }
@@ -616,6 +617,18 @@ impl Registry {
         id: &str,
         digest: [u8; 32],
         ids: &[String],
+        host: &mut dyn Host,
+    ) -> Result<Vec<Option<source::TrackMetadata>>, String> {
+        self.batch_metadata(id, digest, ids, false, host)
+    }
+
+    /// The caller already has membership from this account's liked collection.
+    pub fn batch_metadata(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        ids: &[String],
+        known_liked: bool,
         host: &mut dyn Host,
     ) -> Result<Vec<Option<source::TrackMetadata>>, String> {
         if !(1..=source::MAX_ITEMS).contains(&ids.len()) || ids.iter().any(|key| !crate::settings::valid_text(key, 256))
@@ -635,6 +648,10 @@ impl Registry {
         if m.provides[source::PLAYBACK].minor >= 2 {
             input["cache_reads"] = json!(true);
             input["stream_details"] = json!(true);
+            input["release_metadata"] = json!(true);
+            if known_liked {
+                input["known_liked"] = json!(true);
+            }
             input["item_actions"] = json!(true);
         }
         let params = interface_request(source::PLAYBACK, "metadata", input)?;

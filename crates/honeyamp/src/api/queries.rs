@@ -172,6 +172,7 @@ pub(crate) fn record(state: &PlayerState, cx: &mut App) {
     {
         super::plugins::notifications::send(event, cx);
         super::plugins::radio::observe(state, cx);
+        crate::main_window::source::collection::observe(state, cx);
     }
 }
 

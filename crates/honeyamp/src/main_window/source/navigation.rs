@@ -15,6 +15,7 @@ impl Browser {
 
 enum Control {
     Back,
+    Artist(String),
     Destination(usize),
     Play { shuffle: bool },
     Track(Option<Placement>),
@@ -34,6 +35,9 @@ impl Browser {
             if !loc.page.sections.iter().any(|section| section.title == link.title) {
                 controls.push((link.title.clone(), Control::Destination(loc.page.categories.len() + i)));
             }
+        }
+        if let Some((name, id)) = loc.track_artist() {
+            controls.push((name.to_owned(), Control::Artist(id.to_owned())));
         }
         if loc.page.subject.as_deref().is_some_and(|item| item.kind == Kind::Track && item.play) {
             controls.push((tr("ui-play").into(), Control::Track(None)));
@@ -58,6 +62,11 @@ impl Browser {
 }
 
 impl Location {
+    fn track_artist(&self) -> Option<(&str, &str)> {
+        let track = self.page.subject.as_deref().filter(|s| s.kind == Kind::Track)?;
+        Some((self.page.heading.as_ref()?.subtitle.as_deref()?, track.artist_id.as_deref()?))
+    }
+
     pub(super) fn section_link(&self, index: usize) -> Option<&str> {
         let section = self.page.sections.get(index)?;
         self.page.links.iter().find(|link| link.title == section.title).map(|link| link.id.as_str())
@@ -176,7 +185,20 @@ impl MainWindow {
         self.center.update(cx, |_, cx| cx.notify());
         let index = match control {
             Control::Back => return self.source_back(window, cx),
+            Control::Artist(id) => {
+                if let Some(provider) = self.source.selected.clone() {
+                    self.open_source_detail(&provider, id, window, cx);
+                }
+                return;
+            }
             Control::Track(placement) => {
+                if placement.is_none()
+                    && let Some(index) = loc.subject_row()
+                    && let Some(range) = loc.track_list(index)
+                {
+                    self.focus_grid(window, cx);
+                    return self.play_source_list(range, index, cx);
+                }
                 let Some(item) = loc.page.subject.as_deref().cloned() else { return };
                 self.focus_grid(window, cx);
                 self.source.show_loading(None, true, cx);
@@ -247,7 +269,8 @@ impl MainWindow {
                 Some(split.unwrap_or((back + loc.selected_category().unwrap_or(0)).min(count - 1)))
             }
             (Some(i), Command::Move(Direction::Up)) if split.is_some_and(|s| i >= s && s > 0) => {
-                Some(back.min(split.unwrap() - 1))
+                let artist = controls.iter().position(|(_, c)| matches!(c, Control::Artist(_)));
+                Some(artist.unwrap_or(back.min(split.unwrap() - 1)))
             }
             (Some(i), Command::Move(Direction::Down)) if split.is_some_and(|s| i < s) => split,
             (Some(i), Command::Move(Direction::Left)) => Some(i.saturating_sub(1)),
@@ -281,6 +304,34 @@ impl MainWindow {
     }
 }
 
+pub(super) fn subtitle(
+    owner: &Entity<MainWindow>,
+    loc: &Location,
+    source: &Browser,
+    frame: &Frame,
+    cx: &App,
+) -> Option<AnyElement> {
+    let name = loc.page.heading.as_ref()?.subtitle.as_ref()?;
+    let label = div().truncate().child(name.clone());
+    let index =
+        loc.track_artist().and_then(|_| source.controls(cx).iter().position(|(_, c)| matches!(c, Control::Artist(_))));
+    let Some(index) = index else {
+        return Some(label.text_color(frame.palette.text_2).into_any_element());
+    };
+    let owner = owner.clone();
+    let p = frame.palette;
+    Some(
+        label
+            .id("track-artist")
+            .cursor_pointer()
+            .text_color(p.accent)
+            .hover(move |style| style.text_color(p.text))
+            .when(loc.native.navigation == Some(index), |label| label.bg(p.white(0.12)).rounded_sm())
+            .on_click(move |_, w, cx| owner.update(cx, |m, cx| m.follow_navigation(index, w, cx)))
+            .into_any_element(),
+    )
+}
+
 pub(super) fn header(
     owner: &Entity<MainWindow>,
     loc: &Location,
@@ -289,9 +340,10 @@ pub(super) fn header(
     actions: bool,
     window: &mut Window,
     cx: &mut App,
-) -> Option<Div> {
+) -> Option<Stateful<Div>> {
     let selected = loc.selected_category();
-    let mut bar = div().flex().flex_wrap().items_center().gap_2().pb_2();
+    let (bar, hover) = hover_surface(if actions { "source-actions" } else { "source-links" }, window, cx, |_, _, _| {});
+    let mut bar = bar.flex().flex_wrap().items_center().gap_2().pb_2();
     if let Some(previous) = source.history.last().filter(|_| !actions) {
         if loc.page.heading.is_none()
             && let Request::Detail { id, .. } = &loc.request
@@ -319,6 +371,9 @@ pub(super) fn header(
         return None;
     }
     for (i, (title, control)) in source.controls(cx).into_iter().enumerate() {
+        if matches!(control, Control::Artist(_)) {
+            continue;
+        }
         if matches!(control, Control::Play { .. } | Control::Track(_) | Control::Action(_)) != actions {
             continue;
         }
@@ -329,7 +384,11 @@ pub(super) fn header(
         let button = if matches!(&control, Control::Action(id) if id == "like" || id == "unlike")
             && let Some(subject) = loc.page.subject.as_deref()
         {
-            honeyamp_ui::controls::like_button(("source-navigation", i), subject.liked == Some(true), window, cx)
+            let liked = subject.liked == Some(true);
+            let show = liked || loc.native.navigation == Some(i);
+            let amount = focus_fade(("navigation-like", i), show, window, cx).max(hover);
+            honeyamp_ui::controls::like_button(("source-navigation", i), liked, window, cx)
+                .opacity(amount)
                 .on_click(move |_, w, cx| {
                     cx.stop_propagation();
                     pick.update(cx, |m, cx| m.follow_navigation(i, w, cx));
@@ -361,6 +420,25 @@ pub(super) fn header(
 #[cfg(test)]
 mod tests {
     use super::{Location, Reply, Request};
+
+    #[test]
+    fn track_heading_links_only_an_identified_single_artist() {
+        let request = Request::Detail { id: "song".into(), cursor: None };
+        let Reply::Page(page) = request
+            .reply(serde_json::json!({
+                "items":[], "heading":{"title":"Song","subtitle":"Sky"},
+                "subject":{"kind":"track","id":"song","title":"Song","artist_id":"artist:1","play":true}
+            }))
+            .unwrap()
+        else {
+            panic!()
+        };
+        let mut loc = Location { request, page: *page, cursor: 0, native: Default::default() };
+        assert_eq!(loc.track_artist(), Some(("Sky", "artist:1")));
+        loc.page.subject.as_mut().unwrap().artist_id = None;
+        assert_eq!(loc.track_artist(), None);
+    }
+
     #[test]
     fn category_switch_preserves_query_and_clears_pagination() {
         let request = Request::Search { query: "album:radiohead".into(), cursor: Some("next".into()) };

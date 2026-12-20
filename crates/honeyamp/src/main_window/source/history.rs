@@ -1,0 +1,204 @@
+//! Serialize listens and reads so a fast source switch cannot lose the last play.
+use super::{Item, Kind, Page, Reply, Request, api};
+use honeyamp_core::{paths, store::UserStore};
+use honeyamp_plugins::{Registry, source::Heading};
+use std::sync::mpsc::{self, Receiver, Sender};
+
+pub(super) const ALL: &str = "\0recent";
+const LIMIT: usize = 100;
+
+#[derive(Default)]
+pub(super) struct History {
+    worker: Option<Sender<Job>>,
+    pub last: Option<(api::SourceId, u64, String)>,
+    pub session: Option<u64>,
+    pub items: Vec<Item>,
+}
+
+type Snapshot = (u64, Vec<Item>);
+enum Job {
+    Read(api::SourceId, Sender<Snapshot>),
+    Play(api::SourceId, Option<u64>, Box<Item>),
+}
+
+impl Job {
+    fn source(&self) -> &api::SourceId {
+        match self {
+            Self::Read(id, _) | Self::Play(id, ..) => id,
+        }
+    }
+}
+
+fn run(job: Job) -> Option<()> {
+    let (source, digest) = job.source();
+    let registry = Registry::open(&paths::data_dir()?.join("plugins.sqlite")).ok()?;
+    let session = registry.session_epoch(source, *digest).ok()?;
+    let db = UserStore::open_with_patience(&paths::user_store_file()?, std::time::Duration::from_millis(250)).ok()?;
+    process(&db, job, session)
+}
+
+fn process(db: &UserStore, job: Job, session: u64) -> Option<()> {
+    let key = format!("ui.listened.{}.{session}", job.source().0);
+    let mut items: Vec<Item> = db.setting(&key).ok()?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
+    match job {
+        Job::Read(_, tx) => tx.send((session, items)).ok()?,
+        Job::Play(_, expected, item) => {
+            if expected.is_some_and(|s| s != session) || !safe(&item) {
+                return None;
+            }
+            insert(&mut items, *item);
+            db.set_setting(&key, &serde_json::to_string(&items).ok()?).ok()?;
+        }
+    }
+    Some(())
+}
+
+fn safe(item: &Item) -> bool {
+    item.kind == Kind::Track
+        && item.radio_cursor.is_none()
+        && [Some(&item.id), Some(&item.title), item.subtitle.as_ref(), item.album_id.as_ref(), item.artist_id.as_ref()]
+            .into_iter()
+            .flatten()
+            .all(|v| !v.contains("://"))
+}
+
+fn insert(items: &mut Vec<Item>, item: Item) {
+    items.retain(|i| i.id != item.id);
+    items.insert(0, item);
+    items.truncate(LIMIT);
+}
+
+impl History {
+    fn send(&mut self, job: Job) -> Option<()> {
+        if self.worker.is_none() {
+            let (tx, rx) = mpsc::channel();
+            std::thread::Builder::new()
+                .name("music-history".into())
+                .spawn(move || {
+                    for job in rx {
+                        run(job);
+                    }
+                })
+                .ok()?;
+            self.worker = Some(tx);
+        }
+        self.worker.as_ref()?.send(job).ok()
+    }
+
+    pub fn clear(&mut self) {
+        self.session = None;
+        self.items.clear();
+    }
+
+    pub fn read(&mut self, id: api::SourceId) -> Option<Receiver<Snapshot>> {
+        let (tx, rx) = mpsc::channel();
+        self.send(Job::Read(id, tx))?;
+        Some(rx)
+    }
+
+    pub fn restore(&mut self, snapshot: Snapshot) {
+        let (session, mut items) = snapshot;
+        if self.session.is_none_or(|old| old == session) {
+            for item in self.items.drain(..).rev() {
+                insert(&mut items, item);
+            }
+        }
+        self.session = Some(session);
+        self.items = items;
+    }
+
+    pub fn play(&mut self, id: api::SourceId, selected: bool, item: Item) {
+        if selected {
+            insert(&mut self.items, item.clone());
+        }
+        let expected = if selected { self.session } else { None };
+        self.send(Job::Play(id, expected, Box::new(item)));
+    }
+
+    pub fn page(&self, req: &Request, home: Option<&Page>) -> Option<Reply> {
+        if !matches!(req, Request::Detail { id, cursor: None } if id == ALL) {
+            return None;
+        }
+        let home = home?;
+        let title = home.recent_title.clone().or_else(|| home.heading.as_ref().map(|h| h.title.clone()))?;
+        Some(Reply::Page(Box::new(Page {
+            queue_ids: Vec::new(),
+            items: self.items.clone(),
+            heading: Some(Heading { title, subtitle: None, artwork: None }),
+            recent_title: None,
+            next_cursor: None,
+            subject: None,
+            layout: Default::default(),
+            sections: Vec::new(),
+            links: Vec::new(),
+            action_labels: Default::default(),
+            liked_collection: false,
+            prefetch_albums: false,
+            categories: Vec::new(),
+            selected_category: None,
+            form: None,
+        })))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use honeyamp_plugins::source::{Layout, Section};
+    use serde_json::json;
+
+    fn track(id: usize) -> Item {
+        serde_json::from_value(json!({"id":format!("track:{id}"),"kind":"track","title":"Night","play":true,
+            "artwork":"https://example.org/temporary","event_context":"transient"}))
+        .unwrap()
+    }
+
+    #[test]
+    fn restart_is_scoped_to_the_session_and_rejects_late_plays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("user.sqlite");
+        let db = UserStore::open(&path).unwrap();
+        let source = ("music".to_owned(), [1; 32]);
+        let play = |id| Job::Play(source.clone(), Some(7), Box::new(track(id)));
+        process(&db, play(1), 7).unwrap();
+        process(&db, play(2), 7).unwrap();
+        process(&db, play(1), 7).unwrap();
+        assert!(process(&db, play(3), 8).is_none());
+        drop(db);
+        let db = UserStore::open(&path).unwrap();
+        let read = |session| {
+            let (tx, rx) = mpsc::channel();
+            process(&db, Job::Read(source.clone(), tx), session).unwrap();
+            rx.recv().unwrap().1
+        };
+        assert!(read(8).is_empty());
+        let items = read(7);
+        assert_eq!(items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["track:1", "track:2"]);
+        assert!(items.iter().all(|i| i.artwork.is_none() && i.event_context.is_none()));
+        let mut bad = track(5);
+        bad.album_id = Some("https://example.org/temporary".into());
+        assert!(!safe(&bad));
+    }
+
+    #[test]
+    fn home_shows_five_and_all_opens_the_bounded_list() {
+        let mut history = History::default();
+        for i in 0..110 {
+            insert(&mut history.items, track(i));
+        }
+        let mut home: Page = serde_json::from_value(json!({"recent_title":"Recent","items":[]})).unwrap();
+        let mut station = track(0);
+        station.kind = Kind::Station;
+        home.items = vec![station, track(0)];
+        for (start, title) in ["Radio", "Albums"].into_iter().enumerate() {
+            home.sections.push(Section { title: title.into(), start, layout: Layout::Rows, liked_collection: false });
+        }
+        super::super::stream_likes::add_recent(&mut home, &history.items);
+        assert_eq!(home.sections[2].start, 6);
+        assert_eq!(home.items[1].id, "track:109");
+        let req = Request::Detail { id: home.links[0].id.clone(), cursor: None };
+        let Some(Reply::Page(all)) = history.page(&req, Some(&home)) else { panic!() };
+        assert_eq!(all.items.len(), LIMIT);
+        assert_eq!(all.items.last().unwrap().id, "track:10");
+    }
+}

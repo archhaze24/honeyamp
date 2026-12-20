@@ -10,6 +10,10 @@ use honeyamp_plugins::{Registry, source};
 
 use super::{BrowseHost, Directory, PlayerHost, open_registry};
 
+// A short service response leaves less Wasm fuel for building the playlist
+// than a full catalog response. Keep each lookup within that smaller budget.
+const METADATA_BATCH: usize = 24;
+
 // Each directory snapshot owns its own cache. Updates and changes to grants
 // detach outstanding lookups, so they cannot populate the next snapshot.
 pub(super) type MetadataCache = std::sync::Arc<std::sync::Mutex<BTreeMap<(String, String), PlaylistTrack>>>;
@@ -23,6 +27,7 @@ struct Lookup {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Purpose {
+    Collection,
     Preview,
     Play,
     Api,
@@ -79,7 +84,7 @@ impl Lookup {
             };
             let ids: Vec<_> = indexes.keys().cloned().collect();
             let batched = self.batched.contains(&provider);
-            for batch in ids.chunks(if batched { source::MAX_ITEMS } else { 1 }) {
+            for batch in ids.chunks(if batched { METADATA_BATCH } else { 1 }) {
                 if cancelled() || (!complete && purpose != Purpose::Preview) {
                     return false;
                 }
@@ -91,7 +96,7 @@ impl Lookup {
                     return false;
                 }
                 let result = if batched {
-                    db.playlist_metadata(&provider, digest, batch, &mut self.host)
+                    db.batch_metadata(&provider, digest, batch, purpose == Purpose::Collection, &mut self.host)
                 } else {
                     db.resolve_queued(&provider, digest, &batch[0], &mut self.host).map(|reply| {
                         vec![Some(match reply {
@@ -126,7 +131,9 @@ impl Lookup {
                             PlaylistTrack::Stream(remote.into())
                         }
                         None => {
-                            complete = false;
+                            if purpose != Purpose::Collection {
+                                complete = false;
+                            }
                             continue;
                         }
                     };
@@ -157,6 +164,17 @@ pub(crate) fn cached_playlist_tracks(cx: &App) -> impl Fn(&mut [honeyamp_core::s
                 entry.track = track.clone();
             }
         }
+    }
+}
+
+/// Skip unavailable tracks when extending a liked collection.
+pub(crate) fn collection_resolver(
+    cx: &App,
+    task: std::sync::Weak<()>,
+) -> impl FnOnce(Vec<PlaylistTrack>) -> Option<Vec<PlaylistTrack>> + Send + use<> {
+    let mut lookup = Lookup::new(cx);
+    move |mut tracks| {
+        lookup.resolve(&mut tracks, Purpose::Collection, open_registry, || task.strong_count() == 0).then_some(tracks)
     }
 }
 
@@ -232,6 +250,22 @@ mod tests {
             lookup.batched.insert("music".into());
         }
         (lookup, db)
+    }
+
+    #[test]
+    fn cold_playlist_resolves_in_windows_and_reuses_all_rows() {
+        let row = json!({"stream":{"title":"Night","artist":"Sky","album":"Sea","duration_ms":1000,"extension":"wav"}});
+        let (mut lookup, db) = setup("1.1.0", Value::Array(vec![row; 24]));
+        let input: Vec<_> = (0..48).rev().map(|n| provider(&format!("song:{n}"))).collect();
+        let mut tracks = input.clone();
+        assert!(lookup.resolve(&mut tracks, Purpose::Play, || Ok(db), || false));
+        for (i, track) in tracks.iter().enumerate() {
+            let PlaylistTrack::Stream(remote) = track else { panic!() };
+            assert_eq!(remote.id, format!("song:{}", 47 - i));
+        }
+        let mut again = input;
+        assert!(lookup.resolve(&mut again, Purpose::Play, || panic!(), || false));
+        assert_eq!(again, tracks);
     }
 
     #[test]

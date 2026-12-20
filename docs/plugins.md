@@ -656,7 +656,8 @@ Keep secrets out of the manifest and ordinary text settings.
 
 The player opens the system browser and keeps credentials and tokens in the system credential store.
 Only the token endpoint receives the secret, during code exchange and refresh. Saving new credentials
-signs the listener out. Signing out through the plugin removes their saved credentials too.
+signs the listener out. Signing out removes the account tokens but keeps the app ID and secret for the next sign-in.
+Revoking plugin approval removes the saved app credentials too.
 The token endpoint must return `"token_type":"bearer"` (case insensitive) for PKCE.
 Device sign-in also accepts a missing `token_type`. By default the player sends `Authorization: Bearer <token>`
 to `api_host`. If the service requires `Authorization: OAuth <token>` instead, add `"api_auth":"oauth"`

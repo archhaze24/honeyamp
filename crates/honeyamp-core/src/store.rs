@@ -1413,6 +1413,9 @@ mod tests {
             artwork: Some(serde_json::from_str(r#""https://cdn.example.org/art?token=transient""#).unwrap()),
             artist_id: Some("artist:a".into()),
             album_id: Some("album:b".into()),
+            year: Some(2021),
+            disc: Some(2),
+            number: Some(12),
             bitrate_kbps: Some(192),
             extension: "wav".into(),
         };
@@ -1425,6 +1428,7 @@ mod tests {
         let mut store = UserStore::open(&path).unwrap();
         let mut saved = session();
         let remote = remote_track();
+        assert_eq!((remote.year, remote.disc, remote.number), (Some(2021), Some(2), Some(12)));
         let mut stored = remote.clone();
         stored.artwork = None;
         let stored = std::sync::Arc::new(stored);

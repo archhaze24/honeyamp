@@ -109,6 +109,9 @@ pub struct Page {
     pub action_labels: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub liked_collection: bool,
+    /// Ordered collection IDs. Metadata can be fetched in batches after playback starts.
+    #[serde(default, skip_serializing)]
+    pub queue_ids: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<Category>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -216,11 +219,6 @@ fn valid_actions(actions: &[String]) -> bool {
 }
 
 impl Item {
-    /// Keep the content rating out of search keys and playback metadata.
-    pub fn display_title(&self) -> String {
-        if self.explicit { format!("{}  🅴", self.title) } else { self.title.clone() }
-    }
-
     /// This filter can only narrow the actions declared in the manifest.
     pub fn allows_action(&self, action: &str) -> bool {
         self.actions.as_ref().is_none_or(|ids| ids.iter().any(|id| id == action))
@@ -359,6 +357,9 @@ pub struct StreamMetadata {
     pub artist_id: Option<String>,
     pub album_id: Option<String>,
     pub bitrate_kbps: Option<u32>,
+    pub year: Option<u16>,
+    pub disc: Option<u16>,
+    pub number: Option<u16>,
     /// Fetch one continuous response and disable seeking for this entry.
     #[serde(default)]
     pub sequential: bool,
@@ -377,6 +378,9 @@ impl From<&Stream> for StreamMetadata {
             artwork: stream.artwork.clone(),
             artist_id: stream.artist_id.clone(),
             album_id: stream.album_id.clone(),
+            year: stream.year,
+            disc: stream.disc,
+            number: stream.number,
             bitrate_kbps: stream.bitrate_kbps,
             sequential: stream.sequential,
             title: stream.title.clone(),
@@ -394,6 +398,9 @@ impl StreamMetadata {
             && self.artwork.as_ref().is_none_or(ArtworkUrl::valid)
             && self.artist_id.iter().chain(&self.album_id).all(|id| valid_text(id, 256) && !id.contains("://"))
             && self.bitrate_kbps != Some(0)
+            && self.year != Some(0)
+            && self.disc != Some(0)
+            && self.number != Some(0)
             && valid_text(&self.title, 512)
             && valid_text(&self.artist, 512)
             && valid_text(&self.album, 512)
@@ -432,6 +439,12 @@ pub struct Stream {
     pub artist_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub album_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub year: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disc: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bitrate_kbps: Option<u32>,
     /// Explicit transport selection. A failed range check never enables it.
@@ -567,6 +580,10 @@ impl Request {
             params["explicit"] = json!(true);
             params["cache_reads"] = json!(true);
             params["queue_metadata"] = json!(true);
+            if matches!(self, Self::Browse { cursor: None, .. }) {
+                params["queue_ids"] = json!(true);
+            }
+            params["release_metadata"] = json!(true);
             params["action_labels"] = json!(true);
             if !matches!(self, Self::Search { .. }) {
                 params["liked_collection"] = json!(true);
@@ -579,6 +596,7 @@ impl Request {
         }
         if self.interface() == PLAYBACK && minor >= 2 {
             params["stream_details"] = json!(true);
+            params["release_metadata"] = json!(true);
             params["item_actions"] = json!(true);
         }
         Ok(params)
@@ -657,6 +675,11 @@ impl Request {
                         .as_ref()
                         .is_some_and(|s| !matches!(self, Self::Browse { cursor: None, .. }) || !valid_text(s, 128))
                     || (page.liked_collection && !matches!(self, Self::Browse { .. } | Self::Detail { .. }))
+                    || (!page.queue_ids.is_empty()
+                        && (!page.liked_collection
+                            || !matches!(self, Self::Browse { cursor: None, .. })
+                            || page.queue_ids.len() > 10_000
+                            || page.queue_ids.iter().any(|id| !valid_text(id, 256))))
                     || page.action_labels.len() > 32
                     || page
                         .action_labels
@@ -841,8 +864,23 @@ mod tests {
         assert_eq!(play.localized_params(1, Some("ru")), play.params());
         assert_eq!(
             play.localized_params(2, Some("ru")).unwrap(),
-            json!({"id":"song","stream_details":true,"item_actions":true})
+            json!({"id":"song","stream_details":true,"item_actions":true,"release_metadata":true})
         );
+    }
+
+    #[test]
+    fn collection_index_is_private_and_only_valid_on_the_first_liked_page() {
+        let req = Request::Browse { tab: "liked".into(), cursor: None };
+        let mut page = json!({"items":[], "liked_collection":true, "queue_ids":["one","two"]});
+        let reply = req.reply(page.clone()).unwrap();
+        assert!(reply.into_value().get("queue_ids").is_none());
+        let next = Request::Browse { tab: "liked".into(), cursor: Some("two".into()) };
+        assert!(next.reply(page.clone()).is_err());
+        page["liked_collection"] = json!(false);
+        assert!(req.reply(page.clone()).is_err());
+        page["liked_collection"] = json!(true);
+        page["queue_ids"] = json!([""]);
+        assert!(req.reply(page).is_err());
     }
 
     #[test]
@@ -865,6 +903,7 @@ mod tests {
         assert_eq!(Request::Describe.localized_params(3, None).unwrap()["artist_release"], true);
         assert!(Request::Describe.localized_params(2, None).unwrap().get("artist_release").is_none());
         assert_eq!(params["categories"], true);
+        assert_eq!(params["release_metadata"], true);
         assert_eq!(params["rank"], true);
         assert_eq!(params["action_labels"], true);
         assert!(params.get("liked_collection").is_none());
@@ -1051,7 +1090,7 @@ mod tests {
         let stream = json!({
             "url":"https://audio.example.org/song?signature=private",
             "artwork":"https://img.example.org/cover?signature=private",
-            "artist_id":"artist:a","album_id":"album:b","bitrate_kbps":192,
+            "artist_id":"artist:a","album_id":"album:b","bitrate_kbps":192,"year":2021,"disc":2,"number":12,
             "title":"Rain", "artist":"Cloud", "album":"Sky", "duration_ms":1234, "extension":"mp3"
         });
         let reply = resolve.reply(json!({"stream":stream})).unwrap();
@@ -1061,6 +1100,12 @@ mod tests {
         assert!(value["stream"].get("url").is_none());
         assert!(value["stream"].get("artwork").is_none());
         assert_eq!(value["stream"]["bitrate_kbps"], 192);
+        for field in ["year", "disc", "number"] {
+            assert_eq!(value["stream"][field], stream[field]);
+            let mut bad = stream.clone();
+            bad[field] = json!(0);
+            assert!(resolve.reply(json!({"stream":bad})).is_err());
+        }
         for (field, invalid) in [
             ("actions", json!(["bad id"])),
             ("bitrate_kbps", json!(0)),

@@ -56,6 +56,8 @@ pub struct PlayerState {
     pub paused_at_zero_volume: bool,
     /// The shuffle mode.
     pub shuffle: Shuffle,
+    /// Number of entries left in play order, excluding the current track.
+    pub upcoming_count: usize,
     /// The repeat mode.
     pub repeat: Repeat,
     /// The queue, grouped by album, for the queue panel.
@@ -367,6 +369,7 @@ impl QueueView {
                 if old.title != item.title
                     || old.artist != item.artist
                     || old.album != item.album
+                    || old.year != item.year
                     || old.number != item.number
                     || old.disc != item.disc
                     || old.duration_ms != item.duration_ms
@@ -431,7 +434,12 @@ impl QueueView {
             view.duration += queue_track.duration;
             let queue_track = Arc::new(queue_track);
             match (view.albums.last_mut(), playlist) {
-                (Some(block), _) if queue.same_block(index - 1, index) => block.tracks.push(queue_track),
+                (Some(block), _) if queue.same_block(index - 1, index) => {
+                    if !block.playlist && block.year.is_none() {
+                        block.year = track.remote.as_ref().and_then(|r| r.year);
+                    }
+                    block.tracks.push(queue_track);
+                }
                 (_, Some(playlist)) => view.albums.push(QueueAlbum {
                     playlist: true,
                     insertion: Some(playlist.id),
@@ -459,7 +467,7 @@ impl QueueView {
                         .map(|album| album.artist.clone())
                         .or_else(|| track.remote.as_ref().map(|r| r.artist.clone()))
                         .unwrap_or_default(),
-                    year: album.and_then(|album| album.year),
+                    year: album.and_then(|album| album.year).or_else(|| track.remote.as_ref()?.year),
                     cover_colour: album.and_then(|album| album.cover.as_ref()).and_then(|cover| cover.colour),
                     cover: album.and_then(|album| album.cover.as_ref()).map(|cover| cover.key),
                     tracks: vec![queue_track],
@@ -578,6 +586,43 @@ mod tests {
     }
 
     #[test]
+    fn stream_refresh_keeps_the_selected_edition_in_one_block() {
+        use crate::net::playback::Remote;
+        use crate::queue::Selection;
+        use serde_json::json;
+
+        let metadata = |album, year, disc, number| {
+            serde_json::from_value(json!({
+                "title":"Song", "artist":"Sky", "album":"Night", "album_id":album,
+                "year":year, "disc":disc, "number":number, "duration_ms":42000, "extension":"flac",
+                "artwork":format!("https://example.org/{album}")
+            }))
+            .unwrap()
+        };
+        let original = metadata("original", 1991, 1, 3);
+        let remote = |id: &str, data| Remote::from_metadata("example.music".into(), [1; 32], id.into(), data);
+        let mut first = remote("a", metadata("deluxe", 2021, 1, 1));
+        first.year = None;
+        let mut next = remote("b", metadata("deluxe", 2021, 2, 12));
+        let other = remote("c", original.clone());
+        let mut queue = Queue::new();
+        let selection = [first, next.clone(), other].map(|r| Selection::Track(Arc::new(r).queued()));
+        queue.apply_selection(selection.into(), None);
+        let catalog = library(&[]);
+        let view = QueueView::new(&queue, &catalog, Some(0));
+        next.refresh(original);
+        assert_eq!(next.artwork, view.albums[0].tracks[0].remote.as_ref().unwrap().artwork);
+        queue.refresh_remote(1, Arc::new(next));
+        let updated = view.updated(&queue, &catalog, Some(1));
+        assert_eq!(updated, QueueView::new(&queue, &catalog, Some(1)));
+        assert_eq!(updated.albums.len(), 2);
+        assert_eq!(updated.albums[0].year, Some(2021));
+        let row = &updated.albums[0].tracks[1];
+        assert!(row.current);
+        assert_eq!((row.disc, row.number), (2, Some(12)));
+    }
+
+    #[test]
     fn playlist_streams_share_the_local_tracks_block() {
         let catalog = library(&[AlbumSpec::new("One", "A", 2000).tracks(&["1"])]);
         let mut tracks = catalog.queue_tracks(catalog.albums()[0]);
@@ -594,6 +639,7 @@ mod tests {
             explicit: false,
             station_id: None,
             event_context: None,
+            year: None,
             disc: None,
             number: None,
             liked: None,

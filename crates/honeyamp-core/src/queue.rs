@@ -266,6 +266,7 @@ fn session_fields(remote: &Remote) -> impl Eq + '_ {
         artist_id,
         album_id,
         bitrate_kbps,
+        year,
         disc,
         number,
         title,
@@ -284,7 +285,7 @@ fn session_fields(remote: &Remote) -> impl Eq + '_ {
     } = remote;
     (
         (provider, digest, id, artist_id, album_id, radio_cursor),
-        (title, artist, album, disc, number, explicit),
+        (title, artist, album, year, disc, number, explicit),
         (bitrate_kbps, duration_ms, sequential, extension),
     )
 }

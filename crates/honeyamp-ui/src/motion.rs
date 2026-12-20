@@ -404,6 +404,15 @@ pub struct Spring {
 }
 
 impl Spring {
+    /// Spare space and scroll stiffness for a list with a repeating down or up key.
+    pub fn list_follow(pitch: f32, travel: f32) -> (f32, f32) {
+        // A critically damped spring trails steady input by about 2 / stiffness
+        // seconds, plus half a key interval. Budget 14 ms per step for 16 ms repeat.
+        let margin = (3.5 * pitch).min(travel.max(0.) * 0.5);
+        let lag_rows = (margin / pitch - 0.5).max(0.5);
+        (margin, 2.0 / (0.014 * lag_rows))
+    }
+
     /// Stiffness for scrolling a list or a grid to a new place (settles in about 0.3 s).
     pub const SCROLL: f32 = 20.0;
     /// Stiffness for the selection ring (settles in about 0.2 s).

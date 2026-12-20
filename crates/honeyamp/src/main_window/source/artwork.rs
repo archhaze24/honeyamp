@@ -238,6 +238,35 @@ pub(crate) fn fetch(
     active: impl Fn() -> bool,
     server: Option<&plugin_http::PrivateServer>,
 ) -> Result<Option<Arc<RenderImage>>, Duration> {
+    fetch_image(source, url, side, active, server, false)
+}
+
+pub(crate) fn fetch_queue(
+    source: &api::SourceId,
+    url: &ArtworkUrl,
+    active: impl Fn() -> bool,
+    server: Option<&plugin_http::PrivateServer>,
+) -> Result<Option<Arc<RenderImage>>, Duration> {
+    fetch_image(source, url, 320, active, server, true)
+}
+
+fn queue_allowed(registry: &Registry, source: &api::SourceId, host: &str, session: u64) -> bool {
+    registry.session_epoch(&source.0, source.1).ok() == Some(session)
+        && registry.get(&source.0).is_ok_and(|item| {
+            item.enabled
+                && item.digest == source.1
+                && item.manifest.permissions.contains(&honeyamp_plugins::Permission::Network(host.to_owned()))
+        })
+}
+
+fn fetch_image(
+    source: &api::SourceId,
+    url: &ArtworkUrl,
+    side: u32,
+    active: impl Fn() -> bool,
+    server: Option<&plugin_http::PrivateServer>,
+    queued: bool,
+) -> Result<Option<Arc<RenderImage>>, Duration> {
     let Some(dir) = honeyamp_core::paths::data_dir().filter(|_| active()) else { return Ok(None) };
     let Ok(registry) = Registry::open(&dir.join("plugins.sqlite")) else { return Ok(None) };
     let Ok(host) = plugin_http::domain(url.as_str()) else { return Ok(None) };
@@ -245,8 +274,17 @@ pub(crate) fn fetch(
         .is_none()
         .then(|| honeyamp_core::media_cache::SourceCache::for_profile(&registry, &source.0, source.1))
         .flatten();
-    let allowed =
-        || active() && url.allowed(&registry, &source.0, source.1) && cache.as_ref().is_none_or(|c| c.current());
+    // Queue entries outlive the browser selection. Keep the provider, package,
+    // account session and network permission pinned throughout the request.
+    let session = if queued { registry.session_epoch(&source.0, source.1).ok() } else { None };
+    let allowed = || {
+        active()
+            && if queued {
+                session.is_some_and(|epoch| queue_allowed(&registry, source, &host, epoch))
+            } else {
+                url.allowed(&registry, &source.0, source.1) && cache.as_ref().is_none_or(|c| c.current())
+            }
+    };
     if allowed()
         && let Some(bytes) = cache.as_ref().and_then(|c| c.cover(url, MAX_BYTES))
         && let Some(image) = crate::backend::playlist_image(&bytes, side)
@@ -287,6 +325,31 @@ fn decode(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queued_art_requires_live_grants_even_when_the_browser_is_elsewhere() {
+        let manifest = honeyamp_plugins::Manifest::parse(
+            br#"{
+            "api":1,"id":"music","name":"Music","version":"1.0.0","runtime":"wasm",
+            "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":"1.1.0"},
+            "permissions":[{"network":"art.example.org"}]
+        }"#,
+        )
+        .unwrap();
+        let package = honeyamp_plugins::Package::build(&manifest, &wat::parse_str("(module)").unwrap()).unwrap();
+        let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+        registry.install(&package, "local").unwrap();
+        let source = ("music".to_owned(), package.digest());
+        registry.approve(&source.0, source.1).unwrap();
+        let epoch = registry.session_epoch(&source.0, source.1).unwrap();
+        let url: ArtworkUrl = serde_json::from_str(r#""https://art.example.org/cover""#).unwrap();
+        assert!(!url.allowed(&registry, &source.0, source.1));
+        assert!(queue_allowed(&registry, &source, "art.example.org", epoch));
+        assert!(!queue_allowed(&registry, &source, "other.example.org", epoch));
+        assert!(!queue_allowed(&registry, &source, "art.example.org", epoch + 1));
+        registry.revoke(&source.0).unwrap();
+        assert!(!queue_allowed(&registry, &source, "art.example.org", epoch));
+    }
 
     #[test]
     fn only_complete_bounded_images_survive_while_consent_is_live() {

@@ -773,6 +773,7 @@ impl Gallery {
                 .tracks
                 .iter()
                 .map(|track| AlbumTrack {
+                    explicit: false,
                     id: u128::from(track.number),
                     disc: track.disc,
                     number: track.number.to_string().into(),
@@ -919,6 +920,7 @@ impl Gallery {
                         .iter()
                         .enumerate()
                         .map(|(row, track)| QueueTrack {
+                            explicit: false,
                             disc: 1,
                             artist: None,
                             upcoming: (place > 0 || row > self.playing_track).then_some(row),
@@ -1159,6 +1161,7 @@ impl Gallery {
         let row =
             |index: usize, title: &str, matches, subtitle: String, stacked: bool, meta: SearchMeta, action: &str| {
                 let row = SearchRow {
+                    explicit: false,
                     missing_cover: false,
                     // Given by the section below.
                     id: 0,

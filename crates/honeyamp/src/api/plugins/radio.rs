@@ -20,73 +20,52 @@ use std::{
 #[derive(Default)]
 struct Radio {
     last: Option<(u64, Arc<Remote>)>,
-    refill: Refill,
     cancelled: Arc<AtomicBool>,
 }
 impl Global for Radio {}
 
-/// One speculative request on the penultimate track. If it fails, reaching the
-/// last track can consume a single retry, including when playback advanced first.
 #[derive(Default)]
-enum Refill {
-    Prefetching,
-    ReachedEnd,
-    WaitingForEnd,
-    #[default]
-    NoRetry,
+struct Retry {
+    permanent: bool,
+    delay: Option<Duration>,
 }
 
-impl Refill {
-    fn observe(&mut self, new_tail: bool, at_end: bool) -> bool {
-        if new_tail {
-            *self = if at_end { Self::NoRetry } else { Self::Prefetching };
-            return true;
-        }
-        if at_end {
-            match self {
-                Self::Prefetching => *self = Self::ReachedEnd,
-                Self::WaitingForEnd => {
-                    *self = Self::NoRetry;
-                    return true;
-                }
-                _ => {}
+impl Retry {
+    fn observe(&mut self, result: &Result<Value, String>) {
+        let status = match result {
+            Ok(reply) => reply["status"].as_u64(),
+            Err(error) => match error.as_str() {
+                "Account service unavailable." | "Account request failed." | "HTTPS request failed" => Some(503),
+                _ => error.strip_prefix("HTTP status ").and_then(|code| code.parse().ok()).or(Some(400)),
+            },
+        };
+        match status {
+            Some(408 | 429 | 500..=599) => {
+                let seconds = result.as_ref().ok().and_then(|v| v["retry_after_seconds"].as_u64()).unwrap_or(0);
+                self.delay = self.delay.max(Some(Duration::from_secs(seconds)));
             }
+            Some(400..=499) => self.permanent = true,
+            _ => {}
         }
-        false
     }
 
-    fn complete(&mut self, retryable_failure: bool) -> bool {
-        let previous = std::mem::take(self);
-        if retryable_failure {
-            match previous {
-                Self::Prefetching => *self = Self::WaitingForEnd,
-                Self::ReachedEnd => return true,
-                _ => {}
-            }
-        }
-        false
+    fn after(&self, attempt: usize) -> Option<Duration> {
+        let backoff = [2, 5, 15].get(attempt)?;
+        let delay = self.delay?.max(Duration::from_secs(*backoff));
+        (!self.permanent && delay <= Duration::from_secs(300)).then_some(delay)
     }
 }
 
 struct RadioHost {
-    blocked: bool,
+    retry: Retry,
     browse: BrowseHost,
     cancelled: Arc<AtomicBool>,
-}
-
-fn blocks_retry(result: &Result<Value, String>) -> bool {
-    match result {
-        Ok(value) => {
-            matches!(value["status"].as_u64(), Some(401 | 403 | 429)) || value.get("retry_after_seconds").is_some()
-        }
-        Err(error) => matches!(error.as_str(), "HTTP status 401" | "HTTP status 403" | "HTTP status 429"),
-    }
 }
 
 impl Host for RadioHost {
     fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
         let result = self.browse.0.get_for(plugin, params, || !self.cancelled());
-        self.blocked |= blocks_retry(&result);
+        self.retry.observe(&result);
         result
     }
 
@@ -120,8 +99,7 @@ impl Host for RadioHost {
             player.started + Duration::from_secs(6),
             || !self.cancelled() && player.online.allowed() && current(),
         );
-        // Account access can fail before the server returns a status (revoked grant).
-        self.blocked |= result.is_err() || blocks_retry(&result);
+        self.retry.observe(&result);
         result
     }
 }
@@ -130,12 +108,16 @@ pub(crate) fn start_radio_job(
     (provider, digest): super::SourceId,
     station: String,
     cursor: String,
+    attempt: usize,
     cx: &App,
-) -> impl FnOnce() -> Result<Arc<Remote>, String> + Send + 'static {
-    let mut host = RadioHost { blocked: false, browse: BrowseHost(PlayerHost::new(cx)), cancelled: Arc::default() };
+) -> impl FnOnce() -> Result<Arc<Remote>, (String, Option<Duration>)> + Send + 'static {
+    let mut host =
+        RadioHost { retry: Retry::default(), browse: BrowseHost(PlayerHost::new(cx)), cancelled: Arc::default() };
     move || {
-        let page = open_registry()?.radio_next(&provider, digest, &cursor, &mut host)?;
-        first_track(&provider, digest, &station, page)
+        open_registry()
+            .and_then(|registry| registry.radio_next(&provider, digest, &cursor, &mut host))
+            .and_then(|page| first_track(&provider, digest, &station, page))
+            .map_err(|error| (error, host.retry.after(attempt)))
     }
 }
 
@@ -192,30 +174,43 @@ pub(in crate::api) fn observe(state: &PlayerState, cx: &mut App) {
     };
     let radio = cx.default_global::<Radio>();
     let key = (tail, seed.clone());
-    let at_end = state.now_playing.as_ref().is_some_and(|now| now.entry.0 == tail);
-    if !radio.refill.observe(radio.last.as_ref() != Some(&key), at_end) {
+    if radio.last.as_ref() == Some(&key) {
         return;
     }
     radio.last = Some(key.clone());
     radio.cancelled.store(true, Ordering::Release);
     radio.cancelled = Arc::default();
     let cancelled = radio.cancelled.clone();
-    fetch(key, cancelled, cx);
+    fetch(key, cancelled, 0, cx);
 }
 
-fn fetch(key: (u64, Arc<Remote>), cancelled: Arc<AtomicBool>, cx: &mut App) {
+pub(crate) fn retry_radio(cancelled: Arc<AtomicBool>, cx: &mut App) {
+    if !cancelled.load(Ordering::Acquire)
+        && let Some(key) = cx.default_global::<Radio>().last.clone()
+        && stream_available(&key.1, cx)
+    {
+        fetch(key, cancelled, 0, cx);
+    }
+}
+
+fn fetch(key: (u64, Arc<Remote>), cancelled: Arc<AtomicBool>, attempt: usize, cx: &mut App) {
     let (tail, seed) = key.clone();
     let cursor = seed.radio_cursor.clone().expect("checked radio cursor");
-    let mut host = RadioHost { blocked: false, browse: BrowseHost(PlayerHost::new(cx)), cancelled: cancelled.clone() };
+    let mut host =
+        RadioHost { retry: Retry::default(), browse: BrowseHost(PlayerHost::new(cx)), cancelled: cancelled.clone() };
     cx.spawn(async move |cx| {
-        let (result, blocked) = cx
+        let (result, delay) = cx
             .background_spawn(async move {
                 let result = open_registry()
                     .and_then(|registry| registry.radio_next(&seed.provider, seed.digest, &cursor, &mut host))
                     .map(|page| tracks(&seed.provider, seed.digest, seed.station_id.as_deref(), page));
-                (result, host.blocked)
+                (result, host.retry.after(attempt))
             })
             .await;
+        let retry = delay.filter(|_| result.is_err());
+        if let Some(wait) = retry {
+            cx.background_executor().timer(wait).await;
+        }
         cx.update(|cx| {
             if cancelled.load(Ordering::Acquire)
                 || cx.default_global::<Radio>().last.as_ref() != Some(&key)
@@ -223,8 +218,8 @@ fn fetch(key: (u64, Arc<Remote>), cancelled: Arc<AtomicBool>, cx: &mut App) {
             {
                 return;
             }
-            if cx.default_global::<Radio>().refill.complete(result.is_err() && !blocked) {
-                fetch(key, cancelled, cx);
+            if retry.is_some() {
+                fetch(key, cancelled, attempt + 1, cx);
                 return;
             }
             match result {
@@ -238,9 +233,7 @@ fn fetch(key: (u64, Arc<Remote>), cancelled: Arc<AtomicBool>, cx: &mut App) {
                 }),
                 Err(_) => {
                     if let Some(window) = crate::app::main_window(cx) {
-                        let _ = window.update(cx, |main, _, cx| {
-                            main.notify_error(honeyamp_i18n::tr("plugins-radio-failed").to_owned(), cx)
-                        });
+                        let _ = window.update(cx, |main, _, cx| main.radio_failed(cancelled.clone(), cx));
                     }
                 }
                 Ok(_) => {}
@@ -256,43 +249,27 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn retry_is_consumed_only_on_the_last_track_even_when_the_request_is_slow() {
-        for advance_first in [false, true] {
-            let mut refill = Refill::default();
-            assert!(refill.observe(true, false));
-            assert!(!refill.observe(false, false));
-            if advance_first {
-                assert!(!refill.observe(false, true));
-                assert!(!refill.observe(false, true));
-                assert!(refill.complete(true));
-            } else {
-                assert!(!refill.complete(true));
-                assert!(!refill.observe(false, false));
-                assert!(refill.observe(false, true));
-            }
-            assert!(!refill.observe(false, true));
-            assert!(!refill.complete(true));
-            assert!(!refill.observe(false, true));
-            assert!(refill.observe(true, true));
-            assert!(!refill.complete(true));
-            assert!(!refill.observe(false, true));
-        }
+    fn radio_backoff_respects_server_delay_and_stops() {
+        let mut retry = Retry::default();
+        assert_eq!(retry.after(0), None);
+        retry.observe(&Err("Account request failed.".into()));
+        assert_eq!([0, 1, 2, 3].map(|i| retry.after(i).map(|d| d.as_secs())), [Some(2), Some(5), Some(15), None]);
+        retry.observe(&Ok(json!({"status":429,"retry_after_seconds":30})));
+        assert_eq!(retry.after(2), Some(Duration::from_secs(30)));
+        retry.observe(&Ok(json!({"status":503,"retry_after_seconds":301})));
+        assert_eq!(retry.after(0), None);
     }
 
     #[test]
-    fn success_authorization_and_rate_limits_never_trigger_a_tail_retry() {
-        for status in [401, 403, 429] {
-            assert!(blocks_retry(&Ok(json!({"status":status}))));
-            assert!(blocks_retry(&Err(format!("HTTP status {status}"))));
-        }
-        assert!(blocks_retry(&Ok(json!({"status":503,"retry_after_seconds":30}))));
-        assert!(!blocks_retry(&Ok(json!({"status":502}))));
-        for at_end in [false, true] {
-            let mut refill = Refill::default();
-            assert!(refill.observe(true, false));
-            assert!(!refill.observe(false, at_end));
-            assert!(!refill.complete(false));
-            assert!(!refill.observe(false, true));
+    fn authorization_failure_blocks_retries_even_after_a_transient_error() {
+        for failure in
+            [Ok(json!({"status":401})), Err("HTTP status 403".into()), Err("Account access cancelled.".into())]
+        {
+            let mut retry = Retry::default();
+            retry.observe(&Ok(json!({"status":502})));
+            assert!(retry.after(0).is_some());
+            retry.observe(&failure);
+            assert!(retry.after(0).is_none());
         }
     }
 
@@ -305,7 +282,7 @@ mod tests {
         }))
         .unwrap();
         let mut radio = RadioHost {
-            blocked: false,
+            retry: Retry::default(),
             browse: BrowseHost(super::super::tests::host()),
             cancelled: Arc::new(AtomicBool::new(true)),
         };
@@ -331,6 +308,9 @@ mod tests {
             artwork: None,
             artist_id: None,
             album_id: None,
+            year: None,
+            disc: None,
+            number: None,
             bitrate_kbps: None,
             extension: "wav".into(),
             duration_ms: 9000,

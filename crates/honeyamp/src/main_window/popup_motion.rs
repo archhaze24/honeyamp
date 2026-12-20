@@ -43,6 +43,7 @@ struct State {
     layer: u8,
     opacity: f32,
     target: Option<Bounds<Pixels>>,
+    scroll_clip: Option<Bounds<Pixels>>,
     radius: Pixels,
     ring: Option<[Spring; 4]>,
     values: HashMap<String, Change>,
@@ -174,13 +175,18 @@ impl PopupMotion {
     }
 
     pub(super) fn marker_with_radius(&self, radius: Pixels) -> Canvas<()> {
+        self.marker_in_pane(radius, false)
+    }
+
+    pub(super) fn marker_in_pane(&self, radius: Pixels, scrolling: bool) -> Canvas<()> {
         let state = self.0.clone();
         canvas(
             move |bounds, window, _| {
                 let clip = window.content_mask().bounds;
                 if bounds.intersects(&clip) {
                     let mut state = state.borrow_mut();
-                    state.target = Some(bounds.intersect(&clip));
+                    state.target = Some(if scrolling { bounds } else { bounds.intersect(&clip) });
+                    state.scroll_clip = scrolling.then_some(clip);
                     state.radius = radius;
                 }
             },
@@ -200,14 +206,22 @@ impl PopupMotion {
                 let mut state = state.borrow_mut();
                 if let Some(bounds) = state.bounds() {
                     let white = |a| Rgba { a: a * state.opacity, ..rgb(0xffffff) };
-                    window.paint_quad(quad(
+                    let ring = quad(
                         bounds,
                         Corners::all(state.radius),
                         white(0.012),
                         Edges::all(px(1.0)),
                         white(0.69),
                         BorderStyle::Solid,
-                    ));
+                    );
+                    // Keep the full width while moving between panes.
+                    let mask = state.scroll_clip.map(|pane| {
+                        let mut clip = window.content_mask();
+                        clip.bounds.origin.y = pane.top();
+                        clip.bounds.size.height = pane.size.height;
+                        clip
+                    });
+                    window.with_content_mask(mask, |window| window.paint_quad(ring));
                 }
                 if state.moving {
                     honeyamp_ui::debug::animate(window, cx, "popup-controls");

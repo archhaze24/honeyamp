@@ -396,6 +396,7 @@ fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
                             next
                         });
                         QueueTrack {
+                            explicit: false,
                             disc: 1,
                             artist: None,
                             upcoming,
@@ -727,6 +728,7 @@ impl Player for DemoPlayer {
                 .iter()
                 .enumerate()
                 .map(|(number, (title, seconds))| AlbumTrack {
+                    explicit: false,
                     id: number as u128,
                     disc: 1,
                     number: (number + 1).to_string().into(),
@@ -753,6 +755,7 @@ impl Player for DemoPlayer {
         };
         let row =
             |id: u64, album: &Album, title: &str, matches, subtitle: String, meta: String, action: &str| SearchRow {
+                explicit: false,
                 missing_cover: false,
                 id,
                 covers: Vec::new(),

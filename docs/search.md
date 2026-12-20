@@ -1,6 +1,6 @@
 # Search
 
-The search popup finds albums, artists, tracks, playlists and lyric lines in your local library. When a music service is selected, the popup searches that service instead. If the service supports collection search, matches from your collection appear above the catalog.
+The search popup finds albums, artists, tracks, playlists and lyric lines in your local library. When a music service is selected, the popup groups its results by category. An exact album match puts **Albums** first. Within each category, matches from your collection come first if the service supports collection search.
 Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or close it. Change the key under
 [`[hotkeys]`](configuration.md#hotkeys), or see [Linux](linux.md#global-hotkeys) for desktop bindings on Wayland.
 
@@ -10,13 +10,20 @@ Press comma then `f`, or run `:search-popup`, to toggle it. Esc returns the keyb
 The global shortcut and `honeyamp search-popup` open a separate window on the primary display.
 The command `search [query]` optionally fills in the query, as in `honeyamp cmd search slowdive`.
 
-In a service, press `/`, type a query and press Enter to search the catalog across tabs. In your local library, `/` [narrows the current view](browsing.md#the-live-filter) as you type.
+In a service, press `/`, type a query and press Enter to search the catalog across tabs. Select an album and run `:play-album` to play it. In your local library, `/` [narrows the current view](browsing.md#the-live-filter) as you type.
 
 ## The popup
 
 Press Esc, choose a result or click outside the popup to close it. The separate window also closes
-when it loses focus by default. For service results, Enter plays a track or an artist's popular tracks. It opens an album or playlist in the main window.
-To open an artist profile instead, press Command+Enter on macOS or Alt+Enter on Windows and Linux.
+when it loses focus by default. For service results, hold Command on macOS or Alt on Windows and Linux to see the alternate action.
+
+| Result | Enter | Command+Enter or Alt+Enter |
+|---|---|---|
+| Artist | Play popular tracks | Open the artist profile |
+| Album | Show the album on the artist profile | Play the album |
+| Track | Play the track | Open the track page |
+| Playlist | Open the playlist | Play the playlist |
+
 With Data Saver on, only the first page of your collection gets priority. You can still search the full catalog.
 
 ### Local library results

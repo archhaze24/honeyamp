@@ -343,9 +343,7 @@ impl Worker {
             let installed = registry.get(&key.0).map_err(|e| e.to_string())?;
             let account = installed.manifest.account.ok_or("Account unavailable.")?;
             let message = if spec.mode == ActionMode::Logout {
-                let address = registry.sign_out(&key.0, spec.digest).map_err(|e| e.to_string())?;
-                honeyamp_core::net::account::logout(&address)?;
-                registry.account_removed(&address).map_err(|e| e.to_string())?;
+                honeyamp_core::net::account::sign_out(&mut registry, &key.0, spec.digest)?;
                 honeyamp_i18n::tr("plugins-signed-out")
             } else {
                 if !self.player.online.allowed() {

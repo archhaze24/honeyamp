@@ -358,16 +358,36 @@ impl Registry {
     }
 
     pub fn sign_out(&mut self, id: &str, digest: [u8; 32]) -> Result<String> {
-        let tx = self.0.transaction()?;
-        let old: String = tx.query_row(
-            "DELETE FROM account_keys WHERE id=?1 AND EXISTS(
-            SELECT 1 FROM packages WHERE id=?1 AND digest=?2 AND approved=digest) RETURNING key",
-            params![id, digest],
-            |r| r.get(0),
-        )?;
-        tx.execute("INSERT INTO account_keys(id) VALUES(?1)", [id])?;
-        tx.commit()?;
+        let old = self.account_key(id, digest)?;
+        self.rotate_account(id, digest, &old, |_| true)?;
         Ok(old)
+    }
+
+    /// Prepare a fresh credential slot before taking the database write lock.
+    /// Publish it only if the caller still owns the original grant.
+    pub fn rotate_account(
+        &mut self,
+        id: &str,
+        digest: [u8; 32],
+        key: &str,
+        prepare: impl FnOnce(&str) -> bool,
+    ) -> Result<()> {
+        let next: String = self.0.query_row("SELECT lower(hex(randomblob(24)))", [], |r| r.get(0))?;
+        if !prepare(&next) {
+            return Err(Error::Changed);
+        }
+        let tx = self.0.transaction()?;
+        if tx.execute(
+            "DELETE FROM account_keys WHERE id=?1 AND key=?3 AND EXISTS(
+            SELECT 1 FROM packages WHERE id=?1 AND digest=?2 AND approved=digest)",
+            params![id, digest, key],
+        )? != 1
+        {
+            return Err(Error::Changed);
+        }
+        tx.execute("INSERT INTO account_keys(id,key) VALUES(?1,?2)", params![id, next])?;
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn retired_accounts(&self) -> Result<Vec<String>> {

@@ -9,14 +9,16 @@ use std::{collections::HashSet, ops::Range};
 pub(super) struct View {
     pub navigation: Option<usize>,
     pub outline: cursor::Mark,
-    pub section: std::cell::Cell<Option<usize>>,
-    pub transition: std::cell::Cell<Option<(cursor::Shape, Tween)>>,
+    pub section: std::cell::Cell<Option<(usize, Option<usize>)>>,
+    pub outline_offset: std::cell::Cell<Pixels>,
+    pub transition: std::cell::Cell<Option<(cursor::Shape, Pixels, Tween)>>,
     column: Option<usize>,
     pub revision: u64,
     pub grid: Option<Entity<AlbumGrid>>,
     pub scroll: ScrollHandle,
     pub reveal_after_layout: std::cell::Cell<bool>,
-    pub glide: std::cell::Cell<Option<(Tween, Pixels)>>,
+    pub glide: std::cell::Cell<Option<(ScrollMotion, Pixels)>>,
+    pub appended: Option<(usize, Tween)>,
     pub fields: Vec<Entity<honeyamp_ui::text_input::TextInput>>,
     pub sections: Vec<(Range<usize>, Entity<AlbumGrid>)>,
     nearby_tracks: Vec<AlbumKey>,
@@ -42,6 +44,9 @@ impl Browser {
         let loc = self.current.as_ref()?;
         let section = loc.page.sections.iter().rev().find(|s| s.start <= index).map(|s| s.title.as_str());
         if let Some(subject) = loc.page.subject.as_deref() {
+            if loc.track_album().is_some_and(|range| range.contains(&index)) {
+                return None;
+            }
             return (subject.kind != Kind::Album).then(|| subject_context(subject, section));
         }
         if let Some(artist) = &loc.native.artist {
@@ -95,7 +100,8 @@ fn details(key: AlbumKey, item: &Item, page: &Page) -> AlbumDetails {
             id: i as u128,
             disc: track.disc.unwrap_or(1),
             number: track.number.map_or_else(|| (i + 1).to_string(), |n| n.to_string()).into(),
-            title: track.display_title().into(),
+            title: track.title.clone().into(),
+            explicit: track.explicit,
             duration: track.duration_ms.map(|ms| duration_seconds(ms / 1000)).unwrap_or_default().into(),
             mark: Default::default(),
         })
@@ -138,6 +144,14 @@ fn playable_rows(items: &[Item], index: usize) -> (Vec<Item>, usize) {
 }
 
 impl View {
+    pub(super) fn scroll_spring(&self) -> Spring {
+        let y = self.scroll.offset().y;
+        match self.glide.get() {
+            Some((ScrollMotion::Spring(spring), last)) if last == y => spring,
+            _ => Spring::rest(-f32::from(y)),
+        }
+    }
+
     pub(super) fn grid_for(&self, index: usize) -> Option<&Entity<AlbumGrid>> {
         if self.sections.is_empty() {
             self.grid.as_ref()
@@ -166,6 +180,24 @@ impl View {
 }
 
 impl Location {
+    fn track_album(&self) -> Option<Range<usize>> {
+        let subject = self.page.subject.as_deref().filter(|s| s.kind == Kind::Track)?;
+        let album = subject.album_id.as_deref()?;
+        let sections = &self.page.sections;
+        let i = (0..sections.len()).find(|&i| self.section_link(i) == Some(album))?;
+        Some(sections[i].start..sections.get(i + 1).map_or(self.page.items.len(), |s| s.start))
+    }
+
+    pub(super) fn subject_row(&self) -> Option<usize> {
+        let subject = self.page.subject.as_deref()?;
+        self.track_album()?.find(|&i| {
+            let row = &self.page.items[i];
+            row.kind == Kind::Track
+                && row.id == subject.id
+                && (row.album_id.is_none() || row.album_id == subject.album_id)
+        })
+    }
+
     pub(super) fn track_list(&self, index: usize) -> Option<Range<usize>> {
         let page = &self.page;
         let item = page.items.get(index)?;
@@ -206,7 +238,7 @@ impl Location {
     ) {
         let page = &self.page;
         let native = &mut self.native;
-        let metrics = library.read(cx).metrics();
+        let metrics = source_metrics(library.read(cx).metrics(), page);
         let make_grid = |range: Range<usize>, cx: &mut Context<MainWindow>| {
             let grid = cx.new(|cx| {
                 let mut g = AlbumGrid::new(tiles(page, range.clone()), cx);
@@ -302,6 +334,9 @@ impl MainWindow {
                 subject.actions.clone_from(&item.actions);
             }
             if loc.next().as_ref() == Some(&req) {
+                if loc.page.sections.is_empty() && loc.page.layout == Layout::Rows {
+                    loc.native.appended = Some((loc.page.items.len(), Clock::global(cx).tween(0., 1., Motion::FADE)));
+                }
                 loc.append(page);
                 loc.sync_grids(&self.grid, window, cx);
                 if matches!(action, Some(Command::Activate))
@@ -391,6 +426,9 @@ impl MainWindow {
         }
         let mut loc = Location { request: req, page, cursor: 0, native };
         loc.sync_grids(&self.grid, window, cx);
+        if let Some(index) = loc.subject_row() {
+            loc.land_on_release(index, cx);
+        }
         s.current = Some(loc);
     }
 
@@ -401,7 +439,7 @@ impl MainWindow {
         }
         let Some(loc) = &s.current else { return };
         let count = loc.page.items.len();
-        let metrics = self.grid.read(cx).metrics();
+        let metrics = source_metrics(self.grid.read(cx).metrics(), &loc.page);
         for grid in loc.native.grid.iter().chain(loc.native.sections.iter().map(|(_, grid)| grid)) {
             grid.update(cx, |g, cx| g.set_loading(&s.loading, cx));
             if loc.native.sections.is_empty() && grid.read(cx).metrics() != metrics {
@@ -590,6 +628,7 @@ impl MainWindow {
     pub(super) fn play_source_list(&mut self, range: Range<usize>, index: usize, cx: &mut Context<Self>) {
         let Some(loc) = &mut self.source.current else { return };
         if loc.page.sections.is_empty()
+            && loc.page.queue_ids.is_empty()
             && let Some(next) = loc.next()
         {
             loc.native.after_load = Some((index, Command::Activate));
@@ -645,6 +684,19 @@ impl MainWindow {
     ) {
         use honeyamp_core::store::PlaylistTrack;
         let Some(id) = self.source.selected.clone() else { return };
+        let remaining = self
+            .source
+            .current
+            .as_ref()
+            .filter(|loc| {
+                placement.is_none()
+                    && matches!(cmd, Command::Activate)
+                    && loc.page.liked_collection
+                    && loc.page.sections.is_empty()
+                    && loc.page.items.get(loc.cursor).map(|row| &row.id) == rows.get(start).map(|row| &row.id)
+            })
+            .map(|loc| super::collection::remaining(&loc.page.queue_ids, &rows))
+            .unwrap_or_default();
         if rows.is_empty() {
             return;
         }
@@ -697,6 +749,11 @@ impl MainWindow {
                 if placement.is_none() {
                     api::interrupt_playlists(true, cx);
                 }
+                if let Some(group) = &context
+                    && !remaining.is_empty()
+                {
+                    super::collection::schedule(group.clone(), remaining, cx);
+                }
                 player::with(cx, |p, _| {
                     let name = context.map(|c| c.name.clone());
                     p.source_request(PlayerRequest::SourceTracks(id.0, name, tracks, start, placement))
@@ -710,6 +767,22 @@ impl MainWindow {
     }
 
     pub(super) fn native_command(&mut self, cmd: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // A playlist grows in place. Holding down at a page boundary must not
+        // move to the next grid row or leave the section.
+        if matches!(cmd, Command::Move(Direction::Down))
+            && let Some(loc) = &self.source.current
+            && let Some(grid) = &loc.native.grid
+            && grid.read(cx).in_tracks()
+            && let Some(key) = grid.read(cx).open_album()
+            && loc.page.items.get(key.0 as usize).is_some_and(|item| item.kind == Kind::Playlist)
+        {
+            grid.update(cx, |g, cx| g.move_track(1, cx));
+            if !loc.page.sections.is_empty() {
+                loc.reveal_selection(cx);
+                self.center.update(cx, |_, cx| cx.notify());
+            }
+            return true;
+        }
         if let Some(loc) = &mut self.source.current
             && !loc.page.sections.is_empty()
         {
@@ -853,6 +926,14 @@ impl MainWindow {
             )
         {
             loc.reveal_selection(cx);
+            // Fold the page and the panel together. A spring would lag behind
+            // the collapsing rows and briefly expose the following section.
+            if matches!(cmd, Command::Back | Command::Close)
+                && let Some((motion, y)) = loc.native.glide.get()
+            {
+                let fold = Clock::global(cx).tween(-f32::from(y), motion.target(), Motion::PANEL);
+                loc.native.glide.set(Some((ScrollMotion::Tween(fold), y)));
+            }
             self.center.update(cx, |_, cx| cx.notify());
         }
         true
@@ -863,6 +944,54 @@ impl MainWindow {
 mod tests {
     use super::{AlbumKey, Location, Reply, Request, View, tiles};
     use serde_json::json;
+
+    #[test]
+    fn panel_keeps_explicit_rating_separate_from_the_title() {
+        let request = Request::Detail { id: "album".into(), cursor: None };
+        let Reply::Page(page) = request
+            .reply(json!({
+                "heading":{"title":"Album"},
+                "subject":{"kind":"album","id":"album","title":"Album","open":true},
+                "items":[{"kind":"track","id":"one","title":"Song","play":true,"explicit":true},
+                         {"kind":"track","id":"two","title":"Song","play":true}]
+            }))
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        let panel = super::details(AlbumKey(1), page.subject.as_ref().unwrap(), &page);
+        assert!(panel.tracks[0].explicit);
+        assert!(!panel.tracks[1].explicit);
+        assert_eq!(panel.tracks[0].title.as_ref(), "Song");
+        assert_eq!(panel.tracks[0].title, panel.tracks[1].title);
+    }
+
+    #[test]
+    fn track_detail_starts_in_the_linked_release_and_excludes_similar_tracks() {
+        let request = Request::Detail { id: "song".into(), cursor: None };
+        let Reply::Page(page) = request
+            .reply(json!({
+                "heading":{"title":"Song","subtitle":"Sky"},
+                "subject":{"kind":"track","id":"song","title":"Song","artist_id":"sky","album_id":"deluxe","play":true},
+                "links":[{"id":"deluxe","title":"Deluxe"}],
+                "sections":[{"title":"Deluxe","start":0,"layout":"rows"},
+                            {"title":"Similar","start":2,"layout":"rows"}],
+                "items":[{"kind":"track","id":"intro","title":"Intro","album_id":"deluxe","play":true},
+                         {"kind":"track","id":"song","title":"Song","album_id":"deluxe","play":true},
+                         {"kind":"track","id":"song","title":"Song","album_id":"standard","play":true}]
+            }))
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        let loc = Location { request, page: *page, cursor: 0, native: View::default() };
+        let index = loc.subject_row().unwrap();
+        assert_eq!(index, 1);
+        assert_eq!(loc.track_list(index), Some(0..2));
+        let browser = super::Browser { current: Some(loc), ..Default::default() };
+        assert!(browser.list_context(index).is_none());
+        assert!(browser.list_context(2).is_some());
+    }
 
     #[test]
     fn liked_tracks_keep_the_selected_occurrence_between_pages() {

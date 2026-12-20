@@ -228,6 +228,8 @@ impl Palette {
             });
             if crate::api::active_library(cx).is_some() {
                 self.rows.retain(|row| !crate::dispatch::local_library_command(row.command.name()));
+            } else {
+                self.rows.retain(|row| row.command != Command::Sync);
             }
             if !crate::api::supports_likes(cx) {
                 self.rows.retain(|row| row.command != Command::Like);
@@ -270,6 +272,7 @@ impl Palette {
             let name = row.line.split_whitespace().next().unwrap_or_default();
             let visible = match name {
                 "resume-library" => selected,
+                "sync" => !local,
                 "like" => likes,
                 "dig" => local,
                 _ => local || !crate::dispatch::local_library_command(name),
@@ -534,6 +537,7 @@ impl Palette {
         }
         let live = cx.try_global::<LiveState>().and_then(|live| live.0.as_ref());
         let login = login::state();
+        let data_saver = app::state(cx).config.network.data_saver;
         let argument_list =
             self.message.is_none() && self.suggestions.iter().all(|s| s.kind == SuggestionKind::Argument);
         let items = self
@@ -547,7 +551,7 @@ impl Palette {
                 } else if argument_list && !suggestion.line.starts_with("language ") {
                     item.description = SharedString::default();
                 }
-                item.state = state_of(suggestion, live, login).map(Into::into);
+                item.state = state_of(suggestion, live, login, data_saver).map(Into::into);
                 if suggestion.kind == SuggestionKind::Argument
                     && suggestion.line.starts_with("source ")
                     && suggestion.line.strip_prefix("source plugin ")
@@ -710,7 +714,7 @@ fn rates_changed(fps: FrameRates) -> String {
 /// `45%` for `volume`, `on` for `toggle-waveform`; for an argument value (`shuffle
 /// albums`), `current` when that is the value now. `None` for what changes no state,
 /// and before the player has published any.
-fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) -> Option<String> {
+fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState, data_saver: bool) -> Option<String> {
     use crate::main_window::feedback;
     use honeyamp_i18n::tr;
     let on_off = |on: bool| tr(if on { "card-on" } else { "card-off" }).to_string();
@@ -718,6 +722,8 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         let current = match command::parse(&suggestion.line).ok()? {
             Command::LaunchAtLogin(Switch::On) => login.is_set(),
             Command::LaunchAtLogin(Switch::Off) => !login.is_set(),
+            Command::DataSaver(Switch::On) => data_saver,
+            Command::DataSaver(Switch::Off) => !data_saver,
             Command::LyricsSource(choice) => {
                 live?.lyrics_local? == (choice == honeyamp_core::command::LyricsChoice::Local)
             }
@@ -741,6 +747,9 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
     // Not the player's: kept by the system.
     if command::find(name)?.name == "launch-at-login" {
         return Some(login.text().to_string());
+    }
+    if name == "data-saver" {
+        return Some(on_off(data_saver));
     }
     let live = live?;
     Some(match command::find(name)?.name {
@@ -1019,6 +1028,7 @@ mod tests {
         for (selected, likes) in [(false, false), (true, false), (true, true)] {
             let mut palette = palette_for("");
             palette.filter_source_commands("", selected, likes, true);
+            assert!(!palette.suggestions.iter().any(|row| row.line == "sync"));
             assert_eq!(palette.suggestions.iter().any(|row| row.line == "like"), likes);
             assert_eq!(palette.suggestions.iter().any(|row| row.line == "resume-library"), selected);
         }
@@ -1030,6 +1040,7 @@ mod tests {
         palette.filter_source_commands("", true, false, false);
         let listed = |name: &str| palette.suggestions.iter().any(|row| row.line.trim() == name);
         assert!(listed("source") && listed("next") && listed("view"));
+        assert!(listed("sync") && listed("data-saver"));
         assert!(!listed("dig") && !listed("queue-random-album") && !listed("rescan-library"));
     }
 
@@ -1363,7 +1374,7 @@ mod tests {
     fn state_shown(text: &str, label: &str, live: &Watched) -> Option<String> {
         let found = suggestions(text, &[]);
         let suggestion = found.iter().find(|suggestion| suggestion.label == label).expect("suggested");
-        state_of(suggestion, Some(live), LoginState::Off)
+        state_of(suggestion, Some(live), LoginState::Off, false)
     }
 
     #[test]
@@ -1396,6 +1407,8 @@ mod tests {
         assert_eq!(state_shown("toggle-waveform", "toggle-waveform", &live).as_deref(), Some("on"));
         assert_eq!(state_shown("lyrics-visual", "lyrics-visual", &live).as_deref(), Some("glow"));
         assert_eq!(state_shown("launch-at-login", "launch-at-login", &live).as_deref(), Some("off"));
+        assert_eq!(state_shown("data-saver", "data-saver", &live).as_deref(), Some("off"));
+        assert_eq!(state_shown("data-saver ", "off", &live).as_deref(), Some("✓"));
         // An argument that is the value now.
         assert_eq!(state_shown("shuffle ", "albums", &live).as_deref(), Some("✓"));
         assert_eq!(state_shown("shuffle ", "tracks", &live), None);

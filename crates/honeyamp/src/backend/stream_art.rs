@@ -6,7 +6,7 @@ use crate::{
     main_window::{setup, source::artwork},
 };
 use gpui::{App, AppContext, RenderImage};
-use honeyamp_core::{net::playback::Remote, player::QueueView};
+use honeyamp_core::{net::playback::Remote, player::QueueView, store::PlaylistTrack};
 use honeyamp_plugins::source::ArtworkUrl;
 use honeyamp_ui::tint::CoverColors;
 use std::{
@@ -19,15 +19,35 @@ use std::{
 };
 
 #[derive(Clone, PartialEq, Eq, Hash)]
-struct Key(api::SourceId, ArtworkUrl);
+struct Key(api::SourceId, Picture);
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Picture {
+    Url(ArtworkUrl),
+    Restored { id: String, album: Option<String> },
+}
 
 impl Key {
+    fn matches(&self, remote: &Remote) -> bool {
+        let Picture::Restored { id, album } = &self.1 else { return false };
+        self.0.0 == remote.provider
+            && self.0.1 == remote.digest
+            && id == &remote.id
+            && album.as_ref().is_none_or(|album| remote.album_id.as_ref() == Some(album))
+    }
+
     fn new(remote: &Remote) -> Option<Self> {
-        Some(Self((remote.provider.clone(), remote.digest), remote.artwork.clone()?))
+        let picture = match &remote.artwork {
+            Some(url) => Picture::Url(url.clone()),
+            None if !remote.sequential => Picture::Restored { id: remote.id.clone(), album: remote.album_id.clone() },
+            None => return None,
+        };
+        Some(Self((remote.provider.clone(), remote.digest), picture))
     }
 }
 
 pub(super) struct Hero {
+    file: Option<tempfile::NamedTempFile>,
     pub(super) image: Arc<RenderImage>,
     pub(super) colors: Option<CoverColors>,
     pub(super) backdrop: Option<Arc<RenderImage>>,
@@ -42,9 +62,12 @@ struct Row {
 
 #[derive(Default)]
 pub(super) struct Covers {
+    checked_directory: bool,
     rows: Vec<Row>,
     ready: HashMap<Key, Option<Arc<RenderImage>>>,
     pending: HashSet<Key>,
+    restored: HashMap<Key, ArtworkUrl>,
+    resolving: Option<Arc<()>>,
     hero: Option<(Key, Option<Hero>)>,
     retry: Option<Instant>,
 }
@@ -77,7 +100,7 @@ impl Covers {
                 if row == 0
                     && let Some(url) = remote.queue_context.as_ref().and_then(|c| c.portrait.clone())
                 {
-                    let key = Key((remote.provider.clone(), remote.digest), url);
+                    let key = Key((remote.provider.clone(), remote.digest), Picture::Url(url));
                     self.rows.push(Row { index, entry, key, portrait: true });
                 }
                 if let Some(key) = Key::new(remote) {
@@ -102,6 +125,17 @@ impl Covers {
     }
 }
 
+fn request_after(shared: &Rc<RefCell<Shared>>, wait: impl Future + 'static, cx: &mut App) {
+    let weak = Rc::downgrade(shared);
+    cx.spawn(async move |cx| {
+        drop(wait.await);
+        if let Some(shared) = weak.upgrade() {
+            cx.update(|cx| request(&shared, cx));
+        }
+    })
+    .detach();
+}
+
 pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     let mut state = shared.borrow_mut();
     let playing = state
@@ -113,20 +147,30 @@ pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     let covers = &mut state.stream_art;
     if playing.is_none() && covers.rows.is_empty() {
         covers.ready.clear();
+        covers.restored.clear();
+        covers.resolving = None;
         covers.hero = None;
         return;
     }
     let online = setup::plugin_network(cx);
-    let selected = api::selected_source(cx);
+    // Startup can publish a paused queue before load_directory has returned.
+    // Recheck once after the initial registry read, even without playback events.
+    if !covers.checked_directory {
+        covers.checked_directory = true;
+        let turn = api::directory_update(cx);
+        request_after(shared, turn, cx);
+    }
     let wanted = playing
         .iter()
         .chain(covers.rows.iter().map(|row| &row.key))
-        .filter(|key| Some(&key.0) == selected.as_ref() && online.allowed());
-    covers.ready.retain(|key, _| wanted.clone().any(|k| k == key));
-    if let Some(key) = playing.as_ref().filter(|key| covers.ready.contains_key(*key)) {
-        if covers.hero.as_ref().is_none_or(|(current, _)| current != key)
-            && let Some(Some(image)) = covers.ready.get(key)
-        {
+        .filter(|key| online.allowed() && api::approved_source(&key.0, cx))
+        .collect::<Vec<_>>();
+    covers.ready.retain(|key, _| wanted.contains(&key));
+    covers.restored.retain(|key, _| wanted.contains(&key));
+    if let Some(key) = &playing
+        && let Some(Some(image)) = covers.ready.get(key)
+    {
+        if covers.hero.as_ref().is_none_or(|(current, _)| current != key) {
             covers.hero = Some((key.clone(), None));
             prepare_hero(shared, key.clone(), image.clone(), cx);
         }
@@ -136,18 +180,43 @@ pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     if covers.retry.is_some_and(|until| until > Instant::now()) {
         return;
     }
+    if covers.resolving.is_none() {
+        let missing: Vec<_> = wanted
+            .iter()
+            .copied()
+            .filter(|key| {
+                matches!(key.1, Picture::Restored { .. })
+                    && !covers.ready.contains_key(*key)
+                    && !covers.restored.contains_key(*key)
+            })
+            .cloned()
+            .collect();
+        if !missing.is_empty() {
+            let token = Arc::new(());
+            resolve(shared, missing, Arc::downgrade(&token), cx);
+            covers.resolving = Some(token);
+        }
+    }
     for key in wanted {
         if covers.pending.len() >= 2 {
             break;
         }
-        if covers.ready.contains_key(key) || !covers.pending.insert(key.clone()) {
+        if covers.ready.contains_key(key) || covers.pending.contains(key) {
             continue;
         }
+        let url = match &key.1 {
+            Picture::Url(url) => url.clone(),
+            Picture::Restored { .. } => match covers.restored.get(key) {
+                Some(url) => url.clone(),
+                None => continue,
+            },
+        };
+        covers.pending.insert(key.clone());
         let key = key.clone();
         let online = online.clone();
         let task = cx.background_spawn(async move {
-            let Key(provider, url) = &key;
-            let result = artwork::fetch(provider, url, 320, || online.allowed(), online.server(&provider.0));
+            let provider = &key.0;
+            let result = artwork::fetch_queue(provider, &url, || online.allowed(), online.server(&provider.0));
             (key, online, result)
         });
         let weak = Rc::downgrade(shared);
@@ -156,9 +225,13 @@ pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
             let Some(shared) = weak.upgrade() else { return };
             cx.update(|cx| {
                 shared.borrow_mut().stream_art.pending.remove(&key);
-                if online.allowed() && api::selected_source(cx).as_ref() == Some(&key.0) {
+                if online.allowed() && api::approved_source(&key.0, cx) {
                     match result {
-                        Err(delay) => shared.borrow_mut().stream_art.retry = Instant::now().checked_add(delay),
+                        Err(delay) => {
+                            shared.borrow_mut().stream_art.retry = Instant::now().checked_add(delay);
+                            let timer = cx.background_executor().timer(delay);
+                            request_after(&shared, timer, cx);
+                        }
                         Ok(image) => deliver(&shared, key, image, cx),
                     }
                 }
@@ -167,6 +240,47 @@ pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
         })
         .detach();
     }
+}
+
+// The queue stores IDs only. Resolve visible entries in a batch without
+// changing the queue or persisting expiring provider URLs.
+fn resolve(shared: &Rc<RefCell<Shared>>, keys: Vec<Key>, token: std::sync::Weak<()>, cx: &mut App) {
+    let lookup = api::playlist_preview(cx, token.clone());
+    let tracks = keys
+        .iter()
+        .filter_map(|Key((provider, _), picture)| {
+            let Picture::Restored { id, .. } = picture else { return None };
+            Some(PlaylistTrack::Provider { provider: provider.clone(), id: id.clone() })
+        })
+        .collect();
+    let task = cx.background_spawn(async move { lookup(tracks) });
+    let weak = Rc::downgrade(shared);
+    cx.spawn(async move |cx| {
+        let tracks = task.await;
+        let Some(shared) = weak.upgrade() else { return };
+        cx.update(|cx| {
+            if token.strong_count() == 0 {
+                return;
+            }
+            shared.borrow_mut().stream_art.resolving = None;
+            for (key, track) in keys.into_iter().zip(tracks) {
+                if !api::approved_source(&key.0, cx) || !setup::plugin_network(cx).allowed() {
+                    continue;
+                }
+                let url = match track {
+                    PlaylistTrack::Stream(remote) if key.matches(&remote) => remote.artwork.clone(),
+                    _ => None,
+                };
+                if let Some(url) = url {
+                    shared.borrow_mut().stream_art.restored.insert(key, url);
+                } else {
+                    deliver(&shared, key, None, cx);
+                }
+            }
+            request(&shared, cx);
+        });
+    })
+    .detach();
 }
 
 // Only the playing track needs a second image with the panel's fade.
@@ -180,15 +294,16 @@ fn prepare_hero(shared: &Rc<RefCell<Shared>>, key: Key, image: Arc<RenderImage>,
             let mut state = shared.borrow_mut();
             let Some(now) = state.state.as_ref().and_then(|s| s.now_playing.as_ref()) else { return };
             if now.remote.as_deref().and_then(Key::new).as_ref() != Some(&key)
-                || api::selected_source(cx).as_ref() != Some(&key.0)
+                || !api::approved_source(&key.0, cx)
                 || !setup::plugin_network(cx).allowed()
             {
                 return;
             }
             let album = now.album;
+            let file = hero.file.as_ref().map(|file| file.path().to_owned());
             state.stream_art.hero = Some((key, Some(hero)));
             drop(state);
-            show_art(&shared, album, None, cx);
+            show_art(&shared, album, file, cx);
         });
     })
     .detach();
@@ -204,13 +319,47 @@ fn faded_cover(image: &RenderImage) -> Option<Hero> {
     let colors = honeyamp_ui::images::cover_colors(width, height, &rgba);
     let image = honeyamp_ui::images::hero(width, height, &rgba)?;
     let backdrop = colors.and_then(|colors| super::art::backdrop(width, height, &rgba, colors));
-    Some(Hero { image, colors, backdrop })
+    let file = media_file(width, height, &rgba);
+    Some(Hero { image, colors, backdrop, file })
+}
+
+fn media_file(width: u32, height: u32, rgba: &[u8]) -> Option<tempfile::NamedTempFile> {
+    let mut file = tempfile::Builder::new().suffix(".png").tempfile().ok()?;
+    let mut encoder = png::Encoder::new(&mut file, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().ok()?;
+    writer.write_image_data(rgba).ok()?;
+    writer.finish().ok()?;
+    Some(file)
+}
+
+#[test]
+fn restored_cover_matches_the_approved_package_and_edition() {
+    let metadata = serde_json::from_value(serde_json::json!({
+        "title":"Title","artist":"Artist","album":"Album","album_id":"deluxe",
+        "duration_ms":1000,"extension":"mp3"
+    }))
+    .unwrap();
+    let mut remote = Remote::from_metadata("source".into(), [1; 32], "track".into(), metadata);
+    let key = Key::new(&remote).unwrap();
+    remote.artwork = Some(serde_json::from_str(r#""https://example.org/cover""#).unwrap());
+    assert!(key.matches(&remote));
+    remote.album_id = Some("original".into());
+    assert!(!key.matches(&remote));
+    remote.album_id = Some("deluxe".into());
+    remote.digest = [2; 32];
+    assert!(!key.matches(&remote));
 }
 
 #[test]
 fn the_panel_fades_only_the_stream_copy_and_keeps_its_colors() {
     let image = honeyamp_ui::images::render_image(4, 4, [20, 50, 180, 255].repeat(16)).unwrap();
     let hero = faded_cover(&image).unwrap();
+    let path = hero.file.as_ref().unwrap().path().to_owned();
+    let file = std::fs::read(&path).unwrap();
+    let decoded = super::art::playlist_image(&file, 4).unwrap();
+    assert_eq!(decoded.as_bytes(0), image.as_bytes(0));
     assert!(hero.backdrop.is_some());
     let primary = hero.colors.unwrap().primary;
     assert!(primary.b > primary.r);
@@ -219,6 +368,8 @@ fn the_panel_fades_only_the_stream_copy_and_keeps_its_colors() {
     assert!((1..255).contains(&bytes[35]));
     assert_eq!(bytes.last(), Some(&0));
     assert_eq!(image.as_bytes(0).unwrap().last(), Some(&255));
+    drop(hero);
+    assert!(!path.exists());
 }
 
 fn deliver(shared: &Rc<RefCell<Shared>>, key: Key, image: Option<Arc<RenderImage>>, cx: &mut App) {

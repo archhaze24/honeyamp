@@ -634,6 +634,7 @@ mod tests {
                 .iter()
                 .enumerate()
                 .map(|(i, &id)| QueueTrack {
+                    explicit: false,
                     disc: 1,
                     artist: None,
                     id,

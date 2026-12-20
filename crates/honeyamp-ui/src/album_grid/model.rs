@@ -98,12 +98,15 @@ fn image_bytes(image: &RenderImage) -> usize {
 /// The scroll offset is driven by a spring while the user moves around, and by a
 /// tween while a panel opens or closes, so that it runs in step with the panel.
 #[derive(Clone, Copy)]
-pub(super) enum ScrollMotion {
+pub enum ScrollMotion {
+    /// Retargetable keyboard and wheel movement.
     Spring(Spring),
+    /// Movement synchronized with panel height.
     Tween(Tween),
 }
 
 impl ScrollMotion {
+    /// Current viewport offset.
     pub fn value(&self, now: Time) -> f32 {
         match self {
             ScrollMotion::Spring(spring) => spring.value(now),
@@ -111,6 +114,7 @@ impl ScrollMotion {
         }
     }
 
+    /// Final viewport offset.
     pub fn target(&self) -> f32 {
         match self {
             ScrollMotion::Spring(spring) => spring.target(),
@@ -118,6 +122,7 @@ impl ScrollMotion {
         }
     }
 
+    /// Whether another frame is necessary.
     pub fn moving(&self, now: Time) -> bool {
         match self {
             ScrollMotion::Spring(spring) => !spring.settled(now),
@@ -1500,12 +1505,7 @@ impl Model {
         let clear = layout.clear_height() - geometry.list_top();
         let upper = panel_top + top - geometry.list_top();
         let lower = upper - (clear - geometry.pitch).max(0.0);
-        // A critically damped spring trails a steady input by about 2 / stiffness
-        // seconds, plus half a key interval. Budget 14 ms per step so a
-        // 16 ms repeat can tolerate a little variation between events.
-        let margin = (3.5 * geometry.pitch).min((upper - lower) * 0.5);
-        let lag_rows = (margin / geometry.pitch - 0.5).max(0.5);
-        let stiffness = 2.0 / (0.014 * lag_rows);
+        let (margin, stiffness) = Spring::list_follow(geometry.pitch, upper - lower);
         let goal = self.scroll.target().max(lower + margin).min(upper - margin).clamp(0.0, layout.max_scroll(true));
         if goal != self.scroll.target() {
             self.spring_scroll_with(goal, clock, now, stiffness);
@@ -3064,6 +3064,7 @@ mod tests {
             meta: vec![MetaPart::link("Artist", 1), MetaPart::link("1991", 2), MetaPart::text("9 tracks")],
             tracks: (0..tracks)
                 .map(|number| AlbumTrack {
+                    explicit: false,
                     id: number as u128,
                     disc: 1,
                     number: number.to_string().into(),
@@ -3605,6 +3606,25 @@ mod tests {
             assert!(!progress.done(Time(1.0 + seconds - 0.01)));
             assert!(progress.done(Time(1.0 + seconds + 0.01)));
         }
+    }
+
+    #[test]
+    fn held_down_stays_on_the_playlist_until_more_tracks_arrive() {
+        let (mut model, clock) = grid();
+        let playlist = |count| {
+            let mut page = details(count);
+            page.layout = panel::PanelLayout::Playlist(Vec::new());
+            page
+        };
+        model.open(AlbumKey(0), playlist(5), &clock, Time(1.));
+        model.put_track_cursor(4, &clock, Time(2.));
+        for _ in 0..10 {
+            assert!(!model.move_track_cursor(1, &clock, Time(2.)));
+            assert!(model.in_tracks());
+        }
+        model.refresh(AlbumKey(0), playlist(10), &clock);
+        assert!(model.move_track_cursor(1, &clock, Time(3.)));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(0), 5)));
     }
 
     #[test]

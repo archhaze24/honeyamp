@@ -23,6 +23,8 @@ pub enum TrackMark {
 /// A track of an open album, as text ready to show.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlbumTrack {
+    /// Whether to show the explicit content badge beside the title.
+    pub explicit: bool,
     /// Identifies this song within the album when a rescan changes its row.
     pub id: u128,
     /// The disc the track is on. Albums whose tracks are on several discs get a
@@ -689,6 +691,7 @@ mod tests {
 
     fn track(disc: u32, number: u32) -> AlbumTrack {
         AlbumTrack {
+            explicit: false,
             id: u128::from(number),
             disc,
             number: number.to_string().into(),

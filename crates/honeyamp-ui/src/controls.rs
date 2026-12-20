@@ -36,6 +36,34 @@ pub fn focus_fade(id: impl Into<ElementId>, active: bool, window: &mut Window, c
     })
 }
 
+/// Keep the rating visible even when the title scrolls or gets cut off.
+pub fn explicit_badge(color: Rgba) -> gpui::Div {
+    div()
+        .flex_none()
+        .size(px(14.0))
+        .rounded(px(3.0))
+        .border_1()
+        .border_color(Rgba { a: color.a * 0.6, ..color })
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(color)
+        .font_weight(FontWeight::BOLD)
+        .text_size(px(10.0))
+        .line_height(px(12.0))
+        .child("E")
+}
+
+/// Place the rating before a title without changing the layout of unrated rows.
+pub fn rated_title(title: gpui::Div, explicit: bool, color: Rgba) -> gpui::Div {
+    if !explicit {
+        return title;
+    }
+    div().flex().min_w_0().items_center().gap(px(5.0)).child(explicit_badge(color)).child(title.min_w_0())
+}
+
+pub(crate) const LIKE_SIZE: f32 = 24.;
+
 /// Keep the outline in place as the solid heart fades in or out.
 pub fn like_button(
     id: impl Into<ElementId>,
@@ -61,7 +89,7 @@ pub fn like_button(
         gpui::svg().data(data).size(px(16.)).text_color(color)
     };
     button_surface(id, p.white(0.), p.white(0.14), window, cx)
-        .size(px(24.))
+        .size(px(LIKE_SIZE))
         .rounded_full()
         .flex_none()
         .flex()

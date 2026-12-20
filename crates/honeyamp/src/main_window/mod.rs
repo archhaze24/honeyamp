@@ -1174,6 +1174,7 @@ impl MainWindow {
             return Ok(None);
         }
         match command {
+            Command::Sync => self.sync_collection(cx),
             Command::Like => {
                 let handled = match area {
                     _ if self.screen_shown => self.toggle_stream_like(None, cx),
@@ -2380,7 +2381,21 @@ impl MainWindow {
             }
             return;
         }
-        if self.active_search(cx).is_some() || self.source_field_key(&event.keystroke, window, cx) {
+        if self.active_search(cx).is_some() {
+            return;
+        }
+        if self.can_retry()
+            && self.toast_room.target() > 0.
+            && keyseq::read(&event.keystroke, keyseq::layout(cx), false)
+                .is_some_and(|(key, _)| key == KeyStroke::plain(Key::F(5)))
+        {
+            if !event.is_held {
+                self.retry_toast(cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
+        if self.source_field_key(&event.keystroke, window, cx) {
             return;
         }
         let context = self.key_context(window, cx);
@@ -3525,6 +3540,15 @@ impl MainWindow {
             honeyamp_ui::debug::animate(window, cx, "toast");
         }
         let shown = toast.shown.value(now) * self.toast_room.value(now);
+        let mut message = Toast::new(toast.text.clone()).shown(shown);
+        if !busy && self.can_retry() {
+            let owner = cx.entity();
+            message = message.action(
+                honeyamp_ui::controls::Button::new("source-retry", self.retry_toast_label(cx))
+                    .shortcut(Some("F5".into()))
+                    .on_click(move |_, _, cx| owner.update(cx, |main, cx| main.retry_toast(cx))),
+            );
+        }
         Some(
             div()
                 .absolute()
@@ -3534,7 +3558,7 @@ impl MainWindow {
                 .px(px(16.0))
                 .flex()
                 .justify_center()
-                .child(Toast::new(toast.text.clone()).shown(shown)),
+                .child(message),
         )
     }
 }

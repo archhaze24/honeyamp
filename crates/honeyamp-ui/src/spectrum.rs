@@ -81,10 +81,19 @@ pub const HOLD: f32 = 0.02;
 /// tenths of the gap the two frames share the way almost evenly (56 % and 44 %), for
 /// 15 ms of glide: less than a frame at 60 Hz.
 pub const GLIDE: f32 = 0.9;
-/// Band levels after track gain correction. Leave room for transients above
-/// the loudest sustained passages, while keeping quiet instruments visible.
-const FLOOR_DB: f32 = -54.0;
-const TOP_DB: f32 = -11.0;
+/// Keep quiet bands linear in dB. Above -27 dB, ease toward full height
+/// so a -21 dB peak clears 90% and louder hits still differ.
+fn band_level(db: f32) -> f32 {
+    if !db.is_finite() {
+        return 0.0;
+    }
+    const KNEE: f32 = 0.76;
+    if db <= -27.0 {
+        return KNEE * ((db + 54.0) / 27.0).max(0.0);
+    }
+    1.0 - (1.0 - KNEE) * (-(db + 27.0) / 6.0).exp()
+}
+
 /// How long the views take to ease into their resting shapes when the music stops,
 /// and out of them when it starts, in seconds.
 const LIVE_EASE: f32 = 0.45;
@@ -178,15 +187,9 @@ impl<const COUNT: usize> Meter<COUNT> {
 
     /// Takes an analysis made at `at`.
     pub fn push(&mut self, analysis: &[f32; COUNT], at: f64) {
-        self.push_scaled(analysis, at, |level| level.clamp(0.0, 1.0));
-    }
-
-    fn push_scaled(&mut self, analysis: &[f32; COUNT], at: f64, scale: impl Fn(f32) -> f32) {
         let since = self.analysed.map_or(ANALYSIS_EVERY as f32, |last| (at - last) as f32);
         self.analysed = Some(at);
-        let targets =
-            analysis.map(|db| if db.is_finite() { scale((db - FLOOR_DB) / (TOP_DB - FLOOR_DB)) } else { 0.0 });
-        self.aim(targets, at, since);
+        self.aim(analysis.map(band_level), at, since);
         self.playing = true;
     }
 
@@ -263,13 +266,6 @@ impl<const COUNT: usize> Meter<COUNT> {
 /// while it does not.
 pub type Source = Rc<dyn Fn() -> Option<Reading>>;
 
-// Keep the differences between loud bands before the compact meter clips them.
-// Compress loud peaks gradually so adjacent bars remain distinct.
-fn lyrics_level(level: f32) -> f32 {
-    let level = level.max(0.0) * 0.85;
-    if level <= 0.55 { level } else { 1.0 - 0.45 * (-(level - 0.55) / 0.45).exp() }
-}
-
 /// The engine the application shares, a GPUI global.
 pub struct Engine {
     source: Option<Source>,
@@ -345,7 +341,6 @@ fn draw_levels<const N: usize>(
     }
     let still = crate::power::still(cx);
     let now = engine.anchor.elapsed().as_secs_f64();
-    let lyrics = pace == Pace::LyricsBars;
     let meter = select(engine);
     let Ok(mut meter) = meter.try_borrow_mut() else { return Levels::REST };
     let (at, analysis) = engine.asked.get().filter(|(at, _)| reuse_analysis(now - at)).unwrap_or_else(|| {
@@ -359,7 +354,6 @@ fn draw_levels<const N: usize>(
     }
     if meter.analysed != Some(at) {
         match analysis.map(bands) {
-            Some(analysis) if lyrics => meter.push_scaled(&analysis, at, lyrics_level),
             Some(analysis) => meter.push(&analysis, at),
             None => meter.silence(at),
         }
@@ -507,15 +501,14 @@ mod tests {
     }
 
     #[test]
-    fn lyrics_keep_headroom_and_separate_peaks_above_the_compact_ceiling() {
-        let mut meter = Meter::new();
-        meter.push_scaled(&[-29.0; BANDS], 0.0, lyrics_level);
-        assert!((0.4..0.5).contains(&meter.to[0]));
-        let peaks = std::array::from_fn(|i| -15.0 + i as f32);
-        meter.push_scaled(&peaks, ANALYSIS_EVERY, lyrics_level);
+    fn loud_peaks_reach_the_top_without_flattening_the_chorus() {
+        let mut meter = Meter::<DETAIL>::new();
+        let peaks = std::array::from_fn(|i| -18.0 + i as f32 * 0.5);
+        meter.push(&peaks, 0.0);
         assert!(meter.to.windows(2).all(|pair| pair[0] < pair[1]));
-        assert!(meter.to[0] < 0.8 && meter.to[BANDS - 1] < 0.95);
-        assert_eq!(lyrics_level(-1.0), 0.0);
+        assert!(meter.to[0] > 0.9 && meter.to[DETAIL - 1] < 1.0);
+        assert_eq!(band_level(f32::NAN), 0.0);
+        assert_eq!(band_level(-60.0), 0.0);
     }
 
     #[test]
@@ -550,7 +543,7 @@ mod tests {
         let at = run(&mut meter, at, 6.0, |_| Some([-24.0; BANDS]));
         assert!((meter.levels().bands[0] - first).abs() < 0.001);
         let at = run(&mut meter, at, 2.0, |_| Some([-14.0; BANDS]));
-        assert!(meter.levels().bands[0] > first + 0.15);
+        assert!(meter.levels().bands[0] > first + 0.10);
         let at = run(&mut meter, at, 1.0, |_| Some([-24.0; BANDS]));
         assert!((meter.levels().bands[0] - first).abs() < 0.001);
         run(&mut meter, at, 1.0, |_| Some([-44.0; BANDS]));

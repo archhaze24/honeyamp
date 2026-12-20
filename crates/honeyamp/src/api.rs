@@ -3,8 +3,10 @@
 
 mod playlists;
 mod plugins;
+pub(crate) use plugins::collection_resolver;
+pub(crate) use plugins::invalidate_collection;
 pub(crate) use plugins::notifications::stream_event;
-pub(crate) use plugins::radio::start_radio_job;
+pub(crate) use plugins::radio::{retry_radio, start_radio_job};
 pub(crate) use plugins::{
     PluginInput, SourceId, active_library, background_chip, browse_local, cached_playlist_tracks, context_action,
     context_actions, directory_update, intercept_transport, item_actions, library_changed, library_revision,
@@ -14,8 +16,8 @@ pub(crate) use plugins::{
 };
 pub(crate) use plugins::{device, external};
 mod queries;
-pub(crate) use plugins::playlist_resolver;
-use plugins::stream_available;
+pub(crate) use plugins::stream_available;
+pub(crate) use plugins::{approved_source, playlist_resolver};
 pub(crate) use queries::record;
 
 use std::{
@@ -253,18 +255,38 @@ pub(crate) fn play_service_hit(
     let cancelled = order.cancelled.clone();
     let resolve = playlist_resolver(cx, Origin::Window, move || cancelled.superseded(serial, placement));
     use honeyamp_plugins::source::{Kind, Reply, Request};
-    let artist = (item.kind == Kind::Artist)
+    let detail = matches!(item.kind, Kind::Artist | Kind::Album | Kind::Playlist)
         .then(|| source_job(source.clone(), Request::Detail { id: item.id.clone(), cursor: None }, None, cx));
+    let lookup = source.clone();
+    let pending = cx.global::<PlaylistOrder>().cancelled.clone();
     let provider = source.0.clone();
-    let job = cx.background_spawn(async move {
-        let (rows, context) = match artist {
+    let job = cx.spawn(async move |cx| {
+        let (rows, context) = match detail {
             Some(detail) => {
-                let Reply::Page(page) = detail().ok()? else { return None };
-                let context = placement.is_none().then(|| {
+                let Reply::Page(mut page) = cx.background_spawn(async move { detail() }).await.ok()? else {
+                    return None;
+                };
+                if item.kind != Kind::Artist {
+                    let mut seen = std::collections::HashSet::new();
+                    while let Some(token) = page.next_cursor.take() {
+                        if seen.len() >= 500 || !seen.insert(token.clone()) || pending.superseded(serial, placement) {
+                            return None;
+                        }
+                        let req = Request::Detail { id: item.id.clone(), cursor: Some(token) };
+                        let next = cx.update(|cx| {
+                            let job = source_job(lookup.clone(), req, None, cx);
+                            cx.background_spawn(async move { job() })
+                        });
+                        let Reply::Page(more) = next.await.ok()? else { return None };
+                        page.next_cursor = more.next_cursor;
+                        page.items.extend(more.items);
+                    }
+                }
+                let context = (placement.is_none() && item.kind != Kind::Album).then(|| {
                     Arc::new(honeyamp_core::net::playback::QueueContext {
                         name: item.title,
                         subtitle: page.sections.first().map(|s| s.title.clone()),
-                        portrait: item.artwork,
+                        portrait: (item.kind == Kind::Artist).then_some(item.artwork).flatten(),
                     })
                 });
                 (artist_tracks(*page), context)
@@ -274,8 +296,20 @@ pub(crate) fn play_service_hit(
         if rows.is_empty() {
             return None;
         }
-        let ids = rows.iter().map(|row| PlaylistTrack::Provider { provider: provider.clone(), id: row.id.clone() });
-        let (tracks, grants) = resolve(ids.collect())?;
+        let ids = rows.iter().map(|row| match row.queue_metadata.clone() {
+            Some(metadata) => PlaylistTrack::Stream(
+                honeyamp_core::net::playback::Remote::from_metadata(
+                    provider.clone(),
+                    source.1,
+                    row.id.clone(),
+                    *metadata,
+                )
+                .into(),
+            ),
+            None => PlaylistTrack::Provider { provider: provider.clone(), id: row.id.clone() },
+        });
+        let ids = ids.collect();
+        let (tracks, grants) = cx.background_spawn(async move { resolve(ids) }).await?;
         Some((tracks, grants, rows, context))
     });
     cx.spawn(async move |cx: &mut AsyncApp| {

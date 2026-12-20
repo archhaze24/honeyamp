@@ -716,6 +716,10 @@ pub enum Command {
     // App.
     /// Let honeyamp use the network (lyrics from LRCLIB, artist pictures), or not.
     Network(Switch),
+    /// Limit background streaming and search traffic.
+    DataSaver(Switch),
+    /// Refresh the active music service collection.
+    Sync,
     /// Show or hide the tag warnings about missing MusicBrainz IDs, for libraries that
     /// were never tagged with them.
     MusicbrainzWarnings(Switch),
@@ -877,6 +881,8 @@ impl Command {
             Command::OutputDelay(_) => "output-delay",
             Command::LyricsFetch(_) => "lyrics-fetch",
             Command::Network(_) => "network",
+            Command::DataSaver(_) => "data-saver",
+            Command::Sync => "sync",
             Command::MusicbrainzWarnings(_) => "musicbrainz-warnings",
             Command::ArtistPictures(_) => "artist-pictures",
             Command::CommandLine => "command-palette",
@@ -1052,6 +1058,7 @@ impl fmt::Display for Command {
             Command::LaunchAtLogin(switch)
             | Command::LyricsBars(switch)
             | Command::Network(switch)
+            | Command::DataSaver(switch)
             | Command::MusicbrainzWarnings(switch)
             | Command::ArtistPictures(switch)
             | Command::Debug(DebugAction::Overlay(switch)) => {

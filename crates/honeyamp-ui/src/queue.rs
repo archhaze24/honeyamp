@@ -87,6 +87,8 @@ pub struct QueueAlbum {
 /// A track of an album in the queue.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueueTrack {
+    /// Whether to show the explicit content badge beside the title.
+    pub explicit: bool,
     /// Disc number in the source release.
     pub disc: u16,
     /// Stable queue entry, distinct for every occurrence of the same song.
@@ -551,6 +553,8 @@ pub struct QueueView {
     likes: HashMap<u64, bool>,
     playlist_covers: HashMap<u64, Arc<RenderImage>>,
     playlist_headers: HashMap<u64, Arc<RenderImage>>,
+    stations: HashSet<u64>,
+    station_view: Option<gpui::AnyView>,
     portraits: HashMap<u64, Arc<RenderImage>>,
     covered: HashSet<usize>,
     /// The playing track as `(entry id, track)`.
@@ -632,6 +636,8 @@ impl QueueView {
             likes: HashMap::new(),
             playlist_covers: HashMap::new(),
             playlist_headers: HashMap::new(),
+            stations: HashSet::new(),
+            station_view: None,
             portraits: HashMap::new(),
             covered: Default::default(),
             playing: None,
@@ -1119,6 +1125,13 @@ impl QueueView {
         cx.emit(QueueEvent::RemoveRequested { entry, track });
     }
 
+    /// Round station headers and mount the live artwork on the visible current station.
+    pub fn set_stations(&mut self, ids: HashSet<u64>, view: Option<gpui::AnyView>, cx: &mut Context<Self>) {
+        self.stations = ids;
+        self.station_view = view;
+        cx.notify();
+    }
+
     /// Header artwork is separate because the first track shares the block's ID.
     pub fn set_playlist_headers(&mut self, headers: HashMap<u64, Arc<RenderImage>>, cx: &mut Context<Self>) {
         if self.playlist_headers.is_empty() && headers.is_empty() {
@@ -1406,6 +1419,7 @@ impl QueueView {
             let entry = album.id;
             let target = QueueMenuTarget::Album(entry);
             let portrait = self.portraits.get(&entry);
+            let station = self.stations.contains(&entry);
             let header = portrait.or_else(|| self.playlist_headers.get(&entry)).or(album.cover.as_ref());
             let cover = crate::fades::thumbnail(
                 ("queue-cover", entry),
@@ -1413,11 +1427,14 @@ impl QueueView {
                     .then(|| crate::fades::CoverPicture::new(header.cloned(), album.colors.primary)),
                 album.colors.primary,
                 COVER,
-                px(if portrait.is_some() { COVER / 2.0 } else { radius::COVER_SMALL }),
+                px(if station || portrait.is_some() { COVER / 2.0 } else { radius::COVER_SMALL }),
                 window,
                 cx,
             )
-            .shadow(theme::drop_shadow(6.0, 16.0, -6.0, 0.7));
+            .shadow(theme::drop_shadow(6.0, 16.0, -6.0, 0.7))
+            .when(station && current && top + BLOCK_TOP < height && top + BLOCK_TOP + COVER > 0., |tile| {
+                tile.children(self.station_view.clone())
+            });
             let link = |id: &'static str, link: QueueLink, label: gpui::Div| {
                 let target =
                     label.id((id, entry)).cursor_pointer().on_click(cx.listener(move |this, event, window, cx| {
@@ -1499,11 +1516,12 @@ impl QueueView {
                 .overflow_hidden()
                 .when(current, |line| line.opacity((2.0 * layout.summary - 1.0).abs()));
             let line = if let Some((row, track)) = summary {
-                line.items_center().gap(px(4.0)).text_color(palette.text).child(marker()).child(name(
-                    "queue-playing",
-                    QueueLink::Track(row),
-                    track.title.clone(),
-                ))
+                line.items_center()
+                    .gap(px(4.0))
+                    .text_color(palette.text)
+                    .child(marker())
+                    .when(track.explicit, |line| line.child(crate::controls::explicit_badge(palette.text_2)))
+                    .child(name("queue-playing", QueueLink::Track(row), track.title.clone()))
             } else {
                 let (year, detail) = split_year(&album.detail);
                 let detail = crate::fades::LiveLabel::row(("queue-detail", entry), detail.to_owned().into());
@@ -1753,7 +1771,8 @@ impl QueueView {
                                                         track_cursor,
                                                     )),
                                             )
-                                        }),
+                                        })
+                                        .map(|title| crate::controls::rated_title(title, track.explicit, title_color)),
                                 )
                                 .when_some(track.artist.as_ref().filter(|a| !a.is_empty()), |lines, artist| {
                                     lines.child(

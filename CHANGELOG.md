@@ -18,7 +18,9 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - In a music service, Command+number on macOS or Alt+number on Windows and Linux selects a service tab.
 - Search a service catalog with `/`. Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to see matches from your collection first when supported.
 - On supported services, press Shift+A in a section marked **Show All** to see the full list. Press lowercase `l` on a track to see its artist, album and similar tracks.
-- In the search popup, press Enter on an artist to play their popular tracks. Command+Enter on macOS or Alt+Enter on Windows and Linux opens the artist profile.
+- When searching a music service in the popup, press Enter on an artist to play their popular tracks or on an album to open it on the artist profile. Hold Command on macOS or Alt on Windows and Linux to see [alternate actions](docs/search.md#the-popup).
+- Use `:sync` to refresh a service collection and `:data-saver on` to skip preloading upcoming tracks.
+- Signing out keeps your OAuth client ID and secret for the next sign-in. To remove them, choose **Revoke and disable** for the plugin in Settings → Plugins.
 - Press Enter in **Liked tracks** to play the list from the selected track. Popular tracks stay together under the artist's name in the queue.
 - With the music cache on, honeyamp prepares the selected track even on pause and loads up to three more ahead. Turn on **Data Saver** in Settings → Network to reduce background downloads.
 - Select a radio station in a music source and press Enter to start a queue of recommended tracks. Its card shows the current track. Press Enter again to pause or resume.

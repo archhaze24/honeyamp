@@ -221,6 +221,7 @@ impl Board {
                     cover: self.key(&entry.track),
                 });
                 AlbumTrack {
+                    explicit: false,
                     id: entry.id as u128,
                     disc: 1,
                     number: (i + 1).to_string().into(),

@@ -765,6 +765,10 @@ static COMMANDS: &[CommandSpec] = &[
         "Allow online lookups for lyrics and artist pictures, or work offline",
         |a| Ok(Command::Network(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
     ),
+    spec("data-saver", &[], App, SWITCH_ARG, "Reduce background streaming and search traffic", |a| {
+        Ok(Command::DataSaver(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default()))
+    }),
+    spec("sync", &[], App, NO_ARGS, "Refresh the active music service collection", |_| Ok(Command::Sync)),
     spec("musicbrainz-warnings", &[], App, SWITCH_ARG, "Show or hide warnings about missing MusicBrainz tags", |a| {
         Ok(Command::MusicbrainzWarnings(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default()))
     }),
@@ -1085,6 +1089,10 @@ mod tests {
         assert_eq!(ok("about"), Command::About);
         assert_eq!(ok("network"), Command::Network(Switch::Toggle));
         assert_eq!(ok("network OFF"), Command::Network(Switch::Off));
+        assert_eq!(ok("data-saver"), Command::DataSaver(Switch::Toggle));
+        assert_eq!(ok("data-saver on"), Command::DataSaver(Switch::On));
+        assert_eq!(ok("data-saver off"), Command::DataSaver(Switch::Off));
+        assert_eq!(ok("sync"), Command::Sync);
         assert_eq!(ok("musicbrainz-warnings off"), Command::MusicbrainzWarnings(Switch::Off));
         assert_eq!(ok("artist-pictures"), Command::ArtistPictures(Switch::Toggle));
         assert_eq!(ok("artist-pictures Off"), Command::ArtistPictures(Switch::Off));
@@ -1217,6 +1225,9 @@ mod tests {
             Command::LyricsSource(LyricsChoice::Local),
             Command::Network(Switch::Off),
             Command::Network(Switch::Toggle),
+            Command::DataSaver(Switch::Toggle),
+            Command::DataSaver(Switch::On),
+            Command::Sync,
             Command::MusicbrainzWarnings(Switch::On),
             Command::ArtistPictures(Switch::Off),
             Command::ArtistPictures(Switch::Toggle),

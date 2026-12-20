@@ -40,6 +40,7 @@ use gpui::{
 use honeyamp_i18n::tr;
 
 pub use layout::{GridLayout, GridMetrics, PanelSlot};
+pub use model::ScrollMotion;
 use model::{AlbumBody, Content, GroupBody, Model, Panel, Place};
 pub use panel::{AlbumDetails, AlbumTrack, GroupAlbum, GroupDetails, MetaPart, PanelLayout, TrackMark, TrackSource};
 use panel::{GroupGeometry, PanelGeometry, PanelLine, ink};
@@ -51,7 +52,7 @@ use crate::{
     marquee,
     motion::{Clock, Motion, SwipeFeedback, Time, Tween},
     playing_bars::{self, PlayingBars},
-    sized::{WidthHint, sized_rows},
+    sized::{WidthHint, sized_rows_with_shadow},
     theme::{self, Frame, Theme, radius, tabular, text},
     tint::{CoverColors, Palette, PanelColors, Rgb, mix, placeholder},
 };
@@ -468,6 +469,17 @@ fn notes_card(notes: Vec<SharedString>, palette: &Palette) -> Div {
         .children(notes.into_iter().map(|note| div().flex_none().text_color(palette.text_2).child(note)))
 }
 
+fn like_inset(side: f32, portrait: bool) -> f32 {
+    let margin = 4.;
+    if !portrait {
+        return margin;
+    }
+    // Place the button centre on the diagonal, one button radius plus the margin inside the rim.
+    let radius = side / 2.;
+    let button = crate::controls::LIKE_SIZE / 2.;
+    radius - (radius - button - margin) * std::f32::consts::FRAC_1_SQRT_2 - button
+}
+
 /// The warning that opens an album's tag notes, `side` across: the amber triangle on
 /// a dark round backing, which reads on a white cover as on a black one, brighter
 /// while the notes are open.
@@ -597,6 +609,7 @@ pub struct AlbumGrid {
     /// position it was targeting in the last frame (`None` without the keyboard).
     cursor_mark: cursor::Mark,
     cursor_target: Option<cursor::Target>,
+    cursor_origin: Pixels,
     /// The cursor gliding between targets.
     morph: Option<cursor::Morph>,
 }
@@ -718,6 +731,7 @@ impl AlbumGrid {
             bars_frame: playing_bars::REST,
             cursor_mark: cursor::Mark::default(),
             cursor_target: None,
+            cursor_origin: px(0.),
             morph: None,
         }
     }
@@ -912,16 +926,21 @@ impl AlbumGrid {
     }
 
     /// Cursor bounds relative to the section, with room for a pinned playlist heading.
-    pub fn section_selection(&self, cx: &App) -> Option<(f32, f32)> {
+    pub fn section_selection(&self, cx: &App) -> Option<(f32, f32, Option<f32>)> {
         let layout = self.model.layout(Clock::global(cx).now())?;
+        let mut pitch = None;
         let (top, bottom) = if let Some((top, height)) = self.model.cursor_band(&layout) {
             let header = self
                 .model
                 .open_panel()
                 .and_then(|panel| panel.album_frame(self.model.panel_width()))
                 .filter(|(_, geometry)| geometry.playlist)
-                .map_or(0., |(_, geometry)| geometry.list_top());
-            (top - header - 8., top + height + 8.)
+                .map_or(0., |(_, geometry)| {
+                    pitch = Some(geometry.pitch);
+                    geometry.list_top()
+                });
+            let margin = if pitch.is_some() { 0. } else { 8. };
+            (top - header - margin, top + height + margin)
         } else {
             let row = layout.row_of(self.model.selected);
             let top = layout.row_top(row, true);
@@ -934,7 +953,7 @@ impl AlbumGrid {
             }
             (top - layout.metrics.pad_top, bottom)
         };
-        Some((top, bottom))
+        Some((top, bottom, pitch))
     }
 
     /// Append only newly loaded tiles and fade them in without resetting motion.
@@ -1624,7 +1643,16 @@ impl AlbumGrid {
         let mut selected_place = None;
 
         // A stand-in moves from the previous shape to the new target's laid-out bounds.
-        let last_shape = self.cursor_mark.take();
+        let origin = bounds.top() - px(scroll);
+        let delta = origin - std::mem::replace(&mut self.cursor_origin, origin);
+        let mut last_shape = self.cursor_mark.take();
+        // The layout moves both endpoints while the cursor changes shape.
+        if let Some(shape) = &mut last_shape {
+            shape.bounds.origin.y += delta;
+        }
+        if let Some(morph) = &mut self.morph {
+            morph.from.bounds.origin.y += delta;
+        }
         let focus = grid_focused.then(|| self.model.focus());
         let target = match focus {
             Some(GridFocus::Tiles) => Some(cursor::Target::Tiles),
@@ -1652,7 +1680,11 @@ impl AlbumGrid {
                 .open_panel()
                 .and_then(Panel::album_body)
                 .is_some_and(|body| !body.row_motion.done(now) && body.row_offset(body.cursor, now).abs() > 0.001);
-        if follows_row || clock.reduce_motion() || self.morph.is_some_and(|morph| !morph.moving(now)) {
+        if follows_row
+            || delta.abs() > px(height)
+            || clock.reduce_motion()
+            || self.morph.is_some_and(|morph| !morph.moving(now))
+        {
             self.morph = None;
         }
         let morphing = self.morph.is_some();
@@ -2053,14 +2085,15 @@ impl AlbumGrid {
             .child(art)
             .children(self.loading.indicator((key, None), frame.now, window, cx).map(|i| i.cover(side)))
             .children(self.like_control(key, None, window, cx).and_then(|heart| {
-                let show = !self.liked_collection
+                let show = (!self.liked_collection && self.likes[&(key, None)])
                     || (self.cursor_enabled && self.focus.is_focused(window) && self.model.selected == index);
                 let amount = focus_fade(("tile-heart", key.0), show, window, cx).max(hover);
                 (amount > 0. || self.pointer_tile == Some(key)).then(|| {
+                    let inset = like_inset(side, self.portraits);
                     div()
                         .absolute()
-                        .top_1()
-                        .right_1()
+                        .top(px(inset))
+                        .right(px(inset))
                         .rounded_full()
                         .opacity(amount)
                         .bg(palette.black(0.62))
@@ -3168,6 +3201,9 @@ fn track_line(
     if playing || track.mark != TrackMark::None {
         title = title.font_weight(FontWeight::SEMIBOLD);
     }
+    if track.explicit {
+        title = crate::controls::rated_title(title, true, white(ink::META)).flex_1();
+    }
     // What the filter matched: a dot for the title, a quotation mark for the lyrics.
     let mark = match track.mark {
         TrackMark::None => None,
@@ -3291,7 +3327,13 @@ impl Render for AlbumGrid {
                     div().relative().top(offset).size_full().child(content).into_any_element()
                 })
             } else {
-                sized_rows(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx)))
+                // Open the mask into the heading while the top padding still
+                // separates it from the tiles. Scrolled rows stay below it.
+                let scroll = self.model.scroll.value(Clock::global(cx).now());
+                let above = (self.metrics().pad_top - RING_GAP - RING_WIDTH - scroll).max(0.);
+                sized_rows_with_shadow(px(above), move |bounds, window, cx| {
+                    entity.update(cx, |this, cx| this.build(bounds, window, cx))
+                })
             })
     }
 }
@@ -3305,6 +3347,16 @@ pub fn fallback_colors(index: usize) -> CoverColors {
 #[cfg(test)]
 mod tests {
     use super::{AlbumKey, PlaylistPress};
+
+    #[test]
+    fn portrait_heart_keeps_the_square_cover_margin_at_every_size() {
+        for side in [64., 112., 181.5, 320.] {
+            let button = crate::controls::LIKE_SIZE / 2.;
+            let offset = side / 2. - super::like_inset(side, true) - button;
+            let margin = side / 2. - offset.hypot(offset) - button;
+            assert!((margin - super::like_inset(side, false)).abs() < 0.001);
+        }
+    }
 
     #[test]
     fn playlist_drag_stays_a_drag_when_the_pointer_returns_to_the_row() {

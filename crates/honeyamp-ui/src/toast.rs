@@ -4,7 +4,7 @@
 //! The toast floats where the which-key panel and the `:` command line do, in the
 //! same glass. The owner decides when it shows, for how long, and fades it with
 //! [`Toast::shown`]; one toast replaces the one before, they never stack. It takes no
-//! clicks, no keys and no focus: what lies under it stays usable.
+//! focus. An optional action accepts clicks.
 
 use gpui::{App, FontWeight, IntoElement, Rgba, SharedString, Window, div, prelude::*, px};
 
@@ -77,12 +77,19 @@ fn resize(width: &mut Tween, target: f32, now: Time, clock: &Clock) -> f32 {
 pub struct Toast {
     text: ToastText,
     shown: f32,
+    action: Option<crate::controls::Button>,
 }
 
 impl Toast {
     /// A toast that says `text`.
     pub fn new(text: ToastText) -> Self {
-        Self { text, shown: 1.0 }
+        Self { text, shown: 1.0, action: None }
+    }
+
+    /// Show a button beside the message.
+    pub fn action(mut self, action: crate::controls::Button) -> Self {
+        self.action = Some(action);
+        self
     }
 
     /// How far the toast has appeared, from 0 to 1.
@@ -98,7 +105,7 @@ impl RenderOnce for Toast {
         let opacity = self.shown.clamp(0.0, 1.0);
         // It rises a few pixels into place, unless motion is reduced: then it only fades.
         let lift = if Clock::global(cx).reduce_motion() { 0.0 } else { (1.0 - opacity) * 8.0 };
-        let target = self.text.width(window);
+        let target = if self.action.is_some() { MAX_WIDTH } else { self.text.width(window) };
         let state = window.use_keyed_state("toast-width", cx, |_, _| Tween::fixed(target));
         let width = state.update(cx, |width, cx| {
             let clock = Clock::global(cx);
@@ -146,7 +153,9 @@ impl RenderOnce for Toast {
                 .shadow(theme::drop_shadow(14.0, 30.0, -10.0, 0.7))
                 .text_size(px(text::SMALL.size))
                 .line_height(px(text::SMALL.line + 2.0))
-                .child(content.when_some(content_width, |line, width| line.w(px(width)))),
+                .when(self.action.is_some(), |row| row.flex().items_center().justify_between().gap(px(GAP)))
+                .child(content.when_some(content_width, |line, width| line.w(px(width))).min_w_0())
+                .children(self.action),
         )
     }
 }

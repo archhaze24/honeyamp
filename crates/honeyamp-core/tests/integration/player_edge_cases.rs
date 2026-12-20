@@ -64,6 +64,28 @@ fn source_tracks_keep_the_prefix_and_start_at_the_selected_occurrence() {
 }
 
 #[test]
+fn source_shuffle_starts_at_the_pick_and_shuffles_the_remaining_occurrences() {
+    use honeyamp_core::store::PlaylistTrack;
+    require_encoders!();
+    let fixture = Fixture::new(4_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    let tracks = vec![PlaylistTrack::Local(h.track("Alpha 1")); 32];
+    h.player.send(Request::SourceTracks("music".into(), Some("Likes".into()), tracks.clone(), 0, None));
+    audio.advance(&mut h, 100);
+    h.player.command(Command::Shuffle(Some(Shuffle::Tracks))).unwrap();
+    h.player.send(Request::SourceTracks("music".into(), Some("Likes".into()), tracks, 7, None));
+    audio.advance(&mut h, 100);
+    let entries: Vec<_> = h.state.queue.albums.iter().flat_map(|a| a.tracks.iter().map(|t| t.entry)).collect();
+    assert_eq!(h.state.queue.current, Some(entries[7]));
+    assert_eq!(h.state.upcoming_count, 24);
+    assert_ne!(*h.state.up_next, entries[8..]);
+    let mut next = h.state.up_next.as_ref().clone();
+    next.sort_by_key(|entry| entry.0);
+    assert_eq!(next, entries[8..]);
+}
+
+#[test]
 fn radio_continuations_only_extend_the_requested_playing_queue() {
     use honeyamp_core::net::{Http, HttpError, HttpResponse, playback::Remote};
     use std::sync::Arc;
@@ -102,6 +124,9 @@ fn radio_continuations_only_extend_the_requested_playing_queue() {
                 artwork: None,
                 artist_id: None,
                 album_id: None,
+                year: None,
+                disc: None,
+                number: None,
                 bitrate_kbps: None,
                 extension: "wav".into(),
             },
@@ -244,6 +269,9 @@ fn check_restored_stream(sequential: bool) {
         artwork: None,
         artist_id: None,
         album_id: None,
+        year: None,
+        disc: None,
+        number: None,
         bitrate_kbps: None,
         extension: "wav".into(),
     };

@@ -436,6 +436,7 @@ pub(crate) fn album_details(
             .iter()
             .enumerate()
             .map(|(index, track)| AlbumTrack {
+                explicit: false,
                 id: u128::from_le_bytes(*track.key.0.bytes()),
                 disc: u32::from(track.disc),
                 number: track.number.map(|number| number.to_string()).unwrap_or_default().into(),
@@ -544,11 +545,8 @@ impl FormattedRow {
                 .map(|number| number.to_string())
                 .unwrap_or_default()
                 .into(),
-            title: if track.remote.as_ref().is_some_and(|r| r.explicit) {
-                format!("{}  🅴", track.title).into()
-            } else {
-                track.title.clone().into()
-            },
+            title: track.title.clone().into(),
+            explicit: track.remote.as_ref().is_some_and(|r| r.explicit),
             artist: playlist_position.map(|_| track.artist.clone().into()),
             duration: format::duration(seconds(track.duration)).into(),
         };
@@ -787,6 +785,7 @@ fn playlist_section(query: &str, lists: &[PlaylistSummary]) -> Option<(SearchSec
         .take(20)
         .enumerate()
         .map(|(place, (_, list, matches))| SearchRow {
+            explicit: false,
             id: PLAYLIST_BIT | list.id as u64,
             title: list.name.clone().into(),
             matches,
@@ -864,6 +863,7 @@ pub(crate) fn search(response: &SearchResponse, playlists: &[PlaylistSummary]) -
                         _ => SearchMeta::None,
                     };
                     SearchRow {
+                        explicit: false,
                         missing_cover: false,
                         id,
                         covers: Vec::new(),

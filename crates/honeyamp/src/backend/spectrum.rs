@@ -297,6 +297,34 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn repeated_peaks_stay_high_before_and_after_track_analysis() {
+        use honeyamp_ui::spectrum::{ANALYSIS_EVERY, Meter};
+
+        let mut samples = tone(PROBE_WEIGHTS[25].0, 48_000.0, WINDOW);
+        for (sample, bass) in samples.iter_mut().zip(tone(100.0, 48_000.0, WINDOW)) {
+            *sample = 0.6 * *sample + 0.4 * bass;
+        }
+        let reading = band_loudness(&samples, &hann_windows(), &mut Vec::new(), 48_000.0);
+        let mut meter = Meter::new();
+        let mut at = 0.0;
+        for correction in [0.0, track_correction(&[0.2; 256]).unwrap()] {
+            let mut passage = |gain: f32| {
+                let bands = reading.compact.map(|db| db + correction + gain);
+                for _ in 0..60 {
+                    meter.push(&bands, at);
+                    meter.step(at);
+                    at += ANALYSIS_EVERY;
+                }
+                meter.levels().bands.into_iter().fold(0.0, f32::max)
+            };
+            let peak = passage(0.0);
+            assert!((0.9..1.0).contains(&peak), "{peak}");
+            assert!(passage(-24.0) < 0.55);
+            assert!((passage(0.0) - peak).abs() < 0.001);
+        }
+    }
+
     fn band_of(frequency: f32) -> usize {
         let ratio = HIGH_HZ / LOW_HZ;
         (0..BANDS).find(|band| LOW_HZ * ratio.powf((*band + 1) as f32 / BANDS as f32) > frequency).expect("in range")

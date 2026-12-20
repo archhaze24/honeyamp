@@ -188,6 +188,11 @@ impl MainWindow {
             })
             .map(|block| (block.id.0, block.tracks.iter().find_map(|row| row.remote.as_ref()?.station_id.clone())))
             .collect();
+        if self.playlists.art.stations != stations {
+            let ids = stations.iter().map(|(id, _)| *id).collect();
+            let view = (!stations.is_empty()).then(|| self.source.station_view(cx));
+            self.queue.update(cx, |queue, cx| queue.set_stations(ids, view, cx));
+        }
         if self.playlists.art.blocks != blocks || self.playlists.art.stations != stations {
             self.playlists.art.stations = stations;
             self.playlists.art.blocks = blocks;

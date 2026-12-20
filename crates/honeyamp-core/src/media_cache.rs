@@ -40,10 +40,8 @@ pub(crate) struct Store {
 
 impl MediaCache {
     pub(crate) fn new(root: &Path, gib: u16) -> Self {
-        let cache = Self {
-            audio: Store::new(root, "audio-v1.sqlite", u64::from(gib) * GIB),
-            metadata: Store::new(root, "metadata-v1.sqlite", METADATA),
-        };
+        let cache =
+            Self { audio: Store::new(root, "audio-v1.sqlite", u64::from(gib) * GIB), metadata: Store::metadata(root) };
         if cache.audio.path.exists() {
             cache.trim_audio();
         }
@@ -92,6 +90,10 @@ pub(crate) fn key(parts: &[&[u8]]) -> [u8; 32] {
 }
 
 impl Store {
+    pub(crate) fn metadata(root: &Path) -> Self {
+        Self::new(root, "metadata-v1.sqlite", METADATA)
+    }
+
     fn new(root: &Path, file: &str, limit: u64) -> Self {
         Self { path: Arc::new(root.join("media").join(file)), limit: Arc::new(AtomicU64::new(limit)) }
     }

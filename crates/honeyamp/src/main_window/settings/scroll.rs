@@ -1,6 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
-use gpui::{ScrollHandle, point, px};
+use gpui::{Pixels, ScrollHandle, point, px};
 use honeyamp_ui::motion::{Clock, Spring, Time};
 
 /// Each pane can finish its own motion while focus moves to another pane.
@@ -8,6 +8,7 @@ use honeyamp_ui::motion::{Clock, Spring, Time};
 pub(super) struct Pane {
     pub handle: ScrollHandle,
     motion: Rc<Cell<Motion>>,
+    painted: Rc<Cell<Pixels>>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -51,6 +52,12 @@ fn approach(spring: &mut Spring, at: f32, target: f32, height: f32, clock: &Cloc
 }
 
 impl Pane {
+    // GPUI can apply native wheel and trackpad input between frames.
+    pub fn record_offset(&self) -> Pixels {
+        let current = self.handle.offset().y;
+        current - self.painted.replace(current)
+    }
+
     pub fn follow(&self, index: usize) {
         if self.handle.bounds_for_item(index).is_none() {
             // A new menu or page has no measured rows until prepaint.
@@ -98,6 +105,17 @@ impl Pane {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offset_delta_includes_input_received_between_frames() {
+        let pane = Pane::default();
+        assert_eq!(pane.record_offset(), px(0.));
+        pane.handle.set_offset(point(px(0.), px(-22.)));
+        assert_eq!(pane.record_offset(), px(-22.));
+        assert_eq!(pane.record_offset(), px(0.));
+        pane.handle.set_offset(point(px(0.), px(-12.)));
+        assert_eq!(pane.record_offset(), px(10.));
+    }
 
     #[test]
     fn wheel_accumulates_until_reversal_or_keyboard_handoff() {

@@ -14,7 +14,7 @@ pub(crate) use background::{
     PluginInput, background_chip, context_action, context_actions, device, plugin_focus, source_login, stop_plugins,
 };
 use playlist::MetadataCache;
-pub(crate) use playlist::{cached_playlist_tracks, playlist_preview, playlist_resolver};
+pub(crate) use playlist::{cached_playlist_tracks, collection_resolver, playlist_preview, playlist_resolver};
 pub(crate) use rules::{library_changed, library_revision, playlists_changed, rule_job};
 
 use std::{
@@ -490,6 +490,10 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
 
 pub(crate) type SourceId = (String, [u8; 32]);
 
+pub(crate) fn approved_source(source: &SourceId, cx: &App) -> bool {
+    cx.try_global::<Directory>().is_some_and(|d| d.approved.get(&source.0) == Some(&source.1))
+}
+
 pub(crate) fn stream_available(item: &honeyamp_core::net::playback::Remote, cx: &App) -> bool {
     crate::main_window::setup::plugin_network(cx).allowed()
         && cx.try_global::<Directory>().is_some_and(|d| d.approved.get(&item.provider) == Some(&item.digest))
@@ -550,6 +554,20 @@ fn close_source_search(cx: &mut App) {
     }
     if let Some(window) = app::main_window(cx) {
         let _ = window.update(cx, |main, window, cx| main.close_search(window, cx));
+    }
+}
+
+pub(crate) fn invalidate_collection(
+    (id, digest): SourceId,
+    cx: &mut App,
+) -> impl FnOnce() -> Result<(), String> + Send + 'static {
+    cx.default_global::<Directory>().invalidate_pages();
+    move || {
+        let registry = open_registry()?;
+        if let Ok(key) = registry.account_key(&id, digest) {
+            honeyamp_core::net::account::invalidate_reads(&key);
+        }
+        Ok(())
     }
 }
 
@@ -928,8 +946,8 @@ mod tests {
         let wasm = wat::parse_str(format!(
             r#"(module (memory (export "memory") 1)
             (data (i32.const 0) {reply:?})
-            (func (export "honeyamp_alloc") (param i32) (result i32) i32.const 1024)
-            (func (export "honeyamp_call") (param i32 i32) (result i64) i64.const {}))"#,
+            (func (export "honeyamp_alloc") (param i32) (result i32) i32.const {0})
+            (func (export "honeyamp_call") (param i32 i32) (result i64) i64.const {0}))"#,
             reply.len()
         ))
         .unwrap();

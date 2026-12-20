@@ -98,7 +98,7 @@ fn storage_conflicts_can_resume_with_the_saved_state() {
 
 #[test]
 fn radio_pages_use_the_original_approved_source_without_a_selection() {
-    let params = json!({"interface":"honeyamp.radio","method":"next","params":{"cursor":"one","stream_details":true,"item_actions":true}});
+    let params = json!({"interface":"honeyamp.radio","method":"next","params":{"cursor":"one","cache_reads":true,"stream_details":true,"item_actions":true}});
     let request = json!({"api":1,"method":"interface.call","params":params});
     let stream = json!({"title":"Sun","artist":"Sky","album":"Light","duration_ms":1000,"extension":"flac"});
     let reply = json!({"items":[{"id":"song","stream":stream}],"next_cursor":"two"});
@@ -241,6 +241,7 @@ fn resolve_negotiates_details_with_playback_independently_of_the_catalog() {
         let mut input = json!({"id":"song"});
         if details {
             input["stream_details"] = json!(true);
+            input["release_metadata"] = json!(true);
             input["item_actions"] = json!(true);
         }
         let request = json!({"api":1,"method":"interface.call","params":{

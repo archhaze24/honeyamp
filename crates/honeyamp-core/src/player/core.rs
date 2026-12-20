@@ -906,6 +906,7 @@ impl Core {
             muted: self.muted,
             paused_at_zero_volume: self.paused_at_zero_volume,
             shuffle: self.queue.shuffle(),
+            upcoming_count: self.queue.upcoming().count(),
             repeat: self.repeat,
             queue: self.queue_view.clone(),
             up_next: self.up_next.clone(),
@@ -996,7 +997,7 @@ impl Core {
                 artist: item.artist.clone(),
                 album_title: item.album.clone(),
                 album_artist: item.artist.clone(),
-                year: None,
+                year: item.year,
                 disc: item.disc.unwrap_or(1),
                 number: item.number,
                 genres: Vec::new(),
@@ -1308,8 +1309,7 @@ impl Core {
                 if let Some(listen) = &self.listening
                     && listen.stream.is_some()
                     && let Some(source) = self.streams.borrow().get(&listen.entry)
-                    && let Some(waveform) = source
-                        .waveform(listen.entry, self.config.network.stream_analysis && !self.config.network.data_saver)
+                    && let Some(waveform) = source.waveform(listen.entry, self.config.network.stream_analysis)
                 {
                     self.send(Update::Waveform(Arc::new(waveform)));
                 }
@@ -1387,7 +1387,6 @@ impl Core {
     fn schedule_preload(&mut self) {
         let network = &self.config.network;
         if !self.preload_requested
-            || network.data_saver
             || network.audio_cache_gib == 0
             || !self.network.is_on()
             || (!self.engine_active && self.deferred_position().is_none())
@@ -1395,10 +1394,9 @@ impl Core {
             self.preload.cancel();
             return;
         }
-        let jobs =
-            super::preload::plan(&self.queue, self.repeat, !self.engine_active, network.stream_analysis, |item| {
-                self.stream_enabled(item)
-            });
+        let jobs = super::preload::plan(&self.queue, self.repeat, !self.engine_active, network, |item| {
+            self.stream_enabled(item)
+        });
         self.preload.schedule(jobs, self.gate.clone(), &self.input);
     }
 
@@ -1762,14 +1760,7 @@ impl Core {
             let mut format = decoded_format(info);
             if let Some(details) = self.streams.borrow().get(&entry).and_then(|source| source.metadata()) {
                 let remote = Arc::make_mut(&mut item);
-                if details.liked.is_some() || remote.liked.is_none() {
-                    remote.liked = details.liked;
-                    remote.actions = details.actions.or(remote.actions.take());
-                }
-                remote.bitrate_kbps = details.bitrate_kbps;
-                remote.artwork = details.artwork.or(remote.artwork.take());
-                remote.artist_id = details.artist_id.or(remote.artist_id.take());
-                remote.album_id = details.album_id.or(remote.album_id.take());
+                remote.refresh(details);
                 self.queue.refresh_remote(index, item.clone());
             }
             if let Some(rate) = item.bitrate_kbps {
@@ -2038,7 +2029,14 @@ impl Core {
         if let Request::ContinueLibrary { provider, digest, tail, tracks } = &request
             && (provider.is_empty()
                 || self.playing_library != *provider
-                || self.playback() != Playback::Playing
+                || match tracks.first().and_then(|t| t.queue_context.as_ref()) {
+                    Some(group) => self
+                        .queue
+                        .track(self.queue.len().saturating_sub(1))
+                        .and_then(|t| t.remote.as_ref()?.queue_context.as_ref())
+                        .is_none_or(|active| !Arc::ptr_eq(active, group)),
+                    None => self.playback() != Playback::Playing,
+                }
                 || self.queue.current_index().is_none()
                 || self.queue.entry_id(self.queue.len().saturating_sub(1)) != Some(EntryId(*tail))
                 || self.stream_grants.as_ref().and_then(|grants| grants.get(provider)) != Some(digest)
@@ -3108,6 +3106,9 @@ impl Core {
             if start != 0 {
                 self.queue.move_cursor_to(start);
             }
+            if !library.is_empty() && self.queue.shuffle() == crate::queue::Shuffle::Tracks {
+                self.queue.set_shuffle(crate::queue::Shuffle::Tracks);
+            }
             self.paused_at_zero_volume = false;
             self.carried = None;
             self.start_current(Duration::ZERO, false);
@@ -3199,7 +3200,7 @@ impl Core {
                 self.refresh_streams(true);
             }
         }
-        if config.network.data_saver || !config.network.stream_analysis || config.network.audio_cache_gib == 0 {
+        if !config.network.stream_analysis || config.network.audio_cache_gib == 0 {
             for source in self.streams.get_mut().values() {
                 source.cancel_analysis();
             }

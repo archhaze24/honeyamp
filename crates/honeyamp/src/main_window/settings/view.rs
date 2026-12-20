@@ -335,7 +335,7 @@ impl View<'_> {
                         .border_color(white(0.0))
                         .text_color(color)
                         .bg(self.palette.accent_wash(0.13 * amount * fill))
-                        .when(focused, |button| button.child(state.motion.marker()))
+                        .when(focused, |button| button.child(state.motion.marker_in_pane(px(8.), true)))
                         .child(section_icon(section, color))
                         .child(div().flex_1().min_w_0().truncate().child(state.rows.title(section)))
                         .when(section == "modified", |button| {
@@ -1252,21 +1252,19 @@ impl MainWindow {
         let frame = Frame::begin(window, cx);
         let clock = Clock::global(cx);
         let now = frame.now;
-        let pane = match layer {
-            1 => state.menu.as_ref().map(|m| &m.scroll),
-            2 => None,
-            _ if state.focus == Focus::Sidebar => Some(&state.sidebar),
-            _ if matches!(state.focus, Focus::Row | Focus::Edit) => Some(&state.scroll),
-            _ => None,
-        };
-        let prior = pane.map(|p| p.handle.offset().y);
         let mut scrolling = state.sidebar.advance(clock, now);
         scrolling |= state.scroll.advance(clock, now);
         scrolling |= state.menu.as_ref().is_some_and(|m| m.scroll.advance(clock, now));
         scrolling |= state.dialog.as_ref().is_some_and(|d| d.scroll.advance(clock, now));
-        if let Some((pane, prior)) = pane.zip(prior) {
-            state.motion.scroll_by(pane.handle.offset().y - prior);
-        }
+        let sidebar = state.sidebar.record_offset();
+        let body = state.scroll.record_offset();
+        let menu = state.menu.as_ref().map_or(px(0.), |m| m.scroll.record_offset());
+        state.motion.scroll_by(match layer {
+            1 => menu,
+            0 if state.focus == Focus::Sidebar => sidebar,
+            0 if matches!(state.focus, Focus::Row | Focus::Edit) => body,
+            _ => px(0.),
+        });
         if scrolling {
             honeyamp_ui::debug::animate(window, cx, "settings scroll");
         }

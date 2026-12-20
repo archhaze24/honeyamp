@@ -121,6 +121,7 @@ pub fn route(command: &Command) -> Route {
         | Command::Hide
         | Command::ToggleFullscreen
         | Command::OpenConfig
+        | Command::DataSaver(_)
         // The system keeps it, not the player or the config.
         | Command::LaunchAtLogin(_)
         // It watches every window and the player.
@@ -171,6 +172,7 @@ pub fn route(command: &Command) -> Route {
         // A card over the window.
         | Command::About
         | Command::Settings
+        | Command::Sync
         // The window knows the lyric lines and the position it shows them at.
         | Command::SeekLine(_)
         // These act on what is selected in the window, which the window resolves.
@@ -308,6 +310,7 @@ pub(crate) fn keeps_palette(command: &Command) -> bool {
             Command::HistorySyncOff
                 | Command::Debug(_)
                 | Command::LaunchAtLogin(_)
+                | Command::DataSaver(_)
                 | Command::Help(Some(_))
                 | Command::ReloadConfig
         ),
@@ -426,6 +429,8 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Rescan
         | Command::LyricsOffset(_)
         | Command::OutputDelay(_)
+        | Command::DataSaver(_)
+        | Command::Sync
         | Command::LaunchAtLogin(_)
         | Command::Debug(_)
         | Command::LibraryAdd(_)
@@ -657,7 +662,7 @@ pub(crate) fn dispatch_with_activation(
 fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>, steps: u32, cx: &mut App) -> Outcome {
     if let Action::Command(command) = &action {
         let streaming = crate::api::active_library(cx).is_some();
-        if streaming && local_library_command(command.name()) {
+        if (streaming && local_library_command(command.name())) || (!streaming && *command == Command::Sync) {
             return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
         }
         if changes_view(command) && (origin == Origin::Remote || streaming) && !app::main_window_open(cx) {
@@ -825,6 +830,17 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
         Command::ToggleFullscreen => window_actions::toggle_full_screen(cx),
         Command::OpenConfig => window_actions::open_config(cx),
         Command::LaunchAtLogin(switch) => app::set_launch_at_login(switch, cx),
+        Command::DataSaver(switch) => {
+            use honeyamp_core::config::{Preference, SettingValue, edit_settings};
+            use honeyamp_i18n::tr;
+            let enabled = switch.apply(app::state(cx).config.network.data_saver);
+            let path = app::config_path(cx).ok_or_else(|| DispatchError::Config("No config path".into()))?;
+            let edit = Preference::DataSaver.edit(SettingValue::Bool(enabled)).map_err(DispatchError::Config)?;
+            edit_settings(&path, &[edit]).map_err(|e| DispatchError::Config(e.to_string()))?;
+            app::reload_config(true, cx)?;
+            let status = tr(if enabled { "card-on" } else { "card-off" });
+            Ok(Some(format!("{} · {status}", tr("settings-data-saver"))))
+        }
         Command::CacheBuild(_) => app::ask_cache_build(cx),
         Command::HistorySync | Command::HistorySyncOff => {
             let (roots, status) = player::with(cx, |player, _| player.history_sync())
@@ -1006,6 +1022,7 @@ mod tests {
             Command::ToggleFullscreen,
             Command::OpenConfig,
             Command::LaunchAtLogin(command::Switch::Toggle),
+            Command::DataSaver(command::Switch::Toggle),
             Command::CacheBuild(CacheBuildAction::Ask),
         ];
         for command in app {
@@ -1023,6 +1040,7 @@ mod tests {
             Command::PlayNext,
             Command::QueueAdd,
             Command::Like,
+            Command::Sync,
             Command::QueueRemove,
             Command::OpenFolder,
             Command::Filter(Some("kino".into())),

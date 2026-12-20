@@ -7,6 +7,7 @@ use std::sync::{
 use std::time::Duration;
 
 use super::Input;
+use crate::config::NetworkConfig;
 use crate::net::{
     Gate,
     playback::{Remote, preload_delay},
@@ -33,13 +34,17 @@ pub(super) fn plan(
     queue: &Queue,
     repeat: Repeat,
     deferred: bool,
-    analysis: bool,
+    network: &NetworkConfig,
     enabled: impl Fn(&Remote) -> bool,
 ) -> Vec<Job> {
     let Some(current) = queue.current_index() else { return Vec::new() };
     let playing = queue.current().and_then(|track| track.remote.as_ref());
     let mut jobs: Vec<Job> = Vec::new();
-    for index in std::iter::once(current).chain(queue.successors(repeat).take(3)) {
+    if network.data_saver && (!deferred || !network.stream_analysis) {
+        return jobs;
+    }
+    let ahead = if network.data_saver { 0 } else { 3 };
+    for index in std::iter::once(current).chain(queue.successors(repeat).take(ahead)) {
         let Some(item) = queue.track(index).and_then(|track| track.remote.as_ref()) else { continue };
         if item.sequential
             || !enabled(item)
@@ -48,7 +53,7 @@ pub(super) fn plan(
         {
             continue;
         }
-        let wave = if index == current && analysis { queue.entry_id(index) } else { None };
+        let wave = if index == current && network.stream_analysis { queue.entry_id(index) } else { None };
         jobs.push(Job { item: item.clone(), wave });
     }
     jobs
@@ -150,17 +155,19 @@ mod tests {
         let mut queue = Queue::new();
         queue.play_album(tracks.into(), Some(0)).unwrap();
         let ids = |jobs: Vec<Job>| jobs.into_iter().map(|job| job.item.id.clone()).collect::<Vec<_>>();
-        assert_eq!(ids(plan(&queue, Repeat::Off, false, true, |_| true)), ["b", "c"]);
-        assert!(plan(&queue, Repeat::One, false, true, |_| true).is_empty());
+        let mut network = NetworkConfig::default();
+        assert_eq!(ids(plan(&queue, Repeat::Off, false, &network, |_| true)), ["b", "c"]);
+        assert!(plan(&queue, Repeat::One, false, &network, |_| true).is_empty());
         let mut saved = queue.snapshot();
         saved.shuffle = Shuffle::Tracks;
         saved.order = vec![0, 5, 4, 2, 1, 3];
         let queue = Queue::from_snapshot(saved, fastrand::Rng::new()).unwrap();
-        let jobs = plan(&queue, Repeat::Off, true, true, |item| item.id != "d");
+        let jobs = plan(&queue, Repeat::Off, true, &network, |item| item.id != "d");
         assert_eq!(jobs[0].wave, queue.entry_id(0));
         assert!(jobs[1..].iter().all(|job| job.wave.is_none()));
         assert_eq!(ids(jobs), ["a", "e", "c"]);
-        let jobs = plan(&queue, Repeat::Off, true, false, |_| true);
+        network.stream_analysis = false;
+        let jobs = plan(&queue, Repeat::Off, true, &network, |_| true);
         assert!(jobs.iter().all(|job| job.wave.is_none()));
         assert_eq!(ids(jobs), ["a", "e", "d", "c"]);
     }

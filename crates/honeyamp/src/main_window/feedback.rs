@@ -78,6 +78,7 @@ const ARMED_FOR: Duration = Duration::from_secs(1);
 /// A window's toast, with its fade and the timer that begins hiding it.
 pub(crate) struct ToastSlot {
     pub(crate) text: ToastText,
+    pub(super) retry: Option<super::source::Retry>,
     pub(crate) shown: Tween,
     _timer: Task<()>,
 }
@@ -113,7 +114,7 @@ impl ToastSlot {
             })
             .ok();
         });
-        *open = Some(ToastSlot { text, shown, _timer: timer });
+        *open = Some(ToastSlot { text, shown, retry: None, _timer: timer });
         cx.notify();
     }
 

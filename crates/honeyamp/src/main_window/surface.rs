@@ -793,6 +793,7 @@ mod tests {
             cover: None,
             tracks: (0..count)
                 .map(|n| honeyamp_ui::queue::QueueTrack {
+                    explicit: false,
                     disc: 1,
                     artist: None,
                     id: (id << 32) | n as u64,

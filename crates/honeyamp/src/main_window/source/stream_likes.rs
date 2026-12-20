@@ -29,7 +29,7 @@ fn subject(remote: &Remote) -> Item {
     }
 }
 
-/// Insert session history only on an opted-in station landing page. Keep
+/// Insert history only on an opted-in station landing page. Keep
 /// cached previews and the provider's pagination offsets unchanged.
 pub(super) fn add_recent(page: &mut super::Page, recent: &[Item]) {
     let Some(title) = page.recent_title.clone() else { return };
@@ -40,9 +40,12 @@ pub(super) fn add_recent(page: &mut super::Page, recent: &[Item]) {
     {
         return;
     }
-    let count = recent.len().min(honeyamp_plugins::source::MAX_ITEMS.saturating_sub(page.items.len()));
+    let count = recent.len().min(5);
     if count == 0 {
         return;
+    }
+    if recent.len() > count {
+        page.links.push(honeyamp_plugins::source::Tab { id: super::history::ALL.into(), title: title.clone() });
     }
     for section in page.sections.iter_mut().skip(1) {
         section.start += count;
@@ -55,18 +58,77 @@ pub(super) fn add_recent(page: &mut super::Page, recent: &[Item]) {
 }
 
 impl MainWindow {
+    pub(super) fn refresh_recent(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        let Some(loc) = self.source.current.as_mut() else { return };
+        let recent = &self.source.listened.items;
+        if loc.page.recent_title.is_none()
+            || loc.native.panel.is_some()
+            || recent.is_empty()
+            || loc.page.next_cursor.is_some()
+            || loc.page.items.first().is_none_or(|i| i.kind != Kind::Station)
+            || loc.page.items.get(1).is_some_and(|item| item.kind == Kind::Track && item.id == recent[0].id)
+        {
+            return;
+        }
+        let previous_count = loc.page.items.len();
+        let focused = loc.page.items.get(loc.cursor).map(|i| (i.kind, i.id.clone()));
+        if loc.page.sections.get(1).is_some_and(|s| Some(&s.title) == loc.page.recent_title.as_ref() && s.start == 1) {
+            let end = loc.page.sections.get(2).map_or(loc.page.items.len(), |s| s.start);
+            loc.page.items.drain(1..end);
+            loc.page.sections.remove(1);
+            for section in loc.page.sections.iter_mut().skip(1) {
+                section.start -= end - 1;
+            }
+            loc.page.links.retain(|l| l.id != super::history::ALL);
+        }
+        add_recent(&mut loc.page, recent);
+        if let Some((kind, id)) = focused
+            && let Some(index) = loc.page.items.iter().position(|i| i.kind == kind && i.id == id)
+        {
+            loc.cursor = index;
+        }
+        if loc.page.items.len() == previous_count {
+            return;
+        }
+        loc.native.sections.clear();
+        loc.native.grid = None;
+        loc.sync_grids(&self.grid, window, cx);
+        loc.native.set_section(loc.cursor, cx);
+        if let Some(grid) = &loc.native.grid {
+            grid.update(cx, |g, cx| g.select_key(super::AlbumKey(loc.cursor as u64), cx));
+        }
+    }
+
     pub(crate) fn remember_stream(&mut self, state: &PlayerState, cx: &mut Context<Self>) {
         if state.playback == honeyamp_core::player::Playback::Playing
-            && let Some(remote) = state.now_playing.as_ref().and_then(|now| now.remote.as_deref())
-            && self.source.listened.first().is_none_or(|i| i.id != remote.id)
-            && api::active_library(cx).is_some_and(|(id, digest)| id == remote.provider && digest == remote.digest)
+            && let Some(now) = &state.now_playing
+            && let Some(remote) = now.remote.as_deref()
         {
+            let id = (remote.provider.clone(), remote.digest);
+            let selected = self.source.selected.as_ref() == Some(&id);
+            let occurrence = (id.clone(), now.entry.0, remote.id.clone());
+            if self.source.listened.last.as_ref() == Some(&occurrence) {
+                return;
+            }
+            self.source.listened.last = Some(occurrence);
             let mut item = subject(remote);
             item.open = true;
             item.artwork = remote.artwork.clone();
-            self.source.listened.retain(|i| i.id != item.id);
-            self.source.listened.insert(0, item);
-            self.source.listened.truncate(5);
+            self.source.listened.play(id, selected, item);
+            if selected && self.source.current.as_ref().is_some_and(|loc| loc.page.recent_title.is_some()) {
+                let handle = self.window_handle;
+                let owner = cx.weak_entity();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        let _ = owner.update(cx, |main, cx| {
+                            if !main.source.busy {
+                                main.refresh_recent(window, cx);
+                                main.center.update(cx, |_, cx| cx.notify());
+                            }
+                        });
+                    });
+                });
+            }
         }
     }
 

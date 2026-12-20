@@ -679,6 +679,11 @@ impl Shared {
                     convert::Link::Source(provider, id.clone(), remote.artist_id.clone())
                         .part(now.album_title.clone(), &mut links),
                 );
+                if let Some(year) = now.year {
+                    use honeyamp_ui::album_grid::MetaPart;
+                    album_parts.push(MetaPart::text(" · "));
+                    album_parts.push(MetaPart::text(year.to_string()));
+                }
             }
             self.links.extend(links);
         }

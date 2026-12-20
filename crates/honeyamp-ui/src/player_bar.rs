@@ -661,7 +661,8 @@ impl PlayerBar {
         }
         let metadata_inset = px(14.0);
         // Allow the marquee to give space to long time labels or the task chip.
-        let mut now_playing = div()
+        let (now_playing, hover) = crate::controls::hover_surface("playing-info", window, cx, |_, _, _| {});
+        let mut now_playing = now_playing
             .w(px(now_playing_width))
             .relative()
             .min_w(px(if show_title { 120.0 } else { 78.0 }))
@@ -729,12 +730,15 @@ impl PlayerBar {
         }
 
         if show_title && let Some(liked) = self.like {
-            now_playing = now_playing.child(crate::controls::like_button("playing-like", liked, window, cx).on_click(
-                cx.listener(|_, _, _, cx| {
-                    cx.stop_propagation();
-                    cx.emit(LikePlaying);
-                }),
-            ));
+            let amount = crate::controls::focus_fade("playing-heart", liked, window, cx).max(hover);
+            now_playing = now_playing.child(
+                crate::controls::like_button("playing-like", liked, window, cx).opacity(amount).on_click(cx.listener(
+                    |_, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(LikePlaying);
+                    },
+                )),
+            );
         }
 
         // ---- transport and seek bar --------------------------------------------

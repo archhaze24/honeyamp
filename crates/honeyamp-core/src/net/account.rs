@@ -15,7 +15,7 @@ use std::{
 
 mod device;
 mod limits;
-pub use limits::revision;
+pub use limits::{invalidate_reads, revision};
 
 /// Implemented by the UI using the system credential store.
 pub enum Credential {
@@ -148,6 +148,7 @@ impl<'a> Binding<'a> {
         let lock = lock(&self.key);
         let _guard = lock.lock().map_err(|_| DENIED)?;
         self.replace(|| store(&self.key, &Personal { client, tokens: None::<Tokens> }, &|| self.current()))?;
+        limits::changed(&self.key);
         remember_session(&self.key, false);
         Ok(())
     }
@@ -323,9 +324,53 @@ pub fn login(
     Ok(())
 }
 
+/// Copy the registration without the session before retiring the old grant.
+pub fn sign_out(registry: &mut honeyamp_plugins::Registry, id: &str, digest: [u8; 32]) -> Result<()> {
+    let old = registry.account_key(id, digest).map_err(|_| DENIED)?;
+    let old_lock = lock(&old);
+    let _guard = old_lock.lock().map_err(|_| DENIED)?;
+    let bytes = keychain(&old, Credential::Read)?;
+    let personal = bytes
+        .as_deref()
+        .map(|b| {
+            if let Ok(p) = serde_json::from_slice::<Personal>(b) {
+                Ok(Some(p.client))
+            } else {
+                serde_json::from_slice::<Tokens>(b).map(|_| None).map_err(|_| INVALID)
+            }
+        })
+        .transpose()?
+        .flatten();
+    let mut prepared = None;
+    let mut saved = Ok(());
+    let rotated = registry.rotate_account(id, digest, &old, |next| {
+        if let Some(client) = personal {
+            saved = store(next, &Personal { client, tokens: None::<Tokens> }, &|| true);
+            if saved.is_ok() {
+                prepared = Some(next.to_owned());
+            }
+        }
+        saved.is_ok()
+    });
+    saved?;
+    if rotated.is_err() {
+        if let Some(key) = prepared {
+            keychain(&key, Credential::Delete)?;
+        }
+        return Err(DENIED.into());
+    }
+    remove_credentials(&old)?;
+    registry.account_removed(&old).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 pub fn logout(key: &str) -> Result<()> {
     let lock = lock(key);
     let _guard = lock.lock().map_err(|_| DENIED)?;
+    remove_credentials(key)
+}
+
+fn remove_credentials(key: &str) -> Result<()> {
     remember_session(key, false);
     limits::changed(key);
     keychain(key, Credential::Delete).map(|_| ())
@@ -407,6 +452,7 @@ fn send(
     if host != account.api_host || !allowed() {
         return Err(DENIED.into());
     }
+    let _permit = limits::admit(key, &request.path, request.cache_read, background, &allowed)?;
     let lock = lock(key);
     let mut guard =
         Some(if background { lock.try_lock().map_err(|_| DENIED)? } else { lock.lock().map_err(|_| DENIED)? });
@@ -448,7 +494,7 @@ fn send(
         if !allowed() {
             return Err(DENIED.into());
         }
-        if background {
+        if background || (request.cache_read && current.refresh_token.is_none()) {
             drop(guard.take());
         }
         let agent = plugin_http::agent(end.saturating_duration_since(Instant::now()));
@@ -489,10 +535,6 @@ fn send(
             return Err(DENIED.into());
         }
         let mut reply = json!({"status":status});
-        if !background && (status == 401 || status == 403) {
-            remember_session(key, false);
-            limits::changed(key);
-        }
         if response.status().is_success() {
             let bytes = plugin_http::read_body(response.into_body().into_reader(), 512 * 1024, allowed)?;
             let text = String::from_utf8(bytes).map_err(|_| "Expected UTF-8.")?;
@@ -502,17 +544,34 @@ fn send(
             {
                 return Err("Account response withheld.".into());
             }
-            if !background {
-                remember_session(key, true);
-            }
             reply["text"] = text.into();
-            if request.cache_read {
-                limits::remember(key, revision, &request.path, &reply);
-            }
         } else if status == 429 {
             reply["retry_after_seconds"] = limits::remaining(key).unwrap_or_default().into();
         } else if !(400..600).contains(&status) {
             return Err("Account redirect refused.".into());
+        }
+        // A metadata request can outlive its grant. Check again under the
+        // account lock before changing the session hint or publishing its reply.
+        let _recheck = if !background && guard.is_none() {
+            let held = lock.lock().map_err(|_| DENIED)?;
+            if limits::revision(key) != revision || !allowed() {
+                return Err(DENIED.into());
+            }
+            Some(held)
+        } else {
+            None
+        };
+        if !background && (status == 401 || status == 403) {
+            remember_session(key, false);
+            limits::changed(key);
+        }
+        if (200..300).contains(&status) {
+            if !background {
+                remember_session(key, true);
+            }
+            if request.cache_read {
+                limits::remember(key, revision, &request.path, &reply);
+            }
         }
         return Ok(reply);
     }
@@ -540,11 +599,16 @@ mod tests {
     #[test]
     fn personal_sign_in_keeps_the_secret_out_of_the_browser_and_replaces_the_grant() {
         let vault = Mutex::new(HashMap::new());
+        let failure = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let fail = failure.clone();
         install(move |key, op| {
             let mut rows = vault.lock().unwrap();
             match op {
                 Credential::Read => return Ok(rows.get(&key).cloned()),
                 Credential::Write(bytes) => {
+                    if fail.load(std::sync::atomic::Ordering::Relaxed) {
+                        return Err(DENIED.into());
+                    }
                     rows.insert(key, bytes);
                 }
                 Credential::Delete => {
@@ -582,29 +646,62 @@ mod tests {
         binding.configure(client()).unwrap();
         assert!(client_saved(&key));
         let initial = epoch();
-        let mut opened = false;
-        let result = login(
-            &account,
-            &binding,
-            |url| {
-                opened = true;
-                assert!(url.contains("client_id=listener") && url.contains("code_challenge_method=S256"));
-                assert!(!url.contains("synthetic") && !url.contains("secret") && !url.contains("scope="));
-                Err("cancel".into())
-            },
-            |_| unreachable!(),
-            || true,
-        );
-        assert!(opened && result.is_err());
+        let check_login = |binding: &Binding<'_>| {
+            let mut opened = false;
+            let result = login(
+                &account,
+                binding,
+                |url| {
+                    opened = true;
+                    assert!(url.contains("client_id=listener") && url.contains("code_challenge_method=S256"));
+                    assert!(!url.contains("synthetic") && !url.contains("secret") && !url.contains("scope="));
+                    Err("cancel".into())
+                },
+                |_| unreachable!(),
+                || true,
+            );
+            assert!(opened && result.is_err());
+        };
+        check_login(&binding);
         assert_eq!(epoch(), initial);
-        let grant = Tokens { access_token: "fake".into(), refresh_token: None, expires_at: 100 };
+        let grant = Tokens { access_token: "fake".into(), refresh_token: Some("test".into()), expires_at: 100 };
         save_session(&key, true, &client(), &grant, &|| true).unwrap();
-        let read = || serde_json::from_slice::<Personal>(&keychain(&key, Credential::Read).unwrap().unwrap()).unwrap();
-        assert!(read().tokens.is_some() && read().client == client());
+        let read =
+            |key: &str| serde_json::from_slice::<Personal>(&keychain(key, Credential::Read).unwrap().unwrap()).unwrap();
+        assert!(read(&key).tokens.is_some() && read(&key).client == client());
         assert_eq!(epoch(), initial);
+        remember_session(&key, true);
+        let prior = revision(&key);
+        let reply = json!({"status":200,"text":"old account"});
+        limits::remember(&key, prior, "/me", &reply);
+        failure.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(sign_out(&mut registry, "music", pkg.digest()).is_err());
+        assert!(registry.account_key("music", pkg.digest()).unwrap() == key);
+        assert!(read(&key).client == client());
+        failure.store(false, std::sync::atomic::Ordering::Relaxed);
+        sign_out(&mut registry, "music", pkg.digest()).unwrap();
+        let signed_out = registry.cache_epoch("music", pkg.digest()).unwrap();
+        assert_ne!(signed_out, initial);
+        assert!(registry.rotate_account("music", pkg.digest(), &key, |_| true).is_err());
+        assert!(!has_session(&key));
+        limits::remember(&key, prior, "/me", &reply);
+        assert!(limits::lookup(&key, "/me").is_none());
+        assert!(keychain(&key, Credential::Read).unwrap().is_none());
+        assert!(registry.retired_accounts().unwrap().is_empty());
+        let binding = Binding::new(&registry, "music", pkg.digest()).unwrap();
+        assert!(binding.key != key && client_saved(&binding.key));
+        assert!(Client::load(&account, &binding.key).unwrap() == client());
+        assert!(read(&binding.key).tokens.is_none());
+        check_login(&binding);
+        save_session(&binding.key, true, &client(), &grant, &|| true).unwrap();
+        limits::remember(&binding.key, revision(&binding.key), "/me", &reply);
+        assert!(limits::lookup(&binding.key, "/me").is_some());
         binding.configure(Client::new("next".into(), String::new()).unwrap()).unwrap();
-        assert_ne!(epoch(), initial);
-        assert!(read().tokens.is_none() && read().client.secret.is_none());
+        assert!(limits::lookup(&binding.key, "/me").is_none());
+        assert_ne!(registry.cache_epoch("music", pkg.digest()).unwrap(), signed_out);
+        let key = binding.key;
+        assert!(read(&key).tokens.is_none() && read(&key).client.secret.is_none());
+        registry.revoke("music").unwrap();
         logout(&key).unwrap();
         assert!(!client_saved(&key));
         assert!(Client::load(&account, &key).is_err());

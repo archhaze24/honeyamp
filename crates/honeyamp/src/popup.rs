@@ -59,7 +59,7 @@ pub struct PopupWindow {
     was_active: bool,
     keys: KeySequencer,
     related: Vec<(Facet, RelatedHint)>,
-    result_actions: Option<(bool, bool)>,
+    result_actions: Option<(Option<&'static str>, bool)>,
     /// Ends a pending key sequence; replaced by every key.
     key_timer: Option<Task<()>>,
     /// Removes the window once the popup has faded out; dropped if it comes back.
@@ -579,18 +579,19 @@ impl PopupWindow {
         let keymap = &app::state(cx).config.keymap;
         let shortcut = |wanted| shortcut_hint(keymap, KeyContext::Search, wanted);
         let selected = self.service_selection(cx);
-        let artist = selected.is_some_and(|item| item.kind == Kind::Artist);
-        let queue = selected.is_none_or(|item| artist || item.kind == Kind::Track && item.play);
-        if self.result_actions == Some((artist, queue)) {
+        let alternate = selected.and_then(service::alternate);
+        let queue = selected.is_none_or(|item| item.kind == Kind::Artist || item.kind == Kind::Track && item.play);
+        if self.result_actions == Some((alternate, queue)) {
             return;
         }
-        self.result_actions = Some((artist, queue));
+        self.result_actions = Some((alternate, queue));
         let hints = SearchShortcutHints {
             field: field_shortcuts(keymap, KeyContext::Search),
             play: shortcut(Command::Activate),
             enqueue: if queue { shortcut(Command::QueueAdd) } else { None },
             play_next: if queue { shortcut(Command::PlayNext) } else { None },
-            show_in_window: shortcut(if artist { Command::PlayFromLine } else { Command::ShowInWindow(None) }),
+            show_in_window: shortcut(Command::ShowInWindow(None)),
+            alternate: alternate.map(honeyamp_i18n::tr),
             play_from_line: shortcut(Command::PlayFromLine),
             row_play: std::array::from_fn(|index| shortcut(Command::PickResult { row: index as u8 + 1, queue: false })),
             row_enqueue: std::array::from_fn(|index| {

@@ -61,6 +61,9 @@ pub struct Remote {
     /// Source detail page for the album.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub album_id: Option<String>,
+    /// Year of the selected release.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<u16>,
     /// Bitrate reported by the provider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bitrate_kbps: Option<u32>,
@@ -112,8 +115,9 @@ impl Remote {
             artist_id: stream.artist_id,
             album_id: stream.album_id,
             bitrate_kbps: stream.bitrate_kbps,
-            disc: None,
-            number: None,
+            year: stream.year,
+            disc: stream.disc,
+            number: stream.number,
             title: stream.title,
             artist: stream.artist,
             album: stream.album,
@@ -125,6 +129,24 @@ impl Remote {
             sequential: stream.sequential,
             extension: stream.extension,
         }
+    }
+
+    pub(crate) fn refresh(&mut self, details: StreamMetadata) {
+        if details.liked.is_some() || self.liked.is_none() {
+            self.liked = details.liked;
+            self.actions = details.actions.or(self.actions.take());
+        }
+        self.bitrate_kbps = details.bitrate_kbps;
+        // A provider can resolve the recording against another edition.
+        if self.album_id.is_some() && details.album_id.is_some() && self.album_id != details.album_id {
+            return;
+        }
+        self.artwork = details.artwork.or(self.artwork.take());
+        self.artist_id = self.artist_id.take().or(details.artist_id);
+        self.album_id = self.album_id.take().or(details.album_id);
+        self.year = self.year.or(details.year);
+        self.disc = self.disc.or(details.disc);
+        self.number = self.number.or(details.number);
     }
 
     /// A source must explicitly offer the matching action for this track.
@@ -646,7 +668,7 @@ mod tests {
             .collect();
         let mut queue = Queue::new();
         queue.play_album(tracks, Some(0)).unwrap();
-        for data_saver in [true, false] {
+        for (data_saver, analysis) in [(true, false), (true, true), (false, true)] {
             UserStore::open(&store)
                 .unwrap()
                 .save_session(&Session { queue: queue.snapshot(), position: Duration::ZERO })
@@ -654,6 +676,7 @@ mod tests {
             let mut config = crate::config::Config::default();
             config.library.roots.clear();
             config.network.data_saver = data_saver;
+            config.network.stream_analysis = analysis;
             let mut options = PlayerOptions::with_paths(config, tmp.path().join("cache"), store.clone());
             options.http = Some(Arc::new(Fixtures::default()));
             options.test_registry = Some(path.clone());
@@ -676,7 +699,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(750));
             assert_eq!(cache.usage().unwrap().audio_bytes, 0);
             player.command(Command::Next).unwrap();
-            if data_saver {
+            if !analysis {
                 std::thread::sleep(Duration::from_millis(750));
                 assert_eq!(cache.usage().unwrap().audio_bytes, 0);
             } else {
@@ -690,6 +713,12 @@ mod tests {
                         }
                         _ => (),
                     }
+                }
+                if data_saver {
+                    std::thread::sleep(Duration::from_millis(750));
+                    assert_eq!(cache.usage().unwrap().audio_bytes, 960_044 + 1024 * 12);
+                    player.shutdown();
+                    continue;
                 }
                 // The three successors run serially after the waveform, each
                 // with a debounce and several durable commits. Give this stage
@@ -832,6 +861,9 @@ mod tests {
                 artwork: None,
                 artist_id: None,
                 album_id: None,
+                year: None,
+                disc: None,
+                number: None,
                 bitrate_kbps: None,
                 extension: "wav".into(),
             },
