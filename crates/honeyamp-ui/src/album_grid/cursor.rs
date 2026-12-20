@@ -112,7 +112,7 @@ impl Shape {
 
     /// Paints the shape in white.
     pub fn paint(&self, window: &mut Window) {
-        self.paint_with_border(window, Rgba { r: 1., g: 1., b: 1., a: self.border_alpha }, 30.);
+        self.paint_with_border(window, Rgba { r: 1., g: 1., b: 1., a: self.border_alpha }, super::RING_BLUR);
     }
 
     pub(super) fn paint_with_border(&self, window: &mut Window, border: Rgba, blur: f32) {

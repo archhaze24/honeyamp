@@ -559,6 +559,7 @@ plugins-source-invalid = Masukkan URL HTTPS publik yang berakhiran .json dan kun
 plugins-source-error = Katalog tidak dapat diverifikasi. Periksa URL, kunci penandatanganan, dan koneksi.
 plugins-source-package = Unduh dan tinjau
 plugins-stream-unavailable = Periksa sumber musik di Pengaturan → Plugin dan pilih lagi lagunya.
+plugins-stream-throttled = Terlalu banyak permintaan. Coba putar lagi dalam { $seconds } detik.
 plugins-source-offline = Aktifkan akses jaringan di Pengaturan agar dapat terhubung.
 plugins-source-failed = Berkas unduhan tidak dapat diverifikasi. Perbarui katalog dan coba lagi.
 plugins-source-count = Plugin yang tersedia

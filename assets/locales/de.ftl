@@ -562,6 +562,7 @@ plugins-source-invalid = Gib eine öffentliche HTTPS-URL mit der Endung .json un
 plugins-source-error = Der Katalog konnte nicht überprüft werden. Prüfe die URL, den Signaturschlüssel und die Verbindung.
 plugins-source-package = Herunterladen und prüfen
 plugins-stream-unavailable = Prüfe die Musikquelle unter Einstellungen → Plugins und wähle den Titel erneut.
+plugins-stream-throttled = Zu viele Anfragen. Versuche die Wiedergabe in { $seconds } s erneut.
 plugins-source-offline = Aktiviere den Netzwerkzugriff in den Einstellungen, um die Verbindung herzustellen.
 plugins-source-failed = Der Download konnte nicht überprüft werden. Aktualisiere den Katalog und versuche es erneut.
 plugins-source-count = Verfügbare Plugins

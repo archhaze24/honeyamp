@@ -15,7 +15,7 @@
 # With --layers DIR it also writes full-bleed 1024 px layers for Icon Composer into
 # DIR, as SVG and PNG: 0-background, 1-wings, 2-note-stem, 3-bee, and glyph.
 #
-# Requires: rsvg-convert (librsvg). Optional: icns2png (libicns) to list the .icns.
+# Requires: rsvg-convert (librsvg), png2icns (libicns).
 # Usage: sh build.sh [--layers DIR]        (from any directory)
 set -eu
 
@@ -44,22 +44,20 @@ be32() {
 }
 
 # icns out.icns dir-with-<size>.png
-# Element types with PNG data, as written by Apple's iconutil:
-#   icp4 16, ic11 16@2x, icp5 32, ic12 32@2x, icp6 64, ic07 128, ic13 128@2x,
-#   ic08 256, ic14 256@2x, ic09 512, ic10 512@2x
+# System lists can misread PNGs in the small 1x slots. Use classic RGB
+# elements and separate alpha masks there. Keep PNGs for Retina and larger sizes.
 icns() {
-  : > "$TMP/toc"
-  : > "$TMP/elems"
-  for pair in icp4:16 ic11:32 icp5:32 ic12:64 icp6:64 ic07:128 ic13:256 ic08:256 ic14:512 ic09:512 ic10:1024; do
+  png2icns "$TMP/small.icns" "$2/16.png" "$2/32.png"
+  # Skip the family header. The combined family gets its own length below.
+  tail -c +9 "$TMP/small.icns" > "$TMP/elems"
+  for pair in ic11:32 ic12:64 icp6:64 ic07:128 ic13:256 ic08:256 ic14:512 ic09:512 ic10:1024; do
     type=${pair%%:*}
     png="$2/${pair#*:}.png"
     len=$(($(wc -c < "$png") + 8))
-    { printf '%s' "$type"; be32 "$len"; } >> "$TMP/toc"
     { printf '%s' "$type"; be32 "$len"; cat "$png"; } >> "$TMP/elems"
   done
-  toclen=$(($(wc -c < "$TMP/toc") + 8))
-  total=$((8 + toclen + $(wc -c < "$TMP/elems")))
-  { printf 'icns'; be32 "$total"; printf 'TOC '; be32 "$toclen"; cat "$TMP/toc" "$TMP/elems"; } > "$1"
+  total=$((8 + $(wc -c < "$TMP/elems")))
+  { printf 'icns'; be32 "$total"; cat "$TMP/elems"; } > "$1"
 }
 
 # little-endian integers of 8, 16 and 32 bits as raw bytes
@@ -147,6 +145,5 @@ fi
 
 echo "icons built from $SRC"
 if command -v icns2png > /dev/null 2>&1; then
-  # libicns does not know the icp4/icp5 PNG types and prints them as 0x0; they are valid for macOS
   icns2png -l "$MACOS/honeyamp.icns" 2>/dev/null | grep "^  '"
 fi

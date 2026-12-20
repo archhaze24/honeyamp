@@ -562,6 +562,7 @@ plugins-source-invalid = Enter a public HTTPS URL ending in .json and a valid Ed
 plugins-source-error = Could not verify the catalog. Check the URL, public key and connection.
 plugins-source-package = Download and review
 plugins-stream-unavailable = Check the music source in Settings → Plugins and select the track again.
+plugins-stream-throttled = Too many requests. Try playing again in { $seconds } s.
 plugins-source-offline = Enable network access in Settings to connect.
 plugins-source-failed = Could not verify the download. Refresh the catalog and try again.
 plugins-source-count = Available plugins

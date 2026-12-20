@@ -559,6 +559,7 @@ plugins-source-invalid = 末尾が .json の一般公開された HTTPS URL と�
 plugins-source-error = カタログを検証できませんでした。URL、署名鍵、接続を確認してください。
 plugins-source-package = ダウンロードして確認
 plugins-stream-unavailable = 設定 → プラグインで音楽ソースを確認し、もう一度曲を選んでください。
+plugins-stream-throttled = リクエストが多すぎます。{ $seconds } 秒後にもう一度再生してください。
 plugins-source-offline = 接続するには、設定でネットワークアクセスを有効にしてください。
 plugins-source-failed = ダウンロードしたファイルを検証できませんでした。カタログを更新して、もう一度お試しください。
 plugins-source-count = 利用可能なプラグイン

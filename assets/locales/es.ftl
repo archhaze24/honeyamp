@@ -565,6 +565,7 @@ plugins-source-invalid = Introduce una URL HTTPS pública que termine en .json y
 plugins-source-error = No se pudo verificar el catálogo. Comprueba la URL, la clave de firma y la conexión.
 plugins-source-package = Descargar y revisar
 plugins-stream-unavailable = Revisa la fuente en Ajustes → Complementos y vuelve a elegir la pista.
+plugins-stream-throttled = Demasiadas solicitudes. Vuelve a reproducir en { $seconds } s.
 plugins-source-offline = Para conectarte, activa el acceso a la red en Ajustes.
 plugins-source-failed = No se pudo verificar la descarga. Actualiza el catálogo e inténtalo de nuevo.
 plugins-source-count = Complementos disponibles

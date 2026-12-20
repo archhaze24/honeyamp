@@ -1686,7 +1686,14 @@ impl Core {
                     // The single buffered successor failed. Prepare its replacement.
                     self.sync_engine();
                 }
-                self.send(Update::Event(PlayerEvent::TrackFailed { path, error: error.to_string() }));
+                // Stream errors have no file name to put in the file error message.
+                if path.as_os_str().is_empty()
+                    && let honeyamp_audio::DecodeError::Io { message, .. } = error
+                {
+                    self.error(message);
+                } else {
+                    self.send(Update::Event(PlayerEvent::TrackFailed { path, error: error.to_string() }));
+                }
             }
             Event::Seeked { id, position } => {
                 // While paused there is no position tick to schedule a session save.

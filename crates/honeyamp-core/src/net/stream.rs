@@ -132,12 +132,12 @@ fn load(fetch: &Fetch, access: &Access, start: u64, previous: Option<&Chunk>) ->
     let response = fetch(start, last, previous.and_then(|c| c.etag.as_deref()))?;
     let headers = response.headers();
     if response.status() == 429 {
-        super::playback::rate_limited(
+        return Err(super::playback::rate_limited(
             headers
                 .get("retry-after")
                 .and_then(|v| v.to_str().ok())
                 .and_then(|value| super::retry_delay(value, super::unix_now())),
-        );
+        ));
     }
     let cacheable = plugin_http::storage_lifetime(headers).is_some();
     if response.status() != 206
@@ -552,6 +552,20 @@ mod tests {
     }
 
     const TAG: &str = "\"version-1\"";
+
+    #[test]
+    fn throttled_audio_reports_the_wait_without_reading_the_body() {
+        let fetch: Fetch = Arc::new(|_, _, _| {
+            Ok(Response::builder()
+                .status(429)
+                .header("retry-after", "37")
+                .body(Body::builder().data(b"provider details".to_vec()))
+                .unwrap())
+        });
+        let error = StreamReader::new(fetch, Arc::new(|| true), Arc::default()).err().unwrap().to_string();
+        assert!(error.contains("37"));
+        assert!(!error.contains("provider details"));
+    }
 
     fn redirect(location: &str) -> Response<Body> {
         Response::builder().status(307).header("location", location).body(Body::builder().data(Vec::new())).unwrap()

@@ -556,6 +556,7 @@ fn fade_shadow(window: &mut Window, shadow_top: Pixels, paint: impl Fn(&mut Wind
 /// Space between a cover and the selection ring, and the ring's width.
 const RING_GAP: f32 = 3.0;
 const RING_WIDTH: f32 = 2.0;
+const RING_BLUR: f32 = 22.0;
 /// How much the ring grows at the height of its pulse after a jump, as a share of
 /// its side.
 const PULSE_GROWTH: f32 = 0.06;
@@ -1836,7 +1837,7 @@ impl AlbumGrid {
                             let glow = (0.3 + 0.35 * pulse) * visible;
                             let ring = cursor::Shape::ring(bounds, ring_radius + grow, RING_WIDTH, visible, glow);
                             let border = Rgba { a: visible, ..palette.text };
-                            ring.paint_with_border(window, border, 30. + 16. * pulse);
+                            ring.paint_with_border(window, border, RING_BLUR + 12. * pulse);
                         },
                     )
                     .absolute()

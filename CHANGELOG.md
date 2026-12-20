@@ -81,6 +81,9 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 ### Fixed
 
+- If a music service limits playback requests, honeyamp tells you how long to wait before trying again.
+- On macOS, the small app icon now stores color and transparency separately for compatibility with Force Quit.
+- The glow around selected covers stays closer to the frame.
 - On short screens, the queue keeps the selected track in view even when the album heading no longer fits.
 - After you scroll through synced lyrics, seeking near the start or end of the track keeps the current line in view.
 - Playing a track from the current playlist keeps the queue even when Play Next split the playlist. Adding several playlists in quick succession keeps each request.

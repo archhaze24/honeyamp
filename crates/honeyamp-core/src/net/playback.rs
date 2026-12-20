@@ -227,6 +227,7 @@ impl std::fmt::Debug for Source {
 }
 
 struct Resolver<'a> {
+    throttled: Option<io::Error>,
     allowed: &'a dyn Fn() -> bool,
     end: Instant,
     server: Option<&'a plugin_http::PrivateServer>,
@@ -253,7 +254,7 @@ impl Host for Resolver<'_> {
             }
         }
         if reply["status"] == 429 {
-            rate_limited(reply["retry_after_seconds"].as_u64().map(Duration::from_secs));
+            self.throttled = Some(rate_limited(reply["retry_after_seconds"].as_u64().map(Duration::from_secs)));
         }
         Ok(reply)
     }
@@ -274,7 +275,7 @@ impl Host for Resolver<'_> {
 }
 
 impl Resolver<'_> {
-    fn get(&self, input: Value, server: Option<&plugin_http::PrivateServer>) -> Result<Value, String> {
+    fn get(&mut self, input: Value, server: Option<&plugin_http::PrivateServer>) -> Result<Value, String> {
         let host = input["host"].as_str().ok_or("missing host")?;
         let path = input["path"].as_str().ok_or("missing path")?;
         if !path.starts_with('/') || path.starts_with("//") || path.len() > 8192 {
@@ -293,7 +294,7 @@ impl Resolver<'_> {
             server,
         )?;
         if response.status == 429 {
-            rate_limited(retry_after);
+            self.throttled = Some(rate_limited(retry_after));
         }
         lookup_reply(response, retry_after, include_status)
     }
@@ -349,12 +350,17 @@ impl Drop for Live {
 // speculative work, including a replacement batch after a quick queue change.
 static PRELOAD_AFTER: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
 
-pub(super) fn rate_limited(delay: Option<Duration>) {
+pub(super) fn rate_limited(delay: Option<Duration>) -> io::Error {
     let now = Instant::now();
-    let until = now.checked_add(delay.unwrap_or(Duration::from_secs(30))).unwrap_or(now + Duration::from_secs(86400));
+    let delay = delay.unwrap_or(Duration::from_secs(30));
+    let until = now.checked_add(delay).unwrap_or(now + Duration::from_secs(86400));
     if let Ok(mut next) = PRELOAD_AFTER.lock() {
         *next = (*next).max(Some(until));
     }
+    io::Error::other(honeyamp_i18n::format(
+        "plugins-stream-throttled",
+        &[("seconds", delay.as_secs().max(1).to_string().into())],
+    ))
 }
 
 pub(crate) fn preload_delay() -> Duration {
@@ -529,11 +535,16 @@ impl Source {
             .map(|_| db.account_key(&item.provider, item.digest))
             .transpose()
             .map_err(|_| denied())?;
-        let mut host =
-            Resolver { server: server.as_ref(), allowed: &|| online() && !cancelled.load(Ordering::Acquire), end };
+        let mut host = Resolver {
+            throttled: None,
+            server: server.as_ref(),
+            allowed: &|| online() && !cancelled.load(Ordering::Acquire),
+            end,
+        };
         let Playback::Remote { stream } = db
             .resolve_queued(&item.provider, item.digest, &item.id, &mut host)
-            .map_err(|_| io::Error::other("stream unavailable"))?
+            // Only report a limit observed during this lookup. Never forward a plugin's raw error.
+            .map_err(|_| host.throttled.unwrap_or_else(|| io::Error::other("stream unavailable")))?
         else {
             return Err(denied());
         };
@@ -812,7 +823,12 @@ mod tests {
         let (mut registry, digest) = install(&path, false);
         registry.select(source::SOURCE, Some("music")).unwrap();
         let request = source::Request::Resolve { id: "track".into() };
-        let mut host = Resolver { allowed: &|| false, end: Instant::now() + Duration::from_secs(5), server: None };
+        let mut host = Resolver {
+            throttled: None,
+            allowed: &|| false,
+            end: Instant::now() + Duration::from_secs(5),
+            server: None,
+        };
         let reply = registry.invoke_source("music", digest, &request, &mut host).unwrap();
         let Reply::Playback(Playback::Remote { stream }) = reply else { panic!("expected a stream") };
         let item = Arc::new(Remote::new("music".into(), digest, "track".into(), &stream));

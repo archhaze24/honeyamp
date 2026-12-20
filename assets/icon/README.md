@@ -21,21 +21,25 @@ The tray icon of Linux and Windows, compiled into the app, is the 48 px PNG from
 
 ## Rebuild
 
+From the repository root, run
+
 ```sh
 sh assets/icon/build.sh
 ```
 
-You need `rsvg-convert` (Debian/Ubuntu package `librsvg2-bin`, Homebrew package `librsvg`). If `icns2png` from `icnsutils` is installed, the script also lists the elements of the `.icns`.
+You need `rsvg-convert` and `png2icns`. Install `librsvg2-bin` and `icnsutils` on Debian or Ubuntu,
+or `librsvg` and `libicns` with Homebrew.
 
-The script renders every size, including 16 and 32, straight from the SVG. There is no hand-made small-size artwork.
+The script renders every size, including 16 and 32, straight from the SVG.
 
-The `.icns` holds PNG data in the element types that Apple's `iconutil` writes:
+The macOS icon uses separate color and alpha channels for the two smallest standard sizes.
+Retina and larger icons use PNG.
 
 | Element | Size |
 |---|---|
-| `icp4` | 16 |
+| `is32` + `s8mk` | 16 |
 | `ic11` | 16@2x |
-| `icp5` | 32 |
+| `il32` + `l8mk` | 32 |
 | `ic12` | 32@2x |
 | `icp6` | 64 |
 | `ic07` | 128 |
@@ -44,8 +48,6 @@ The `.icns` holds PNG data in the element types that Apple's `iconutil` writes:
 | `ic14` | 256@2x |
 | `ic09` | 512 |
 | `ic10` | 512@2x |
-
-The file also starts with a `TOC ` table of contents. `icns2png` (libicns) does not recognise `icp4` and `icp5` and lists them as 0x0, but they hold valid 16 and 32 px PNGs.
 
 Rendering note: in `librsvg`, any element with a filter loses precision in dark colours, which shows up as banding. That is why the shadows are separate elements and the artwork itself is never filtered.
 
@@ -61,4 +63,5 @@ macOS 26 uses layered icons made in Icon Composer (shipped with Xcode 26). The s
 4. Adjust the glass, translucency and shadow per layer.
 5. Check the Dark and Tinted appearances. For Dark, a deep warm background such as `#2e2724` with the unchanged glyph should work.
 6. Save as `honeyamp.icon`.
-7. Add it to the app bundle through Xcode's asset compiler (`actool`). The result is `Assets.car`, referenced by `CFBundleIconName`. Keep `honeyamp.icns` (`CFBundleIconFile`) as the fallback for older macOS versions.
+
+The current bundle script uses `honeyamp.icns`. It does not import the optional Icon Composer project.
