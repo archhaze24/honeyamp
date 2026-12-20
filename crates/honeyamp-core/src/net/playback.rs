@@ -1,5 +1,6 @@
 //! Remote queue entries persist provider IDs and metadata. Resolve fresh URLs
 //! on decoder workers, outside the UI, player loop and audio callback.
+mod peaks;
 use super::{Gate, plugin_http, stream::StreamReader};
 use crate::queue::Track;
 use honeyamp_audio::{MediaSource, StreamSource};
@@ -29,6 +30,30 @@ pub struct Remote {
     pub digest: [u8; 32],
     /// Opaque provider track ID.
     pub id: String,
+    /// Account-specific state for this run only.
+    #[serde(skip)]
+    pub liked: Option<bool>,
+    /// Item actions explicitly offered by this source.
+    #[serde(skip)]
+    pub actions: Option<Vec<String>>,
+    /// Approved source thumbnail. Never persist its URL.
+    #[serde(skip)]
+    pub artwork: Option<honeyamp_plugins::source::ArtworkUrl>,
+    /// Source detail page for the artist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist_id: Option<String>,
+    /// Source detail page for the album.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<String>,
+    /// Bitrate reported by the provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitrate_kbps: Option<u32>,
+    /// Disc and track numbers in the source album.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc: Option<u16>,
+    /// Track number within the disc.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u16>,
     /// Display title.
     pub title: String,
     /// Display artist.
@@ -61,6 +86,14 @@ impl Remote {
             provider,
             digest,
             id,
+            liked: stream.liked,
+            actions: stream.actions,
+            artwork: stream.artwork,
+            artist_id: stream.artist_id,
+            album_id: stream.album_id,
+            bitrate_kbps: stream.bitrate_kbps,
+            disc: None,
+            number: None,
             title: stream.title,
             artist: stream.artist,
             album: stream.album,
@@ -72,12 +105,21 @@ impl Remote {
         }
     }
 
+    /// A source must explicitly offer the matching action for this track.
+    pub fn like_action(&self) -> Option<&'static str> {
+        let action = if self.liked == Some(true) { "unlike" } else { "like" };
+        self.actions.as_ref()?.iter().any(|id| id == action).then_some(action)
+    }
+
     pub(crate) fn key(&self) -> TrackKey {
         TrackKey::from_source(&self.provider, &self.id)
     }
 
     pub(crate) fn album_key(&self) -> AlbumKey {
-        AlbumKey::from_source(&self.provider, &self.artist, &self.album)
+        match &self.album_id {
+            Some(id) => AlbumKey::from_source(&self.provider, "", id),
+            None => AlbumKey::from_source(&self.provider, &self.artist, &self.album),
+        }
     }
 
     /// Build a session-safe queue entry without an audio file path.
@@ -90,13 +132,14 @@ impl Remote {
         }
     }
 
-    pub(crate) fn source(self: &Arc<Self>, gate: Option<Gate>) -> Arc<dyn StreamSource> {
-        Arc::new(Source { item: self.clone(), gate })
+    pub(crate) fn source(self: &Arc<Self>, gate: Option<Gate>) -> Arc<Source> {
+        Arc::new(Source { item: self.clone(), gate, live: Arc::default() })
     }
 }
 
 #[derive(Clone)]
-struct Source {
+pub(crate) struct Source {
+    live: Arc<std::sync::Mutex<Live>>,
     item: Arc<Remote>,
     gate: Option<Gate>,
 }
@@ -180,7 +223,36 @@ fn lookup_reply(
     Ok(reply)
 }
 
+#[derive(Default)]
+struct Live {
+    metadata: Option<StreamMetadata>,
+    peaks: peaks::Peaks,
+}
+
+impl Source {
+    pub(crate) fn metadata(&self) -> Option<StreamMetadata> {
+        self.live.lock().ok()?.metadata.clone()
+    }
+
+    pub(crate) fn waveform(&self, entry: crate::queue::EntryId) -> Option<crate::player::Waveform> {
+        self.live.try_lock().ok()?.peaks.snapshot(entry)
+    }
+
+    pub(crate) fn clear_peaks(&self) {
+        if let Ok(mut live) = self.live.lock() {
+            live.peaks = Default::default();
+        }
+    }
+}
+
 impl StreamSource for Source {
+    fn decoded(&self, frame: u64, info: &honeyamp_audio::decode::TrackInfo, samples: &[f32]) {
+        let total = info.frames.unwrap_or_else(|| self.item.duration_ms * u64::from(info.sample_rate) / 1000);
+        if let Ok(mut live) = self.live.lock() {
+            live.peaks.record(frame, total, info.channels, samples);
+        }
+    }
+
     fn check_access(&self) -> io::Result<()> {
         if self.gate.as_ref().is_some_and(|gate| gate.is_on() && !gate.server_revoked.load(Ordering::Acquire)) {
             Ok(())
@@ -262,6 +334,9 @@ impl Source {
         if stream.extension != item.extension || stream.sequential != item.sequential {
             return Err(io::Error::other("stream format changed"));
         }
+        if let Ok(mut live) = self.live.lock() {
+            live.metadata = Some(stream.as_ref().into());
+        }
         let domain = plugin_http::domain(&stream.url).map_err(|_| denied())?;
         // The live check below pins the entire manifest, including all redirect hosts.
         let hosts = installed
@@ -315,7 +390,7 @@ mod tests {
     fn install(path: &std::path::Path, with_account: bool) -> (Registry, [u8; 32]) {
         let mut registry = Registry::open(path).unwrap();
         let reply = json!({"result":{"stream":{
-            "url":TONE,"artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
+            "url":TONE,"bitrate_kbps":192,"artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
         }}})
         .to_string();
         let module = wat::parse_str(format!(
@@ -357,7 +432,7 @@ mod tests {
         use honeyamp_plugins::source::{self, Reply};
         use std::sync::mpsc::Receiver;
 
-        fn wait(updates: &Receiver<Update>, ready: impl Fn(&Update) -> bool) {
+        fn wait(updates: &Receiver<Update>, mut ready: impl FnMut(&Update) -> bool) {
             let until = Instant::now() + Duration::from_secs(8);
             loop {
                 let update = updates.recv_timeout(until.saturating_duration_since(Instant::now())).unwrap();
@@ -399,10 +474,17 @@ mod tests {
         player.send(Request::Stream(item.clone(), None));
         player.send(Request::Stream(item.clone(), Some(Placement::End)));
         let tap = player.spectrum_tap();
+        let mut heard = false;
+        let mut measured = false;
+        let mut bitrate = false;
         wait(&updates, |update| {
             let mut samples = [0.0; 512];
             tap.read(&mut samples);
-            matches!(update, Update::Position { .. }) && samples.iter().any(|s| s.abs() > 0.01)
+            heard |= matches!(update, Update::Position { .. }) && samples.iter().any(|s| s.abs() > 0.01);
+            measured |=
+                matches!(update, Update::Waveform(wave) if wave.peak() > 0.01 && wave.path.as_os_str().is_empty());
+            bitrate |= matches!(update, Update::State(state) if state.now_playing.as_ref().is_some_and(|now| now.format.ends_with("192 kbps")));
+            heard && measured && bitrate
         });
         player.command(Command::Pause).unwrap();
         wait(&updates, |u| matches!(u, Update::State(state) if state.playback == State::Paused));
@@ -456,10 +538,16 @@ mod tests {
                 title: "Day".into(),
                 album: "Blue".into(),
                 duration_ms: 1000,
+                liked: None,
+                actions: None,
+                artwork: None,
+                artist_id: None,
+                album_id: None,
+                bitrate_kbps: None,
                 extension: "wav".into(),
             },
         );
-        let mut source = Source { item: Arc::new(item), gate: Some(gate) };
+        let mut source = Source { item: Arc::new(item), gate: Some(gate), live: Arc::default() };
         let (url, allowed, hosts) = source.resolve(&AtomicBool::new(false)).unwrap();
         assert_eq!(url, "https://audio.example.org/new.wav");
         assert!(hosts.redirects.iter().any(|h| h == "audio.example.org"));
@@ -477,7 +565,7 @@ mod tests {
         let (_, _, other) = source.resolve(&AtomicBool::new(false)).unwrap();
         assert_eq!(other.redirects, hosts.redirects);
         source.gate.as_mut().unwrap().set_server(Some(pin("music")));
-        let previous = Source { item: source.item.clone(), gate: source.gate.clone() };
+        let previous = source.clone();
         let (_, private, targets) = source.resolve(&AtomicBool::new(false)).unwrap();
         assert!(targets.redirects.is_empty());
         assert!(private());

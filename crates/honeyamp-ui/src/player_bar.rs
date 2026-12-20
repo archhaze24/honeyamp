@@ -132,6 +132,7 @@ pub struct PlayerBar {
     spectrum_enabled: bool,
     /// Whether the last frame had room for the spectrum.
     spectrum_shown: bool,
+    like: Option<(bool, SharedString)>,
     /// Whether the codec and the sample rate are shown.
     format_shown: bool,
     spectrum_reveal: Option<fades::Reveal>,
@@ -182,6 +183,10 @@ pub fn elapsed_width(
     window.text_system().shape_line(total.clone(), px(size), &[run], None).width.ceil()
 }
 
+/// The user clicked the heart for the playing source track.
+pub struct LikePlaying;
+
+impl EventEmitter<LikePlaying> for PlayerBar {}
 impl EventEmitter<PlayerBarEvent> for PlayerBar {}
 impl EventEmitter<PlayerBarLink> for PlayerBar {}
 
@@ -229,6 +234,7 @@ impl PlayerBar {
             spectrum: cx.new(|cx| Spectrum::new(SPECTRUM_BARS, cx)),
             spectrum_enabled: true,
             spectrum_shown: false,
+            like: None,
             format_shown: false,
             spectrum_reveal: None,
             format_reveal: None,
@@ -253,6 +259,14 @@ impl PlayerBar {
     pub fn set_task(&mut self, task: Option<TaskChip>, cx: &mut Context<Self>) {
         self.task.set(task, Clock::global(cx));
         cx.notify();
+    }
+
+    /// Show the action offered by the source of the playing track.
+    pub fn set_like(&mut self, like: Option<(bool, SharedString)>, cx: &mut Context<Self>) {
+        if self.like != like {
+            self.like = like;
+            cx.notify();
+        }
     }
 
     /// Shows or hides the format of the track (codec, sample rate, bitrate) at the
@@ -291,8 +305,17 @@ impl PlayerBar {
         let clock = Clock::global(cx);
         match &self.track {
             Some(track) => {
-                self.codec.set(track.codec.to_uppercase().into(), clock);
-                self.detail.set(track.detail.to_uppercase().into(), clock);
+                // Keep the rate and bitrate together on the second line.
+                let detail = track.detail.strip_prefix("· ").unwrap_or(&track.detail);
+                let mut codec = track.codec.to_uppercase();
+                let detail = if let Some((depth, rates)) = detail.split_once(" bit · ") {
+                    codec.push_str(&format!(" · {depth} BIT"));
+                    rates
+                } else {
+                    detail
+                };
+                self.codec.set(codec.into(), clock);
+                self.detail.set(detail.to_uppercase().into(), clock);
                 ImageStore::track_option(cx, track.cover.as_ref());
                 fades::show_cover(&mut self.cover, CoverPicture::new(track.cover.clone(), track.colors.primary), clock);
             }
@@ -670,6 +693,17 @@ impl PlayerBar {
             }
             now_playing = now_playing.child(
                 div().relative().left(swipe).flex_1().min_w_0().opacity(title_opacity).child(titles).child(lines),
+            );
+        }
+
+        if show_title && let Some((liked, label)) = &self.like {
+            now_playing = now_playing.child(
+                crate::controls::like_button("playing-like", *liked, label.clone(), window, cx).on_click(cx.listener(
+                    |_, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(LikePlaying);
+                    },
+                )),
             );
         }
 

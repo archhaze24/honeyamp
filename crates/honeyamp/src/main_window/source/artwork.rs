@@ -136,7 +136,7 @@ impl Artwork {
     }
 }
 
-fn fetch(
+pub(crate) fn fetch(
     source: &api::SourceId,
     url: &ArtworkUrl,
     side: u32,

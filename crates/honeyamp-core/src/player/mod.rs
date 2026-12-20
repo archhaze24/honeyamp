@@ -195,7 +195,7 @@ pub enum Request {
     /// Continue the library's last queue. None selects Local.
     ResumeLibrary(Option<String>),
     /// Play or enqueue a source selection without requiring saved playlists.
-    SourceTracks(String, Vec<crate::store::PlaylistTrack>, Option<Placement>),
+    SourceTracks(String, Option<String>, Vec<crate::store::PlaylistTrack>, Option<Placement>),
     /// Play or enqueue a track from a plugin, independent of playlist settings.
     Stream(std::sync::Arc<crate::net::playback::Remote>, Option<Placement>),
     /// Append a radio batch only while this provider's queue is still playing
@@ -212,6 +212,8 @@ pub enum Request {
     },
     /// Invalidate playback sessions whose provider lost approval or was replaced.
     StreamGrants(Vec<(String, [u8; 32])>),
+    /// Patch every occurrence of this track after a provider confirms the action.
+    StreamLike((String, [u8; 32]), String, honeyamp_plugins::source::ItemState),
     /// Like [`Request::Play`], but a [`Target::LyricLine`] plays from its line: what the
     /// `play-from-line` command asks for. Any other target plays as with `Play`.
     PlayFromLine(Target),

@@ -81,6 +81,10 @@ pub trait StreamSource: Send + Sync + std::fmt::Debug {
     /// File extension without a leading dot, used as a hint for format detection.
     fn extension(&self) -> &str;
 
+    /// Observe interleaved PCM before gain or resampling. Called on the decoder
+    /// thread, never the output callback. The frame offset follows seeks.
+    fn decoded(&self, _frame: u64, _info: &TrackInfo, _samples: &[f32]) {}
+
     /// Recheck permission immediately before playback, including after preloading.
     /// This runs on the decode thread and must not perform network I/O.
     fn check_access(&self) -> std::io::Result<()> {
@@ -757,6 +761,15 @@ impl TrackDecoder {
     /// Decode the next block as interleaved `f32`, replacing the contents of `out`. Returns
     /// `false` at the end of the track.
     pub fn next_block(&mut self, out: &mut Vec<f32>) -> Result<bool, DecodeError> {
+        let frame = self.position();
+        let ready = self.read_block(out)?;
+        if ready && let Some(input) = &self.stream {
+            input.source.decoded(frame, self.info(), out);
+        }
+        Ok(ready)
+    }
+
+    fn read_block(&mut self, out: &mut Vec<f32>) -> Result<bool, DecodeError> {
         out.clear();
         if matches!(self.opened.backend, Backend::Native(_)) {
             let mut samples = std::mem::take(&mut self.native_samples);

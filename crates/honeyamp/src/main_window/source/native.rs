@@ -431,12 +431,13 @@ impl MainWindow {
             self.fetch_source(next, cx);
             return;
         }
-        let contexts: Vec<_> = page.items[index..].iter().filter(|i| i.play).map(|i| i.event_context.clone()).collect();
-        let tracks = page.items[index..]
-            .iter()
-            .filter(|i| i.play)
-            .map(|i| PlaylistTrack::Provider { provider: id.0.clone(), id: i.id.clone() })
-            .collect();
+        let name = self.source.current.as_ref().and_then(|loc| {
+            let (key, _) = loc.native.panel.as_ref()?;
+            loc.page.items.get(key.0 as usize).filter(|i| i.kind == Kind::Playlist).map(|i| i.title.clone())
+        });
+        let rows: Vec<_> = page.items[index..].iter().filter(|i| i.play).cloned().collect();
+        let tracks =
+            rows.iter().map(|i| PlaylistTrack::Provider { provider: id.0.clone(), id: i.id.clone() }).collect();
         self.source.cancel_requests();
         let generation = self.source.generation;
         self.source.resolving = true;
@@ -455,21 +456,24 @@ impl MainWindow {
                 if !grants.valid(cx) {
                     return;
                 }
-                if matches!(cmd, Command::AddToPlaylist) {
+                let add = matches!(cmd, Command::AddToPlaylist);
+                for (track, mut row) in tracks.iter_mut().zip(rows) {
+                    if let PlaylistTrack::Stream(remote) = track {
+                        let remote = std::sync::Arc::make_mut(remote);
+                        if !add {
+                            remote.event_context = row.event_context.take();
+                        }
+                        super::apply_row(remote, row);
+                    }
+                }
+                if add {
                     this.add_source_to_playlist(tracks, cx);
                     return;
-                }
-                for (track, context) in tracks.iter_mut().zip(contexts) {
-                    if let PlaylistTrack::Stream(remote) = track
-                        && context.is_some()
-                    {
-                        std::sync::Arc::make_mut(remote).event_context = context;
-                    }
                 }
                 if placement.is_none() {
                     api::interrupt_playlists(true, cx);
                 }
-                player::with(cx, |p, _| p.source_request(PlayerRequest::SourceTracks(id.0, tracks, placement)));
+                player::with(cx, |p, _| p.source_request(PlayerRequest::SourceTracks(id.0, name, tracks, placement)));
                 if let Some(place) = placement {
                     this.show_feedback(super::super::feedback::queued(place, None), cx);
                 }

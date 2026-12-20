@@ -249,6 +249,9 @@ impl MainWindow {
         board.visible.clear();
         board.select(0);
         board.reload(cx);
+        if let Some(snapshot) = player::with(cx, |p, _| p.snapshot()) {
+            self.set_stream_likes(&snapshot.state, cx);
+        }
         player::with(cx, |p, _| p.playlists_changed());
         self.refresh_playlists(cx);
         cx.notify();

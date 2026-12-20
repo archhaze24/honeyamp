@@ -10,7 +10,7 @@ pub(crate) use plugins::{
     PluginInput, SourceId, active_library, background_chip, browse_local, cached_playlist_tracks, context_action,
     context_actions, directory_update, intercept_transport, item_actions, library_changed, library_revision,
     load_directory, playlist_preview, playlists_changed, plugin_action, plugin_actions, plugin_aliases, plugin_focus,
-    plugin_name, rule_job, rule_provider, selected_source, set_directory, source_job, stop_plugins,
+    plugin_name, rule_job, rule_provider, selected_source, set_directory, source_job, stop_plugins, subject_action,
 };
 mod queries;
 pub(crate) use plugins::playlist_resolver;

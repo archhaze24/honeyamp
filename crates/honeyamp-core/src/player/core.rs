@@ -238,7 +238,7 @@ struct Core {
     /// would be heard as a jump; the tracks of an album queued together keep one level.
     /// A peak learnt now serves entries decided later and fresh starts (see `start_current`).
     gains: RefCell<HashMap<EntryId, DecidedGain>>,
-    streams: RefCell<HashMap<EntryId, Arc<dyn honeyamp_audio::StreamSource>>>,
+    streams: RefCell<HashMap<EntryId, Arc<crate::net::playback::Source>>>,
     stream_grants: Option<HashMap<String, [u8; 32]>>,
     /// The output device in use, by name, once one was opened.
     output_device: Option<String>,
@@ -400,7 +400,7 @@ fn starts_playback(request: &Request) -> bool {
             | Request::Playlist(_, _, None)
             | Request::SavedPlaylist(_, _, _, None)
             | Request::LibraryPlaylist(_, _, _, _, None)
-            | Request::SourceTracks(_, _, None)
+            | Request::SourceTracks(_, _, _, None)
             | Request::Stream(_, None)
             | Request::Selection(_, None)
             | Request::LibrarySelection(_, _, None)
@@ -974,8 +974,8 @@ impl Core {
                 album_title: item.album.clone(),
                 album_artist: item.artist.clone(),
                 year: None,
-                disc: 1,
-                number: None,
+                disc: item.disc.unwrap_or(1),
+                number: item.number,
                 genres: Vec::new(),
                 format: self
                     .listening
@@ -1259,6 +1259,13 @@ impl Core {
             if self.engine_active && self.engine.state() == PlaybackState::Playing {
                 self.follow_position();
                 self.follow_output_latency();
+                if let Some(listen) = &self.listening
+                    && listen.stream.is_some()
+                    && let Some(source) = self.streams.borrow().get(&listen.entry)
+                    && let Some(waveform) = source.waveform(listen.entry)
+                {
+                    self.send(Update::Waveform(Arc::new(waveform)));
+                }
             }
         }
         if let Some(deadline) = self.start_deadline
@@ -1349,7 +1356,7 @@ impl Core {
     fn engine_track(&self, index: usize) -> Option<honeyamp_audio::Track> {
         let track = self.queue.track(index)?;
         let entry = self.queue.entry_id(index)?;
-        let stream = if let Some(item) = &track.remote {
+        let stream: Option<Arc<dyn honeyamp_audio::StreamSource>> = if let Some(item) = &track.remote {
             if !self.stream_enabled(item) {
                 return None;
             }
@@ -1682,11 +1689,25 @@ impl Core {
             }
             self.queue_changed();
         }
-        let stream = self
-            .queue
-            .track(index)
-            .and_then(|track| track.remote.clone())
-            .map(|item| Run::new(item, id, decoded_format(info)));
+        let stream = self.queue.track(index).and_then(|track| track.remote.clone()).map(|mut item| {
+            let mut format = decoded_format(info);
+            if let Some(details) = self.streams.borrow().get(&entry).and_then(|source| source.metadata()) {
+                let remote = Arc::make_mut(&mut item);
+                if details.liked.is_some() || remote.liked.is_none() {
+                    remote.liked = details.liked;
+                    remote.actions = details.actions.or(remote.actions.take());
+                }
+                remote.bitrate_kbps = details.bitrate_kbps;
+                remote.artwork = details.artwork.or(remote.artwork.take());
+                remote.artist_id = details.artist_id.or(remote.artist_id.take());
+                remote.album_id = details.album_id.or(remote.album_id.take());
+                self.queue.refresh_remote(index, item.clone());
+            }
+            if let Some(rate) = item.bitrate_kbps {
+                format.push_str(&format!(" · {rate} kbps"));
+            }
+            Run::new(item, id, format)
+        });
         self.pending_start = Some(PendingStart { entry, stream, length, since: Instant::now(), shown });
         self.switch_when_heard();
         if self.repeat == Repeat::Off && self.queue.upcoming().next().is_none() {
@@ -1787,6 +1808,9 @@ impl Core {
         self.report_stream(StreamPhase::Started);
         self.report_stream(if position.is_some() { StreamPhase::Stopped } else { StreamPhase::Finished });
         self.count_play();
+        if let Some(source) = self.streams.borrow().get(&entry) {
+            source.clear_peaks();
+        }
         self.listening = None;
     }
 
@@ -2038,23 +2062,30 @@ impl Core {
             }
             Request::ResumeLibrary(library) => self.resume_library(library.unwrap_or_default()),
             Request::ContinueLibrary { tracks, .. } => {
-                let selection = tracks.into_iter().map(|item| Selection::Track(item.queued())).collect();
-                self.queue.apply_selection(selection, Some(Placement::End));
+                self.queue.append_radio(tracks.into_iter().map(|item| item.queued()));
                 self.sync_engine();
             }
-            Request::SourceTracks(provider, tracks, placement) => {
-                self.apply_tracks(Some(provider), None, tracks.into_iter().map(|t| (None, t)), placement)
+            Request::SourceTracks(provider, name, tracks, placement) => {
+                self.apply_tracks(Some(provider), name, tracks.into_iter().map(|t| (None, t)), placement)
             }
             Request::Stream(item, placement) => {
                 if self.stream_enabled(&item) {
                     let library = item.provider.clone();
-                    self.apply_selection(&library, vec![Selection::Track(item.queued())], placement);
+                    let selection = if item.radio_cursor.is_some() && placement.is_none() {
+                        Selection::Playlist(item.title.clone(), vec![(None, item.queued())])
+                    } else {
+                        Selection::Track(item.queued())
+                    };
+                    self.apply_selection(&library, vec![selection], placement);
                 } else {
                     self.error(
                         tr(if self.network.is_on() { "plugins-stream-unavailable" } else { "plugins-source-offline" })
                             .into(),
                     );
                 }
+            }
+            Request::StreamLike(provider, id, patch) => {
+                self.queue_dirty |= self.queue.update_likes(&provider, &id, &patch);
             }
             Request::StreamGrants(grants) => {
                 let next: HashMap<_, _> = grants.into_iter().collect();

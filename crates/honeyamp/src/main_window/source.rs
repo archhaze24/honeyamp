@@ -1,7 +1,8 @@
 //! Only a current, explicit play
 //! request can replace the queue, even if an old guest replies after a switch.
-mod artwork;
+pub(crate) mod artwork;
 mod form;
+mod likes;
 mod native;
 mod position;
 use super::{CenterView, MainWindow};
@@ -24,6 +25,18 @@ use honeyamp_ui::{
     theme::{Frame, text},
 };
 use std::collections::HashMap;
+
+fn apply_row(remote: &mut Remote, row: Item) {
+    if row.liked.is_some() || remote.liked.is_none() {
+        remote.liked = row.liked;
+        remote.actions = row.actions.or(remote.actions.take());
+    }
+    remote.artwork = row.artwork.or(remote.artwork.take());
+    remote.artist_id = row.artist_id.or(remote.artist_id.take());
+    remote.album_id = row.album_id.or(remote.album_id.take());
+    remote.disc = row.disc.and_then(|n| n.try_into().ok());
+    remote.number = row.number.and_then(|n| n.try_into().ok());
+}
 
 #[derive(Default)]
 pub(super) struct Browser {
@@ -282,6 +295,25 @@ impl MainWindow {
         });
     }
 
+    pub(super) fn open_source_detail(
+        &mut self,
+        provider: &api::SourceId,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.source.selected.as_ref() != Some(provider) || api::selected_source(cx).as_ref() != Some(provider) {
+            return false;
+        }
+        if !self.source.active {
+            self.source_tab(0, window, cx);
+        }
+        self.source.cancel_requests();
+        self.source.position = None;
+        self.fetch_source(Request::Detail { id, cursor: None }, cx);
+        true
+    }
+
     fn fetch_source(&mut self, req: Request, cx: &mut Context<Self>) {
         self.fetch_source_at(req, None, cx)
     }
@@ -296,14 +328,10 @@ impl MainWindow {
             return;
         }
         let generation = self.source.generation;
-        let radio = match &req {
-            Request::Resolve { id } => self
-                .source
-                .current
-                .as_ref()
-                .and_then(|loc| loc.focused_item(cx))
-                .filter(|item| item.id == *id)
-                .map(|item| (item.radio_cursor.clone(), item.event_context.clone())),
+        let selected_row = match &req {
+            Request::Resolve { id } => {
+                self.source.current.as_ref().and_then(|loc| loc.focused_item(cx)).filter(|item| item.id == *id).cloned()
+            }
             _ => None,
         };
         self.source.prefetch = self
@@ -392,11 +420,14 @@ impl MainWindow {
                                 Playback::Remote { stream } => {
                                     let Request::Resolve { id: track } = req else { return };
                                     let mut item = Remote::new(id.0, id.1, track, &stream);
-                                    if !add && let Some((cursor, context)) = radio {
-                                        item.event_context = context;
-                                        if placement.is_none() {
-                                            item.radio_cursor = cursor;
+                                    if let Some(mut row) = selected_row {
+                                        if !add {
+                                            item.event_context = row.event_context.take();
+                                            if placement.is_none() {
+                                                item.radio_cursor = row.radio_cursor.take();
+                                            }
                                         }
+                                        apply_row(&mut item, row);
                                     }
                                     let item = std::sync::Arc::new(item);
                                     if add {
@@ -667,8 +698,9 @@ impl MainWindow {
         let request = match loc.page.items.get(index) {
             Some(i) if i.kind == Kind::Station => {
                 let Some(cursor) = i.radio_cursor.clone() else { return };
+                let name = i.title.clone();
                 self.focus_grid(window, cx);
-                self.start_station(cursor, cx);
+                self.start_station(cursor, name, cx);
                 return;
             }
             Some(i) if i.open => Request::Detail { id: i.id.clone(), cursor: None },
@@ -679,7 +711,7 @@ impl MainWindow {
         self.fetch_source(request, cx);
     }
 
-    fn start_station(&mut self, cursor: String, cx: &mut Context<Self>) {
+    fn start_station(&mut self, cursor: String, name: String, cx: &mut Context<Self>) {
         let Some(id) = self.source.selected.clone() else { return };
         self.source.cancel_requests();
         let generation = self.source.generation;
@@ -698,7 +730,14 @@ impl MainWindow {
                 match result {
                     Ok(track) => {
                         api::interrupt_playlists(true, cx);
-                        player::with(cx, |p, _| p.source_request(PlayerRequest::Stream(track, None)));
+                        player::with(cx, |p, _| {
+                            p.source_request(PlayerRequest::SourceTracks(
+                                id.0,
+                                Some(name),
+                                vec![honeyamp_core::store::PlaylistTrack::Stream(track)],
+                                None,
+                            ))
+                        });
                     }
                     Err(e) => this.notify_error(e, cx),
                 }
@@ -718,11 +757,15 @@ impl MainWindow {
 
     pub(crate) fn update_source_item(
         &mut self,
+        source: &api::SourceId,
         kind: Kind,
         id: &str,
         state: &honeyamp_plugins::source::ItemState,
         cx: &mut Context<Self>,
     ) {
+        if kind == Kind::Track {
+            self.update_stream_like(source, id, state, cx);
+        }
         for loc in self.source.current.iter_mut().chain(&mut self.source.history) {
             let panel = loc.native.panel.iter_mut().flat_map(|(_, page)| &mut page.items);
             for item in loc.page.items.iter_mut().chain(panel) {

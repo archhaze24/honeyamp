@@ -47,7 +47,7 @@ mod popup_motion;
 mod preferences;
 mod settings;
 pub(crate) mod setup;
-mod source;
+pub(crate) mod source;
 mod surface;
 mod swipe;
 pub(crate) mod tasks;
@@ -409,7 +409,7 @@ impl MainWindow {
         queue.update(cx, |queue, cx| {
             set_queue_shortcut(queue, cx);
             queue.set_cover_provider(|range, rows, cx| {
-                covers::with(cx, |provider, _| provider.queue_covers(range, rows))
+                covers::with(cx, |provider, cx| provider.queue_covers(range, rows, cx))
             });
         });
         let player_bar = cx.new(PlayerBar::new);
@@ -462,8 +462,16 @@ impl MainWindow {
             player::with(cx, |player, _| player.move_queue(movement));
         })
         .detach();
+        cx.subscribe(&player_bar, |this, _, _: &honeyamp_ui::player_bar::LikePlaying, cx| {
+            this.toggle_stream_like(None, cx);
+        })
+        .detach();
         cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
             let action = match *event {
+                QueueEvent::Like(entry, row) => {
+                    this.toggle_stream_like(Some((entry, row)), cx);
+                    return;
+                }
                 QueueEvent::BrowseLibrary => Action::Command(Command::Focus(Area::Grid)),
                 QueueEvent::Link { entry, link } => {
                     let album = Pick::QueueAlbum { entry };
@@ -1140,6 +1148,13 @@ impl MainWindow {
                 }
                 _ => {}
             }
+        }
+        if matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack)
+            && playlists::playing_origin(cx).is_none()
+            && let Some(target @ LinkTarget::Source(..)) = player::with(cx, |p, cx| p.playing_target(Facet::Album, cx))
+        {
+            self.show_target(target, window, cx);
+            return Ok(None);
         }
         if self.source.active && matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack) {
             self.leave_source(window, cx);
@@ -2679,6 +2694,10 @@ impl MainWindow {
             self.back.push(here);
         }
         let there = match target {
+            LinkTarget::Source(provider, id) => {
+                self.open_source_detail(&provider, id, window, cx);
+                return;
+            }
             LinkTarget::Playlist(id) => return self.show_playlist(id, playlists::Landing::Open, window, cx),
             LinkTarget::PlayingPlaylist { id, entry } => {
                 let landing = entry.map_or(playlists::Landing::Cover, playlists::Landing::Track);

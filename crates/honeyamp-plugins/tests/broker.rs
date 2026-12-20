@@ -98,7 +98,7 @@ fn storage_conflicts_can_resume_with_the_saved_state() {
 
 #[test]
 fn radio_pages_use_the_original_approved_source_without_a_selection() {
-    let params = json!({"interface":"honeyamp.radio","method":"next","params":{"cursor":"one"}});
+    let params = json!({"interface":"honeyamp.radio","method":"next","params":{"cursor":"one","stream_details":true,"item_actions":true}});
     let request = json!({"api":1,"method":"interface.call","params":params});
     let stream = json!({"title":"Sun","artist":"Sky","album":"Light","duration_ms":1000,"extension":"flac"});
     let reply = json!({"items":[{"id":"song","stream":stream}],"next_cursor":"two"});
@@ -230,6 +230,33 @@ fn playback_delivery_checks_grants_and_package_identity() {
         assert!(registry.notify_stream(id, [0; 32], event.clone(), &mut host).is_err());
         registry.revoke(id).unwrap();
         assert!(registry.notify_stream(id, digest, event, &mut host).is_err());
+    }
+}
+
+#[test]
+fn resolve_negotiates_details_with_playback_independently_of_the_catalog() {
+    use honeyamp_plugins::source::{PLAYBACK, SOURCE};
+    for (catalog, playback, details) in [("1.3.0", "1.1.0", false), ("1.0.0", "1.2.0", true)] {
+        let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+        let mut input = json!({"id":"song"});
+        if details {
+            input["stream_details"] = json!(true);
+            input["item_actions"] = json!(true);
+        }
+        let request = json!({"api":1,"method":"interface.call","params":{
+            "interface":PLAYBACK,"method":"resolve","params":input
+        }});
+        let reply = json!({"stream":{"title":"Sun","artist":"Sky","album":"Light","duration_ms":1000,
+            "extension":"flac","url":"https://audio.example.org/song"}});
+        let module = matching_reply(Some(request), json!({"error":"unexpected request"}), reply);
+        install(
+            &mut registry,
+            json!({"id":"music","permissions":[{"network":"audio.example.org"}],
+            "provides":{(SOURCE):catalog,(PLAYBACK):playback}}),
+            &module,
+        );
+        let digest = registry.get("music").unwrap().digest;
+        registry.resolve_queued("music", digest, "song", &mut Player::default()).unwrap();
     }
 }
 

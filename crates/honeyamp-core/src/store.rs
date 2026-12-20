@@ -1398,9 +1398,18 @@ mod tests {
             album: "Moon".into(),
             artist: "Sky".into(),
             duration_ms: 4321,
+            liked: None,
+            actions: None,
+            artwork: Some(serde_json::from_str(r#""https://cdn.example.org/art?token=transient""#).unwrap()),
+            artist_id: Some("artist:a".into()),
+            album_id: Some("album:b".into()),
+            bitrate_kbps: Some(192),
             extension: "wav".into(),
         };
         let remote = crate::net::playback::Remote::new("example.music".into(), [13; 32], "SongA".into(), &stream);
+        let mut stored = remote.clone();
+        stored.artwork = None;
+        let stored = std::sync::Arc::new(stored);
         let remote = std::sync::Arc::new(remote);
         let entries = [
             PlaylistTrack::Stream(remote.clone()),
@@ -1408,7 +1417,9 @@ mod tests {
             PlaylistTrack::Stream(remote.clone()),
         ];
         let playlist = store.playlists(true).create_with_tracks("Mixed", &entries).unwrap();
-        assert_eq!(playlist.entries.iter().map(|e| e.track.clone()).collect::<Vec<_>>(), entries);
+        assert_eq!(playlist.entries[0].track, PlaylistTrack::Stream(stored.clone()));
+        assert_eq!(playlist.entries[1].track, entries[1]);
+        assert_eq!(playlist.entries[2].track, PlaylistTrack::Stream(stored.clone()));
         let data: String = store
             .conn
             .query_row("SELECT remote_json FROM playlist_entries WHERE position=0", [], |row| row.get(0))
@@ -1424,6 +1435,7 @@ mod tests {
             .unwrap();
         assert!(!data.contains("token") && !data.contains("cdn.example.org"));
         drop(store);
+        saved.queue.entries[2].track = stored.queued();
         assert_eq!(UserStore::open(&path).unwrap().load_session().unwrap(), Some(saved));
     }
 

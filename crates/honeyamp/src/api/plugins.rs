@@ -569,6 +569,17 @@ pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), 
         } else {
             None
         };
+    run_action(id, action, selected, cx)
+}
+
+pub(crate) fn subject_action(source: &SourceId, item: source::Item, action: &str, cx: &mut App) -> Result<(), String> {
+    if !item.allows_action(action) || !item_actions(source, cx).iter().any(|(id, _)| id == action) {
+        return Err(honeyamp_i18n::tr("app-none").into());
+    }
+    run_action(&source.0, action, Some((source.1, item)), cx)
+}
+
+fn run_action(id: &str, action: &str, selected: Option<([u8; 32], source::Item)>, cx: &mut App) -> Result<(), String> {
     let mut host = PlayerHost::new(cx);
     let directory = cx.default_global::<Directory>();
     if directory.running + directory.background.count() >= 8 {
@@ -615,7 +626,14 @@ pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), 
                 if let Some(state) = source::ItemState::parse(&value["item_state"])
                     && let Some(window) = app::main_window(cx)
                 {
-                    let _ = window.update(cx, |main, _, cx| main.update_source_item(kind, &item, &state, cx));
+                    if kind == source::Kind::Track {
+                        cx.default_global::<Directory>()
+                            .metadata
+                            .lock()
+                            .expect("playlist metadata")
+                            .remove(&(source.0.clone(), item.clone()));
+                    }
+                    let _ = window.update(cx, |main, _, cx| main.update_source_item(&source, kind, &item, &state, cx));
                 }
             }
             if let Some(window) = app::main_window(cx) {

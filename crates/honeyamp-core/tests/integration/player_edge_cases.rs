@@ -78,6 +78,12 @@ fn radio_continuations_only_extend_the_requested_playing_queue() {
                 artist: "Sky".into(),
                 album: "Moon".into(),
                 duration_ms: 12000,
+                liked: None,
+                actions: None,
+                artwork: None,
+                artist_id: None,
+                album_id: None,
+                bitrate_kbps: None,
                 extension: "wav".into(),
             },
         ))
@@ -214,6 +220,12 @@ fn check_restored_stream(sequential: bool) {
         artist: "Sky".into(),
         album: "Moon".into(),
         duration_ms: 12000,
+        liked: None,
+        actions: None,
+        artwork: None,
+        artist_id: None,
+        album_id: None,
+        bitrate_kbps: None,
         extension: "wav".into(),
     };
     let item = honeyamp_core::net::playback::Remote::new("example.music".into(), [1; 32], "SongA".into(), &stream);

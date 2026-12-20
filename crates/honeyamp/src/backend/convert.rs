@@ -223,10 +223,17 @@ pub(crate) fn letters(view: &ArrangedView, places: impl Iterator<Item = usize>) 
 /// itself, or the live filter for an artist without a group (a guest).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Link {
+    Source(crate::api::SourceId, String),
     /// A group of the views that group by `by`.
-    Group { by: GroupBy, key: GroupKey },
+    Group {
+        by: GroupBy,
+        key: GroupKey,
+    },
     /// An album, with the cursor on one of its tracks.
-    Album { album: LibraryAlbumKey, track: usize },
+    Album {
+        album: LibraryAlbumKey,
+        track: usize,
+    },
     /// The live filter with this text.
     Filter(String),
 }
@@ -236,6 +243,9 @@ impl Link {
     pub(crate) fn id(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
         match self {
+            Link::Source(provider, id) => {
+                ("source", provider, id).hash(&mut hasher);
+            }
             Link::Group { by, key } => {
                 by.name().hash(&mut hasher);
                 key.hash(&mut hasher);
@@ -254,7 +264,7 @@ impl Link {
     }
 
     /// A text part that leads here, remembered in `links`.
-    fn part(self, text: impl Into<SharedString>, links: &mut Vec<(u64, Link)>) -> MetaPart {
+    pub(super) fn part(self, text: impl Into<SharedString>, links: &mut Vec<(u64, Link)>) -> MetaPart {
         let id = self.id();
         links.push((id, self));
         MetaPart::link(text, id)
@@ -278,6 +288,7 @@ pub(crate) fn link_target(link: &Link, views: &[View]) -> Option<LinkTarget> {
         Link::Album { album, track } => {
             Some(LinkTarget::Album { view: view(GroupBy::None)?.name.clone(), album: grid_key(album), track: *track })
         }
+        Link::Source(provider, id) => Some(LinkTarget::Source(provider.clone(), id.clone())),
         Link::Filter(text) => Some(LinkTarget::Filter(text.clone())),
     }
 }
@@ -531,11 +542,14 @@ pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Opt
             detail.push(format::duration(seconds(length)));
             QueueAlbum {
                 playlist: block.playlist,
-                missing_cover: block.cover.is_none(),
+                missing_cover: block.cover.is_none()
+                    && block.tracks.first().and_then(|t| t.remote.as_ref()).is_none_or(|r| r.artwork.is_none()),
                 id: block.id.0,
                 title: block.title.clone().into(),
                 artist: if block.playlist {
-                    honeyamp_i18n::tr("queue-playlist").into()
+                    let radio =
+                        block.tracks.iter().any(|row| row.remote.as_ref().is_some_and(|r| r.radio_cursor.is_some()));
+                    honeyamp_i18n::tr(if radio { "plugins-radio-title" } else { "queue-playlist" }).into()
                 } else {
                     block.artist.clone().into()
                 },

@@ -324,6 +324,12 @@ mod tests {
             title: "Rain".into(),
             artist: "Sky".into(),
             album: "Blue".into(),
+            liked: None,
+            actions: None,
+            artwork: None,
+            artist_id: None,
+            album_id: None,
+            bitrate_kbps: None,
             extension: "wav".into(),
             duration_ms: 9000,
         };

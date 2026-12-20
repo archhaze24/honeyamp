@@ -180,11 +180,11 @@ impl Item {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ItemState {
-    liked: bool,
-    actions: Vec<String>,
+    pub liked: bool,
+    pub actions: Vec<String>,
 }
 
 impl ItemState {
@@ -286,7 +286,7 @@ pub enum Playback {
         track_key: String,
     },
     Remote {
-        stream: Stream,
+        stream: Box<Stream>,
     },
 }
 
@@ -301,6 +301,12 @@ pub enum TrackMetadata {
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StreamMetadata {
+    pub liked: Option<bool>,
+    pub actions: Option<Vec<String>>,
+    pub artwork: Option<ArtworkUrl>,
+    pub artist_id: Option<String>,
+    pub album_id: Option<String>,
+    pub bitrate_kbps: Option<u32>,
     /// Fetch one continuous response and disable seeking for this entry.
     #[serde(default)]
     pub sequential: bool,
@@ -314,6 +320,12 @@ pub struct StreamMetadata {
 impl From<&Stream> for StreamMetadata {
     fn from(stream: &Stream) -> Self {
         Self {
+            liked: stream.liked,
+            actions: stream.actions.clone(),
+            artwork: stream.artwork.clone(),
+            artist_id: stream.artist_id.clone(),
+            album_id: stream.album_id.clone(),
+            bitrate_kbps: stream.bitrate_kbps,
             sequential: stream.sequential,
             title: stream.title.clone(),
             artist: stream.artist.clone(),
@@ -326,7 +338,11 @@ impl From<&Stream> for StreamMetadata {
 
 impl StreamMetadata {
     fn valid(&self) -> bool {
-        valid_text(&self.title, 512)
+        self.actions.as_deref().is_none_or(valid_actions)
+            && self.artwork.as_ref().is_none_or(ArtworkUrl::valid)
+            && self.artist_id.iter().chain(&self.album_id).all(|id| valid_text(id, 256) && !id.contains("://"))
+            && self.bitrate_kbps != Some(0)
+            && valid_text(&self.title, 512)
             && valid_text(&self.artist, 512)
             && valid_text(&self.album, 512)
             && (1..=u64::from(u32::MAX)).contains(&self.duration_ms)
@@ -354,6 +370,18 @@ pub(crate) fn metadata_reply(value: Value, count: usize) -> Result<Vec<Option<Tr
 #[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stream {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub liked: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Vec<String>>,
+    #[serde(skip_serializing)]
+    pub artwork: Option<ArtworkUrl>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artist_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bitrate_kbps: Option<u32>,
     /// Explicit transport selection. A failed range check never enables it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sequential: bool,
@@ -474,6 +502,10 @@ impl Request {
         if self.interface() == SOURCE && minor >= 2 {
             params["item_actions"] = json!(true);
         }
+        if self.interface() == PLAYBACK && minor >= 2 {
+            params["stream_details"] = json!(true);
+            params["item_actions"] = json!(true);
+        }
         Ok(params)
     }
 
@@ -514,7 +546,7 @@ impl Request {
                     }
                     Playback::Remote { stream } => {
                         stream.host()?;
-                        if !StreamMetadata::from(stream).valid() {
+                        if !StreamMetadata::from(stream.as_ref()).valid() {
                             return Err(error.into());
                         }
                     }
@@ -556,7 +588,11 @@ impl Request {
                         item.actions.as_deref().is_some_and(|ids| !valid_actions(ids))
                             || item.disc == Some(0)
                             || item.number == Some(0)
-                            || item.artist_id.iter().chain(&item.album_id).any(|id| !valid_text(id, 256))
+                            || item
+                                .artist_id
+                                .iter()
+                                .chain(&item.album_id)
+                                .any(|id| !valid_text(id, 256) || id.contains("://"))
                             || !valid_text(&item.id, 256)
                             || !valid_text(&item.title, 512)
                             || item.subtitle.as_ref().is_some_and(|s| !valid_text(s, 512))
@@ -677,7 +713,11 @@ mod tests {
             assert_eq!(v2["item_actions"], true);
         }
         let play = Request::Resolve { id: "song".into() };
-        assert_eq!(play.localized_params(2, Some("ru")), play.params());
+        assert_eq!(play.localized_params(1, Some("ru")), play.params());
+        assert_eq!(
+            play.localized_params(2, Some("ru")).unwrap(),
+            json!({"id":"song","stream_details":true,"item_actions":true})
+        );
     }
 
     #[test]
@@ -815,6 +855,8 @@ mod tests {
         let resolve = Request::Resolve { id: "t".into() };
         let stream = json!({
             "url":"https://audio.example.org/song?signature=private",
+            "artwork":"https://img.example.org/cover?signature=private",
+            "artist_id":"artist:a","album_id":"album:b","bitrate_kbps":192,
             "title":"Rain", "artist":"Cloud", "album":"Sky", "duration_ms":1234, "extension":"mp3"
         });
         let reply = resolve.reply(json!({"stream":stream})).unwrap();
@@ -822,6 +864,19 @@ mod tests {
         let value = reply.into_value();
         assert_eq!(value["stream"]["title"], "Rain");
         assert!(value["stream"].get("url").is_none());
+        assert!(value["stream"].get("artwork").is_none());
+        assert_eq!(value["stream"]["bitrate_kbps"], 192);
+        for (field, invalid) in [
+            ("actions", json!(["bad id"])),
+            ("bitrate_kbps", json!(0)),
+            ("artwork", json!("http://img.example.org/a")),
+            ("artist_id", json!("https://example.org/a")),
+            ("album_id", json!("")),
+        ] {
+            let mut bad = stream.clone();
+            bad[field] = invalid;
+            assert!(resolve.reply(json!({"stream":bad})).is_err());
+        }
         for url in [
             "http://audio.example.org/song",
             "https://user@audio.example.org/song",
