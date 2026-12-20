@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct Position {
+    // Only a live refresh can reuse the query still in the title bar.
+    #[serde(skip)]
+    pub refilter: bool,
     pub session: u64,
     pub detail: Option<String>,
     pub focus: Option<String>,
@@ -194,6 +197,7 @@ mod tests {
     #[test]
     fn restart_follows_the_nearest_occurrence_after_the_collection_changes() {
         let pos = Position {
+            refilter: true,
             session: 31,
             detail: Some("artist:11".into()),
             focus: Some("album:42".into()),
@@ -205,6 +209,7 @@ mod tests {
         };
         let saved = serde_json::to_string(&pos).unwrap();
         let restored: Position = serde_json::from_str(&saved).unwrap();
+        assert!(!restored.refilter);
         let album: Item =
             serde_json::from_value(serde_json::json!({"id":"album:42","title":"Night","kind":"album"})).unwrap();
         let other = Item { id: "album:12".into(), ..album.clone() };

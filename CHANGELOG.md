@@ -20,7 +20,7 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - Press `/` to filter a service list as you type. Press Tab to switch to the entire catalog, or open [catalog search](docs/search.md) directly with Command+Shift+F on macOS or Alt+Shift+F on Windows and Linux.
 - On supported services, press Shift+A in a section marked **Show All** to see the full list. Press lowercase `l` on a track to see its artist, album and similar tracks.
 - In the search popup, press Enter to play an album or an artist's popular tracks. Hold Command on macOS or Alt on Windows and Linux to see [alternate actions](docs/search.md#the-popup).
-- Use `:sync` to refresh a service collection and `:data-saver on` to skip preloading upcoming tracks.
+- Use `:sync` to refresh a service collection. If you filtered the current list with `/`, honeyamp reapplies that filter to the refreshed list. Use `:data-saver on` to skip preloading upcoming tracks.
 - Signing out keeps your OAuth client ID and secret for the next sign-in. To remove them, choose **Revoke and disable** for the plugin in Settings → Plugins.
 - Selecting a track already queued from the same service list jumps to it and keeps your queue edits. Liked tracks and listening history have distinct covers that follow the playing artwork's colors.
 - With the music cache on, honeyamp prepares the selected track even on pause and loads up to three more ahead. Turn on **Data Saver** in Settings → Network to reduce background downloads.

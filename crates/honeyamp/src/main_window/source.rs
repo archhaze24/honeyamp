@@ -644,7 +644,8 @@ impl MainWindow {
             return;
         }
         // A filtered cursor indexes matches, not the list that will be reloaded.
-        if s.matches().is_some() {
+        let refilter = s.matches().is_some();
+        if refilter {
             s.current = s.history.pop();
         }
         s.history.clear();
@@ -654,6 +655,7 @@ impl MainWindow {
                 return;
             }
             s.position = Some(position::Position {
+                refilter,
                 source: s.selected.clone().unwrap(),
                 tab: d.tabs[s.tab].id.clone(),
                 start: d.tabs[0].id.clone(),
@@ -894,8 +896,11 @@ impl MainWindow {
                                     this.play_source_list(0..loc.page.items.len(), index, cx);
                                 }
                             }
+                            let refilter = this.source.position.as_ref().is_some_and(|p| p.refilter);
                             if let Some(next) = this.source.restore_position(cx) {
                                 this.fetch_source(next, cx);
+                            } else if refilter {
+                                this.filter_source_list(window, cx);
                             }
                             this.schedule_save(cx);
                         }
