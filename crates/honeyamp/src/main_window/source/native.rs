@@ -54,10 +54,12 @@ impl Browser {
         if let Some(artist) = &loc.native.artist {
             return Some(artist.clone());
         }
-        let name = if let Request::Browse { tab, .. } = &loc.request {
+        let name = if let Some(title) = section {
+            title.to_owned()
+        } else if let Request::Browse { tab, .. } = &loc.request {
             self.descriptor.as_ref()?.tabs.iter().find(|t| t.id == *tab)?.title.clone()
         } else {
-            section?.to_owned()
+            return None;
         };
         Some(Launch { name, subtitle: self.descriptor.as_ref().map(|d| d.name.clone()), portrait: None })
     }
@@ -184,10 +186,12 @@ impl Location {
     fn queue_rows(&self, range: Range<usize>, index: usize) -> (Vec<Item>, usize) {
         let offset = index - range.start;
         let (mut rows, start) = playable_rows(&self.page.items[range], offset);
-        if (self.native.artist.is_some() || self.page.subject.as_deref().is_some_and(|s| s.kind == Kind::Artist))
+        if (self.native.artist.is_some()
+            || self.page.subject.as_deref().is_some_and(|s| s.kind == Kind::Artist)
+            || matches!(self.request, Request::Browse { .. }) && !self.page.sections.is_empty())
             && let Some(prefix) = rows.get_mut(..=start)
         {
-            // Start with the requested song, then play the remaining hits in provider order.
+            // Start with the requested song, then play the rest in provider order.
             prefix.rotate_right(1);
             return (rows, 0);
         }
@@ -224,9 +228,9 @@ impl Location {
         {
             return Some(0..page.items.len());
         }
-        let Request::Detail { id, .. } = &self.request else { return None };
         // A standalone album may have no heading. Its tracks still link back to its ID.
         if page.sections.is_empty() {
+            let Request::Detail { id, .. } = &self.request else { return None };
             return (item.album_id.as_ref() == Some(id)
                 || page
                     .subject
@@ -235,6 +239,11 @@ impl Location {
             .then_some(0..page.items.len());
         }
         let section = page.sections.partition_point(|s| s.start <= index).checked_sub(1)?;
+        if !(matches!(self.request, Request::Detail { .. })
+            || matches!(self.request, Request::Browse { .. }) && page.sections[section].liked_collection)
+        {
+            return None;
+        }
         Some(page.sections[section].start..page.sections.get(section + 1).map_or(page.items.len(), |s| s.start))
     }
 
@@ -642,12 +651,28 @@ impl MainWindow {
         } else if let Some(item) =
             loc.page.items.get(loc.cursor).filter(|i| i.open && matches!(i.kind, Kind::Album | Kind::Playlist))
         {
-            self.fetch_source_at(Request::Detail { id: item.id.clone(), cursor: None }, Some(cmd), cx);
+            if matches!(cmd, Command::PlayAlbum) && item.kind == Kind::Album {
+                let Some(source) = self.source.selected.clone() else { return };
+                let item = item.clone();
+                self.source.cancel_requests();
+                api::play_service_hit(source, item, None, cx);
+            } else {
+                self.fetch_source_at(Request::Detail { id: item.id.clone(), cursor: None }, Some(cmd), cx);
+            }
         }
     }
 
     pub(super) fn play_source_list(&mut self, range: Range<usize>, index: usize, cx: &mut Context<Self>) {
         let Some(loc) = &mut self.source.current else { return };
+        if loc.page.liked_collection
+            && loc.page.sections.is_empty()
+            && let Some(source) = &self.source.selected
+            && let Some(entry) = super::collection::queued_entry(source, &loc.page.items, index, cx)
+        {
+            self.source.cancel_requests();
+            api::jump_playlist(entry, cx);
+            return;
+        }
         if loc.page.sections.is_empty()
             && loc.page.queue_ids.is_empty()
             && let Some(next) = loc.next()
@@ -715,8 +740,7 @@ impl MainWindow {
                     && loc.page.sections.is_empty()
                     && loc.page.items.get(loc.cursor).map(|row| &row.id) == rows.get(start).map(|row| &row.id)
             })
-            .map(|loc| super::collection::remaining(&loc.page.queue_ids, &rows))
-            .unwrap_or_default();
+            .map(|loc| super::collection::remaining(&loc.page.queue_ids, &rows));
         if rows.is_empty() {
             return;
         }
@@ -769,9 +793,7 @@ impl MainWindow {
                 if placement.is_none() {
                     api::interrupt_playlists(true, cx);
                 }
-                if let Some(group) = &context
-                    && !remaining.is_empty()
-                {
+                if let (Some(group), Some(remaining)) = (&context, remaining) {
                     super::collection::schedule(group.clone(), remaining, cx);
                 }
                 player::with(cx, |p, _| {
@@ -1053,6 +1075,31 @@ mod tests {
         let (rows, start) = super::playable_rows(&loc.page.items[range], loc.cursor);
         assert_eq!(start, 2);
         assert_eq!(rows.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["first", "same", "same", "last"]);
+    }
+
+    #[test]
+    fn home_plays_only_the_liked_section_starting_with_the_selection() {
+        let request = Request::Browse { tab: "home".into(), cursor: None };
+        let row = |id| json!({"kind":"track","id":id,"title":"Song","play":true});
+        let Reply::Page(page) = request
+            .reply(json!({
+                "sections":[{"title":"History","start":0,"layout":"rows"},
+                            {"title":"Recently liked","start":1,"layout":"rows","liked_collection":true},
+                            {"title":"More","start":4,"layout":"rows"}],
+                "items":[row("before"),row("a"),row("b"),row("c"),row("after")]
+            }))
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        let loc = Location { request, page: *page, cursor: 2, native: View::default() };
+        assert_eq!(loc.track_list(0), None);
+        assert_eq!(loc.track_list(4), None);
+        let (rows, start) = loc.queue_rows(loc.track_list(2).unwrap(), 2);
+        assert_eq!(start, 0);
+        assert_eq!(rows.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["b", "a", "c"]);
+        let browser = super::Browser { current: Some(loc), ..Default::default() };
+        assert_eq!(browser.list_context(2).unwrap().name, "Recently liked");
     }
 
     #[test]

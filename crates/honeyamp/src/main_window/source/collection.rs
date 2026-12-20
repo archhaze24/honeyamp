@@ -3,7 +3,7 @@ use super::*;
 use honeyamp_core::{
     net::playback::QueueContext,
     player::{Playback as Status, PlayerState},
-    queue::Shuffle,
+    queue::{EntryId, Shuffle},
     store::PlaylistTrack,
 };
 
@@ -37,6 +37,17 @@ pub(super) fn remaining(ids: &[String], rows: &[Item]) -> Vec<String> {
     rest.as_slice().to_vec()
 }
 
+pub(super) fn queued_entry(source: &api::SourceId, rows: &[Item], index: usize, cx: &mut App) -> Option<EntryId> {
+    let snapshot = player::with(cx, |p, _| p.snapshot())?;
+    let fill = cx.try_global::<Pending>()?.0.as_ref()?;
+    if snapshot.state.playing_library.as_ref() != Some(&source.0) {
+        return None;
+    }
+    let tracks = snapshot.state.queue.albums.iter().flat_map(|block| &block.tracks);
+    let tracks = tracks.filter_map(|row| Some((row.entry, row.remote.as_deref()?)));
+    fill.entry(source, rows, index, tracks)
+}
+
 pub(super) fn schedule(group: Arc<QueueContext>, ids: Vec<String>, cx: &mut App) {
     cx.default_global::<Pending>().0 = Some(Fill {
         group,
@@ -48,6 +59,27 @@ pub(super) fn schedule(group: Arc<QueueContext>, ids: Vec<String>, cx: &mut App)
 }
 
 impl Fill {
+    fn entry<'a>(
+        &self,
+        source: &api::SourceId,
+        rows: &[Item],
+        index: usize,
+        tracks: impl Iterator<Item = (EntryId, &'a Remote)>,
+    ) -> Option<EntryId> {
+        let id = &rows.get(index)?.id;
+        let occurrence =
+            rows[..index].iter().filter(|row| row.play && row.kind == Kind::Track && row.id == *id).count();
+        tracks
+            .filter(|(_, track)| {
+                track.provider == source.0
+                    && track.digest == source.1
+                    && track.id == *id
+                    && track.queue_context.as_ref().is_some_and(|group| Arc::ptr_eq(group, &self.group))
+            })
+            .nth(occurrence)
+            .map(|(entry, _)| entry)
+    }
+
     fn resolve(&mut self, seed: &Remote, rows: Vec<PlaylistTrack>) -> Option<Vec<Arc<Remote>>> {
         let count = rows.len();
         let mut tracks = Vec::new();
@@ -86,6 +118,9 @@ impl Fill {
 
 pub(crate) fn observe(state: &PlayerState, cx: &mut App) {
     let Some(fill) = cx.try_global::<Pending>().and_then(|pending| pending.0.as_ref()) else { return };
+    if fill.ids.is_empty() {
+        return;
+    }
     let end = state.queue.albums.last().and_then(|album| album.tracks.last());
     let target = end.and_then(|row| Some((row.entry.0, row.remote.as_ref()?))).filter(|(_, seed)| {
         seed.queue_context.as_ref().is_some_and(|group| Arc::ptr_eq(group, &fill.group))
@@ -157,7 +192,7 @@ fn fetch(seed: Arc<Remote>, tail: u64, entry: u64, skips: usize, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Arc, BATCH, Fill, PlaylistTrack, QueueContext, Remote, remaining};
+    use super::{Arc, BATCH, EntryId, Fill, PlaylistTrack, QueueContext, Remote, remaining};
     use serde_json::json;
 
     fn fill() -> Fill {
@@ -198,6 +233,33 @@ mod tests {
         fill.failed_entry = Some(1);
         assert!(!fill.prepare(2, 1, false));
         assert!(fill.prepare(2, 2, false));
+    }
+
+    #[test]
+    fn jump_matches_the_liked_queue_and_the_selected_occurrence() {
+        let mut fill = fill();
+        fill.ids.clear();
+        let source = ("test".to_owned(), [1; 32]);
+        let mut track = Remote::from_metadata(
+            source.0.clone(),
+            source.1,
+            "same".into(),
+            serde_json::from_value(json!({
+                "artist":"A","album":"B","title":"T","extension":"mp3","duration_ms":1000
+            }))
+            .unwrap(),
+        );
+        track.queue_context = Some(fill.group.clone());
+        let mut other = track.clone();
+        other.queue_context = Some(Arc::new((*fill.group).clone()));
+        let tracks = [(EntryId(1), &other), (EntryId(2), &track), (EntryId(3), &track)];
+        let row =
+            |play| serde_json::from_value(json!({"id":"same","kind":"track","title":"Song","play":play})).unwrap();
+        let rows = [row(true), row(false), row(true), row(true)];
+        assert_eq!(fill.entry(&source, &rows, 0, tracks.into_iter()), Some(EntryId(2)));
+        assert_eq!(fill.entry(&source, &rows, 2, tracks.into_iter()), Some(EntryId(3)));
+        assert_eq!(fill.entry(&source, &rows, 3, tracks.into_iter()), None);
+        assert_eq!(fill.entry(&("test".into(), [2; 32]), &rows, 0, tracks.into_iter()), None);
     }
 
     #[test]

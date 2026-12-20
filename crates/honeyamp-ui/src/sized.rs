@@ -58,29 +58,16 @@ pub fn sized(build: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> AnyEle
 pub fn sized_rows(
     build: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> AnyElement + 'static,
 ) -> Canvas<AnyElement> {
-    sized_rows_with_shadow(Pixels::default(), build)
-}
-
-/// Extends the top of the row clip for a shadow above the first item.
-pub fn sized_rows_with_shadow(
-    above: Pixels,
-    build: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> AnyElement + 'static,
-) -> Canvas<AnyElement> {
-    let mask = move |mut bounds: Bounds<Pixels>| {
-        bounds.origin.y -= above;
-        bounds.size.height += above;
-        rows_mask(bounds)
-    };
     canvas(
         move |bounds, window, cx| {
             let mut element = build(bounds, window, cx);
-            window.with_content_mask(Some(mask(bounds)), |window| {
+            window.with_content_mask(Some(rows_mask(bounds)), |window| {
                 element.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
             });
             element
         },
         move |bounds, mut element, window, cx| {
-            window.with_content_mask(Some(mask(bounds)), |window| element.paint(window, cx));
+            window.with_content_mask(Some(rows_mask(bounds)), |window| element.paint(window, cx));
         },
     )
     .size_full()

@@ -627,10 +627,12 @@ impl PlayerBar {
         if !show_slider {
             self.volume_drag = false;
         }
-        let now_playing_width = metadata_width(width);
+        let metadata_gap = 13.0;
+        let heart_room = if self.like.is_some() { metadata_gap + crate::controls::LIKE_SIZE } else { 0.0 };
+        let now_playing_width = metadata_width(width).max(78.0 + heart_room);
         let title_opacity = span(now_playing_width, 142.0, 194.0);
         let show_title = title_opacity > 0.0;
-        let show_skip = width >= 440.0;
+        let show_skip = width >= 440.0 + heart_room;
 
         let duration = self.track.as_ref().map_or(0.0, |track| track.duration);
         let pointer_at = self.waveform.read(cx).pointer_position();
@@ -674,15 +676,15 @@ impl PlayerBar {
         }
         let metadata_inset = px(14.0);
         // Allow the marquee to give space to long time labels or the task chip.
-        let (now_playing, hover) = crate::controls::hover_surface("playing-info", window, cx, |_, _, _| {});
-        let mut now_playing = now_playing
+        let mut now_playing = div()
+            .id("playing-info")
             .w(px(now_playing_width))
             .relative()
-            .min_w(px(if show_title { 120.0 } else { 78.0 }))
+            .min_w(px(if show_title { (91.0 + heart_room).max(120.0) } else { 78.0 + heart_room }))
             .flex_shrink(1.0)
             .flex()
             .items_center()
-            .gap(px(13.0))
+            .gap(px(metadata_gap))
             .pl(metadata_inset);
         if self.track.is_some() {
             now_playing = now_playing.child(self.swipe.measure().left(metadata_inset).right_0().top_0().bottom_0());
@@ -735,16 +737,13 @@ impl PlayerBar {
             );
         }
 
-        if show_title && let Some(liked) = self.like {
-            let amount = crate::controls::focus_fade("playing-heart", liked, window, cx).max(hover);
-            now_playing = now_playing.child(
-                crate::controls::like_button("playing-like", liked, window, cx).opacity(amount).on_click(cx.listener(
-                    |_, _, _, cx| {
-                        cx.stop_propagation();
-                        cx.emit(LikePlaying);
-                    },
-                )),
-            );
+        if let Some(liked) = self.like {
+            now_playing = now_playing.child(crate::controls::like_button("playing-like", liked, window, cx).on_click(
+                cx.listener(|_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(LikePlaying);
+                }),
+            ));
         }
 
         // ---- transport and seek bar --------------------------------------------

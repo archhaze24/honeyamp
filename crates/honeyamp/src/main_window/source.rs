@@ -316,7 +316,7 @@ fn visible_rows(count: usize, offset: f32, height: f32) -> std::ops::Range<usize
 fn source_metrics(mut metrics: GridMetrics, page: &Page) -> GridMetrics {
     // Standalone grids lack the section heading above the first row.
     if page.sections.is_empty() {
-        metrics.pad_top = metrics.pad_top.max(12.);
+        metrics.pad_top = metrics.pad_top.max(20.);
     }
     metrics
 }
@@ -1680,13 +1680,16 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         root.child(
                             canvas(
                                 |_, _, _| (),
-                                move |_, _, window, cx| {
+                                move |bounds, _, window, cx| {
                                     let target = if header { mark.get() } else { active.read(cx).cursor_shape() };
                                     let Some(target) = target else { return };
                                     let shape = transition
                                         .map_or(target, |(from, _, tween)| from.towards(&target, tween.value(now)));
                                     outline.set(Some(shape));
-                                    shape.paint(window);
+                                    let mut clip = window.content_mask();
+                                    clip.bounds.origin.y = bounds.top();
+                                    clip.bounds.size.height = bounds.size.height;
+                                    window.with_content_mask(Some(clip), |window| shape.paint(window));
                                 },
                             )
                             .absolute()
@@ -2033,9 +2036,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 )
                 .absolute()
                 .inset_0();
-                let above = if offset == px(0.) { px(32.) } else { px(0.) };
-                root = root.child(div().flex_1().min_h_0().child(honeyamp_ui::sized::sized_rows_with_shadow(
-                    above,
+                root = root.child(div().flex_1().min_h_0().child(honeyamp_ui::sized::sized_rows(
                     move |bounds, window, cx| {
                         let width = f32::from(bounds.size.width);
                         let height = f32::from(bounds.size.height);
@@ -2300,10 +2301,10 @@ mod tests {
     }
 
     #[test]
-    fn standalone_grid_keeps_the_first_ring_close_to_the_header() {
+    fn standalone_grid_leaves_room_for_the_first_ring_below_the_header() {
         let base = super::GridMetrics::default();
         let adjusted = super::source_metrics(base, &location(0).page);
-        assert_eq!(adjusted.pad_top, 12.);
+        assert_eq!(adjusted.pad_top, 20.);
         assert_eq!(adjusted.cover, base.cover);
         assert_eq!(adjusted.pad_x, base.pad_x);
     }

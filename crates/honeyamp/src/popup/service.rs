@@ -173,7 +173,10 @@ fn group_results(
 ) {
     let mut order = personal.to_vec();
     order.extend(catalog.iter().copied().filter(|i| !personal.contains(i)));
-    if !hold_order {
+    // Once a collection result leads, keep it under Enter even if a later
+    // page contains another saved item with an exact title.
+    let saved_first = groups.first().and_then(|(_, rows)| rows.first()).is_some_and(|i| personal.contains(i));
+    if !hold_order && !saved_first {
         groups.clear();
         order.sort_by_cached_key(|&i| {
             let item = &hits[i];
@@ -625,7 +628,7 @@ mod tests {
     }
 
     #[test]
-    fn late_exact_album_leads_until_the_user_moves() {
+    fn late_exact_album_cannot_displace_a_visible_saved_track() {
         let mut hits = [track("saved"), track("catalog"), track("edition")];
         hits[2].kind = Kind::Album;
         let mut groups = Vec::new();
@@ -635,6 +638,9 @@ mod tests {
         assert_eq!(groups, [(Kind::Track, vec![0, 1]), (Kind::Album, vec![2])]);
         group_results(&mut groups, &hits, &[0, 2], &[1, 0], "синий свет", true);
         assert_eq!(groups, [(Kind::Track, vec![0, 1]), (Kind::Album, vec![2])]);
+        group_results(&mut groups, &hits, &[0, 2], &[1, 0], "синий свет", false);
+        assert_eq!(groups, [(Kind::Track, vec![0, 1]), (Kind::Album, vec![2])]);
+        groups.clear();
         group_results(&mut groups, &hits, &[0, 2], &[1, 0], "синий свет", false);
         assert_eq!(groups, [(Kind::Album, vec![2]), (Kind::Track, vec![0, 1])]);
     }

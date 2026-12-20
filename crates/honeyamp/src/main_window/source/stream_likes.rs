@@ -57,6 +57,20 @@ pub(super) fn add_recent(page: &mut super::Page, recent: &[Item]) {
     page.items.splice(1..1, recent[..count].iter().cloned());
 }
 
+// A song can occur both in history and in a later section. Preserve the occurrence.
+fn history_cursor(cursor: usize, old_end: usize, new_end: usize) -> usize {
+    if cursor >= old_end { cursor - old_end + new_end } else { cursor.min(new_end - 1) }
+}
+
+#[test]
+fn history_changes_keep_the_cursor_in_the_original_section() {
+    assert_eq!(history_cursor(42, 6, 6), 42);
+    assert_eq!(history_cursor(42, 1, 2), 43);
+    assert_eq!(history_cursor(42, 6, 3), 39);
+    assert_eq!(history_cursor(0, 1, 2), 0);
+    assert_eq!(history_cursor(3, 6, 6), 3);
+}
+
 impl MainWindow {
     pub(super) fn refresh_recent(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         let Some(loc) = self.source.current.as_mut() else { return };
@@ -66,16 +80,20 @@ impl MainWindow {
             || recent.is_empty()
             || loc.page.next_cursor.is_some()
             || loc.page.items.first().is_none_or(|i| i.kind != Kind::Station)
-            || loc.page.items.get(1).is_some_and(|item| {
-                item.kind == Kind::Track && item.id == recent[0].id && item.artwork == recent[0].artwork
-            })
+            || loc.page.items[1..]
+                .iter()
+                .take(5)
+                .take_while(|row| row.kind == Kind::Track)
+                .map(|row| (&row.id, &row.artwork))
+                .eq(recent.iter().take(5).map(|row| (&row.id, &row.artwork)))
         {
             return;
         }
         let previous_count = loc.page.items.len();
-        let focused = loc.page.items.get(loc.cursor).map(|i| (i.kind, i.id.clone()));
+        let mut old_end = 1;
         if loc.page.sections.get(1).is_some_and(|s| Some(&s.title) == loc.page.recent_title.as_ref() && s.start == 1) {
             let end = loc.page.sections.get(2).map_or(loc.page.items.len(), |s| s.start);
+            old_end = end;
             loc.page.items.drain(1..end);
             loc.page.sections.remove(1);
             for section in loc.page.sections.iter_mut().skip(1) {
@@ -86,11 +104,7 @@ impl MainWindow {
         add_recent(&mut loc.page, recent);
         // A full history shifts covers without changing the visible range.
         self.source.artwork.invalidate_rows();
-        if let Some((kind, id)) = focused
-            && let Some(index) = loc.page.items.iter().position(|i| i.kind == kind && i.id == id)
-        {
-            loc.cursor = index;
-        }
+        loc.cursor = history_cursor(loc.cursor, old_end, 1 + recent.len().min(5));
         if loc.page.items.len() == previous_count {
             return;
         }

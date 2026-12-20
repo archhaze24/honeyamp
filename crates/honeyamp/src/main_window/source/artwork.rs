@@ -44,6 +44,8 @@ fn measure(image: &RenderImage) -> Option<CoverColors> {
 
 #[derive(Default)]
 pub(super) struct Artwork {
+    history_lookup: Option<Arc<()>>,
+    history_attempted: HashSet<String>,
     grid: bool,
     // Source pages are append-only within a revision. Reconcile the visible
     // URLs once, even when it takes many worker completions to fill the page.
@@ -97,6 +99,8 @@ impl Artwork {
     }
 
     pub(super) fn suspend(&mut self) {
+        self.history_lookup = None;
+        self.history_attempted.clear();
         self.viewport = None;
         self.settled = false;
         self.retain(|_| false);
@@ -104,6 +108,74 @@ impl Artwork {
         for cancel in self.pending.values() {
             cancel.store(true, Ordering::Release);
         }
+    }
+
+    // History persists IDs, never provider URLs. Rehydrate visible rows in
+    // one batch and keep the result for subsequent visits in this session.
+    fn restore_history(
+        &mut self,
+        source: &api::SourceId,
+        loc: &Location,
+        rows: Range<usize>,
+        cx: &mut Context<MainWindow>,
+    ) {
+        use honeyamp_core::store::PlaylistTrack;
+        let history = if loc.page.recent_title.is_some()
+            && loc.page.sections.get(1).is_some_and(|s| Some(&s.title) == loc.page.recent_title.as_ref())
+        {
+            1..loc.page.sections.get(2).map_or(loc.page.items.len(), |s| s.start)
+        } else if matches!(&loc.request, super::Request::Detail { id, .. } if id == super::history::ALL) {
+            0..loc.page.items.len()
+        } else {
+            return;
+        };
+        if self.history_lookup.is_some() {
+            return;
+        }
+        let tracks: Vec<_> = rows
+            .filter(|i| history.contains(i))
+            .map(|i| &loc.page.items[i])
+            .filter(|item| item.artwork.is_none() && item.kind == super::Kind::Track)
+            .filter(|item| self.history_attempted.insert(item.id.clone()))
+            .map(|item| PlaylistTrack::Provider { provider: source.0.clone(), id: item.id.clone() })
+            .collect();
+        if tracks.is_empty() {
+            return;
+        }
+        let token = Arc::new(());
+        let weak = Arc::downgrade(&token);
+        self.history_lookup = Some(token);
+        let lookup = api::playlist_preview(cx, weak.clone());
+        let source = source.clone();
+        let task = cx.background_spawn(async move { lookup(tracks) });
+        cx.spawn(async move |this, cx| {
+            let tracks = task.await;
+            let _ = this.update(cx, |main, cx| {
+                if weak.strong_count() == 0
+                    || !setup::plugin_network(cx).allowed()
+                    || api::selected_source(cx).as_ref() != Some(&source)
+                {
+                    return;
+                }
+                let browser = &mut main.source;
+                browser.artwork.history_lookup = None;
+                browser.artwork.invalidate_rows();
+                main.center.update(cx, |_, cx| cx.notify());
+                let Some(loc) = browser.current.as_mut() else { return };
+                for track in tracks {
+                    let PlaylistTrack::Stream(remote) = track else { continue };
+                    if remote.provider != source.0 || remote.digest != source.1 || remote.artwork.is_none() {
+                        continue;
+                    }
+                    for row in browser.listened.items.iter_mut().chain(&mut loc.page.items) {
+                        if row.kind == super::Kind::Track && row.id == remote.id && row.artwork.is_none() {
+                            row.artwork.clone_from(&remote.artwork);
+                        }
+                    }
+                }
+            });
+        })
+        .detach();
     }
 
     pub(super) fn update(
@@ -130,6 +202,13 @@ impl Artwork {
         // Expanded playlists can change track artwork without moving the grid.
         let viewport = tracks.is_empty().then(|| (loc.native.revision, rows.clone()));
         let unchanged = viewport.is_some() && self.viewport == viewport;
+        if !unchanged && viewport.is_some() {
+            if self.viewport.as_ref().is_some_and(|(revision, _)| *revision != loc.native.revision) {
+                self.history_attempted.clear();
+                self.history_lookup = None;
+            }
+            self.restore_history(source, loc, rows.clone(), cx);
+        }
         if unchanged && (self.settled || self.pending.len() >= WORKERS) {
             return;
         }

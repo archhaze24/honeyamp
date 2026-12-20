@@ -1163,6 +1163,19 @@ impl MainWindow {
             return Ok(None);
         }
         if self.source.active && matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack) {
+            if let Some(target @ LinkTarget::Album { .. }) =
+                player::with(cx, |p, cx| p.playing_target(Facet::Album, cx))
+            {
+                if command == Command::GotoPlaying
+                    && let LinkTarget::Album { view, album, .. } = &target
+                {
+                    self.end_takeover(window, cx);
+                    self.go_to(Place::reveal(view, *album), window, cx);
+                } else {
+                    self.show_target(target, window, cx);
+                }
+                return Ok(None);
+            }
             return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
         }
         if matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack)
@@ -2754,7 +2767,9 @@ impl MainWindow {
         let here = self.place(cx);
         // A window that has just opened (for this very result) shows no view yet:
         // there is nothing to come back to.
-        if here.can_return() {
+        // Source pages own their navigation history. The hidden library grid
+        // is not a return destination for a source link or a failed lookup.
+        if !self.source.active && !matches!(target, LinkTarget::Source(..)) && here.can_return() {
             self.back.push(here);
         }
         let there = match target {

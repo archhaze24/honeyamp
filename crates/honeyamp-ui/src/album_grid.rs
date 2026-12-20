@@ -52,7 +52,7 @@ use crate::{
     marquee,
     motion::{Clock, Motion, SwipeFeedback, Time, Tween},
     playing_bars::{self, PlayingBars},
-    sized::{WidthHint, sized_rows_with_shadow},
+    sized::{WidthHint, sized_rows},
     theme::{self, Frame, Theme, radius, tabular, text},
     tint::{CoverColors, Palette, PanelColors, Rgb, mix, placeholder},
 };
@@ -1792,16 +1792,20 @@ impl AlbumGrid {
                 let grow = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse * side * PULSE_GROWTH / 2.0 };
                 let visible = (if on_tile { 1.0 } else { 0.55 } + 0.45 * pulse).min(1.0) * shown;
                 content.push(
-                    div()
-                        .absolute()
-                        .left(px(left - grow))
-                        .top(px(top - grow))
-                        .size(px(side + 2.0 * grow))
-                        .rounded(px(ring_radius + grow))
-                        .border(px(RING_WIDTH))
-                        .border_color(Rgba { a: visible, ..palette.text })
-                        .shadow(theme::glow(palette.white((0.3 + 0.35 * pulse) * visible), 30.0 + 16.0 * pulse, 0.0))
-                        .into_any_element(),
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds, _, window, _| {
+                            let glow = (0.3 + 0.35 * pulse) * visible;
+                            let ring = cursor::Shape::ring(bounds, ring_radius + grow, RING_WIDTH, visible, glow);
+                            let border = Rgba { a: visible, ..palette.text };
+                            ring.paint_with_border(window, border, 30. + 16. * pulse);
+                        },
+                    )
+                    .absolute()
+                    .left(px(left - grow))
+                    .top(px(top - grow))
+                    .size(px(side + 2.0 * grow))
+                    .into_any_element(),
                 );
             }
         }
@@ -3336,13 +3340,7 @@ impl Render for AlbumGrid {
                     div().relative().top(offset).size_full().child(content).into_any_element()
                 })
             } else {
-                // Open the mask into the heading while the top padding still
-                // separates it from the tiles. Scrolled rows stay below it.
-                let scroll = self.model.scroll.value(Clock::global(cx).now());
-                let above = if scroll <= self.metrics().pad_top - RING_GAP - RING_WIDTH { 32. } else { 0. };
-                sized_rows_with_shadow(px(above), move |bounds, window, cx| {
-                    entity.update(cx, |this, cx| this.build(bounds, window, cx))
-                })
+                sized_rows(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx)))
             })
     }
 }

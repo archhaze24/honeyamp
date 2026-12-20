@@ -1666,8 +1666,6 @@ impl QueueView {
                 let dim = mix(palette.text_3, palette.text_4, played);
                 let base = if album.playlist { palette.text } else { palette.text_2 };
                 let title_color = mix(mix(base, palette.text_4, played), palette.text, strength);
-                // Reinforce the same glyphs without changing their advances.
-                // A different face would shift the end of long titles during a fade.
                 let number = div()
                     .w(px(16.0))
                     .flex_none()
@@ -1754,27 +1752,11 @@ impl QueueView {
                                         .w_full()
                                         .h(px(TRACK_TITLE.line))
                                         .text_color(title_color)
-                                        .relative()
                                         .child(marquee_when("queue-track-title", track.title.clone(), track_cursor))
-                                        .when(strength > 0.0, |title| {
-                                            title.child(
-                                                div()
-                                                    .absolute()
-                                                    .top_0()
-                                                    .bottom_0()
-                                                    .left(px(0.5))
-                                                    .w_full()
-                                                    .opacity(strength * 0.8)
-                                                    .child(marquee_when(
-                                                        "queue-track-bold",
-                                                        track.title.clone(),
-                                                        track_cursor,
-                                                    )),
-                                            )
-                                        })
                                         .when(track.explicit, |title| {
                                             crate::controls::rated_marquee(title, track.title.clone(), title_color)
-                                        }),
+                                        })
+                                        .when(is_playing, |title| title.font_weight(FontWeight::SEMIBOLD)),
                                 )
                                 .when_some(track.artist.as_ref().filter(|a| !a.is_empty()), |lines, artist| {
                                     lines.child(

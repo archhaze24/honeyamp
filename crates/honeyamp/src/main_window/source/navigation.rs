@@ -358,7 +358,7 @@ pub(super) fn header(
 ) -> Option<Stateful<Div>> {
     let selected = loc.selected_category();
     let (bar, hover) = hover_surface(if actions { "source-actions" } else { "source-links" }, window, cx, |_, _, _| {});
-    let mut bar = bar.flex().flex_wrap().items_center().gap_2().pb_2();
+    let mut bar = bar.flex().flex_wrap().items_center().gap_2().pb_2().when(!actions, |bar| bar.pt_3().flex_none());
     if let Some(previous) = source.history.last().filter(|_| !actions) {
         if loc.page.heading.is_none()
             && let Request::Detail { id, .. } = &loc.request
@@ -375,7 +375,8 @@ pub(super) fn header(
                     div()
                         .max_w(px(280.))
                         .truncate()
-                        .text_size(px(text::TITLE.size))
+                        .text_size(px(text::HEADING.size))
+                        .line_height(px(text::HEADING.line))
                         .font_family(frame.display_font.clone())
                         .font_weight(FontWeight::BOLD)
                         .child(title.clone()),

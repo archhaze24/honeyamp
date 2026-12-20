@@ -2475,6 +2475,10 @@ impl Model {
 
     /// Closes the open panel.
     pub fn close(&mut self, clock: &Clock, now: Time) -> bool {
+        let return_tile = (self.focus() != GridFocus::Tiles).then(|| self.open_index()).flatten();
+        if let Some(index) = return_tile {
+            self.select(index, clock, now);
+        }
         self.focus = GridFocus::Tiles;
         let Some(before) = self.layout(now) else {
             let gone: Vec<AlbumKey> =
@@ -2491,6 +2495,7 @@ impl Model {
         let anchor = before.first_row_starting_at(scroll);
         if let Some(layout) = self.layout(now) {
             let goal = scroll + layout.row_top(anchor, true) - layout.row_top(anchor, false);
+            let goal = return_tile.and_then(|tile| layout.scroll_to_reveal(layout.row_of(tile), goal)).unwrap_or(goal);
             let goal = goal.clamp(0.0, layout.max_scroll(true));
             self.scroll = ScrollMotion::Tween(clock.tween_at(now, scroll, goal, Motion::PANEL));
         }
@@ -4220,6 +4225,18 @@ mod tests {
         assert_eq!(model.ring.0.value(Time(5.0)), 0.0);
         assert_eq!(model.ring.1.value(Time(5.0)), 0.0);
         assert_eq!(model.ring_shown(Time(6.0)), 1.0);
+    }
+
+    #[test]
+    fn closing_from_a_track_returns_to_its_album_even_after_entering_from_another_tile() {
+        let (mut model, clock) = grid();
+        model.open(AlbumKey(7), details(12), &clock, Time(1.));
+        model.select(6, &clock, Time(2.));
+        assert!(model.step(GridStep::Down, &clock, Time(3.)));
+        assert!(model.in_tracks());
+        assert!(model.close(&clock, Time(4.)));
+        assert_eq!(model.selected, 7);
+        assert!(!model.in_tracks());
     }
 
     #[test]

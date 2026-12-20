@@ -93,26 +93,55 @@ impl Shape {
         }
     }
 
-    /// Paints the shape in white.
-    pub fn paint(&self, window: &mut Window) {
-        let white = |alpha: f32| Rgba { r: 1.0, g: 1.0, b: 1.0, a: alpha.clamp(0.0, 1.0) };
+    // Fade only the glow in the first few pixels of the viewport. The ring
+    // and cover scroll under the fixed edge without changing opacity.
+    fn paint_glow(&self, blur: f32, window: &mut Window) {
         let radius = Corners::all(px(self.radius.max(0.0)));
-        if self.glow_alpha > 0.004 {
+        let paint = |window: &mut Window, alpha: f32| {
             let glow = BoxShadow {
-                color: white(self.glow_alpha).into(),
+                color: Rgba { r: 1., g: 1., b: 1., a: self.glow_alpha * alpha }.into(),
                 offset: point(px(0.0), px(0.0)),
-                blur_radius: px(30.0),
+                blur_radius: px(blur),
                 spread_radius: px(0.0),
                 inset: false,
             };
             window.paint_drop_shadows(self.bounds, radius, &[glow]);
+        };
+        let mut clip = window.content_mask();
+        const FADE: usize = 14;
+        if self.bounds.top() - clip.bounds.top() > px(3. * blur + FADE as f32) {
+            paint(window, 1.);
+            return;
+        }
+        let bottom = clip.bounds.bottom();
+        for i in 0..FADE {
+            clip.bounds.size.height = px(1.);
+            window.with_content_mask(Some(clip), |window| paint(window, i as f32 / FADE as f32));
+            clip.bounds.origin.y += px(1.);
+        }
+        if bottom > clip.bounds.top() {
+            clip.bounds.size.height = bottom - clip.bounds.top();
+            window.with_content_mask(Some(clip), |window| paint(window, 1.));
+        }
+    }
+
+    /// Paints the shape in white.
+    pub fn paint(&self, window: &mut Window) {
+        self.paint_with_border(window, Rgba { r: 1., g: 1., b: 1., a: self.border_alpha }, 30.);
+    }
+
+    pub(super) fn paint_with_border(&self, window: &mut Window, border: Rgba, blur: f32) {
+        let white = |alpha: f32| Rgba { r: 1.0, g: 1.0, b: 1.0, a: alpha.clamp(0.0, 1.0) };
+        let radius = Corners::all(px(self.radius.max(0.0)));
+        if self.glow_alpha > 0.004 {
+            self.paint_glow(blur, window);
         }
         window.paint_quad(quad(
             self.bounds,
             radius,
             white(self.fill_alpha),
             Edges::all(px(self.border.max(0.0))),
-            white(self.border_alpha),
+            border,
             BorderStyle::Solid,
         ));
     }
