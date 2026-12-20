@@ -119,7 +119,20 @@ impl Store {
         if !self.path.try_exists()? {
             return Ok(0);
         }
-        total(&self.open()?).map_err(io::Error::other)
+        // Settings can wait for a writer on their worker. Don't run schema
+        // setup or use the short playback timeout just to count bytes.
+        let db = Connection::open(&*self.path).map_err(io::Error::other)?;
+        db.busy_timeout(std::time::Duration::from_secs(5)).map_err(io::Error::other)?;
+        // The first download may have created the file but not the table yet.
+        let initialized: bool = db
+            .query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='entries')", [], |row| {
+                row.get(0)
+            })
+            .map_err(io::Error::other)?;
+        if !initialized {
+            return Ok(0);
+        }
+        total(&db).map_err(io::Error::other)
     }
 
     fn clear(&self) -> io::Result<()> {
@@ -189,6 +202,33 @@ fn total(db: &Connection) -> rusqlite::Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn measuring_an_empty_cache_does_not_initialize_it() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = MediaCache::new(root.path(), 1);
+        std::fs::create_dir_all(cache.audio.path.parent().unwrap()).unwrap();
+        let db = Connection::open(&*cache.audio.path).unwrap();
+        assert_eq!(cache.usage().unwrap(), CacheUsage::default());
+        let objects: i64 = db.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get(0)).unwrap();
+        assert_eq!(objects, 0);
+    }
+
+    #[test]
+    fn usage_waits_for_a_slow_cache_commit() {
+        use std::time::Duration;
+        let root = tempfile::tempdir().unwrap();
+        let cache = MediaCache::new(root.path(), 1);
+        assert!(cache.audio.put(&[1; 32], b"abc"));
+        let db = cache.audio.open().unwrap();
+        db.execute_batch("BEGIN EXCLUSIVE; DELETE FROM entries;").unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let reader = std::thread::spawn(move || tx.send(cache.usage()).unwrap());
+        assert!(matches!(rx.recv_timeout(Duration::from_millis(400)), Err(std::sync::mpsc::RecvTimeoutError::Timeout)));
+        db.execute_batch("ROLLBACK").unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap().audio_bytes, 3);
+        reader.join().unwrap();
+    }
 
     #[test]
     fn budget_survives_restart_and_hits_update_recency() {
