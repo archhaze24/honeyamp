@@ -339,6 +339,16 @@ fn release_index(page: &Page, album: &str) -> Option<usize> {
 
 impl Location {
     fn advance_scroll(&self, window: &Window, cx: &App) {
+        // GPUI clamps the offset to the height of the opening panel on each layout.
+        // Reapply it through the final layout, unless the user has taken over.
+        if let Some(offset) = self.native.restore_offset.take() {
+            self.native.scroll.set_offset(point(px(0.), px(-offset)));
+            if self.native.sections.iter().any(|(_, grid)| grid.read(cx).section_resizing(cx)) {
+                self.native.restore_offset.set(Some(offset));
+                honeyamp_ui::debug::animate(window, cx, "source restore");
+            }
+            return;
+        }
         if self.native.reveal_after_layout.get()
             && !matches!(self.native.glide.get(), Some((ScrollMotion::Tween(_), _)))
         {
@@ -410,6 +420,7 @@ impl Location {
     }
 
     fn reveal_selection(&self, cx: &App) {
+        self.native.restore_offset.set(None);
         let scroll = &self.native.scroll;
         let index = self.scroll_index();
         if self.native.sections.iter().any(|(_, grid)| grid.read(cx).section_resizing(cx)) {
@@ -1708,6 +1719,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     return;
                 }
                 loc.native.reveal_after_layout.set(false);
+                loc.native.restore_offset.set(None);
                 // Precise trackpad deltas already include momentum from the OS.
                 let ScrollDelta::Lines(lines) = event.delta else { return };
                 if lines.y == 0. {

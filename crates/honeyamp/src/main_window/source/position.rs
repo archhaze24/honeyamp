@@ -41,7 +41,7 @@ impl Position {
             .map(|item| item.id.clone());
         Self {
             cursor: loc.cursor,
-            scroll: loc.scroll_offset(cx),
+            scroll: loc.native.restore_offset.get().unwrap_or_else(|| loc.scroll_offset(cx)),
             focus: loc.page.items.get(loc.cursor).filter(|i| !i.id.contains("://")).map(|i| i.id.clone()),
             expanded,
             track: grid.filter(|g| g.in_tracks()).and_then(|g| g.track_cursor()).map(|(_, row)| row),
@@ -176,6 +176,10 @@ impl Browser {
         }
         if !loc.page.sections.is_empty() || loc.native.grid.is_none() {
             loc.native.reveal_after_layout.set(false);
+            loc.native.glide.set(None);
+            if !loc.page.sections.is_empty() && loc.native.panel.is_some() {
+                loc.native.restore_offset.set(Some(scroll.max(0.)));
+            }
             loc.native.scroll.set_offset(point(px(0.), px(-scroll.max(0.))));
         }
         None

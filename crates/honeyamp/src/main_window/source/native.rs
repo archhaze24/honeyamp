@@ -17,6 +17,7 @@ pub(super) struct View {
     pub grid: Option<Entity<AlbumGrid>>,
     pub scroll: ScrollHandle,
     pub reveal_after_layout: std::cell::Cell<bool>,
+    pub restore_offset: std::cell::Cell<Option<f32>>,
     pub glide: std::cell::Cell<Option<(ScrollMotion, Pixels)>>,
     pub appended: Option<(usize, Tween)>,
     pub fields: Vec<Entity<honeyamp_ui::text_input::TextInput>>,
