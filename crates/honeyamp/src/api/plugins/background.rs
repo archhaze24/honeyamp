@@ -541,11 +541,13 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             if !current {
                 return;
             }
-            if signed_in
-                && super::selected_source(cx).is_some_and(|s| s.0 == key.0 && s.1 == digest)
-                && let Some(window) = app::main_window(cx)
-            {
-                let _ = window.update(cx, |main, _, cx| main.account_changed(cx));
+            if (signed_in || logout) && super::selected_source(cx).is_some_and(|s| s.0 == key.0 && s.1 == digest) {
+                // A standalone search can outlive the main window. The provider
+                // ID stays the same when its account changes.
+                cx.defer(super::close_source_search);
+                if signed_in && let Some(window) = app::main_window(cx) {
+                    let _ = window.update(cx, |main, _, cx| main.account_changed(cx));
+                }
             }
             if logout && let Some(window) = app::main_window(cx) {
                 let _ = window.update(cx, |main, _, cx| main.account_signed_out(&key.0, cx));

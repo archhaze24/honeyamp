@@ -429,8 +429,10 @@ impl Geometry {
         let height = self.stop_height(album, stop);
         let margin = (2.0 * self.row_heights[album]).min(((viewport - height) / 2.0).max(0.0));
         let goal = if top - margin < scroll {
-            // Near the start of an album show its header too.
-            if stop < 3 { self.tops[album] - PAD_TOP } else { top - margin }
+            // Disc headings and tall playlist rows can push even the second
+            // track below a short viewport when aligned to the album header.
+            let header = self.tops[album] - PAD_TOP;
+            if stop < 3 && top + height <= header + viewport { header } else { top - margin }
         } else if top + height + margin > scroll + viewport {
             top + height + margin - viewport
         } else {
@@ -2249,6 +2251,21 @@ mod tests {
         let rows = geometry.visible_rows(0, 500.0, 300.0);
         assert!(rows.start > 10 && rows.len() <= 13, "{rows:?}");
         assert!(geometry.visible_rows(0, second + 400.0, 300.0).is_empty());
+    }
+
+    #[test]
+    fn revealing_early_tracks_only_includes_the_header_when_both_fit() {
+        let blocks = vec![Block { tracks: 40, folded: false }; 2];
+        let discs = Geometry::with_discs(blocks.clone(), |_| ROW, |_| vec![(0, 0), (20, 21)]);
+        let playlist = Geometry::with_rows(blocks, |_| PLAYLIST_ROW);
+        for geometry in [discs, playlist] {
+            let scroll = geometry.track_top(1, 25);
+            let short = geometry.scroll_to_reveal(1, 2, scroll, 140.0).unwrap();
+            assert!(geometry.stop_visible(1, 2, short, 140.0));
+            let tall = geometry.scroll_to_reveal(1, 2, scroll, 300.0).unwrap();
+            assert_eq!(tall, geometry.tops[1] - PAD_TOP);
+            assert!(geometry.stop_visible(1, 2, tall, 300.0));
+        }
     }
 
     #[test]

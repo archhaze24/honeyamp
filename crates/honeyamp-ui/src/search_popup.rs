@@ -398,8 +398,26 @@ impl ListLayout {
         scroll.clamp(0.0, (self.height - new).max(0.0))
     }
 
-    fn anchored_scroll(&self, selected: usize, y: f32, viewport: f32) -> f32 {
-        let top = self.row_span(selected).map_or(0., |(top, _)| top);
+    fn service_anchor(&self, chosen: Option<usize>, wheeled: bool, scroll: f32, viewport: f32) -> Option<(usize, f32)> {
+        // After a wheel scroll the selection may be offscreen. Keep the first
+        // visible track in place when the collection appears above the catalog.
+        if wheeled {
+            if scroll == 0. {
+                return None;
+            }
+            return self.entries.iter().find_map(|(entry, top, height)| match entry {
+                Entry::Row { flat, .. } if top + height > scroll && *top < scroll + viewport => {
+                    Some((*flat, top - scroll))
+                }
+                _ => None,
+            });
+        }
+        let flat = chosen?;
+        self.row_span(flat).map(|(top, _)| (flat, top - scroll))
+    }
+
+    fn anchored_scroll(&self, flat: usize, y: f32, viewport: f32) -> f32 {
+        let top = self.row_span(flat).map_or(0., |(top, _)| top);
         (top - y).clamp(0., (self.height - viewport).max(0.))
     }
 
@@ -833,12 +851,15 @@ impl SearchPopup {
         if reset {
             self.set_results(sections, summary, cx);
         } else {
-            let anchor = self.layout.row_span(self.selected).filter(|_| self.moved).map(|(top, _)| top - self.scroll);
+            let anchor = self
+                .layout
+                .service_anchor(self.moved.then_some(self.selected), self.wheeled, self.scroll, self.viewport)
+                .and_then(|(flat, y)| self.row(flat).map(|row| (row.id, y)));
             self.update_results(sections, summary, cx);
-            if let Some(y) = anchor
-                && self.moved
+            if let Some((id, y)) = anchor
+                && let Some(flat) = self.flat_of(id)
             {
-                self.scroll = self.layout.anchored_scroll(self.selected, y, self.viewport);
+                self.scroll = self.layout.anchored_scroll(flat, y, self.viewport);
             }
         }
     }
@@ -2089,6 +2110,21 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn wheel_scroll_keeps_the_first_visible_track_when_favorites_arrive() {
+        let before = ListLayout::new(&[vec![false; 10]]);
+        let after = ListLayout::new(&[vec![false; 3], vec![false; 10]]);
+        let scroll = before.row_span(3).unwrap().0 + 8.;
+        for chosen in [None, Some(1)] {
+            let (flat, y) = before.service_anchor(chosen, true, scroll, 180.).unwrap();
+            assert_eq!((flat, y), (3, -8.));
+            let offset = after.anchored_scroll(flat + 3, y, 180.);
+            assert_eq!(after.row_span(6).unwrap().0 - offset, -8.);
+            assert_eq!(before.service_anchor(chosen, true, 0., 180.), None);
+        }
+        assert_eq!(before.service_anchor(Some(1), false, scroll, 180.).unwrap().0, 1);
+    }
 
     #[test]
     fn late_collection_rows_preserve_the_selected_catalog_rows_screen_position() {

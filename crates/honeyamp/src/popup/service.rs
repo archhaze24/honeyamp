@@ -11,6 +11,7 @@ const COLLECTION_LIMIT: usize = 12;
 const PAGE_LIMIT: usize = 64;
 
 pub(super) struct Service {
+    pub(super) retired: bool,
     source: SourceId,
     index: Vec<Indexed>,
     ready: async_channel::Receiver<()>,
@@ -140,6 +141,7 @@ impl Service {
             });
         });
         Self {
+            retired: false,
             source,
             index: Vec::new(),
             ready,
@@ -210,16 +212,18 @@ impl Service {
 
 impl PopupWindow {
     fn current_service(&self, cx: &App) -> Option<&Service> {
-        self.service.as_ref().filter(|s| Some(&s.source) == api::active_library(cx).as_ref())
+        self.service.as_ref().filter(|s| !s.retired && Some(&s.source) == api::active_library(cx).as_ref())
     }
 
     pub(super) fn service_search(&mut self, source: SourceId, cx: &mut Context<Self>) {
+        // A click from the last frame must never resolve to a different source's row.
+        let first_id = self.service.as_ref().map_or(1, |s| s.first_id + s.hits.len() as u64 + 1);
         if self.current_service(cx).is_none() {
             self.popup.update(cx, |popup, cx| popup.service_results(Vec::new(), "", true, cx));
             self.service = Some(Service::new(source, cx));
         }
         let Some(service) = self.service.as_mut() else { return };
-        service.first_id += service.hits.len() as u64 + 1;
+        service.first_id = first_id;
         service.hits.clear();
         service.personal.clear();
         service.catalog_done = self.query.trim().is_empty();

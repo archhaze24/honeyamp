@@ -138,7 +138,7 @@ enum Prompt {
 
 struct Dialog {
     technical: bool,
-    technical_height: Rc<Cell<f32>>,
+    technical_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     previous: Option<Box<Dialog>>,
     prompt: Prompt,
     index: usize,
@@ -472,7 +472,7 @@ impl Settings {
     fn prompt(&mut self, prompt: Prompt, index: usize) {
         let mut dialog = Dialog {
             technical: false,
-            technical_height: Rc::default(),
+            technical_bounds: Rc::default(),
             previous: None,
             prompt,
             index,

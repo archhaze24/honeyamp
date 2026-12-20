@@ -842,7 +842,8 @@ impl LyricsView {
         // While the cursor is out, the list stays with it.
         if self.measured_for.is_some() && self.cursor.is_none() {
             let goal = self.geometry.scroll_for(current, self.viewport, self.style.anchor);
-            self.scroll.glide_to(clock, now, goal);
+            let limit = self.geometry.max_scroll(current, self.viewport);
+            self.scroll.follow(clock, now, goal, limit, &mut self.manual);
         }
         cx.notify();
     }
@@ -1268,7 +1269,17 @@ impl ListScroll {
         self.spring.target()
     }
 
-    /// Keeps the currently visible position when a click takes over from manual scrolling.
+    /// Keep a reader's offset across line changes unless it would carry the
+    /// list past an edge, for example after seeking to the end of the song.
+    fn follow(&mut self, clock: &Clock, now: Time, goal: f32, limit: f32, manual: &mut Spring) {
+        let fits = |offset: f32| (0.0..=limit).contains(&(goal + offset));
+        if !fits(manual.target()) || !fits(manual.value(now)) {
+            self.absorb_manual(manual, now);
+        }
+        self.glide_to(clock, now, goal);
+    }
+
+    /// Keeps the currently visible position when playback takes over from manual scrolling.
     fn absorb_manual(&mut self, manual: &mut Spring, now: Time) -> bool {
         let offset = manual.value(now);
         if offset == 0.0 && manual.target() == 0.0 {
@@ -1771,6 +1782,33 @@ mod tests {
         let offset = geometry.manual_rest(Some(2), Some(1), 100.0, 0.5, 60.0);
         assert!(geometry.cursor_visible(2, &emphasized, 60.0 + offset, 100.0));
         assert!(!geometry.cursor_visible(2, &emphasized, 230.0, 100.0));
+    }
+
+    #[test]
+    fn a_seek_after_scrolling_never_carries_the_lyrics_past_either_edge() {
+        let now = Time(10.0);
+        for reduced in [false, true] {
+            let mut clock = Clock::new();
+            clock.set_reduce_motion(reduced);
+            for (offset, goal) in [(-300.0, 0.0), (300.0, 800.0)] {
+                let mut scroll = ListScroll::rest(400.0);
+                let mut manual = Spring::rest(offset);
+                scroll.follow(&clock, now, goal, 800.0, &mut manual);
+                let start = 400.0 + offset;
+                assert_eq!(scroll.value(now), if reduced { goal } else { start });
+                assert_eq!(manual.value(now), 0.0);
+                assert_eq!(scroll.value(now.after(Motion::LYRIC.seconds)), goal);
+                assert_eq!(manual.target(), 0.0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_line_change_keeps_a_manual_offset_that_still_fits() {
+        let mut scroll = ListScroll::rest(400.0);
+        let mut manual = Spring::rest(120.0);
+        scroll.follow(&Clock::new(), Time(10.0), 430.0, 800.0, &mut manual);
+        assert_eq!(scroll.target() + manual.target(), 550.0);
     }
 
     #[test]

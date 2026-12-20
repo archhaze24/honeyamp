@@ -343,13 +343,20 @@ impl View<'_> {
 
         // Measure the unclipped column even when collapsed. Long URLs can wrap
         // differently after the window is resized.
-        let measured = dialog.technical_height.clone();
-        let height = measured.get() * amount;
+        let measured = dialog.technical_bounds.clone();
+        let height = measured.get().map_or(0., |bounds| f32::from(bounds.size.height)) * amount;
+        let motion = self.effects.clone();
+        let focused = dialog.index == index;
         let details = column().relative().flex_none().w_full().pt(px(3.)).gap(px(3.)).children(lines).child(
             gpui::canvas(
                 move |bounds, window, _| {
-                    let full = f32::from(bounds.size.height);
-                    if measured.replace(full) != full && amount > 0. {
+                    let previous = measured.replace(Some(bounds));
+                    // The centered dialog moves as it expands. Carry the ring
+                    // with the button without stopping a glide from another control.
+                    if focused && let Some(previous) = previous {
+                        motion.scroll_by(bounds.top() - previous.top());
+                    }
+                    if previous.map(|b| b.size.height) != Some(bounds.size.height) && amount > 0. {
                         window.request_animation_frame();
                     }
                 },

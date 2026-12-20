@@ -125,6 +125,20 @@ impl Browser {
         self.query = self.current_query().to_owned();
     }
 
+    fn empty_label(&self, loc: &Location) -> &'static str {
+        if let Request::Detail { id, .. } = &loc.request {
+            let item = loc
+                .page
+                .subject
+                .as_deref()
+                .or_else(|| self.history.last()?.page.items.iter().find(|row| row.id == *id));
+            if item.is_some_and(|item| item.kind == Kind::Playlist) {
+                return tr("playlist-empty");
+            }
+        }
+        tr("source-empty")
+    }
+
     fn current_query(&self) -> &str {
         self.current
             .iter()
@@ -1308,6 +1322,20 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 .into_any_element();
         }
         if let Some(loc) = s.preview.as_ref().or(s.current.as_ref()) {
+            let transition = window.use_keyed_state("source-reveal", cx, |_, _| (None, Tween::fixed(1.)));
+            let amount = transition.update(cx, |(prev, tween), cx| {
+                let clock = Clock::global(cx);
+                let now = clock.now();
+                if *prev != Some(loc.native.revision) {
+                    *prev = Some(loc.native.revision);
+                    *tween = clock.tween_at(now, 0., 1., Motion::REFLOW);
+                }
+                if !tween.done(now) {
+                    honeyamp_ui::debug::animate(window, cx, "source page");
+                }
+                tween.value(now)
+            });
+            root = root.opacity(0.65 + 0.35 * amount);
             root = root.children(navigation::header(&owner, loc, s, &frame, false, window, cx));
             let mut introduction = None;
             if let Some(heading) = &loc.page.heading {
@@ -1378,27 +1406,14 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     .child(div().flex_1().min_h_0().child(grid.clone().cached(StyleRefinement::default().size_full())))
                     .into_any_element();
             }
-            let transition = window.use_keyed_state("source-reveal", cx, |_, _| (None, Tween::fixed(1.)));
-            let amount = transition.update(cx, |(prev, tween), cx| {
-                let clock = Clock::global(cx);
-                let now = clock.now();
-                if *prev != Some(loc.native.revision) {
-                    *prev = Some(loc.native.revision);
-                    *tween = clock.tween_at(now, 0., 1., Motion::REFLOW);
-                }
-                if !tween.done(now) {
-                    honeyamp_ui::debug::animate(window, cx, "source page");
-                }
-                tween.value(now)
-            });
-            let body = div().relative().opacity(0.65 + 0.35 * amount).flex_1().min_h_0();
+            let body = div().relative().flex_1().min_h_0();
             let mut list = body.id("source-items").overflow_y_scroll().track_scroll(&loc.native.scroll);
             let count = loc.page.items.len();
             let artwork = loc.page.items.iter().any(|item| item.artwork.is_some() || item.kind == Kind::Track);
             let ranked = loc.page.items.iter().any(|item| item.rank.is_some());
             if count == 0 {
                 return root
-                    .child(super::views::empty_message(&frame, tr("source-empty"), None, None).flex_1())
+                    .child(super::views::empty_message(&frame, s.empty_label(loc), None, None).flex_1())
                     .into_any_element();
             }
             if loc.page.sections.is_empty()
@@ -1751,6 +1766,25 @@ mod tests {
         b.swap_tab(0);
         assert!(b.current.is_none());
         assert_eq!(b.preview.as_ref().unwrap().cursor, 9);
+    }
+
+    #[test]
+    fn empty_playlist_is_distinct_from_an_empty_search() {
+        let mut b = browser();
+        let mut parent = location(0);
+        parent.page.items.push(
+            serde_json::from_value(serde_json::json!({
+                "kind":"playlist", "id":"p1", "title":"Later", "open":true
+            }))
+            .unwrap(),
+        );
+        b.history.push(parent);
+        let mut loc = location(0);
+        assert_eq!(b.empty_label(&loc), tr("source-empty"));
+        loc.request = Request::Detail { id: "p1".into(), cursor: None };
+        assert_eq!(b.empty_label(&loc), tr("playlist-empty"));
+        loc.request = Request::Detail { id: "other".into(), cursor: None };
+        assert_eq!(b.empty_label(&loc), tr("source-empty"));
     }
 
     #[test]

@@ -203,6 +203,11 @@ impl PopupWindow {
     /// Brings back a popup that is fading out (its key pressed again meanwhile).
     pub(crate) fn reappear(&mut self, cx: &mut Context<Self>) {
         if self.hide_task.take().is_some() {
+            // A settings or account change can close the popup without changing
+            // the source ID. Reuse the window animation, but rebuild the index.
+            if let Some(service) = &mut self.service {
+                service.retired = true;
+            }
             self.popup.update(cx, |popup, cx| popup.reappear(cx));
         }
     }

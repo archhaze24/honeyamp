@@ -11,7 +11,7 @@ use honeyamp_ui::motion::{Clock, Motion, Spring, Time, lerp};
 
 use super::MainWindow;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct PopupMotion(Rc<RefCell<State>>);
 
 struct Change {
