@@ -691,11 +691,20 @@ mod tests {
                         _ => (),
                     }
                 }
-                while cache.usage().unwrap().audio_bytes < 4 * 960_044 {
-                    assert!(Instant::now() < until);
-                    std::thread::sleep(Duration::from_millis(50));
+                // The three successors run serially after the waveform, each
+                // with a debounce and several durable commits. Give this stage
+                // its own deadline and keep the reader off the writer's path.
+                let expected = 4 * 960_044 + 1024 * 12;
+                let deadline = Instant::now() + Duration::from_secs(30);
+                loop {
+                    std::thread::sleep(Duration::from_millis(250));
+                    let bytes = cache.usage().unwrap().audio_bytes;
+                    if bytes >= expected {
+                        assert_eq!(bytes, expected);
+                        break;
+                    }
+                    assert!(Instant::now() < deadline, "preloaded {bytes} of {expected} bytes");
                 }
-                assert_eq!(cache.usage().unwrap().audio_bytes, 4 * 960_044 + 1024 * 12);
             }
             player.shutdown();
         }
