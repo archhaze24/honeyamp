@@ -22,7 +22,8 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - In the search popup, press Enter to play an album or an artist's popular tracks. Hold Command on macOS or Alt on Windows and Linux to see [alternate actions](docs/search.md#the-popup).
 - Use `:sync` to refresh a service collection. If you filtered the current list with `/`, honeyamp reapplies that filter to the refreshed list. Use `:data-saver on` to skip preloading upcoming tracks.
 - Signing out keeps your OAuth client ID and secret for the next sign-in. To remove them, choose **Revoke and disable** for the plugin in Settings → Plugins.
-- Selecting a track already queued from the same service list jumps to it and keeps your queue edits. Liked tracks and listening history have distinct covers that follow the playing artwork's colors.
+- Selecting a track already queued from the same service list jumps to it and keeps your queue edits.
+- In the queue, the **Liked tracks** list has a heart on its cover and **Recently played** has a clock. The active list's cover follows the player's accent color.
 - With the music cache on, honeyamp prepares the selected track even on pause and loads up to three more ahead. Turn on **Data Saver** in Settings → Network to reduce background downloads.
 - Select a radio station in a music source and press Enter to start a queue of recommended tracks. Its card shows the current track. Press Enter again to pause or resume.
 - If you allow [LRCLIB](docs/playback.md#lyrics-from-lrclib) in Settings → Plugins, honeyamp automatically looks up lyrics for streamed tracks. Use `:lyrics-source local` to skip automatic lookups for one track.

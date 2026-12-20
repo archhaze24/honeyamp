@@ -68,15 +68,19 @@ pub enum CollectionArt {
 
 impl CollectionArt {
     fn colors(self, accent: Rgba, amount: f32) -> [Rgba; 3] {
-        let (start, end, glow) = match self {
-            Self::Likes => (0xff9564, 0xc01855, 0xffc089),
-            Self::History => (0x38cad1, 0x4334ac, 0x82eaff),
+        use crate::tint::Rgb;
+        let (start, end, glow, shift) = match self {
+            Self::Likes => (0xff9564, 0xc01855, 0xffc089, 49.),
+            Self::History => (0x38cad1, 0x4334ac, 0x82eaff, 30.),
         };
-        // Let the glow pick up more of the cover hue than the gradient.
+        // Move along the hue wheel so yellow deepens to amber instead of muddy olive.
+        let channel = |v: f32| (v * 255.).round() as u8;
+        let (hue, saturation, _) = Rgb::new(channel(accent.r), channel(accent.g), channel(accent.b)).hsl();
+        let shade = Rgb::from_hsl(hue - shift, saturation, 0.42).opaque();
         [
-            mix(gpui::rgb(start), accent, 0.24 * amount),
-            mix(gpui::rgb(end), accent, 0.14 * amount),
-            mix(gpui::rgb(glow), accent, 0.45 * amount),
+            mix(gpui::rgb(start), accent, amount),
+            mix(gpui::rgb(end), shade, amount),
+            mix(gpui::rgb(glow), accent, amount),
         ]
     }
 
@@ -2095,17 +2099,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn active_collection_picks_up_the_cover_without_losing_its_colour() {
+    fn active_collection_matches_the_accent_but_keeps_its_own_shade() {
         let warm = gpui::rgb(0xff0000);
         let cool = gpui::rgb(0x00ffff);
         for art in [CollectionArt::Likes, CollectionArt::History] {
             assert_eq!(art.colors(warm, 0.), art.colors(cool, 0.));
-            assert_ne!(art.colors(warm, 1.), art.colors(cool, 1.));
+            let amber = art.colors(gpui::rgb(0xefd510), 1.)[1];
+            assert!(amber.r > 0.7 && amber.g < 0.5 && amber.b < 0.15);
+            for accent in [warm, cool, gpui::rgb(0xefd510)] {
+                let [start, _, glow] = art.colors(accent, 1.);
+                for color in [start, glow] {
+                    assert!((color.r - accent.r).abs() < 1e-6);
+                    assert!((color.g - accent.g).abs() < 1e-6);
+                    assert!((color.b - accent.b).abs() < 1e-6);
+                }
+                assert_ne!(CollectionArt::History.colors(accent, 1.)[1], CollectionArt::Likes.colors(accent, 1.)[1]);
+            }
         }
-        let [start, end, _] = CollectionArt::Likes.colors(cool, 1.);
-        assert!(start.r > start.g && end.r > end.b);
-        let [start, end, _] = CollectionArt::History.colors(warm, 1.);
-        assert!(start.b > start.r && end.b > end.r);
     }
 
     #[test]
