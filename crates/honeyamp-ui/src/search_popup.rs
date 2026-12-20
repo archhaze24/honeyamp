@@ -398,6 +398,11 @@ impl ListLayout {
         scroll.clamp(0.0, (self.height - new).max(0.0))
     }
 
+    fn anchored_scroll(&self, selected: usize, y: f32, viewport: f32) -> f32 {
+        let top = self.row_span(selected).map_or(0., |(top, _)| top);
+        (top - y).clamp(0., (self.height - viewport).max(0.))
+    }
+
     fn scroll_after_refresh(&self, previous: (usize, bool), current: (usize, bool), scroll: f32, viewport: f32) -> f32 {
         // A wheel scroll does not change the selection. A late picture should
         // never pull that list back to the default first row.
@@ -496,6 +501,8 @@ pub struct SearchPopup {
     /// Dropping the task cancels a short wait before it changes the display.
     pending: Option<gpui::Task<()>>,
     row_opacity: Tween,
+    arrivals: HashMap<u64, Tween>,
+    visible_service_rows: Vec<u64>,
     mode_shown: Tween,
     layout: ListLayout,
     selected: usize,
@@ -534,6 +541,10 @@ pub struct SearchPopup {
 
 impl EventEmitter<SearchPopupEvent> for SearchPopup {}
 
+/// IDs of service results that need thumbnails in the current viewport.
+pub struct ServiceCovers(pub Vec<u64>);
+impl EventEmitter<ServiceCovers> for SearchPopup {}
+
 impl Focusable for SearchPopup {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.input.read(cx).focus_handle(cx)
@@ -560,6 +571,8 @@ impl SearchPopup {
             sections: Vec::new(),
             pending: None,
             row_opacity: Tween::fixed(1.0),
+            arrivals: HashMap::new(),
+            visible_service_rows: Vec::new(),
             mode_shown: Tween::fixed(1.0),
             layout: ListLayout::default(),
             selected: 0,
@@ -794,6 +807,51 @@ impl SearchPopup {
         cx.notify();
     }
 
+    /// A service appends batches to the same query. Fade in just the new rows
+    /// and their headings without dimming a selection in an earlier batch.
+    pub fn service_results(
+        &mut self,
+        mut sections: Vec<SearchSection>,
+        summary: &'static str,
+        reset: bool,
+        cx: &mut Context<Self>,
+    ) {
+        for row in sections.iter_mut().flat_map(|s| &mut s.rows) {
+            if let Some(old) = self.result(row.id) {
+                row.covers.clone_from(&old.covers);
+            }
+        }
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let fade = service_reveal(clock, now);
+        self.arrivals = sections
+            .iter()
+            .flat_map(|s| &s.rows)
+            .map(|r| (r.id, self.arrivals.get(&r.id).copied().unwrap_or(fade)))
+            .collect();
+        self.set_results_pending(false, cx);
+        if reset {
+            self.set_results(sections, summary, cx);
+        } else {
+            let anchor = self.layout.row_span(self.selected).filter(|_| self.moved).map(|(top, _)| top - self.scroll);
+            self.update_results(sections, summary, cx);
+            if let Some(y) = anchor
+                && self.moved
+            {
+                self.scroll = self.layout.anchored_scroll(self.selected, y, self.viewport);
+            }
+        }
+    }
+
+    /// An image may finish after the query or the source changes.
+    pub fn service_cover(&mut self, id: u64, image: Arc<RenderImage>, cx: &mut Context<Self>) {
+        if let Some(row) = self.sections.iter_mut().flat_map(|s| &mut s.rows).find(|r| r.id == id) {
+            ImageStore::track(cx, &image);
+            row.covers = vec![Some(image)];
+            cx.notify();
+        }
+    }
+
     /// The selected result, counted across all sections.
     pub fn selected(&self) -> usize {
         self.selected
@@ -978,6 +1036,11 @@ impl SearchPopup {
         let mut highlight = None;
         self.menu_anchor = None;
         let mut content: Vec<AnyElement> = Vec::new();
+        let mut visible = Vec::new();
+        let arrival = |id: u64| self.arrivals.get(&id).map_or(1., |fade| fade.value(frame.now));
+        if self.arrivals.values().any(|fade| !fade.done(frame.now)) {
+            crate::debug::animate(window, cx, "service results");
+        }
         for (entry, top, entry_height) in &self.layout.entries {
             let top = *top - scroll;
             if top > height || top + entry_height < 0.0 {
@@ -988,6 +1051,7 @@ impl SearchPopup {
                     let section = &self.sections[section];
                     content.push(
                         div()
+                            .opacity(section.rows.first().map_or(1., |r| arrival(r.id)))
                             .absolute()
                             .left(px(LIST_PAD_X))
                             .top(px(top))
@@ -1015,6 +1079,9 @@ impl SearchPopup {
                 Entry::Row { section, row, flat } => {
                     let data = &self.sections[section].rows[row];
                     let id = data.id;
+                    if !pending && !data.missing_cover && self.arrivals.contains_key(&id) {
+                        visible.push(id);
+                    }
                     let selected = flat == self.selected;
                     if selected {
                         if !pending {
@@ -1151,6 +1218,7 @@ impl SearchPopup {
                     let (row, amount) = crate::controls::hover_surface(("result", id), window, cx, |_, _, _| {});
                     content.push(
                         row.absolute()
+                            .opacity(arrival(id))
                             .left(px(LIST_PAD_X))
                             .top(px(top))
                             .w(px(row_width))
@@ -1186,6 +1254,10 @@ impl SearchPopup {
             }
         }
 
+        if self.visible_service_rows != visible {
+            self.visible_service_rows.clone_from(&visible);
+            cx.emit(ServiceCovers(visible));
+        }
         self.highlight = highlight;
         if !self.row_opacity.done(frame.now) {
             crate::debug::animate(window, cx, "popup results");
@@ -1995,9 +2067,48 @@ fn popup_content(
         }))
 }
 
+fn service_reveal(clock: &Clock, now: Time) -> Tween {
+    let mut reveal = Tween::fixed(0.);
+    fade_to(&mut reveal, 1., clock, now);
+    reveal
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn service_rows_fade_between_frames_and_respect_reduced_motion() {
+        let mut clock = Clock::new();
+        let start = Time(1.);
+        let reveal = service_reveal(&clock, start);
+        let mid = start.after(Motion::FADE.seconds / 2.);
+        assert_eq!(reveal.value(start), 0.);
+        assert!(reveal.value(mid) > 0. && reveal.value(mid) < 1.);
+        assert_eq!(reveal.value(start.after(1.)), 1.);
+        clock.set_reduce_motion(true);
+        assert_eq!(service_reveal(&clock, start).value(start), 1.);
+    }
+
     use super::*;
+
+    #[test]
+    fn late_collection_rows_preserve_the_selected_catalog_rows_screen_position() {
+        let before = ListLayout::new(&[vec![false; 10]]);
+        let after = ListLayout::new(&[vec![false; 3], vec![false; 10]]);
+        let y = before.row_span(3).unwrap().0 - 50.;
+        let offset = after.anchored_scroll(6, y, 180.);
+        assert_eq!(after.row_span(6).unwrap().0 - offset, y);
+        assert_eq!(before.anchored_scroll(0, y, 900.), 0.);
+    }
+
+    #[test]
+    fn appending_service_catalog_preserves_selection_and_wheel_position() {
+        let previous = ListLayout::new(&[vec![false; 6]]);
+        let next = ListLayout::new(&[vec![false; 6], vec![false; 8]]);
+        let chosen = selection_after_refresh(Some(13), &[10, 11, 12, 13, 14, 15, 16, 17]);
+        assert_eq!(chosen, (3, true));
+        assert_eq!(previous.row_span(3), next.row_span(3));
+        assert_eq!(next.scroll_after_refresh((3, true), chosen, 54., 170.), 54.);
+    }
 
     #[test]
     fn a_response_restores_rows_from_their_current_opacity() {

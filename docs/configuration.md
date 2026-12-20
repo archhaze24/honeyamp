@@ -65,6 +65,7 @@ into the file.
 |---|---|---|---|
 | `enabled` | boolean | `true` | Let honeyamp use the network for [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures). With `false`, honeyamp makes no network request at all. |
 | `audio_cache_gib` | integer, 0 to 65535 | `5` | Maximum GiB of streamed audio to keep on disk. Set it to `0` to clear the audio cache and stop storing audio. |
+| `stream_analysis` | boolean | `true` | When the music cache is on and the track fits the configured limit, load it in full to draw the waveform and scale the spectrum. Turn this off to save data if you often skip tracks. |
 
 If a stream supports seeking, honeyamp can reuse audio when you replay the track or jump to another point.
 Even cached tracks need an internet connection to check access and the track version. Lowering the limit frees space in the background.

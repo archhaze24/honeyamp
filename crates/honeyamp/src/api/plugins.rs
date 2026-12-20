@@ -447,6 +447,9 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
         if rules_changed || source_changed {
             rules::schedule(cx);
         }
+        if source_changed || settings_changed {
+            close_source_search(cx);
+        }
         if let Some(window) = app::main_window(cx) {
             let _ = window.update(cx, |main, window, cx| {
                 if grants_changed {
@@ -516,21 +519,32 @@ pub(crate) fn browse_local(local: bool, cx: &mut App) {
         directory.local = local;
         directory.changes.invalidate();
         super::interrupt_playlists(true, cx);
+        cx.defer(close_source_search);
         if local {
             cx.defer(rules::schedule);
         }
     }
 }
 
+fn close_source_search(cx: &mut App) {
+    if let Some(window) = app::popup_handle(cx) {
+        let _ = window.update(cx, |popup, window, cx| popup.hide(window, cx));
+    }
+    if let Some(window) = app::main_window(cx) {
+        let _ = window.update(cx, |main, window, cx| main.close_search(window, cx));
+    }
+}
+
 pub(crate) fn source_job(
     (id, digest): SourceId,
     req: source::Request,
-    preview: async_channel::Sender<source::Page>,
+    preview: impl Into<Option<async_channel::Sender<source::Page>>>,
     cx: &mut App,
 ) -> impl FnOnce() -> Result<source::Reply, String> + Send + 'static {
     let mut host = BrowseHost(PlayerHost::new(cx));
     let locale = host.0.locale;
-    let media = crate::player::with(cx, |p, _| p.media_cache());
+    let preview = preview.into();
+    let media = preview.as_ref().and_then(|_| crate::player::with(cx, |p, _| p.media_cache()));
     move || {
         let registry = open_registry()?;
         let online = host.0.online.clone();
@@ -542,7 +556,8 @@ pub(crate) fn source_job(
             .as_ref()
             .filter(|_| active() && online.server(&id).is_none())
             .and_then(|media| honeyamp_core::media_cache::SourceCache::new(&registry, &id, digest, media, locale));
-        if let Some(page) = cache.as_ref().and_then(|cache| cache.preview(&req))
+        if let Some(preview) = &preview
+            && let Some(page) = cache.as_ref().and_then(|cache| cache.preview(&req))
             && active()
         {
             let _ = preview.try_send(page);

@@ -561,6 +561,7 @@ impl EmptyAction {
 /// the full-screen lyrics too.)
 pub(crate) struct CenterView {
     pub(super) source: Option<gpui::WeakEntity<super::MainWindow>>,
+    pub(super) source_swipe: honeyamp_ui::motion::SwipeFeedback,
     pub(super) playlists: Option<gpui::WeakEntity<super::MainWindow>>,
     pub(super) playlist_grid: Option<Entity<AlbumGrid>>,
     grid: Entity<AlbumGrid>,
@@ -628,6 +629,7 @@ impl CenterView {
             playlists: None,
             playlist_grid: None,
             source: None,
+            source_swipe: honeyamp_ui::motion::SwipeFeedback::content(56.),
             selection: selection::SelectionBar::new(),
             index_visible: false,
             index_shown: Tween::fixed(0.0),
@@ -709,11 +711,28 @@ impl CenterView {
 impl Render for CenterView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(owner) = self.source.as_ref().and_then(|owner| owner.upgrade()) {
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            let (offset, settling) = self.source_swipe.sample(now, clock);
+            if settling || !self.view_shown.done(now) {
+                honeyamp_ui::debug::animate(window, cx, "source switch");
+            }
             return div()
                 .size_full()
+                .relative()
+                .when(offset != px(0.), |view| view.overflow_hidden())
                 .track_focus(&self.grid.read(cx).focus_handle(cx))
-                .child(super::source::render(owner, window, cx));
+                .child(self.source_swipe.measure().size_full())
+                .child(
+                    div()
+                        .relative()
+                        .size_full()
+                        .left(offset)
+                        .opacity(self.view_shown.value(now))
+                        .child(super::source::render(owner, window, cx)),
+                );
         }
+        self.source_swipe.clear();
         let frame = Frame::begin(window, cx);
         if let Some(owner) = self.playlists.as_ref().and_then(|owner| owner.upgrade()) {
             let grid = self.active_grid(cx);

@@ -546,7 +546,7 @@ pub struct QueueView {
     cover_provider: Option<QueueCoverProvider>,
     cover_window: Option<Range<usize>>,
     playlist_rows: Vec<(usize, usize, u64)>,
-    likes: HashMap<u64, (bool, SharedString)>,
+    likes: HashMap<u64, bool>,
     playlist_covers: HashMap<u64, Arc<RenderImage>>,
     playlist_headers: HashMap<u64, Arc<RenderImage>>,
     covered: HashSet<usize>,
@@ -1127,7 +1127,7 @@ impl QueueView {
     }
 
     /// Set available actions by queue entry, independent of the current selection.
-    pub fn set_likes(&mut self, likes: HashMap<u64, (bool, SharedString)>, cx: &mut Context<Self>) {
+    pub fn set_likes(&mut self, likes: HashMap<u64, bool>, cx: &mut Context<Self>) {
         if self.likes != likes {
             self.likes = likes;
             cx.notify();
@@ -1753,20 +1753,22 @@ impl QueueView {
                                     )
                                 }),
                         )
-                        .when_some(self.likes.get(&track.id), |line, (liked, label)| {
+                        .when_some(self.likes.get(&track.id), |line, liked| {
                             line.child(
-                                crate::controls::like_button(
-                                    ("queue-like", track.id),
-                                    *liked,
-                                    label.clone(),
-                                    window,
-                                    cx,
-                                )
-                                .opacity(if *liked || track_cursor { 1.0 } else { amount })
-                                .on_click(cx.listener(move |_, _, _, cx| {
-                                    cx.stop_propagation();
-                                    cx.emit(QueueEvent::Like(entry, row));
-                                })),
+                                crate::controls::like_button(("queue-like", track.id), *liked, window, cx)
+                                    .opacity(
+                                        crate::controls::focus_fade(
+                                            ("queue-heart", track.id),
+                                            *liked || track_cursor,
+                                            window,
+                                            cx,
+                                        )
+                                        .max(amount),
+                                    )
+                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                        cx.stop_propagation();
+                                        cx.emit(QueueEvent::Like(entry, row));
+                                    })),
                             )
                         })
                         .child(

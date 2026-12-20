@@ -231,6 +231,9 @@ pub struct Waveform {
     hover: Option<f32>,
     preview: Preview,
     drag: Option<f32>,
+    // Position before release and when the command went out. Older decoder
+    // ticks can arrive until the requested range has been read.
+    seeking: Option<(f32, std::time::Instant)>,
     seekable: bool,
     /// Whether the bars follow the peaks; off, the seek bar is a row of dots.
     shape: bool,
@@ -255,6 +258,7 @@ impl Waveform {
             hover: None,
             preview: Preview::off(),
             drag: None,
+            seeking: None,
             seekable: false,
             shape: true,
         }
@@ -304,15 +308,29 @@ impl Waveform {
     }
 
     /// Sets the played share of the track, from 0 to 1. Repaints only when the lit
-    /// edge moves by a visible step.
-    pub fn set_progress(&mut self, progress: f32, cx: &mut Context<Self>) {
+    /// edge moves by a visible step. Returns false for a stale tick so the
+    /// elapsed time label can stay at the same position as the playhead.
+    pub fn set_progress(&mut self, progress: f32, cx: &mut Context<Self>) -> bool {
         let progress = if progress.is_finite() { progress.clamp(0.0, 1.0) } else { 0.0 };
+        if self.stale_tick(progress, std::time::Instant::now()) {
+            return false;
+        }
         let steps = self.bars.len() as f32 * STEPS_PER_BAR;
         let changed = (self.progress * steps).floor() != (progress * steps).floor();
         self.progress = progress;
         if changed && self.drag.is_none() {
             cx.notify();
         }
+        true
+    }
+
+    fn stale_tick(&mut self, progress: f32, now: std::time::Instant) -> bool {
+        let Some((old, sent)) = self.seeking else { return false };
+        if now.duration_since(sent).as_secs_f32() < 5.0 && (progress - old).abs() < (progress - self.progress).abs() {
+            return true;
+        }
+        self.seeking = None;
+        false
     }
 
     /// The position under the pointer, while it is over the bar or dragging.
@@ -342,6 +360,7 @@ impl Waveform {
         self.hover = None;
         self.preview = Preview::off();
         self.drag = None;
+        self.seeking = None;
         changed
     }
 
@@ -375,6 +394,7 @@ impl Waveform {
             Pointer::Up { inside, at } => {
                 self.drag.take()?;
                 self.hover = inside.then_some(at);
+                self.seeking = Some((self.seeking.map_or(self.progress, |(old, _)| old), std::time::Instant::now()));
                 self.progress = at;
                 Some(WaveformEvent::Seek(at))
             }
@@ -535,6 +555,24 @@ mod tests {
             assert_eq!(preview.strength.value(now), f32::from(at.is_some()));
             assert!(!preview.animating(now, 0.4));
         }
+    }
+
+    #[test]
+    fn backwards_seek_holds_the_release_position_through_old_ticks() {
+        let mut bar = Waveform::empty();
+        bar.seekable = true;
+        bar.progress = 0.8;
+        bar.handle_pointer(Pointer::Down(0.25));
+        bar.handle_pointer(Pointer::Up { inside: true, at: 0.25 });
+        let now = std::time::Instant::now();
+        for tick in [0.8, 0.801, 0.802] {
+            assert!(bar.stale_tick(tick, now));
+            assert_eq!(bar.progress, 0.25);
+        }
+        assert!(!bar.stale_tick(0.251, now));
+        assert!(!bar.stale_tick(0.8, now));
+        bar.seeking = Some((0.8, now));
+        assert!(!bar.stale_tick(0.8, now + std::time::Duration::from_secs(5)));
     }
 
     #[test]

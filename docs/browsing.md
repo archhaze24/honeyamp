@@ -5,8 +5,8 @@ panel shows the playing track: its cover, its artists and album as links, and it
 queue. `,h` and `,l` hide and show the panels: `,` is the leader key, which starts the keys for switching parts of
 the window on and off.
 
-Click the magnifying glass in the title bar to [search the library](search.md). The ellipsis opens a menu with
-**Filter this view**, **Clear filter**, **Add music folder…**, **Open config**, **Command palette**,
+Click the magnifying glass in the title bar to [search the selected source](search.md). The ellipsis opens a menu with
+**Search this view**, **Clear search**, **Add music folder…**, **Open config**, **Command palette**,
 **Keyboard shortcuts** and **About honeyamp**. Menus show the current shortcut on the right where one is assigned.
 
 ## Views
@@ -205,7 +205,9 @@ open album or the queue, `gcr` follows that track's artist, including a guest ar
 
 ## The live filter
 
-`/`, Command+F on macOS, Ctrl+F on Windows and Linux, or **Filter this view** in the title-bar ellipsis opens
+In a music service, `/` searches the catalog when you press Enter. The following shortcuts apply to the local library.
+
+`/`, Command+F on macOS, Ctrl+F on Windows and Linux, or **Search this view** in the title-bar ellipsis opens
 the filter field. As you type, the view keeps only what
 matches, each tile whole. An album matches when its title, artist, year or a genre, a track title, a track's own
 artist or a line of its lyrics matches; a group matches by its name or by any of its albums. Matching follows the
@@ -230,7 +232,7 @@ In the field:
 | Command+Enter (macOS), Alt+Enter (Windows and Linux, even if you chose Ctrl for shortcuts) | Play from the matching lyric line. |
 
 Use `:filter-next` and `:filter-previous` to move between matches. If an album is open, press Esc to close it,
-then Esc again to clear the filter. To clear it immediately, click **×** at the left of the field, choose **Clear filter**
+then Esc again to clear the filter. To clear it immediately, click **×** at the left of the field, choose **Clear search**
 in the title-bar menu (…), or run `:filter-clear`.
 
 ## Moving between areas

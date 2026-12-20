@@ -17,20 +17,49 @@ use crate::{
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// A heart for the current queue occurrence or a provider item. The solid
-/// shape remains distinguishable when the window has a neutral tint.
+const FOCUS: Motion = Motion { seconds: 0.15, ..Motion::FADE };
+
+/// Interpolate a control's focus or visibility, including a reversal mid-fade.
+pub fn focus_fade(id: impl Into<ElementId>, active: bool, window: &mut Window, cx: &mut App) -> f32 {
+    // The same element can independently track pointer hover with a Tween.
+    struct Focus(Tween);
+    let target = f32::from(active);
+    let state = window.use_keyed_state(id, cx, |_, _| Focus(Tween::fixed(target)));
+    state.update(cx, |Focus(fade), cx| {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        follow(fade, target, FOCUS, clock, now);
+        if !fade.done(now) {
+            crate::debug::animate(window, cx, "control focus");
+        }
+        fade.value(now)
+    })
+}
+
+/// Keep the outline in place as the solid heart fades in or out.
 pub fn like_button(
     id: impl Into<ElementId>,
     liked: bool,
-    label: SharedString,
     window: &mut Window,
     cx: &mut App,
 ) -> gpui::Stateful<gpui::Div> {
+    let id = id.into();
     let p = palette(window, cx);
-    let fill = if liked { "white" } else { "none" };
-    let data = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="{fill}" stroke="white" stroke-width="2" stroke-linejoin="round"><path d="M12 21 4 13C-3 5 7 0 12 6C17 0 27 5 20 13Z"/></svg>"#
-    );
+    let fill = focus_fade(id.clone(), liked, window, cx);
+    let color = crate::tint::mix(p.text_2, p.accent_soft, fill);
+    let heart = |solid| {
+        macro_rules! shape {
+            ($fill:literal) => {
+                concat!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill=""#,
+                    $fill,
+                    r#"" stroke="white" stroke-width="2" stroke-linejoin="round"><path d="M12 21 4 13C-3 5 7 0 12 6C17 0 27 5 20 13Z"/></svg>"#
+                ).as_bytes()
+            };
+        }
+        let data = if solid { shape!("white") } else { shape!("none") };
+        gpui::svg().data(data).size(px(16.)).text_color(color)
+    };
     button_surface(id, p.white(0.), p.white(0.14), window, cx)
         .size(px(24.))
         .rounded_full()
@@ -39,8 +68,10 @@ pub fn like_button(
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .child(gpui::svg().data(data.as_bytes()).size(px(16.)).text_color(if liked { p.accent_soft } else { p.text_2 }))
-        .tooltip(move |_, cx| Tooltip::view(label.clone(), cx))
+        .child(heart(fill >= 1.))
+        .when(fill > 0. && fill < 1., |button| {
+            button.child(div().absolute().top(px(4.)).left(px(4.)).opacity(fill).child(heart(true)))
+        })
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
@@ -98,7 +129,7 @@ fn animate_hover(
     let surface = element.on_hover(move |inside, window, cx| {
         state.update(cx, |fade, cx| {
             let clock = Clock::global(cx);
-            let motion = Motion { seconds: if *inside { 0.09 } else { 0.14 }, ..Motion::POPUP_SHOW };
+            let motion = Motion { seconds: 0.12, ..Motion::POPUP_SHOW };
             follow(fade, f32::from(*inside), motion, clock, clock.now());
             cx.notify();
         });
@@ -869,6 +900,26 @@ impl Render for Tooltip {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focus_handoff_stays_complementary_through_a_reversal() {
+        let mut clock = Clock::new();
+        clock.set_reduce_motion(true);
+        let mut station = Tween::fixed(1.);
+        let mut tile = Tween::fixed(0.);
+        follow(&mut station, 0., FOCUS, &clock, Time(0.));
+        follow(&mut tile, 1., FOCUS, &clock, Time(0.));
+        let now = Time(0.05);
+        let mid = tile.value(now);
+        assert!(mid > 0. && mid < 1.);
+        assert!((station.value(now) + mid - 1.).abs() < 0.001);
+        follow(&mut station, 1., FOCUS, &clock, now);
+        follow(&mut tile, 0., FOCUS, &clock, now);
+        assert_eq!(tile.value(now), mid);
+        assert!((station.value(Time(0.10)) + tile.value(Time(0.10)) - 1.).abs() < 0.001);
+        assert_eq!(tile.value(Time(0.21)), 0.);
+        assert_eq!(station.value(Time(0.21)), 1.);
+    }
 
     #[test]
     fn tab_reversal_starts_at_the_visible_position_and_size() {

@@ -77,13 +77,18 @@ pub(crate) fn load(cache: &CoverCache, source: &CoverSource, colors: CoverColors
     let measured = colors_of_image(&loaded.image);
     let CoverImage { width, height, pixels, .. } = loaded.image;
     let colors = measured.or(loaded.colour.map(colors_of)).unwrap_or(colors);
-    let ground = Palette::tinted(colors).ground;
-    let channel = |value: f32| (value * 255.0).round().clamp(0.0, 255.0) as u8;
-    let ground = Rgb::new(channel(ground.r), channel(ground.g), channel(ground.b));
+
     Some(Art {
         hero: images::hero(width, height, &pixels),
-        backdrop: images::backdrop(width, height, &pixels, ground),
+        backdrop: backdrop(width, height, &pixels, colors),
         cover: images::render_image(width, height, pixels),
         colors: Some(colors),
     })
+}
+
+pub(super) fn backdrop(width: u32, height: u32, pixels: &[u8], colors: CoverColors) -> Option<Arc<RenderImage>> {
+    let ground = Palette::tinted(colors).ground;
+    let channel = |value: f32| (value * 255.0).round().clamp(0.0, 255.0) as u8;
+    let ground = Rgb::new(channel(ground.r), channel(ground.g), channel(ground.b));
+    images::backdrop(width, height, pixels, ground)
 }

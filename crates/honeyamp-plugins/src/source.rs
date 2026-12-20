@@ -45,6 +45,10 @@ pub struct Descriptor {
     pub icon: Option<Icon>,
     pub tabs: Vec<Tab>,
     pub search: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub collection_search: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub artist_release: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -538,6 +542,8 @@ impl Request {
         }
         if minor >= 3 && matches!(self, Self::Describe) {
             params["links"] = json!(true);
+            params["collection_search"] = json!(true);
+            params["artist_release"] = json!(true);
         }
         if minor >= 3 && matches!(self, Self::Detail { .. }) {
             params["subject"] = json!(true);
@@ -549,8 +555,10 @@ impl Request {
                 params["liked_collection"] = json!(true);
                 params["liked_sections"] = json!(true);
             }
-            let key = if matches!(self, Self::Search { .. }) { "categories" } else { "links" };
-            params[key] = json!(true);
+            params["links"] = json!(true);
+            if matches!(self, Self::Search { .. }) {
+                params["categories"] = json!(true);
+            }
         }
         if self.interface() == PLAYBACK && minor >= 2 {
             params["stream_details"] = json!(true);
@@ -575,6 +583,7 @@ impl Request {
                 let descriptor: Descriptor = serde_json::from_value(value).map_err(|_| error)?;
                 let mut ids = BTreeSet::new();
                 if !valid_text(&descriptor.name, 128)
+                    || (descriptor.collection_search && !descriptor.search)
                     || descriptor
                         .tabs
                         .iter()
@@ -644,7 +653,7 @@ impl Request {
                             || h.subtitle.as_ref().is_some_and(|s| !valid_text(s, 512))
                             || h.artwork.as_ref().is_some_and(|url| !url.valid())
                     })
-                    || (!page.links.is_empty() && !matches!(self, Self::Browse { .. } | Self::Detail { .. }))
+                    || (!page.links.is_empty() && (matches!(self, Self::Submit { .. }) || !page.categories.is_empty()))
                     || (!page.categories.is_empty() && !matches!(self, Self::Search { .. }))
                     || page
                         .links
@@ -816,6 +825,8 @@ mod tests {
         let detail = Request::Detail { id: "sky".into(), cursor: None };
         let params = search.localized_params(3, None).unwrap();
         assert_eq!(Request::Describe.localized_params(3, None).unwrap()["links"], true);
+        assert_eq!(Request::Describe.localized_params(3, None).unwrap()["artist_release"], true);
+        assert!(Request::Describe.localized_params(2, None).unwrap().get("artist_release").is_none());
         assert_eq!(params["categories"], true);
         assert_eq!(params["rank"], true);
         assert_eq!(params["action_labels"], true);
@@ -826,7 +837,10 @@ mod tests {
         assert!(detail.reply(favorites).is_ok());
         assert!(detail.reply(json!({"items":[], "action_labels":{"not an id":"Like"}})).is_err());
         assert!(detail.reply(json!({"items":[], "subject":{"kind":"artist","id":"sky","title":"Sky"}})).is_err());
-        assert!(params.get("links").is_none());
+        assert_eq!(params["links"], true);
+        assert_eq!(Request::Describe.localized_params(3, None).unwrap()["collection_search"], true);
+        assert!(Request::Describe.localized_params(2, None).unwrap().get("collection_search").is_none());
+        assert!(search.reply(json!({"items":[], "links":[{"id":"all","title":"Artists"}]})).is_ok());
         assert!(search.localized_params(2, None).unwrap().get("categories").is_none());
         assert_eq!(detail.localized_params(3, None).unwrap()["links"], true);
         let mut page =

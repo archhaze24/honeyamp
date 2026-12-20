@@ -2719,8 +2719,8 @@ impl MainWindow {
             self.back.push(here);
         }
         let there = match target {
-            LinkTarget::Source(provider, id) => {
-                self.open_source_detail(&provider, id, window, cx);
+            LinkTarget::Source(provider, id, artist) => {
+                self.open_source_release(&provider, id, artist, window, cx);
                 return;
             }
             LinkTarget::Playlist(id) => return self.show_playlist(id, playlists::Landing::Open, window, cx),

@@ -997,7 +997,7 @@ pub(crate) fn toggle_popup(from_player: bool, activation_token: Option<&str>, cx
     if shown == Some(true) {
         return Ok((!from_player).then(|| "popup hidden".into()));
     }
-    show_popup(None, from_player, activation_token, cx)
+    open_popup(None, from_player, activation_token, cx)
 }
 
 /// Shows the search popup, with `query` typed in it if one is given.
@@ -1029,6 +1029,11 @@ pub(crate) fn show_popup(
         }
         return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
     }
+    open_popup(query, from_player, activation_token, cx)
+}
+
+fn open_popup(query: Option<String>, from_player: bool, activation_token: Option<&str>, cx: &mut App) -> Outcome {
+    let shown = || Ok((!from_player).then(|| "popup shown".into()));
     // Both hosts use the same search worker. Retire the previous host before
     // submitting the new query, so its close callback cannot clear new results.
     if let Some(main) = state(cx).main {

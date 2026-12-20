@@ -542,10 +542,10 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
                 return;
             }
             if signed_in
-                && super::active_library(cx).is_some_and(|s| s.0 == key.0 && s.1 == digest)
+                && super::selected_source(cx).is_some_and(|s| s.0 == key.0 && s.1 == digest)
                 && let Some(window) = app::main_window(cx)
             {
-                let _ = window.update(cx, |main, _, cx| main.refresh_source(cx));
+                let _ = window.update(cx, |main, _, cx| main.account_changed(cx));
             }
             if logout && let Some(window) = app::main_window(cx) {
                 let _ = window.update(cx, |main, _, cx| main.account_signed_out(&key.0, cx));

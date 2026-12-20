@@ -233,6 +233,21 @@ mod tests {
     }
 
     #[test]
+    fn versions_with_the_same_title_keep_the_requested_ids_and_order() {
+        let version =
+            |album| json!({"stream":{"title":"Day","artist":"Sky","album":album,"duration_ms":1000,"extension":"wav"}});
+        // Metadata requests are sorted and deduplicated by ID.
+        let (mut lookup, db) = setup("1.1.0", json!([version("Live"), version("Studio")]));
+        let mut tracks = [provider("studio"), provider("live"), provider("studio")];
+        assert!(lookup.resolve(&mut tracks, Purpose::Play, || Ok(db), || false));
+        let versions = tracks.each_ref().map(|track| {
+            let PlaylistTrack::Stream(remote) = track else { panic!() };
+            (remote.id.as_str(), remote.album.as_str())
+        });
+        assert_eq!(versions, [("studio", "Studio"), ("live", "Live"), ("studio", "Studio")]);
+    }
+
+    #[test]
     fn a_partial_preview_keeps_occurrences_and_playback_requires_every_row() {
         let stream =
             json!({"stream":{"title":"Day","artist":"Sky","album":"Blue","duration_ms":1000,"extension":"wav"}});

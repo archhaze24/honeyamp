@@ -230,6 +230,53 @@ pub(crate) fn interrupt_playlists(replace_queue: bool, cx: &mut App) {
     }
 }
 
+/// Resolve one provider result without opening a window. Share cancellation and
+/// enqueue ordering with playlist lookups, including when the popup closes.
+pub(crate) fn play_service_hit(
+    source: SourceId,
+    mut item: honeyamp_plugins::source::Item,
+    placement: Option<Placement>,
+    cx: &mut App,
+) {
+    if placement.is_none() {
+        interrupt_playlists(true, cx);
+    }
+    let order = cx.default_global::<PlaylistOrder>();
+    let (serial, previous, done) = order.reserve();
+    let cancelled = order.cancelled.clone();
+    let resolve = playlist_resolver(cx, Origin::Window, move || cancelled.superseded(serial, placement));
+    let track = PlaylistTrack::Provider { provider: source.0.clone(), id: item.id.clone() };
+    let job = cx.background_spawn(async move { resolve(vec![track]) });
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        let result = job.await;
+        if let Some(previous) = previous {
+            let _ = previous.recv().await;
+        }
+        cx.update(|cx| {
+            if active_library(cx).as_ref() != Some(&source)
+                || cx.global::<PlaylistOrder>().cancelled.superseded(serial, placement)
+            {
+                return;
+            }
+            let Some(PlaylistTrack::Stream(mut stream)) =
+                result.filter(|(_, grants)| grants.valid(cx)).and_then(|(mut tracks, _)| tracks.pop())
+            else {
+                app::notify_main_window(honeyamp_i18n::tr("playlist-missing").into(), cx);
+                return;
+            };
+            let remote = Arc::make_mut(&mut stream);
+            remote.event_context = item.event_context.take();
+            if placement.is_none() {
+                remote.radio_cursor = item.radio_cursor.take();
+            }
+            crate::main_window::source::apply_row(remote, item);
+            player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Stream(stream, placement)));
+        });
+        drop(done);
+    })
+    .detach();
+}
+
 pub(crate) fn jump_playlist(entry: honeyamp_core::queue::EntryId, cx: &mut App) {
     interrupt_playlists(false, cx);
     player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::JumpTo(entry)));

@@ -729,7 +729,7 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
 }
 
 /// Brings the window forward and shows the destination, with Esc back.
-fn open_target(target: Option<LinkTarget>, cx: &mut App) -> Outcome {
+pub(crate) fn open_target(target: Option<LinkTarget>, cx: &mut App) -> Outcome {
     let already_open = app::main_window_open(cx);
     if !already_open && target.is_some() {
         // The text field belongs to the closed window, but its filter can still

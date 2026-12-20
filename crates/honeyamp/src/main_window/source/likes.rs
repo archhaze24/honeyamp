@@ -6,10 +6,9 @@ fn action(item: &Item) -> Option<&'static str> {
     item.actions.as_ref()?.iter().any(|id| id == action).then_some(action)
 }
 
-pub(super) fn heart(item: &Item, page: &Page) -> Option<(bool, SharedString)> {
-    let action = action(item)?;
-    let label = page.action_labels.get(action).map(String::as_str).unwrap_or(action);
-    Some((item.liked == Some(true), label.to_owned().into()))
+pub(super) fn heart(item: &Item) -> Option<bool> {
+    action(item)?;
+    Some(item.liked == Some(true))
 }
 
 impl Location {
@@ -17,7 +16,7 @@ impl Location {
         let update = |grid: &Entity<AlbumGrid>, range: std::ops::Range<usize>, cx: &mut Context<MainWindow>| {
             let mut likes = HashMap::new();
             for i in range.clone() {
-                if let Some(heart) = heart(&self.page.items[i], &self.page) {
+                if let Some(heart) = heart(&self.page.items[i]) {
                     likes.insert((AlbumKey(i as u64), None), heart);
                 }
             }
@@ -25,7 +24,7 @@ impl Location {
                 && self.native.grid.as_ref() == Some(grid)
             {
                 for (i, item) in panel.items.iter().enumerate() {
-                    if let Some(heart) = heart(item, panel) {
+                    if let Some(heart) = heart(item) {
                         likes.insert((*key, Some(i)), heart);
                     }
                 }
@@ -61,7 +60,7 @@ impl MainWindow {
     }
 
     pub(crate) fn like_source_item(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.source.lists || (self.source.busy && !self.source.prefetch) {
+        if !self.source.active || (self.source.busy && !self.source.prefetch) {
             return false;
         }
         let item =

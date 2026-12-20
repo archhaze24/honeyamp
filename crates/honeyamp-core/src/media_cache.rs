@@ -146,10 +146,12 @@ impl Store {
         (checksum == key(&[&data])).then_some(data)
     }
 
-    pub(crate) fn put(&self, id: &[u8; 32], data: &[u8]) {
-        if !data.is_empty() && data.len() as u64 <= self.limit.load(Ordering::Relaxed) {
-            let _ = self.write(Some((id, data)));
-        }
+    pub(crate) fn fits(&self, bytes: u64) -> bool {
+        bytes <= self.limit.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn put(&self, id: &[u8; 32], data: &[u8]) -> bool {
+        !data.is_empty() && self.fits(data.len() as u64) && self.write(Some((id, data))).is_ok()
     }
 
     fn write(&self, entry: Option<(&[u8; 32], &[u8])>) -> rusqlite::Result<()> {

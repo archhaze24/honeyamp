@@ -429,7 +429,7 @@ static COMMANDS: &[CommandSpec] = &[
         Ok(Command::Close)
     }),
     spec("activate", &[], Navigation, NO_ARGS, "Play or open the selection", |_| Ok(Command::Activate)),
-    spec("filter-next", &["search-next"], Navigation, NO_ARGS, "Select the next filter match in this view", |_| {
+    spec("filter-next", &["search-next"], Navigation, NO_ARGS, "Select the next search result in this view", |_| {
         Ok(Command::SearchNext)
     }),
     spec(
@@ -437,7 +437,7 @@ static COMMANDS: &[CommandSpec] = &[
         &["filter-prev", "search-previous", "search-prev"],
         Navigation,
         NO_ARGS,
-        "Select the previous filter match in this view",
+        "Select the previous search result in this view",
         |_| Ok(Command::SearchPrevious),
     ),
     spec("focus", &[], Navigation, AREA_ARG, "Move keyboard focus to the grid, queue, lyrics or a side panel", |a| {
@@ -617,10 +617,10 @@ static COMMANDS: &[CommandSpec] = &[
         &[],
         SearchAndLyrics,
         QUERY_ARG,
-        "Filter the current library view as you type, optionally with a starting query",
+        "Search the current view as you type, optionally with a starting query",
         |a| Ok(Command::Filter(a.text())),
     ),
-    spec("filter-clear", &[], SearchAndLyrics, NO_ARGS, "Clear the filter in the current view", |_| {
+    spec("filter-clear", &[], SearchAndLyrics, NO_ARGS, "Clear the search in the current view", |_| {
         Ok(Command::FilterClear)
     }),
     spec(
@@ -628,7 +628,7 @@ static COMMANDS: &[CommandSpec] = &[
         &[],
         SearchAndLyrics,
         ORDER_ARG,
-        "Sort filter matches by relevance or keep the view's order",
+        "Sort search results by relevance or keep the view's order",
         |a| a.optional(FilterOrder::from_name).map(Command::FilterOrder),
     ),
     spec(

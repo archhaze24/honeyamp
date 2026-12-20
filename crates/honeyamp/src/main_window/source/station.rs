@@ -3,7 +3,7 @@ use honeyamp_ui::{
     images::{self, ImageStore},
     power, spectrum,
     theme::Theme,
-    tint::Rgb,
+    tint::{CoverColors, Rgb},
 };
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -11,18 +11,25 @@ use std::{
     sync::Arc,
 };
 
-fn colors(cx: &App, active: bool) -> (Rgb, Rgb) {
-    if active && let Some(cover) = Theme::global(cx).tint() {
-        let a = cover.primary;
-        let b = cover.secondary;
-        let primary = if a.chroma() > 0.1 { a } else { b };
-        if primary.chroma() > 0.1 {
-            let hue = primary.hsl().0;
-            let other = if b.chroma() > 0.1 && (b.hsl().0 - hue).abs() > 32. { b.hsl().0 } else { hue - 56. };
-            return (Rgb::from_hsl(hue, 0.92, 0.57), Rgb::from_hsl(other, 0.88, 0.48));
-        }
-    }
-    (Rgb::hex(0x8754ff), Rgb::hex(0xec237c))
+const DEFAULT: CoverColors = CoverColors { primary: Rgb::hex(0x8754ff), secondary: Rgb::hex(0xec237c) };
+
+fn colors(cover: CoverColors) -> CoverColors {
+    // Lift dark inks into the light without inventing a second hue. Paper and
+    // charcoal on monochrome sleeves become two different shades of silver.
+    let lift = |ink: Rgb| {
+        let (hue, saturation, lightness) = ink.hsl();
+        let strength = ((ink.chroma() - 0.045) / 0.16).clamp(0., 1.);
+        Rgb::from_hsl(hue, saturation.min(0.94) * strength, 0.32 + lightness * 0.5)
+    };
+    CoverColors { primary: lift(cover.primary), secondary: lift(cover.secondary) }
+}
+
+pub(in crate::main_window) fn thumbnail() -> Option<Arc<RenderImage>> {
+    // Crop the bright part of the ribbon to a square for the queue.
+    let pixels = field(DEFAULT, 0.);
+    let crop =
+        pixels.as_chunks::<{ WIDTH * 4 }>().0.iter().flat_map(|row| row[144 * 4..(144 + ROWS) * 4].iter().copied());
+    images::render_image(ROWS as u32, ROWS as u32, crop.collect())
 }
 
 // Eight low-resolution fields per palette, 480 KiB of RGBA in total. The
@@ -32,19 +39,28 @@ const WIDTH: usize = 256;
 const ROWS: usize = 60;
 
 struct Aurora {
-    colors: (Rgb, Rgb),
+    colors: CoverColors,
     frames: Vec<Arc<RenderImage>>,
+}
+
+struct Transition {
+    from: Aurora,
+    to: Aurora,
+    fade: Tween,
 }
 
 #[derive(Default)]
 pub(super) struct Light {
     poster: OnceCell<Option<Arc<RenderImage>>>,
-    textures: RefCell<Option<Aurora>>,
+    textures: RefCell<Option<Transition>>,
     time: Cell<Option<honeyamp_ui::motion::Time>>,
     phase: Cell<f32>,
+    intensity: Cell<Option<f32>>,
 }
 
-fn field((hot, cool): (Rgb, Rgb), phase: f32) -> Vec<u8> {
+fn field(colors: CoverColors, phase: f32) -> Vec<u8> {
+    let CoverColors { primary: hot, secondary: cool } = colors;
+    let base = if colors == DEFAULT { [15., 9., 33.] } else { [12., 13., 16.] };
     let mut pixels = vec![0; WIDTH * ROWS * 4];
     for column in 0..WIDTH {
         let x = column as f32 / WIDTH as f32;
@@ -66,9 +82,9 @@ fn field((hot, cool): (Rgb, Rgb), phase: f32) -> Vec<u8> {
             };
             let at = (row * WIDTH + column) * 4;
             pixels[at..at + 4].copy_from_slice(&[
-                channel(15., hot.r, cool.r),
-                channel(9., hot.g, cool.g),
-                channel(33., hot.b, cool.b),
+                channel(base[0], hot.r, cool.r),
+                channel(base[1], hot.g, cool.g),
+                channel(base[2], hot.b, cool.b),
                 255,
             ]);
         }
@@ -76,51 +92,98 @@ fn field((hot, cool): (Rgb, Rgb), phase: f32) -> Vec<u8> {
     pixels
 }
 
+fn texture(colors: CoverColors, i: usize, cx: &App) -> Option<Arc<RenderImage>> {
+    let rgba = field(colors, TAU * i as f32 / FRAMES as f32);
+    let image = images::render_image(WIDTH as u32, ROWS as u32, rgba)?;
+    ImageStore::track(cx, &image);
+    Some(image)
+}
+
+fn aurora(colors: CoverColors, cx: &App) -> Aurora {
+    let frames = (0..FRAMES).filter_map(|i| texture(colors, i, cx)).collect();
+    Aurora { colors, frames }
+}
+
+// For two opaque frames drawn in order, the upper frame also covers part
+// of the lower one. Compensate so their total opacity is exactly the fade.
+fn weights(fraction: f32, fade: f32) -> [f32; 2] {
+    let upper = fraction * fade;
+    [if fade == 1. { 1. } else { (fade - upper) / (1. - upper) }, upper]
+}
+
 impl Light {
+    fn advance(&self, dt: f32, bass: f32, mid: f32, high: f32) {
+        let phase = self.phase.get() + dt * (0.44 + 1.45 * bass + 0.6 * mid);
+        self.phase.set(phase % FRAMES as f32);
+        let target = (0.76 + 0.19 * bass + 0.08 * high).min(1.);
+        let intensity = self.intensity.get().unwrap_or(0.87);
+        self.intensity.set(Some(intensity + (target - intensity) * (1. - (-dt * 18.).exp())));
+    }
+
     fn draw(&self, active: Option<bool>, window: &Window, cx: &App) -> Div {
-        let colors = colors(cx, active.is_some());
         let mut layer = div().absolute().inset_0();
         let picture = |image: &Arc<RenderImage>| {
             img(image.clone()).absolute().inset_0().size_full().object_fit(ObjectFit::Fill).rounded_xl()
         };
-        let texture = |i| {
-            let rgba = field(colors, TAU * i as f32 / FRAMES as f32);
-            let image = images::render_image(WIDTH as u32, ROWS as u32, rgba)?;
-            ImageStore::track(cx, &image);
-            Some(image)
-        };
-        // Other stations share one still image and never touch the playing station's clock.
         let Some(playing) = active else {
-            return layer.children(self.poster.get_or_init(|| texture(0)).as_ref().map(picture));
+            return layer
+                .children(self.poster.get_or_init(|| texture(DEFAULT, 0, cx)).as_ref().map(picture))
+                .child(dim(0.87));
         };
-        let mut textures = self.textures.borrow_mut();
-        if textures.as_ref().is_none_or(|a| a.colors != colors) {
-            let frames = (0..FRAMES).filter_map(texture).collect();
-            *textures = Some(Aurora { colors, frames });
-        }
-        let Some(aurora) = textures.as_ref().filter(|a| a.frames.len() == FRAMES) else { return layer };
         let clock = Clock::global(cx);
-        let mut phase = self.phase.get();
-        let mut intensity = 0.87;
+        let now = clock.now();
+        let target = Theme::global(cx).tint().map(colors).unwrap_or(DEFAULT);
+        let mut textures = self.textures.borrow_mut();
+        let light = textures.get_or_insert_with(|| Transition {
+            from: Aurora { colors: DEFAULT, frames: vec![] },
+            to: aurora(DEFAULT, cx),
+            fade: Tween::fixed(1.),
+        });
+        if target != light.to.colors {
+            let next = aurora(target, cx);
+            light.from = if light.fade.done(now) {
+                std::mem::replace(&mut light.to, next)
+            } else {
+                let current = light.from.colors.lerp(light.to.colors, light.fade.value(now));
+                light.to = next;
+                aurora(current, cx)
+            };
+            light.fade = clock.tween_at(now, 0., 1., Motion::TINT);
+        }
         if playing && !clock.reduce_motion() && !power::still(cx) {
-            let now = clock.now();
             let dt = self.time.replace(Some(now)).map_or(0., |last| now.since(last).min(0.08));
             let levels = spectrum::levels(window, cx, "station glow", power::Pace::Visual);
             let bass = super::super::about::beat(&levels);
             let [_, mid, high] = spectrum::group::<3>(&levels.bands);
-            phase = (phase + dt * (0.44 + 1.45 * bass + 0.6 * mid)) % FRAMES as f32;
-            self.phase.set(phase);
-            intensity = (0.76 + 0.19 * bass + 0.08 * high).min(1.);
+            self.advance(dt, bass, mid, high);
             honeyamp_ui::debug::animate_at(window, cx, "station light", power::Pace::Visual);
         } else {
             self.time.set(None);
         }
-        for (i, opacity) in [(phase as usize, 1.), ((phase as usize + 1) % FRAMES, phase.fract())] {
-            layer = layer.child(picture(&aurora.frames[i]).opacity(opacity));
+        let phase = self.phase.get();
+        let intensity = self.intensity.get().unwrap_or(0.87);
+        let fade = light.fade.value(now);
+        if !light.fade.done(now) {
+            honeyamp_ui::debug::animate(window, cx, "station colors");
+        } else {
+            light.from.frames.clear();
         }
-        // Dim the composite, not both images: keep the lower frame opaque throughout a fade.
-        layer.child(div().absolute().inset_0().rounded_xl().bg(Rgb::hex(0x100b21).alpha(1. - intensity)))
+        for (field, amount) in [(&light.from, 1.), (&light.to, fade)] {
+            if field.frames.len() != FRAMES {
+                continue;
+            }
+            for (offset, opacity) in weights(phase.fract(), amount).into_iter().enumerate() {
+                if opacity > 0. {
+                    layer = layer.child(picture(&field.frames[(phase as usize + offset) % FRAMES]).opacity(opacity));
+                }
+            }
+        }
+        layer.child(dim(intensity))
     }
+}
+
+fn dim(intensity: f32) -> Div {
+    div().absolute().inset_0().rounded_xl().bg(Rgb::hex(0x100b21).alpha(1. - intensity))
 }
 
 pub(super) const HEIGHT: f32 = 144.;
@@ -165,19 +228,32 @@ pub(super) fn card(
 ) -> impl IntoElement {
     let p = frame.palette;
     let selected = source.current.as_ref().is_some_and(|loc| loc.cursor == index && loc.native.navigation.is_none());
+    let focus = honeyamp_ui::controls::focus_fade(("station-focus", index), selected, window, cx);
     let status = source.station_status(&item.id, cx);
     let playing = status.as_ref().is_some_and(|(playing, _)| *playing);
     let active = status.as_ref().map(|(playing, _)| *playing);
-    let label = if source.resolving && selected {
-        tr("source-loading").to_owned()
-    } else if let Some((_, track)) = status {
+    let loading = source.loading.indicator((AlbumKey(index as u64), None), frame.now, window, cx);
+    let label = if let Some((_, track)) = status {
         track
     } else {
         item.subtitle.clone().unwrap_or_else(|| tr("ui-play").into())
     };
     let pick = owner.clone();
     let menu = owner.clone();
-    button_surface(("station", index), rgb(0x100b21), rgb(0x171026), window, cx)
+    let (card, hover) = honeyamp_ui::controls::hover_surface(("station", index), window, cx, |_, _, _| {});
+    let toggle = window.use_keyed_state(("station-toggle", index), cx, |_, _| Tween::fixed(u8::from(playing) as f32));
+    let pause = toggle.update(cx, |fade, cx| {
+        let target = u8::from(playing) as f32;
+        if fade.target() != target {
+            *fade = Clock::global(cx).tween_at(frame.now, fade.value(frame.now), target, Motion::FADE);
+        }
+        if !fade.done(frame.now) {
+            honeyamp_ui::debug::animate(window, cx, "station toggle");
+        }
+        fade.value(frame.now)
+    });
+    card.bg(rgb(0x100b21))
+        .cursor_pointer()
         .relative()
         .overflow_hidden()
         .flex()
@@ -188,7 +264,7 @@ pub(super) fn card(
         .px_6()
         .rounded_xl()
         .border_1()
-        .border_color(if selected { p.white(0.42) } else { p.white(0.08) })
+        .border_color(p.white(0.08 + 0.34 * focus))
         .child(source.station_light.draw(active, window, cx))
         .child(div().absolute().inset_0().rounded_xl().bg(linear_gradient(
             90.,
@@ -203,8 +279,21 @@ pub(super) fn card(
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(rgb(0xffffff))
-                .child(icon(if playing { Icon::Pause } else { Icon::Play }, 21., rgb(0x170e2a))),
+                .bg(p.white(0.9 + hover * 0.1))
+                .relative()
+                .child(
+                    div()
+                        .opacity(loading.map_or(1., |i| 1. - i.alpha))
+                        .relative()
+                        .size(px(21.))
+                        .child(div().absolute().inset_0().opacity(1. - pause).child(icon(
+                            Icon::Play,
+                            21.,
+                            rgb(0x170e2a),
+                        )))
+                        .child(div().absolute().inset_0().opacity(pause).child(icon(Icon::Pause, 21., rgb(0x170e2a)))),
+                )
+                .children(loading.map(|i| i.ring(22., rgb(0x170e2a)).absolute().left(px(11.)).top(px(11.)))),
         )
         .child(
             div()
@@ -227,4 +316,43 @@ pub(super) fn card(
             menu.update(cx, |m, cx| m.source_menu(index, event.position, w, cx))
         })
         .on_click(move |_, w, cx| pick.update(cx, |m, cx| m.source_pick(index, w, cx)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CoverColors, Light, Rgb, colors, field, weights};
+
+    #[test]
+    fn first_frame_after_pause_keeps_the_last_light() {
+        let light = Light::default();
+        light.advance(0.05, 0.85, 0.5, 0.8);
+        let last = (light.phase.get(), light.intensity.get());
+        light.advance(0., 0., 0., 0.);
+        assert_eq!((light.phase.get(), light.intensity.get()), last);
+        light.advance(0.016, 0., 0., 0.);
+        assert!(light.phase.get() > last.0);
+    }
+
+    #[test]
+    fn moving_frames_do_not_pulse_during_a_palette_change() {
+        for phase in 0..100 {
+            let fraction = phase as f32 / 100.;
+            for step in 0..=50 {
+                let fade = step as f32 / 50.;
+                let [lower, upper] = weights(fraction, fade);
+                assert!((lower * (1. - upper) + upper - fade).abs() < 1e-5);
+                assert!((upper - fade * fraction).abs() < 1e-5);
+            }
+        }
+    }
+
+    #[test]
+    fn black_and_white_sleeves_light_up_in_silver() {
+        let inks = colors(CoverColors { primary: Rgb::hex(0x0b0f10), secondary: Rgb::hex(0xf2f3f3) });
+        assert!(inks.primary.chroma() < 0.01 && inks.secondary.chroma() < 0.01);
+        assert!(inks.secondary.r > inks.primary.r + 80);
+        for pixel in field(inks, 0.7).as_chunks::<4>().0 {
+            assert!(pixel[0].abs_diff(pixel[2]) <= 5);
+        }
+    }
 }

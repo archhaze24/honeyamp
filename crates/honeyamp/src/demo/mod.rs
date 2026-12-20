@@ -324,6 +324,7 @@ fn show_track(state: &Rc<RefCell<State>>, cx: &mut App) {
             colors: record.colors,
             cover: art.as_ref().and_then(|art| art.cover.clone()),
             hero: art.as_ref().and_then(|art| art.hero.clone()),
+            pending_palette: false,
             backdrop: art.and_then(|art| art.backdrop),
             // Every fifth made-up album lacks loudness tags, so that the mark shows.
             no_gain: album % 5 == 2,

@@ -67,6 +67,7 @@ preferences! {
     Playlists: queue, library.playlists;
     Network: network, network.enabled;
     AudioCache: network, network.audio_cache_gib;
+    StreamAnalysis: network, network.stream_analysis;
     ArtistPictures: network, appearance.artist_pictures;
     Power: advanced, appearance.power;
     InactiveFps: advanced, appearance.inactive_fps;
@@ -129,6 +130,7 @@ impl Preference {
             Self::Playlists => Bool(config.library.playlists),
             Self::Network => Bool(config.network.enabled),
             Self::AudioCache => Integer(config.network.audio_cache_gib.into()),
+            Self::StreamAnalysis => Bool(config.network.stream_analysis),
             Self::ArtistPictures => Bool(appearance.artist_pictures),
             Self::Power => Text(appearance.power.name().into()),
             Self::InactiveFps => match appearance.inactive_fps {

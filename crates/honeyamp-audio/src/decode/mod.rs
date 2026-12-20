@@ -487,7 +487,16 @@ impl TrackDecoder {
 
     fn open_source(path: &Path, stream: Option<StreamInput>) -> Result<Self, DecodeError> {
         let opened = open_input(path, stream.as_ref())?;
-        Ok(Self {
+        Ok(Self::from_opened(path, opened, stream))
+    }
+
+    pub(crate) fn for_analysis(reader: Box<dyn MediaSource>, extension: &str) -> Result<Self, DecodeError> {
+        let path = Path::new("");
+        Ok(Self::from_opened(path, probe(path, reader, Some(extension), false)?, None))
+    }
+
+    fn from_opened(path: &Path, opened: Opened, stream: Option<StreamInput>) -> Self {
+        Self {
             header_gain: opened.info.opus_head.map_or(1.0, |head| head.output_gain_linear()),
             deliver_from: opened.origin,
             decode_from: i64::MIN,
@@ -498,7 +507,7 @@ impl TrackDecoder {
             path: path.to_path_buf(),
             stream,
             opened,
-        })
+        }
     }
 
     /// The file this decoder reads.

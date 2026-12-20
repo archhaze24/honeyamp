@@ -402,7 +402,7 @@ fn starts_playback(request: &Request) -> bool {
             | Request::Playlist(_, _, None)
             | Request::SavedPlaylist(_, _, _, None)
             | Request::LibraryPlaylist(_, _, _, _, None)
-            | Request::SourceTracks(_, _, _, None)
+            | Request::SourceTracks(_, _, _, _, None)
             | Request::Stream(_, None)
             | Request::Selection(_, None)
             | Request::LibrarySelection(_, _, None)
@@ -1287,7 +1287,7 @@ impl Core {
                 if let Some(listen) = &self.listening
                     && listen.stream.is_some()
                     && let Some(source) = self.streams.borrow().get(&listen.entry)
-                    && let Some(waveform) = source.waveform(listen.entry)
+                    && let Some(waveform) = source.waveform(listen.entry, self.config.network.stream_analysis)
                 {
                     self.send(Update::Waveform(Arc::new(waveform)));
                 }
@@ -2090,8 +2090,8 @@ impl Core {
                 self.queue.append_radio(tracks.into_iter().map(|item| item.queued()));
                 self.sync_engine();
             }
-            Request::SourceTracks(provider, name, tracks, placement) => {
-                self.apply_tracks(Some(provider), name, tracks.into_iter().map(|t| (None, t)), placement)
+            Request::SourceTracks(provider, name, tracks, start, placement) => {
+                self.apply_tracks(Some(provider), name, tracks.into_iter().map(|t| (None, t)), start, placement)
             }
             Request::Stream(item, placement) => {
                 if self.stream_enabled(&item) {
@@ -2101,7 +2101,7 @@ impl Core {
                     } else {
                         Selection::Track(item.queued())
                     };
-                    self.apply_selection(&library, vec![selection], placement);
+                    self.apply_selection(&library, vec![selection], 0, placement);
                 } else {
                     self.error(
                         tr(if self.network.is_on() { "plugins-stream-unavailable" } else { "plugins-source-offline" })
@@ -2983,7 +2983,7 @@ impl Core {
         if !self.config.library.playlists {
             return self.error(crate::store::PlaylistError::Disabled.to_string());
         }
-        self.apply_tracks(library, name, tracks, placement)
+        self.apply_tracks(library, name, tracks, 0, placement)
     }
 
     fn apply_tracks(
@@ -2991,11 +2991,15 @@ impl Core {
         library: Option<String>,
         name: Option<String>,
         tracks: impl ExactSizeIterator<Item = (Option<crate::queue::PlaylistOrigin>, crate::store::PlaylistTrack)>,
+        start: usize,
         placement: Option<Placement>,
     ) {
         use crate::store::PlaylistTrack;
         if tracks.len() == 0 {
             return self.error("the playlist is empty".into());
+        }
+        if start >= tracks.len() {
+            return self.error("the selected track is no longer available".into());
         }
         let mut selection = Vec::with_capacity(tracks.len());
         for (origin, item) in tracks {
@@ -3019,7 +3023,7 @@ impl Core {
             Some(name) => vec![Selection::Playlist(name, selection)],
             None => selection.into_iter().map(|(_, track)| Selection::Track(track)).collect(),
         };
-        self.apply_selection(library.as_deref().unwrap_or_default(), selection, placement);
+        self.apply_selection(library.as_deref().unwrap_or_default(), selection, start, placement);
     }
 
     fn selection(
@@ -3032,10 +3036,16 @@ impl Core {
             self.notice("the selection is no longer available".to_string());
             return;
         };
-        self.apply_selection(library, selection, placement);
+        self.apply_selection(library, selection, 0, placement);
     }
 
-    fn apply_selection(&mut self, library: &str, selection: Vec<Selection>, placement: Option<Placement>) {
+    fn apply_selection(
+        &mut self,
+        library: &str,
+        selection: Vec<Selection>,
+        start: usize,
+        placement: Option<Placement>,
+    ) {
         if placement.is_none() {
             self.switch_library(library);
         }
@@ -3043,6 +3053,9 @@ impl Core {
         if placement.is_some() {
             self.sync_engine();
         } else {
+            if start != 0 {
+                self.queue.move_cursor_to(start);
+            }
             self.paused_at_zero_volume = false;
             self.carried = None;
             self.start_current(Duration::ZERO, false);
@@ -3132,6 +3145,11 @@ impl Core {
                 self.suspend_stream();
             } else if self.queue.tracks().any(|track| track.remote.is_some()) {
                 self.refresh_streams(true);
+            }
+        }
+        if !config.network.stream_analysis || config.network.audio_cache_gib == 0 {
+            for source in self.streams.get_mut().values() {
+                source.cancel_analysis();
             }
         }
         self.media_cache.set_limit(config.network.audio_cache_gib);

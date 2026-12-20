@@ -10,6 +10,8 @@
 //! fall) is up to the shared engine of the views ([`honeyamp_ui::spectrum`]), which
 //! asks at most once per frame.
 
+use std::time::Instant;
+
 use honeyamp_core::audio::SpectrumTap;
 use honeyamp_core::queue::EntryId;
 use honeyamp_ui::spectrum::{BANDS, DETAIL, Reading};
@@ -37,7 +39,21 @@ pub(crate) struct Analyser {
     samples: Vec<f32>,
     windows: Windows,
     windowed: Vec<f32>,
-    reference: Option<(EntryId, f32)>,
+    reference: Option<(EntryId, Correction)>,
+}
+
+#[derive(Clone, Copy)]
+struct Correction {
+    start: Instant,
+    from: f32,
+    to: f32,
+}
+
+impl Correction {
+    fn at(self, now: Instant) -> f32 {
+        let t = (now.duration_since(self.start).as_secs_f32() / 0.4).min(1.0);
+        self.from + (self.to - self.from) * t * t * (3.0 - 2.0 * t)
+    }
 }
 
 /// A Hann window of each length of [`WINDOWS`], with its sum. The window keeps a loud
@@ -66,7 +82,13 @@ impl Analyser {
     }
 
     pub(crate) fn set_reference(&mut self, entry: EntryId, rms: &[f32]) {
-        self.reference = track_correction(rms).map(|db| (entry, db));
+        let now = Instant::now();
+        let previous = self.reference.filter(|(id, _)| *id == entry);
+        let to = track_correction(rms).unwrap_or_default();
+        if previous.is_none_or(|(_, correction)| correction.to != to) {
+            let from = previous.map_or(0.0, |(_, correction)| correction.at(now));
+            self.reference = Some((entry, Correction { start: now, from, to }));
+        }
     }
 
     /// The loudness of each band of what is heard now, in decibels, low frequencies
@@ -79,7 +101,8 @@ impl Analyser {
         }
         // The tap includes playback gain but precedes the volume control.
         // Old caches and streams without RMS use a fixed full-scale reference.
-        let correction = self.reference.filter(|(id, _)| Some(*id) == entry).map_or(0.0, |(_, db)| db);
+        let correction =
+            self.reference.filter(|(id, _)| Some(*id) == entry).map_or(0.0, |(_, db)| db.at(Instant::now()));
         let mut reading = band_loudness(&self.samples, &self.windows, &mut self.windowed, rate as f32);
         for db in reading.compact.iter_mut().chain(&mut reading.detail) {
             *db = (*db - gain + correction).max(SILENCE_DB);
@@ -164,6 +187,14 @@ fn goertzel(samples: &[f32], coefficients: [f32; PROBES]) -> [f32; PROBES] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn correction_glides_to_the_full_track_reference() {
+        let start = Instant::now();
+        let correction = Correction { start, from: 0.0, to: -12.0 };
+        let frames = [0, 100, 200, 300, 400, 800].map(|ms| correction.at(start + std::time::Duration::from_millis(ms)));
+        assert_eq!(frames, [0.0, -1.875, -6.0, -10.125, -12.0, -12.0]);
+    }
 
     #[test]
     fn track_reference_uses_the_loudest_rms_even_when_it_comes_last() {

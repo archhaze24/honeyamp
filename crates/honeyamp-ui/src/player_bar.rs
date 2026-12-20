@@ -132,7 +132,7 @@ pub struct PlayerBar {
     spectrum_enabled: bool,
     /// Whether the last frame had room for the spectrum.
     spectrum_shown: bool,
-    like: Option<(bool, SharedString)>,
+    like: Option<bool>,
     /// Whether the codec and the sample rate are shown.
     format_shown: bool,
     spectrum_reveal: Option<fades::Reveal>,
@@ -262,7 +262,7 @@ impl PlayerBar {
     }
 
     /// Show the action offered by the source of the playing track.
-    pub fn set_like(&mut self, like: Option<(bool, SharedString)>, cx: &mut Context<Self>) {
+    pub fn set_like(&mut self, like: Option<bool>, cx: &mut Context<Self>) {
         if self.like != like {
             self.like = like;
             cx.notify();
@@ -386,10 +386,12 @@ impl PlayerBar {
     pub fn set_position(&mut self, position: f32, cx: &mut Context<Self>) {
         let position = if position.is_finite() { position.max(0.0) } else { 0.0 };
         let duration = self.track.as_ref().map_or(0.0, |track| track.duration);
+        let progress = if duration > 0.0 { position / duration } else { 0.0 };
+        if !self.waveform.update(cx, |waveform, cx| waveform.set_progress(progress, cx)) {
+            return;
+        }
         let second_changed = position.floor() != self.position.floor();
         self.position = position;
-        let progress = if duration > 0.0 { position / duration } else { 0.0 };
-        self.waveform.update(cx, |waveform, cx| waveform.set_progress(progress, cx));
         if second_changed {
             cx.notify();
         }
@@ -696,15 +698,13 @@ impl PlayerBar {
             );
         }
 
-        if show_title && let Some((liked, label)) = &self.like {
-            now_playing = now_playing.child(
-                crate::controls::like_button("playing-like", *liked, label.clone(), window, cx).on_click(cx.listener(
-                    |_, _, _, cx| {
-                        cx.stop_propagation();
-                        cx.emit(LikePlaying);
-                    },
-                )),
-            );
+        if show_title && let Some(liked) = self.like {
+            now_playing = now_playing.child(crate::controls::like_button("playing-like", liked, window, cx).on_click(
+                cx.listener(|_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(LikePlaying);
+                }),
+            ));
         }
 
         // ---- transport and seek bar --------------------------------------------

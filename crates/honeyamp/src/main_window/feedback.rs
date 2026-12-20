@@ -675,7 +675,7 @@ mod tests {
         assert_eq!(says(Topic::Spectrum).as_deref(), Some("Spectrum on"));
         assert_eq!(says(Topic::FormatInfo).as_deref(), Some("Format info on"));
         assert_eq!(says(Topic::Zoom).as_deref(), Some("Grid zoom 120%"));
-        assert_eq!(says(Topic::FilterOrder).as_deref(), Some("Filter order as in the view"));
+        assert_eq!(says(Topic::FilterOrder).as_deref(), Some("Search result order as in the view"));
         assert_eq!(says(Topic::Power).as_deref(), Some("Power auto"));
         assert_eq!(
             says(Topic::Fps).as_deref(),

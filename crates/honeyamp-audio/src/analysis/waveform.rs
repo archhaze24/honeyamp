@@ -68,7 +68,28 @@ impl Stage {
 /// # Ok::<(), honeyamp_audio::AnalysisError>(())
 /// ```
 pub fn waveform_peaks(path: &Path, buckets: usize, cancel: &AtomicBool) -> Result<Peaks, AnalysisError> {
-    let mut decoder = TrackDecoder::open(path)?;
+    analyse(&mut TrackDecoder::open(path)?, buckets, cancel)
+}
+
+/// Analyse an already authorized stream without resolving or opening it again.
+///
+/// # Errors
+/// Returns an error if probing, decoding or reading fails, or the job is cancelled.
+pub fn stream_peaks(
+    reader: Box<dyn crate::MediaSource>,
+    extension: &str,
+    buckets: usize,
+    cancel: &AtomicBool,
+) -> Result<Peaks, AnalysisError> {
+    let mut decoder = TrackDecoder::for_analysis(reader, extension)?;
+    let peaks = analyse(&mut decoder, buckets, cancel)?;
+    if decoder.decode_errors() != 0 || decoder.info().frames.is_some_and(|frames| peaks.frames < frames) {
+        return Err(crate::DecodeError::Malformed("incomplete stream".into()).into());
+    }
+    Ok(peaks)
+}
+
+fn analyse(decoder: &mut TrackDecoder, buckets: usize, cancel: &AtomicBool) -> Result<Peaks, AnalysisError> {
     let channels = decoder.info().channels.max(1);
     let stage = STAGE_FRAMES * channels;
 

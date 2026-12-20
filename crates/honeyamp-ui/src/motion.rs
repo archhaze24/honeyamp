@@ -309,7 +309,7 @@ impl Tween {
 }
 
 /// Horizontal feedback shared by views that can follow a swipe.
-pub(crate) struct SwipeFeedback {
+pub struct SwipeFeedback {
     bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     offset: Tween,
     max_offset: f32,
@@ -329,7 +329,7 @@ impl Default for SwipeFeedback {
 
 impl SwipeFeedback {
     /// Full views have room for more travel and ease into the return after release.
-    pub(crate) fn content(max_offset: f32) -> Self {
+    pub fn content(max_offset: f32) -> Self {
         Self {
             max_offset,
             settle: Motion { seconds: 0.22, easing: Easing::ToRest { initial_slope: 0.6 }, moves: true },
@@ -337,12 +337,13 @@ impl SwipeFeedback {
         }
     }
 
-    pub(crate) fn bounds(&self) -> Rc<Cell<Option<Bounds<Pixels>>>> {
+    /// The last visible region used by the gesture monitor.
+    pub fn bounds(&self) -> Rc<Cell<Option<Bounds<Pixels>>>> {
         self.bounds.clone()
     }
 
     /// Measures the stationary region in prepaint, without making a hitbox.
-    pub(crate) fn measure(&self) -> Canvas<()> {
+    pub fn measure(&self) -> Canvas<()> {
         let region = self.bounds();
         canvas(move |bounds, window, _| region.set(Self::visible_bounds(bounds, window)), |_, (), _, _| {}).absolute()
     }
@@ -359,12 +360,14 @@ impl SwipeFeedback {
         (width > px(0.0) && height > px(0.0)).then(|| Bounds::new(origin, size(width, height)))
     }
 
-    pub(crate) fn clear(&mut self) {
+    /// Forget a surface when its content leaves the window.
+    pub fn clear(&mut self) {
         self.bounds.set(None);
         self.offset = Tween::fixed(0.0);
     }
 
-    pub(crate) fn set_progress(&mut self, progress: Option<f32>, clock: &Clock) -> bool {
+    /// Follow the drag or settle at the origin on release.
+    pub fn set_progress(&mut self, progress: Option<f32>, clock: &Clock) -> bool {
         let previous = self.offset;
         if clock.reduce_motion() || self.bounds.get().is_none() {
             self.offset = Tween::fixed(0.0);
@@ -377,7 +380,8 @@ impl SwipeFeedback {
         self.offset != previous
     }
 
-    pub(crate) fn sample(&mut self, now: Time, clock: &Clock) -> (Pixels, bool) {
+    /// Current horizontal displacement and whether another frame is needed.
+    pub fn sample(&mut self, now: Time, clock: &Clock) -> (Pixels, bool) {
         if clock.reduce_motion() {
             self.offset = Tween::fixed(0.0);
         }

@@ -112,7 +112,7 @@ impl Pick {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkTarget {
     /// A detail page within the approved source that supplied the track.
-    Source((String, [u8; 32]), String),
+    Source((String, [u8; 32]), String, Option<String>),
     /// A saved playlist, identified independently of its name and position.
     Playlist(i64),
     /// Select the source playlist, optionally focusing a specific occurrence.

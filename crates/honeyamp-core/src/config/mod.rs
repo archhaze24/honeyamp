@@ -75,6 +75,8 @@ impl Default for LibraryConfig {
 pub struct NetworkConfig {
     /// Disk budget for authorized audio ranges. Zero disables storage.
     pub audio_cache_gib: u16,
+    /// Read ahead through the music cache to analyse the playing stream.
+    pub stream_analysis: bool,
     /// Fetch lyrics from LRCLIB and artist pictures from MusicBrainz and Wikimedia,
     /// until `network` changes it. Off, honeyamp makes no network request at all.
     pub enabled: bool,
@@ -84,7 +86,7 @@ pub struct NetworkConfig {
 
 impl Default for NetworkConfig {
     fn default() -> Self {
-        NetworkConfig { audio_cache_gib: 5, enabled: true, private_server: None }
+        NetworkConfig { audio_cache_gib: 5, stream_analysis: true, enabled: true, private_server: None }
     }
 }
 
@@ -701,6 +703,14 @@ mod tests {
 
     fn load(text: &str) -> LoadedConfig {
         Config::from_toml(text).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    #[test]
+    fn stream_analysis_is_opt_out() {
+        assert!(Config::default().network.stream_analysis);
+        let loaded = load("[network]\nstream_analysis = false");
+        assert!(loaded.warnings.is_empty());
+        assert!(!loaded.config.network.stream_analysis);
     }
 
     #[test]

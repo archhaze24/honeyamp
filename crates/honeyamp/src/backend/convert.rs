@@ -223,7 +223,7 @@ pub(crate) fn letters(view: &ArrangedView, places: impl Iterator<Item = usize>) 
 /// itself, or the live filter for an artist without a group (a guest).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Link {
-    Source(crate::api::SourceId, String),
+    Source(crate::api::SourceId, String, Option<String>),
     /// A group of the views that group by `by`.
     Group {
         by: GroupBy,
@@ -243,8 +243,8 @@ impl Link {
     pub(crate) fn id(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
         match self {
-            Link::Source(provider, id) => {
-                ("source", provider, id).hash(&mut hasher);
+            Link::Source(provider, id, artist) => {
+                ("source", provider, id, artist).hash(&mut hasher);
             }
             Link::Group { by, key } => {
                 by.name().hash(&mut hasher);
@@ -288,7 +288,7 @@ pub(crate) fn link_target(link: &Link, views: &[View]) -> Option<LinkTarget> {
         Link::Album { album, track } => {
             Some(LinkTarget::Album { view: view(GroupBy::None)?.name.clone(), album: grid_key(album), track: *track })
         }
-        Link::Source(provider, id) => Some(LinkTarget::Source(provider.clone(), id.clone())),
+        Link::Source(provider, id, artist) => Some(LinkTarget::Source(provider.clone(), id.clone(), artist.clone())),
         Link::Filter(text) => Some(LinkTarget::Filter(text.clone())),
     }
 }

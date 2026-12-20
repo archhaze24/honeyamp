@@ -432,6 +432,11 @@ pub fn cover_colors(width: u32, height: u32, rgba: &[u8]) -> Option<CoverColors>
     if pixels.is_empty() {
         return None;
     }
+    // A dark frame can occupy most of the sleeve. Group different shades
+    // of the same ink before the lightness clusters split them up.
+    if let Some(pair) = ink_pair(&pixels) {
+        return Some(pair);
+    }
     let count = pixels.len() as f32;
     // How colourful the cover is as a whole: its mean chroma.
     let colourfulness = pixels.iter().map(|lab| lab[1].hypot(lab[2])).sum::<f32>() / count;
@@ -495,6 +500,37 @@ pub fn cover_colors(width: u32, height: u32, rgba: &[u8]) -> Option<CoverColors>
         Some(second) => CoverColors { primary, secondary: tame(centres[second]) },
         None => CoverColors::single(primary),
     })
+}
+
+// Count each pixel in two overlapping 60 degree sectors. A second ink
+// needs its own support, so a single hue and tiny logos still take the
+// ordinary area-based path. Ignore paper, charcoal and near-neutral scans.
+fn ink_pair(pixels: &[[f32; 3]]) -> Option<CoverColors> {
+    let mut sectors = [([0_f32; 3], 0_usize); 12];
+    for &[l, a, b] in pixels {
+        if a.hypot(b) < 0.04 {
+            continue;
+        }
+        let bin = (b.atan2(a).to_degrees().rem_euclid(360.) / 30.) as usize % 12;
+        for i in [bin, (bin + 1) % 12] {
+            let (sum, samples) = &mut sectors[i];
+            sum[0] += l;
+            sum[1] += a;
+            sum[2] += b;
+            *samples += 1;
+        }
+    }
+    let candidates = sectors.iter().enumerate().filter(|(_, (_, n))| *n * 25 >= pixels.len());
+    let best = |exclude: Option<usize>| {
+        candidates
+            .clone()
+            .filter(|(i, _)| exclude.is_none_or(|j| (3..=9).contains(&i.abs_diff(j))))
+            .max_by(|(_, (a, _)), (_, (b, _))| a[1].hypot(a[2]).total_cmp(&b[1].hypot(b[2])))
+            .map(|(i, (sum, n))| (i, srgb(sum.map(|x| x / *n as f32))))
+    };
+    let (first, primary) = best(None)?;
+    let (_, secondary) = best(Some(first))?;
+    Some(CoverColors { primary, secondary })
 }
 
 /// A colour in `0..=1` sRGB as OKLab: lightness, then the green–red and blue–yellow
@@ -835,6 +871,17 @@ mod tests {
         // A wide cover keeps its middle.
         let wide = hero(9, 3, &flat(9, 3, [10, 20, 30, 255])).expect("valid");
         assert_eq!(i32::from(wide.size(0).width), 3);
+    }
+
+    #[test]
+    fn two_inks_survive_on_a_dark_sleeve() {
+        let mut pixels = flat(48, 48, [27, 28, 29, 255]);
+        for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().take(240).enumerate() {
+            pixel.copy_from_slice(if i < 125 { &[80, 120, 180, 255] } else { &[122, 80, 55, 255] });
+        }
+        let colors = cover_colors(48, 48, &pixels).unwrap();
+        assert!(colors.primary.b > colors.primary.r + 60, "{colors:?}");
+        assert!(colors.secondary.r > colors.secondary.b + 40, "{colors:?}");
     }
 
     #[test]

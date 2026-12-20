@@ -381,6 +381,9 @@ impl Settings {
 
 impl MainWindow {
     pub(crate) fn account_signed_out(&mut self, id: &str, cx: &mut Context<Self>) {
+        if crate::api::selected_source(cx).is_some_and(|source| source.0 == id) {
+            self.account_changed(cx);
+        }
         if let Some(view) = &mut self.settings {
             view.client_check += 1;
             view.rows.saved_clients.remove(&format!("plugin:{id}:oauth:client"));

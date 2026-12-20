@@ -1,6 +1,6 @@
 # Search
 
-The search popup finds albums, artists, tracks, playlists and lyric lines in the whole library, from any application.
+The search popup finds albums, artists, tracks, playlists and lyric lines in your local library. When a music service is selected, the popup searches that service instead. If the service supports collection search, matches from your collection appear above the catalog.
 Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or close it. Change the key under
 [`[hotkeys]`](configuration.md#hotkeys), or see [Linux](linux.md#global-hotkeys) for desktop bindings on Wayland.
 
@@ -10,13 +10,16 @@ Press comma then `f`, or run `:search-popup`, to toggle it. Esc returns the keyb
 The global shortcut and `honeyamp search-popup` open a separate window on the primary display.
 The command `search [query]` optionally fills in the query, as in `honeyamp cmd search slowdive`.
 
-Use the [live filter](browsing.md#the-live-filter) (`/` or `filter`) to narrow the current view by the same matching
-rules.
+In a service, press `/`, type a query and press Enter to search the catalog across tabs. In your local library, `/` [narrows the current view](browsing.md#the-live-filter) as you type.
 
 ## The popup
 
 Press Esc, choose a result or click outside the popup to close it. The separate window also closes
-when it loses focus by default. Each section shows up to 20 results and highlights the matching text.
+when it loses focus by default. For service results, Enter plays a track or opens the selected artist, album or playlist in the main window.
+
+### Local library results
+
+Each section shows up to 20 results and highlights the matching text.
 An exact playlist name puts **Playlists** first. With nothing typed it shows what you listened to
 lately: the playing track first, then the albums played last.
 
@@ -87,6 +90,8 @@ To open a search result’s folder, use the shortcut in the results list.
 Only a `:` at the start counts: in `year:1997` or `genre:shoegaze` it is a [field filter](#field-filters).
 
 ## What matches
+
+These matching rules apply to the local library. For a service, the popup matches words in saved titles and subtitles and sends your query to the service for catalog results.
 
 Letter case, diacritics and punctuation do not matter: `bjork` finds "Björk", `sigur ros` finds "Sigur Rós". Names
 match word by word, in any order, and each word of the query must match:

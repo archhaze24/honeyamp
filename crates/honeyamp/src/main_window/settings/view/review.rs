@@ -318,21 +318,6 @@ impl View<'_> {
 
     pub(super) fn package_info(&self, review: &Review, dialog: &Dialog) -> Div {
         let mut body = column().flex_none().gap(px(3.)).pt(px(9.)).border_t_1().border_color(white(0.12));
-        if review.is_details() {
-            let index = dialog.cancel() - 1;
-            let arrow = if dialog.technical { "▾" } else { "▸" };
-            body = body.child(
-                row().child(
-                    self.button("plugin-technical", index, Event::Dialog(index), dialog.index == index)
-                        .child(format!("{arrow} {}", tr("plugins-technical"))),
-                ),
-            );
-            if !dialog.technical {
-                return body;
-            }
-        } else {
-            body = body.child(small().font_weight(FontWeight::SEMIBOLD).child(tr("plugins-package-title")));
-        }
         let m = &review.manifest;
         let mut lines = vec![format!("{} · {:?}", m.id, m.runtime)];
         lines.extend(m.license.iter().chain(&m.repository).chain(&m.author_link).cloned());
@@ -340,7 +325,41 @@ impl View<'_> {
             lines.extend([account.authorization.clone(), account.token_url.clone()]);
             lines.extend(account.device_code_url.iter().cloned());
         }
-        body.children(lines.into_iter().map(|line| small().child(line)))
+        let lines = lines.into_iter().map(|line| small().child(line));
+        if !review.is_details() {
+            return body
+                .child(small().font_weight(FontWeight::SEMIBOLD).child(tr("plugins-package-title")))
+                .children(lines);
+        }
+
+        let index = dialog.cancel() - 1;
+        let amount = self.effects.disclosure(dialog.technical);
+        let toggle =
+            self.button("plugin-technical", index, Event::Dialog(index), dialog.index == index)
+                .child(icon(Icon::ChevronRight, 12., rgb(INK)).with_transformation(gpui::Transformation::rotate(
+                    gpui::radians(std::f32::consts::FRAC_PI_2 * amount),
+                )))
+                .child(tr("plugins-technical"));
+
+        // Measure the unclipped column even when collapsed. Long URLs can wrap
+        // differently after the window is resized.
+        let measured = dialog.technical_height.clone();
+        let height = measured.get() * amount;
+        let details = column().relative().flex_none().w_full().pt(px(3.)).gap(px(3.)).children(lines).child(
+            gpui::canvas(
+                move |bounds, window, _| {
+                    let full = f32::from(bounds.size.height);
+                    if measured.replace(full) != full && amount > 0. {
+                        window.request_animation_frame();
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        );
+        body = body.gap_0().child(row().child(toggle));
+        body.child(column().flex_none().h(px(height)).overflow_hidden().opacity(amount).child(details))
     }
 }
 

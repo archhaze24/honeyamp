@@ -77,6 +77,8 @@ pub struct NowPlaying {
     pub duration: f32,
     /// The cover's colours: they tint the window.
     pub colors: CoverColors,
+    /// Keep the previous tint until the stream's cover has been measured.
+    pub pending_palette: bool,
     /// The small cover of the player bar.
     pub cover: Option<Arc<RenderImage>>,
     /// The cover of the left panel, made with [`honeyamp_ui::images::hero`].
@@ -517,7 +519,9 @@ impl MainWindow {
         let backdrop = now.as_ref().and_then(|now| now.backdrop.clone());
         ImageStore::track_option(cx, backdrop.as_ref());
         self.shell.update(cx, |shell, cx| shell.set_backdrop(backdrop, cx));
-        Theme::set_tint(cx, now.as_ref().map(|now| now.colors));
+        if !now.as_ref().is_some_and(|now| now.pending_palette) {
+            Theme::set_tint(cx, now.as_ref().map(|now| now.colors));
+        }
     }
 
     /// The buttons of the config's `[[links]]` for the track that plays.

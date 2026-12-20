@@ -195,7 +195,8 @@ pub enum Request {
     /// Continue the library's last queue. None selects Local.
     ResumeLibrary(Option<String>),
     /// Play or enqueue a source selection without requiring saved playlists.
-    SourceTracks(String, Option<String>, Vec<crate::store::PlaylistTrack>, Option<Placement>),
+    /// The zero-based start selects an occurrence when replacing the queue.
+    SourceTracks(String, Option<String>, Vec<crate::store::PlaylistTrack>, usize, Option<Placement>),
     /// Play or enqueue a track from a plugin, independent of playlist settings.
     Stream(std::sync::Arc<crate::net::playback::Remote>, Option<Placement>),
     /// Append a radio batch only while this provider's queue is still playing

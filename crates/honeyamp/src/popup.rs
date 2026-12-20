@@ -16,6 +16,8 @@
 //! by the `command-line` context: the player's commands run in place, the window's open
 //! the window first, and Backspace over the `:` brings the search back.
 
+mod service;
+
 use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, Focusable, Keystroke, KeystrokeEvent, Pixels, Point, Subscription,
     Task, Window, WindowHandle, div, prelude::*,
@@ -49,6 +51,7 @@ pub struct PopupWindow {
     gnome_overlay: bool,
     /// What the results shown are for.
     query: String,
+    service: Option<service::Service>,
     /// Whether the window goes away when it loses the keyboard focus.
     autohide: bool,
     /// Whether the window has had the keyboard focus yet: it only hides on losing it
@@ -65,7 +68,7 @@ pub struct PopupWindow {
     context_menu: Option<ContextMenu>,
     menu_result: Option<u64>,
     toast: Option<ToastSlot>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 pub(crate) struct SearchClosed;
@@ -109,6 +112,9 @@ impl PopupWindow {
         let popup = cx.new(|cx| SearchPopup::new(window, cx));
         let subscriptions = [
             cx.subscribe_in(&popup, window, Self::on_popup_event),
+            cx.subscribe(&popup, |this, _, ids: &search_popup::ServiceCovers, cx| {
+                this.service_covers(&ids.0, cx);
+            }),
             cx.observe_window_activation(window, |this, window, cx| {
                 crate::api::plugin_focus(window.is_window_active(), cx);
                 if window.is_window_active() {
@@ -137,6 +143,7 @@ impl PopupWindow {
             return_focus,
             gnome_overlay,
             query: String::new(),
+            service: None,
             autohide,
             was_active: window.is_window_active(),
             keys: KeySequencer::new(),
@@ -203,6 +210,8 @@ impl PopupWindow {
     /// Replaces the query and shows its results (the results again, if the popup was the
     /// command palette).
     pub(crate) fn show_search(&mut self, query: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        let query =
+            query.or_else(|| (self.service.is_some() || crate::api::active_library(cx).is_some()).then_some(""));
         if self.palette.is_some() {
             self.leave_command_mode(window, cx);
         }
@@ -413,6 +422,9 @@ impl PopupWindow {
 
     /// Shows results that arrived later for `query`, if it is still what is typed.
     pub(crate) fn update_results(&mut self, query: &str, results: SearchResults, cx: &mut Context<Self>) {
+        if self.service.is_some() || crate::api::active_library(cx).is_some() {
+            return;
+        }
         if self.palette.is_none() && self.query == query {
             if self.context_menu.as_ref().is_some_and(|menu| menu.is_open())
                 && let Some(id) = self.menu_result
@@ -432,6 +444,16 @@ impl PopupWindow {
     fn search(&mut self, query: &str, window: &Window, cx: &mut Context<Self>) {
         self.dismiss_context_menu(cx);
         self.query = query.to_string();
+        if let Some(source) = crate::api::active_library(cx) {
+            self.service_search(source, cx);
+            return;
+        }
+        if self.service.take().is_some() {
+            self.popup.update(cx, |popup, cx| {
+                popup.set_results_pending(false, cx);
+                popup.set_results(Vec::new(), "", cx);
+            });
+        }
         let side = (search_popup::RESULT_IMAGE_SIDE * window.scale_factor()).round().max(1.0) as u32;
         let results = player::with(cx, |player, cx| player.search(query, side, cx));
         self.popup.update(cx, |popup, cx| {
@@ -475,6 +497,12 @@ impl PopupWindow {
                 self.run_command(false, window, cx);
             }
             SearchPopupEvent::Activated { id, choice } => {
+                if self.service.is_some() || crate::api::active_library(cx).is_some() {
+                    if self.activate_service(*id, *choice, cx) {
+                        self.hide(window, cx);
+                    }
+                    return;
+                }
                 let pick = Pick::SearchResult { id: *id };
                 let action = match choice {
                     SearchChoice::Play => Action::Play(pick),
@@ -545,6 +573,12 @@ impl PopupWindow {
     fn open_result_menu(&mut self, id: u64, position: Point<Pixels>, keyboard: bool, cx: &mut Context<Self>) {
         let Some(row) = self.popup.read(cx).result(id) else { return };
         let title = row.title.clone();
+        if self.service.is_some() {
+            if let Some((kind, items)) = self.service_menu(id, cx) {
+                self.present_result_menu(id, keyboard, ContextMenu::new(position, items).with_title(title, kind), cx);
+            }
+            return;
+        }
         let from_line = matches!(row.meta, search_popup::SearchMeta::Timestamp(_));
         let kind = if from_line || matches!(row.meta, search_popup::SearchMeta::PlainLyrics) {
             honeyamp_i18n::tr("app-lyrics")
@@ -610,9 +644,12 @@ impl PopupWindow {
             items.push(action(honeyamp_i18n::tr("app-folder").into(), Command::OpenFolder, Action::OpenFolder(pick)));
         }
         items.extend(mouse::copy_file_menu_items(pick, KeyContext::Search, cx));
+        self.present_result_menu(id, keyboard, ContextMenu::new(position, items).with_title(title, kind), cx);
+    }
+
+    fn present_result_menu(&mut self, id: u64, keyboard: bool, mut menu: ContextMenu, cx: &mut Context<Self>) {
         self.keys.reset();
         self.key_timer = None;
-        let mut menu = ContextMenu::new(position, items).with_title(title, kind);
         if keyboard {
             menu.navigate(true);
         }
@@ -632,7 +669,7 @@ impl PopupWindow {
         let title = row.title.clone();
         let plain_title = row.round
             || matches!(row.meta, search_popup::SearchMeta::Timestamp(_) | search_popup::SearchMeta::PlainLyrics);
-        Some(if plain_title {
+        Some(if plain_title || self.service.is_some() {
             title.to_string()
         } else {
             player::clipboard_text(Pick::SearchResult { id }, &title, cx)
@@ -668,6 +705,10 @@ impl PopupWindow {
     /// year and genre would show, for its footer while Command is held: their keys
     /// from the keymap, and which of them the result has.
     fn refresh_related(&mut self, cx: &mut Context<Self>) {
+        if self.service.is_some() {
+            self.popup.update(cx, |popup, cx| popup.set_related(Vec::new(), cx));
+            return;
+        }
         let selected = self.popup.read(cx).selected_id();
         let related = self
             .related
@@ -805,6 +846,14 @@ impl PopupWindow {
     /// Carries out a command bound in the `search` context. What the popup has no
     /// use for goes to the dispatcher.
     fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        if self.service.is_some()
+            && matches!(
+                command,
+                Command::OpenFolder | Command::CopyFile | Command::CopyOriginal | Command::ShowInWindow(Some(_))
+            )
+        {
+            return;
+        }
         let popup = self.popup.clone();
         // Cover remapped bindings as well as Enter. Numbered shortcuts name
         // visible rows directly, while copy first belongs to selected input text.

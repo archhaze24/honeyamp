@@ -668,10 +668,15 @@ impl Shared {
             let provider = (remote.provider.clone(), remote.digest);
             let mut links = Vec::new();
             if let Some(id) = &remote.artist_id {
-                artists.push(convert::Link::Source(provider.clone(), id.clone()).part(now.artist.clone(), &mut links));
+                artists.push(
+                    convert::Link::Source(provider.clone(), id.clone(), None).part(now.artist.clone(), &mut links),
+                );
             }
             if let Some(id) = &remote.album_id {
-                album_parts.push(convert::Link::Source(provider, id.clone()).part(now.album_title.clone(), &mut links));
+                album_parts.push(
+                    convert::Link::Source(provider, id.clone(), remote.artist_id.clone())
+                        .part(now.album_title.clone(), &mut links),
+                );
             }
             self.links.extend(links);
         }
@@ -708,8 +713,12 @@ impl Shared {
             colors,
             cover: stream_cover.or_else(|| art.and_then(|art| art.cover.clone())),
             hero: stream_hero.map(|hero| hero.image.clone()).or_else(|| art.and_then(|art| art.hero.clone())),
-            backdrop: art.and_then(|art| art.backdrop.clone()),
-            no_gain: self.state.as_ref().and_then(|state| state.gain).is_some_and(|gain| gain.missing_tags),
+            pending_palette: now.remote.as_deref().is_some_and(|r| self.stream_art.pending_palette(r)),
+            backdrop: stream_hero
+                .and_then(|hero| hero.backdrop.clone())
+                .or_else(|| art.and_then(|art| art.backdrop.clone())),
+            no_gain: now.remote.is_none()
+                && self.state.as_ref().and_then(|state| state.gain).is_some_and(|gain| gain.missing_tags),
             group: self.group_of(now.album),
             artists,
             album_parts,
@@ -1511,7 +1520,8 @@ fn source_target(remote: &honeyamp_core::net::playback::Remote, facet: Facet) ->
         Facet::Artist => remote.artist_id.as_ref()?,
         _ => return None,
     };
-    Some(LinkTarget::Source((remote.provider.clone(), remote.digest), id.clone()))
+    let artist = if facet == Facet::Album { remote.artist_id.clone() } else { None };
+    Some(LinkTarget::Source((remote.provider.clone(), remote.digest), id.clone(), artist))
 }
 
 /// What the views of the config group by: where links can lead.

@@ -7,9 +7,10 @@ use honeyamp_plugins::{Registry, source::ArtworkUrl};
 use honeyamp_ui::{
     images::ImageStore,
     motion::{Clock, Motion, Tween},
+    tint::CoverColors,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     ops::Range,
     sync::{
         Arc,
@@ -22,11 +23,31 @@ const MAX_BYTES: usize = 2 * 1024 * 1024;
 const WORKERS: usize = 2;
 pub(super) const ROW_HEIGHT: f32 = 48.;
 
+// A 320 px grid cover takes at most 400 KiB. Keep up to 25 MiB beyond
+// the active viewport. A small row thumbnail cannot replace a grid cover.
+const RECENT: usize = 64;
+
+pub(super) struct Picture {
+    pub image: Arc<RenderImage>,
+    pub colors: Option<CoverColors>,
+    pub fade: Tween,
+}
+
+fn measure(image: &RenderImage) -> Option<CoverColors> {
+    let size = image.size(0);
+    let mut rgba = image.as_bytes(0)?.to_vec();
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    honeyamp_ui::images::cover_colors(i32::from(size.width) as u32, i32::from(size.height) as u32, &rgba)
+}
+
 #[derive(Default)]
 pub(super) struct Artwork {
     grid: bool,
     // At most one page, including failed lookups so redraws do not retry them.
-    ready: HashMap<ArtworkUrl, Option<(Arc<RenderImage>, Tween)>>,
+    ready: HashMap<ArtworkUrl, Option<Picture>>,
+    recent: VecDeque<(bool, ArtworkUrl, Picture)>,
     pending: HashMap<ArtworkUrl, Arc<AtomicBool>>,
     retry_after: Option<Instant>,
 }
@@ -45,7 +66,30 @@ fn nearby(offset: f32, height: f32, count: usize) -> Range<usize> {
 
 impl Artwork {
     pub(super) fn clear(&mut self) {
+        self.recent.clear();
         self.ready.clear();
+        self.suspend();
+    }
+
+    fn retain(&mut self, keep: impl Fn(&ArtworkUrl) -> bool) {
+        for (url, picture) in self.ready.extract_if(|url, _| !keep(url)) {
+            if let Some(picture) = picture {
+                self.recent.push_front((self.grid, url, picture));
+            }
+        }
+        self.recent.truncate(RECENT);
+    }
+
+    fn restore(&mut self, url: &ArtworkUrl) {
+        if let Some(index) = self.recent.iter().position(|(grid, key, _)| *grid == self.grid && key == url)
+            && let Some((_, key, picture)) = self.recent.remove(index)
+        {
+            self.ready.insert(key, Some(picture));
+        }
+    }
+
+    pub(super) fn suspend(&mut self) {
+        self.retain(|_| false);
         // Keep cancelled jobs in the limit until the workers actually return.
         for cancel in self.pending.values() {
             cancel.store(true, Ordering::Release);
@@ -67,7 +111,7 @@ impl Artwork {
             return self.clear();
         }
         if self.grid != grid.is_some() {
-            self.clear();
+            self.suspend();
             self.grid = grid.is_some();
         }
         let offset = -f32::from(scroll.offset().y);
@@ -83,7 +127,13 @@ impl Artwork {
                 cancel.store(true, Ordering::Release);
             }
         }
-        self.ready.retain(|url, _| wanted.clone().any(|item| item == url));
+        self.retain(|url| wanted.clone().any(|item| item == url));
+        // Restore the entire viewport even while downloads are throttled.
+        for url in wanted.clone() {
+            if !self.ready.contains_key(url) {
+                self.restore(url);
+            }
+        }
         if self.retry_after.is_some_and(|until| Instant::now() < until) {
             return;
         }
@@ -102,7 +152,12 @@ impl Artwork {
             let side = if self.grid { 320 } else { 96 };
             let job = cx.background_spawn(async move {
                 let active = || online.allowed() && !cancel.load(Ordering::Acquire);
-                let result = fetch(&source, &url, side, active, online.server(&source.0));
+                let result = fetch(&source, &url, side, active, online.server(&source.0)).map(|image| {
+                    image.map(|image| {
+                        let colors = if side == 320 { measure(&image) } else { None };
+                        (image, colors)
+                    })
+                });
                 (source, url, online, result)
             });
             cx.spawn(async move |this, cx| {
@@ -116,7 +171,7 @@ impl Artwork {
                             Ok(image) => {
                                 let clock = Clock::global(cx);
                                 let fade = clock.tween_at(clock.now(), 0., 1., Motion::COVER);
-                                art.ready.insert(url, image.map(|image| (image, fade)));
+                                art.ready.insert(url, image.map(|(image, colors)| Picture { image, colors, fade }));
                             }
                         }
                     }
@@ -127,12 +182,12 @@ impl Artwork {
         }
     }
 
-    pub(super) fn cover(&self, url: &ArtworkUrl) -> Option<Arc<RenderImage>> {
-        Some(self.ready.get(url)?.as_ref()?.0.clone())
+    pub(super) fn cover(&self, url: &ArtworkUrl) -> Option<&Picture> {
+        self.ready.get(url)?.as_ref()
     }
 
     pub(super) fn image(&self, url: &ArtworkUrl, window: &Window, cx: &App) -> Option<(Arc<RenderImage>, f32)> {
-        let (image, fade) = self.ready.get(url)?.as_ref()?;
+        let Picture { image, fade, .. } = self.cover(url)?;
         ImageStore::track(cx, image);
         let now = Clock::global(cx).now();
         if !fade.done(now) {
@@ -224,6 +279,30 @@ mod tests {
         assert_eq!(nearby(482., 480., 100), 8..23);
         assert_eq!(nearby(480., 480., 3), 3..3);
         assert_eq!(nearby(0., 0., 0), 0..0);
+    }
+
+    #[test]
+    fn recent_covers_are_bounded_and_do_not_cross_sizes_or_accounts() {
+        let mut art = Artwork::default();
+        let image = honeyamp_ui::images::render_image(4, 4, [20, 50, 180, 255].repeat(16)).unwrap();
+        let colors = measure(&image);
+        assert!(colors.unwrap().primary.b > 150);
+        let url = |i| serde_json::from_str::<ArtworkUrl>(&format!(r#""https://art.example.org/{i}""#)).unwrap();
+        for i in 0..=RECENT {
+            art.ready.insert(url(i), Some(Picture { image: image.clone(), colors, fade: Tween::fixed(1.) }));
+            art.suspend();
+        }
+        assert_eq!(art.recent.len(), RECENT);
+        art.restore(&url(0));
+        assert!(art.ready.is_empty());
+        art.grid = true;
+        art.restore(&url(RECENT));
+        assert!(art.ready.is_empty());
+        art.grid = false;
+        art.restore(&url(RECENT));
+        assert!(Arc::ptr_eq(&art.cover(&url(RECENT)).unwrap().image, &image));
+        art.clear();
+        assert!(art.ready.is_empty() && art.recent.is_empty());
     }
 
     #[test]

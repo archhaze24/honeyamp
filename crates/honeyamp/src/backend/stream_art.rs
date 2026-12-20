@@ -30,6 +30,7 @@ impl Key {
 pub(super) struct Hero {
     pub(super) image: Arc<RenderImage>,
     pub(super) colors: Option<CoverColors>,
+    pub(super) backdrop: Option<Arc<RenderImage>>,
 }
 
 #[derive(Default)]
@@ -44,6 +45,10 @@ pub(super) struct Covers {
 impl Covers {
     pub(super) fn cover(&self, remote: &Remote) -> Option<Arc<RenderImage>> {
         self.ready.get(&Key::new(remote)?)?.clone()
+    }
+
+    pub(super) fn pending_palette(&self, remote: &Remote) -> bool {
+        Key::new(remote).is_some_and(|key| !matches!(self.ready.get(&key), Some(None)) && self.hero(remote).is_none())
     }
 
     pub(super) fn hero(&self, remote: &Remote) -> Option<&Hero> {
@@ -178,13 +183,15 @@ fn faded_cover(image: &RenderImage) -> Option<Hero> {
     let (width, height) = (i32::from(size.width) as u32, i32::from(size.height) as u32);
     let colors = honeyamp_ui::images::cover_colors(width, height, &rgba);
     let image = honeyamp_ui::images::hero(width, height, &rgba)?;
-    Some(Hero { image, colors })
+    let backdrop = colors.and_then(|colors| super::art::backdrop(width, height, &rgba, colors));
+    Some(Hero { image, colors, backdrop })
 }
 
 #[test]
 fn the_panel_fades_only_the_stream_copy_and_keeps_its_colors() {
     let image = honeyamp_ui::images::render_image(4, 4, [20, 50, 180, 255].repeat(16)).unwrap();
     let hero = faded_cover(&image).unwrap();
+    assert!(hero.backdrop.is_some());
     let primary = hero.colors.unwrap().primary;
     assert!(primary.b > primary.r);
     let bytes = hero.image.as_bytes(0).unwrap();
@@ -208,12 +215,13 @@ fn deliver(shared: &Rc<RefCell<Shared>>, key: Key, image: Option<Arc<RenderImage
     }
     state.stream_art.ready.insert(key, image.clone());
     drop(state);
-    let Some(image) = image else { return };
-    with_window(shared, cx, |window, cx| {
-        for entry in entries {
-            window.set_queue_cover(entry, image.clone(), cx);
-        }
-    });
+    if let Some(image) = image {
+        with_window(shared, cx, |window, cx| {
+            for entry in entries {
+                window.set_queue_cover(entry, image.clone(), cx);
+            }
+        });
+    }
     if let Some(album) = album {
         show_art(shared, album, None, cx);
     }

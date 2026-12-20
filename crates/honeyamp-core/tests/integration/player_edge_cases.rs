@@ -45,6 +45,25 @@ fn a_source_can_play_one_local_track_when_playlists_are_disabled() {
 }
 
 #[test]
+fn source_tracks_keep_the_prefix_and_start_at_the_selected_occurrence() {
+    use honeyamp_core::store::PlaylistTrack;
+    require_encoders!();
+    let fixture = Fixture::new(2_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    let tracks = ["Alpha 1", "Alpha 2", "Alpha 1"].map(|title| PlaylistTrack::Local(h.track(title)));
+    for name in [None, Some("Mix".into())] {
+        h.player.send(Request::SourceTracks("music".into(), name, tracks.to_vec(), 1, None));
+        audio.advance(&mut h, 100);
+        assert_eq!(h.queue_titles(), ["Alpha 1", "Alpha 2", "Alpha 1"]);
+        assert_eq!(h.now(), Some("Alpha 2"));
+        let entries: Vec<_> = h.state.queue.albums.iter().flat_map(|a| a.tracks.iter().map(|t| t.entry)).collect();
+        assert_eq!(h.state.queue.current, Some(entries[1]));
+        assert_eq!(*h.state.up_next, entries[2..]);
+    }
+}
+
+#[test]
 fn radio_continuations_only_extend_the_requested_playing_queue() {
     use honeyamp_core::net::{Http, HttpError, HttpResponse, playback::Remote};
     use std::sync::Arc;

@@ -87,6 +87,23 @@ struct MenuRoots(Vec<String>);
 
 impl Global for MenuRoots {}
 
+#[derive(Default)]
+struct SourceViews(Option<Vec<String>>);
+
+impl Global for SourceViews {}
+
+/// Keep AppKit's numbered shortcuts in sync even when a text field owns focus.
+pub(crate) fn source_views(tabs: Option<&[gpui::SharedString]>, cx: &mut App) {
+    if !cfg!(target_os = "macos") {
+        return;
+    }
+    let names = tabs.map(|tabs| tabs.iter().map(ToString::to_string).collect());
+    if cx.default_global::<SourceViews>().0 != names {
+        cx.global_mut::<SourceViews>().0 = names;
+        set_menus(cx);
+    }
+}
+
 /// Installs the menus and their actions. Call once at start, after the app state.
 pub(crate) fn install(cx: &mut App) {
     register_actions(cx);
@@ -104,9 +121,11 @@ pub(crate) fn rebuild(cx: &mut App) {
 /// Sets the menus from the config and the known library folders.
 fn set_menus(cx: &mut App) {
     let state = app::state(cx);
-    let views = state.config.tab_names();
+    let source = cx.try_global::<SourceViews>().and_then(|views| views.0.as_ref());
+    let views = source.cloned().unwrap_or_else(|| state.config.tab_names());
     let mut builder = Builder::new(&state.config.keymap);
-    let menus = menus(&mut builder, &views, &cx.global::<MenuRoots>().0, super::login::state().is_set());
+    let menus =
+        menus(&mut builder, &views, source.is_some(), &cx.global::<MenuRoots>().0, super::login::state().is_set());
     let shortcuts = builder.shortcuts;
     if cfg!(target_os = "macos") {
         bind_shortcuts(shortcuts, cx);
@@ -229,7 +248,7 @@ fn gpui_keystroke(stroke: &KeyStroke) -> Option<String> {
 }
 
 /// The menu bar, left to right; `launch_at_login` checks its item.
-fn menus(b: &mut Builder, views: &[String], roots: &[String], launch_at_login: bool) -> Vec<Menu> {
+fn menus(b: &mut Builder, views: &[String], streaming: bool, roots: &[String], launch_at_login: bool) -> Vec<Menu> {
     let remove_folders: Vec<MenuItem> = if roots.is_empty() {
         vec![
             MenuItem::action(tr("platform-no-music-folders"), RunCommand { command: Command::ShowWindow })
@@ -242,11 +261,12 @@ fn menus(b: &mut Builder, views: &[String], roots: &[String], launch_at_login: b
         .iter()
         .enumerate()
         .map(|(index, name)| {
-            b.command_or(
-                honeyamp_i18n::view_name(name),
-                Command::View(name.clone()),
-                &[Command::View((index + 1).to_string())],
-            )
+            let numbered = Command::View((index + 1).to_string());
+            if streaming {
+                b.command(name, numbered)
+            } else {
+                b.command_or(honeyamp_i18n::view_name(name), Command::View(name.clone()), &[numbered])
+            }
         })
         .collect();
     let visual_items: Vec<MenuItem> =

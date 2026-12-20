@@ -138,6 +138,7 @@ enum Prompt {
 
 struct Dialog {
     technical: bool,
+    technical_height: Rc<Cell<f32>>,
     previous: Option<Box<Dialog>>,
     prompt: Prompt,
     index: usize,
@@ -469,7 +470,14 @@ impl Settings {
     }
 
     fn prompt(&mut self, prompt: Prompt, index: usize) {
-        let mut dialog = Dialog { technical: false, previous: None, prompt, index, scroll: Pane::default() };
+        let mut dialog = Dialog {
+            technical: false,
+            technical_height: Rc::default(),
+            previous: None,
+            prompt,
+            index,
+            scroll: Pane::default(),
+        };
         if matches!(dialog.prompt, Prompt::Plugin(_) | Prompt::Permission(_)) {
             dialog.index = dialog.cancel();
         }

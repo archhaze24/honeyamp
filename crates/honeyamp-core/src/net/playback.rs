@@ -231,20 +231,77 @@ fn lookup_reply(
 struct Live {
     metadata: Option<StreamMetadata>,
     peaks: peaks::Peaks,
+    pending: Option<StreamReader>,
+    cancel: Arc<AtomicBool>,
+    complete: bool,
+    result: Option<crate::player::Waveform>,
+}
+
+impl Live {
+    fn reset_analysis(&mut self) {
+        self.cancel.store(true, Ordering::Release);
+        self.cancel = Arc::default();
+        self.pending = None;
+        self.complete = false;
+        self.result = None;
+        self.peaks = Default::default();
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Release);
+    }
 }
 
 impl Source {
+    fn prepare(&self, reader: StreamReader) -> Box<dyn MediaSource> {
+        if let Ok(mut live) = self.live.lock() {
+            live.reset_analysis();
+            live.pending = reader.analysis_reader(live.cancel.clone());
+        }
+        Box::new(reader)
+    }
+
     pub(crate) fn metadata(&self) -> Option<StreamMetadata> {
         self.live.lock().ok()?.metadata.clone()
     }
 
-    pub(crate) fn waveform(&self, entry: crate::queue::EntryId) -> Option<crate::player::Waveform> {
-        self.live.try_lock().ok()?.peaks.snapshot(entry)
+    pub(crate) fn waveform(&self, entry: crate::queue::EntryId, enabled: bool) -> Option<crate::player::Waveform> {
+        let mut live = self.live.try_lock().ok()?;
+        if live.complete {
+            return live.result.take();
+        }
+        if enabled && let Some(reader) = live.pending.take() {
+            // Start only once the player is listening, never for a queued successor.
+            let state = Arc::downgrade(&self.live);
+            let cancel = live.cancel.clone();
+            let extension = self.item.extension.clone();
+            let _ = std::thread::Builder::new().name("ha-stream-wave".into()).spawn(move || {
+                if let Some(wave) = reader.analyse(&extension, entry)
+                    && let Some(state) = state.upgrade()
+                    && let Ok(mut live) = state.lock()
+                    && !cancel.load(Ordering::Acquire)
+                {
+                    live.complete = true;
+                    live.result = Some(wave);
+                }
+            });
+        }
+        live.peaks.snapshot(entry)
+    }
+
+    pub(crate) fn cancel_analysis(&self) {
+        if let Ok(live) = self.live.lock()
+            && live.pending.is_none()
+        {
+            live.cancel.store(true, Ordering::Release);
+        }
     }
 
     pub(crate) fn clear_peaks(&self) {
         if let Ok(mut live) = self.live.lock() {
-            live.peaks = Default::default();
+            live.reset_analysis();
         }
     }
 }
@@ -252,7 +309,9 @@ impl Source {
 impl StreamSource for Source {
     fn decoded(&self, frame: u64, info: &honeyamp_audio::decode::TrackInfo, samples: &[f32]) {
         let total = info.frames.unwrap_or_else(|| self.item.duration_ms * u64::from(info.sample_rate) / 1000);
-        if let Ok(mut live) = self.live.lock() {
+        if let Ok(mut live) = self.live.lock()
+            && !live.complete
+        {
             live.peaks.record(frame, total, info.channels, samples);
         }
     }
@@ -275,21 +334,29 @@ impl StreamSource for Source {
         let (url, allowed, mut targets) = self.resolve(&cancelled)?;
         #[cfg(test)]
         if url == tests::TONE {
-            return Ok(Box::new(StreamReader::tone(allowed, cancelled)?));
+            return Ok(self.prepare(StreamReader::tone(allowed, cancelled, targets.cache)?));
         }
         if self.item.sequential {
             return super::stream::sequential::open(&url, allowed, cancelled, &targets);
         }
-        let source = self.clone();
+        // The pending reader lives in Live. Its renewal callback must not own Live.
+        let item = self.item.clone();
+        let gate = self.gate.clone();
+        let state = Arc::downgrade(&self.live);
         let stop = cancelled.clone();
         targets.renew = Some(Box::new(move |end| {
+            let source = Source {
+                live: state.upgrade().ok_or(io::ErrorKind::Interrupted)?,
+                item: item.clone(),
+                gate: gate.clone(),
+            };
             let (url, allowed, _) = source.resolve_until(&stop, end)?;
             if !allowed() {
                 return Err(io::ErrorKind::PermissionDenied.into());
             }
             Ok(url)
         }));
-        Ok(Box::new(StreamReader::open_granted(url, allowed, cancelled, targets)?))
+        Ok(self.prepare(StreamReader::open_granted(url, allowed, cancelled, targets)?))
     }
 }
 
@@ -548,8 +615,9 @@ mod tests {
             let mut samples = [0.0; 512];
             tap.read(&mut samples);
             heard |= matches!(update, Update::Position { .. }) && samples.iter().any(|s| s.abs() > 0.01);
-            measured |=
-                matches!(update, Update::Waveform(wave) if wave.peak() > 0.01 && wave.path.as_os_str().is_empty());
+            measured |= matches!(update, Update::Waveform(wave)
+                if wave.peak() > 0.01 && wave.path.as_os_str().is_empty()
+                    && wave.rms.len() == 1024 && wave.rms.iter().all(|v| v.is_finite()));
             bitrate |= matches!(update, Update::State(state) if state.now_playing.as_ref().is_some_and(|now| now.format.ends_with("192 kbps")));
             heard && measured && bitrate
         });

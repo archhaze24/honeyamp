@@ -50,6 +50,7 @@ pub mod highlight;
 pub mod icon;
 pub mod images;
 pub mod letter_index;
+pub mod loading;
 mod lyric_text;
 pub mod lyrics;
 pub mod lyrics_screen;

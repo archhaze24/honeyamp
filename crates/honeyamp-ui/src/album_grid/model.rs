@@ -282,7 +282,6 @@ fn merge_content(content: &mut Content, previous: Content) {
         (Content::Group(new), Content::Group(old)) => {
             new.selected = old.selected.min(new.details.albums.len().saturating_sub(1));
             new.entered = old.entered;
-            new.tint = old.tint;
             new.open = old.open.and_then(|(_, body)| {
                 let index = new.details.albums.iter().position(|candidate| candidate.key == body.key)?;
                 Some((index, body))
@@ -311,12 +310,10 @@ pub(super) struct GroupBody {
     pub open: Option<(usize, Box<AlbumBody>)>,
     pub closing_card: Option<(usize, Box<AlbumBody>)>,
     pub card_motion: Tween,
-    /// The panel's colours, gliding to those of the album the cursor is on.
-    pub tint: CoverGlide,
 }
 
 impl GroupBody {
-    fn new(details: GroupDetails, aim: f32, colors: CoverColors) -> Self {
+    fn new(details: GroupDetails, aim: f32) -> Self {
         Self {
             details,
             selected: 0,
@@ -326,7 +323,6 @@ impl GroupBody {
             open: None,
             closing_card: None,
             card_motion: Tween::fixed(0.0),
-            tint: CoverGlide::new(colors),
         }
     }
 
@@ -374,6 +370,7 @@ pub(super) struct Panel {
     /// The tile's index in the grid.
     pub album: usize,
     pub content: Content,
+    pub tint: CoverGlide,
     /// Height the panel had when its current animation started.
     pub from_height: f32,
     /// Progress from `from_height` to the panel's full height, or to zero when closing.
@@ -2200,8 +2197,7 @@ impl Model {
 
     /// Opens the panel of a group with its albums.
     pub fn open_group(&mut self, key: AlbumKey, details: GroupDetails, clock: &Clock, now: Time) -> bool {
-        let Some(colors) = self.index_of(key).map(|index| self.albums[index].colors) else { return false };
-        let content = Content::Group(GroupBody::new(details, self.metrics.cover, colors));
+        let content = Content::Group(GroupBody::new(details, self.metrics.cover));
         self.open_content(key, content, clock, now)
     }
 
@@ -2373,6 +2369,7 @@ impl Model {
                 key,
                 album,
                 content,
+                tint: CoverGlide::new(self.albums[album].colors),
                 from_height: 0.0,
                 progress: Tween::fixed(1.0),
                 closing: false,
@@ -2422,6 +2419,7 @@ impl Model {
                     key,
                     album,
                     content,
+                    tint: CoverGlide::new(self.albums[album].colors),
                     from_height: 0.0,
                     progress,
                     closing: false,
@@ -2869,9 +2867,10 @@ impl Model {
         let mut tint_moving = false;
         let tiles = &self.albums;
         for panel in &mut self.panels {
-            let tile = tiles.get(panel.album).map(|tile| tile.colors);
+            let Some(tile) = tiles.get(panel.album) else { continue };
+            let mut wanted = tile.colors;
             let animate_ring = animate_strip && !panel.closing;
-            if let (Some(group), Some(tile)) = (panel.group_mut(), tile) {
+            if let Some(group) = panel.group_mut() {
                 if group.card_motion.done(now) {
                     group.closing_card = None;
                 } else {
@@ -2883,13 +2882,14 @@ impl Model {
                     group.ring.0.snap(0.0);
                     group.ring.1.snap(0.0);
                 }
-                let wanted = match group.details.albums.get(group.selected) {
-                    Some(album) if group.entered => album.colors,
-                    _ => tile,
-                };
-                group.tint.head_for(wanted, clock, now);
-                tint_moving |= group.tint.moving(now);
+                if group.entered
+                    && let Some(album) = group.details.albums.get(group.selected)
+                {
+                    wanted = album.colors;
+                }
             }
+            panel.tint.head_for(wanted, clock, now);
+            tint_moving |= panel.tint.moving(now);
         }
         self.hand_ring_over(clock, now);
         let ring_moving = self.ring.0.settle(now) | self.ring.1.settle(now);
@@ -4009,6 +4009,26 @@ mod tests {
     }
 
     #[test]
+    fn late_cover_colors_glide_into_an_open_album() {
+        let (mut model, clock) = grid();
+        let key = AlbumKey(0);
+        let before = model.albums[0].colors;
+        model.open(key, details(3), &clock, Time(1.));
+        let target = CoverColors::single(Rgb::hex(0x20acab));
+        model.set_colors(key, target);
+        model.prepare(Time(2.), WIDTH, HEIGHT, 0., &clock);
+        let tint = |model: &Model, now| model.open_panel().unwrap().tint.at(now);
+        assert_eq!(tint(&model, Time(2.)), before);
+        let middle = tint(&model, Time(2.4));
+        assert_ne!(middle, before);
+        assert_ne!(middle, target);
+        model.set_colors(key, before);
+        model.prepare(Time(2.4), WIDTH, HEIGHT, 0., &clock);
+        assert_eq!(tint(&model, Time(2.4)), middle);
+        assert_eq!(tint(&model, Time(3.2)), before);
+    }
+
+    #[test]
     fn the_panel_of_a_group_takes_the_colours_of_the_album_under_the_cursor() {
         let (mut model, clock) = grid();
         let mut details = group(1000..1004);
@@ -4016,7 +4036,7 @@ mod tests {
         model.select(0, &clock, Time(0.5));
         model.open_group(AlbumKey(0), details, &clock, Time(1.0));
         model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
-        let tint = |model: &Model, now| model.open_panel().and_then(Panel::group).map(|group| group.tint.at(now));
+        let tint = |model: &Model, now| model.open_panel().map(|panel| panel.tint.at(now));
         assert_eq!(tint(&model, Time(1.0)), Some(model.albums[0].colors), "the group's own at first");
         model.step(GridStep::Down, &clock, Time(2.0));
         model.step(GridStep::Right, &clock, Time(2.0));

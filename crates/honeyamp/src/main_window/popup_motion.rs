@@ -156,6 +156,11 @@ impl PopupMotion {
         self.0.borrow_mut().value(key.into(), active)
     }
 
+    pub(super) fn disclosure(&self, expanded: bool) -> f32 {
+        let motion = Motion { seconds: 0.22, ..Motion::SIDEBAR };
+        self.0.borrow_mut().animate("technical".into(), f32::from(expanded), motion, false)
+    }
+
     pub(super) fn dimension(&self, key: String, target: f32) -> f32 {
         self.0.borrow_mut().animate(key, target, Motion::SIDEBAR, false)
     }
@@ -300,6 +305,22 @@ mod tests {
         assert_eq!(state.bounds(), state.target);
         state.target = None;
         assert!(state.bounds().is_none());
+    }
+
+    #[test]
+    fn disclosure_reverses_at_the_current_height_and_respects_reduced_motion() {
+        let popup = PopupMotion::default();
+        assert_eq!(popup.disclosure(false), 0.);
+        assert_eq!(popup.disclosure(true), 0.);
+        popup.0.borrow_mut().now = Time(0.11);
+        let half = popup.disclosure(true);
+        assert!((half - 0.5).abs() < 0.001);
+        assert_eq!(popup.disclosure(false), half);
+        popup.0.borrow_mut().now = Time(0.22);
+        assert!(popup.disclosure(false) < half);
+        popup.0.borrow_mut().reduced = true;
+        assert_eq!(popup.disclosure(true), 1.);
+        assert_eq!(popup.disclosure(false), 0.);
     }
 
     #[test]

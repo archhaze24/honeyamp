@@ -10,6 +10,8 @@ pub(super) struct Pictures {
     loading: HashSet<AlbumKey>,
     generation: u64,
     blocks: Vec<(u64, i64)>,
+    stations: Vec<u64>,
+    station_image: Option<Arc<RenderImage>>,
     queue_generation: u64,
 }
 
@@ -161,7 +163,19 @@ impl MainWindow {
                 Some((block.id.0, id))
             })
             .collect();
-        if self.playlists.art.blocks != blocks {
+        let stations: Vec<_> = queue
+            .albums
+            .iter()
+            .filter(|block| {
+                block.playlist
+                    && block.tracks.iter().any(|row| {
+                        row.remote.as_ref().is_some_and(|r| r.station_id.is_some() || r.radio_cursor.is_some())
+                    })
+            })
+            .map(|block| block.id.0)
+            .collect();
+        if self.playlists.art.blocks != blocks || self.playlists.art.stations != stations {
+            self.playlists.art.stations = stations;
             self.playlists.art.blocks = blocks;
             self.refresh_queue_art(cx);
         }
@@ -170,8 +184,13 @@ impl MainWindow {
     pub(super) fn refresh_queue_art(&mut self, cx: &mut Context<Self>) {
         let art = &mut self.playlists.art;
         art.queue_generation += 1;
+        if !art.stations.is_empty() && art.station_image.is_none() {
+            art.station_image = crate::main_window::source::station_thumbnail();
+        }
+        let stations: HashMap<_, _> =
+            art.stations.iter().filter_map(|&id| Some((id, art.station_image.clone()?))).collect();
         if art.blocks.is_empty() || !app::state(cx).config.library.playlists {
-            self.queue.update(cx, |q, cx| q.set_playlist_headers(HashMap::new(), cx));
+            self.queue.update(cx, |q, cx| q.set_playlist_headers(stations, cx));
             return;
         }
         let generation = art.queue_generation;
@@ -195,9 +214,10 @@ impl MainWindow {
             headers
         });
         cx.spawn(async move |this, cx| {
-            let headers = job.await;
+            let mut headers = job.await;
             let _ = this.update(cx, |this, cx| {
                 if this.playlists.art.queue_generation == generation {
+                    headers.extend(stations);
                     this.queue.update(cx, |queue, cx| queue.set_playlist_headers(headers, cx));
                 }
             });

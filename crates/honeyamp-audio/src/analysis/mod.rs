@@ -4,4 +4,4 @@ mod tap;
 mod waveform;
 
 pub use self::tap::SpectrumTap;
-pub use self::waveform::{Peaks, waveform_peaks};
+pub use self::waveform::{Peaks, stream_peaks, waveform_peaks};

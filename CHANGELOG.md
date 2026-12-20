@@ -15,14 +15,17 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 ### Added
 
 - Type `:source` to switch between your local library and music plugins. Each source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
-- Music sources can show chart positions, artist profiles and shortcuts above the results. Press ↑ from the first row or an empty result to reach the shortcuts or search categories. Use ← and → to choose one and Enter to open it. Press ↓ to return to the results.
+- In a music service, Command+number on macOS or Alt+number on Windows and Linux selects a service tab.
+- Search a service catalog with `/`. Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to see matches from your collection first when supported.
+- On supported services, choose **Show All** in an artist profile or a search result to open the full section. With the keyboard, select an item in the section, press `M` and choose **Show All**. Click a popular track or press Enter to play the list from that track.
 - Select a radio station in a music source and press Enter to start a queue of recommended tracks. Its card shows the current track. Press Enter again to pause or resume.
 - If you allow [LRCLIB](docs/playback.md#lyrics-from-lrclib) in Settings → Plugins, honeyamp automatically looks up lyrics for streamed tracks. Use `:lyrics-source local` to skip automatic lookups for one track.
-- Each radio session or playlist you start from a music source stays together in the queue. The player draws the waveform as it decodes the stream and shows cover art, artist and album links, and bitrate when the source supplies them.
+- Each radio session or playlist you start from a music source stays together in the queue. The player shows cover art, artist and album links, and bitrate when the source supplies them.
 - Some plugins require [app registration](docs/plugins.md#account-sign-in). If a code appears during sign-in, click it or press Enter to copy it, then paste it in the browser. Press Esc to cancel.
 - In Settings → Network, check how much music, cover art and metadata honeyamp has cached. The music limit defaults to 5 GiB. Set it to 0 to clear and disable the music cache. Streaming still requires an internet connection.
 - Press `:` and type `dig 40 genre:shoegaze` to see up to three shoegaze albums, each at most 40 minutes long. Change the minutes, combine [search filters](docs/search.md#field-filters) or leave them out. With plain text, closer matches come first. Among equal matches, unplayed albums come first, then those you heard longest ago. Press Enter to play the selected album.
-- The library filter puts matches in the current tab's names first. In Artists, `radio` finds Radiohead before artists with a track called "Radio".
+- With the music cache on, honeyamp can load a whole streamed track in the background to draw its waveform and scale the spectrum. To save data, turn off **Analyse full streamed tracks** in Settings → Network.
+- Library search puts matches in the current tab's names first. In Artists, `radio` finds Radiohead before artists with a track called "Radio".
 - The spectrum uses a single scale when a full track waveform is available. Replaying a chorus gives the same peaks.
 - Type `:debug` to see CPU use by thread group, including a separate total for plugins.
 - On music services that support likes, click the heart or press `L` to like or unlike the selected track, album or artist. In the queue, select a track first. Local files have no likes.

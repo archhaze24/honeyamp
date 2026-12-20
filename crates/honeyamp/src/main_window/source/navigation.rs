@@ -27,8 +27,13 @@ impl Browser {
         if !self.history.is_empty() {
             controls.push((tr("source-back").into(), Control::Back));
         }
-        let labels = loc.page.categories.iter().map(|c| &c.title).chain(loc.page.links.iter().map(|l| &l.title));
-        controls.extend(labels.enumerate().map(|(i, title)| (title.clone(), Control::Destination(i))));
+        controls
+            .extend(loc.page.categories.iter().enumerate().map(|(i, c)| (c.title.clone(), Control::Destination(i))));
+        for (i, link) in loc.page.links.iter().enumerate() {
+            if !loc.page.sections.iter().any(|section| section.title == link.title) {
+                controls.push((link.title.clone(), Control::Destination(loc.page.categories.len() + i)));
+            }
+        }
         if loc.page.heading.is_some() && loc.page.items.iter().any(|i| i.play && i.kind == Kind::Track) {
             controls.push((tr("ui-play").into(), Control::Play { shuffle: false }));
             controls.push((tr("platform-shuffle").into(), Control::Play { shuffle: true }));
@@ -48,6 +53,11 @@ impl Browser {
 }
 
 impl Location {
+    pub(super) fn section_link(&self, index: usize) -> Option<&str> {
+        let section = self.page.sections.get(index)?;
+        self.page.links.iter().find(|link| link.title == section.title).map(|link| link.id.as_str())
+    }
+
     fn selected_category(&self) -> Option<usize> {
         let selected = self.page.selected_category.as_ref()?;
         self.page.categories.iter().position(|c| &c.prefix == selected)
@@ -57,7 +67,10 @@ impl Location {
         if let Some(category) = self.page.categories.get(index) {
             return Some(Request::Search { query: format!("{}{}", category.prefix, self.query()), cursor: None });
         }
-        self.page.links.get(index).map(|link| Request::Detail { id: link.id.clone(), cursor: None })
+        self.page
+            .links
+            .get(index - self.page.categories.len())
+            .map(|link| Request::Detail { id: link.id.clone(), cursor: None })
     }
 
     pub(super) fn focus_navigation(&mut self, index: Option<usize>, cx: &mut Context<MainWindow>) {
@@ -95,6 +108,36 @@ impl MainWindow {
         }
     }
 
+    pub(super) fn show_section(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(loc) = &mut self.source.current else { return };
+        let Some(id) = loc.section_link(index).map(str::to_owned) else { return };
+        if let Some(provider) = self.source.selected.clone() {
+            loc.focus_navigation(None, cx);
+            self.open_source_detail(&provider, id, window, cx);
+        }
+    }
+
+    pub(crate) fn open_source_release(
+        &mut self,
+        provider: &api::SourceId,
+        album: String,
+        artist: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(artist) = artist
+            && self.source.descriptor.as_ref().is_some_and(|d| d.artist_release)
+            && artist.len() + album.len() < 256
+        {
+            let id = format!("{artist}:{album}");
+            if self.open_source_detail(provider, id, window, cx) {
+                self.source.release = Some((artist, album));
+            }
+        } else {
+            self.open_source_detail(provider, album, window, cx);
+        }
+    }
+
     pub(crate) fn open_source_detail(
         &mut self,
         provider: &api::SourceId,
@@ -102,11 +145,14 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.source.selected.as_ref() != Some(provider)
-            || api::selected_source(cx).as_ref() != Some(provider)
-            || self.source.descriptor.is_none()
-        {
+        if self.source.selected.as_ref() != Some(provider) || api::selected_source(cx).as_ref() != Some(provider) {
             return false;
+        }
+        if self.source.descriptor.is_none() {
+            if self.source.busy {
+                self.source.pending_detail = Some(id);
+            }
+            return self.source.busy;
         }
         if !self.source.active {
             self.source_tab(self.source.tab, window, cx);
@@ -132,7 +178,8 @@ impl MainWindow {
                     fastrand::shuffle(&mut tracks);
                 }
                 self.focus_grid(window, cx);
-                return self.play_source_tracks(tracks, Command::PlayAlbum, None, cx);
+                self.source.show_loading(None, true, cx);
+                return self.play_source_tracks(tracks, 0, Command::PlayAlbum, None, cx);
             }
             Control::Action(action) => {
                 if let Some(subject) = loc.page.subject.as_deref()
@@ -206,6 +253,9 @@ impl MainWindow {
             }
             _ => return false,
         };
+        if next.is_some() && loc.page.subject.as_deref().is_some_and(|item| item.kind == Kind::Artist) {
+            loc.native.scroll.scroll_to_top_of_item(0);
+        }
         loc.focus_navigation(next, cx);
         self.center.update(cx, |_, cx| cx.notify());
         true
@@ -260,18 +310,12 @@ pub(super) fn header(
         let button = if matches!(&control, Control::Action(id) if id == "like" || id == "unlike")
             && let Some(subject) = loc.page.subject.as_deref()
         {
-            honeyamp_ui::controls::like_button(
-                ("source-navigation", i),
-                subject.liked == Some(true),
-                title.into(),
-                window,
-                cx,
-            )
-            .on_click(move |_, w, cx| {
-                cx.stop_propagation();
-                pick.update(cx, |m, cx| m.follow_navigation(i, w, cx));
-            })
-            .into_any_element()
+            honeyamp_ui::controls::like_button(("source-navigation", i), subject.liked == Some(true), window, cx)
+                .on_click(move |_, w, cx| {
+                    cx.stop_propagation();
+                    pick.update(cx, |m, cx| m.follow_navigation(i, w, cx));
+                })
+                .into_any_element()
         } else {
             Button::new(("source-navigation", i), title)
                 .style(style)

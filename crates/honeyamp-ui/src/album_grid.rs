@@ -45,7 +45,7 @@ pub use panel::{AlbumDetails, AlbumTrack, GroupAlbum, GroupDetails, MetaPart, Pa
 use panel::{GroupGeometry, PanelGeometry, PanelLine, ink};
 
 use crate::{
-    controls::{Button, ButtonStyle, button_surface, hover_surface},
+    controls::{Button, ButtonStyle, button_surface, focus_fade, hover_surface},
     icon::{Icon, icon},
     images::ImageStore,
     marquee,
@@ -559,10 +559,12 @@ impl PlaylistPress {
 
 /// The album grid view.
 pub struct AlbumGrid {
-    likes: std::collections::HashMap<(AlbumKey, Option<usize>), (bool, SharedString)>,
+    loading: crate::loading::Loading<(AlbumKey, Option<usize>)>,
+    likes: std::collections::HashMap<(AlbumKey, Option<usize>), bool>,
     liked_collection: bool,
     model: Model,
     cursor_enabled: bool,
+    appended: Option<(usize, Tween)>,
     panel_end: Option<bool>,
     playlist_editing: bool,
     playlist_press: Option<PlaylistPress>,
@@ -663,6 +665,18 @@ impl Focusable for AlbumGrid {
 }
 
 impl AlbumGrid {
+    /// Update progress on album tiles or individual tracks in an open panel.
+    pub fn set_loading(
+        &mut self,
+        loading: &crate::loading::Loading<(AlbumKey, Option<usize>)>,
+        cx: &mut Context<Self>,
+    ) {
+        if &self.loading != loading {
+            self.loading.clone_from(loading);
+            cx.notify();
+        }
+    }
+
     /// Place the keyboard menu on the same element as the focus ring.
     pub fn menu_anchor(&self) -> Option<gpui::Point<Pixels>> {
         let bounds = self.cursor_mark.get()?.bounds;
@@ -675,7 +689,9 @@ impl AlbumGrid {
         crate::spectrum::observe(cx);
         Self {
             model: Model::new(albums),
+            loading: Default::default(),
             cursor_enabled: true,
+            appended: None,
             likes: Default::default(),
             liked_collection: false,
             panel_end: None,
@@ -721,7 +737,7 @@ impl AlbumGrid {
     /// Only provider items with a declared action have a heart.
     pub fn set_track_likes(
         &mut self,
-        likes: std::collections::HashMap<(AlbumKey, Option<usize>), (bool, SharedString)>,
+        likes: std::collections::HashMap<(AlbumKey, Option<usize>), bool>,
         liked_collection: bool,
         cx: &mut Context<Self>,
     ) {
@@ -739,21 +755,18 @@ impl AlbumGrid {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Stateful<Div>> {
-        let (liked, label) = self.likes.get(&(key, track))?;
-        Some(
-            crate::controls::like_button(
-                ("like", track.map_or(key.0, |i| u64::MAX - i as u64)),
-                *liked,
-                label.clone(),
-                window,
-                cx,
-            )
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+        let liked = self.likes.get(&(key, track))?;
+        let id: gpui::ElementId = match track {
+            Some(row) => (SharedString::from(format!("track-like-{}", key.0)), row).into(),
+            None => ("tile-like", key.0).into(),
+        };
+        Some(crate::controls::like_button(id, *liked, window, cx).on_click(cx.listener(
+            move |this, _: &ClickEvent, window, cx| {
                 cx.stop_propagation();
                 window.focus(&this.focus, cx);
                 cx.emit(LikeEvent(key, track));
-            })),
-        )
+            },
+        )))
     }
 
     /// Follow the same keyboard focus and sidebar animation as the library.
@@ -854,6 +867,15 @@ impl AlbumGrid {
         self.set_albums_with_selection(albums, None, cx);
     }
 
+    /// Fade in a new page without dimming the rows already on screen.
+    pub fn extend_page(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
+        let start = self.len();
+        self.set_albums(albums, cx);
+        if self.len() > start {
+            self.appended = Some((start, Clock::global(cx).tween(0., 1., Motion::FADE)));
+        }
+    }
+
     /// Keep the cursor on a newly inserted tile when it replaces an action tile.
     pub fn set_albums_with_selection(
         &mut self,
@@ -862,6 +884,7 @@ impl AlbumGrid {
         cx: &mut Context<Self>,
     ) {
         self.visual.albums_changed = true;
+        self.appended = None;
         if albums.is_empty() {
             self.swipe.clear();
         }
@@ -1021,6 +1044,11 @@ impl AlbumGrid {
     /// Marks the playing track in the open panel of `album`, if that panel is open.
     pub fn set_playing_track(&mut self, album: AlbumKey, track: Option<usize>, cx: &mut Context<Self>) {
         self.apply(cx, |model, _| model.set_playing_track(album, track));
+    }
+
+    /// Current colours of the tile, including any measured cover colours.
+    pub fn tile_colors(&self, key: AlbumKey) -> Option<CoverColors> {
+        Some(self.model.albums.get(self.index_of(key)?)?.colors)
     }
 
     /// Changes the colours of a tile or an album of an open group, for instance once
@@ -1598,6 +1626,14 @@ impl AlbumGrid {
                     Title::Plain
                 };
                 let caption = (place.top + place.side < height || title != Title::Plain).then_some(title);
+                let mut opacity = opacity;
+                if let Some((start, fade)) = self.appended
+                    && album >= start
+                    && !fade.done(frame.now)
+                {
+                    opacity *= fade.value(frame.now);
+                    animating = true;
+                }
                 let (cell, fading) = self.render_cell(album, place, opacity, caption, layout, &frame, window, cx);
                 animating |= fading;
                 content.push(cell);
@@ -1608,7 +1644,8 @@ impl AlbumGrid {
         // cell is drawn, also while the cells glide to new columns, so that it never
         // leaves its cell or blinks.
         let model = &self.model;
-        if self.cursor_enabled && !model.albums.is_empty() {
+        let section = focus_fade("grid-section", self.cursor_enabled, window, cx);
+        if section > 0. && !model.albums.is_empty() {
             let (offset_x, offset_y) = (model.ring.0.value(now), model.ring.1.value(now));
             let outset = RING_GAP + RING_WIDTH;
             let place = selected_place.unwrap_or(Place {
@@ -1621,7 +1658,7 @@ impl AlbumGrid {
             let side = place.side + 2.0 * outset;
             // Bright while the keyboard is on the tile, dim while it is elsewhere, and
             // gone while the cursor is inside a panel: one cursor on screen.
-            let shown = model.ring_shown(now);
+            let shown = model.ring_shown(now) * section;
             let on_tile = grid_focused && model.focus() == GridFocus::Tiles;
             if on_tile {
                 let ring = Bounds::new(
@@ -1636,7 +1673,12 @@ impl AlbumGrid {
                 // cursor landed; with reduced motion it only brightens.
                 let pulse = model.ring_pulse(now);
                 let grow = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse * side * PULSE_GROWTH / 2.0 };
-                let visible = (if on_tile { 1.0 } else { 0.55 } + 0.45 * pulse).min(1.0) * shown;
+                let bright = self.focus.is_focused(window) && model.focus() == GridFocus::Tiles;
+                let visible = (if bright { 1.0 } else { 0.55 } + 0.45 * pulse).min(1.0) * shown;
+                // The first row has only one pixel outside the ring. Keep
+                // the light inside it, including during a sidebar resize.
+                let mut glow = theme::glow(palette.white((0.3 + 0.35 * pulse) * visible), 18.0 + 8.0 * pulse, 0.0);
+                glow[0].inset = true;
                 content.push(
                     div()
                         .absolute()
@@ -1646,7 +1688,7 @@ impl AlbumGrid {
                         .rounded(px(radius::COVER + outset + grow))
                         .border(px(RING_WIDTH))
                         .border_color(Rgba { a: visible, ..palette.text })
-                        .shadow(theme::glow(palette.white((0.3 + 0.35 * pulse) * visible), 30.0 + 16.0 * pulse, 0.0))
+                        .shadow(glow)
                         .into_any_element(),
                 );
             }
@@ -1933,17 +1975,22 @@ impl AlbumGrid {
                 }
             }))
             .child(art)
-            .children(
-                self.like_control(key, None, window, cx)
-                    .filter(|_| {
-                        !self.liked_collection
-                            || self.pointer_tile == Some(key)
-                            || (self.cursor_enabled && self.focus.is_focused(window) && self.model.selected == index)
-                    })
-                    .map(|heart| {
-                        div().absolute().top_1().right_1().rounded_full().bg(palette.black(0.62)).child(heart)
-                    }),
-            )
+            .children(self.loading.indicator((key, None), frame.now, window, cx).map(|i| i.cover(side)))
+            .children(self.like_control(key, None, window, cx).and_then(|heart| {
+                let show = !self.liked_collection
+                    || (self.cursor_enabled && self.focus.is_focused(window) && self.model.selected == index);
+                let amount = focus_fade(("tile-heart", key.0), show, window, cx).max(hover);
+                (amount > 0. || self.pointer_tile == Some(key)).then(|| {
+                    div()
+                        .absolute()
+                        .top_1()
+                        .right_1()
+                        .rounded_full()
+                        .opacity(amount)
+                        .bg(palette.black(0.62))
+                        .child(heart)
+                })
+            }))
             .children(self.visual.cover(Scope::Tiles, index, key, side, frame))
             .children(notes);
         let Some(title) = caption else {
@@ -2001,14 +2048,7 @@ impl AlbumGrid {
         let mut overlay = None;
         let PanelPlace { top, shown, .. } = place;
         let palette = &frame.palette;
-        let album_index = panel.album;
-        let album = &self.model.albums[album_index];
-        // A group's panel takes the colours of the album the cursor is on.
-        let colors = match &panel.content {
-            Content::Group(group) => group.tint.at(frame.now),
-            Content::Album(_) => album.colors,
-        };
-        let colors = PanelColors::of(colors);
+        let colors = PanelColors::of(panel.tint.at(frame.now));
         let width = layout.width - 2.0 * self.model.metrics.pad_x;
         let reduce = Clock::global(cx).reduce_motion();
         let viewport = layout.height;
@@ -2468,7 +2508,7 @@ impl AlbumGrid {
                     && body.row_offset(row, frame.now).abs() > 0.01;
                 let line = line
                     .when(lift, |line| {
-                        let tint = PanelColors::of(self.model.albums[panel.album].colors).at(0.5);
+                        let tint = PanelColors::of(panel.tint.at(frame.now)).at(0.5);
                         let base = crate::tint::over(tint, palette.ground);
                         line.bg(mix(base, palette.text, 0.08))
                     })
@@ -2537,9 +2577,12 @@ impl AlbumGrid {
                             dim_shift,
                             palette,
                             info,
+                            self.loading.indicator((key, Some(track_index)), frame.now, window, cx),
                             self.like_control(key, Some(track_index), window, cx).map(|heart| {
-                                let liked = self.likes[&(key, Some(track_index))].0;
-                                heart.opacity(if liked || drawn { 1. } else { hover })
+                                let liked = self.likes[&(key, Some(track_index))];
+                                heart.opacity(
+                                    focus_fade((track_id.clone(), track_index), liked || cursor, window, cx).max(hover),
+                                )
                             }),
                         );
                         if self.playlist_editing && self.open_album() == Some(key) && self.visual_count().is_none() {
@@ -3022,6 +3065,7 @@ fn track_line(
     dim_shift: f32,
     palette: &Palette,
     info: Option<(&TrackSource, Div, f32)>,
+    loading: Option<crate::loading::Indicator>,
     heart: Option<gpui::Stateful<Div>>,
 ) -> gpui::Stateful<Div> {
     let white = |alpha: f32| palette.white(alpha);
@@ -3129,7 +3173,8 @@ fn track_line(
                 .top(px(dim_shift))
                 .font_features(tabular())
                 .text_color(white(ink::DURATION))
-                .child(track.duration.clone()),
+                .child(div().opacity(loading.map_or(1., |i| 1. - i.alpha)).child(track.duration.clone()))
+                .children(loading.map(|i| i.ring(14., white(1.)).absolute().right_0().top_0())),
         )
 }
 

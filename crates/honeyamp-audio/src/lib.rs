@@ -30,7 +30,7 @@ mod pipeline;
 mod resample;
 mod wav;
 
-pub use crate::analysis::{Peaks, SpectrumTap, waveform_peaks};
+pub use crate::analysis::{Peaks, SpectrumTap, stream_peaks, waveform_peaks};
 pub use crate::decode::StreamSource;
 pub use crate::engine::{
     DeviceChange, Engine, EngineConfig, EngineReading, EngineStats, OutputDelay, PlaybackState, Position, Track,

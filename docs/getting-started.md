@@ -199,9 +199,9 @@ To try the interface with made-up albums and simulated playback, run `honeyamp -
 | Shift+Enter | Play the selected album or group |
 | Space | Play or pause |
 | `]` `[` | Next and previous track |
-| `/` | Filter the view as you type |
-| Command+Shift+F (macOS), Alt+Shift+F (Windows and Linux by default) | Open library search, also available from the title-bar magnifying glass |
-| Option+Space (macOS), Ctrl+Alt+Space (Windows and Linux) | Open or close library search from any application |
+| `/` | Search the local view or the service catalog |
+| Command+Shift+F (macOS), Alt+Shift+F (Windows and Linux by default) | Search the selected source, also available from the title-bar magnifying glass |
+| Option+Space (macOS), Ctrl+Alt+Space (Windows and Linux) | Open or close search from any application |
 | `:` | The command palette |
 | `?` | All keys |
 

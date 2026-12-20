@@ -1,7 +1,7 @@
 //! A queue click names the displayed occurrence. Never use the browser cursor
 //! to choose a track for a provider action.
 use super::{Item, Kind, MainWindow, PlayerRequest, Remote, api, player};
-use gpui::{Context, SharedString};
+use gpui::Context;
 use honeyamp_core::player::PlayerState;
 use honeyamp_plugins::source::ItemState;
 
@@ -37,8 +37,7 @@ impl MainWindow {
                 return None;
             }
             let action = remote.like_action()?;
-            let (_, label) = actions.iter().find(|(name, _)| name == action)?;
-            Some((remote.liked.unwrap_or(false), SharedString::from(label.clone())))
+            actions.iter().any(|(name, _)| name == action).then_some(remote.liked.unwrap_or(false))
         };
         let playing = state.now_playing.as_ref().and_then(|now| now.remote.as_deref()).and_then(button);
         let likes = if actions.is_empty() {

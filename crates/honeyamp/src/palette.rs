@@ -233,7 +233,8 @@ impl Palette {
             self.selected = (searched && !self.rows.is_empty()).then_some(0);
             return;
         }
-        self.dig = dig::Dig::new(text, self.dig.as_ref());
+        let local = crate::api::active_library(cx).is_none();
+        self.dig = if local { dig::Dig::new(text, self.dig.as_ref()) } else { None };
         if self.dig.is_some() {
             self.suggestions.clear();
             self.selected = None;
@@ -251,11 +252,16 @@ impl Palette {
         let actions = crate::api::plugin_actions(cx);
         self.aliases = crate::api::plugin_aliases(cx);
         with_usage(cx, |usage| self.list_commands(text, &names, actions, usage, now));
-        self.filter_source_commands(text, crate::api::selected_source(cx).is_some(), crate::api::supports_likes(cx));
+        self.filter_source_commands(
+            text,
+            crate::api::selected_source(cx).is_some(),
+            crate::api::supports_likes(cx),
+            local,
+        );
     }
 
-    fn filter_source_commands(&mut self, text: &str, selected: bool, likes: bool) {
-        for (line, visible) in [("resume-library", selected), ("like", likes)] {
+    fn filter_source_commands(&mut self, text: &str, selected: bool, likes: bool, local: bool) {
+        for (line, visible) in [("resume-library", selected), ("like", likes), ("dig ", local)] {
             if !visible && let Some(i) = self.suggestions.iter().position(|row| row.line == line) {
                 self.suggestions.remove(i);
                 if i < self.recent {
@@ -1001,7 +1007,7 @@ mod tests {
     fn only_a_source_with_like_actions_lists_the_toggle() {
         for (selected, likes) in [(false, false), (true, false), (true, true)] {
             let mut palette = palette_for("");
-            palette.filter_source_commands("", selected, likes);
+            palette.filter_source_commands("", selected, likes, true);
             assert_eq!(palette.suggestions.iter().any(|row| row.line == "like"), likes);
             assert_eq!(palette.suggestions.iter().any(|row| row.line == "resume-library"), selected);
         }

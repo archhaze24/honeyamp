@@ -101,11 +101,11 @@ impl Shape {
             let glow = BoxShadow {
                 color: white(self.glow_alpha).into(),
                 offset: point(px(0.0), px(0.0)),
-                blur_radius: px(30.0),
+                blur_radius: px(18.0),
                 spread_radius: px(0.0),
-                inset: false,
+                inset: true,
             };
-            window.paint_drop_shadows(self.bounds, radius, &[glow]);
+            window.paint_inset_shadows(self.bounds, radius, &[glow]);
         }
         window.paint_quad(quad(
             self.bounds,

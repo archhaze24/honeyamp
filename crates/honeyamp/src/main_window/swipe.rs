@@ -13,6 +13,7 @@ impl MainWindow {
             self.panel_swipe = None;
         } else if self.panel_swipe.is_none() {
             let grid = self.grid.read(cx).swipe_bounds();
+            let source = self.center.read(cx).source_swipe.bounds();
             let player = self.player_bar.read(cx).swipe_bounds();
             let lyrics = self.screen.read(cx).swipe_bounds();
             let surfaces = move || {
@@ -23,7 +24,7 @@ impl MainWindow {
                     bottom: f64::from(f32::from(bounds.bottom())),
                 };
                 SwipeSurfaces {
-                    views: grid.get().map(rect),
+                    views: source.get().or_else(|| grid.get()).map(rect),
                     player_track: player.get().map(rect),
                     fullscreen_track: lyrics.get().map(rect),
                 }
@@ -84,7 +85,11 @@ impl MainWindow {
         match surface {
             SwipeSurface::Views => {
                 appearance.trackpad_view_swipes
-                    && (config.views.len() > 1 || config.playlist_tab().is_some())
+                    && (if self.source.active {
+                        self.title.read(cx).source_tabs.as_ref().is_some_and(|(tabs, _)| tabs.len() > 1)
+                    } else {
+                        config.views.len() > 1 || config.playlist_tab().is_some()
+                    })
                     && !self.screen_shown
                     && self.shell.read(cx).takeover().is_none()
             }
@@ -159,6 +164,11 @@ impl MainWindow {
         use crate::platform::panel_swipe::SwipeSurface;
 
         match surface {
+            SwipeSurface::Views if self.source.active => self.center.update(cx, |center, cx| {
+                if center.source_swipe.set_progress(progress, Clock::global(cx)) {
+                    cx.notify();
+                }
+            }),
             SwipeSurface::Views => self.grid.update(cx, |view, cx| view.set_swipe_progress(progress, cx)),
             SwipeSurface::PlayerTrack => self.player_bar.update(cx, |view, cx| view.set_swipe_progress(progress, cx)),
             SwipeSurface::FullscreenTrack => self.screen.update(cx, |view, cx| view.set_swipe_progress(progress, cx)),
