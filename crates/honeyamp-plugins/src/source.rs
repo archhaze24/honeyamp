@@ -87,6 +87,10 @@ pub struct Heading {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Page {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prefetch_albums: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recent_title: Option<String>,
     /// Ordered occurrences. A playlist may contain the same track more than once.
     pub items: Vec<Item>,
     pub next_cursor: Option<String>,
@@ -167,6 +171,11 @@ impl Layout {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
+    /// Optional queue metadata, never included in disk previews or action payloads.
+    #[serde(skip_serializing)]
+    pub queue_metadata: Option<Box<StreamMetadata>>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub explicit: bool,
     pub id: String,
     pub kind: Kind,
     pub title: String,
@@ -207,6 +216,11 @@ fn valid_actions(actions: &[String]) -> bool {
 }
 
 impl Item {
+    /// Keep the content rating out of search keys and playback metadata.
+    pub fn display_title(&self) -> String {
+        if self.explicit { format!("{}  🅴", self.title) } else { self.title.clone() }
+    }
+
     /// This filter can only narrow the actions declared in the manifest.
     pub fn allows_action(&self, action: &str) -> bool {
         self.actions.as_ref().is_none_or(|ids| ids.iter().any(|id| id == action))
@@ -550,6 +564,9 @@ impl Request {
         }
         if minor >= 3 && matches!(self, Self::Search { .. } | Self::Browse { .. } | Self::Detail { .. }) {
             params["rank"] = json!(true);
+            params["explicit"] = json!(true);
+            params["cache_reads"] = json!(true);
+            params["queue_metadata"] = json!(true);
             params["action_labels"] = json!(true);
             if !matches!(self, Self::Search { .. }) {
                 params["liked_collection"] = json!(true);
@@ -634,6 +651,11 @@ impl Request {
                 let page: Page = serde_json::from_value(value).map_err(|_| error)?;
                 let mut ids = BTreeSet::new();
                 if page.links.len() > 8
+                    || (page.prefetch_albums && !matches!(self, Self::Browse { .. } | Self::Detail { .. }))
+                    || page
+                        .recent_title
+                        .as_ref()
+                        .is_some_and(|s| !matches!(self, Self::Browse { cursor: None, .. }) || !valid_text(s, 128))
                     || (page.liked_collection && !matches!(self, Self::Browse { .. } | Self::Detail { .. }))
                     || page.action_labels.len() > 32
                     || page
@@ -643,7 +665,7 @@ impl Request {
                     || page.subject.as_ref().is_some_and(|item| {
                         !matches!(self, Self::Detail { id, .. } if id == &item.id)
                             || page.heading.is_none()
-                            || item.play
+                            || (item.play && item.kind != Kind::Track)
                             || page.form.is_some()
                     })
                     || page.categories.len() > 8
@@ -684,6 +706,10 @@ impl Request {
                     || page.sections.iter().any(|s| s.start >= page.items.len() || !valid_text(&s.title, 128))
                     || page.items.iter().chain(page.subject.as_deref()).any(|item| {
                         item.actions.as_deref().is_some_and(|ids| !valid_actions(ids))
+                            || item
+                                .queue_metadata
+                                .as_ref()
+                                .is_some_and(|meta| item.kind != Kind::Track || !item.play || !meta.valid())
                             || item.disc == Some(0)
                             || item.number == Some(0)
                             || item.rank == Some(0)
@@ -817,6 +843,17 @@ mod tests {
             play.localized_params(2, Some("ru")).unwrap(),
             json!({"id":"song","stream_details":true,"item_actions":true})
         );
+    }
+
+    #[test]
+    fn queue_metadata_stays_out_of_previews_and_cannot_supply_a_url() {
+        let req = Request::Browse { tab: "tracks".into(), cursor: None };
+        let mut page = json!({"items":[{"kind":"track","id":"one","title":"Rain","play":true,
+            "queue_metadata":{"title":"Rain","artist":"Sky","album":"Sea","extension":"mp3","duration_ms":1000}}]});
+        let reply = req.reply(page.clone()).unwrap();
+        assert!(reply.into_value()["items"][0].get("queue_metadata").is_none());
+        page["items"][0]["queue_metadata"]["url"] = json!("https://example.org/song");
+        assert!(req.reply(page).is_err());
     }
 
     #[test]

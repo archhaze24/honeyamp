@@ -546,7 +546,7 @@ pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Opt
                     && block.tracks.first().and_then(|t| t.remote.as_ref()).is_none_or(|r| r.artwork.is_none()),
                 id: block.id.0,
                 title: block.title.clone().into(),
-                artist: if block.playlist {
+                artist: if block.playlist && block.artist.is_empty() {
                     let radio =
                         block.tracks.iter().any(|row| row.remote.as_ref().is_some_and(|r| r.radio_cursor.is_some()));
                     honeyamp_i18n::tr(if radio { "plugins-radio-title" } else { "queue-playlist" }).into()
@@ -576,7 +576,11 @@ pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Opt
                             } else {
                                 track.number.map(|number| number.to_string()).unwrap_or_default().into()
                             },
-                            title: track.title.clone().into(),
+                            title: if track.remote.as_ref().is_some_and(|r| r.explicit) {
+                                format!("{}  🅴", track.title).into()
+                            } else {
+                                track.title.clone().into()
+                            },
                             artist: block.playlist.then(|| track.artist.clone().into()),
                             duration: format::duration(seconds(track.duration)).into(),
                         }

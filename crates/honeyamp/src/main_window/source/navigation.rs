@@ -17,6 +17,7 @@ enum Control {
     Back,
     Destination(usize),
     Play { shuffle: bool },
+    Track(Option<Placement>),
     Action(String),
 }
 
@@ -34,7 +35,11 @@ impl Browser {
                 controls.push((link.title.clone(), Control::Destination(loc.page.categories.len() + i)));
             }
         }
-        if loc.page.heading.is_some() && loc.page.items.iter().any(|i| i.play && i.kind == Kind::Track) {
+        if loc.page.subject.as_deref().is_some_and(|item| item.kind == Kind::Track && item.play) {
+            controls.push((tr("ui-play").into(), Control::Track(None)));
+            controls.push((tr("app-play-next").into(), Control::Track(Some(Placement::Next))));
+            controls.push((tr("app-enqueue").into(), Control::Track(Some(Placement::End))));
+        } else if loc.page.heading.is_some() && loc.page.items.iter().any(|i| i.play && i.kind == Kind::Track) {
             controls.push((tr("ui-play").into(), Control::Play { shuffle: false }));
             controls.push((tr("platform-shuffle").into(), Control::Play { shuffle: true }));
         }
@@ -171,6 +176,12 @@ impl MainWindow {
         self.center.update(cx, |_, cx| cx.notify());
         let index = match control {
             Control::Back => return self.source_back(window, cx),
+            Control::Track(placement) => {
+                let Some(item) = loc.page.subject.as_deref().cloned() else { return };
+                self.focus_grid(window, cx);
+                self.source.show_loading(None, true, cx);
+                return self.play_source_tracks(vec![item], 0, Command::PlayAlbum, placement, None, cx);
+            }
             Control::Play { shuffle } => {
                 let mut tracks: Vec<_> =
                     loc.page.items.iter().filter(|i| i.play && i.kind == Kind::Track).cloned().collect();
@@ -179,7 +190,8 @@ impl MainWindow {
                 }
                 self.focus_grid(window, cx);
                 self.source.show_loading(None, true, cx);
-                return self.play_source_tracks(tracks, 0, Command::PlayAlbum, None, cx);
+                let context = self.source.list_context(0);
+                return self.play_source_tracks(tracks, 0, Command::PlayAlbum, None, context, cx);
             }
             Control::Action(action) => {
                 if let Some(subject) = loc.page.subject.as_deref()
@@ -211,8 +223,9 @@ impl MainWindow {
     pub(super) fn navigation_command(&mut self, cmd: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let controls = self.source.controls(cx);
         let count = controls.len();
-        let split =
-            controls.iter().position(|(_, control)| matches!(control, Control::Play { .. } | Control::Action(_)));
+        let split = controls
+            .iter()
+            .position(|(_, control)| matches!(control, Control::Play { .. } | Control::Track(_) | Control::Action(_)));
         let back = usize::from(!self.source.history.is_empty());
         let Some(loc) = self.source.current.as_mut() else { return false };
         if count == 0 {
@@ -222,6 +235,10 @@ impl MainWindow {
             (None, Command::Move(Direction::Up)) if loc.scroll_index() == 0 || loc.page.sections.is_empty() => {
                 if let Some(grid) = &loc.native.grid {
                     if grid.update(cx, |g, cx| g.step(super::super::grid_step(Direction::Up), cx)) {
+                        if !loc.page.sections.is_empty() {
+                            loc.reveal_selection(cx);
+                            self.center.update(cx, |_, cx| cx.notify());
+                        }
                         return true;
                     }
                 } else if loc.cursor != 0 {
@@ -253,7 +270,9 @@ impl MainWindow {
             }
             _ => return false,
         };
-        if next.is_some() && loc.page.subject.as_deref().is_some_and(|item| item.kind == Kind::Artist) {
+        if next.is_some()
+            && loc.page.subject.as_deref().is_some_and(|item| matches!(item.kind, Kind::Artist | Kind::Track))
+        {
             loc.native.scroll.scroll_to_top_of_item(0);
         }
         loc.focus_navigation(next, cx);
@@ -300,12 +319,12 @@ pub(super) fn header(
         return None;
     }
     for (i, (title, control)) in source.controls(cx).into_iter().enumerate() {
-        if matches!(control, Control::Play { .. } | Control::Action(_)) != actions {
+        if matches!(control, Control::Play { .. } | Control::Track(_) | Control::Action(_)) != actions {
             continue;
         }
         let pick = owner.clone();
         let primary = matches!(control, Control::Destination(index) if selected==Some(index))
-            || matches!(control, Control::Play { shuffle: false });
+            || matches!(control, Control::Play { shuffle: false } | Control::Track(None));
         let style = if primary { ButtonStyle::Primary } else { ButtonStyle::Secondary };
         let button = if matches!(&control, Control::Action(id) if id == "like" || id == "unlike")
             && let Some(subject) = loc.page.subject.as_deref()

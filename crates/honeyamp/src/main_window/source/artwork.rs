@@ -182,7 +182,18 @@ impl Artwork {
                             Ok(image) => {
                                 let clock = Clock::global(cx);
                                 let fade = clock.tween_at(clock.now(), 0., 1., Motion::COVER);
-                                art.ready.insert(url, image.map(|(image, colors)| Picture { image, colors, fade }));
+                                let station = main.source.current.as_ref().and_then(|loc| {
+                                    loc.page.items.iter().find(|item| {
+                                        item.kind == super::Kind::Station && item.artwork.as_ref() == Some(&url)
+                                    })
+                                });
+                                if let (Some(station), Some((cover, _))) = (station, &image) {
+                                    main.set_station_image(station.id.clone(), cover.clone(), cx);
+                                }
+                                main.source
+                                    .artwork
+                                    .ready
+                                    .insert(url, image.map(|(image, colors)| Picture { image, colors, fade }));
                             }
                         }
                     }

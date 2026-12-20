@@ -20,10 +20,23 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Shared display data for one source insertion. The queue persists its name separately.
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+pub struct QueueContext {
+    /// Name of the artist, playlist or collection.
+    pub name: String,
+    /// Section or provider name, if different from the default playlist label.
+    pub subtitle: Option<String>,
+    /// Artist image, independent of each track's artwork.
+    pub portrait: Option<honeyamp_plugins::source::ArtworkUrl>,
+}
+
 /// A provider item pinned to the package whose grants the user approved.
 #[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Remote {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub explicit: bool,
     /// Stable plugin ID.
     pub provider: String,
     /// Digest of the approved package.
@@ -39,6 +52,9 @@ pub struct Remote {
     /// Approved source thumbnail. Never persist its URL.
     #[serde(skip)]
     pub artwork: Option<honeyamp_plugins::source::ArtworkUrl>,
+    /// The source that started this queue occurrence. Never persist image URLs.
+    #[serde(skip)]
+    pub queue_context: Option<Arc<QueueContext>>,
     /// Source detail page for the artist.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artist_id: Option<String>,
@@ -92,6 +108,7 @@ impl Remote {
             liked: stream.liked,
             actions: stream.actions,
             artwork: stream.artwork,
+            queue_context: None,
             artist_id: stream.artist_id,
             album_id: stream.album_id,
             bitrate_kbps: stream.bitrate_kbps,
@@ -102,6 +119,7 @@ impl Remote {
             album: stream.album,
             duration_ms: stream.duration_ms,
             radio_cursor: None,
+            explicit: false,
             station_id: None,
             event_context: None,
             sequential: stream.sequential,
@@ -167,7 +185,11 @@ impl Host for Resolver<'_> {
         params: Value,
         current: &dyn Fn() -> bool,
     ) -> Result<Value, String> {
-        super::account::request(account, key, params, true, self.end, || current() && (self.allowed)())
+        let reply = super::account::request(account, key, params, true, self.end, || current() && (self.allowed)())?;
+        if reply["status"] == 429 {
+            rate_limited(reply["retry_after_seconds"].as_u64().map(Duration::from_secs));
+        }
+        Ok(reply)
     }
 
     fn deadline(&self) -> Option<Instant> {
@@ -204,6 +226,9 @@ impl Resolver<'_> {
             || (self.allowed)() && Instant::now() < self.end,
             server,
         )?;
+        if response.status == 429 {
+            rate_limited(retry_after);
+        }
         lookup_reply(response, retry_after, include_status)
     }
 }
@@ -254,7 +279,48 @@ impl Drop for Live {
     }
 }
 
+// A provider can throttle either URL resolution or the audio host. Delay only
+// speculative work, including a replacement batch after a quick queue change.
+static PRELOAD_AFTER: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+pub(super) fn rate_limited(delay: Option<Duration>) {
+    let now = Instant::now();
+    let until = now.checked_add(delay.unwrap_or(Duration::from_secs(30))).unwrap_or(now + Duration::from_secs(86400));
+    if let Ok(mut next) = PRELOAD_AFTER.lock() {
+        *next = (*next).max(Some(until));
+    }
+}
+
+pub(crate) fn preload_delay() -> Duration {
+    if super::stream::Foreground::busy() {
+        return Duration::from_millis(500);
+    }
+    PRELOAD_AFTER
+        .lock()
+        .ok()
+        .and_then(|next| *next)
+        .map_or(Duration::ZERO, |until| until.saturating_duration_since(Instant::now()))
+}
+
 impl Source {
+    /// Only call on a dedicated source. The engine owns its own analysis cursor.
+    pub(crate) fn preload(
+        &self,
+        cancelled: Arc<AtomicBool>,
+        wave: Option<crate::queue::EntryId>,
+    ) -> Option<crate::player::Waveform> {
+        if self.gate.as_ref()?.server.as_ref().is_some_and(|pin| pin.plugin() == self.item.provider) {
+            return None;
+        }
+        self.open_cancellable(cancelled).ok()?;
+        let reader = self.live.lock().ok()?.pending.take()?;
+        if let Some(entry) = wave {
+            return reader.analyse(&self.item.extension, entry, true);
+        }
+        reader.fill_cache();
+        None
+    }
+
     fn prepare(&self, reader: StreamReader) -> Box<dyn MediaSource> {
         if let Ok(mut live) = self.live.lock() {
             live.reset_analysis();
@@ -278,7 +344,7 @@ impl Source {
             let cancel = live.cancel.clone();
             let extension = self.item.extension.clone();
             let _ = std::thread::Builder::new().name("ha-stream-wave".into()).spawn(move || {
-                if let Some(wave) = reader.analyse(&extension, entry)
+                if let Some(wave) = reader.analyse(&extension, entry, false)
                     && let Some(state) = state.upgrade()
                     && let Ok(mut live) = state.lock()
                     && !cancel.load(Ordering::Acquire)
@@ -331,6 +397,7 @@ impl StreamSource for Source {
         self.open_cancellable(Arc::default())
     }
     fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
+        let _opening = super::stream::Foreground::enter();
         let (url, allowed, mut targets) = self.resolve(&cancelled)?;
         #[cfg(test)]
         if url == tests::TONE {
@@ -554,6 +621,84 @@ mod tests {
         assert!(new.preview(&req).is_none());
         let file = std::fs::read(root.path().join("media/metadata-v1.sqlite")).unwrap();
         assert!(!file.windows(8).any(|s| s == b"private-"));
+    }
+
+    #[test]
+    fn restored_streams_wait_for_intent_and_next_preloads_silently() {
+        use crate::command::Command;
+        use crate::media_cache::CacheKind;
+        use crate::player::{OutputChoice, Playback as State, Player, PlayerOptions, Request, Update};
+        use crate::queue::Queue;
+        use crate::store::{Session, UserStore};
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("plugins.sqlite");
+        let store = tmp.path().join("user.sqlite");
+        let (mut registry, digest) = install(&path, false);
+        registry.select(honeyamp_plugins::source::SOURCE, Some("music")).unwrap();
+        let tracks = (0..6)
+            .map(|id| {
+                let metadata = serde_json::from_value(json!({
+                    "artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
+                }))
+                .unwrap();
+                Arc::new(Remote::from_metadata("music".into(), digest, id.to_string(), metadata)).queued()
+            })
+            .collect();
+        let mut queue = Queue::new();
+        queue.play_album(tracks, Some(0)).unwrap();
+        for data_saver in [true, false] {
+            UserStore::open(&store)
+                .unwrap()
+                .save_session(&Session { queue: queue.snapshot(), position: Duration::ZERO })
+                .unwrap();
+            let mut config = crate::config::Config::default();
+            config.library.roots.clear();
+            config.network.data_saver = data_saver;
+            let mut options = PlayerOptions::with_paths(config, tmp.path().join("cache"), store.clone());
+            options.http = Some(Arc::new(Fixtures::default()));
+            options.test_registry = Some(path.clone());
+            options.output = OutputChoice::Null;
+            options.watch = false;
+            options.search_threads = Some(1);
+            let (player, updates) = Player::with_channel(options).unwrap();
+            player.send(Request::StreamGrants(vec![("music".into(), digest)]));
+            let cache = player.media_cache();
+            cache.clear(CacheKind::Audio).unwrap();
+            let until = Instant::now() + Duration::from_secs(10);
+            let next = loop {
+                if let Update::State(state) =
+                    updates.recv_timeout(until.saturating_duration_since(Instant::now())).unwrap()
+                    && state.playback == State::Paused
+                {
+                    break state.queue.albums[0].tracks[1].entry;
+                }
+            };
+            std::thread::sleep(Duration::from_millis(750));
+            assert_eq!(cache.usage().unwrap().audio_bytes, 0);
+            player.command(Command::Next).unwrap();
+            if data_saver {
+                std::thread::sleep(Duration::from_millis(750));
+                assert_eq!(cache.usage().unwrap().audio_bytes, 0);
+            } else {
+                loop {
+                    match updates.recv_timeout(until.saturating_duration_since(Instant::now())).unwrap() {
+                        Update::State(state) => assert_eq!(state.playback, State::Paused),
+                        Update::Waveform(wave) if wave.entry == next => {
+                            assert_eq!(wave.rms.len(), 1024);
+                            assert!(wave.rms.iter().all(|v| *v > 0.01));
+                            break;
+                        }
+                        _ => (),
+                    }
+                }
+                while cache.usage().unwrap().audio_bytes < 4 * 960_044 {
+                    assert!(Instant::now() < until);
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                assert_eq!(cache.usage().unwrap().audio_bytes, 4 * 960_044 + 1024 * 12);
+            }
+            player.shutdown();
+        }
     }
 
     #[test]

@@ -10,7 +10,7 @@
 //! fall) is up to the shared engine of the views ([`honeyamp_ui::spectrum`]), which
 //! asks at most once per frame.
 
-use std::time::Instant;
+use std::{sync::LazyLock, time::Instant};
 
 use honeyamp_core::audio::SpectrumTap;
 use honeyamp_core::queue::EntryId;
@@ -111,23 +111,52 @@ impl Analyser {
     }
 }
 
-/// Use the same loudest RMS bucket as the waveform. Place it at -12 dBFS
-/// and limit the boost so a nearly silent recording stays quiet.
+/// Anchor the display to sustained music so one loud hit cannot shrink every bar.
+/// The waveform stores unweighted RMS, so this is gated power in dBFS, not LUFS.
 fn track_correction(rms: &[f32]) -> Option<f32> {
     // Missing stream buckets are NaN. A running maximum would change the
     // scale on every louder passage and depend on where playback started.
-    let mut peak = 0.0_f32;
-    for &value in rms {
-        if !value.is_finite() {
-            return None;
+    // Drop pauses below -70 dBFS and passages more than 10 dB below the
+    // remaining mean. Limit the lift on very quiet recordings.
+    let mean_power = |gate: f32| {
+        let mut sum = 0.0;
+        let mut count = 0;
+        for &value in rms {
+            let power = value * value;
+            if !power.is_finite() {
+                return None;
+            }
+            if power >= gate {
+                sum += power;
+                count += 1;
+            }
         }
-        peak = peak.max(value);
-    }
-    if peak == 0.0 {
-        return None;
-    }
-    Some((-12.0 - 20.0 * peak.log10()).min(24.0))
+        (count > 0).then(|| sum / count as f32)
+    };
+    let gate = (0.1 * mean_power(1e-7)?).max(1e-7);
+    Some((-12.0 - 10.0 * mean_power(gate)?.log10()).min(24.0))
 }
+
+/// Power response of the two K-weighting stages in ITU-R BS.1770-5,
+/// Annex 1, Tables 1 and 2. Evaluate the 48 kHz reference curve at each
+/// probe's physical frequency, independent of the output sample rate.
+/// The -0.691 dB offset keeps a 1 kHz tone at its original level.
+fn k_weight(frequency: f32) -> f32 {
+    let (sin, cos) = (std::f64::consts::TAU * f64::from(frequency) / 48_000.0).sin_cos();
+    // Squared magnitude of a biquad polynomial after factoring out e^-jw.
+    let power = |a: f64, b: f64, c: f64| ((a + c) * cos + b).powi(2) + ((a - c) * sin).powi(2);
+    let shelf =
+        power(1.53512485958697, -2.69169618940638, 1.19839281085285) / power(1.0, -1.69065929318241, 0.73248077421585);
+    let high_pass = power(1.0, -2.0, 1.0) / power(1.0, -1.99004745483398, 0.99007225036621);
+    (shelf * high_pass * 10_f64.powf(-0.691 / 10.0)) as f32
+}
+
+static PROBE_WEIGHTS: LazyLock<[(f32, f32); DETAIL]> = LazyLock::new(|| {
+    std::array::from_fn(|i| {
+        let frequency = LOW_HZ * (HIGH_HZ / LOW_HZ).powf((i as f32 + 0.5) / DETAIL as f32);
+        (frequency, k_weight(frequency))
+    })
+});
 
 /// The loudness of the bands in the last [`WINDOW`] `samples`, in decibels; each band
 /// takes the end of them that its window covers (`windowed` is room for that).
@@ -149,11 +178,12 @@ fn band_loudness(samples: &[f32], windows: &Windows, windowed: &mut Vec<f32>, ra
             windowed.clear();
             windowed.extend(recent.iter().zip(window).map(|(sample, weight)| sample * weight));
         }
-        let coefficients = std::array::from_fn(|probe| {
-            let frequency = low * (high / low).powf((probe as f32 + 0.5) / PROBES as f32);
-            2.0 * (std::f32::consts::TAU * (frequency / rate)).cos()
-        });
-        let powers = goertzel(windowed, coefficients);
+        let probes = PROBE_WEIGHTS.as_chunks::<PROBES>().0[band];
+        let coefficients = probes.map(|(frequency, _)| 2.0 * (std::f32::consts::TAU * (frequency / rate)).cos());
+        let mut powers = goertzel(windowed, coefficients);
+        for (power, (_, weight)) in powers.iter_mut().zip(probes) {
+            *power *= weight;
+        }
         let octaves = (low * high).sqrt().log2() - 1000.0_f32.log2();
         // A shorter window reads broadband sound (music) louder, 3 dB per halving: even
         // it out so that the bands keep their balance.
@@ -197,15 +227,25 @@ mod tests {
     }
 
     #[test]
-    fn track_reference_uses_the_loudest_rms_even_when_it_comes_last() {
+    fn track_reference_requires_complete_music_and_limits_boost() {
         assert_eq!(track_correction(&[]), None);
         assert_eq!(track_correction(&[0.0; 8]), None);
         assert_eq!(track_correction(&[0.1, f32::NAN, 0.5]), None);
         assert_eq!(track_correction(&[0.0, f32::NAN, f32::INFINITY]), None);
-        assert_eq!(track_correction(&[1e-8]), Some(24.0));
-        let correction = track_correction(&[0.1, 0.2, 0.5]).unwrap();
-        assert!((correction + 5.9794).abs() < 0.001);
-        assert_eq!(track_correction(&[0.5, 0.2, 0.1]), Some(correction));
+        assert_eq!(track_correction(&[1e-8]), None);
+        assert_eq!(track_correction(&[0.001]), Some(24.0));
+    }
+
+    #[test]
+    fn pauses_and_an_isolated_hit_do_not_rescale_the_song() {
+        let mut track = [0.2; 256];
+        let reference = track_correction(&track).unwrap();
+        assert!((reference - 1.9794).abs() < 0.001);
+        track[..32].fill(0.0);
+        track[32..64].fill(0.01);
+        assert!((track_correction(&track).unwrap() - reference).abs() < 0.001);
+        track[255] = 0.9;
+        assert!((track_correction(&track).unwrap() - reference).abs() < 0.5);
     }
 
     /// `WINDOW` samples, silent but for a tone in the last `last` of them.
@@ -221,6 +261,14 @@ mod tests {
     fn band_of(frequency: f32) -> usize {
         let ratio = HIGH_HZ / LOW_HZ;
         (0..BANDS).find(|band| LOW_HZ * ratio.powf((*band + 1) as f32 / BANDS as f32) > frequency).expect("in range")
+    }
+
+    #[test]
+    fn k_weighting_preserves_the_midrange_and_lifts_the_treble() {
+        for (hz, expected_db) in [(63.0, -3.35), (1000.0, 0.01), (4000.0, 3.28)] {
+            let db = 10.0 * k_weight(hz).log10();
+            assert!((db - expected_db).abs() < 0.01, "{hz} Hz: {db} dB");
+        }
     }
 
     #[test]

@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 const COLLECTION_LIMIT: usize = 12;
-const PAGE_LIMIT: usize = 64;
+const PAGE_LIMIT: usize = 128;
 
 pub(super) struct Service {
     pub(super) retired: bool,
@@ -60,6 +60,17 @@ fn request(source: &SourceId, req: Request, cx: &mut App) -> Task<Option<Reply>>
 
 fn accessible(item: &Item) -> bool {
     item.open || (item.play && item.kind == Kind::Track)
+}
+
+fn plays_result(item: &Item, choice: SearchChoice) -> bool {
+    if choice == SearchChoice::ShowInWindow {
+        return false;
+    }
+    match item.kind {
+        Kind::Track => item.play,
+        Kind::Artist => item.open && choice != SearchChoice::PlayFromLine,
+        _ => false,
+    }
 }
 
 fn kind_label(kind: Kind) -> &'static str {
@@ -133,7 +144,8 @@ impl Service {
                 let Some(Reply::Page(page)) = job.await else { break };
                 let page = *page;
                 cursor = page.next_cursor;
-                more = cursor.as_ref().is_some_and(|c| seen.insert(c.clone()) && seen.len() < PAGE_LIMIT);
+                let limit = if cx.update(|cx| app::state(cx).config.network.data_saver) { 1 } else { PAGE_LIMIT };
+                more = cursor.as_ref().is_some_and(|c| seen.insert(c.clone()) && seen.len() < limit);
                 if this
                     .update(cx, |this, cx| {
                         let Some(service) = this.service.as_mut() else { return };
@@ -197,7 +209,7 @@ impl Service {
                     let item = &self.hits[index];
                     SearchRow {
                         id: self.first_id + index as u64,
-                        title: item.title.clone().into(),
+                        title: item.display_title().into(),
                         subtitle: item.subtitle.clone().unwrap_or_default().into(),
                         matches: Vec::new(),
                         meta: SearchMeta::Text(
@@ -206,8 +218,12 @@ impl Service {
                                 .unwrap_or_else(|| kind_label(item.kind).into())
                                 .into(),
                         ),
-                        action: tr(if item.kind == Kind::Track && item.play { "app-play-track" } else { "ui-open" })
-                            .into(),
+                        action: tr(match item.kind {
+                            Kind::Track if item.play => "app-play-track",
+                            Kind::Artist => "app-play-artist",
+                            _ => "ui-open",
+                        })
+                        .into(),
                         round: item.kind == Kind::Artist,
                         colors: honeyamp_ui::album_grid::fallback_colors(index),
                         missing_cover: item.artwork.is_none(),
@@ -224,7 +240,7 @@ impl Service {
 }
 
 impl PopupWindow {
-    fn current_service(&self, cx: &App) -> Option<&Service> {
+    pub(super) fn current_service(&self, cx: &App) -> Option<&Service> {
         self.service.as_ref().filter(|s| !s.retired && Some(&s.source) == api::active_library(cx).as_ref())
     }
 
@@ -247,9 +263,10 @@ impl PopupWindow {
         service.attempted.clear();
         let query = self.query.trim().to_owned();
         if !query.is_empty() {
+            let delay = if crate::app::state(cx).config.network.data_saver { 550 } else { 180 };
             let ready = service.ready.clone();
             service.catalog_job = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(Duration::from_millis(180)).await;
+                cx.background_executor().timer(Duration::from_millis(delay)).await;
                 // Start the catalog request as soon as the provider advertises search.
                 let _ = ready.recv().await;
                 let Ok(Some(job)) = this.update(cx, |this, cx| {
@@ -311,6 +328,7 @@ impl PopupWindow {
                 popup.service_results(sections, summary, reset, cx);
             }
         });
+        self.refresh_related(cx);
     }
 
     pub(super) fn service_covers(&mut self, ids: &[u64], cx: &mut Context<Self>) {
@@ -365,6 +383,12 @@ impl PopupWindow {
         }));
     }
 
+    pub(super) fn service_selection(&self, cx: &App) -> Option<&Item> {
+        let service = self.current_service(cx)?;
+        let id = self.popup.read(cx).selected_id()?;
+        service.hits.get(id.checked_sub(service.first_id)? as usize)
+    }
+
     pub(super) fn service_menu(&self, id: u64, cx: &Context<Self>) -> Option<(&'static str, Vec<MenuItem>)> {
         let service = self.current_service(cx)?;
         let item = service.hits.get(id.checked_sub(service.first_id)? as usize)?;
@@ -380,15 +404,17 @@ impl PopupWindow {
             })
         };
         let mut items = Vec::new();
-        if item.kind == Kind::Track && item.play {
+        if plays_result(item, SearchChoice::Play) {
+            let play = if item.kind == Kind::Artist { "app-play-artist" } else { "app-play-track" };
             items.extend([
-                action("app-play-track", Command::Activate, SearchChoice::Play),
+                action(play, Command::Activate, SearchChoice::Play),
                 action("app-play-next", Command::PlayNext, SearchChoice::PlayNext),
                 action("app-enqueue", Command::QueueAdd, SearchChoice::Enqueue),
             ]);
         }
         if item.open || item.album_id.is_some() {
-            items.push(action("app-window", Command::ShowInWindow(None), SearchChoice::ShowInWindow));
+            let open = if item.kind == Kind::Artist { Command::PlayFromLine } else { Command::ShowInWindow(None) };
+            items.push(action("app-window", open, SearchChoice::ShowInWindow));
         }
         Some((kind_label(item.kind), items))
     }
@@ -398,7 +424,7 @@ impl PopupWindow {
         let Some(item) = id.checked_sub(service.first_id).and_then(|i| service.hits.get(i as usize)) else {
             return false;
         };
-        if item.kind == Kind::Track && item.play && choice != SearchChoice::ShowInWindow {
+        if plays_result(item, choice) {
             let placement = match choice {
                 SearchChoice::PlayNext => Some(Placement::Next),
                 SearchChoice::Enqueue => Some(Placement::End),
@@ -406,6 +432,9 @@ impl PopupWindow {
             };
             api::play_service_hit(service.source.clone(), item.clone(), placement, cx);
         } else {
+            if matches!(choice, SearchChoice::PlayNext | SearchChoice::Enqueue) {
+                return false;
+            }
             let id = if item.open {
                 item.id.clone()
             } else if let Some(id) = &item.album_id {
@@ -434,6 +463,20 @@ mod tests {
             "id": id, "kind": "track", "title": "Синий свет", "subtitle": "Night Sky", "play": true
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn enter_plays_an_artist_but_opens_an_album() {
+        let mut item = track("one");
+        assert!(plays_result(&item, SearchChoice::Play));
+        item.open = true;
+        item.play = false;
+        item.kind = Kind::Artist;
+        assert!(plays_result(&item, SearchChoice::Play));
+        assert!(!plays_result(&item, SearchChoice::PlayFromLine));
+        assert!(!plays_result(&item, SearchChoice::ShowInWindow));
+        item.kind = Kind::Album;
+        assert!(!plays_result(&item, SearchChoice::Play));
     }
 
     #[test]

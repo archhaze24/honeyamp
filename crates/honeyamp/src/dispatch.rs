@@ -243,8 +243,26 @@ pub(crate) fn changes_view(command: &Command) -> bool {
     matches!(command, Command::View(_) | Command::NextView | Command::PreviousView)
 }
 
+pub(crate) fn local_library_command(name: &str) -> bool {
+    matches!(
+        name,
+        "queue-random-album"
+            | "filter-order"
+            | "filter-next"
+            | "filter-previous"
+            | "rescan-library"
+            | "library-add"
+            | "library-remove"
+            | "merge-data"
+            | "build-caches"
+            | "tag-warnings"
+            | "history-sync"
+    )
+}
+
 pub(crate) fn validate_view(command: &Command, cx: &App) -> Result<(), DispatchError> {
     if let Command::View(name) = command
+        && crate::api::active_library(cx).is_none()
         && app::state(cx).config.resolve_tab(name).is_none()
     {
         let tabs = app::state(cx)
@@ -638,7 +656,11 @@ pub(crate) fn dispatch_with_activation(
 
 fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>, steps: u32, cx: &mut App) -> Outcome {
     if let Action::Command(command) = &action {
-        if changes_view(command) && origin == Origin::Remote && !app::main_window_open(cx) {
+        let streaming = crate::api::active_library(cx).is_some();
+        if streaming && local_library_command(command.name()) {
+            return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+        }
+        if changes_view(command) && (origin == Origin::Remote || streaming) && !app::main_window_open(cx) {
             return Err(DispatchError::NoWindow);
         }
         if changes_view(command)
@@ -646,6 +668,9 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
             && main.update(cx, |main, w, cx| main.source_view(command, w, cx)).unwrap_or(false)
         {
             return Ok(None);
+        }
+        if streaming && changes_view(command) {
+            return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-missing-view")));
         }
         validate_view(command, cx)?;
         if !origin.in_main_window()

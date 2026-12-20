@@ -551,6 +551,7 @@ pub struct QueueView {
     likes: HashMap<u64, bool>,
     playlist_covers: HashMap<u64, Arc<RenderImage>>,
     playlist_headers: HashMap<u64, Arc<RenderImage>>,
+    portraits: HashMap<u64, Arc<RenderImage>>,
     covered: HashSet<usize>,
     /// The playing track as `(entry id, track)`.
     playing: Option<(u64, usize)>,
@@ -631,6 +632,7 @@ impl QueueView {
             likes: HashMap::new(),
             playlist_covers: HashMap::new(),
             playlist_headers: HashMap::new(),
+            portraits: HashMap::new(),
             covered: Default::default(),
             playing: None,
             remaining: SharedString::default(),
@@ -755,6 +757,7 @@ impl QueueView {
             self.cover_window = None;
             self.playlist_rows.clear();
             self.playlist_covers.clear();
+            self.portraits.clear();
             self.capture(cx);
             self.match_blocks(&albums);
             self.cancel_drag(cx);
@@ -1143,7 +1146,15 @@ impl QueueView {
         let row = self.playlist_rows.iter().find(|&&(_, _, id)| id == entry).map(|row| row.0);
         let nearby = self.cover_window.clone().and_then(|mut range| range.find(|&i| self.albums[i].id == entry));
         if let Some(index) = row.or(nearby).or_else(|| self.position_of(entry)) {
-            self.apply_cover(QueueCover { index, entry, image: cover }, cx);
+            self.apply_cover(QueueCover { index, entry, image: cover, portrait: false }, cx);
+            cx.notify();
+        }
+    }
+
+    /// Delivers artwork for a visible artist block.
+    pub fn set_portrait(&mut self, entry: u64, image: Arc<RenderImage>, cx: &mut Context<Self>) {
+        if let Some(index) = self.position_of(entry) {
+            self.apply_cover(QueueCover { index, entry, image, portrait: true }, cx);
             cx.notify();
         }
     }
@@ -1394,14 +1405,15 @@ impl QueueView {
             }
             let entry = album.id;
             let target = QueueMenuTarget::Album(entry);
-            let header = self.playlist_headers.get(&entry).or(album.cover.as_ref());
+            let portrait = self.portraits.get(&entry);
+            let header = portrait.or_else(|| self.playlist_headers.get(&entry)).or(album.cover.as_ref());
             let cover = crate::fades::thumbnail(
                 ("queue-cover", entry),
                 (header.is_some() || album.missing_cover)
                     .then(|| crate::fades::CoverPicture::new(header.cloned(), album.colors.primary)),
                 album.colors.primary,
                 COVER,
-                px(radius::COVER_SMALL),
+                px(if portrait.is_some() { COVER / 2.0 } else { radius::COVER_SMALL }),
                 window,
                 cx,
             )

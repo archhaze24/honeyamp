@@ -542,6 +542,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
                 return;
             }
             if (signed_in || logout) && super::selected_source(cx).is_some_and(|s| s.0 == key.0 && s.1 == digest) {
+                cx.default_global::<Directory>().invalidate_pages();
                 // A standalone search can outlive the main window. The provider
                 // ID stays the same when its account changes.
                 cx.defer(super::close_source_search);

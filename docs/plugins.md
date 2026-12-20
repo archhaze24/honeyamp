@@ -453,12 +453,14 @@ Version `1.3.0` lets the player show navigation above the results. Check each re
 - If `describe` receives `params.collection_search: true`, set `search` and `collection_search` to true to let the search popup list the user's saved items first. Handle the literal search query `collection:` and paginate with the usual cursor. Return saved artists, albums, playlists and tracks for the player to filter. Return an empty page when signed out.
 - If `describe` receives `params.artist_release: true`, set `artist_release` to true to open an album on its artist's page. Supply `artist_id` and `album_id` in the playing `stream`. The player joins them with a colon for `detail`, for example `artist:42:album:7`. Reserve a distinct pattern for these pairs or leave this feature off. Include the requested album in the first page so the player can select it.
 - On `search` with `params.categories: true`, you can return up to eight categories with distinct prefixes and the selected prefix, even for an empty result. For example, return `{"categories":[{"title":"Tracks","prefix":"track:"},{"title":"Albums","prefix":"album:"}],"selected_category":"track:","items":[]}`. Choosing Albums for `rain` sends `album:rain`. Switching back sends `track:rain`. Both start without a cursor. Keep navigation out of `items`.
-- On `detail` with `params.subject: true`, a page with a heading can also include a `subject`. Pass the non-playable item you opened, with the same ID as the request. The first entry in its `actions` appears above the tracks. Right-click the heading to see all its actions.
+- On `detail` with `params.subject: true`, a page with a heading can also include a `subject`. Pass the item you opened, with the same ID as the request. Only tracks can be playable subjects. The first entry in its `actions` appears above the tracks. Right-click the heading to see all its actions.
+- With `params.explicit: true`, set `explicit` to true on tracks marked as explicit by the service. This version also accepts `prefetch_albums: true` on browse and detail pages to load album track lists in advance. On a home page that starts with a single station and has no further pages, supply a translated `recent_title` to show tracks played during this session below the station.
 - With `params.action_labels: true`, supply localized labels for declared item actions in the page, for example `"action_labels":{"like":"Me gusta"}`.
 - With `params.likes: true`, you can request the user's favorites to fill in missing `liked` values. The player sends this hint after a successful sign-in or authenticated request. Check account access on every request.
 - On `browse` or `detail` with `params.liked_collection: true`, return `"liked_collection":true` for a page of favorites. Its tiles show hearts only on hover or keyboard focus. Keep each item's `liked` and `actions` fields.
 - With `params.liked_sections: true`, set `"liked_collection":true` on individual sections of favorites, such as liked albums on a home page. Other sections keep their usual heart indicators.
 - When `params.rank` is true, add a positive integer `rank` to each chart item. Keep the chart positions across pages.
+- With `params.queue_metadata: true`, a playable track can include `queue_metadata` with the same fields as the `stream` object in a playback metadata reply. This saves a second lookup when queuing a list. Never include a playback URL.
 
 Handle `interface.call` with these methods. You can [try them from the command line](api.md#music-sources).
 
@@ -664,6 +666,7 @@ Call `account.request` with a path on `api_host`, for example `{"path":"/me"}` f
 `method` as `POST` or `PUT` with a JSON `body`. For a POST with form data, replace `body` with a `form` object
 whose values are strings, for example `{"method":"POST","path":"/likes","form":{"track-ids":"123"}}`.
 The player URL-encodes the fields. Read `status` and, on success, `text` (up to 512 KiB).
+When the player sends `params.cache_reads: true`, add `"cache_read":true` to a GET for reusable metadata such as a favorites list. The player can reuse the response in memory for one minute for the same account. Leave it off for playback URLs.
 Sign-out and disabling a plugin revoke local access. To revoke the service's grant, use its account settings.
 
 ### Updating a plugin with a saved account

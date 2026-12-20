@@ -5,6 +5,7 @@ mod background;
 pub(crate) mod external;
 mod history;
 mod http;
+mod live;
 pub(super) mod notifications;
 mod playlist;
 pub(super) mod radio;
@@ -45,6 +46,7 @@ struct Call {
 }
 
 struct PlayerHost {
+    prefetch: bool,
     locale: &'static str,
     scope: std::sync::Arc<std::sync::atomic::AtomicBool>,
     events: async_channel::Sender<AppEvent>,
@@ -64,6 +66,7 @@ impl PlayerHost {
 
     fn new(cx: &App) -> Self {
         Self {
+            prefetch: false,
             locale: honeyamp_i18n::locale(),
             scope: cx
                 .try_global::<Directory>()
@@ -231,6 +234,15 @@ impl Host for BrowseHost {
         params: Value,
         current: &dyn Fn() -> bool,
     ) -> Result<Value, String> {
+        if self.0.prefetch {
+            return honeyamp_core::net::account::prefetch(
+                account,
+                key,
+                params,
+                self.0.started + Duration::from_secs(6),
+                || self.0.online.allowed() && current(),
+            );
+        }
         honeyamp_core::net::account::request(
             account,
             key,
@@ -337,6 +349,8 @@ struct Directory {
     approved: BTreeMap<String, [u8; 32]>,
     batched: BTreeSet<String>,
     metadata: MetadataCache,
+    pages: std::sync::Arc<live::Pages>,
+    warmer: Option<live::Warmer>,
     running: usize,
     pending: std::collections::VecDeque<(Command, Instant)>,
 }
@@ -419,6 +433,9 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     }
     let source_changed = directory.source != previous;
     let settings_changed = directory.source_settings != previous_settings;
+    if source_changed || settings_changed || grants_changed {
+        directory.invalidate_pages();
+    }
     let rules_changed = previous_rules != directory.rules;
     let cleanup = grants_changed || !directory.loaded;
     directory.loaded = true;
@@ -516,6 +533,7 @@ pub(crate) fn active_library(cx: &App) -> Option<SourceId> {
 pub(crate) fn browse_local(local: bool, cx: &mut App) {
     let directory = cx.default_global::<Directory>();
     if directory.local != local {
+        directory.invalidate_pages();
         directory.local = local;
         directory.changes.invalidate();
         super::interrupt_playlists(true, cx);
@@ -545,6 +563,8 @@ pub(crate) fn source_job(
     let locale = host.0.locale;
     let preview = preview.into();
     let media = preview.as_ref().and_then(|_| crate::player::with(cx, |p, _| p.media_cache()));
+    let pages = cx.default_global::<Directory>().pages.clone();
+    let warm = live::warmer(cx);
     move || {
         let registry = open_registry()?;
         let online = host.0.online.clone();
@@ -552,22 +572,42 @@ pub(crate) fn source_job(
         let active = || {
             online.allowed() && locale == honeyamp_i18n::locale() && !scope.load(std::sync::atomic::Ordering::Acquire)
         };
-        let cache = media
-            .as_ref()
-            .filter(|_| active() && online.server(&id).is_none())
-            .and_then(|media| honeyamp_core::media_cache::SourceCache::new(&registry, &id, digest, media, locale));
-        if let Some(preview) = &preview
-            && let Some(page) = cache.as_ref().and_then(|cache| cache.preview(&req))
-            && active()
-        {
-            let _ = preview.try_send(page);
+        let live = (live::eligible(&req) && active() && online.server(&id).is_none())
+            .then(|| live::Scope::new(&registry, (id.clone(), digest), locale))
+            .flatten();
+        let Some(live) = live else {
+            drop(preview);
+            return registry.invoke_source(&id, digest, &req, &mut host);
+        };
+        let current =
+            || active() && !pages.retired.load(std::sync::atomic::Ordering::Acquire) && live.current(&registry);
+        if !current() {
+            return Err("Music source changed.".into());
         }
-        drop(preview);
-        let reply = registry.invoke_source(&id, digest, &req, &mut host)?;
-        if let (Some(cache), source::Reply::Page(page)) = (cache, &reply)
-            && active()
-        {
-            cache.save_preview(&req, page);
+        let reply = pages.cache.load((live.clone(), req.clone()), || {
+            let cache = media
+                .as_ref()
+                .and_then(|media| honeyamp_core::media_cache::SourceCache::new(&registry, &id, digest, media, locale));
+            if let Some(preview) = &preview
+                && let Some(page) = cache.as_ref().and_then(|cache| cache.preview(&req))
+                && current()
+            {
+                let _ = preview.try_send(page);
+            }
+            drop(preview);
+            let reply = registry.invoke_source(&id, digest, &req, &mut host)?;
+            if let (Some(cache), source::Reply::Page(page)) = (cache, &reply)
+                && current()
+            {
+                cache.save_preview(&req, page);
+            }
+            Ok(reply)
+        })?;
+        if !current() {
+            return Err("Music source changed.".into());
+        }
+        if let source::Reply::Page(page) = &reply {
+            warm(live, page);
         }
         Ok(reply)
     }
@@ -707,6 +747,7 @@ fn run_action(id: &str, action: &str, selected: Option<([u8; 32], source::Item)>
                 && active_library(cx).as_ref() == Some(&source)
                 && let Ok(value) = &result
             {
+                cx.default_global::<Directory>().invalidate_pages();
                 if let Some(url) = value["open_url"].as_str() {
                     cx.open_url(url);
                 }
@@ -826,6 +867,7 @@ mod tests {
     use super::*;
     pub(super) fn host() -> PlayerHost {
         PlayerHost {
+            prefetch: false,
             locale: honeyamp_i18n::locale(),
             scope: Default::default(),
             events: async_channel::bounded(1).0,

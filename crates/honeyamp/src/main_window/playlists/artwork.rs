@@ -10,7 +10,8 @@ pub(super) struct Pictures {
     loading: HashSet<AlbumKey>,
     generation: u64,
     blocks: Vec<(u64, i64)>,
-    stations: Vec<u64>,
+    stations: Vec<(u64, Option<String>)>,
+    provider_station: Option<(String, Arc<RenderImage>)>,
     station_image: Option<Arc<RenderImage>>,
     queue_generation: u64,
 }
@@ -154,6 +155,19 @@ impl MainWindow {
         .detach();
     }
 
+    pub(crate) fn forget_station_image(&mut self, cx: &mut Context<Self>) {
+        if self.playlists.art.provider_station.take().is_some() {
+            self.refresh_queue_art(cx);
+        }
+    }
+
+    pub(crate) fn set_station_image(&mut self, id: String, image: Arc<RenderImage>, cx: &mut Context<Self>) {
+        self.playlists.art.provider_station = Some((id, image));
+        if !self.playlists.art.stations.is_empty() {
+            self.refresh_queue_art(cx);
+        }
+    }
+
     pub(crate) fn set_playlist_blocks(&mut self, queue: &honeyamp_core::player::QueueView, cx: &mut Context<Self>) {
         let blocks: Vec<_> = queue
             .albums
@@ -172,7 +186,7 @@ impl MainWindow {
                         row.remote.as_ref().is_some_and(|r| r.station_id.is_some() || r.radio_cursor.is_some())
                     })
             })
-            .map(|block| block.id.0)
+            .map(|block| (block.id.0, block.tracks.iter().find_map(|row| row.remote.as_ref()?.station_id.clone())))
             .collect();
         if self.playlists.art.blocks != blocks || self.playlists.art.stations != stations {
             self.playlists.art.stations = stations;
@@ -187,8 +201,19 @@ impl MainWindow {
         if !art.stations.is_empty() && art.station_image.is_none() {
             art.station_image = crate::main_window::source::station_thumbnail();
         }
-        let stations: HashMap<_, _> =
-            art.stations.iter().filter_map(|&id| Some((id, art.station_image.clone()?))).collect();
+        let stations: HashMap<_, _> = art
+            .stations
+            .iter()
+            .filter_map(|(id, station)| {
+                let image = art
+                    .provider_station
+                    .as_ref()
+                    .filter(|(key, _)| Some(key) == station.as_ref())
+                    .map(|(_, image)| image)
+                    .or(art.station_image.as_ref())?;
+                Some((*id, image.clone()))
+            })
+            .collect();
         if art.blocks.is_empty() || !app::state(cx).config.library.playlists {
             self.queue.update(cx, |q, cx| q.set_playlist_headers(stations, cx));
             return;

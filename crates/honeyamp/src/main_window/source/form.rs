@@ -50,7 +50,17 @@ impl MainWindow {
         let Some(i) = loc.native.fields.iter().position(|f| f.read(cx).focus_handle(cx).is_focused(window)) else {
             return false;
         };
-        if key.key == "escape" {
+        if let Some((stroke, _)) = crate::keyseq::read(key, crate::keyseq::layout(cx), true)
+            && let Some(cmd) = crate::keyseq::source_tab_key(
+                &app::state(cx).config.keymap,
+                honeyamp_core::keymap::Context::Filter,
+                stroke,
+            )
+        {
+            use crate::dispatch::{self, Action, Origin};
+            dispatch::post(Action::Command(cmd), Origin::Keymap, cx);
+            cx.stop_propagation();
+        } else if key.key == "escape" {
             loc.cursor = i;
             self.focus_grid(window, cx);
             self.center.update(cx, |_, cx| cx.notify());

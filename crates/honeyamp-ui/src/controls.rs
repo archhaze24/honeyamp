@@ -187,6 +187,7 @@ pub struct Button {
     label: SharedString,
     icon: Option<Icon>,
     shortcut: Option<SharedString>,
+    shortcut_active: Option<bool>,
     style: ButtonStyle,
     on_click: Option<ClickHandler>,
 }
@@ -199,6 +200,7 @@ impl Button {
             label: label.into(),
             icon: None,
             shortcut: None,
+            shortcut_active: None,
             style: ButtonStyle::default(),
             on_click: None,
         }
@@ -213,6 +215,13 @@ impl Button {
     /// Shows the key next to the button label when it is bound.
     pub fn shortcut(mut self, label: Option<SharedString>) -> Self {
         self.shortcut = label;
+        self
+    }
+
+    /// Reserve room for one key and fade it in when its section has focus.
+    pub fn section_shortcut(mut self, key: &'static str, active: bool) -> Self {
+        self.shortcut = Some(key.into());
+        self.shortcut_active = Some(active);
         self
     }
 
@@ -236,6 +245,7 @@ impl RenderOnce for Button {
             ButtonStyle::Primary => (palette.white(1.0), palette.white(0.86), palette.ink),
             ButtonStyle::Secondary => (palette.white(0.14), palette.white(0.24), palette.white(1.0)),
         };
+        let hint = self.shortcut_active.map(|active| focus_fade(self.id.clone(), active, window, cx));
         button_surface(self.id, background, hover, window, cx)
             .h(px(28.0))
             .px(px(13.0))
@@ -249,8 +259,15 @@ impl RenderOnce for Button {
             .line_height(px(text::SMALL.line))
             .when(self.style == ButtonStyle::Primary, |button| button.font_weight(FontWeight::SEMIBOLD))
             .when_some(self.icon, |button, glyph| button.child(icon(glyph, 11.0, foreground)))
+            .when_some(hint, |button, amount| button.pl(px(13.0 + 13.0 * (1.0 - amount))).pr(px(13.0 * amount)))
             .child(self.label)
-            .when_some(self.shortcut, |button, label| button.child(Kbd::new(label)))
+            .when_some(self.shortcut, |button, label| {
+                if let Some(amount) = hint {
+                    button.child(div().flex_none().opacity(amount).child(Kbd::new(label)))
+                } else {
+                    button.child(Kbd::new(label))
+                }
+            })
             .when_some(self.on_click, |button, handler| button.on_click(handler))
     }
 }

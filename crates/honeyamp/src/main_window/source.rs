@@ -20,7 +20,7 @@ use honeyamp_core::{
 };
 use honeyamp_i18n::tr;
 use honeyamp_plugins::source::{Descriptor, Item, Kind, Layout, Page, Playback, Reply, Request};
-use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey, GridMetrics};
+use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey, GridMetrics, cursor};
 use honeyamp_ui::{
     controls::{button_surface, focus_fade, hover_surface},
     format::duration_seconds,
@@ -31,6 +31,7 @@ use honeyamp_ui::{
 use std::collections::HashMap;
 
 pub(crate) fn apply_row(remote: &mut Remote, row: Item) {
+    remote.explicit |= row.explicit;
     if row.liked.is_some() || remote.liked.is_none() {
         remote.liked = row.liked;
         remote.actions = row.actions.or(remote.actions.take());
@@ -51,6 +52,7 @@ pub(super) struct Browser {
     query: String,
     saved: HashMap<String, Saved>,
     recent: Vec<VisitedTab>,
+    listened: Vec<Item>,
     selected: Option<api::SourceId>,
     position: Option<position::Position>,
     descriptor: Option<Descriptor>,
@@ -58,6 +60,7 @@ pub(super) struct Browser {
     release: Option<(String, String)>,
     /// A popup can open the main window before Describe returns.
     pending_detail: Option<String>,
+    pending_view: Option<Command>,
     tab: usize,
     current: Option<Location>,
     history: Vec<Location>,
@@ -109,7 +112,12 @@ impl Browser {
         }
         self.tab = index;
         if let Some(tab) = next {
-            if tab.left.elapsed().as_secs() < 90 {
+            let page = &tab.current.page;
+            let changed = page.recent_title.is_some()
+                && tab.history.is_empty()
+                && page.items.get(1).filter(|i| i.kind == Kind::Track).map(|i| &i.id)
+                    != self.listened.first().map(|i| &i.id);
+            if !changed && tab.left.elapsed().as_secs() < 90 {
                 self.current = Some(tab.current);
                 self.history = tab.history;
             } else {
@@ -201,6 +209,7 @@ impl Browser {
             loc.native.after_load = None;
         }
         self.pending_detail = None;
+        self.pending_view = None;
         self.preview = None;
         self.generation += 1;
         self.resolving = false;
@@ -227,7 +236,7 @@ fn visible_rows(count: usize, offset: f32, height: f32) -> std::ops::Range<usize
 
 // A section header and at least one caption must fit in a short window.
 fn section_metrics(mut metrics: GridMetrics, width: f32, height: f32) -> GridMetrics {
-    let room = (height - 40. - metrics.pad_top - metrics.caption - metrics.bottom_inset).max(80.);
+    let room = (height - SECTION_HEADER - metrics.pad_top - metrics.caption - metrics.bottom_inset).max(80.);
     let columns = metrics.columns_for(width);
     if metrics.cover_for(width, columns) > room {
         let fit = ((width - 2. * metrics.pad_x + metrics.column_gap) / (room + metrics.column_gap)).ceil();
@@ -243,7 +252,7 @@ fn release_index(page: &Page, album: &str) -> Option<usize> {
 
 impl Location {
     fn advance_scroll(&self, window: &Window, cx: &App) {
-        if self.native.reveal_after_layout.get() {
+        if self.native.reveal_after_layout.get() && self.native.glide.get().is_none() {
             if self.native.scroll.bounds_for_item(self.scroll_index()).is_none() {
                 honeyamp_ui::debug::animate(window, cx, "source layout");
                 return;
@@ -263,6 +272,8 @@ impl Location {
         if !tween.done(now) {
             self.native.glide.set(Some((tween, y)));
             honeyamp_ui::debug::animate(window, cx, "source scroll");
+        } else if self.native.reveal_after_layout.get() {
+            honeyamp_ui::debug::animate(window, cx, "source layout");
         }
     }
 
@@ -305,11 +316,20 @@ impl Location {
     fn reveal_selection(&self, cx: &App) {
         let scroll = &self.native.scroll;
         let index = self.scroll_index();
+        if self.native.sections.iter().any(|(_, grid)| grid.read(cx).section_resizing(cx)) {
+            self.native.reveal_after_layout.set(true);
+        }
         let (top, bottom) = if let Some(section) = self.page.sections.get(index) {
             let Some(bounds) = scroll.bounds_for_item(index) else { return };
             if section.layout == Layout::Grid {
                 let top = f32::from(bounds.top() - scroll.bounds().top());
-                (top, top + f32::from(bounds.size.height.min(scroll.bounds().size.height)))
+                let Some((start, end)) = self.native.grid.as_ref().and_then(|g| g.read(cx).section_selection(cx))
+                else {
+                    return;
+                };
+                let bottom = top + SECTION_HEADER + end;
+                let show_header = start <= 0. && bottom - top <= f32::from(scroll.bounds().size.height);
+                (if show_header { top } else { top + SECTION_HEADER + start }, bottom)
             } else {
                 let end = self.page.sections.get(index + 1).map_or(self.page.items.len(), |s| s.start);
                 let row_height = |i| {
@@ -390,6 +410,8 @@ impl Location {
 
 impl MainWindow {
     pub(crate) fn account_changed(&mut self, cx: &mut Context<Self>) {
+        self.source.listened.clear();
+        self.forget_station_image(cx);
         self.source.cancel_requests();
         self.source.history.clear();
         self.source.current = None;
@@ -469,6 +491,8 @@ impl MainWindow {
             cx.notify();
         });
         self.source.artwork.clear();
+        self.source.listened.clear();
+        self.forget_station_image(cx);
         self.source.selected = selected;
         self.source.position = None;
         if let Some((id, digest)) = &self.source.selected {
@@ -640,7 +664,8 @@ impl MainWindow {
                             let position =
                                 position.filter(|p| p.matches(&id, &d) && !this.source.saved.contains_key(&id.0));
                             let detail = this.source.pending_detail.take();
-                            let local = detail.is_none() && position.as_ref().is_some_and(|p| p.local);
+                            let view = this.source.pending_view.take();
+                            let local = detail.is_none() && view.is_none() && position.as_ref().is_some_and(|p| p.local);
                             this.source.position = position;
                             this.source.descriptor = Some(d);
                             if local {
@@ -650,10 +675,13 @@ impl MainWindow {
                                 this.source_tab(0, window, cx);
                                 if let Some(detail) = detail {
                                     this.open_source_detail(&id, detail, window, cx);
+                                } else if let Some(view) = view {
+                                    this.source_view(&view, window, cx);
                                 }
                             }
                         }
                         Ok(Reply::Page(mut page)) => {
+                            stream_likes::add_recent(&mut page, &this.source.listened);
                             if let Some((artist, album)) = this.source.release.take() {
                                 let Some(index) = release_index(&page, &album) else {
                                     this.fetch_source(Request::Detail { id: album, cursor: None }, cx);
@@ -667,7 +695,15 @@ impl MainWindow {
                                     loc.land_on_release(index, cx);
                                 }
                             } else {
+                                let play_rows = matches!(action, Some(Command::PlayAlbum))
+                                    && this.source.current.as_ref().is_some_and(|loc| loc.native.grid.is_none());
                                 this.accept_source_page(req, *page, action, window, cx);
+                                if play_rows
+                                    && let Some(loc) = &this.source.current
+                                    && let Some(index) = loc.page.items.iter().position(|i| i.kind == Kind::Track && i.play)
+                                {
+                                    this.play_source_list(0..loc.page.items.len(), index, cx);
+                                }
                             }
                             this.source.restore_position(cx);
                             this.schedule_save(cx);
@@ -809,12 +845,12 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<bool> {
-        let d = self.source.descriptor.as_ref()?;
+        let Some(d) = self.source.descriptor.as_ref() else { return self.source.active.then_some(false) };
         if self.source.showing() {
             if position >= d.tabs.len() {
                 return Some(false);
             }
-            self.source_tab(position, window, cx);
+            self.select_source_view(position, window, cx);
         } else if position == app::state(cx).config.tab_names().len() {
             self.source_tab(0, window, cx);
         } else {
@@ -824,7 +860,13 @@ impl MainWindow {
     }
 
     pub(crate) fn source_view(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(d) = &self.source.descriptor else { return self.source.active };
+        let Some(d) = &self.source.descriptor else {
+            if self.source.active && self.source.busy {
+                self.source.pending_detail = None;
+                self.source.pending_view = Some(command.clone());
+            }
+            return self.source.active;
+        };
         let config = &app::state(cx).config;
         if !self.source.showing() {
             let position = config.resolve_tab(&self.view_name);
@@ -854,16 +896,21 @@ impl MainWindow {
                 {
                     index
                 } else {
-                    if config.resolve_tab(name).is_some() {
-                        self.leave_source(window, cx);
-                    }
-                    return false;
+                    self.notify_error(tr("app-missing-view").to_owned(), cx);
+                    return true;
                 }
             }
             _ => return false,
         };
-        self.source_tab(index, window, cx);
+        self.select_source_view(index, window, cx);
         true
+    }
+
+    fn select_source_view(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.prepare_navigation(window, cx);
+        self.leave_lyrics_fullscreen(window, cx);
+        self.end_takeover(window, cx);
+        self.source_tab(index, window, cx);
     }
 
     pub(super) fn can_clear_filter(&self, cx: &App) -> bool {
@@ -1105,15 +1152,17 @@ impl MainWindow {
             add("app-play", Command::Activate);
         }
         if item.open {
-            if matches!(item.kind, Kind::Album | Kind::Playlist) && loc.native.grid.is_some() {
-                add(if item.kind == Kind::Album { "app-play-album" } else { "app-play" }, Command::PlayAlbum);
+            if item.kind == Kind::Album || item.kind == Kind::Playlist && loc.native.grid.is_some() {
+                let play = if loc.track_context(cx) { Command::PlayAlbum } else { Command::PlaySelection };
+                add(if item.kind == Kind::Album { "app-play-album" } else { "app-play" }, play);
             }
             add("ui-open", Command::Open);
         }
         let section = loc.scroll_index();
         if loc.section_link(section).is_some() {
             let owner = cx.weak_entity();
-            items.push(honeyamp_ui::context_menu::MenuItem::new(tr("platform-show-all"), None, move |w, cx| {
+            let hint = show_all_hint(context, cx).map(SharedString::from);
+            items.push(honeyamp_ui::context_menu::MenuItem::new(tr("platform-show-all"), hint, move |w, cx| {
                 let _ = owner.update(cx, |m, cx| m.show_section(section, w, cx));
             }));
         }
@@ -1126,7 +1175,20 @@ impl MainWindow {
         cx.notify();
     }
 
+    pub(super) fn show_active_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.source.preview.is_none()
+            && let Some(loc) = &self.source.current
+            && loc.native.navigation.is_none()
+        {
+            self.show_section(loc.scroll_index(), window, cx);
+        }
+    }
+
     pub(super) fn source_command(&mut self, cmd: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let cmd = source_binding(cmd);
+        if matches!(cmd, Command::LyricsFetch(_) | Command::SearchNext | Command::SearchPrevious) {
+            return true;
+        }
         // A preview has no actionable IDs. Never dispatch to the page underneath.
         if self.source.preview.is_some() {
             if matches!(cmd, Command::Back | Command::Close) {
@@ -1185,6 +1247,21 @@ impl MainWindow {
                     self.fetch_source_at(Request::Resolve { id: item.id.clone() }, Some(cmd.clone()), cx);
                 }
             }
+            Command::PlayAlbum => {
+                if let Some(loc) = &self.source.current
+                    && let Some(item) = loc.page.items.get(loc.cursor)
+                {
+                    if item.kind == Kind::Track && item.play {
+                        self.source_pick(loc.cursor, window, cx);
+                    } else if item.kind == Kind::Album && item.open {
+                        self.fetch_source_at(
+                            Request::Detail { id: item.id.clone(), cursor: None },
+                            Some(cmd.clone()),
+                            cx,
+                        );
+                    }
+                }
+            }
             Command::Open | Command::Activate | Command::Move(Direction::Right) => {
                 if let Some(loc) = &self.source.current {
                     if !matches!(cmd, Command::Activate)
@@ -1239,6 +1316,20 @@ impl MainWindow {
         }
         true
     }
+}
+
+fn source_binding(cmd: &Command) -> &Command {
+    match cmd {
+        Command::PlaySelection => &Command::PlayAlbum,
+        _ => cmd,
+    }
+}
+
+fn show_all_hint(context: honeyamp_core::keymap::Context, cx: &App) -> Option<&'static str> {
+    use honeyamp_core::keymap::KeyMatch;
+    use honeyamp_core::keys::{Key, KeyStroke};
+    let key = KeyStroke::plain(Key::Char('A'));
+    (app::state(cx).config.keymap.lookup(context, &[key]) == KeyMatch::None).then_some("A")
 }
 
 fn tab_names(d: &Descriptor) -> Vec<SharedString> {
@@ -1306,6 +1397,7 @@ pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Co
 }
 
 const ARTIST_HEIGHT: f32 = 128.;
+const SECTION_HEADER: f32 = 40.;
 
 fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<CenterView>) -> AnyElement {
     let frame = Frame::begin(window, cx);
@@ -1351,15 +1443,21 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             let mut introduction = None;
             if let Some(heading) = &loc.page.heading {
                 let artist = loc.page.subject.as_deref().is_some_and(|item| item.kind == Kind::Artist);
-                let side =
-                    if artist { (f32::from(window.viewport_size().height) * 0.18).clamp(112., 144.) } else { 72. };
+                let track = loc.page.subject.as_deref().filter(|item| item.kind == Kind::Track);
+                let side = if artist || track.is_some() {
+                    (f32::from(window.viewport_size().height) * 0.18).clamp(112., 144.)
+                } else {
+                    72.
+                };
                 let mut profile = div().flex().items_center().gap_4().pb_3().px_3();
                 if artist || heading.artwork.is_some() {
-                    let mut tile = div().size(px(side)).flex_none().rounded_full().bg(p.white(0.06)).overflow_hidden();
+                    let radius = if artist { side / 2. } else { 12. };
+                    let mut tile =
+                        div().size(px(side)).flex_none().rounded(px(radius)).bg(p.white(0.06)).overflow_hidden();
                     if let Some((image, opacity)) =
                         heading.artwork.as_ref().and_then(|url| s.artwork.image(url, window, cx))
                     {
-                        tile = tile.child(img(image).size_full().rounded_full().opacity(opacity));
+                        tile = tile.child(img(image).size_full().rounded(px(radius)).opacity(opacity));
                     } else if artist {
                         tile = tile
                             .flex()
@@ -1386,7 +1484,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                     .text_size(px(text::HEADING.size))
                                     .line_height(px(text::HEADING.line))
                                     .mb_1()
-                                    .child(heading.title.clone()),
+                                    .child(track.map(Item::display_title).unwrap_or_else(|| heading.title.clone())),
                             )
                             .children(
                                 heading
@@ -1394,7 +1492,9 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                     .as_ref()
                                     .map(|sub| div().truncate().text_color(p.text_2).child(sub.clone())),
                             )
-                            .when(artist, |column| column.children(actions.take().map(|bar| bar.pt_2()))),
+                            .when(artist || track.is_some(), |column| {
+                                column.children(actions.take().map(|bar| bar.pt_2()))
+                            }),
                     )
                     .on_mouse_down(MouseButton::Right, move |event, _, cx| {
                         menu.update(cx, |main, cx| main.subject_menu(event.position, cx));
@@ -1446,14 +1546,63 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         .border_color(p.text_2),
                 );
             }
+            use honeyamp_core::keymap::Context::{Album, Grid};
+            let context = if loc.track_context(cx) { Album } else { Grid };
+            let show_all = show_all_hint(context, cx).filter(|_| loc.native.navigation.is_none());
             let base_metrics = main.grid.read(cx).metrics();
+            let wheel = owner.clone();
+            let revision = loc.native.revision;
+            let wheel = move |event: &ScrollEvent, _: &mut Window, cx: &mut App| {
+                let Some(loc) = wheel.read(cx).source.current.as_ref() else { return };
+                if loc.native.revision != revision {
+                    return;
+                }
+                loc.native.reveal_after_layout.set(false);
+                // Precise trackpad deltas already include momentum from the OS.
+                let ScrollDelta::Lines(lines) = event.delta else { return };
+                if lines.y == 0. {
+                    return;
+                }
+                let handle = &loc.native.scroll;
+                let y = handle.offset().y;
+                let from = -f32::from(y);
+                let target = loc.native.glide.get().filter(|(_, last)| *last == y).map_or(from, |(t, _)| t.target());
+                let to = (target - lines.y * 40.).clamp(0., f32::from(handle.max_offset().y).max(0.));
+                let motion = Motion { seconds: 0.16, ..Motion::REFLOW };
+                loc.native.glide.set(Some((Clock::global(cx).tween(from, to, motion), y)));
+                let center = wheel.read(cx).center.clone();
+                center.update(cx, |_, cx| cx.notify());
+                cx.stop_propagation();
+            };
+            let section =
+                (loc.native.navigation.is_none() && !loc.page.sections.is_empty()).then(|| loc.scroll_index());
+            let previous = loc.native.section.replace(section);
+            if previous != section {
+                let from = previous.and(section).and(loc.native.outline.get());
+                loc.native.transition.set(from.map(|shape| (shape, Clock::global(cx).tween(0., 1., Motion::REFLOW))));
+            }
+            let transition = loc.native.transition.get().filter(|(_, motion)| !motion.done(frame.now));
+            if transition.is_some() {
+                honeyamp_ui::debug::animate(window, cx, "source cursor");
+            }
+            let destination = cursor::Mark::default();
             let mut row_at = |i: usize| {
                 let item = loc.page.items.get(i);
                 let featured = loc.featured_artist(i);
                 if let Some(station) = item.filter(|item| item.kind == Kind::Station)
                     && (!loc.page.sections.is_empty() || count == 1)
                 {
-                    return station::card(&owner, s, station, i, &frame, window, cx).into_any_element();
+                    let card = station::card(&owner, s, station, i, &frame, window, cx).into_any_element();
+                    return div()
+                        .relative()
+                        .child(card)
+                        .when(section.is_some() && loc.cursor == i, |row| {
+                            row.child(cursor::marker(
+                                &destination,
+                                cursor::Shape::ring(Default::default(), 12., 2., 1., 0.3),
+                            ))
+                        })
+                        .into_any_element();
                 }
                 let pick = owner.clone();
                 let menu = owner.clone();
@@ -1541,7 +1690,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                             .text_size(px(text::HEADING.size))
                             .line_height(px(text::HEADING.line))
                     });
-                    let mut labels = div().flex_1().min_w_0().child(title.child(item.title.clone()));
+                    let mut labels = div().flex_1().min_w_0().child(title.child(item.display_title()));
                     if let Some(sub) = &item.subtitle
                         && !loc.page.heading.as_ref().is_some_and(|heading| &heading.title == sub)
                     {
@@ -1594,8 +1743,16 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     }
                 }
                 row.when(!loc.page.sections.is_empty(), |r| {
-                    let focus = focus_fade(("source-focus", i), selected, window, cx);
-                    r.bg(p.white((0.08 * focus).max(0.06 * hover)))
+                    let focus =
+                        if transition.is_some() { 0. } else { focus_fade(("source-focus", i), selected, window, cx) };
+                    r.relative()
+                        .when(selected, |row| {
+                            row.child(cursor::marker(
+                                &destination,
+                                cursor::Shape::ring(Default::default(), 8., 1., p.text_2.a, 0.),
+                            ))
+                        })
+                        .bg(p.white((0.08 * focus).max(0.06 * hover)))
                         .border_1()
                         .border_color(Rgba { a: p.text_2.a * focus, ..p.text_2 })
                 })
@@ -1607,32 +1764,8 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 let visible =
                     visible_rows(count, -f32::from(scroll.offset().y), f32::from(scroll.bounds().size.height));
                 let spacer = |n: usize| div().h(px(n as f32 * artwork::ROW_HEIGHT));
-                let wheel = owner.clone();
-                let revision = loc.native.revision;
-                let rows = div().id("source-visible-rows").w_full().children(visible.clone().map(row_at)).on_scroll(
-                    move |event, _, cx| {
-                        // Precise trackpad deltas already include momentum from the OS.
-                        let ScrollDelta::Lines(lines) = event.delta else { return };
-                        if lines.y == 0. {
-                            return;
-                        }
-                        let Some(loc) = wheel.read(cx).source.current.as_ref() else { return };
-                        if loc.native.revision != revision {
-                            return;
-                        }
-                        let handle = &loc.native.scroll;
-                        let y = handle.offset().y;
-                        let from = -f32::from(y);
-                        let target =
-                            loc.native.glide.get().filter(|(_, last)| *last == y).map_or(from, |(t, _)| t.target());
-                        let to = (target - lines.y * 40.).clamp(0., f32::from(handle.max_offset().y).max(0.));
-                        let motion = Motion { seconds: 0.16, ..Motion::REFLOW };
-                        loc.native.glide.set(Some((Clock::global(cx).tween(from, to, motion), y)));
-                        let center = wheel.read(cx).center.clone();
-                        center.update(cx, |_, cx| cx.notify());
-                        cx.stop_propagation();
-                    },
-                );
+                let rows =
+                    div().id("source-visible-rows").w_full().children(visible.clone().map(row_at)).on_scroll(wheel);
                 list = list.child(spacer(visible.start)).child(rows).child(spacer(count - visible.end));
                 root = root.child(list);
             } else {
@@ -1649,7 +1782,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                 .gap_2()
                                 .px_3()
                                 .py_1()
-                                .min_h(px(40.))
+                                .h(px(SECTION_HEADER))
                                 .child(
                                     div()
                                         .flex_1()
@@ -1663,6 +1796,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                     let pick = owner.clone();
                                     bar.child(
                                         honeyamp_ui::controls::Button::new(("source-all", i), tr("platform-show-all"))
+                                            .section_shortcut("A", show_all.is_some() && loc.scroll_index() == i)
                                             .on_click(move |_, w, cx| {
                                                 pick.update(cx, |m, cx| m.show_section(i, w, cx))
                                             }),
@@ -1675,10 +1809,30 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     if grid.is_none() {
                         block = block.children((section.start..end).map(&mut row_at));
                     }
-                    blocks.push((block, grid));
+                    blocks.push((block.id(("source-block", i)).on_scroll(wheel.clone()), grid));
                 }
-                root =
-                    root.child(div().flex_1().min_h_0().child(honeyamp_ui::sized::sized_rows(move |bounds, _, cx| {
+                let outline = loc.native.outline.clone();
+                let active = loc.native.grid.clone();
+                let station =
+                    section.is_some() && loc.page.items.get(loc.cursor).is_some_and(|item| item.kind == Kind::Station);
+                let now = frame.now;
+                let overlay = canvas(
+                    |_, _, _| (),
+                    move |_, _, window, cx| {
+                        let target = active.as_ref().and_then(|g| g.read(cx).cursor_shape()).or(destination.get());
+                        let Some(target) = target else { return };
+                        let shape =
+                            transition.map_or(target, |(from, motion)| from.towards(&target, motion.value(now)));
+                        outline.set(Some(shape));
+                        if transition.is_some() || station {
+                            shape.paint(window);
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0();
+                root = root.child(div().flex_1().min_h_0().child(honeyamp_ui::sized::sized_rows(
+                    move |bounds, window, cx| {
                         let width = f32::from(bounds.size.width);
                         let height = f32::from(bounds.size.height);
                         for (mut block, grid) in blocks {
@@ -1687,21 +1841,8 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                 if grid.read(cx).metrics() != metrics {
                                     grid.update(cx, |grid, cx| grid.set_metrics(metrics, cx));
                                 }
-                                let g = grid.read(cx);
-                                let cols = metrics.columns_for(width).max(1);
-                                let layout = honeyamp_ui::album_grid::GridLayout::new(
-                                    metrics,
-                                    g.len(),
-                                    cols,
-                                    width,
-                                    height,
-                                    vec![],
-                                );
-                                let h = if g.open_album().is_some() {
-                                    height - 40.
-                                } else {
-                                    layout.total_height(true).min(height - 40.)
-                                };
+                                let h =
+                                    grid.update(cx, |g, cx| g.layout_section(bounds, transition.is_some(), window, cx));
                                 block = block.child(div().h(px(h.max(1.))).w_full().child(grid));
                             }
                             list = list.child(block);
@@ -1709,8 +1850,14 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         // GPUI clips a scroll container on both axes. Extend its mask into the
                         // gutters and keep the grid aligned with the unsectioned library.
                         let gutter = 48.;
-                        div().size_full().child(list.h_full().mx(px(-gutter)).px(px(gutter))).into_any_element()
-                    })));
+                        div()
+                            .relative()
+                            .size_full()
+                            .child(list.h_full().mx(px(-gutter)).px(px(gutter)))
+                            .child(overlay)
+                            .into_any_element()
+                    },
+                )));
             }
         }
         root.into_any_element()
@@ -1752,6 +1899,8 @@ mod tests {
                 subject: None,
                 action_labels: Default::default(),
                 liked_collection: false,
+                prefetch_albums: false,
+                recent_title: None,
                 categories: Vec::new(),
                 selected_category: None,
                 sections: Vec::new(),
@@ -1947,6 +2096,19 @@ mod tests {
         assert_eq!(loc.adjacent_section(super::Vertical::Up), Some(2));
         loc.page.subject = None;
         assert_eq!(super::release_index(&loc.page, "album:9"), None);
+    }
+
+    #[test]
+    fn grid_and_panel_play_the_same_release_on_shift_enter() {
+        use honeyamp_core::keymap::{Context, KeyMatch, Keymap};
+        let map = Keymap::default();
+        for context in [Context::Grid, Context::Album] {
+            use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
+            assert_eq!(map.lookup(context, &[KeyStroke::plain(Key::Char('A'))]), KeyMatch::None);
+            let key = KeyStroke::new(Modifiers { shift: true, ..Default::default() }, Key::Enter);
+            let KeyMatch::Command(cmd) = map.lookup(context, &[key]) else { panic!("missing Shift+Enter") };
+            assert_eq!(super::source_binding(cmd), &Command::PlayAlbum);
+        }
     }
 
     #[test]

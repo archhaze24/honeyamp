@@ -405,7 +405,7 @@ impl Shared {
             }
         }
         for cover in self.queue_thumbnails(queue, range) {
-            if albums[cover.index].id == cover.entry {
+            if !cover.portrait && albums[cover.index].id == cover.entry {
                 albums[cover.index].cover = Some(cover.image);
             }
         }
@@ -432,7 +432,7 @@ impl Shared {
         for (index, entry, key) in headers.chain(rows) {
             let Some(source) = self.cover_source(&key) else { continue };
             if let Some(thumb) = self.thumbs.for_row(source.key) {
-                ready.push(QueueCover { index, entry, image: thumb.image.clone() });
+                ready.push(QueueCover { index, entry, image: thumb.image.clone(), portrait: false });
             }
             self.thumbs.queue.entry(source.key).or_insert_with(|| (source, Vec::new())).1.push(entry);
         }

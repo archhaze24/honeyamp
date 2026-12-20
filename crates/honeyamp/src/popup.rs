@@ -59,6 +59,7 @@ pub struct PopupWindow {
     was_active: bool,
     keys: KeySequencer,
     related: Vec<(Facet, RelatedHint)>,
+    result_actions: Option<(bool, bool)>,
     /// Ends a pending key sequence; replaced by every key.
     key_timer: Option<Task<()>>,
     /// Removes the window once the popup has faded out; dropped if it comes back.
@@ -148,6 +149,7 @@ impl PopupWindow {
             was_active: window.is_window_active(),
             keys: KeySequencer::new(),
             related: Vec::new(),
+            result_actions: None,
             key_timer: None,
             hide_task: None,
             palette: None,
@@ -454,6 +456,7 @@ impl PopupWindow {
             return;
         }
         if self.service.take().is_some() {
+            self.refresh_result_hints(cx);
             self.popup.update(cx, |popup, cx| {
                 popup.set_results_pending(false, cx);
                 popup.set_results(Vec::new(), "", cx);
@@ -563,12 +566,31 @@ impl PopupWindow {
                 ))
             })
             .collect();
+        self.result_actions = None;
+        if self.service.is_none() {
+            self.refresh_result_hints(cx);
+        }
+        self.show_palette(cx);
+        self.refresh_related(cx);
+    }
+
+    fn refresh_result_hints(&mut self, cx: &mut Context<Self>) {
+        use honeyamp_plugins::source::Kind;
+        let keymap = &app::state(cx).config.keymap;
+        let shortcut = |wanted| shortcut_hint(keymap, KeyContext::Search, wanted);
+        let selected = self.service_selection(cx);
+        let artist = selected.is_some_and(|item| item.kind == Kind::Artist);
+        let queue = selected.is_none_or(|item| artist || item.kind == Kind::Track && item.play);
+        if self.result_actions == Some((artist, queue)) {
+            return;
+        }
+        self.result_actions = Some((artist, queue));
         let hints = SearchShortcutHints {
             field: field_shortcuts(keymap, KeyContext::Search),
             play: shortcut(Command::Activate),
-            enqueue: shortcut(Command::QueueAdd),
-            play_next: shortcut(Command::PlayNext),
-            show_in_window: shortcut(Command::ShowInWindow(None)),
+            enqueue: if queue { shortcut(Command::QueueAdd) } else { None },
+            play_next: if queue { shortcut(Command::PlayNext) } else { None },
+            show_in_window: shortcut(if artist { Command::PlayFromLine } else { Command::ShowInWindow(None) }),
             play_from_line: shortcut(Command::PlayFromLine),
             row_play: std::array::from_fn(|index| shortcut(Command::PickResult { row: index as u8 + 1, queue: false })),
             row_enqueue: std::array::from_fn(|index| {
@@ -576,8 +598,6 @@ impl PopupWindow {
             }),
         };
         self.popup.update(cx, |popup, cx| popup.set_shortcut_hints(hints, cx));
-        self.show_palette(cx);
-        self.refresh_related(cx);
     }
 
     fn open_result_menu(&mut self, id: u64, position: Point<Pixels>, keyboard: bool, cx: &mut Context<Self>) {
@@ -716,6 +736,7 @@ impl PopupWindow {
     /// from the keymap, and which of them the result has.
     fn refresh_related(&mut self, cx: &mut Context<Self>) {
         if self.service.is_some() {
+            self.refresh_result_hints(cx);
             self.popup.update(cx, |popup, cx| popup.set_related(Vec::new(), cx));
             return;
         }
@@ -808,6 +829,22 @@ impl PopupWindow {
             }
         }
         let context = if command_mode { KeyContext::CommandLine } else { KeyContext::Search };
+        if !command_mode
+            && let Some(source) = crate::api::active_library(cx)
+            && self.current_service(cx).is_some()
+            && !self.keys.is_pending()
+            && let Some(command) = keyseq::source_tab_key(&app::state(cx).config.keymap, context, stroke)
+        {
+            self.hide(window, cx);
+            cx.defer(move |cx| {
+                if crate::api::active_library(cx).as_ref() == Some(&source)
+                    && app::show_main_window_with_browse_restore(false, cx).is_ok()
+                {
+                    dispatch::post(Action::Command(command), Origin::Popup, cx);
+                }
+            });
+            return true;
+        }
         let step = self.keys.feed(&app::state(cx).config.keymap, context, stroke, alternate);
         let taken = match step {
             Step::Unhandled => false,

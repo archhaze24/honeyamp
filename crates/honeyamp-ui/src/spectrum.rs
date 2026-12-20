@@ -70,9 +70,9 @@ fn reuse_analysis(elapsed: f64) -> bool {
 /// rise makes the bars look late.
 pub const ATTACK: f32 = 0.007;
 /// See [`ATTACK`].
-pub const DECAY: f32 = 0.075;
+pub const DECAY: f32 = 0.06;
 /// How long a bar stays at a peak before it falls, in seconds.
-pub const HOLD: f32 = 0.03;
+pub const HOLD: f32 = 0.02;
 /// Over what share of the time between two analyses the bars glide to the newer one.
 ///
 /// On a display faster than the analyses (120 Hz, an analysis every other frame) a
@@ -83,8 +83,8 @@ pub const HOLD: f32 = 0.03;
 pub const GLIDE: f32 = 0.9;
 /// Band levels after track gain correction. Leave room for transients above
 /// the loudest sustained passages, while keeping quiet instruments visible.
-const FLOOR_DB: f32 = -56.0;
-const TOP_DB: f32 = -6.0;
+const FLOOR_DB: f32 = -54.0;
+const TOP_DB: f32 = -11.0;
 /// How long the views take to ease into their resting shapes when the music stops,
 /// and out of them when it starts, in seconds.
 const LIVE_EASE: f32 = 0.45;
@@ -569,6 +569,21 @@ mod tests {
     }
 
     #[test]
+    fn a_second_hit_after_a_tenth_of_a_second_is_visible() {
+        let mut meter = Meter::new();
+        let at = run(&mut meter, 0.0, 1.0, |_| Some([-32.0; BANDS]));
+        let heights: [f32; 7] = std::array::from_fn(|frame| {
+            let db = if frame == 0 || frame == 6 { -18.0 } else { -32.0 };
+            let now = at + frame as f64 * ANALYSIS_EVERY;
+            meter.push(&[db; BANDS], now);
+            meter.step(now);
+            meter.levels().bands[0]
+        });
+        assert!(heights[0] - heights[5] > 0.15, "{heights:?}");
+        assert!(heights[6] - heights[5] > 0.15, "{heights:?}");
+    }
+
+    #[test]
     fn bars_rise_quickly_hold_and_fall_slowly() {
         let mut meter = Meter::new();
         run(&mut meter, 0.0, 1.0, |_| Some([-80.0; BANDS]));
@@ -590,7 +605,7 @@ mod tests {
             meter.step(1.1 + f64::from(step) / 60.0);
         }
         let falling = meter.levels().bands[0];
-        assert!(falling < held - 0.3 && falling > 0.15, "falls, not drops: {falling}");
+        assert!(falling < held - 0.3 && falling > 0.08, "falls, not drops: {falling}");
     }
 
     #[test]

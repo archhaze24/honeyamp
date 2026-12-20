@@ -226,6 +226,9 @@ impl Palette {
             self.rows = with_usage(cx, |usage| {
                 key_sheet::key_rows(keymap, self.context, text, self.chord.as_ref(), usage, now)
             });
+            if crate::api::active_library(cx).is_some() {
+                self.rows.retain(|row| !crate::dispatch::local_library_command(row.command.name()));
+            }
             if !crate::api::supports_likes(cx) {
                 self.rows.retain(|row| row.command != Command::Like);
             }
@@ -247,7 +250,7 @@ impl Palette {
             self.list_sources(query, crate::api::music_sources(cx), crate::api::selected_source(cx).map(|s| s.0));
             return;
         }
-        let views = app::state(cx).config.tab_names();
+        let views = crate::platform::menu::active_views(cx);
         let names: Vec<&str> = views.iter().map(String::as_str).collect();
         let actions = crate::api::plugin_actions(cx);
         self.aliases = crate::api::plugin_aliases(cx);
@@ -261,15 +264,23 @@ impl Palette {
     }
 
     fn filter_source_commands(&mut self, text: &str, selected: bool, likes: bool, local: bool) {
-        for (line, visible) in [("resume-library", selected), ("like", likes), ("dig ", local)] {
-            if !visible && let Some(i) = self.suggestions.iter().position(|row| row.line == line) {
-                self.suggestions.remove(i);
-                if i < self.recent {
-                    self.recent -= 1;
-                }
-                self.selected = first_selected(text, &self.suggestions);
+        let recent = self.recent;
+        let mut index = 0;
+        self.suggestions.retain(|row| {
+            let name = row.line.split_whitespace().next().unwrap_or_default();
+            let visible = match name {
+                "resume-library" => selected,
+                "like" => likes,
+                "dig" => local,
+                _ => local || !crate::dispatch::local_library_command(name),
+            };
+            if !visible && index < recent {
+                self.recent -= 1;
             }
-        }
+            index += 1;
+            visible
+        });
+        self.selected = first_selected(text, &self.suggestions);
     }
 
     fn list_sources(
@@ -1011,6 +1022,15 @@ mod tests {
             assert_eq!(palette.suggestions.iter().any(|row| row.line == "like"), likes);
             assert_eq!(palette.suggestions.iter().any(|row| row.line == "resume-library"), selected);
         }
+    }
+
+    #[test]
+    fn streaming_palette_keeps_switching_and_transport_but_drops_local_actions() {
+        let mut palette = palette_for("");
+        palette.filter_source_commands("", true, false, false);
+        let listed = |name: &str| palette.suggestions.iter().any(|row| row.line.trim() == name);
+        assert!(listed("source") && listed("next") && listed("view"));
+        assert!(!listed("dig") && !listed("queue-random-album") && !listed("rescan-library"));
     }
 
     #[test]

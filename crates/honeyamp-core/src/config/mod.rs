@@ -77,6 +77,8 @@ pub struct NetworkConfig {
     pub audio_cache_gib: u16,
     /// Read ahead through the music cache to analyse the playing stream.
     pub stream_analysis: bool,
+    /// Limit speculative requests while preserving normal playback.
+    pub data_saver: bool,
     /// Fetch lyrics from LRCLIB and artist pictures from MusicBrainz and Wikimedia,
     /// until `network` changes it. Off, honeyamp makes no network request at all.
     pub enabled: bool,
@@ -86,7 +88,13 @@ pub struct NetworkConfig {
 
 impl Default for NetworkConfig {
     fn default() -> Self {
-        NetworkConfig { audio_cache_gib: 5, stream_analysis: true, enabled: true, private_server: None }
+        NetworkConfig {
+            audio_cache_gib: 5,
+            stream_analysis: true,
+            data_saver: false,
+            enabled: true,
+            private_server: None,
+        }
     }
 }
 

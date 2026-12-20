@@ -43,6 +43,7 @@ pub(crate) fn library_revision(cx: &App) -> u64 {
 }
 
 pub(crate) fn library_changed(cx: &mut App) {
+    cx.default_global::<Directory>().invalidate_pages();
     let changes = &mut cx.default_global::<Directory>().changes;
     changes.revisions.library.fetch_add(1, Ordering::Release);
     changes.invalidate();
@@ -55,6 +56,7 @@ pub(crate) fn library_changed(cx: &mut App) {
 }
 
 pub(crate) fn playlists_changed(cx: &mut App) {
+    cx.default_global::<Directory>().invalidate_pages();
     cx.default_global::<Directory>().changes.revisions.playlists.fetch_add(1, Ordering::Release);
 }
 

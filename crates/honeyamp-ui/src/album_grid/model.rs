@@ -524,6 +524,7 @@ pub(super) struct Model {
     remembered_limit: usize,
 
     pub scroll: ScrollMotion,
+    pub page_offset: Option<f32>,
     /// Origin for whole-device-pixel scrolling at the current grid width.
     scroll_origin: f32,
     /// Offset of the selection ring from the selected cell; it springs to zero.
@@ -610,6 +611,7 @@ impl Model {
             filter_generation: None,
             remembered_limit: REMEMBERED_BYTES,
             scroll: ScrollMotion::Spring(Spring::rest(0.0)),
+            page_offset: None,
             scroll_origin: 0.0,
             ring: (Spring::rest(0.0), Spring::rest(0.0)),
             ring_shown: Tween::fixed(1.0),
@@ -767,6 +769,15 @@ impl Model {
     /// album that is gone is closed.
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, now: Time) {
         self.replace_albums(albums, None, now);
+    }
+
+    pub(super) fn append_tiles(&mut self, tiles: Vec<GridAlbum>) {
+        for tile in tiles {
+            self.index.entry(tile.key).or_insert(self.albums.len());
+            self.collage_keys.extend(tile.collage.iter().copied());
+            self.albums.push(tile);
+        }
+        self.ranges = None;
     }
 
     pub(super) fn replace_albums(&mut self, albums: Vec<GridAlbum>, target: Option<AlbumKey>, now: Time) {
@@ -1683,7 +1694,7 @@ impl Model {
     /// The band of the keyboard cursor inside the open panel, in content coordinates
     /// at rest: the track line, the line under the title or the row of a group's
     /// albums. `None` while the cursor is on the tiles.
-    fn cursor_band(&self, layout: &GridLayout) -> Option<(f32, f32)> {
+    pub(super) fn cursor_band(&self, layout: &GridLayout) -> Option<(f32, f32)> {
         let width = self.panel_width();
         let panel = self.open_panel()?;
         let panel_top = layout.panel_top(layout.row_of(panel.album), true);
@@ -2511,7 +2522,7 @@ impl Model {
         (self.cols > 0).then(|| self.layout_for(now, self.viewport.0, self.viewport.1, self.cols))
     }
 
-    fn layout_for(&self, now: Time, width: f32, height: f32, cols: usize) -> GridLayout {
+    pub(super) fn layout_for(&self, now: Time, width: f32, height: f32, cols: usize) -> GridLayout {
         let panel_width = width - 2.0 * self.metrics.pad_x;
         let panels = self
             .panels
@@ -2892,6 +2903,9 @@ impl Model {
             tint_moving |= panel.tint.moving(now);
         }
         self.hand_ring_over(clock, now);
+        if let Some(offset) = self.page_offset {
+            self.scroll = ScrollMotion::Spring(Spring::rest(offset));
+        }
         let ring_moving = self.ring.0.settle(now) | self.ring.1.settle(now);
         let ring_fading = !self.ring_shown.done(now) || !self.inner_shown.done(now);
 
@@ -3838,6 +3852,43 @@ mod tests {
         assert!(!model.step(GridStep::Right, &clock, at), "two columns only");
         assert!(model.step(GridStep::Left, &clock, at));
         assert_eq!(model.track_cursor(), Some((AlbumKey(2), 3)));
+    }
+
+    #[test]
+    fn appending_a_page_keeps_the_ring_and_scroll_in_flight() {
+        let (mut model, clock) = grid();
+        model.select(45, &clock, Time(0.));
+        model.select(46, &clock, Time(0.01));
+        let now = Time(0.02);
+        let x = model.ring.0.value(now);
+        let target = model.scroll.target();
+        assert_ne!(x, 0.);
+        assert!(model.scroll.moving(now));
+        model.append_tiles(albums(50..75));
+        assert_eq!(model.index_of(AlbumKey(74)), Some(74));
+        assert_eq!(model.selected, 46);
+        assert_eq!(model.ring.0.value(now), x);
+        assert_eq!(model.scroll.target(), target);
+        assert!(model.scroll.moving(now));
+    }
+
+    #[test]
+    fn the_page_owns_scroll_during_panel_animation_and_track_navigation() {
+        let (mut model, clock) = grid();
+        model.page_offset = Some(0.);
+        model.open(AlbumKey(0), details(100), &clock, Time(0.));
+        let opening = model.prepare(Time(0.05), WIDTH, HEIGHT, 0., &clock);
+        assert!(opening.layout.total_height(false) < opening.layout.total_height(true));
+        model.prepare(Time(1.), WIDTH, HEIGHT, 0., &clock);
+        model.step(GridStep::Down, &clock, Time(1.));
+        model.move_track_cursor(40, &clock, Time(1.));
+        model.page_offset = Some(240.);
+        let frame = model.prepare(Time(1.2), WIDTH, HEIGHT, 0., &clock);
+        assert_eq!(frame.scroll, 240.);
+        assert!(model.cursor_band(&frame.layout).is_some());
+        model.close(&clock, Time(2.));
+        let closing = model.prepare(Time(2.05), WIDTH, HEIGHT, 0., &clock);
+        assert!(closing.layout.total_height(false) > closing.layout.total_height(true));
     }
 
     #[test]

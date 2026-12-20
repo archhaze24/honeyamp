@@ -1162,7 +1162,7 @@ impl MainWindow {
             return Ok(None);
         }
         if self.source.active && matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack) {
-            self.leave_source(window, cx);
+            return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
         }
         if matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack)
             && app::state(cx).config.library.playlists
@@ -1463,6 +1463,7 @@ impl MainWindow {
             }
             Command::GotoPlayingIn(facet) => {
                 let target = player::with(cx, |player, cx| player.playing_target(facet, cx))
+                    .filter(|target| !self.source.active || matches!(target, LinkTarget::Source(..)))
                     .ok_or(DispatchError::NotHere(honeyamp_i18n::tr("app-missing")))?;
                 self.show_target(target, window, cx);
             }
@@ -1663,6 +1664,9 @@ impl MainWindow {
     /// What Shift+Enter and the queue keys act on in the grid: the album of the track
     /// list or the group's row the cursor is in, or the selected tile.
     fn cursor_pick(&self, cx: &App) -> Option<Pick> {
+        if self.source.active {
+            return None;
+        }
         let grid = self.grid.read(cx);
         let album = grid.cursor_album()?;
         Some(if grid.focus() == GridFocus::Tiles && self.view_groups {
@@ -2500,10 +2504,29 @@ impl MainWindow {
             self.keys.cancel(Clock::global(cx));
             return;
         }
+        if self.source.active
+            && context == KeyContext::Filter
+            && !self.keys.sequence.is_pending()
+            && let Some(cmd) = keyseq::source_tab_key(&app::state(cx).config.keymap, context, stroke)
+        {
+            dispatch::post(Action::Command(cmd), Origin::Keymap, cx);
+            cx.stop_propagation();
+            return;
+        }
         // A key may move the cursor without the grid saying so (within a track list).
         self.schedule_save(cx);
         let step = self.keys.sequence.feed(&app::state(cx).config.keymap, context, stroke, alternate);
         match step {
+            Step::Unhandled
+                if self.source.active
+                    && matches!(context, KeyContext::Grid | KeyContext::Album)
+                    && stroke == KeyStroke::plain(Key::Char('A')) =>
+            {
+                if !held {
+                    self.show_active_section(window, cx);
+                }
+                cx.stop_propagation();
+            }
             Step::Unhandled => {}
             Step::Pending => {
                 // A held first d must not supply the second d of queue removal on X11.

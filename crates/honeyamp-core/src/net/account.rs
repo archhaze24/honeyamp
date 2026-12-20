@@ -14,6 +14,8 @@ use std::{
 };
 
 mod device;
+mod limits;
+pub use limits::revision;
 
 /// Implemented by the UI using the system credential store.
 pub enum Credential {
@@ -316,6 +318,7 @@ pub fn login(
         }
     };
     binding.replace(|| save_session(key, account.client_id.is_none(), &client, &tokens, &allowed))?;
+    limits::changed(key);
     remember_session(key, true);
     Ok(())
 }
@@ -324,6 +327,7 @@ pub fn logout(key: &str) -> Result<()> {
     let lock = lock(key);
     let _guard = lock.lock().map_err(|_| DENIED)?;
     remember_session(key, false);
+    limits::changed(key);
     keychain(key, Credential::Delete).map(|_| ())
 }
 
@@ -331,6 +335,8 @@ pub fn logout(key: &str) -> Result<()> {
 #[serde(deny_unknown_fields)]
 struct Request {
     path: String,
+    #[serde(default)]
+    cache_read: bool,
     method: Option<String>,
     body: Option<Value>,
     form: Option<std::collections::BTreeMap<String, String>>,
@@ -345,6 +351,7 @@ impl Request {
             || request.path.len() > 8192
             || request.path.contains(['#', '\\'])
             || (read_only && method != "GET")
+            || (request.cache_read && method != "GET")
             || (method == "GET" && request.body.is_some())
             || (request.form.is_some() && (method != "POST" || request.body.is_some()))
             || !matches!(method, "GET" | "POST" | "PUT")
@@ -373,16 +380,47 @@ pub fn request(
     end: Instant,
     allowed: impl Fn() -> bool,
 ) -> Result<Value> {
-    let request = Request::parse(params, read_only)?;
+    send(account, key, Request::parse(params, read_only)?, false, end, allowed)
+}
+
+/// Speculative reads yield to foreground requests and never refresh credentials.
+pub fn prefetch(
+    account: &Account,
+    key: &str,
+    params: Value,
+    end: Instant,
+    allowed: impl Fn() -> bool,
+) -> Result<Value> {
+    send(account, key, Request::parse(params, true)?, true, end, allowed)
+}
+
+fn send(
+    account: &Account,
+    key: &str,
+    request: Request,
+    background: bool,
+    end: Instant,
+    allowed: impl Fn() -> bool,
+) -> Result<Value> {
     let (uri, host) = plugin_http::target(&format!("https://{}{}", account.api_host, request.path))?;
     let allowed = || allowed() && Instant::now() < end;
     if host != account.api_host || !allowed() {
         return Err(DENIED.into());
     }
     let lock = lock(key);
-    let _guard = lock.lock().map_err(|_| DENIED)?;
+    let mut guard =
+        Some(if background { lock.try_lock().map_err(|_| DENIED)? } else { lock.lock().map_err(|_| DENIED)? });
     if !allowed() {
         return Err(DENIED.into());
+    }
+    let revision = limits::revision(key);
+    if request.cache_read
+        && let Some(reply) = limits::lookup(key, &request.path)
+    {
+        return Ok(reply);
+    }
+    if let Some(seconds) = limits::remaining(key) {
+        return Ok(json!({"status":429,"retry_after_seconds":seconds}));
     }
     let bytes = keychain(key, Credential::Read)?.ok_or_else(|| {
         remember_session(key, false);
@@ -400,12 +438,18 @@ pub fn request(
             return Err(DENIED.into());
         }
         if !refreshed && current.needs_refresh(super::unix_now())? {
+            if background {
+                return Err(DENIED.into());
+            }
             current = exchange(account, &client, None, current.refresh_token, end, &allowed)?;
             save_session(key, account.client_id.is_none(), &client, &current, &allowed)?;
             refreshed = true;
         }
         if !allowed() {
             return Err(DENIED.into());
+        }
+        if background {
+            drop(guard.take());
         }
         let agent = plugin_http::agent(end.saturating_duration_since(Instant::now()));
         let authorization = current.authorization(account.api_auth);
@@ -422,16 +466,32 @@ pub fn request(
         }
         .map_err(|_| "Account request failed.")?;
         let status = response.status().as_u16();
-        if status == 401 && !refreshed && current.refresh_token.is_some() {
+        if status == 401 && !background && !refreshed && current.refresh_token.is_some() {
             current.expires_at = 0;
             continue;
+        }
+        if status == 429 {
+            let delay = response
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| super::retry_delay(s, super::unix_now()))
+                .unwrap_or(Duration::from_secs(10));
+            limits::defer(key, delay);
+        }
+        if response.status().is_success()
+            && matches!(request.method.as_deref(), Some("POST" | "PUT"))
+            && !account.allows_radio_post(&request.path)
+        {
+            limits::changed(key);
         }
         if !allowed() {
             return Err(DENIED.into());
         }
         let mut reply = json!({"status":status});
-        if status == 401 || status == 403 {
+        if !background && (status == 401 || status == 403) {
             remember_session(key, false);
+            limits::changed(key);
         }
         if response.status().is_success() {
             let bytes = plugin_http::read_body(response.into_body().into_reader(), 512 * 1024, allowed)?;
@@ -442,17 +502,15 @@ pub fn request(
             {
                 return Err("Account response withheld.".into());
             }
-            remember_session(key, true);
-            reply["text"] = text.into();
-        } else if status == 429 {
-            if let Some(delay) = response
-                .headers()
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| super::retry_delay(s, super::unix_now()))
-            {
-                reply["retry_after_seconds"] = delay.as_secs().into();
+            if !background {
+                remember_session(key, true);
             }
+            reply["text"] = text.into();
+            if request.cache_read {
+                limits::remember(key, revision, &request.path, &reply);
+            }
+        } else if status == 429 {
+            reply["retry_after_seconds"] = limits::remaining(key).unwrap_or_default().into();
         } else if !(400..600).contains(&status) {
             return Err("Account redirect refused.".into());
         }
@@ -463,6 +521,21 @@ pub fn request(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cooldown_answers_before_credential_lookup_or_network_access() {
+        let account: Account = serde_json::from_value(json!({
+            "authorization":"https://auth.example.org/authorize","token_url":"https://auth.example.org/token",
+            "scope":"","api_host":"music.example.org"
+        }))
+        .unwrap();
+        let end = Instant::now() + Duration::from_secs(5);
+        limits::defer("cooldown", Duration::from_secs(30));
+        let params = json!({"path":"/albums"});
+        let answer = request(&account, "cooldown", params.clone(), true, end, || true).unwrap();
+        assert_eq!(answer, json!({"status":429,"retry_after_seconds":30}));
+        assert_eq!(prefetch(&account, "cooldown", params, end, || true).unwrap(), answer);
+    }
 
     #[test]
     fn personal_sign_in_keeps_the_secret_out_of_the_browser_and_replaces_the_grant() {

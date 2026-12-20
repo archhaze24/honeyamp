@@ -94,13 +94,20 @@ impl Global for SourceViews {}
 
 /// Keep AppKit's numbered shortcuts in sync even when a text field owns focus.
 pub(crate) fn source_views(tabs: Option<&[gpui::SharedString]>, cx: &mut App) {
-    if !cfg!(target_os = "macos") {
-        return;
-    }
     let names = tabs.map(|tabs| tabs.iter().map(ToString::to_string).collect());
     if cx.default_global::<SourceViews>().0 != names {
         cx.global_mut::<SourceViews>().0 = names;
-        set_menus(cx);
+        if cfg!(target_os = "macos") {
+            set_menus(cx);
+        }
+    }
+}
+
+pub(crate) fn active_views(cx: &App) -> Vec<String> {
+    if crate::api::active_library(cx).is_some() {
+        cx.try_global::<SourceViews>().and_then(|views| views.0.clone()).unwrap_or_default()
+    } else {
+        app::state(cx).config.tab_names()
     }
 }
 

@@ -563,7 +563,10 @@ pub struct AlbumGrid {
     likes: std::collections::HashMap<(AlbumKey, Option<usize>), bool>,
     liked_collection: bool,
     model: Model,
+    portraits: bool,
     cursor_enabled: bool,
+    page_viewport: Option<Bounds<Pixels>>,
+    page_morph: bool,
     appended: Option<(usize, Tween)>,
     panel_end: Option<bool>,
     playlist_editing: bool,
@@ -689,8 +692,11 @@ impl AlbumGrid {
         crate::spectrum::observe(cx);
         Self {
             model: Model::new(albums),
+            portraits: false,
             loading: Default::default(),
             cursor_enabled: true,
+            page_viewport: None,
+            page_morph: false,
             appended: None,
             likes: Default::default(),
             liked_collection: false,
@@ -867,11 +873,76 @@ impl AlbumGrid {
         self.set_albums_with_selection(albums, None, cx);
     }
 
-    /// Fade in a new page without dimming the rows already on screen.
+    /// Whether a panel is still changing the position of later sections.
+    pub fn section_resizing(&self, cx: &App) -> bool {
+        let now = Clock::global(cx).now();
+        self.model.panels.iter().any(|panel| !panel.progress.done(now))
+    }
+
+    /// Measure this section at the current panel animation frame. The parent
+    /// scrolls the whole page and clips it once, outside the section shadows.
+    pub fn layout_section(&mut self, viewport: Bounds<Pixels>, morph: bool, window: &Window, cx: &App) -> f32 {
+        self.page_viewport = Some(viewport);
+        if morph && !self.page_morph && self.cursor_enabled {
+            // The page supplies the path from the previous section. Do not
+            // also glide from this grid's old selection underneath it.
+            self.model.ring.0.snap(0.);
+            self.model.ring.1.snap(0.);
+        }
+        self.page_morph = morph && self.cursor_enabled;
+        let width = f32::from(viewport.size.width);
+        let height = f32::from(viewport.size.height);
+        let target = self.width_hint.target_width(width, window.scale_factor()).unwrap_or(width);
+        let cols = self.metrics().columns_for(target);
+        let now = Clock::global(cx).now();
+        if self.section_resizing(cx) {
+            crate::debug::animate(window, cx, "section height");
+        }
+        self.model.layout_for(now, width, height, cols).total_height(false)
+    }
+
+    /// Number of columns for navigation between sections.
+    pub fn columns(&self) -> usize {
+        self.model.cols.max(1)
+    }
+
+    /// Window coordinates of the last keyboard cursor.
+    pub fn cursor_shape(&self) -> Option<cursor::Shape> {
+        self.cursor_mark.get()
+    }
+
+    /// Cursor bounds relative to the section, with room for a pinned playlist heading.
+    pub fn section_selection(&self, cx: &App) -> Option<(f32, f32)> {
+        let layout = self.model.layout(Clock::global(cx).now())?;
+        let (top, bottom) = if let Some((top, height)) = self.model.cursor_band(&layout) {
+            let header = self
+                .model
+                .open_panel()
+                .and_then(|panel| panel.album_frame(self.model.panel_width()))
+                .filter(|(_, geometry)| geometry.playlist)
+                .map_or(0., |(_, geometry)| geometry.list_top());
+            (top - header - 8., top + height + 8.)
+        } else {
+            let row = layout.row_of(self.model.selected);
+            let top = layout.row_top(row, true);
+            let mut bottom = top + layout.cell_height();
+            if self.open_album().is_some() && self.open_album() == self.selected_key() {
+                let viewport = self.page_viewport?;
+                let height = f32::from(viewport.size.height);
+                let panel_end = layout.row_top(row + 1, true) - layout.metrics.row_gap;
+                bottom = panel_end.min(top - layout.metrics.pad_top + height);
+            }
+            (top - layout.metrics.pad_top, bottom)
+        };
+        Some((top, bottom))
+    }
+
+    /// Append only newly loaded tiles and fade them in without resetting motion.
     pub fn extend_page(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
         let start = self.len();
-        self.set_albums(albums, cx);
-        if self.len() > start {
+        if !albums.is_empty() {
+            self.model.append_tiles(albums);
+            cx.notify();
             self.appended = Some((start, Clock::global(cx).tween(0., 1., Motion::FADE)));
         }
     }
@@ -1644,7 +1715,11 @@ impl AlbumGrid {
         // cell is drawn, also while the cells glide to new columns, so that it never
         // leaves its cell or blinks.
         let model = &self.model;
-        let section = focus_fade("grid-section", self.cursor_enabled, window, cx);
+        let section = if self.page_viewport.is_some() {
+            u8::from(self.cursor_enabled) as f32
+        } else {
+            focus_fade("grid-section", self.cursor_enabled, window, cx)
+        };
         if section > 0. && !model.albums.is_empty() {
             let (offset_x, offset_y) = (model.ring.0.value(now), model.ring.1.value(now));
             let outset = RING_GAP + RING_WIDTH;
@@ -1658,6 +1733,7 @@ impl AlbumGrid {
             let side = place.side + 2.0 * outset;
             // Bright while the keyboard is on the tile, dim while it is elsewhere, and
             // gone while the cursor is inside a panel: one cursor on screen.
+            let ring_radius = if self.portraits { side / 2.0 } else { radius::COVER + outset };
             let shown = model.ring_shown(now) * section;
             let on_tile = grid_focused && model.focus() == GridFocus::Tiles;
             if on_tile {
@@ -1665,30 +1741,25 @@ impl AlbumGrid {
                     point(bounds.origin.x + px(left) + swipe, bounds.origin.y + px(top)),
                     gpui::size(px(side), px(side)),
                 );
-                self.cursor_mark.set(Some(cursor::Shape::ring(ring, radius::COVER + outset, RING_WIDTH, 1.0, 0.3)));
+                self.cursor_mark.set(Some(cursor::Shape::ring(ring, ring_radius, RING_WIDTH, 1.0, 0.3)));
             }
             // While the cursor glides in from elsewhere, its stand-in is the ring.
-            if top + side > 0.0 && top < height && shown > 0.0 && !(on_tile && morphing) {
+            if top + side > 0.0 && top < height && shown > 0.0 && !(on_tile && (morphing || self.page_morph)) {
                 // After a jump the ring swells a little and glows once, where the
                 // cursor landed; with reduced motion it only brightens.
                 let pulse = model.ring_pulse(now);
                 let grow = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse * side * PULSE_GROWTH / 2.0 };
-                let bright = self.focus.is_focused(window) && model.focus() == GridFocus::Tiles;
-                let visible = (if bright { 1.0 } else { 0.55 } + 0.45 * pulse).min(1.0) * shown;
-                // The first row has only one pixel outside the ring. Keep
-                // the light inside it, including during a sidebar resize.
-                let mut glow = theme::glow(palette.white((0.3 + 0.35 * pulse) * visible), 18.0 + 8.0 * pulse, 0.0);
-                glow[0].inset = true;
+                let visible = (if on_tile { 1.0 } else { 0.55 } + 0.45 * pulse).min(1.0) * shown;
                 content.push(
                     div()
                         .absolute()
                         .left(px(left - grow))
                         .top(px(top - grow))
                         .size(px(side + 2.0 * grow))
-                        .rounded(px(radius::COVER + outset + grow))
+                        .rounded(px(ring_radius + grow))
                         .border(px(RING_WIDTH))
                         .border_color(Rgba { a: visible, ..palette.text })
-                        .shadow(glow)
+                        .shadow(theme::glow(palette.white((0.3 + 0.35 * pulse) * visible), 30.0 + 16.0 * pulse, 0.0))
                         .into_any_element(),
                 );
             }
@@ -1816,11 +1887,16 @@ impl AlbumGrid {
             .into_any_element()
     }
 
+    /// Round both the artwork and the selection ring for artist grids.
+    pub fn use_portraits(&mut self) {
+        self.portraits = true;
+    }
+
     /// The picture of a tile `side` wide: the album's cover, or the collage of a
     /// group. The flag says whether a cover is still fading in.
     fn tile_art(&self, album: &GridAlbum, side: f32, now: Time, hairline: Rgba) -> (AnyElement, bool) {
         let background = placeholder(album.colors.primary);
-        let radius = px(radius::COVER);
+        let radius = px(if self.portraits { side / 2.0 } else { radius::COVER });
         let shadow = || theme::drop_shadow(COVER_SHADOW_Y, COVER_SHADOW_BLUR, -12.0, 0.75);
         let own = self.model.covers.get(&album.key);
         let collage = self.model.visible_collage(album, now);
@@ -3201,8 +3277,22 @@ impl Render for AlbumGrid {
             .on_action(cx.listener(Self::jump_to_end))
             .on_action(cx.listener(Self::toggle_album))
             .on_action(cx.listener(Self::close_album))
-            .on_scroll(cx.listener(Self::on_scroll))
-            .child(sized_rows(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx))))
+            .when(self.page_viewport.is_none(), |grid| grid.on_scroll(cx.listener(Self::on_scroll)))
+            .child(if let Some(viewport) = self.page_viewport {
+                crate::sized::sized(move |mut bounds, window, cx| {
+                    let height = bounds.size.height.min(viewport.size.height);
+                    let offset = (viewport.top() - bounds.top()).clamp(px(0.), bounds.size.height - height);
+                    bounds.origin.y += offset;
+                    bounds.size.height = height;
+                    let content = entity.update(cx, |this, cx| {
+                        this.model.page_offset = Some(f32::from(offset));
+                        this.build(bounds, window, cx)
+                    });
+                    div().relative().top(offset).size_full().child(content).into_any_element()
+                })
+            } else {
+                sized_rows(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx)))
+            })
     }
 }
 

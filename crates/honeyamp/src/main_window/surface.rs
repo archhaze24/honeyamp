@@ -295,6 +295,9 @@ impl MainWindow {
         let cover = zoomed_cover(ui.zoom);
         let metrics = self.grid.read(cx).metrics();
         if metrics.cover != cover {
+            if self.source.active {
+                self.center.update(cx, |_, cx| cx.notify());
+            }
             self.grid.update(cx, |grid, cx| grid.set_metrics(GridMetrics { cover, ..metrics }, cx));
             if let Some(grid) = &self.playlists.grid {
                 grid.update(cx, |grid, cx| grid.set_metrics(GridMetrics { cover, ..metrics }, cx));
@@ -393,6 +396,10 @@ impl MainWindow {
     /// Gives the queue entry with this id its small cover.
     pub fn set_queue_cover(&mut self, entry: u64, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
         self.queue.update(cx, |queue, cx| queue.set_cover(entry, cover, cx));
+    }
+
+    pub(crate) fn set_queue_portrait(&mut self, entry: u64, image: Arc<RenderImage>, cx: &mut Context<Self>) {
+        self.queue.update(cx, |queue, cx| queue.set_portrait(entry, image, cx));
     }
 
     pub(crate) fn set_transport(&mut self, available: TransportAvailability, cx: &mut Context<Self>) {

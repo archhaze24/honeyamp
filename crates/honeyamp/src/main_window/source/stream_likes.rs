@@ -23,13 +23,52 @@ fn subject(remote: &Remote) -> Item {
         open: false,
         play: true,
         radio_cursor: None,
+        explicit: remote.explicit,
+        queue_metadata: None,
         event_context: None,
     }
+}
+
+/// Insert session history only on an opted-in station landing page. Keep
+/// cached previews and the provider's pagination offsets unchanged.
+pub(super) fn add_recent(page: &mut super::Page, recent: &[Item]) {
+    let Some(title) = page.recent_title.clone() else { return };
+    if page.items.first().is_none_or(|i| i.kind != Kind::Station)
+        || page.sections.first().is_none_or(|s| s.start != 0)
+        || page.sections.get(1).is_some_and(|s| s.start != 1)
+        || page.next_cursor.is_some()
+    {
+        return;
+    }
+    let count = recent.len().min(honeyamp_plugins::source::MAX_ITEMS.saturating_sub(page.items.len()));
+    if count == 0 {
+        return;
+    }
+    for section in page.sections.iter_mut().skip(1) {
+        section.start += count;
+    }
+    page.sections.insert(
+        1,
+        honeyamp_plugins::source::Section { title, start: 1, layout: super::Layout::Rows, liked_collection: false },
+    );
+    page.items.splice(1..1, recent[..count].iter().cloned());
 }
 
 impl MainWindow {
     pub(crate) fn set_stream_likes(&mut self, state: &PlayerState, cx: &mut Context<Self>) {
         let source = api::active_library(cx);
+        if state.playback == honeyamp_core::player::Playback::Playing
+            && let Some(remote) = state.now_playing.as_ref().and_then(|now| now.remote.as_deref())
+            && source.as_ref().is_some_and(|(id, digest)| *id == remote.provider && *digest == remote.digest)
+            && self.source.listened.first().is_none_or(|i| i.id != remote.id)
+        {
+            let mut item = subject(remote);
+            item.open = true;
+            item.artwork = remote.artwork.clone();
+            self.source.listened.retain(|i| i.id != item.id);
+            self.source.listened.insert(0, item);
+            self.source.listened.truncate(5);
+        }
         let actions = source.as_ref().map(|s| api::item_actions(s, cx)).unwrap_or_default();
         let button = |remote: &Remote| {
             let (id, digest) = source.as_ref()?;

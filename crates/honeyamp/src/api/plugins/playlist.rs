@@ -196,7 +196,9 @@ pub(crate) fn playlist_resolver(
     move |mut tracks| {
         let mut grants = BTreeMap::new();
         for track in &tracks {
-            if let Some((id, _)) = lookup.key(track) {
+            if let PlaylistTrack::Stream(stream) = track {
+                grants.insert(stream.provider.clone(), *lookup.enabled.get(&stream.provider)?);
+            } else if let Some((id, _)) = lookup.key(track) {
                 let digest = *lookup.enabled.get(&id)?;
                 grants.insert(id, digest);
             }

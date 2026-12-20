@@ -3,7 +3,7 @@
 pub(super) mod sequential;
 
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,29 @@ type RangeCache = (Store, [u8; 32]);
 const CHUNK: u64 = 256 * 1024;
 // Cancellation is observed between blocking reads on the decoder thread.
 const RANGE_TIMEOUT: Duration = Duration::from_secs(5);
+
+// Separate sources have separate range locks. Let speculative readers yield
+// across tracks too, without making playback acquire a worker lock.
+static FOREGROUND: AtomicUsize = AtomicUsize::new(0);
+
+pub(super) struct Foreground;
+
+impl Foreground {
+    pub(super) fn enter() -> Self {
+        FOREGROUND.fetch_add(1, Ordering::Relaxed);
+        Self
+    }
+
+    pub(super) fn busy() -> bool {
+        FOREGROUND.load(Ordering::Relaxed) != 0
+    }
+}
+
+impl Drop for Foreground {
+    fn drop(&mut self) {
+        FOREGROUND.fetch_sub(1, Ordering::Relaxed);
+    }
+}
 
 type Allowed = Arc<dyn Fn() -> bool + Send + Sync>;
 type Fetch = Arc<dyn Fn(u64, u64, Option<&str>) -> io::Result<Response<Body>> + Send + Sync>;
@@ -108,6 +131,14 @@ fn load(fetch: &Fetch, access: &Access, start: u64, previous: Option<&Chunk>) ->
     access.check()?;
     let response = fetch(start, last, previous.and_then(|c| c.etag.as_deref()))?;
     let headers = response.headers();
+    if response.status() == 429 {
+        super::playback::rate_limited(
+            headers
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|value| super::retry_delay(value, super::unix_now())),
+        );
+    }
     let cacheable = plugin_http::storage_lifetime(headers).is_some();
     if response.status() != 206
         || headers.contains_key("transfer-encoding")
@@ -333,6 +364,10 @@ impl StreamReader {
         // range. Playback waits only for the exact bytes already in flight.
         if self.background {
             std::thread::sleep(Duration::from_millis(20));
+            while Foreground::busy() {
+                self.access.check()?;
+                std::thread::sleep(Duration::from_millis(20));
+            }
         }
         let (state, ready) = &*self.traffic;
         let mut traffic = state.lock().map_err(|_| invalid())?;
@@ -344,6 +379,7 @@ impl StreamReader {
             traffic = ready.wait_while(traffic, |t| t.analysing == Some(start)).map_err(|_| invalid())?;
         }
         drop(traffic);
+        let _foreground = (!self.background).then(Foreground::enter);
         let result = self.cached_range(start);
         let mut traffic = state.lock().map_err(|_| invalid())?;
         if self.background {
@@ -376,7 +412,21 @@ impl StreamReader {
         Ok(chunk)
     }
 
-    pub(super) fn analyse(self, extension: &str, entry: crate::queue::EntryId) -> Option<crate::player::Waveform> {
+    pub(super) fn fill_cache(&self) {
+        // Opening validated and stored range zero. No decoder is needed for successors.
+        for start in (CHUNK..self.len_bytes()).step_by(CHUNK as usize) {
+            if self.range(start).is_err() {
+                break;
+            }
+        }
+    }
+
+    pub(super) fn analyse(
+        self,
+        extension: &str,
+        entry: crate::queue::EntryId,
+        preload: bool,
+    ) -> Option<crate::player::Waveform> {
         const N: usize = 1024;
         const SIZE: usize = N * 12;
         let (store, version) = self.cache.clone()?;
@@ -390,6 +440,10 @@ impl StreamReader {
             wave.min.extend(values.by_ref().take(N));
             wave.max.extend(values.by_ref().take(N));
             wave.rms.extend(values);
+            // Waveform and audio ranges are evicted independently.
+            if preload {
+                self.fill_cache();
+            }
         } else {
             let peaks = honeyamp_audio::stream_peaks(Box::new(self), extension, N, &access.cancelled).ok()?;
             if peaks.frames == 0 {
@@ -891,6 +945,30 @@ mod playback_tests {
     }
 
     #[test]
+    fn preload_fills_ranges_without_decoding_and_stops_on_cancel() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = crate::media_cache::MediaCache::new(root.path(), 1);
+        let requests = Arc::new(AtomicUsize::new(0));
+        let bytes: Arc<[u8]> = tone(7).into();
+        let open = || {
+            let mut reader =
+                StreamReader::new(ranges(bytes.clone(), requests.clone()), Arc::new(|| true), Arc::default()).unwrap();
+            reader.attach(Some((cache.audio.clone(), [1; 32])));
+            reader
+        };
+        let reader = open();
+        let cancelled = Arc::new(AtomicBool::new(true));
+        reader.analysis_reader(cancelled).unwrap().fill_cache();
+        assert_eq!(requests.load(Ordering::Relaxed), 1);
+        reader.analysis_reader(Arc::default()).unwrap().fill_cache();
+        assert_eq!(requests.load(Ordering::Relaxed), 3);
+        let mut replay = Vec::new();
+        open().read_to_end(&mut replay).unwrap();
+        assert_eq!(&replay[..], &bytes[..]);
+        assert_eq!(requests.load(Ordering::Relaxed), 4);
+    }
+
+    #[test]
     fn analysis_reuses_playback_ranges_and_validates_the_cached_waveform() {
         let root = tempfile::tempdir().unwrap();
         let cache = crate::media_cache::MediaCache::new(root.path(), 1);
@@ -914,7 +992,7 @@ mod playback_tests {
         let analysis = reader.analysis_reader(Arc::default()).unwrap();
         reader.seek(SeekFrom::Start(CHUNK * 2)).unwrap();
         reader.read_exact(&mut [0]).unwrap();
-        let wave = analysis.analyse("wav", entry).unwrap();
+        let wave = analysis.analyse("wav", entry, false).unwrap();
         assert_eq!(wave.rms.len(), 1024);
         assert!(wave.rms.iter().all(|v| (*v - 4000.0 / 32768.0).abs() < 0.001));
         reader.seek(SeekFrom::Start(0)).unwrap();
@@ -926,13 +1004,17 @@ mod playback_tests {
         let bytes = store.get(&id, 12288).unwrap();
         cache.clear(crate::media_cache::CacheKind::Audio).unwrap();
         assert!(store.put(&id, &bytes));
-        let analyse = |reader: StreamReader| reader.analysis_reader(Arc::default()).unwrap().analyse("wav", entry);
+        let analyse =
+            |reader: StreamReader| reader.analysis_reader(Arc::default()).unwrap().analyse("wav", entry, false);
         assert_eq!(analyse(open(1, 1)), Some(wave));
         assert_eq!(requests.load(Ordering::Relaxed), 4);
         assert!(analyse(open(2, 1)).is_some());
         assert_eq!(requests.load(Ordering::Relaxed), 7);
         assert!(analyse(open(2, 2)).is_some());
         assert_eq!(requests.load(Ordering::Relaxed), 10);
+        let preload = open(1, 1).analysis_reader(Arc::default()).unwrap();
+        assert!(preload.analyse("wav", entry, true).is_some());
+        assert_eq!(requests.load(Ordering::Relaxed), 13);
         let denied = open(1, 1);
         grant.store(false, Ordering::Release);
         assert!(analyse(denied).is_none());
@@ -982,7 +1064,7 @@ mod playback_tests {
         let cancel = Arc::new(AtomicBool::new(false));
         let background = reader.analysis_reader(cancel.clone()).unwrap();
         cancel.store(true, Ordering::Release);
-        assert!(background.analyse("wav", crate::queue::EntryId(1)).is_none());
+        assert!(background.analyse("wav", crate::queue::EntryId(1), false).is_none());
         assert_eq!(requests.load(Ordering::Relaxed), 1);
         reader.read_to_end(&mut Vec::new()).unwrap();
         assert_eq!(requests.load(Ordering::Relaxed), 2);

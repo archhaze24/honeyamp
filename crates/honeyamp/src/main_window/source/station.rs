@@ -18,8 +18,13 @@ fn colors(cover: CoverColors) -> CoverColors {
     // charcoal on monochrome sleeves become two different shades of silver.
     let lift = |ink: Rgb| {
         let (hue, saturation, lightness) = ink.hsl();
-        let strength = ((ink.chroma() - 0.045) / 0.16).clamp(0., 1.);
-        Rgb::from_hsl(hue, saturation.min(0.94) * strength, 0.32 + lightness * 0.5)
+        // A muted cover still has a hue. Only fade to silver near neutral,
+        // where a few levels of channel noise can change the hue completely.
+        let strength = ((ink.chroma() - 0.02) / 0.06).clamp(0., 1.);
+        let vivid = (0.58 + 0.42 * saturation) * strength;
+        let silver = 0.32 + lightness * 0.5;
+        let lit = 0.49 + lightness * 0.18;
+        Rgb::from_hsl(hue, vivid, silver + strength * (lit - silver))
     };
     CoverColors { primary: lift(cover.primary), secondary: lift(cover.secondary) }
 }
@@ -380,6 +385,18 @@ mod tests {
                 assert!((upper - fade * fraction).abs() < 1e-5);
             }
         }
+    }
+
+    #[test]
+    fn muted_sleeves_keep_their_hues_in_the_ribbon() {
+        let cover = CoverColors { primary: Rgb::hex(0x40382c), secondary: Rgb::hex(0x30374a) };
+        let inks = colors(cover);
+        for (ink, source) in [(inks.primary, cover.primary), (inks.secondary, cover.secondary)] {
+            assert!((ink.hsl().0 - source.hsl().0).abs() < 1.);
+            assert!(ink.chroma() > 0.55);
+            assert!(ink.luminance() > source.luminance());
+        }
+        assert!(field(inks, 0).as_chunks::<4>().0.iter().any(|rgba| rgba[0].abs_diff(rgba[2]) > 80));
     }
 
     #[test]

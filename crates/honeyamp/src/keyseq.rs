@@ -350,6 +350,21 @@ pub fn read(
     }
 }
 
+/// Source text fields keep their editing keys. The local search facets have no
+/// equivalent across providers, so their chords can select visible tabs again.
+pub(crate) fn source_tab_key(map: &Keymap, context: Context, stroke: KeyStroke) -> Option<Command> {
+    let mods = stroke.modifiers;
+    if !(mods.ctrl || mods.alt || mods.cmd)
+        || !matches!(map.lookup(context, &[stroke]), KeyMatch::None | KeyMatch::Command(Command::ShowInWindow(Some(_))))
+    {
+        return None;
+    }
+    match map.lookup(Context::Global, &[stroke]) {
+        KeyMatch::Command(cmd @ Command::View(_)) => Some(cmd.clone()),
+        _ => None,
+    }
+}
+
 /// Quit remains available above setup and settings, even when a text field
 /// owns focus. Plain characters still belong to navigation or text input.
 pub(crate) fn modal_quit(map: &Keymap, stroke: KeyStroke, alternate: Option<KeyStroke>) -> bool {
@@ -510,6 +525,19 @@ mod tests {
 
     fn keymap_with(bindings: &str) -> Keymap {
         Config::from_toml(bindings).expect("valid config").config.keymap
+    }
+
+    #[test]
+    fn provider_fields_keep_numbered_tabs_and_leave_plain_digits_to_the_editor() {
+        let map = keymap_with("[keymap]\ncommand-modifier = \"super\"\n");
+        for context in [Context::Filter, Context::Search] {
+            for number in 1..=4 {
+                let key = stroke(&format!("<D-{number}>"));
+                assert_eq!(source_tab_key(&map, context, key), Some(Command::View(number.to_string())));
+            }
+            assert_eq!(source_tab_key(&map, context, stroke("1")), None);
+            assert_eq!(source_tab_key(&map, context, stroke("<D-Enter>")), None);
+        }
     }
 
     #[test]

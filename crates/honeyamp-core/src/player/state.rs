@@ -398,7 +398,11 @@ impl QueueView {
                     id: entry,
                     album: None,
                     title: playlist.name.to_string(),
-                    artist: String::new(),
+                    artist: track
+                        .remote
+                        .as_ref()
+                        .and_then(|r| r.queue_context.as_ref()?.subtitle.clone())
+                        .unwrap_or_default(),
                     year: None,
                     cover_colour: album.and_then(|album| album.cover.as_ref()).and_then(|cover| cover.colour),
                     cover: album.and_then(|album| album.cover.as_ref()).map(|cover| cover.key),
@@ -495,6 +499,26 @@ mod tests {
     }
 
     #[test]
+    fn collection_navigation_crosses_both_sides_of_the_selected_row() {
+        use crate::queue::{Advance, Back, QueueEndPolicy, Selection};
+        let catalog = library(&[
+            AlbumSpec::new("One", "A", 2000).tracks(&["1", "2"]),
+            AlbumSpec::new("Two", "B", 2001).tracks(&["3", "4"]),
+        ]);
+        let rows = catalog.albums().iter().flat_map(|id| catalog.queue_tracks(*id)).map(|t| (None, t)).collect();
+        let mut queue = Queue::new();
+        queue.apply_selection(vec![Selection::Playlist("Liked tracks".into(), rows)], None);
+        assert!(queue.move_cursor_to(2));
+        let view = QueueView::new(&queue, &catalog, Some(2));
+        assert_eq!(view.albums.len(), 1);
+        assert_eq!(view.albums[0].title, "Liked tracks");
+        assert!(view.albums[0].tracks[2].current);
+        assert_eq!(queue.previous(Duration::ZERO, Duration::ZERO), Back::Play(1));
+        assert_eq!(queue.next(QueueEndPolicy::Stop), Advance::Play(2));
+        assert_eq!(queue.next(QueueEndPolicy::Stop), Advance::Play(3));
+    }
+
+    #[test]
     fn playlist_streams_share_the_local_tracks_block() {
         let catalog = library(&[AlbumSpec::new("One", "A", 2000).tracks(&["1"])]);
         let mut tracks = catalog.queue_tracks(catalog.albums()[0]);
@@ -508,6 +532,7 @@ mod tests {
             album: "Night".into(),
             duration_ms: 42000,
             radio_cursor: None,
+            explicit: false,
             station_id: None,
             event_context: None,
             disc: None,
@@ -515,6 +540,7 @@ mod tests {
             liked: None,
             actions: None,
             artwork: None,
+            queue_context: None,
             artist_id: None,
             album_id: None,
             bitrate_kbps: None,

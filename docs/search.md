@@ -15,7 +15,9 @@ In a service, press `/`, type a query and press Enter to search the catalog acro
 ## The popup
 
 Press Esc, choose a result or click outside the popup to close it. The separate window also closes
-when it loses focus by default. For service results, Enter plays a track or opens the selected artist, album or playlist in the main window.
+when it loses focus by default. For service results, Enter plays a track or an artist's popular tracks. It opens an album or playlist in the main window.
+To open an artist profile instead, press Command+Enter on macOS or Alt+Enter on Windows and Linux.
+With Data Saver on, only the first page of your collection gets priority. You can still search the full catalog.
 
 ### Local library results
 

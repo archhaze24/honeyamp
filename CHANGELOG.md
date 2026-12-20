@@ -17,7 +17,10 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - Type `:source` to switch between your local library and music plugins. Each source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
 - In a music service, Command+number on macOS or Alt+number on Windows and Linux selects a service tab.
 - Search a service catalog with `/`. Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to see matches from your collection first when supported.
-- On supported services, choose **Show All** in an artist profile or a search result to open the full section. With the keyboard, select an item in the section, press `M` and choose **Show All**. Click a popular track or press Enter to play the list from that track.
+- On supported services, press Shift+A in a section marked **Show All** to see the full list. Press lowercase `l` on a track to see its artist, album and similar tracks.
+- In the search popup, press Enter on an artist to play their popular tracks. Command+Enter on macOS or Alt+Enter on Windows and Linux opens the artist profile.
+- Press Enter in **Liked tracks** to play the list from the selected track. Popular tracks stay together under the artist's name in the queue.
+- With the music cache on, honeyamp prepares the selected track even on pause and loads up to three more ahead. Turn on **Data Saver** in Settings → Network to reduce background downloads.
 - Select a radio station in a music source and press Enter to start a queue of recommended tracks. Its card shows the current track. Press Enter again to pause or resume.
 - If you allow [LRCLIB](docs/playback.md#lyrics-from-lrclib) in Settings → Plugins, honeyamp automatically looks up lyrics for streamed tracks. Use `:lyrics-source local` to skip automatic lookups for one track.
 - Each radio session or playlist you start from a music source stays together in the queue. The player shows cover art, artist and album links, and bitrate when the source supplies them.
@@ -28,7 +31,7 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - Library search puts matches in the current tab's names first. In Artists, `radio` finds Radiohead before artists with a track called "Radio".
 - The spectrum uses a single scale when a full track waveform is available. Replaying a chorus gives the same peaks.
 - Type `:debug` to see CPU use by thread group, including a separate total for plugins.
-- On music services that support likes, click the heart or press `L` to like or unlike the selected track, album or artist. In the queue, select a track first. Local files have no likes.
+- On music services that support likes, click the heart or press Shift+L to like or unlike the selected track, album or artist. In the queue, select a track first. Local files have no likes.
 - The queue labels each disc of a multi-disc album. The arrow keys skip the labels.
 
 - Music plugins can play tracks from servers without byte ranges and [receive playback events](docs/plugins.md#receive-playback-events) for their own tracks. These streams play from the beginning and cannot seek.

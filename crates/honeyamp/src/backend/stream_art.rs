@@ -33,9 +33,16 @@ pub(super) struct Hero {
     pub(super) backdrop: Option<Arc<RenderImage>>,
 }
 
+struct Row {
+    index: usize,
+    entry: u64,
+    key: Key,
+    portrait: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Covers {
-    rows: Vec<(usize, u64, Key)>,
+    rows: Vec<Row>,
     ready: HashMap<Key, Option<Arc<RenderImage>>>,
     pending: HashSet<Key>,
     hero: Option<(Key, Option<Hero>)>,
@@ -62,12 +69,20 @@ impl Covers {
     pub(super) fn set_rows(&mut self, queue: &QueueView, range: Range<usize>, rows: &[(usize, usize, u64)]) {
         self.rows.clear();
         let headers = range.filter_map(|index| Some((index, 0, queue.albums.get(index)?.id.0)));
-        for (index, row, entry) in headers.chain(rows.iter().copied().filter(|r| r.1 > 0)) {
+        for (index, row, entry) in headers.chain(rows.iter().copied()) {
             if let Some(track) = queue.albums.get(index).and_then(|b| b.tracks.get(row))
                 && track.entry.0 == entry
-                && let Some(key) = track.remote.as_deref().and_then(Key::new)
+                && let Some(remote) = track.remote.as_deref()
             {
-                self.rows.push((index, entry, key));
+                if row == 0
+                    && let Some(url) = remote.queue_context.as_ref().and_then(|c| c.portrait.clone())
+                {
+                    let key = Key((remote.provider.clone(), remote.digest), url);
+                    self.rows.push(Row { index, entry, key, portrait: true });
+                }
+                if let Some(key) = Key::new(remote) {
+                    self.rows.push(Row { index, entry, key, portrait: false });
+                }
             }
         }
     }
@@ -75,8 +90,13 @@ impl Covers {
     pub(super) fn ready_rows(&self) -> Vec<QueueCover> {
         self.rows
             .iter()
-            .filter_map(|(index, entry, key)| {
-                Some(QueueCover { index: *index, entry: *entry, image: self.ready.get(key)?.clone()? })
+            .filter_map(|row| {
+                Some(QueueCover {
+                    index: row.index,
+                    entry: row.entry,
+                    portrait: row.portrait,
+                    image: self.ready.get(&row.key)?.clone()?,
+                })
             })
             .collect()
     }
@@ -100,7 +120,7 @@ pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     let selected = api::selected_source(cx);
     let wanted = playing
         .iter()
-        .chain(covers.rows.iter().map(|row| &row.2))
+        .chain(covers.rows.iter().map(|row| &row.key))
         .filter(|key| Some(&key.0) == selected.as_ref() && online.allowed());
     covers.ready.retain(|key, _| wanted.clone().any(|k| k == key));
     if let Some(key) = playing.as_ref().filter(|key| covers.ready.contains_key(*key)) {
@@ -209,7 +229,8 @@ fn deliver(shared: &Rc<RefCell<Shared>>, key: Key, image: Option<Arc<RenderImage
         .and_then(|s| s.now_playing.as_ref())
         .filter(|now| now.remote.as_deref().and_then(Key::new).as_ref() == Some(&key))
         .map(|now| now.album);
-    let entries: Vec<_> = state.stream_art.rows.iter().filter(|row| row.2 == key).map(|row| row.1).collect();
+    let entries: Vec<_> =
+        state.stream_art.rows.iter().filter(|row| row.key == key).map(|row| (row.entry, row.portrait)).collect();
     if album.is_none() && entries.is_empty() {
         return;
     }
@@ -217,8 +238,12 @@ fn deliver(shared: &Rc<RefCell<Shared>>, key: Key, image: Option<Arc<RenderImage
     drop(state);
     if let Some(image) = image {
         with_window(shared, cx, |window, cx| {
-            for entry in entries {
-                window.set_queue_cover(entry, image.clone(), cx);
+            for (entry, portrait) in entries {
+                if portrait {
+                    window.set_queue_portrait(entry, image.clone(), cx);
+                } else {
+                    window.set_queue_cover(entry, image.clone(), cx);
+                }
             }
         });
     }

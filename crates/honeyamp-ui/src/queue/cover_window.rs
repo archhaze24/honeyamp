@@ -6,6 +6,8 @@ pub struct QueueCover {
     pub index: usize,
     /// Stable queue entry of the track (the first track for the header).
     pub entry: u64,
+    /// A circular artist header, independent of the first track's album.
+    pub portrait: bool,
     /// Image shared with the grid and search.
     pub image: Arc<RenderImage>,
 }
@@ -109,6 +111,7 @@ impl QueueView {
                     false
                 });
                 self.playlist_covers.clear();
+                self.portraits.clear();
                 for cover in ready {
                     self.apply_cover(cover, cx);
                 }
@@ -118,7 +121,14 @@ impl QueueView {
     }
 
     pub(super) fn apply_cover(&mut self, cover: QueueCover, cx: &App) {
-        let QueueCover { index, entry, image } = cover;
+        let QueueCover { index, entry, image, portrait } = cover;
+        if portrait {
+            if self.albums.get(index).is_some_and(|album| album.id == entry) {
+                ImageStore::track(cx, &image);
+                self.portraits.insert(entry, image);
+            }
+            return;
+        }
         if self.playlist_rows.iter().any(|&(block, row, id)| row > 0 && block == index && id == entry) {
             ImageStore::track(cx, &image);
             self.playlist_covers.insert(entry, image);

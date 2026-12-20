@@ -230,11 +230,18 @@ pub(crate) fn interrupt_playlists(replace_queue: bool, cx: &mut App) {
     }
 }
 
+// The artist overview contains the provider's featured tracks alongside releases.
+// Never follow its discography or pagination links for a quick play.
+fn artist_tracks(page: honeyamp_plugins::source::Page) -> Vec<honeyamp_plugins::source::Item> {
+    use honeyamp_plugins::source::Kind;
+    page.items.into_iter().filter(|row| row.kind == Kind::Track && row.play).collect()
+}
+
 /// Resolve one provider result without opening a window. Share cancellation and
 /// enqueue ordering with playlist lookups, including when the popup closes.
 pub(crate) fn play_service_hit(
     source: SourceId,
-    mut item: honeyamp_plugins::source::Item,
+    item: honeyamp_plugins::source::Item,
     placement: Option<Placement>,
     cx: &mut App,
 ) {
@@ -245,8 +252,32 @@ pub(crate) fn play_service_hit(
     let (serial, previous, done) = order.reserve();
     let cancelled = order.cancelled.clone();
     let resolve = playlist_resolver(cx, Origin::Window, move || cancelled.superseded(serial, placement));
-    let track = PlaylistTrack::Provider { provider: source.0.clone(), id: item.id.clone() };
-    let job = cx.background_spawn(async move { resolve(vec![track]) });
+    use honeyamp_plugins::source::{Kind, Reply, Request};
+    let artist = (item.kind == Kind::Artist)
+        .then(|| source_job(source.clone(), Request::Detail { id: item.id.clone(), cursor: None }, None, cx));
+    let provider = source.0.clone();
+    let job = cx.background_spawn(async move {
+        let (rows, context) = match artist {
+            Some(detail) => {
+                let Reply::Page(page) = detail().ok()? else { return None };
+                let context = placement.is_none().then(|| {
+                    Arc::new(honeyamp_core::net::playback::QueueContext {
+                        name: item.title,
+                        subtitle: page.sections.first().map(|s| s.title.clone()),
+                        portrait: item.artwork,
+                    })
+                });
+                (artist_tracks(*page), context)
+            }
+            None => (vec![item], None),
+        };
+        if rows.is_empty() {
+            return None;
+        }
+        let ids = rows.iter().map(|row| PlaylistTrack::Provider { provider: provider.clone(), id: row.id.clone() });
+        let (tracks, grants) = resolve(ids.collect())?;
+        Some((tracks, grants, rows, context))
+    });
     cx.spawn(async move |cx: &mut AsyncApp| {
         let result = job.await;
         if let Some(previous) = previous {
@@ -258,19 +289,33 @@ pub(crate) fn play_service_hit(
             {
                 return;
             }
-            let Some(PlaylistTrack::Stream(mut stream)) =
-                result.filter(|(_, grants)| grants.valid(cx)).and_then(|(mut tracks, _)| tracks.pop())
-            else {
+            let Some((mut tracks, _, rows, context)) = result.filter(|(_, grants, _, _)| grants.valid(cx)) else {
                 app::notify_main_window(honeyamp_i18n::tr("playlist-missing").into(), cx);
                 return;
             };
-            let remote = Arc::make_mut(&mut stream);
-            remote.event_context = item.event_context.take();
-            if placement.is_none() {
-                remote.radio_cursor = item.radio_cursor.take();
+            for (track, mut row) in tracks.iter_mut().zip(rows) {
+                let PlaylistTrack::Stream(stream) = track else {
+                    app::notify_main_window(honeyamp_i18n::tr("playlist-missing").into(), cx);
+                    return;
+                };
+                let remote = Arc::make_mut(stream);
+                remote.queue_context.clone_from(&context);
+                remote.event_context = row.event_context.take();
+                if placement.is_none() {
+                    remote.radio_cursor = row.radio_cursor.take();
+                }
+                crate::main_window::source::apply_row(remote, row);
             }
-            crate::main_window::source::apply_row(remote, item);
-            player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Stream(stream, placement)));
+            use honeyamp_core::player::Request;
+            let request = if context.is_none()
+                && tracks.len() == 1
+                && let Some(PlaylistTrack::Stream(stream)) = tracks.pop()
+            {
+                Request::Stream(stream, placement)
+            } else {
+                Request::SourceTracks(source.0, context.map(|c| c.name.clone()), tracks, 0, placement)
+            };
+            player::with(cx, |p, _| p.source_request(request));
         });
         drop(done);
     })
@@ -522,6 +567,19 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quick_play_keeps_only_playable_tracks_in_profile_order() {
+        let page = serde_json::from_value(serde_json::json!({"items": [
+            {"id":"two","kind":"track","title":"Two","play":true},
+            {"id":"skip","kind":"track","title":"Unavailable"},
+            {"id":"one","kind":"track","title":"One","play":true},
+            {"id":"album","kind":"album","title":"Album","open":true}
+        ]}))
+        .unwrap();
+        let rows = artist_tracks(page);
+        assert_eq!(rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(), ["two", "one"]);
+    }
 
     #[test]
     fn playlist_enqueues_wait_in_order_and_survive_a_jump() {

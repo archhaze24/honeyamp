@@ -241,6 +241,10 @@ struct Core {
     gains: RefCell<HashMap<EntryId, DecidedGain>>,
     streams: RefCell<HashMap<EntryId, Arc<crate::net::playback::Source>>>,
     stream_grants: Option<HashMap<String, [u8; 32]>>,
+    preload: super::preload::Worker,
+    /// An explicit selection or Play enables speculation. Session restore and
+    /// internal restarts leave this flag alone.
+    preload_requested: bool,
     /// The output device in use, by name, once one was opened.
     output_device: Option<String>,
     /// The output delay correction kept for that device, in milliseconds.
@@ -459,6 +463,8 @@ impl Core {
             gains: RefCell::new(HashMap::new()),
             streams: RefCell::default(),
             stream_grants: None,
+            preload: Default::default(),
+            preload_requested: false,
             output_device: None,
             delay_correction_ms: 0,
             reported_latency: None,
@@ -648,6 +654,14 @@ impl Core {
                     Input::PlaybackSynced(done) => synced.push(done),
                     Input::Library(message) => self.library(message),
                     Input::Peak(path, peak) => self.peaks.get_mut().insert(path, peak),
+                    Input::Preloaded(cancel, wave) => {
+                        if !cancel.load(std::sync::atomic::Ordering::Acquire)
+                            && self.deferred_position().is_some()
+                            && self.shown_entry() == Some(wave.entry)
+                        {
+                            self.send(Update::Waveform(wave));
+                        }
+                    }
                     Input::LyricsFetched(done) => self.lyrics_fetched(&done),
                     Input::PlayingLyrics(id, lyrics) => {
                         self.reading_lyrics = false;
@@ -825,6 +839,7 @@ impl Core {
 
     fn publish_state(&mut self) {
         if self.queue_dirty {
+            self.schedule_preload();
             let shown = self.shown_index();
             self.queue_view = Arc::new(QueueView::new(&self.queue, &self.catalog, shown));
             let mut up_next: Vec<EntryId> = Vec::new();
@@ -1215,6 +1230,7 @@ impl Core {
     fn apply_network(&mut self) {
         let was_on = self.network.is_on();
         self.network.set(self.ui.network);
+        self.queue_dirty |= was_on != self.ui.network;
         if was_on != self.ui.network && self.engine_active && self.queue.tracks().any(|t| t.remote.is_some()) {
             self.refresh_streams(!self.ui.network);
         }
@@ -1287,7 +1303,8 @@ impl Core {
                 if let Some(listen) = &self.listening
                     && listen.stream.is_some()
                     && let Some(source) = self.streams.borrow().get(&listen.entry)
-                    && let Some(waveform) = source.waveform(listen.entry, self.config.network.stream_analysis)
+                    && let Some(waveform) = source
+                        .waveform(listen.entry, self.config.network.stream_analysis && !self.config.network.data_saver)
                 {
                     self.send(Update::Waveform(Arc::new(waveform)));
                 }
@@ -1362,7 +1379,26 @@ impl Core {
             && self.stream_grants.as_ref().is_none_or(|grants| grants.get(&item.provider) == Some(&item.digest))
     }
 
+    fn schedule_preload(&mut self) {
+        let network = &self.config.network;
+        if !self.preload_requested
+            || network.data_saver
+            || network.audio_cache_gib == 0
+            || !self.network.is_on()
+            || (!self.engine_active && self.deferred_position().is_none())
+        {
+            self.preload.cancel();
+            return;
+        }
+        let jobs =
+            super::preload::plan(&self.queue, self.repeat, !self.engine_active, network.stream_analysis, |item| {
+                self.stream_enabled(item)
+            });
+        self.preload.schedule(jobs, self.gate.clone(), &self.input);
+    }
+
     fn refresh_streams(&mut self, revoked: bool) {
+        self.queue_dirty = true;
         if !self.engine_active {
             return;
         }
@@ -1372,7 +1408,8 @@ impl Core {
             // Discard decoded audio for a revoked successor, even if it is already in the output ring.
             let position = self.position().unwrap_or_default();
             self.carried = self.listening.take();
-            self.start_current(position, self.is_paused());
+            self.failed.clear();
+            self.start_playback(position, self.is_paused());
         } else {
             self.sync_engine();
         }
@@ -1440,6 +1477,7 @@ impl Core {
     /// Hands the engine the queue's current track and the ones to come, starting
     /// `position` into the current one.
     fn start_current(&mut self, position: Duration, paused: bool) {
+        self.preload_requested = true;
         self.failed.clear();
         self.start_playback(position, paused);
     }
@@ -1517,6 +1555,7 @@ impl Core {
     }
 
     fn stop_engine(&mut self) {
+        self.preload.cancel();
         self.close_stream(StreamPhase::Stopped);
         self.deferred_stream = None;
         self.streams.get_mut().clear();
@@ -2309,6 +2348,8 @@ impl Core {
         match command {
             Command::PlayPause => {
                 if self.engine_active {
+                    self.preload_requested = true;
+                    self.queue_dirty = true;
                     self.engine.toggle_pause();
                 } else {
                     self.play();
@@ -2547,6 +2588,8 @@ impl Core {
 
     fn play(&mut self) {
         if self.engine_active {
+            self.preload_requested = true;
+            self.queue_dirty = true;
             // A paused restore may already be visible while the engine is
             // still stopped. Let the engine apply Play in command order.
             self.engine.resume();
@@ -3147,10 +3190,14 @@ impl Core {
                 self.refresh_streams(true);
             }
         }
-        if !config.network.stream_analysis || config.network.audio_cache_gib == 0 {
+        if config.network.data_saver || !config.network.stream_analysis || config.network.audio_cache_gib == 0 {
             for source in self.streams.get_mut().values() {
                 source.cancel_analysis();
             }
+        }
+        if self.config.network != config.network {
+            self.preload.cancel();
+            self.queue_dirty = true;
         }
         self.media_cache.set_limit(config.network.audio_cache_gib);
         self.config = config;
@@ -3325,7 +3372,8 @@ impl Core {
                 listening.listen.seek_from(Some(position));
                 self.carried = Some(listening);
             }
-            self.start_current(position, paused);
+            self.failed.clear();
+            self.start_playback(position, paused);
         } else {
             self.sync_engine();
         }
@@ -3486,7 +3534,8 @@ impl Core {
         self.queue = queue;
         self.queue_changed();
         if !current_removed && self.queue.current_index().is_some() {
-            self.start_current(session.position, true);
+            self.preload_requested = false;
+            self.start_playback(session.position, true);
         }
     }
 

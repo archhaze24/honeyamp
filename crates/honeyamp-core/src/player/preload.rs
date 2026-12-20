@@ -1,0 +1,167 @@
+//! One speculative reader per player. New queue choices supersede old ones.
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+    mpsc::{self, Receiver, RecvTimeoutError, Sender},
+};
+use std::time::Duration;
+
+use super::Input;
+use crate::net::{
+    Gate,
+    playback::{Remote, preload_delay},
+};
+use crate::queue::{EntryId, Queue, Repeat};
+
+#[derive(Clone)]
+pub(super) struct Job {
+    item: Arc<Remote>,
+    wave: Option<EntryId>,
+}
+
+impl PartialEq for Job {
+    fn eq(&self, other: &Self) -> bool {
+        self.wave == other.wave && same(&self.item, &other.item)
+    }
+}
+
+fn same(a: &Remote, b: &Remote) -> bool {
+    a.provider == b.provider && a.digest == b.digest && a.id == b.id
+}
+
+pub(super) fn plan(
+    queue: &Queue,
+    repeat: Repeat,
+    deferred: bool,
+    analysis: bool,
+    enabled: impl Fn(&Remote) -> bool,
+) -> Vec<Job> {
+    let Some(current) = queue.current_index() else { return Vec::new() };
+    let playing = queue.current().and_then(|track| track.remote.as_ref());
+    let mut jobs: Vec<Job> = Vec::new();
+    for index in std::iter::once(current).chain(queue.successors(repeat).take(3)) {
+        let Some(item) = queue.track(index).and_then(|track| track.remote.as_ref()) else { continue };
+        if item.sequential
+            || !enabled(item)
+            || (!deferred && playing.is_some_and(|p| same(p, item)))
+            || jobs.iter().any(|job| same(&job.item, item))
+        {
+            continue;
+        }
+        let wave = if index == current && analysis { queue.entry_id(index) } else { None };
+        jobs.push(Job { item: item.clone(), wave });
+    }
+    jobs
+}
+
+struct Batch {
+    jobs: Vec<Job>,
+    gate: Gate,
+    cancel: Arc<AtomicBool>,
+}
+
+#[derive(Default)]
+pub(super) struct Worker {
+    sender: Option<Sender<Batch>>,
+    jobs: Vec<Job>,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Worker {
+    pub(super) fn cancel(&mut self) {
+        self.cancel.store(true, Ordering::Release);
+        self.jobs.clear();
+    }
+
+    pub(super) fn schedule(&mut self, jobs: Vec<Job>, gate: Option<Gate>, input: &Sender<Input>) {
+        if self.jobs == jobs {
+            return;
+        }
+        self.cancel();
+        let Some(gate) = gate.filter(|_| !jobs.is_empty()) else { return };
+        if self.sender.is_none() {
+            let (tx, rx) = mpsc::channel();
+            let input = input.clone();
+            if std::thread::Builder::new().name("ha-preload".into()).spawn(move || run(rx, input)).is_err() {
+                return;
+            }
+            self.sender = Some(tx);
+        }
+        self.cancel = Arc::default();
+        self.jobs = jobs.clone();
+        let batch = Batch { jobs, gate, cancel: self.cancel.clone() };
+        let _ = self.sender.as_ref().unwrap().send(batch);
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+fn run(rx: Receiver<Batch>, input: Sender<Input>) {
+    let Ok(mut batch) = rx.recv() else { return };
+    'batch: loop {
+        for job in &batch.jobs {
+            // Debounce skips and leave time for playback to open or seek first.
+            loop {
+                if batch.cancel.load(Ordering::Acquire) {
+                    break;
+                }
+                let delay = Duration::from_millis(500).max(preload_delay());
+                match rx.recv_timeout(delay) {
+                    Ok(next) => {
+                        batch = next;
+                        continue 'batch;
+                    }
+                    Err(RecvTimeoutError::Disconnected) => return,
+                    Err(RecvTimeoutError::Timeout) if preload_delay().is_zero() => break,
+                    Err(RecvTimeoutError::Timeout) => (),
+                }
+            }
+            if batch.cancel.load(Ordering::Acquire) {
+                break;
+            }
+            let source = job.item.source(Some(batch.gate.clone()));
+            if let Some(wave) = source.preload(batch.cancel.clone(), job.wave) {
+                let _ = input.send(Input::Preloaded(batch.cancel.clone(), Arc::new(wave)));
+            }
+        }
+        let Ok(next) = rx.recv() else { return };
+        batch = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::queue::Shuffle;
+
+    #[test]
+    fn preload_follows_shuffle_and_repeat_and_skips_duplicate_or_denied_items() {
+        let tracks = ["a", "b", "c", "b", "d", "e"].map(|id| {
+            let metadata = serde_json::from_value(serde_json::json!({
+                "artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
+            }))
+            .unwrap();
+            Arc::new(Remote::from_metadata("music".into(), [1; 32], id.into(), metadata)).queued()
+        });
+        let mut queue = Queue::new();
+        queue.play_album(tracks.into(), Some(0)).unwrap();
+        let ids = |jobs: Vec<Job>| jobs.into_iter().map(|job| job.item.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(plan(&queue, Repeat::Off, false, true, |_| true)), ["b", "c"]);
+        assert!(plan(&queue, Repeat::One, false, true, |_| true).is_empty());
+        let mut saved = queue.snapshot();
+        saved.shuffle = Shuffle::Tracks;
+        saved.order = vec![0, 5, 4, 2, 1, 3];
+        let queue = Queue::from_snapshot(saved, fastrand::Rng::new()).unwrap();
+        let jobs = plan(&queue, Repeat::Off, true, true, |item| item.id != "d");
+        assert_eq!(jobs[0].wave, queue.entry_id(0));
+        assert!(jobs[1..].iter().all(|job| job.wave.is_none()));
+        assert_eq!(ids(jobs), ["a", "e", "c"]);
+        let jobs = plan(&queue, Repeat::Off, true, false, |_| true);
+        assert!(jobs.iter().all(|job| job.wave.is_none()));
+        assert_eq!(ids(jobs), ["a", "e", "d", "c"]);
+    }
+}

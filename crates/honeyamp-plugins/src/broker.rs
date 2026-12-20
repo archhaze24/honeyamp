@@ -633,6 +633,7 @@ impl Registry {
         }
         let mut input = json!({"ids":ids});
         if m.provides[source::PLAYBACK].minor >= 2 {
+            input["cache_reads"] = json!(true);
             input["stream_details"] = json!(true);
             input["item_actions"] = json!(true);
         }

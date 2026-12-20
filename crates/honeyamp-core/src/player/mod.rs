@@ -89,6 +89,7 @@ mod loudness;
 mod lyrics;
 mod peaks;
 mod picks;
+mod preload;
 mod search;
 pub use search::{AlbumSearch, AlbumSuggestion};
 mod state;
@@ -583,6 +584,7 @@ pub(crate) enum Input {
     Library(library::LibraryMessage),
     /// The waveform worker measured the sample peak of a file.
     Peak(PathBuf, f32),
+    Preloaded(Arc<AtomicBool>, Arc<Waveform>),
     /// The cache build ended.
     CacheBuilt(cache_build::BuildReport),
     /// LRCLIB answered for a track, or did not.
