@@ -446,34 +446,52 @@ pub fn cover_colors(width: u32, height: u32, rgba: &[u8]) -> Option<CoverColors>
         |a: &[f32; 3], b: &[f32; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
     let mut centres: Vec<[f32; 3]> =
         vec![[0, 1, 2].map(|channel| pixels.iter().map(|p| p[channel]).sum::<f32>() / count)];
+    let mut nearest = vec![f32::MAX; pixels.len()];
     while centres.len() < CLUSTERS {
-        let farthest = pixels.iter().max_by(|a, b| {
-            let near = |p: &[f32; 3]| centres.iter().map(|c| distance(p, c)).fold(f32::MAX, f32::min);
-            near(a).total_cmp(&near(b))
-        });
-        match farthest {
-            Some(pixel) if centres.iter().all(|centre| distance(pixel, centre) > 0.02) => centres.push(*pixel),
-            _ => break,
+        // Only the newest centre can reduce each pixel's distance to the set.
+        let centre = &centres[centres.len() - 1];
+        let mut farthest = 0;
+        for (i, pixel) in pixels.iter().enumerate() {
+            nearest[i] = nearest[i].min(distance(pixel, centre));
+            if nearest[i] >= nearest[farthest] {
+                farthest = i;
+            }
         }
+        if nearest[farthest] <= 0.02 {
+            break;
+        }
+        centres.push(pixels[farthest]);
     }
-    let mut members = vec![0usize; centres.len()];
+    let mut members = [0usize; CLUSTERS];
     for _ in 0..ROUNDS {
-        let mut sums = vec![([0.0_f32; 3], 0usize); centres.len()];
+        let mut sums = [[0.0_f32; 3]; CLUSTERS];
+        members.fill(0);
         for pixel in &pixels {
-            let nearest = (0..centres.len())
-                .min_by(|a, b| distance(pixel, &centres[*a]).total_cmp(&distance(pixel, &centres[*b])))
-                .unwrap_or(0);
+            let mut nearest = 0;
+            let mut best = f32::MAX;
+            for (index, centre) in centres.iter().enumerate() {
+                let d = distance(pixel, centre);
+                if d < best {
+                    best = d;
+                    nearest = index;
+                }
+            }
             for channel in 0..3 {
-                sums[nearest].0[channel] += pixel[channel];
+                sums[nearest][channel] += pixel[channel];
             }
-            sums[nearest].1 += 1;
+            members[nearest] += 1;
         }
-        for (centre, (sum, members)) in centres.iter_mut().zip(&sums) {
-            if *members > 0 {
-                *centre = sum.map(|value| value / *members as f32);
+        let mut changed = false;
+        for ((centre, sum), n) in centres.iter_mut().zip(sums).zip(members) {
+            if n > 0 {
+                let next = sum.map(|value| value / n as f32);
+                changed |= next != *centre;
+                *centre = next;
             }
         }
-        members = sums.iter().map(|(_, members)| *members).collect();
+        if !changed {
+            break;
+        }
     }
 
     let area = |cluster: usize| members[cluster] as f32 / count;
@@ -575,21 +593,47 @@ fn downsample(width: u32, height: u32, rgba: &[u8], side: usize) -> Option<Vec<[
     }
     let (width, height) = (width as usize, height as usize);
     let mut out = Vec::with_capacity(side * side);
+    // Sum whole rows in parallel across channels, including alpha. A column must
+    // fit in u16 and the full cell must sum exactly in f32, even for pure white.
+    let rows = height.div_ceil(side);
+    let exact = rows <= u16::MAX as usize / 255 && rows * width.div_ceil(side) <= (1 << 24) / 255;
+    let mut columns = exact.then(|| vec![0u16; width * 4]);
     for row in 0..side {
         let top = row * height / side;
         let bottom = ((row + 1) * height / side).max(top + 1).min(height);
+        let lines = rgba[top * width * 4..bottom * width * 4].chunks_exact(width * 4);
+        if let Some(columns) = &mut columns {
+            columns.fill(0);
+            for line in lines.clone() {
+                for (sum, byte) in columns.iter_mut().zip(line) {
+                    *sum += u16::from(*byte);
+                }
+            }
+        }
         for column in 0..side {
             let left = column * width / side;
             let right = ((column + 1) * width / side).max(left + 1).min(width);
-            let mut sum = [0.0_f32; 3];
-            for y in top..bottom {
-                for pixel in rgba[(y * width + left) * 4..(y * width + right) * 4].as_chunks::<4>().0 {
-                    for channel in 0..3 {
-                        sum[channel] += f32::from(pixel[channel]);
+            let area = (bottom - top) * (right - left);
+            let sum = if let Some(columns) = &columns {
+                let mut sum = [0u32; 3];
+                for pixel in columns[left * 4..right * 4].as_chunks::<4>().0 {
+                    for i in 0..3 {
+                        sum[i] += u32::from(pixel[i]);
                     }
                 }
-            }
-            let count = ((bottom - top) * (right - left)) as f32 * 255.0;
+                sum.map(|value| value as f32)
+            } else {
+                let mut sum = [0.0_f32; 3];
+                for line in lines.clone() {
+                    for pixel in line[left * 4..right * 4].as_chunks::<4>().0 {
+                        for channel in 0..3 {
+                            sum[channel] += f32::from(pixel[channel]);
+                        }
+                    }
+                }
+                sum
+            };
+            let count = area as f32 * 255.0;
             out.push(sum.map(|value| value / count));
         }
     }
@@ -871,6 +915,22 @@ mod tests {
         // A wide cover keeps its middle.
         let wide = hero(9, 3, &flat(9, 3, [10, 20, 30, 255])).expect("valid");
         assert_eq!(i32::from(wide.size(0).width), 3);
+    }
+
+    #[test]
+    fn downsample_averages_uneven_cells_and_ignores_alpha() {
+        let pixels: Vec<_> = (0..15).flat_map(|i| [i * 2, 255 - i * 2, 51, i]).collect();
+        let actual = downsample(5, 3, &pixels, 2).unwrap();
+        let expected = [1., 6., 16., 21.].map(|r| [r / 255., (255. - r) / 255., 0.2]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn downsample_preserves_white_at_and_above_the_column_limit() {
+        for height in [257, 258] {
+            let pixels = flat(2, height, [255; 4]);
+            assert_eq!(downsample(2, height, &pixels, 1).unwrap(), [[1.0; 3]]);
+        }
     }
 
     #[test]

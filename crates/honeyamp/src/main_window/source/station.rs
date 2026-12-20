@@ -26,7 +26,7 @@ fn colors(cover: CoverColors) -> CoverColors {
 
 pub(in crate::main_window) fn thumbnail() -> Option<Arc<RenderImage>> {
     // Crop the bright part of the ribbon to a square for the queue.
-    let pixels = field(DEFAULT, 0.);
+    let pixels = field(DEFAULT, 0);
     let crop =
         pixels.as_chunks::<{ WIDTH * 4 }>().0.iter().flat_map(|row| row[144 * 4..(144 + ROWS) * 4].iter().copied());
     images::render_image(ROWS as u32, ROWS as u32, crop.collect())
@@ -40,11 +40,11 @@ const ROWS: usize = 60;
 
 struct Aurora {
     colors: CoverColors,
-    frames: Vec<Arc<RenderImage>>,
+    frames: [Option<Arc<RenderImage>>; FRAMES],
 }
 
 struct Transition {
-    from: Aurora,
+    from: Option<Aurora>,
     to: Aurora,
     fade: Tween,
 }
@@ -58,13 +58,27 @@ pub(super) struct Light {
     intensity: Cell<Option<f32>>,
 }
 
-fn field(colors: CoverColors, phase: f32) -> Vec<u8> {
-    let CoverColors { primary: hot, secondary: cool } = colors;
-    let base = if colors == DEFAULT { [15., 9., 33.] } else { [12., 13., 16.] };
-    let mut pixels = vec![0; WIDTH * ROWS * 4];
+// Geometry depends only on the animation phase. Keep it separate from the
+// cover colours so a change of track only has to recolour the ribbon.
+#[derive(Clone, Copy, Default)]
+struct LightSample {
+    ribbon: f32,
+    tint: f32,
+    shine: f32,
+}
+
+static FADES: std::sync::LazyLock<[f32; WIDTH]> = std::sync::LazyLock::new(|| {
+    std::array::from_fn(|column| {
+        let x = column as f32 / WIDTH as f32;
+        (x * x * (3. - 2. * x)).sqrt()
+    })
+});
+
+fn shape(phase: f32) -> Vec<LightSample> {
+    let mut samples = vec![LightSample::default(); WIDTH * ROWS];
     for column in 0..WIDTH {
         let x = column as f32 / WIDTH as f32;
-        let fade = (x * x * (3. - 2. * x)).sqrt();
+        let fade = FADES[column];
         let crest = 0.53 + 0.28 * (x * 6.7 + 0.78 * phase.sin() - 2.3).sin() + 0.14 * (x * 10. - phase).cos();
         let veil = 0.48 + 0.42 * (x * 5.2 + 0.94 * phase.cos() + 1.1).cos();
         let width = 0.11 + 0.08 * (1. + (x * 9. + phase).cos());
@@ -76,32 +90,58 @@ fn field(colors: CoverColors, phase: f32) -> Vec<u8> {
             let ribbon = soft(d / if d < 0. { width } else { width * 2.4 });
             let tint = soft((y - veil) / 0.44);
             let shine = soft(d / (0.045 + width * 0.16)) * sheen;
-            let channel = |base: f32, a: u8, b: u8| {
-                let v = f32::from(a) * (0.09 + 0.85 * ribbon) + f32::from(b) * tint * (0.98 - 0.72 * ribbon);
-                (base + fade * v + shine * 78.) as u8
-            };
-            let at = (row * WIDTH + column) * 4;
-            pixels[at..at + 4].copy_from_slice(&[
-                channel(base[0], hot.r, cool.r),
-                channel(base[1], hot.g, cool.g),
-                channel(base[2], hot.b, cool.b),
-                255,
-            ]);
+            samples[row * WIDTH + column] = LightSample { ribbon, tint, shine: shine * 78. };
         }
+    }
+    samples
+}
+
+fn field(colors: CoverColors, frame: usize) -> Vec<u8> {
+    // The poster needs just one shape. All eight together take 1.41 MiB.
+    static SHAPES: [std::sync::OnceLock<Vec<LightSample>>; FRAMES] = [const { std::sync::OnceLock::new() }; FRAMES];
+    let samples = SHAPES[frame].get_or_init(|| shape(TAU * frame as f32 / FRAMES as f32));
+    let CoverColors { primary: hot, secondary: cool } = colors;
+    let base = if colors == DEFAULT { [15., 9., 33.] } else { [12., 13., 16.] };
+    let mut pixels = Vec::with_capacity(WIDTH * ROWS * 4);
+    let fades = &*FADES;
+    for (i, sample) in samples.iter().enumerate() {
+        let hot_weight = 0.09 + 0.85 * sample.ribbon;
+        let cool_weight = 0.98 - 0.72 * sample.ribbon;
+        let channel = |base: f32, a: u8, b: u8| {
+            let v = f32::from(a) * hot_weight + f32::from(b) * sample.tint * cool_weight;
+            (base + fades[i % WIDTH] * v + sample.shine) as u8
+        };
+        pixels.extend_from_slice(&[
+            channel(base[0], hot.r, cool.r),
+            channel(base[1], hot.g, cool.g),
+            channel(base[2], hot.b, cool.b),
+            255,
+        ]);
     }
     pixels
 }
 
 fn texture(colors: CoverColors, i: usize, cx: &App) -> Option<Arc<RenderImage>> {
-    let rgba = field(colors, TAU * i as f32 / FRAMES as f32);
+    let rgba = field(colors, i);
     let image = images::render_image(WIDTH as u32, ROWS as u32, rgba)?;
     ImageStore::track(cx, &image);
     Some(image)
 }
 
-fn aurora(colors: CoverColors, cx: &App) -> Aurora {
-    let frames = (0..FRAMES).filter_map(|i| texture(colors, i, cx)).collect();
-    Aurora { colors, frames }
+impl Aurora {
+    fn new(colors: CoverColors) -> Self {
+        Self { colors, frames: Default::default() }
+    }
+
+    // Only the two neighbours of the current phase are visible. A paused
+    // station never needs the rest, even when its cover changes.
+    fn frame(&mut self, index: usize, cx: &App) -> Option<&Arc<RenderImage>> {
+        let slot = &mut self.frames[index];
+        if slot.is_none() {
+            *slot = texture(self.colors, index, cx);
+        }
+        slot.as_ref()
+    }
 }
 
 // For two opaque frames drawn in order, the upper frame also covers part
@@ -134,20 +174,16 @@ impl Light {
         let now = clock.now();
         let target = Theme::global(cx).tint().map(colors).unwrap_or(DEFAULT);
         let mut textures = self.textures.borrow_mut();
-        let light = textures.get_or_insert_with(|| Transition {
-            from: Aurora { colors: DEFAULT, frames: vec![] },
-            to: aurora(DEFAULT, cx),
-            fade: Tween::fixed(1.),
-        });
+        let light =
+            textures.get_or_insert_with(|| Transition { from: None, to: Aurora::new(DEFAULT), fade: Tween::fixed(1.) });
         if target != light.to.colors {
-            let next = aurora(target, cx);
-            light.from = if light.fade.done(now) {
-                std::mem::replace(&mut light.to, next)
-            } else {
-                let current = light.from.colors.lerp(light.to.colors, light.fade.value(now));
-                light.to = next;
-                aurora(current, cx)
-            };
+            let previous = std::mem::replace(&mut light.to, Aurora::new(target));
+            light.from = Some(match &light.from {
+                Some(from) if !light.fade.done(now) => {
+                    Aurora::new(from.colors.lerp(previous.colors, light.fade.value(now)))
+                }
+                _ => previous,
+            });
             light.fade = clock.tween_at(now, 0., 1., Motion::TINT);
         }
         if playing && !clock.reduce_motion() && !power::still(cx) {
@@ -166,15 +202,15 @@ impl Light {
         if !light.fade.done(now) {
             honeyamp_ui::debug::animate(window, cx, "station colors");
         } else {
-            light.from.frames.clear();
+            light.from = None;
         }
-        for (field, amount) in [(&light.from, 1.), (&light.to, fade)] {
-            if field.frames.len() != FRAMES {
-                continue;
-            }
+        let layers = light.from.iter_mut().map(|old| (old, 1.)).chain([(&mut light.to, fade)]);
+        for (field, amount) in layers {
             for (offset, opacity) in weights(phase.fract(), amount).into_iter().enumerate() {
-                if opacity > 0. {
-                    layer = layer.child(picture(&field.frames[(phase as usize + offset) % FRAMES]).opacity(opacity));
+                if opacity > 0.
+                    && let Some(image) = field.frame((phase as usize + offset) % FRAMES, cx)
+                {
+                    layer = layer.child(picture(image).opacity(opacity));
                 }
             }
         }
@@ -351,7 +387,7 @@ mod tests {
         let inks = colors(CoverColors { primary: Rgb::hex(0x0b0f10), secondary: Rgb::hex(0xf2f3f3) });
         assert!(inks.primary.chroma() < 0.01 && inks.secondary.chroma() < 0.01);
         assert!(inks.secondary.r > inks.primary.r + 80);
-        for pixel in field(inks, 0.7).as_chunks::<4>().0 {
+        for pixel in field(inks, 1).as_chunks::<4>().0 {
             assert!(pixel[0].abs_diff(pixel[2]) <= 5);
         }
     }

@@ -338,7 +338,7 @@ impl MainWindow {
         let metrics = self.grid.read(cx).metrics();
         for grid in loc.native.grid.iter().chain(loc.native.sections.iter().map(|(_, grid)| grid)) {
             grid.update(cx, |g, cx| g.set_loading(&s.loading, cx));
-            if grid.read(cx).metrics() != metrics {
+            if loc.native.sections.is_empty() && grid.read(cx).metrics() != metrics {
                 grid.update(cx, |g, cx| g.set_metrics(metrics, cx));
             }
         }
@@ -363,7 +363,7 @@ impl MainWindow {
                 Some((key, page.items.get(index)?.artwork.as_ref()?))
             })
             .collect();
-        s.artwork.update(s.selected.as_ref(), Some(&loc.page), range.clone(), &loc.native.scroll, &tracks, cx);
+        s.artwork.update(s.selected.as_ref(), loc, range.clone(), &tracks, cx);
         if let Some(grid) = &loc.native.grid {
             for (key, url) in tracks {
                 if !grid.read(cx).has_cover(key)

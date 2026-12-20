@@ -1,7 +1,7 @@
 //! Fetch thumbnails only for rows near the viewport. The player never persists source URLs.
-use super::{MainWindow, Page, api};
+use super::{Location, MainWindow, api};
 use crate::main_window::setup;
-use gpui::{App, AppContext, Context, RenderImage, ScrollHandle, Window};
+use gpui::{App, AppContext, Context, RenderImage, Window};
 use honeyamp_core::net::plugin_http;
 use honeyamp_plugins::{Registry, source::ArtworkUrl};
 use honeyamp_ui::{
@@ -45,6 +45,9 @@ fn measure(image: &RenderImage) -> Option<CoverColors> {
 #[derive(Default)]
 pub(super) struct Artwork {
     grid: bool,
+    // Source pages are append-only within a revision. The same visible rows
+    // need no URL lookups on redraws once all their workers have returned.
+    settled: Option<(u64, Range<usize>)>,
     // At most one page, including failed lookups so redraws do not retry them.
     ready: HashMap<ArtworkUrl, Option<Picture>>,
     recent: VecDeque<(bool, ArtworkUrl, Picture)>,
@@ -89,6 +92,7 @@ impl Artwork {
     }
 
     pub(super) fn suspend(&mut self) {
+        self.settled = None;
         self.retain(|_| false);
         // Keep cancelled jobs in the limit until the workers actually return.
         for cancel in self.pending.values() {
@@ -99,14 +103,13 @@ impl Artwork {
     pub(super) fn update(
         &mut self,
         source: Option<&api::SourceId>,
-        page: Option<&Page>,
+        loc: &Location,
         grid: Option<Range<usize>>,
-        scroll: &ScrollHandle,
         tracks: &[(super::AlbumKey, &ArtworkUrl)],
         cx: &mut Context<MainWindow>,
     ) {
         let online = setup::plugin_network(cx);
-        let (Some(source), Some(page)) = (source, page) else { return self.clear() };
+        let Some(source) = source else { return self.clear() };
         if !online.allowed() || api::selected_source(cx).as_ref() != Some(source) {
             return self.clear();
         }
@@ -114,8 +117,16 @@ impl Artwork {
             self.suspend();
             self.grid = grid.is_some();
         }
+        let page = &loc.page;
+        let scroll = &loc.native.scroll;
         let offset = -f32::from(scroll.offset().y);
         let rows = grid.unwrap_or_else(|| nearby(offset, f32::from(scroll.bounds().size.height), page.items.len()));
+        // Expanded playlists can change track artwork without moving the grid.
+        let viewport = tracks.is_empty().then(|| (loc.native.revision, rows.clone()));
+        if viewport.is_some() && self.settled == viewport {
+            return;
+        }
+        self.settled = None;
         let wanted = page
             .heading
             .iter()
@@ -179,6 +190,9 @@ impl Artwork {
                 });
             })
             .detach();
+        }
+        if self.pending.is_empty() {
+            self.settled = viewport;
         }
     }
 
@@ -301,7 +315,9 @@ mod tests {
         art.grid = false;
         art.restore(&url(RECENT));
         assert!(Arc::ptr_eq(&art.cover(&url(RECENT)).unwrap().image, &image));
+        art.settled = Some((1, 0..1));
         art.clear();
+        assert!(art.settled.is_none());
         assert!(art.ready.is_empty() && art.recent.is_empty());
     }
 

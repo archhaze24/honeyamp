@@ -39,8 +39,24 @@ struct Stage {
 
 impl Stage {
     fn of(samples: &[f32]) -> Stage {
-        let (mut min, mut max, mut squares) = (f32::INFINITY, f32::NEG_INFINITY, 0.0_f32);
-        for &s in samples {
+        // Independent accumulators let the compiler vectorize the scan and shorten
+        // the chain of rounded additions for the RMS.
+        let (chunks, tail) = samples.as_chunks::<8>();
+        let mut lows = [f32::INFINITY; 8];
+        let mut highs = [f32::NEG_INFINITY; 8];
+        let mut sums = [0.0; 8];
+        for chunk in chunks {
+            for i in 0..8 {
+                let s = chunk[i];
+                lows[i] = lows[i].min(s);
+                highs[i] = highs[i].max(s);
+                sums[i] += s * s;
+            }
+        }
+        let mut min = lows.into_iter().fold(f32::INFINITY, f32::min);
+        let mut max = highs.into_iter().fold(f32::NEG_INFINITY, f32::max);
+        let mut squares = sums.into_iter().sum::<f32>();
+        for &s in tail {
             min = min.min(s);
             max = max.max(s);
             squares += s * s;
@@ -87,6 +103,20 @@ pub fn stream_peaks(
         return Err(crate::DecodeError::Malformed("incomplete stream".into()).into());
     }
     Ok(peaks)
+}
+
+#[test]
+fn stage_preserves_extrema_and_energy_including_partial_chunks() {
+    let data: Vec<_> = (0..STAGE_FRAMES * 2).map(|i| ((i * 43 % 193) as f32 - 60.0) / 137.0).collect();
+    for len in 1..=data.len() {
+        let samples = &data[..len];
+        let stage = Stage::of(samples);
+        assert_eq!(stage.samples as usize, len);
+        assert_eq!(stage.min, samples.iter().copied().fold(f32::INFINITY, f32::min));
+        assert_eq!(stage.max, samples.iter().copied().fold(f32::NEG_INFINITY, f32::max));
+        let energy: f64 = samples.iter().map(|&s| f64::from(s).powi(2)).sum();
+        assert!((stage.squares - energy).abs() <= energy * 1e-6);
+    }
 }
 
 fn analyse(decoder: &mut TrackDecoder, buckets: usize, cancel: &AtomicBool) -> Result<Peaks, AnalysisError> {

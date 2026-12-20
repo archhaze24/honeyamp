@@ -45,6 +45,35 @@ impl Limiter {
         Self { reduction: 0.0, decay: decay as f32 }
     }
 
+    fn write<T: SizedSample + FromSample<f32>>(&mut self, stereo: &[f32], part: &mut [T], channels: usize) {
+        // With unity gain and no peaks the whole stereo block passes unchanged. Check every
+        // sample so the compiler can vectorize the scan. A single peak needs the normal
+        // frame order for both the attack and the release.
+        if channels == CHANNELS && self.reduction == 0.0 && stereo.iter().fold(true, |ok, s| ok & (s.abs() <= 1.0)) {
+            for (out, &sample) in part.iter_mut().zip(stereo) {
+                *out = T::from_sample(sample);
+            }
+            return;
+        }
+
+        for (frame, pair) in part.chunks_exact_mut(channels).zip(stereo.as_chunks::<CHANNELS>().0) {
+            let (left, right) = self.apply(pair[0], pair[1]);
+            // The limiter keeps the samples within full scale; the clamp only catches
+            // the rounding of `1 / peak`.
+            let left = left.clamp(-1.0, 1.0);
+            let right = right.clamp(-1.0, 1.0);
+            match frame {
+                [mono] => *mono = T::from_sample((left + right) * 0.5),
+                [first, second, rest @ ..] => {
+                    *first = T::from_sample(left);
+                    *second = T::from_sample(right);
+                    rest.fill(T::EQUILIBRIUM);
+                }
+                [] => {}
+            }
+        }
+    }
+
     /// One stereo frame through the limiter.
     fn apply(&mut self, left: f32, right: f32) -> (f32, f32) {
         let peak = left.abs().max(right.abs());
@@ -209,22 +238,7 @@ where
         for part in data.chunks_mut(SCRATCH_FRAMES * channels) {
             let stereo = &mut scratch[..part.len() / channels * CHANNELS];
             renderer.render(stereo);
-            for (frame, pair) in part.chunks_exact_mut(channels).zip(stereo.as_chunks::<CHANNELS>().0) {
-                let (left, right) = limiter.apply(pair[0], pair[1]);
-                // The limiter keeps the samples within full scale; the clamp only catches
-                // the rounding of `1 / peak`.
-                let left = left.clamp(-1.0, 1.0);
-                let right = right.clamp(-1.0, 1.0);
-                match frame {
-                    [mono] => *mono = T::from_sample((left + right) * 0.5),
-                    [first, second, rest @ ..] => {
-                        *first = T::from_sample(left);
-                        *second = T::from_sample(right);
-                        rest.fill(T::EQUILIBRIUM);
-                    }
-                    [] => {}
-                }
-            }
+            limiter.write(stereo, part, channels);
         }
     };
 
@@ -246,6 +260,24 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stereo_blocks_match_frame_processing_across_peaks_and_release() {
+        let mut limiter = Limiter::new(48_000.0);
+        let mut reference = limiter;
+        let mut input = [0.5; 1024];
+        let mut output = [0.0; 1024];
+        for block in 0..100 {
+            input[1023] = if block == 1 { -2.0 } else { -1.0 };
+            limiter.write(&input, &mut output, CHANNELS);
+            for (pair, actual) in input.as_chunks::<2>().0.iter().zip(output.as_chunks::<2>().0) {
+                let (left, right) = reference.apply(pair[0], pair[1]);
+                assert_eq!(*actual, [left.clamp(-1.0, 1.0), right.clamp(-1.0, 1.0)]);
+            }
+            assert_eq!(limiter.reduction, reference.reduction);
+        }
+        assert_eq!(limiter.reduction, 0.0);
+    }
 
     #[test]
     fn the_limiter_leaves_full_scale_audio_untouched() {

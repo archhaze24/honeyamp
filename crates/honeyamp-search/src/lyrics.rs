@@ -1,8 +1,7 @@
 //! The lyric index: substring search over all lyric lines.
 //!
 //! Every line is folded and laid out in one byte buffer, lines separated by `\n`. A search
-//! is a plain substring scan over that buffer, split into chunks that run in parallel; at
-//! the sizes a personal library reaches this is faster than maintaining a search index.
+//! checks which chunks can contain the query and scans those chunks in parallel.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -109,8 +108,10 @@ pub struct LyricMatches {
 
 /// Tracks folded per parallel unit when building.
 const BUILD_CHUNK: usize = 32;
-/// Bytes scanned per parallel unit when searching.
-const SCAN_CHUNK: usize = 256 * 1024;
+/// Target bytes per chunk. Keep the parallel units larger to amortize
+/// merging the best hits for common queries.
+const SCAN_CHUNK: usize = 16 * 1024;
+const CHUNKS_PER_TASK: usize = 16;
 /// Shortest query that is searched in lyrics; shorter ones match nearly every line.
 const MIN_NEEDLE_CHARS: usize = 3;
 /// Shortest query in a script written without spaces.
@@ -121,6 +122,31 @@ const MIN_INSIDE_WORD_CHARS: usize = 4;
 const MAX_LINE_BYTES: usize = 64 * 1024;
 /// Most readings of one query that are searched; a query has four at most.
 const MAX_SCANS: usize = 8;
+
+/// One bit per hash of four consecutive bytes in a chunk. A collision only
+/// makes us scan an extra chunk. Shorter needles always go to the matcher.
+struct Grams([u64; SCAN_CHUNK / 64]);
+
+impl Grams {
+    fn hashes(text: &[u8]) -> impl Iterator<Item = usize> + '_ {
+        text.array_windows::<4>().map(|&bytes| {
+            let value = u32::from_le_bytes(bytes);
+            (value.wrapping_mul(0x9e37_79b9) >> (32 - SCAN_CHUNK.ilog2())) as usize
+        })
+    }
+
+    fn new(text: &[u8]) -> Self {
+        let mut bits = [0; SCAN_CHUNK / 64];
+        for hash in Self::hashes(text) {
+            bits[hash / 64] |= 1 << (hash % 64);
+        }
+        Self(bits)
+    }
+
+    fn may_contain(&self, needle: &[u8]) -> bool {
+        Self::hashes(needle).all(|hash| self.0[hash / 64] & (1 << (hash % 64)) != 0)
+    }
+}
 
 /// Which two-character sequences occur anywhere in the lyrics. A query containing a pair
 /// that never occurs cannot match, which rules out most wrong-layout readings for free.
@@ -263,6 +289,7 @@ pub struct LyricIndex {
     track_popularity: Vec<u16>,
     /// Line where each parallel chunk starts, plus one final entry.
     chunks: Vec<u32>,
+    grams: Vec<Grams>,
     pairs: Pairs,
 }
 
@@ -277,7 +304,8 @@ impl Default for LyricIndex {
             track_first: vec![0],
             track_ids: Vec::new(),
             track_popularity: Vec::new(),
-            chunks: vec![0, 0],
+            chunks: vec![0],
+            grams: Vec::new(),
             pairs: Pairs::new(),
         }
     }
@@ -431,6 +459,7 @@ impl LyricIndex {
             track_ids: Vec::with_capacity(track_count),
             track_popularity: Vec::with_capacity(track_count),
             chunks: vec![0],
+            grams: Vec::new(),
             pairs: Pairs::new(),
         };
         let (mut folded_at, mut original_at, mut line, mut chunk_start) = (0u32, 0u32, 0u32, 0u32);
@@ -460,7 +489,18 @@ impl LyricIndex {
         index.line_start.push(folded_at);
         index.original_start.push(original_at);
         index.track_first.push(line);
-        index.chunks.push(line);
+        if line != 0 {
+            index.chunks.push(line);
+        }
+        index.grams = index
+            .chunks
+            .par_windows(2)
+            .map(|chunk| {
+                let start = index.line_start[chunk[0] as usize] as usize;
+                let end = index.line_start[chunk[1] as usize] as usize;
+                Grams::new(&index.folded.as_bytes()[start..end])
+            })
+            .collect();
         Ok(index)
     }
 
@@ -487,6 +527,7 @@ impl LyricIndex {
             + (self.track_first.capacity() + self.chunks.capacity()) * 4
             + self.track_ids.capacity() * 8
             + self.track_popularity.capacity() * 2
+            + self.grams.capacity() * size_of::<Grams>()
             + 1024 * 8
             + self.pairs.other.capacity() * 12
     }
@@ -542,6 +583,9 @@ impl LyricIndex {
         per_track: bool,
         mut found: impl FnMut(Accepted),
     ) {
+        if !self.grams[chunk].may_contain(scan.finder.needle()) {
+            return;
+        }
         let first_line = self.chunks[chunk] as usize;
         let end_line = self.chunks[chunk + 1] as usize;
         let end = self.line_start[end_line] as usize;
@@ -656,6 +700,7 @@ impl LyricIndex {
         let limit = options.limit;
         let (total, mut best) = (0..self.chunks.len() - 1)
             .into_par_iter()
+            .with_min_len(CHUNKS_PER_TASK)
             .fold(Candidates::default, |mut candidates, chunk| {
                 if !cancel.is_cancelled() {
                     self.scan_chunk(chunk, &scans, allowed.as_deref(), limit, &mut candidates);
@@ -719,6 +764,7 @@ impl LyricIndex {
         let Some((scans, allowed)) = self.prepare(query, allowed) else { return Ok(Vec::new()) };
         let found = (0..self.chunks.len() - 1)
             .into_par_iter()
+            .with_min_len(CHUNKS_PER_TASK)
             .fold(Vec::new, |mut found: Vec<(u32, u32)>, chunk| {
                 for scan in &scans {
                     if cancel.is_cancelled() {
@@ -789,6 +835,19 @@ mod tests {
     }
 
     #[test]
+    fn chunk_filter_keeps_every_substring() {
+        let text = "quiet water\nтихий свет\n静かな夜".as_bytes();
+        let grams = Grams::new(text);
+        for start in 0..text.len() {
+            for end in start..=text.len() {
+                assert!(grams.may_contain(&text[start..end]));
+            }
+        }
+        assert!(grams.may_contain(b"xyz"));
+        assert!(!grams.may_contain(b"quiet light"));
+    }
+
+    #[test]
     fn layout_of_a_small_index() {
         let first = [(1_000, "Paper boats"), (2_000, ""), (3_000, "Paper boats"), (4_000, "We drift")];
         let second: [(u32, &str); 0] = [];
@@ -836,6 +895,12 @@ mod tests {
         assert_eq!(built.line_start, default.line_start);
         assert_eq!(built.track_first, default.track_first);
         assert_eq!(built.chunks, default.chunks);
+        assert_eq!(built.chunks, [0]);
+        let query = Query::parse("light");
+        for index in [&built, &default] {
+            assert_eq!(index.search(&query, &SearchOptions::default(), None, &Cancel::new()).unwrap().total, 0);
+            assert!(index.matching_tracks(&query, None, &Cancel::new()).unwrap().is_empty());
+        }
         assert!(built.is_empty() && default.is_empty());
     }
 }

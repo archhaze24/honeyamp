@@ -20,7 +20,7 @@ use honeyamp_core::{
 };
 use honeyamp_i18n::tr;
 use honeyamp_plugins::source::{Descriptor, Item, Kind, Layout, Page, Playback, Reply, Request};
-use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey};
+use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey, GridMetrics};
 use honeyamp_ui::{
     controls::{button_surface, focus_fade, hover_surface},
     format::duration_seconds,
@@ -223,6 +223,17 @@ fn visible_rows(count: usize, offset: f32, height: f32) -> std::ops::Range<usize
     let first = (offset / artwork::ROW_HEIGHT) as usize;
     let rows = if height > 0. { (height / artwork::ROW_HEIGHT).ceil() as usize } else { 32 };
     first.saturating_sub(6).min(count)..first.saturating_add(rows + 6).min(count)
+}
+
+// A section header and at least one caption must fit in a short window.
+fn section_metrics(mut metrics: GridMetrics, width: f32, height: f32) -> GridMetrics {
+    let room = (height - 40. - metrics.pad_top - metrics.caption - metrics.bottom_inset).max(80.);
+    let columns = metrics.columns_for(width);
+    if metrics.cover_for(width, columns) > room {
+        let fit = ((width - 2. * metrics.pad_x + metrics.column_gap) / (room + metrics.column_gap)).ceil();
+        metrics.cover = metrics.cover_for(width, fit as usize);
+    }
+    metrics
 }
 
 fn release_index(page: &Page, album: &str) -> Option<usize> {
@@ -1435,6 +1446,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         .border_color(p.text_2),
                 );
             }
+            let base_metrics = main.grid.read(cx).metrics();
             let mut row_at = |i: usize| {
                 let item = loc.page.items.get(i);
                 let featured = loc.featured_artist(i);
@@ -1671,8 +1683,11 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         let height = f32::from(bounds.size.height);
                         for (mut block, grid) in blocks {
                             if let Some(grid) = grid {
+                                let metrics = section_metrics(base_metrics, width, height);
+                                if grid.read(cx).metrics() != metrics {
+                                    grid.update(cx, |grid, cx| grid.set_metrics(metrics, cx));
+                                }
                                 let g = grid.read(cx);
-                                let metrics = g.metrics();
                                 let cols = metrics.columns_for(width).max(1);
                                 let layout = honeyamp_ui::album_grid::GridLayout::new(
                                     metrics,
@@ -1885,6 +1900,15 @@ mod tests {
         assert_eq!(b.restore(), 0);
         assert!(b.current.is_none());
         assert!(b.saved.is_empty());
+    }
+
+    #[test]
+    fn section_captions_fit_below_the_cover_on_short_screens() {
+        let base = super::GridMetrics::default();
+        assert_eq!(super::section_metrics(base, 640., 610.), base);
+        let small = super::section_metrics(base, 536., 222.);
+        let cover = small.cover_for(536., small.columns_for(536.));
+        assert!(40. + small.pad_top + cover + small.caption <= 222.);
     }
 
     #[test]
