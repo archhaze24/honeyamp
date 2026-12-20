@@ -107,22 +107,7 @@ impl Shape {
             };
             window.paint_drop_shadows(self.bounds, radius, &[glow]);
         };
-        let mut clip = window.content_mask();
-        const FADE: usize = 14;
-        if self.bounds.top() - clip.bounds.top() > px(3. * blur + FADE as f32) {
-            paint(window, 1.);
-            return;
-        }
-        let bottom = clip.bounds.bottom();
-        for i in 0..FADE {
-            clip.bounds.size.height = px(1.);
-            window.with_content_mask(Some(clip), |window| paint(window, i as f32 / FADE as f32));
-            clip.bounds.origin.y += px(1.);
-        }
-        if bottom > clip.bounds.top() {
-            clip.bounds.size.height = bottom - clip.bounds.top();
-            window.with_content_mask(Some(clip), |window| paint(window, 1.));
-        }
+        super::fade_shadow(window, self.bounds.top() - px(3. * blur), paint);
     }
 
     /// Paints the shape in white.

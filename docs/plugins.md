@@ -97,7 +97,8 @@ If you built from source, start the player with `cargo run -p honeyamp` and use
 Drop `echo.hamp` on the main window or run `honeyamp echo.hamp`. On macOS, you can also
 open the file in Finder with honeyamp.app. Finish or skip the first setup screen if it appears.
 To choose the file manually, use Settings → Plugins → Installed → **Install from file…**. Review the
-permissions. **Install** becomes available after five seconds. Select Echo, choose **Enable** and confirm with **Allow and enable**.
+permissions. Leave **Allow and enable** checked and choose **Install** after five seconds.
+Clear the checkbox to install a plugin without letting it run.
 To check installation in the player, press `:`, type `Say hello` and press Enter.
 For the Terminal examples on macOS, [link the command](getting-started.md#macos) first.
 Run `honeyamp api plugins.call '{"id":"example.echo","method":"echo","params":{"id":7}}'`.
@@ -405,7 +406,7 @@ The caller receives the result through `resume`.
 
 ## Music sources
 
-If you installed a music plugin from the catalog, enable it in Settings → Plugins → Installed.
+If the music plugin is disabled, enable it in Settings → Plugins → Installed.
 Type `:source` to select it. Press `:` and choose its sign-in action if needed.
 For plugins that require your own app ID, see [Account sign-in](#account-sign-in).
 
@@ -421,8 +422,8 @@ cargo build --release -p honeyamp-plugin-sdk --example shelf --target wasm32-unk
 cargo run -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examples/shelf.json target/wasm32-unknown-unknown/release/examples/shelf.wasm shelf.hamp
 ```
 
-In Settings → Plugins → Installed → Install from file…, choose `shelf.hamp`, enable it and grant access to read your library.
-In Settings → Plugins → Installed → Music source, select `example.shelf`. Close Settings, press `/`, type a query and
+In Settings → Plugins → Installed → Install from file…, choose `shelf.hamp` and review its access to your library.
+In Settings → Plugins → Installed → Music source, select `example.shelf`. Close Settings, run `:search`, type a query and
 press Enter to send it to Shelf. Use `j` and `k` to move and Enter to play the selected track.
 Browsing leaves the queue alone. Playing replaces it with that track. Press `i` to play it next, `a` to append it or `P` to add it to a playlist.
 Choose **Local library** in the tab bar to switch back for now, or in Settings to make it the default.
@@ -617,9 +618,13 @@ underscores or hyphens. Queries are rejected. Browsing and stream resolution rem
 ### Account sign-in
 
 If the plugin requires your own app ID, register an app on the music service's developer site.
-The plugin's setup instructions specify which permissions to select and whether you need a secret.
-Enter those details under **OAuth client** in the enabled plugin's settings.
-Once you see **Saved**, press `:` and choose the plugin's sign-in action.
+Press `:` and choose the plugin's sign-in action. If prompted, check the token URL,
+enter your app ID and any required secret, then choose **Apply** to continue.
+To change these later, open **OAuth client** in the plugin's settings.
+Device sign-in requires no callback URL. Press Enter to copy the code and Enter again
+to open the browser. Paste the code there. Press Esc in honeyamp to cancel.
+
+#### Configuring a plugin for browser sign-in
 
 Register a desktop client that supports the OAuth authorization code flow with PKCE. The player uses PKCE to prevent another app from redeeming the code.
 For the example below, register exactly `http://127.0.0.1:8391/callback`. Only the port can change.
@@ -637,6 +642,8 @@ Add a `network` permission for each distinct host in `authorization`, `token_url
 }
 ```
 
+#### Configuring a plugin for device sign-in
+
 For services that exchange a device code with `grant_type=device_code` and `code`,
 set `device_code_url` to the HTTPS endpoint that issues codes and `authorization` to
 the browser page where listeners enter the short code. Both URLs must share the token
@@ -646,8 +653,6 @@ the listener's own app registration and needs no callback. The player sends `cli
 The response must include a private `device_code` (1 to 4096 bytes) and a `user_code`
 (1 to 16 ASCII letters, digits or hyphens). The optional `interval` and `expires_in` fields
 are in seconds and default to 5 and 300 respectively.
-The browser opens the page in `authorization` even if the server suggests another URL.
-Click the code in the player or press Enter to copy it. Press Esc to cancel sign-in.
 
 If each listener registers their own app, omit `client_id`. The player then adds **OAuth client**
 to the enabled plugin’s settings. The listener enters their app ID and, if required, its secret.
@@ -747,11 +752,11 @@ under **Plugins → Sources → Add source…** and choose **Trust and connect**
 Under **Sources**, use **Check for updates** beside a source to refresh its list.
 **Catalog** shows new plugins and newer versions of installed plugins. From the sidebar,
 press `l` to enter the list, move with `j` and `k`, then press Enter to download and review a package.
-If the author provided a link, click the name or press `h` from Cancel and then Enter.
-After a catalog update or rollback, you must enable the plugin again. If it uses an account, you must also sign in again.
+New plugins start enabled. To install one without granting access, clear **Allow and enable**.
 After five seconds, press `l` from Cancel and then Enter to **Install** or **Update**.
-After installing or updating, switch to **Installed** with `[`, enter the list if needed, select the plugin and press Enter.
-Choose **Enable**, review the permissions and confirm with **Allow and enable**.
+After a catalog update or rollback, enable the plugin again. Switch to **Installed** with `[`,
+select the plugin and press Enter. Choose **Enable**, review the permissions and confirm
+with **Allow and enable**. If the plugin uses an account, sign in again.
 To roll back, open the plugin under **Installed** and choose **Restore previous version**. Review the version before confirming. You cannot restore a version the catalog has revoked.
 If you disable a selected music source, honeyamp shows **Local library** and remembers your choice
 and switches back when you enable it again, unless you reset it or select another source. Disconnecting a catalog disables

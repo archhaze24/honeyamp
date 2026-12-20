@@ -21,7 +21,7 @@ use honeyamp_ui::album_grid::{
 };
 use honeyamp_ui::format;
 use honeyamp_ui::lyrics::LyricLine;
-use honeyamp_ui::queue::{QueueAlbum, QueueTrack};
+use honeyamp_ui::queue::{CollectionArt, QueueAlbum, QueueTrack};
 use honeyamp_ui::search_popup::{SearchMeta, SearchRow, SearchSection};
 use honeyamp_ui::tint::{CoverColors, Rgb};
 
@@ -623,10 +623,18 @@ pub(super) fn queue(
                 detail.push(year.to_string());
             }
             detail.push(format::duration(seconds(length)));
+            let remote = block.tracks.first().and_then(|track| track.remote.as_ref());
+            let collection = remote.filter(|_| block.playlist).and_then(|r| r.collection).map(|art| {
+                use honeyamp_core::net::playback::CollectionArt as SourceArt;
+                match art {
+                    SourceArt::Likes => CollectionArt::Likes,
+                    SourceArt::History => CollectionArt::History,
+                }
+            });
             QueueAlbum {
                 playlist: block.playlist,
-                missing_cover: block.cover.is_none()
-                    && block.tracks.first().and_then(|t| t.remote.as_ref()).is_none_or(|r| r.artwork.is_none()),
+                collection,
+                missing_cover: block.cover.is_none() && remote.is_none_or(|r| r.artwork.is_none()),
                 id: block.id.0,
                 title: block.title.clone().into(),
                 artist: if block.playlist && block.artist.is_empty() {
@@ -1036,6 +1044,30 @@ mod tests {
         let find = |path: &str| current_block_entry(&view, "song", std::path::Path::new(path));
         assert_eq!(find("song.opus"), Some(EntryId(4)));
         assert_eq!(find("other.opus"), None);
+    }
+
+    #[test]
+    fn collection_art_belongs_only_to_the_playlist_header() {
+        use honeyamp_core::net::playback::{CollectionArt as SourceArt, Remote};
+
+        let metadata = serde_json::from_value(serde_json::json!({
+            "title": "Song", "artist": "Artist", "album": "Release", "duration_ms": 1000, "extension": "opus"
+        }))
+        .unwrap();
+        let mut remote = Remote::from_metadata("source".into(), [0; 32], "song".into(), metadata);
+        for (source, expected) in [
+            (Some(SourceArt::Likes), Some(CollectionArt::Likes)),
+            (Some(SourceArt::History), Some(CollectionArt::History)),
+            (None, None),
+        ] {
+            remote.collection = source;
+            let row = |id| CoreTrack { remote: Some(Arc::new(remote.clone())), ..track(id, 1, false) };
+            let playlist = CoreBlock { playlist: true, ..block(1, vec![row(1)]) };
+            let view = QueueView { albums: vec![playlist, block(2, vec![row(2)])], ..QueueView::default() };
+            let (albums, _, _) = queue(&view, &[], &mut QueueRows::default());
+            assert_eq!(albums[0].collection, expected);
+            assert_eq!(albums[1].collection, None);
+        }
     }
 
     #[test]

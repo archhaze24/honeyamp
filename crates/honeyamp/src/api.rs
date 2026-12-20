@@ -8,11 +8,12 @@ pub(crate) use plugins::invalidate_collection;
 pub(crate) use plugins::notifications::stream_event;
 pub(crate) use plugins::radio::{retry_radio, start_radio_job};
 pub(crate) use plugins::{
-    PluginInput, SourceId, active_library, background_chip, browse_local, cached_playlist_tracks, context_action,
-    context_actions, directory_update, intercept_transport, item_actions, library_changed, library_revision,
-    load_directory, music_sources, playlist_preview, playlists_changed, plugin_action, plugin_actions, plugin_aliases,
-    plugin_focus, plugin_name, rule_job, rule_provider, select_source, selected_source, set_directory, source_job,
-    source_login, stop_plugins, subject_action, supports_likes,
+    PluginInput, SourceId, action_label, active_library, background_chip, browse_local, cached_playlist_tracks,
+    context_action, context_actions, directory_update, display_name, intercept_transport, item_actions,
+    library_changed, library_revision, load_directory, music_sources, playlist_preview, playlists_changed,
+    plugin_action, plugin_actions, plugin_aliases, plugin_focus, plugin_name, rule_job, rule_provider, select_source,
+    select_source_then, selected_source, set_directory, source_job, source_login, stop_plugins, stream_like,
+    stream_like_actions, subject_action, supports_likes, supports_playing_like,
 };
 pub(crate) use plugins::{device, external};
 mod queries;
@@ -239,6 +240,15 @@ fn artist_tracks(page: honeyamp_plugins::source::Page) -> Vec<honeyamp_plugins::
     page.items.into_iter().filter(|row| row.kind == Kind::Track && row.play).collect()
 }
 
+pub(crate) fn source_session(source: &SourceId) -> Option<u64> {
+    plugins::open_registry().ok()?.session_epoch(&source.0, source.1).ok()
+}
+
+fn quick_play_detail(item: &honeyamp_plugins::source::Item, placement: Option<Placement>) -> Option<String> {
+    use honeyamp_plugins::source::Kind;
+    (placement.is_none() && matches!(item.kind, Kind::Album | Kind::Playlist)).then(|| item.id.clone())
+}
+
 /// Resolve one provider result without opening a window. Share cancellation and
 /// enqueue ordering with playlist lookups, including when the popup closes.
 pub(crate) fn play_service_hit(
@@ -254,6 +264,7 @@ pub(crate) fn play_service_hit(
     let (serial, previous, done) = order.reserve();
     let cancelled = order.cancelled.clone();
     let resolve = playlist_resolver(cx, Origin::Window, move || cancelled.superseded(serial, placement));
+    use crate::main_window::source::collection;
     use honeyamp_plugins::source::{Kind, Reply, Request};
     let detail = matches!(item.kind, Kind::Artist | Kind::Album | Kind::Playlist)
         .then(|| source_job(source.clone(), Request::Detail { id: item.id.clone(), cursor: None }, None, cx));
@@ -261,11 +272,21 @@ pub(crate) fn play_service_hit(
     let pending = cx.global::<PlaylistOrder>().cancelled.clone();
     let provider = source.0.clone();
     let job = cx.spawn(async move |cx| {
-        let (rows, context) = match detail {
+        let (rows, context, list) = match detail {
             Some(detail) => {
-                let Reply::Page(mut page) = cx.background_spawn(async move { detail() }).await.ok()? else {
-                    return None;
-                };
+                let origin = quick_play_detail(&item, placement).map(|id| (lookup.clone(), id));
+                let (mut page, list) = cx
+                    .background_spawn(async move {
+                        let list = match origin {
+                            Some((source, id)) => {
+                                Some(Arc::new(collection::detail_list(&id, source_session(&source)?)))
+                            }
+                            None => None,
+                        };
+                        let Reply::Page(page) = detail().ok()? else { return None };
+                        Some((page, list))
+                    })
+                    .await?;
                 if item.kind != Kind::Artist {
                     let mut seen = std::collections::HashSet::new();
                     while let Some(token) = page.next_cursor.take() {
@@ -289,9 +310,9 @@ pub(crate) fn play_service_hit(
                         portrait: (item.kind == Kind::Artist).then_some(item.artwork).flatten(),
                     })
                 });
-                (artist_tracks(*page), context)
+                (artist_tracks(*page), context, list)
             }
-            None => (vec![item], None),
+            None => (vec![item], None, None),
         };
         if rows.is_empty() {
             return None;
@@ -309,8 +330,23 @@ pub(crate) fn play_service_hit(
             None => PlaylistTrack::Provider { provider: provider.clone(), id: row.id.clone() },
         });
         let ids = ids.collect();
-        let (tracks, grants) = cx.background_spawn(async move { resolve(ids) }).await?;
-        Some((tracks, grants, rows, context))
+        cx.background_spawn(async move {
+            let (mut tracks, grants) = resolve(ids)?;
+            if let Some(list) = list {
+                // Pagination and metadata lookup may span a change of account.
+                if source_session(&lookup)? != list.session {
+                    return None;
+                }
+                let numbers = collection::occurrences(rows.iter().map(|row| row.id.as_str()));
+                for (track, n) in tracks.iter_mut().zip(numbers) {
+                    if let PlaylistTrack::Stream(remote) = track {
+                        Arc::make_mut(remote).queue_origin = Some((list.clone(), n));
+                    }
+                }
+            }
+            Some((tracks, grants, rows, context))
+        })
+        .await
     });
     cx.spawn(async move |cx: &mut AsyncApp| {
         let result = job.await;
@@ -601,6 +637,17 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quick_play_only_identifies_whole_album_and_playlist_replacements() {
+        for kind in ["album", "playlist", "artist", "track"] {
+            let item = serde_json::from_value(json!({"id":"detail","kind":kind,"title":"Title"})).unwrap();
+            let expected = matches!(kind, "album" | "playlist").then_some("detail");
+            assert_eq!(quick_play_detail(&item, None).as_deref(), expected);
+            assert_eq!(quick_play_detail(&item, Some(Placement::Next)), None);
+            assert_eq!(quick_play_detail(&item, Some(Placement::End)), None);
+        }
+    }
 
     #[test]
     fn quick_play_keeps_only_playable_tracks_in_profile_order() {

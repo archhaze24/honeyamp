@@ -519,6 +519,7 @@ impl View<'_> {
                     let (name, details, action) = if let Item::Release(_, j) = item {
                         let release = &source.releases[j];
                         let (name, is_update) = super::catalog::release_name(&release.id, &state.rows.installed);
+                        let name = crate::api::display_name(&release.id, &name).to_owned();
                         let domain = honeyamp_core::net::plugin_http::domain(&release.url).unwrap_or_default();
                         (
                             format!("{name} · {}", release.version),
@@ -589,7 +590,9 @@ impl View<'_> {
                                     .flex_1()
                                     .min_w_0()
                                     .gap(px(3.0))
-                                    .child(bold().truncate().child(entry.manifest.name.clone()))
+                                    .child(bold().truncate().child(
+                                        crate::api::display_name(&entry.manifest.id, &entry.manifest.name).to_owned(),
+                                    ))
                                     .children(self.author(&entry.manifest, Some(index)))
                                     .child(small().truncate().child(format!(
                                         "{} · {} · {:?}",
@@ -897,7 +900,7 @@ impl View<'_> {
                 } else if matches!(state.visible[state.index], Item::Provider(_)) {
                     state.rows.provider_name(option)
                 } else {
-                    state.visible[state.index].label(option)
+                    state.rows.option_label(state.visible[state.index], option)
                 }
             })
             .collect();
@@ -1026,7 +1029,7 @@ impl View<'_> {
                         body.pr(px(19.))
                     })
                     .child(self.review(review))
-                    .children(self.account_choice(review, dialog))
+                    .when(review.account_update.is_some(), |body| body.children(self.install_choice(review, dialog)))
                     .when(review.shows_access(), |body| body.child(self.package_info(review, dialog)));
                 review.label()
             }
@@ -1205,6 +1208,11 @@ impl View<'_> {
                         .child(content)
                         .when_some(thumb, |pane, thumb| pane.child(scrollbar::bar(thumb, white(0.5)))),
                 )
+                // Keep the default grant visible even when the permissions need scrolling.
+                .children(match &dialog.prompt {
+                    Prompt::Plugin(review) if review.account_update.is_none() => self.install_choice(review, dialog),
+                    _ => None,
+                })
                 .when_some(state.error.clone(), |dialog, error| {
                     dialog.child(
                         small()

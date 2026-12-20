@@ -95,7 +95,8 @@ impl Browser {
             (&self.current, &self.history, &tab.id)
         };
         let Some(loc) = current.iter().chain(history.iter().rev()).find(|loc| {
-            loc.page.form.is_none()
+            loc.native.filter.is_none()
+                && loc.page.form.is_none()
                 && match &loc.request {
                     Request::Browse { .. } => true,
                     Request::Detail { id, .. } => !id.contains("://"),

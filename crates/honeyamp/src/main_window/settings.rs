@@ -123,6 +123,11 @@ impl Menu {
     }
 }
 
+struct PendingLogin {
+    action: String,
+    close_settings: bool,
+}
+
 enum Prompt {
     Plugin(Box<Review>),
     Permission(usize),
@@ -131,7 +136,7 @@ enum Prompt {
     Folders(Vec<PathBuf>),
     AddLink,
     AddSource,
-    Client { id: String, digest: [u8; 32], endpoint: String, secret: Entity<TextInput> },
+    Client { id: String, digest: [u8; 32], endpoint: String, secret: Entity<TextInput>, login: Option<PendingLogin> },
     RemoveSource(String),
     RemoveLink(String),
 }
@@ -191,7 +196,7 @@ impl Dialog {
             Prompt::Folders(folders) => folders.len() + 1,
             Prompt::Plugin(review) => {
                 usize::from(self.prompt.author_url().is_some())
-                    + usize::from(review.account_update.is_some() || review.is_details())
+                    + usize::from(review.install_choice().is_some() || review.is_details())
             }
             prompt if prompt.author_url().is_some() => 1,
             Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => 2,
@@ -513,6 +518,7 @@ impl Settings {
                     digest: plugin.digest,
                     endpoint: plugin.manifest.account.as_ref()?.token_url.clone(),
                     secret: cx.new(|cx| TextInput::new_secret(window, cx)),
+                    login: None,
                 };
                 self.prompt(prompt, 0);
                 self.edit_input("", window, cx);
@@ -639,8 +645,8 @@ impl Settings {
                 let grant = self.rows.get(Item::Permission(*i))?.checked();
                 action = Some(Action::Permission(*i, !grant));
             }
-            Prompt::Plugin(review) if review.account_update.is_some() && index + 1 == cancel => {
-                review.keep_account = !review.keep_account;
+            Prompt::Plugin(review) if review.install_choice().is_some() && index + 1 == cancel => {
+                review.toggle_install_choice();
                 dialog.index = index;
                 dialog.reveal();
                 return None;
@@ -681,7 +687,11 @@ impl Settings {
                 self.dialog = None;
                 return Some(Action::Catalog(Box::new(job)));
             }
-            Prompt::Client { id, digest, secret, .. } if index > cancel => {
+            Prompt::Client { id, digest, secret, login, .. } if index > cancel => {
+                if self.working {
+                    self.error = Some(tr("plugins-busy").into());
+                    return None;
+                }
                 let Some(client) = honeyamp_core::net::account::Client::new(
                     self.input.read(cx).text().trim().to_owned(),
                     secret.read(cx).secret()?.to_owned(),
@@ -690,7 +700,9 @@ impl Settings {
                     return None;
                 };
                 let edit = plugins::SettingEdit::Client { id: id.clone(), digest: *digest, client };
-                self.dialog = None;
+                if login.is_none() {
+                    self.dialog = None;
+                }
                 window.focus(&self.handle, cx);
                 return Some(Action::PluginSetting(edit));
             }
@@ -832,6 +844,13 @@ impl Settings {
                     return None;
                 }
                 if let Some(dialog) = self.dialog.take() {
+                    if matches!(
+                        dialog.prompt,
+                        Prompt::Client { login: Some(PendingLogin { close_settings: true, .. }), .. }
+                    ) {
+                        self.closing = Some(Clock::global(cx).now());
+                        return None;
+                    }
                     self.dialog = dialog.previous.map(|d| *d);
                     self.motion.jump();
                     return None;
@@ -893,7 +912,7 @@ impl Settings {
         }
         if key == Key::Space {
             if let Some(dialog) = &self.dialog
-                && matches!(&dialog.prompt, Prompt::Plugin(r) if r.account_update.is_some() || r.is_details())
+                && matches!(&dialog.prompt, Prompt::Plugin(r) if r.install_choice().is_some() || r.is_details())
                 && dialog.index + 1 == dialog.cancel()
             {
                 if repeat {
@@ -1055,6 +1074,40 @@ impl Settings {
 }
 
 impl MainWindow {
+    pub(crate) fn prompt_login_client(
+        &mut self,
+        id: String,
+        digest: [u8; 32],
+        endpoint: String,
+        action: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let close_settings = self.settings.is_none();
+        self.open_settings(window, cx);
+        let Some(view) = self.settings.as_mut() else { return false };
+        if view.closing.is_some() || view.dialog.is_some() || view.menu.is_some() || view.editing_text() {
+            return false;
+        }
+        if close_settings {
+            view.section = "plugins".into();
+            view.rows.plugin_tab = PluginTab::Installed;
+            view.update_list();
+            view.sidebar.follow(view.section_index());
+        }
+        let prompt = Prompt::Client {
+            id,
+            digest,
+            endpoint,
+            secret: cx.new(|cx| TextInput::new_secret(window, cx)),
+            login: Some(PendingLogin { action, close_settings }),
+        };
+        view.prompt(prompt, 0);
+        view.edit_input("", window, cx);
+        cx.notify();
+        true
+    }
+
     fn settings_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(state) = self.settings.as_mut() {
             if matches!(event, Event::PluginTab(_)) {

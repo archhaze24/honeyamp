@@ -71,7 +71,8 @@ work while typing in the filter, command palette or search popup.
 | Key | Command | What it does |
 |---|---|---|
 | `h` `j` `k` `l`, arrows | `move` | Move the cursor |
-| `L` | `like` | Like or unlike the selected track, album or artist on a music service. In the queue, select a track. In lyrics, this acts on the playing track. |
+| `L` | `like` | Like or unlike the selected track, album, artist or playlist when supported. In the queue, select a track. In lyrics, this acts on the playing track. |
+| `<D-S-l>` | `like-playing` | Like or unlike the playing track without moving the cursor. |
 | `gg`, `<Home>` | `top` | First item |
 | `G`, `<End>` | `bottom` | Last item |
 | `<C-d>`, `<C-u>` | `half-page` | Half a page down, up |
@@ -98,10 +99,17 @@ work while typing in the filter, command palette or search popup.
 | `gq` | `goto-queue` | The queue, at the playing track |
 | `gl` | `goto-lyrics` | The lyrics, at the line sung now |
 | `gb` | `back` | Back after following a link |
-| `/`, `<D-f>` | `filter` | The [live filter](browsing.md#the-live-filter) |
+| `/`, `<D-f>`, also Ctrl+F on Windows and Linux | `filter` | The [live filter](browsing.md#the-live-filter) |
 | `f` | `toggle-lyrics-fullscreen` | Full-screen lyrics |
 
 With Ctrl as the app modifier, use `gp` for the playing playlist or album. Ctrl+L focuses the queue.
+
+In Yandex Music, use `go` for Home, `gf` for Liked tracks, `ga` for Albums, `gr` for Artists,
+`gs` for My playlists, `gu` for Public playlists and `gh` for Recently played.
+Press `g` to see which destinations are available. In a track list, press `l` to open a track page.
+Press Shift+A in a section marked **Show All** to see the full list.
+When a service track is playing, `gp` opens its album or the track itself if it has no album.
+If this switches sources, Esc takes you back. Use `gP` to open the track directly.
 
 ### The window
 
@@ -114,9 +122,9 @@ With Ctrl as the app modifier, use `gp` for the playing playlist or album. Ctrl+
 | `<leader>h`, `<leader>l` | `toggle-panel left`, `right` | Hide or show the left panel, the queue |
 | `<leader>w` | `toggle-waveform` | Waveform in the seek bar |
 | `<leader>v` | `toggle-spectrum` | Spectrum in the player bar |
-| `<D-S-f>` | `search` | Open library search |
-| `<leader>f` | `search-popup` | Open or close library search inside the player |
-| `<D-,>` | `settings` | Open Settings |
+| `<D-S-f>` | `search` | Search the local library or the entire service catalog |
+| `<leader>f` | `search-popup` | Open or close search for the current music source inside the player |
+| `<D-,>`, also Ctrl+, on Windows and Linux | `settings` | Open Settings |
 | `<leader>o` | `open-config` | Open the config file |
 | `<leader>r` | `reload-config` | Read the config file again |
 | `<leader>R` | `rescan-library` | Scan the library again |
@@ -276,6 +284,9 @@ At startup honeyamp removes temporary copies and ZIPs older than 24 hours.
 
 ## The filter field
 
+In a music service list, press Tab to switch between the current list and the entire catalog.
+In catalog mode, Enter sends the query to the service.
+
 | Key | Command | What it does |
 |---|---|---|
 | `<Enter>` | `focus grid` | Keep the filter and go to the grid |
@@ -304,12 +315,15 @@ On Windows and Linux, Ctrl+C copies selected text. On macOS, Command+C copies an
 
 ## The search popup
 
+For service results, use `<D-1>` for the album and `<D-2>` for the artist when available.
+The year and genre shortcuts apply only to local results.
+
 | Key | Command | What it does |
 |---|---|---|
-| `<Enter>` | `activate` | Play the result |
+| `<Enter>` | `activate` | Play the result or [open a service playlist](search.md#the-popup) |
 | `<S-Enter>` | `queue-add` | Add it to the end of the queue |
 | `<C-Enter>` | `play-next` | Play it next |
-| `<D-Enter>` (also `<A-Enter>` on macOS) | `play-from-line` | Play a lyric line's track from the line |
+| `<D-Enter>` (also `<A-Enter>` on macOS) | `play-from-line` | Play from a local lyric line or use the [alternate service action](search.md#the-popup), such as opening an album |
 | ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the folder for the selected album, track or lyric line |
 | `<D-o>` | `open-in-window` | Show the result in the main window |
 | `<D-1>` to `<D-4>` | `open-in-window album` … `genre` | Show its album, artist, year or genre in the main window |

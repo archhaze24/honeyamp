@@ -121,6 +121,8 @@ pub(crate) enum Taken {
 /// The palette's suggestions, the one selected and its line of help.
 #[derive(Clone, Debug)]
 pub(crate) struct Palette {
+    service_keys: Option<Keymap>,
+    hidden_actions: Vec<Command>,
     dig: Option<dig::Dig>,
     scroll: Option<Entity<PaletteScroll>>,
     suggestions: Vec<Suggestion>,
@@ -160,6 +162,8 @@ impl Palette {
 
     fn with_mode(mode: PaletteMode, context: Context, cx: &mut App) -> Self {
         let mut palette = Self {
+            service_keys: None,
+            hidden_actions: Vec::new(),
             dig: None,
             scroll: Some(cx.new(|_| PaletteScroll::default())),
             suggestions: Vec::new(),
@@ -209,6 +213,25 @@ impl Palette {
         self.chord.is_some()
     }
 
+    pub(crate) fn hide_unavailable(&mut self, mut allowed: impl FnMut(&Command) -> bool) {
+        use honeyamp_core::command::Facet;
+        // Include unbound commands and the individual destinations of each navigation command.
+        let facets = [Facet::Album, Facet::Artist, Facet::Year, Facet::Genre]
+            .into_iter()
+            .flat_map(|f| [Command::GotoPlayingIn(f), Command::GotoCursor(f), Command::ShowInWindow(Some(f))]);
+        self.hidden_actions = command::commands()
+            .iter()
+            .filter_map(|s| command::parse(s.name).ok())
+            .chain(facets)
+            .filter(|cmd| !allowed(cmd))
+            .collect();
+    }
+
+    pub(crate) fn service_keys(&mut self, keys: Keymap, cx: &mut App) {
+        self.service_keys = Some(keys);
+        self.refresh("", cx);
+    }
+
     /// Lists what fits `text`, the whole content of the field, and clears the message.
     /// Unless the text is empty or a whole command already, the best suggestion is
     /// selected: Return runs it. In the keys mode, text typed replaces a key pressed.
@@ -222,7 +245,7 @@ impl Palette {
             if !text.is_empty() {
                 self.chord = None;
             }
-            let keymap = &app::state(cx).config.keymap;
+            let keymap = self.service_keys.as_ref().unwrap_or(&app::state(cx).config.keymap);
             self.rows = with_usage(cx, |usage| {
                 key_sheet::key_rows(keymap, self.context, text, self.chord.as_ref(), usage, now)
             });
@@ -233,6 +256,9 @@ impl Palette {
             }
             if !crate::api::supports_likes(cx) {
                 self.rows.retain(|row| row.command != Command::Like);
+            }
+            if !crate::api::supports_playing_like(cx) {
+                self.rows.retain(|row| row.command != Command::LikePlaying);
             }
             let searched = !text.trim().is_empty() || self.chord.is_some();
             self.selected = (searched && !self.rows.is_empty()).then_some(0);
@@ -261,11 +287,12 @@ impl Palette {
             text,
             crate::api::selected_source(cx).is_some(),
             crate::api::supports_likes(cx),
+            crate::api::supports_playing_like(cx),
             local,
         );
     }
 
-    fn filter_source_commands(&mut self, text: &str, selected: bool, likes: bool, local: bool) {
+    fn filter_source_commands(&mut self, text: &str, selected: bool, likes: bool, playing_like: bool, local: bool) {
         let recent = self.recent;
         let mut index = 0;
         self.suggestions.retain(|row| {
@@ -274,9 +301,13 @@ impl Palette {
                 "resume-library" => selected,
                 "sync" => !local,
                 "like" => likes,
+                "like-playing" => playing_like,
                 "dig" => local,
                 _ => local || !crate::dispatch::local_library_command(name),
             };
+            let visible = visible
+                && (self.hidden_actions.is_empty()
+                    || !command::parse(&row.line).is_ok_and(|cmd| self.hidden_actions.contains(&cmd)));
             if !visible && index < recent {
                 self.recent -= 1;
             }
@@ -506,7 +537,7 @@ impl Palette {
     /// What the palette shows for `text`: the suggestions with their keys and current
     /// values, the line of help, what Return does and how many match.
     pub(crate) fn content(&self, text: &str, cx: &App) -> PaletteContent {
-        let keymap = &app::state(cx).config.keymap;
+        let keymap = self.service_keys.as_ref().unwrap_or(&app::state(cx).config.keymap);
         if let Some(dig) = &self.dig {
             let mut shortcuts = crate::popup::field_shortcuts(keymap, Context::CommandLine);
             let items = dig.items();
@@ -1025,11 +1056,14 @@ mod tests {
 
     #[test]
     fn only_a_source_with_like_actions_lists_the_toggle() {
-        for (selected, likes) in [(false, false), (true, false), (true, true)] {
+        for (selected, likes, playing) in
+            [(false, false, false), (true, false, true), (true, true, false), (true, true, true)]
+        {
             let mut palette = palette_for("");
-            palette.filter_source_commands("", selected, likes, true);
+            palette.filter_source_commands("", selected, likes, playing, true);
             assert!(!palette.suggestions.iter().any(|row| row.line == "sync"));
             assert_eq!(palette.suggestions.iter().any(|row| row.line == "like"), likes);
+            assert_eq!(palette.suggestions.iter().any(|row| row.line == "like-playing"), playing);
             assert_eq!(palette.suggestions.iter().any(|row| row.line == "resume-library"), selected);
         }
     }
@@ -1037,11 +1071,13 @@ mod tests {
     #[test]
     fn streaming_palette_keeps_switching_and_transport_but_drops_local_actions() {
         let mut palette = palette_for("");
-        palette.filter_source_commands("", true, false, false);
+        palette.hide_unavailable(|cmd| !matches!(cmd, Command::OpenFolder | Command::CopyFile | Command::SearchNext));
+        palette.filter_source_commands("", true, false, false, false);
         let listed = |name: &str| palette.suggestions.iter().any(|row| row.line.trim() == name);
         assert!(listed("source") && listed("next") && listed("view"));
         assert!(listed("sync") && listed("data-saver"));
         assert!(!listed("dig") && !listed("queue-random-album") && !listed("rescan-library"));
+        assert!(!listed("open-folder") && !listed("copy-file") && !listed("filter-next"));
     }
 
     #[test]
@@ -1173,6 +1209,8 @@ mod tests {
     /// A palette with `text` typed after the commands of `usage` were run.
     fn palette_used(text: &str, usage: &CommandUsage) -> Palette {
         let mut palette = Palette {
+            service_keys: None,
+            hidden_actions: Vec::new(),
             dig: None,
             scroll: None,
             suggestions: Vec::new(),

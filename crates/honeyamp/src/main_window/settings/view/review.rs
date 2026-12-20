@@ -139,7 +139,13 @@ impl View<'_> {
                 row()
                     .flex_wrap()
                     .gap(px(9.))
-                    .child(bold().min_w_0().text_size(px(21.)).line_height(px(26.)).child(manifest.name.clone()))
+                    .child(
+                        bold()
+                            .min_w_0()
+                            .text_size(px(21.))
+                            .line_height(px(26.))
+                            .child(crate::api::display_name(&manifest.id, &manifest.name).to_owned()),
+                    )
                     .child(small().px(px(7.)).rounded(px(5.)).bg(white(0.07)).child(version)),
             )
             .when(!purpose.is_empty(), |body| body.child(small().child(purpose)))
@@ -162,7 +168,7 @@ impl View<'_> {
         let group = |symbol: &str, label: &'static str, content: Div, highlight: bool| {
             let stacked = self.viewport.0 < 545.;
             let amount = if label == "plugins-unchecked" {
-                1.0 - self.effects.value("account-consent", review.keep_account)
+                1.0 - self.effects.value("plugins-account-update", review.keep_account)
             } else {
                 f32::from(highlight)
             };
@@ -282,19 +288,24 @@ impl View<'_> {
             body = body.child(group(
                 "playback",
                 "plugins-actions",
-                pills(manifest.actions.values().map(|a| a.label.clone())),
+                pills(
+                    manifest
+                        .actions
+                        .iter()
+                        .map(|(key, a)| crate::api::action_label(&manifest.id, key, &a.label).to_owned()),
+                ),
                 false,
             ));
         }
         body
     }
 
-    pub(super) fn account_choice(&self, review: &Review, dialog: &Dialog) -> Option<Stateful<Div>> {
-        review.account_update.as_ref()?;
+    pub(super) fn install_choice(&self, review: &Review, dialog: &Dialog) -> Option<Stateful<Div>> {
+        let (label, enabled) = review.install_choice()?;
         let index = dialog.cancel() - 1;
-        let checked = self.effects.value("account-consent", review.keep_account);
+        let checked = self.effects.value(label, enabled);
         Some(
-            self.click("plugin-account", 0, Event::Dialog(index))
+            self.click("plugin-consent", 0, Event::Dialog(index))
                 .flex_none()
                 .w_full()
                 .gap(px(10.))
@@ -312,7 +323,7 @@ impl View<'_> {
                         .border_color(self.palette.accent_soft)
                         .child(div().opacity(checked).child("✓")),
                 )
-                .child(div().min_w_0().flex_1().child(tr("plugins-account-update"))),
+                .child(div().min_w_0().flex_1().child(tr(label))),
         )
     }
 

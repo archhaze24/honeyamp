@@ -198,6 +198,21 @@ fn sign_in_required_can_resume_but_logout_during_the_operation_cannot() {
 }
 
 #[test]
+fn fresh_install_grants_account_access_only_if_activation_succeeds() {
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    let mut m = manifest();
+    m["requires"] = json!({"missing":{"version":"^1"}});
+    m["permissions"].as_array_mut().unwrap().push(json!({"interface":"missing"}));
+    let broken = music(m);
+    assert!(db.install_reviewed(&broken, "local", None, true).is_err());
+    assert!(db.list().unwrap().is_empty());
+    assert!(db.retired_accounts().unwrap().is_empty());
+    let package = music(manifest());
+    db.install_reviewed(&package, "local", None, true).unwrap();
+    assert!(db.account_key("music", package.digest()).is_ok());
+}
+
+#[test]
 fn only_the_reviewed_build_can_keep_the_current_grant() {
     let mut db = Registry::open(":memory:".as_ref()).unwrap();
     let old = music(manifest());

@@ -2,12 +2,14 @@
 //! request can replace the queue, even if an old guest replies after a switch.
 pub(crate) mod artwork;
 pub(crate) mod collection;
+mod filter;
 mod form;
 mod history;
 mod likes;
 mod native;
 mod navigation;
 mod position;
+pub(crate) mod shortcuts;
 mod station;
 pub(super) use station::thumbnail as station_thumbnail;
 mod stream_likes;
@@ -124,6 +126,7 @@ pub(super) struct Browser {
     preview: Option<Location>,
     artwork: artwork::Artwork,
     pub(super) active: bool,
+    pub(super) catalog_search: bool,
     query: String,
     saved: HashMap<String, Saved>,
     recent: Vec<VisitedTab>,
@@ -134,7 +137,8 @@ pub(super) struct Browser {
     // Only the explicit release request may redirect to its album on a miss.
     release: Option<(String, String)>,
     /// A popup can open the main window before Describe returns.
-    pending_detail: Option<String>,
+    pending_detail: Option<(String, Option<String>)>,
+    return_source: Option<SourceReturn>,
     pending_view: Option<Command>,
     tab: usize,
     current: Option<Location>,
@@ -151,6 +155,12 @@ pub(super) struct Browser {
     retry: Option<(Request, Option<Command>)>,
     sign_in: bool,
     pending: Option<(Request, Option<Command>)>,
+}
+
+struct SourceReturn {
+    selected: Option<api::SourceId>,
+    local: bool,
+    depth: usize,
 }
 
 struct VisitedTab {
@@ -170,6 +180,18 @@ struct Saved {
 }
 
 impl Browser {
+    fn push_history(&mut self, location: Location) {
+        if self.history.len() >= 32 {
+            // Evict the filter together with the list its row numbers refer to.
+            let remove = 1 + usize::from(self.history[1].native.filter.is_some());
+            self.history.drain(..remove);
+            if let Some(back) = &mut self.return_source {
+                back.depth = back.depth.saturating_sub(remove);
+            }
+        }
+        self.history.push(location);
+    }
+
     // Keep the grid entities themselves so the open album and exact scroll offset survive.
     fn swap_tab(&mut self, index: usize) {
         self.recent.retain(|tab| tab.left.elapsed().as_secs() < 600);
@@ -209,6 +231,9 @@ impl Browser {
     }
 
     fn empty_label(&self, loc: &Location) -> &'static str {
+        if loc.native.filter.is_some() {
+            return if self.scan_failed() { tr("source-load-error") } else { tr("source-empty") };
+        }
         if let Request::Detail { id, .. } = &loc.request {
             let item = loc
                 .page
@@ -226,7 +251,9 @@ impl Browser {
         self.current
             .iter()
             .chain(self.history.iter().rev())
-            .find(|loc| matches!(loc.request, Request::Search { .. } | Request::Browse { .. }))
+            .find(|loc| {
+                loc.native.filter.is_some() || matches!(loc.request, Request::Search { .. } | Request::Browse { .. })
+            })
             .map_or("", Location::query)
     }
 
@@ -352,7 +379,8 @@ impl Location {
         if self.native.reveal_after_layout.get()
             && !matches!(self.native.glide.get(), Some((ScrollMotion::Tween(_), _)))
         {
-            if self.native.scroll.bounds_for_item(self.scroll_index()).is_none() {
+            // Virtual rows use two spacers, so a logical index need not have a layout node.
+            if !self.page.sections.is_empty() && self.native.scroll.bounds_for_item(self.scroll_index()).is_none() {
                 honeyamp_ui::debug::animate(window, cx, "source layout");
                 return;
             }
@@ -390,7 +418,8 @@ impl Location {
         let index = self.scroll_index();
         let target = match direction {
             Vertical::Up => index.saturating_sub(1),
-            Vertical::Down => (index + 1).min(self.page.sections.len() - 1),
+            Vertical::Down if index + 1 == self.page.sections.len() => return self.page.items.len().checked_sub(1),
+            Vertical::Down => index + 1,
         };
         Some(self.page.sections[target].start)
     }
@@ -419,22 +448,14 @@ impl Location {
             && self.page.items.first().is_some_and(|item| item.kind == Kind::Artist)
     }
 
-    fn reveal_selection(&self, cx: &App) {
-        self.native.restore_offset.set(None);
+    fn selection_bounds(&self, cx: &App) -> Option<(f32, f32, Option<f32>)> {
         let scroll = &self.native.scroll;
         let index = self.scroll_index();
-        if self.native.sections.iter().any(|(_, grid)| grid.read(cx).section_resizing(cx)) {
-            self.native.reveal_after_layout.set(true);
-        }
-        let (top, bottom, pitch) = if let Some(section) = self.page.sections.get(index) {
-            let Some(bounds) = scroll.bounds_for_item(index) else { return };
+        Some(if let Some(section) = self.page.sections.get(index) {
+            let bounds = scroll.bounds_for_item(index)?;
             if section.layout == Layout::Grid {
                 let top = f32::from(bounds.top() - scroll.bounds().top());
-                let Some((start, end, pitch)) =
-                    self.native.grid.as_ref().and_then(|g| g.read(cx).section_selection(cx))
-                else {
-                    return;
-                };
+                let (start, end, pitch) = self.native.grid.as_ref()?.read(cx).section_selection(cx)?;
                 let bottom = top + SECTION_HEADER + end;
                 let show_header = start <= 0. && bottom - top <= f32::from(scroll.bounds().size.height);
                 (if show_header { top } else { top + SECTION_HEADER + start }, bottom, pitch)
@@ -461,7 +482,35 @@ impl Location {
         } else {
             let top = self.cursor as f32 * artwork::ROW_HEIGHT;
             (top, top + artwork::ROW_HEIGHT, Some(artwork::ROW_HEIGHT))
-        };
+        })
+    }
+
+    fn reveal_hidden(&self, cx: &mut Context<MainWindow>) -> bool {
+        if self.native.navigation.is_some() || self.page.items.is_empty() {
+            return false;
+        }
+        if self.page.sections.is_empty()
+            && let Some(grid) = &self.native.grid
+        {
+            return grid.update(cx, |g, cx| g.reveal_hidden_cursor(cx));
+        }
+        let Some((top, bottom, _)) = self.selection_bounds(cx) else { return false };
+        let height = f32::from(self.native.scroll.bounds().size.height);
+        let center = (top + bottom) / 2. - self.native.scroll_spring().target();
+        if height <= 0. || (0.0..=height).contains(&center) {
+            return false;
+        }
+        self.reveal_selection(cx);
+        true
+    }
+
+    fn reveal_selection(&self, cx: &App) {
+        self.native.restore_offset.set(None);
+        let scroll = &self.native.scroll;
+        if self.native.sections.iter().any(|(_, grid)| grid.read(cx).section_resizing(cx)) {
+            self.native.reveal_after_layout.set(true);
+        }
+        let Some((top, bottom, pitch)) = self.selection_bounds(cx) else { return };
         let height = f32::from(scroll.bounds().size.height);
         let offset = -f32::from(scroll.offset().y);
         let mut spring = self.native.scroll_spring();
@@ -496,6 +545,9 @@ impl Location {
         self.page.items.get(self.cursor)
     }
     fn next(&self) -> Option<Request> {
+        if let Some(request) = self.next_playlists() {
+            return Some(request);
+        }
         let mut request = self.request.clone();
         let token = self.page.next_cursor.clone()?;
         match &mut request {
@@ -516,6 +568,9 @@ impl Location {
     }
 
     fn query(&self) -> &str {
+        if let Some(hit) = &self.native.filter {
+            return &hit.query;
+        }
         let Request::Search { query, .. } = &self.request else { return "" };
         self.page.selected_category.as_ref().and_then(|prefix| query.strip_prefix(prefix)).unwrap_or(query).trim()
     }
@@ -588,6 +643,10 @@ impl MainWindow {
             self.source_tab(0, window, cx);
             return;
         }
+        // A filtered cursor indexes matches, not the list that will be reloaded.
+        if s.matches().is_some() {
+            s.current = s.history.pop();
+        }
         s.history.clear();
         if let Some(loc) = &s.current {
             if matches!(loc.request, Request::Submit { .. }) {
@@ -653,6 +712,7 @@ impl MainWindow {
     }
 
     fn hide_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.source.return_source = None;
         self.source.recent.clear();
         crate::platform::menu::source_views(None, cx);
         self.source.remember(self.filter.read(cx).text());
@@ -663,7 +723,10 @@ impl MainWindow {
         s.current = None;
         s.tab = 0;
         if s.active {
-            self.filter.update(cx, |field, cx| field.set_text(&self.filter_shown, window, cx));
+            self.filter.update(cx, |field, cx| {
+                field.set_placeholder(tr("app-filter"), cx);
+                field.set_text(&self.filter_shown, window, cx);
+            });
             s.active = false;
         }
         self.title.update(cx, |t, cx| {
@@ -791,9 +854,9 @@ impl MainWindow {
                                 this.leave_source(window, cx);
                             } else {
                                 this.source.active = false;
-                                this.source_tab(0, window, cx);
-                                if let Some(detail) = detail {
-                                    this.open_source_detail(&id, detail, window, cx);
+                                this.enter_source_tab(0, detail.is_some(), window, cx);
+                                if let Some((detail, artist)) = detail {
+                                    this.open_source_release(&id, detail, artist, window, cx);
                                 } else if let Some(view) = view {
                                     this.source_view(&view, window, cx);
                                 }
@@ -924,6 +987,11 @@ impl MainWindow {
     }
 
     pub(super) fn source_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.source.return_source = None;
+        self.enter_source_tab(index, false, window, cx);
+    }
+
+    fn enter_source_tab(&mut self, index: usize, opening_detail: bool, window: &mut Window, cx: &mut Context<Self>) {
         // The extra tab in Local always emits index zero, regardless of where we left.
         let returning = !self.source.showing();
         let index = if returning {
@@ -953,10 +1021,12 @@ impl MainWindow {
 
         let resume = returning && self.source.tab == index && self.source.current.is_some();
         self.source.active = true;
+        self.source.catalog_search = false;
         if !resume {
             self.source.swap_tab(index);
         }
         self.refresh_recent(window, cx);
+        self.continue_filter(cx);
         self.filter.update(cx, |field, cx| field.set_text(&self.source.query, window, cx));
         let owner = cx.weak_entity();
         self.center.update(cx, |center, cx| {
@@ -966,7 +1036,7 @@ impl MainWindow {
         });
         if self.source.current.is_some() {
             self.schedule_save(cx);
-        } else {
+        } else if !opening_detail {
             self.fetch_source(Request::Browse { tab, cursor: None }, cx);
         }
     }
@@ -1015,6 +1085,18 @@ impl MainWindow {
         }
         let n = d.tabs.len();
         let current = self.source.tab;
+        if let Command::View(name) = command
+            && shortcuts::history_view(name)
+        {
+            if !self.source.listened.items.is_empty() {
+                self.prepare_navigation(window, cx);
+                self.leave_lyrics_fullscreen(window, cx);
+                self.end_takeover(window, cx);
+                self.focus_grid(window, cx);
+                self.fetch_source(Request::Detail { id: history::ALL.into(), cursor: None }, cx);
+            }
+            return true;
+        }
         let index = match command {
             Command::NextView => (current + 1) % n,
             Command::PreviousView => (current + n - 1) % n,
@@ -1024,9 +1106,7 @@ impl MainWindow {
                         self.notify_error(tr("app-missing-view").to_owned(), cx);
                     }
                     return true;
-                } else if let Some(index) =
-                    d.tabs.iter().position(|t| t.id.eq_ignore_ascii_case(name) || t.title.eq_ignore_ascii_case(name))
-                {
+                } else if let Some(index) = shortcuts::tab(d, name) {
                     index
                 } else {
                     self.notify_error(tr("app-missing-view").to_owned(), cx);
@@ -1057,7 +1137,16 @@ impl MainWindow {
 
     pub(super) fn source_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.source.position = None;
+        if self.filter_source_list(window, cx) {
+            self.focus_grid(window, cx);
+            return;
+        }
         let query = self.filter.read(cx).text().trim().to_owned();
+        if query.is_empty() && self.source.searchable_list() {
+            self.source.catalog_search = false;
+            self.focus_grid(window, cx);
+            return;
+        }
         if query.is_empty() {
             if let Some(i) = self.source.history.iter().rposition(|l| matches!(l.request, Request::Browse { .. })) {
                 self.source.history.truncate(i + 1);
@@ -1080,9 +1169,13 @@ impl MainWindow {
         if !self.source.active {
             self.source_tab(self.source.tab, window, cx);
         }
-        let query = query.unwrap_or_default();
-        self.filter.update(cx, |field, cx| field.set_text(&query, window, cx));
-        if !query.trim().is_empty() {
+        let submit = query.is_some();
+        self.set_source_scope(true, window, cx);
+        if let Some(query) = query {
+            self.filter.update(cx, |field, cx| field.set_text(&query, window, cx));
+        }
+        let query = self.filter.read(cx).text().to_owned();
+        if submit && !query.trim().is_empty() {
             self.source_filter(window, cx);
         } else {
             window.focus(&self.filter.read(cx).focus_handle(cx), cx);
@@ -1091,6 +1184,29 @@ impl MainWindow {
     }
 
     fn source_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.source.catalog_search = false;
+        if self.source.matches().is_some() {
+            self.restore_list(cx);
+            self.filter.update(cx, |input, cx| input.set_text(self.source.current_query(), window, cx));
+            self.focus_grid(window, cx);
+            return;
+        }
+        if self.source.return_source.as_ref().is_some_and(|back| self.source.history.len() <= back.depth) {
+            let back = self.source.return_source.take().unwrap();
+            if self.source.selected == back.selected {
+                self.leave_source(window, cx);
+            } else {
+                api::select_source_then(back.selected.map(|s| s.0), cx, move |cx| {
+                    if back.local
+                        && let Some(handle) = app::main_window(cx)
+                    {
+                        let _ = handle.update(cx, |main, window, cx| main.leave_source(window, cx));
+                    }
+                });
+            }
+            self.focus_grid(window, cx);
+            return;
+        }
         if self.source.history.is_empty() {
             return;
         }
@@ -1099,6 +1215,7 @@ impl MainWindow {
         if let Some(old) = self.source.history.pop() {
             self.source.current = Some(old);
             self.refresh_recent(window, cx);
+            self.continue_filter(cx);
             self.filter.update(cx, |field, cx| field.set_text(self.source.current_query(), window, cx));
             self.focus_grid(window, cx);
             self.schedule_save(cx);
@@ -1108,6 +1225,16 @@ impl MainWindow {
 
     fn source_pick(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.source.busy && !self.source.prefetch {
+            return;
+        }
+        if self
+            .source
+            .current
+            .as_ref()
+            .and_then(|loc| loc.page.items.get(index))
+            .is_some_and(|row| row.kind == Kind::Track && row.play)
+            && self.play_filtered(index, window, cx)
+        {
             return;
         }
         let Some(loc) = &mut self.source.current else { return };
@@ -1261,14 +1388,17 @@ impl MainWindow {
         };
         let mut items: Vec<_> = api::item_actions(&source, cx)
             .into_iter()
-            .filter(|(action, _)| item.allows_action(action))
+            .filter(|(action, _)| match action.as_str() {
+                "like" | "unlike" => likes::action(item) == Some(action.as_str()),
+                _ => item.allows_action(action),
+            })
             .map(|(action, label)| {
                 let label = loc.page.action_labels.get(&action).cloned().unwrap_or(label);
                 let command = Command::Plugin { id: source.0.clone(), action };
                 super::mouse::menu_action(
                     &label,
                     context,
-                    Some(command.clone()),
+                    Some(if matches!(&command, Command::Plugin {action, ..} if matches!(action.as_str(), "like" | "unlike")) {Command::Like} else {command.clone()}),
                     Action::Command(command),
                     Origin::Window,
                     cx,
@@ -1288,10 +1418,10 @@ impl MainWindow {
                 ),
             )
         };
-        if item.artist_id.is_some() {
+        if item.kind != Kind::Artist && shortcuts::related(item, Facet::Artist).is_some() {
             add("app-show-artist", Command::GotoCursor(Facet::Artist));
         }
-        if item.album_id.is_some() {
+        if item.kind != Kind::Album && shortcuts::related(item, Facet::Album).is_some() {
             add("app-show-album", Command::GotoCursor(Facet::Album));
         }
         if item.kind == Kind::Track && item.play
@@ -1341,7 +1471,11 @@ impl MainWindow {
 
     pub(super) fn source_command(&mut self, cmd: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let cmd = source_binding(cmd);
-        if matches!(cmd, Command::LyricsFetch(_) | Command::SearchNext | Command::SearchPrevious) {
+        if matches!(cmd, Command::SearchNext | Command::SearchPrevious) {
+            self.step_source_match(*cmd == Command::SearchNext, cx);
+            return true;
+        }
+        if matches!(cmd, Command::LyricsFetch(_)) {
             return true;
         }
         // A preview has no actionable IDs. Never dispatch to the page underneath.
@@ -1365,6 +1499,16 @@ impl MainWindow {
                         | Command::RevealCursor
                         | Command::SelectionOrder
                 );
+        }
+        if (super::grid_cursor_action(cmd)
+            || matches!(cmd, Command::Like | Command::AddToPlaylist | Command::GotoCursor(_)))
+            && self.source.current.as_ref().is_some_and(|loc| loc.reveal_hidden(cx))
+        {
+            self.center.update(cx, |_, cx| cx.notify());
+            return true;
+        }
+        if matches!(cmd, Command::LikePlaying | Command::CopySelection) {
+            return false;
         }
         if matches!(cmd, Command::Like) {
             // Preserve header focus until the command has picked its subject.
@@ -1454,11 +1598,13 @@ impl MainWindow {
                 }
             }
             Command::GotoCursor(facet) => {
-                let id = self.source.current.as_ref().and_then(|l| l.focused_item(cx)).and_then(|item| match facet {
-                    Facet::Artist => item.artist_id.clone(),
-                    Facet::Album => item.album_id.clone(),
-                    _ => None,
-                });
+                let id = self
+                    .source
+                    .current
+                    .as_ref()
+                    .and_then(|l| l.focused_item(cx))
+                    .and_then(|item| shortcuts::related(item, *facet))
+                    .map(str::to_owned);
                 if let Some(id) = id {
                     self.fetch_source(Request::Detail { id, cursor: None }, cx);
                 }
@@ -1484,10 +1630,9 @@ fn source_binding(cmd: &Command) -> &Command {
 }
 
 fn show_all_hint(context: honeyamp_core::keymap::Context, cx: &App) -> Option<&'static str> {
-    use honeyamp_core::keymap::KeyMatch;
     use honeyamp_core::keys::{Key, KeyStroke};
     let key = KeyStroke::plain(Key::Char('A'));
-    (app::state(cx).config.keymap.lookup(context, &[key]) == KeyMatch::None).then_some("A")
+    app::state(cx).config.keymap.allows_fallback(context, key).then_some("A")
 }
 
 fn tab_names(d: &Descriptor) -> Vec<SharedString> {
@@ -1558,8 +1703,18 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             loc.advance_scroll(window, cx);
         }
         main.prepare_source(cx);
+        let editing = main.filter.read(cx).focus_handle(cx).is_focused(window);
+        let hint = if main.source.searchable_list() && !main.source.catalog_search {
+            "source-filter-list"
+        } else {
+            "source-search-all"
+        };
+        main.filter.update(cx, |input, cx| input.set_placeholder(tr(hint), cx));
         let s = &mut main.source;
         let mut root = div().size_full().flex().flex_col().text_color(p.text);
+        if s.searchable_list() && (editing || s.matches().is_some()) {
+            root = root.child(filter::scope_bar(&owner, s, editing, &frame, window, cx));
+        }
         if s.current.is_none() && s.preview.is_none() && s.retry.is_some() {
             let retry = owner.clone();
             let button = honeyamp_ui::controls::Button::new("source-empty-retry", s.retry_label(cx))
@@ -1705,7 +1860,15 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             let ranked = loc.page.items.iter().any(|item| item.rank.is_some());
             if count == 0 {
                 return root
-                    .child(super::views::empty_message(&frame, s.empty_label(loc), None, None).flex_1())
+                    .child(
+                        super::views::empty_message(
+                            &frame,
+                            if s.scanning() { tr("ui-searching") } else { s.empty_label(loc) },
+                            None,
+                            None,
+                        )
+                        .flex_1(),
+                    )
                     .into_any_element();
             }
             if loc.page.sections.is_empty()
@@ -2102,7 +2265,7 @@ mod tests {
         assert_eq!((remote.year, remote.disc, remote.number), (Some(2021), Some(2), Some(12)));
     }
 
-    fn browser() -> Browser {
+    pub(super) fn browser() -> Browser {
         Browser {
             active: true,
             selected: Some(("one".into(), [1; 32])),
@@ -2144,6 +2307,64 @@ mod tests {
             },
             cursor,
             native: Default::default(),
+        }
+    }
+
+    #[test]
+    fn filter_scope_follows_the_open_list_and_excludes_catalog_results_and_home() {
+        let mut b = browser();
+        let mut loc = location(0);
+        loc.page = serde_json::from_value(serde_json::json!({
+            "items":[{"kind":"track","id":"song","title":"Rain"}]
+        }))
+        .unwrap();
+        b.current = Some(loc);
+        assert!(!b.searchable_list());
+        for (tab, searchable) in [("home", false), ("library-tracks", true), ("picks", true)] {
+            b.current.as_mut().unwrap().request = Request::Browse { tab: tab.into(), cursor: None };
+            assert_eq!(b.searchable_list(), searchable);
+        }
+        b.current.as_mut().unwrap().request = Request::Detail { id: super::history::ALL.into(), cursor: None };
+        assert!(b.searchable_list());
+        b.preview = Some(location(0));
+        assert!(!b.searchable_list());
+    }
+
+    #[test]
+    fn service_keys_follow_ids_instead_of_localized_tab_order() {
+        use honeyamp_core::{
+            keymap::{Context, Keymap},
+            keys::{Key, KeyStroke},
+        };
+        let mut s = browser();
+        let d = s.descriptor.as_mut().unwrap();
+        d.tabs = [
+            ("picks", "Подборки"),
+            ("library-owned", "Мои плейлисты"),
+            ("library-albums", "Альбомы"),
+            ("home", "Главная"),
+            ("library-tracks", "Любимые"),
+            ("library-artists", "Исполнители"),
+        ]
+        .into_iter()
+        .map(|(id, title)| Tab { id: id.into(), title: title.into() })
+        .collect();
+        for (alias, index) in [("Albums", 2), ("Artists", 5), ("Playlists", 1)] {
+            assert_eq!(super::shortcuts::tab(d, alias), Some(index));
+        }
+        assert_eq!(super::shortcuts::tab(d, "Years"), None);
+        let base = Keymap::default();
+        for context in [Context::Album, Context::Grid, Context::Queue, Context::Filter] {
+            let map = s.tab_keys(&base, context);
+            for (letter, title) in [('f', "Любимые"), ('o', "Главная"), ('u', "Подборки")] {
+                let seq = ['g', letter].map(|key| KeyStroke::plain(Key::Char(key)));
+                let command = map.lookup(context, &seq);
+                if context.is_text_input() {
+                    assert_eq!(command, base.lookup(context, &seq));
+                } else {
+                    assert_eq!(command, honeyamp_core::keymap::KeyMatch::Command(&Command::View(title.into())));
+                }
+            }
         }
     }
 

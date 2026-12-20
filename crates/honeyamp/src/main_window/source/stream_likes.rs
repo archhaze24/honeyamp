@@ -163,27 +163,19 @@ impl MainWindow {
 
     pub(crate) fn set_stream_likes(&mut self, state: &PlayerState, cx: &mut Context<Self>) {
         self.remember_stream(state, cx);
-        let source = api::active_library(cx);
-        let actions = source.as_ref().map(|s| api::item_actions(s, cx)).unwrap_or_default();
-        let button = |remote: &Remote| {
-            let (id, digest) = source.as_ref()?;
-            if remote.provider != *id || remote.digest != *digest {
-                return None;
-            }
-            let action = remote.like_action()?;
-            actions.iter().any(|(name, _)| name == action).then_some(remote.liked.unwrap_or(false))
-        };
-        let playing = state.now_playing.as_ref().and_then(|now| now.remote.as_deref()).and_then(button);
-        let likes = if actions.is_empty() {
-            Default::default()
-        } else {
-            state
+        let (playing, likes) = if let Some(action) = api::stream_like_actions(cx) {
+            let button = |remote: &Remote| action(remote).map(|_| remote.liked.unwrap_or(false));
+            let playing = state.now_playing.as_ref().and_then(|now| now.remote.as_deref()).and_then(button);
+            let likes = state
                 .queue
                 .albums
                 .iter()
                 .flat_map(|b| &b.tracks)
                 .filter_map(|row| Some((row.entry.0, button(row.remote.as_deref()?)?)))
-                .collect()
+                .collect();
+            (playing, likes)
+        } else {
+            Default::default()
         };
         self.queue.update(cx, |queue, cx| queue.set_likes(likes, cx));
         self.player_bar.update(cx, |bar, cx| bar.set_like(playing, cx));
@@ -203,15 +195,13 @@ impl MainWindow {
             None => state.now_playing.as_ref().and_then(|now| now.remote.as_deref()),
         };
         let Some(remote) = remote else { return false };
-        let Some(action) = remote.like_action() else { return false };
-        let source = (remote.provider.clone(), remote.digest);
-        if api::active_library(cx).as_ref() != Some(&source) {
-            return false;
+        match api::stream_like(remote, subject(remote), cx) {
+            Ok(handled) => handled,
+            Err(message) => {
+                self.notify_error(message, cx);
+                true
+            }
         }
-        if let Err(message) = api::subject_action(&source, subject(remote), action, cx) {
-            self.notify_error(message, cx);
-        }
-        true
     }
 
     pub(crate) fn update_stream_like(

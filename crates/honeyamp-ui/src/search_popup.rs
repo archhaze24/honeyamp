@@ -72,6 +72,8 @@ pub enum SearchMeta {
     PlainLyrics,
     /// A plain note: a track count, a duration.
     Text(SharedString),
+    /// A note for a service result that can open but cannot enter the queue.
+    OpenOnly(SharedString),
     /// A position inside a track, for lyric hits: shown as a chip with a play mark.
     Timestamp(SharedString),
 }
@@ -973,6 +975,8 @@ impl SearchPopup {
     pub fn choose_visible(&mut self, slot: usize, choice: SearchChoice, cx: &mut Context<Self>) {
         if let Some(Some(id)) = self.quick_picks.get(slot)
             && let Some(flat) = self.flat_of(*id)
+            && !(choice == SearchChoice::Enqueue
+                && self.row(flat).is_some_and(|row| matches!(row.meta, SearchMeta::OpenOnly(_))))
         {
             self.choose_at(flat, choice, cx);
         }
@@ -1202,7 +1206,7 @@ impl SearchPopup {
                     };
                     let meta = match &data.meta {
                         SearchMeta::None | SearchMeta::PlainLyrics => None,
-                        SearchMeta::Text(label) => Some(
+                        SearchMeta::Text(label) | SearchMeta::OpenOnly(label) => Some(
                             div()
                                 .flex_none()
                                 .text_size(px(text::SMALL.size))
@@ -1234,7 +1238,9 @@ impl SearchPopup {
                     let hover = palette.white(0.06);
                     let slot = self.quick_picks.iter().position(|&pick| pick == Some(id));
                     let row_play = slot.and_then(|i| row_shortcut(&self.shortcuts.row_play, i, self.held));
-                    let row_enqueue = slot.and_then(|i| row_shortcut(&self.shortcuts.row_enqueue, i, self.held));
+                    let row_enqueue = slot
+                        .filter(|_| !matches!(data.meta, SearchMeta::OpenOnly(_)))
+                        .and_then(|i| row_shortcut(&self.shortcuts.row_enqueue, i, self.held));
                     let alternate = held_alternate(&self.shortcuts, self.held);
                     let selected_play = alternate
                         .or(self.shortcuts.play.as_ref())
@@ -1384,11 +1390,20 @@ impl Render for SearchPopup {
         let hints = if self.has_pending_results() {
             FooterHints { hints: self.shortcuts.field.close_hint(0).into_iter().collect(), name_rank: 8 }
         } else {
-            let visible = self.layout.quick_picks(self.scroll, self.viewport).count();
+            let mut shortcuts = std::borrow::Cow::Borrowed(&self.shortcuts);
+            let mut visible = 0;
+            for (slot, flat) in self.layout.quick_picks(self.scroll, self.viewport).enumerate() {
+                visible += 1;
+                if row_shortcut(&self.shortcuts.row_enqueue, slot, self.held).is_some()
+                    && self.row(flat).is_some_and(|row| matches!(row.meta, SearchMeta::OpenOnly(_)))
+                {
+                    shortcuts.to_mut().row_enqueue[slot] = None;
+                }
+            }
             if self.wheeled && self.layout.hidden_selection(self.selected, self.scroll, self.viewport).is_some() {
-                hidden_hints(&self.shortcuts, self.held, visible)
+                hidden_hints(&shortcuts, self.held, visible)
             } else {
-                search_hints(&self.shortcuts, &self.related, self.held, visible, action, from_line)
+                search_hints(&shortcuts, &self.related, self.held, visible, action, from_line)
             }
         };
 

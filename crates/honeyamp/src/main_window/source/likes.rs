@@ -1,7 +1,7 @@
 use super::*;
 use honeyamp_ui::album_grid::LikeEvent;
 
-fn action(item: &Item) -> Option<&'static str> {
+pub(super) fn action(item: &Item) -> Option<&'static str> {
     let action = if item.liked == Some(true) { "unlike" } else { "like" };
     item.actions.as_ref()?.iter().any(|id| id == action).then_some(action)
 }

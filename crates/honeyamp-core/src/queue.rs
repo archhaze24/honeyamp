@@ -280,13 +280,15 @@ fn session_fields(remote: &Remote) -> impl Eq + '_ {
         actions: _,
         artwork: _,
         queue_context: _,
+        queue_origin: _,
+        collection,
         station_id: _,
         event_context: _,
     } = remote;
     (
         (provider, digest, id, artist_id, album_id, radio_cursor),
         (title, artist, album, year, disc, number, explicit),
-        (bitrate_kbps, duration_ms, sequential, extension),
+        (bitrate_kbps, duration_ms, sequential, extension, collection),
     )
 }
 

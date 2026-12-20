@@ -1,0 +1,413 @@
+//! Filter one list without changing its playback order or the provider's page cursors.
+//! The live, unfiltered location stays just below the results in navigation history.
+use super::*;
+
+#[derive(Default)]
+pub(super) struct Matches {
+    pub query: String,
+    rows: Vec<usize>,
+    panel: bool,
+    scanned: usize,
+    failed: bool,
+    scanning: std::sync::Weak<()>,
+}
+
+impl Matches {
+    fn page<'a>(&self, original: &'a Location) -> Option<&'a Page> {
+        if self.panel { Some(&original.native.panel.as_ref()?.1) } else { Some(&original.page) }
+    }
+
+    fn next(&self, original: &Location) -> Option<Request> {
+        if self.panel { original.more_tracks() } else { original.next() }
+    }
+
+    fn extend(&mut self, page: &Page, output: &mut Vec<Item>) {
+        let query = self.query.to_lowercase();
+        let words: Vec<_> = query.split_whitespace().collect();
+        for (index, item) in page.items.iter().enumerate().skip(self.scanned) {
+            let text = format!("{} {}", item.title, item.subtitle.as_deref().unwrap_or_default()).to_lowercase();
+            if words.iter().all(|word| text.contains(word)) {
+                self.rows.push(index);
+                output.push(item.clone());
+            }
+        }
+        self.scanned = page.items.len();
+    }
+}
+
+impl Browser {
+    pub(super) fn matches(&self) -> Option<&Matches> {
+        self.current.as_ref()?.native.filter.as_deref()
+    }
+
+    pub(in crate::main_window) fn searchable_list(&self) -> bool {
+        if !self.active || self.preview.is_some() {
+            return false;
+        }
+        let Some(loc) = &self.current else { return false };
+        if loc.native.filter.is_some() || loc.native.panel.is_some() {
+            return true;
+        }
+        // Mixed landing pages and catalog results keep their own search and categories.
+        loc.page.form.is_none()
+            && (loc.page.sections.is_empty() || loc.grouped_playlists())
+            && !loc.page.items.is_empty()
+            && (matches!(&loc.request, Request::Browse {tab, ..} if tab != "home")
+                || matches!(loc.request, Request::Detail { .. }))
+    }
+
+    pub(super) fn scan_failed(&self) -> bool {
+        self.matches().is_some_and(|hit| hit.failed)
+    }
+
+    pub(super) fn scanning(&self) -> bool {
+        self.matches().is_some_and(|hit| !hit.failed && self.history.last().and_then(|loc| hit.next(loc)).is_some())
+    }
+
+    pub(super) fn scan_status(&self) -> Option<String> {
+        let hit = self.matches()?;
+        let original = self.history.last()?;
+        let matches = honeyamp_i18n::format("app-matches", &[("count", hit.rows.len().into())]);
+        if hit.failed || hit.next(original).is_none() {
+            return Some(matches);
+        }
+        let total = hit.page(original)?.queue_ids.len();
+        let progress = if total > 0 { format!("{}/{total}", hit.scanned) } else { hit.scanned.to_string() };
+        Some(format!("{matches} · {progress}…"))
+    }
+}
+
+impl MainWindow {
+    pub(in crate::main_window) fn step_source_match(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let Some(loc) = self.source.current.as_mut().filter(|l| l.native.filter.is_some()) else { return };
+        let count = loc.page.items.len();
+        if count == 0 {
+            return;
+        }
+        let next = if forward { (loc.cursor + 1) % count } else { (loc.cursor + count - 1) % count };
+        loc.select_item(next, cx);
+        loc.reveal_selection(cx);
+        self.center.update(cx, |_, cx| cx.notify());
+    }
+
+    pub(super) fn restore_list(&mut self, cx: &mut Context<Self>) {
+        if self.source.matches().is_some() {
+            self.source.current = self.source.history.pop();
+            self.source.artwork.invalidate_rows();
+            self.center.update(cx, |_, cx| cx.notify());
+        }
+    }
+
+    pub(in crate::main_window) fn set_source_scope(
+        &mut self,
+        catalog: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.source.catalog_search = catalog;
+        if catalog {
+            self.restore_list(cx);
+        } else {
+            self.filter_source_list(window, cx);
+        }
+        self.center.update(cx, |_, cx| cx.notify());
+    }
+
+    pub(in crate::main_window) fn filter_source_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.source.catalog_search || !self.source.searchable_list() {
+            return false;
+        }
+        let query = self.filter.read(cx).text().trim().to_owned();
+        if query.is_empty() {
+            self.restore_list(cx);
+            return true;
+        }
+        if self.source.matches().is_some_and(|m| m.query == query) {
+            self.continue_filter(cx);
+            return true;
+        }
+        let scan = self.source.matches().and_then(|m| m.scanning.upgrade());
+        self.restore_list(cx);
+        if scan.is_none() {
+            self.source.cancel_requests();
+            self.source.position = None;
+        }
+        let Some(original) = self.source.current.take() else { return false };
+        let mut hit = Matches {
+            query,
+            panel: original.native.panel.is_some(),
+            scanning: scan.as_ref().map(Arc::downgrade).unwrap_or_default(),
+            ..Default::default()
+        };
+        let page = hit.page(&original).expect("current list");
+        let mut results = Page {
+            items: Vec::new(),
+            next_cursor: None,
+            layout: page.layout,
+            sections: Vec::new(),
+            heading: None,
+            subject: None,
+            recent_title: None,
+            links: Vec::new(),
+            categories: Vec::new(),
+            selected_category: None,
+            action_labels: page.action_labels.clone(),
+            liked_collection: false,
+            prefetch_albums: false,
+            queue_ids: Vec::new(),
+            form: None,
+        };
+        hit.extend(page, &mut results.items);
+        let mut native = native::View::default();
+        native.revision = original.native.revision;
+        native.filter = Some(Box::new(hit));
+        let mut loc = Location { request: original.request.clone(), page: results, cursor: 0, native };
+        loc.sync_grids(&self.grid, window, cx);
+        self.source.push_history(original);
+        self.source.current = Some(loc);
+        self.source.artwork.invalidate_rows();
+        self.center.update(cx, |_, cx| cx.notify());
+        self.continue_filter(cx);
+        true
+    }
+
+    // One sequential scan per list. Editing the query reuses all pages and the in-flight request.
+    pub(super) fn continue_filter(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.source.selected.clone() else { return };
+        let Some(original) = self.source.history.last() else { return };
+        let Some(hit) = self.source.current.as_mut().and_then(|loc| loc.native.filter.as_mut()) else { return };
+        if hit.scanning.upgrade().is_some() || hit.next(original).is_none() {
+            return;
+        }
+        let token = Arc::new(());
+        hit.scanning = Arc::downgrade(&token);
+        hit.failed = false;
+        let Some(handle) = app::main_window(cx) else { return };
+        cx.spawn(async move |this, cx| {
+            for turn in 0..128 {
+                let wait = if turn == 0 { 350 } else { 200 };
+                cx.background_executor().timer(std::time::Duration::from_millis(wait)).await;
+                let Ok(Some((req, job))) = this.update(cx, |main, cx| {
+                    let s = &main.source;
+                    let hit = s.matches()?;
+                    if !s.active || s.selected.as_ref() != Some(&id) || !Arc::ptr_eq(&hit.scanning.upgrade()?, &token) {
+                        return None;
+                    }
+                    let req = hit.next(s.history.last()?)?;
+                    let job = api::source_job(id.clone(), req.clone(), None, cx);
+                    Some((req, cx.background_spawn(async move { job() })))
+                }) else {
+                    break;
+                };
+                let result = job.await;
+                let more = handle.update(cx, |main, window, cx| {
+                    let s = &mut main.source;
+                    if !s.active || s.selected.as_ref() != Some(&id) {
+                        return None;
+                    }
+                    let original = s.history.last_mut()?;
+                    let loc = s.current.as_mut()?;
+                    let hit = loc.native.filter.as_mut()?;
+                    if !Arc::ptr_eq(&hit.scanning.upgrade()?, &token) || hit.next(original).as_ref() != Some(&req) {
+                        return None;
+                    }
+                    let Ok(Reply::Page(page)) = result else {
+                        hit.failed = true;
+                        main.center.update(cx, |_, cx| cx.notify());
+                        return None;
+                    };
+                    if hit.panel {
+                        let Request::Detail { id, cursor: Some(cursor) } = req else { return None };
+                        if !original.append_panel(&id, &cursor, *page, cx) {
+                            hit.failed = true;
+                            main.center.update(cx, |_, cx| cx.notify());
+                            return None;
+                        }
+                    } else {
+                        original.append(*page);
+                        original.sync_grids(&main.grid, window, cx);
+                    }
+                    let page = hit.page(original)?;
+                    hit.extend(page, &mut loc.page.items);
+                    let more = hit.next(original).is_some();
+                    if turn == 127 && more {
+                        hit.failed = true;
+                    }
+                    loc.sync_grids(&main.grid, window, cx);
+                    main.center.update(cx, |_, cx| cx.notify());
+                    Some(more)
+                });
+                if !matches!(more, Ok(Some(true))) {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub(super) fn play_filtered(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(hit) = self.source.matches() else { return false };
+        let Some(&original) = hit.rows.get(index) else { return false };
+        let panel = hit.panel;
+        self.restore_list(cx);
+        self.filter.update(cx, |input, cx| input.set_text("", window, cx));
+        self.focus_grid(window, cx);
+        let Some(loc) = &mut self.source.current else { return true };
+        if panel {
+            if let Some(grid) = &loc.native.grid {
+                grid.update(cx, |g, cx| g.put_track_cursor(original, cx));
+            }
+            self.play_source_row(original, Command::Activate, cx);
+        } else {
+            loc.select_item(original, cx);
+            let y = (original as f32 + 0.5) * artwork::ROW_HEIGHT;
+            let height = f32::from(loc.native.scroll.bounds().size.height);
+            loc.native.glide.set(None);
+            loc.native.restore_offset.set(Some((y - height * 0.5).max(0.)));
+            self.source_pick(original, window, cx);
+        }
+        true
+    }
+}
+
+fn list_name(source: &Browser) -> Option<&str> {
+    let loc = if source.matches().is_some() { source.history.last()? } else { source.current.as_ref()? };
+    if let Some((key, _)) = &loc.native.panel {
+        return Some(&loc.page.items.get(key.0 as usize)?.title);
+    }
+    if let Some(heading) = &loc.page.heading {
+        return Some(&heading.title);
+    }
+    Some(&source.descriptor.as_ref()?.tabs.get(source.tab)?.title)
+}
+
+pub(super) fn scope_bar(
+    owner: &Entity<MainWindow>,
+    source: &Browser,
+    editing: bool,
+    frame: &Frame,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let p = frame.palette;
+    let mut bar = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_2()
+        .px_2()
+        .py_2()
+        .text_size(px(text::SMALL.size))
+        .text_color(p.text_2);
+    let mut group = div().flex().min_w_0().items_center().rounded_full().bg(p.white(0.065)).p(px(3.));
+    let can_switch = source.descriptor.as_ref().is_some_and(|d| d.search);
+    for (catalog, label) in
+        [(false, list_name(source).unwrap_or(tr("source-filter-list"))), (true, tr("source-search-all"))]
+    {
+        if catalog && !can_switch {
+            continue;
+        }
+        let main = owner.clone();
+        let id = if catalog { "catalog-search" } else { "list-filter" };
+        let target = f32::from(source.catalog_search == catalog);
+        let fade = window.use_keyed_state(id, cx, |_, _| Tween::fixed(target));
+        let amount = fade.update(cx, |fade, cx| {
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            if fade.target() != target {
+                *fade = clock.tween_at(now, fade.value(now), target, Motion::FADE);
+            }
+            if !fade.done(now) {
+                honeyamp_ui::debug::animate(window, cx, "search scope");
+            }
+            fade.value(now)
+        });
+        let color = honeyamp_ui::tint::mix(p.text_2, p.ink, amount);
+        let button = div()
+            .id(id)
+            .flex()
+            .items_center()
+            .gap_1()
+            .min_w_0()
+            .cursor_pointer()
+            .rounded_full()
+            .px_3()
+            .py_1()
+            .bg(honeyamp_ui::tint::mix(p.white(0.), p.accent, amount))
+            .text_color(color)
+            .hover(|b| b.opacity(0.86))
+            .on_click(move |_, w, cx| {
+                main.update(cx, |main, cx| {
+                    main.set_source_scope(catalog, w, cx);
+                    w.focus(&main.filter.read(cx).focus_handle(cx), cx);
+                })
+            })
+            .child(icon(if catalog { Icon::Search } else { Icon::List }, 14., color))
+            .child(div().min_w_0().max_w(px(180.)).truncate().child(label.to_owned()));
+        group = group.child(button);
+    }
+    bar = bar.child(group);
+    if editing
+        && can_switch
+        && app::state(cx).config.keymap.allows_fallback(
+            honeyamp_core::keymap::Context::Filter,
+            honeyamp_core::keys::KeyStroke::plain(honeyamp_core::keys::Key::Tab),
+        )
+    {
+        bar = bar.child(div().flex_none().rounded(px(4.)).border_1().border_color(p.line).px_1().child("Tab"));
+    }
+    if source.catalog_search && editing {
+        let main = owner.clone();
+        let hint = super::super::mouse::shortcut_hint(
+            cx,
+            honeyamp_core::keymap::Context::Filter,
+            &Command::Focus(honeyamp_core::command::Area::Grid),
+        );
+        bar = bar.child(
+            honeyamp_ui::controls::Button::new("submit-catalog", tr("ui-search"))
+                .shortcut(hint)
+                .on_click(move |_, w, cx| main.update(cx, |main, cx| main.submit_filter(w, cx))),
+        );
+    }
+    if source.scan_failed() {
+        let main = owner.clone();
+        bar = bar.child(honeyamp_ui::controls::Button::new("retry-list", tr("playlist-retry")).on_click(
+            move |_, _, cx| {
+                main.update(cx, |main, cx| {
+                    main.continue_filter(cx);
+                    main.center.update(cx, |_, cx| cx.notify());
+                })
+            },
+        ));
+    }
+    bar.when_some(source.scan_status(), |bar, status| {
+        bar.child(div().flex_1().min_w_0().truncate().text_right().child(status))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Matches, Page};
+    use serde_json::json;
+
+    #[test]
+    fn matches_keep_original_occurrences_across_pages_and_query_edits() {
+        let mut page: Page = serde_json::from_value(json!({"items":[
+            {"id":"a","kind":"track","title":"Море","subtitle":"Свет"},
+            {"id":"b","kind":"track","title":"Море","subtitle":"Звук"}
+        ]}))
+        .unwrap();
+        let mut hit = Matches { query: "сВет  МОР".into(), ..Default::default() };
+        let mut results = Vec::new();
+        hit.extend(&page, &mut results);
+        assert_eq!(hit.rows, [0]);
+        page.items.push(page.items[0].clone());
+        hit.extend(&page, &mut results);
+        hit.extend(&page, &mut results);
+        assert_eq!(hit.rows, [0, 2]);
+        assert_eq!(results.len(), 2);
+        let mut revised = Matches { query: "звук".into(), ..Default::default() };
+        revised.extend(&page, &mut Vec::new());
+        assert_eq!(revised.rows, [1]);
+    }
+}

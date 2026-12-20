@@ -1526,11 +1526,11 @@ fn show_art(shared: &Rc<RefCell<Shared>>, album: LibraryKey, file: Option<PathBu
 
 fn source_target(remote: &honeyamp_core::net::playback::Remote, facet: Facet) -> Option<LinkTarget> {
     let id = match facet {
-        Facet::Album => remote.album_id.as_ref()?,
+        Facet::Album => remote.album_id.as_ref().unwrap_or(&remote.id),
         Facet::Artist => remote.artist_id.as_ref()?,
         _ => return None,
     };
-    let artist = if facet == Facet::Album { remote.artist_id.clone() } else { None };
+    let artist = if facet == Facet::Album && remote.album_id.is_some() { remote.artist_id.clone() } else { None };
     Some(LinkTarget::Source((remote.provider.clone(), remote.digest), id.clone(), artist))
 }
 
@@ -2406,6 +2406,23 @@ fn colour_prepared(shared: &Rc<RefCell<Shared>>, key: CoverKey, colour: LibraryR
 #[cfg(test)]
 mod tests {
     use super::{Duration, EntryId, Event, Update, push_event, seed_window};
+
+    #[test]
+    fn playing_track_without_an_album_opens_itself_and_never_uses_an_artist_as_a_release() {
+        use super::{Facet, LinkTarget, source_target};
+        let mut track: honeyamp_core::net::playback::Remote = serde_json::from_value(serde_json::json!({
+            "provider":"music", "digest":vec![1;32], "id":"song", "title":"Song", "artist":"Sky", "artist_id":"artist",
+            "album":"", "duration_ms":1000, "extension":"mp3"
+        }))
+        .unwrap();
+        assert!(matches!(source_target(&track,Facet::Album), Some(LinkTarget::Source(_,id,None)) if id=="song"));
+        assert!(source_target(&track, Facet::Year).is_none());
+        assert!(source_target(&track, Facet::Genre).is_none());
+        track.album_id = Some("release".into());
+        assert!(
+            matches!(source_target(&track,Facet::Album), Some(LinkTarget::Source(_,id,Some(artist))) if id=="release" && artist=="artist")
+        );
+    }
 
     #[test]
     fn keeping_tiles_requires_an_active_filter_on_the_same_view_and_order() {

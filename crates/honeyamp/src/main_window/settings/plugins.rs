@@ -108,6 +108,7 @@ pub(in crate::main_window) struct Review {
     pub(super) affected: Vec<String>,
     pub(super) account_update: Option<AccountUpdate>,
     pub(super) keep_account: bool,
+    enable_after_install: bool,
     started: Instant,
 }
 
@@ -121,6 +122,7 @@ impl Review {
             source: "local".into(),
             release: None,
             operation: Operation::Install(Arc::new(package)),
+            enable_after_install: !update,
             update,
             affected: Vec::new(),
             account_update: None,
@@ -136,6 +138,7 @@ impl Review {
             source: entry.source.clone(),
             release: None,
             operation,
+            enable_after_install: false,
             update: false,
             affected: Vec::new(),
             account_update: None,
@@ -200,6 +203,24 @@ impl Review {
 
     pub(super) fn is_details(&self) -> bool {
         matches!(self.operation, Operation::Details { .. })
+    }
+
+    pub(super) fn install_choice(&self) -> Option<(&'static str, bool)> {
+        if self.account_update.is_some() {
+            Some(("plugins-account-update", self.keep_account))
+        } else if matches!(self.operation, Operation::Install(_)) && !self.update {
+            Some(("plugins-approve", self.enable_after_install))
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn toggle_install_choice(&mut self) {
+        if self.account_update.is_some() {
+            self.keep_account = !self.keep_account;
+        } else {
+            self.enable_after_install = !self.enable_after_install;
+        }
     }
 
     pub fn shows_access(&self) -> bool {
@@ -319,13 +340,15 @@ fn apply(registry: &mut Registry, review: Review) -> Result<Vec<Installed>, Stri
     }
     match review.operation {
         Operation::Details { .. } => return Err("Choose a plugin action first.".into()),
-        Operation::Install(package) => match review.release {
-            Some(release) => registry.install_release(&review.source, &release, &package, super::catalog::now()),
-            None if review.keep_account => {
-                registry.install_with_account(&package, review.account_update.ok_or("Account unavailable.")?)
-            }
-            None => registry.install(&package, "local"),
-        },
+        Operation::Install(package) if review.keep_account && review.release.is_none() => {
+            registry.install_with_account(&package, review.account_update.ok_or("Account unavailable.")?)
+        }
+        Operation::Install(package) => registry.install_reviewed(
+            &package,
+            &review.source,
+            review.release.as_ref().map(|release| (release, super::catalog::now())),
+            !review.update && review.account_update.is_none() && review.enable_after_install,
+        ),
         Operation::Enable => registry.approve(id, review.digest),
         Operation::Disable => registry.revoke(id),
         Operation::Uninstall => registry.uninstall(id),
@@ -336,6 +359,31 @@ fn apply(registry: &mut Registry, review: Review) -> Result<Vec<Installed>, Stri
 }
 
 impl Settings {
+    fn resume_login(&mut self, saved: (String, [u8; 32]), cx: &mut Context<MainWindow>) {
+        let Some(Prompt::Client { id, digest, login: Some(login), .. }) = self.dialog.as_ref().map(|d| &d.prompt)
+        else {
+            return;
+        };
+        if self.closing.is_some() || *id != saved.0 || *digest != saved.1 {
+            return;
+        }
+        if !self.rows.installed.iter().any(|p| p.enabled && p.manifest.id == *id && p.digest == *digest) {
+            self.error = Some(honeyamp_i18n::tr("plugins-stream-unavailable").into());
+            return;
+        }
+        // Starting a login refreshes the main window, so release its borrow first.
+        let action = login.action.clone();
+        cx.defer(move |cx| {
+            if let Err(error) = crate::api::plugin_action(&saved.0, &action, cx) {
+                crate::app::notify_main_window(error, cx);
+            }
+        });
+        if login.close_settings {
+            self.closing = Some(super::Clock::global(cx).now());
+        }
+        self.dialog = None;
+    }
+
     // Never hold the directory queue while the system credential store responds.
     fn check_saved_clients(&mut self, clients: Vec<(String, String)>, cx: &mut Context<MainWindow>) {
         self.client_check += 1;
@@ -414,6 +462,10 @@ impl MainWindow {
             _ => return,
         };
         let check_clients = handle.is_some();
+        let saved_client = match &setting {
+            Some(SettingEdit::Client { id, digest, .. }) => Some((id.clone(), *digest)),
+            _ => None,
+        };
         let selected = action.as_ref().map(|r| r.manifest.id.clone());
         let turn = crate::api::directory_update(cx);
         let job = async move {
@@ -481,6 +533,9 @@ impl MainWindow {
                             review.refresh(&view.rows);
                         }
                         view.reselect();
+                        if let Some(saved) = saved_client {
+                            view.resume_login(saved, cx);
+                        }
                         if let Some(id) = selected
                             && let Some(index) = view.visible.iter().position(
                                 |item| matches!(item,super::Item::Plugin(i) if view.rows.installed[*i].manifest.id==id),
@@ -683,6 +738,35 @@ mod tests {
         rows.installed[1].manifest.requires.get_mut(interface).unwrap().optional = true;
         review.refresh(&rows);
         assert!(review.affected.is_empty());
+    }
+
+    #[test]
+    fn fresh_install_grants_reviewed_access_unless_unchecked_and_updates_need_new_approval() {
+        for enable in [true, false] {
+            let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+            let mut manifest =
+                Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
+            let package = |manifest: &Manifest| Package::build(manifest, b"\0asm\x01\0\0\0").unwrap();
+            let mut review = Review::install(package(&manifest), &[]);
+            assert_eq!(review.install_choice(), Some(("plugins-approve", true)));
+            if !enable {
+                review.toggle_install_choice();
+            }
+            assert!(apply(&mut registry, review.clone()).is_err());
+            assert!(registry.list().unwrap().is_empty());
+            review.started -= DELAY;
+            let installed = apply(&mut registry, review).unwrap();
+            assert_eq!(installed[0].enabled, enable);
+            manifest.version.patch += 1;
+            let mut stale = Review::install(package(&manifest), &[]);
+            stale.started -= DELAY;
+            assert!(apply(&mut registry, stale).is_err());
+            assert_eq!(registry.get(&manifest.id).unwrap().digest, installed[0].digest);
+            let mut update = Review::install(package(&manifest), &installed);
+            assert_eq!(update.install_choice(), None);
+            update.started -= DELAY;
+            assert!(!apply(&mut registry, update).unwrap()[0].enabled);
+        }
     }
 
     #[test]

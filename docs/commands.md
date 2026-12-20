@@ -44,7 +44,8 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 | `play-pause` | `toggle` | Pause or resume playback |
 | `play` | | Start or resume playback |
 | `resume-library` | | Resume the saved queue and position of the library you are browsing |
-| `like` | | Like or unlike the selected track, album or artist on a music service. In lyrics this affects the playing track. |
+| `like` | | Like or unlike the selected track, album, artist or playlist when supported. In lyrics this affects the playing track. |
+| `like-playing` | | Like or unlike the playing track, regardless of the selection. |
 | `pause` | | Pause playback |
 | `stop` | | Stop playback |
 | `next` | | Go to the next track |
@@ -132,9 +133,9 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 
 | Command | Aliases | What it does |
 |---|---|---|
-| `search [QUERY]` | | Open or focus the library search popup, optionally with a query |
-| `search-popup` | `toggle-search-popup`, `toggle-popup` | Open or close the library search popup |
-| `filter [QUERY]` | | Filter the current library view in the main window, optionally with a starting query |
+| `search [QUERY]` | | Search the service catalog or open local search, optionally with a query |
+| `search-popup` | `toggle-search-popup`, `toggle-popup` | Open or close the search popup for the current music source |
+| `filter [QUERY]` | | Filter the current service list or local view, optionally with a starting query |
 | `filter-clear` | | Clear the filter in the current view |
 | `filter-order [relevance\|view]` | | Sort filter matches by relevance or keep the view's order. Without an argument, switch between them |
 | `lyrics-offset <+SECS\|-SECS\|SECS>` | | Shift the lyrics of the current track: `+0.5` later, `-0.5` earlier, `0` to reset |

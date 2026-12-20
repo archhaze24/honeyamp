@@ -23,7 +23,7 @@ use std::{
 };
 
 use gpui::{App, AppContext};
-use honeyamp_core::command::Command;
+use honeyamp_core::{command::Command, net::playback::Remote};
 use honeyamp_plugins::registry::Installed;
 use honeyamp_plugins::{Host, Registry, source};
 use serde::Deserialize;
@@ -205,7 +205,7 @@ pub(super) fn review(input: Value, cx: &mut App) -> Answer {
     }
 }
 
-fn open_registry() -> Result<Registry, String> {
+pub(super) fn open_registry() -> Result<Registry, String> {
     let dir = honeyamp_core::paths::data_dir().ok_or("No user profile.")?;
     Registry::open(&dir.join("plugins.sqlite")).map_err(|e| e.to_string())
 }
@@ -499,11 +499,38 @@ pub(crate) fn stream_available(item: &honeyamp_core::net::playback::Remote, cx: 
         && cx.try_global::<Directory>().is_some_and(|d| d.approved.get(&item.provider) == Some(&item.digest))
 }
 
+pub(crate) fn display_name<'a>(id: &str, name: &'a str) -> &'a str {
+    if id == "honeyamp.yandex-music" && name == "Yandex Music" && honeyamp_i18n::locale() == "ru" {
+        "Яндекс Музыка"
+    } else {
+        name
+    }
+}
+
+pub(crate) fn action_label<'a>(id: &str, action: &str, label: &'a str) -> &'a str {
+    if id != "honeyamp.yandex-music" {
+        return label;
+    }
+    honeyamp_i18n::tr(match action {
+        "login" => "plugins-login",
+        "logout" => "plugins-logout",
+        "check" => "plugins-check",
+        "like" => "plugins-like",
+        "unlike" => "plugins-unlike",
+        _ => return label,
+    })
+}
+
 pub(crate) fn music_sources(cx: &App) -> BTreeMap<String, String> {
-    cx.try_global::<Directory>().map(|d| d.sources.clone()).unwrap_or_default()
+    let Some(directory) = cx.try_global::<Directory>() else { return BTreeMap::new() };
+    directory.sources.iter().map(|(id, name)| (id.clone(), display_name(id, name).to_owned())).collect()
 }
 
 pub(crate) fn select_source(id: Option<String>, cx: &mut App) {
+    select_source_then(id, cx, |_| {});
+}
+
+pub(crate) fn select_source_then(id: Option<String>, cx: &mut App, after: impl FnOnce(&mut App) + 'static) {
     let turn = directory_update(cx);
     cx.spawn(async move |cx| {
         let _turn = turn.await;
@@ -518,7 +545,10 @@ pub(crate) fn select_source(id: Option<String>, cx: &mut App) {
             })
             .await;
         cx.update(|cx| match result {
-            Ok((list, selections)) => set_directory(&list, &selections, cx),
+            Ok((list, selections)) => {
+                set_directory(&list, &selections, cx);
+                cx.defer(after);
+            }
             Err(error) => app::notify_main_window(error, cx),
         });
     })
@@ -664,12 +694,73 @@ pub(crate) fn load_directory(cx: &mut App) {
 }
 
 pub(crate) fn supports_likes(cx: &App) -> bool {
-    cx.try_global::<Directory>().is_some_and(|d| {
-        !d.local
-            && d.source.as_ref().is_some_and(|(source, _)| {
-                d.item_actions.keys().any(|(id, action)| id == source && matches!(action.as_str(), "like" | "unlike"))
-            })
+    cx.try_global::<Directory>().is_some_and(|d| !d.local && like_actions(d).is_some())
+}
+
+// Local browsing leaves the selected service in charge of its queued tracks.
+fn like_actions(directory: &Directory) -> Option<impl Fn(&Remote) -> Option<&'static str> + '_> {
+    let (id, digest) = directory.source.as_ref()?;
+    let declared = |action: &str| directory.item_actions.contains_key(&(id.clone(), action.into()));
+    let like = declared("like");
+    let unlike = declared("unlike");
+    (like || unlike).then_some(move |remote: &Remote| {
+        if remote.provider != *id || remote.digest != *digest {
+            return None;
+        }
+        match remote.like_action()? {
+            "like" if like => Some("like"),
+            "unlike" if unlike => Some("unlike"),
+            _ => None,
+        }
     })
+}
+
+pub(crate) fn stream_like_actions(cx: &App) -> Option<impl Fn(&Remote) -> Option<&'static str> + '_> {
+    like_actions(cx.try_global::<Directory>()?)
+}
+
+pub(crate) fn supports_playing_like(cx: &mut App) -> bool {
+    if selected_source(cx).is_none() {
+        return false;
+    }
+    crate::player::with(cx, |p, cx| {
+        let snapshot = p.snapshot()?;
+        let remote = snapshot.state.now_playing.as_ref()?.remote.as_deref()?;
+        stream_like_actions(cx)?(remote)
+    })
+    .is_some()
+}
+
+pub(crate) fn stream_like(remote: &Remote, item: source::Item, cx: &mut App) -> Result<bool, String> {
+    let Some(action) = stream_like_actions(cx).and_then(|actions| actions(remote)) else { return Ok(false) };
+    if item.kind != source::Kind::Track || item.id != remote.id || !item.allows_action(action) {
+        return Ok(false);
+    }
+    run_action(&remote.provider, action, Some((remote.digest, item)), cx)?;
+    Ok(true)
+}
+
+#[test]
+fn local_stream_likes_require_the_selected_package_and_both_action_declarations() {
+    let mut directory = Directory { local: true, source: Some(("music".into(), [1; 32])), ..Default::default() };
+    directory.item_actions.insert(("music".into(), "like".into()), "Like".into());
+    let mut remote: Remote = serde_json::from_value(json!({
+        "provider":"music", "digest":vec![1; 32], "id":"a", "title":"A",
+        "artist":"B", "album":"C", "duration_ms":1000, "extension":"mp3"
+    }))
+    .unwrap();
+    let action = like_actions(&directory).unwrap();
+    assert_eq!(action(&remote), None);
+    remote.actions = Some(vec!["like".into(), "unlike".into()]);
+    assert_eq!(action(&remote), Some("like"));
+    remote.liked = Some(true);
+    assert_eq!(action(&remote), None);
+    remote.liked = Some(false);
+    remote.digest = [2; 32];
+    assert_eq!(action(&remote), None);
+    remote.digest = [1; 32];
+    remote.provider = "other".into();
+    assert_eq!(action(&remote), None);
 }
 
 pub(crate) fn item_actions(source: &SourceId, cx: &App) -> Vec<(String, String)> {
@@ -681,12 +772,12 @@ pub(crate) fn item_actions(source: &SourceId, cx: &App) -> Vec<(String, String)>
         .item_actions
         .iter()
         .filter(|((id, _), _)| id == &source.0)
-        .map(|((_, name), label)| (name.clone(), label.clone()))
+        .map(|((id, name), label)| (name.clone(), action_label(id, name, label).to_owned()))
         .collect()
 }
 
 pub(crate) fn plugin_name(id: &str, cx: &App) -> String {
-    cx.try_global::<Directory>().and_then(|d| d.names.get(id)).cloned().unwrap_or_else(|| id.to_owned())
+    display_name(id, cx.try_global::<Directory>().and_then(|d| d.names.get(id)).map_or(id, String::as_str)).to_owned()
 }
 
 pub(crate) fn plugin_aliases(cx: &App) -> BTreeMap<String, String> {
@@ -696,6 +787,15 @@ pub(crate) fn plugin_aliases(cx: &App) -> BTreeMap<String, String> {
 pub(crate) fn plugin_actions(cx: &App) -> Vec<(String, String, String)> {
     let Some(directory) = cx.try_global::<Directory>() else { return Vec::new() };
     let mut actions = directory.actions.clone();
+    for (line, label, description) in &mut actions {
+        if let Some(action @ ("login" | "logout" | "check")) = line.strip_prefix("plugin honeyamp.yandex-music ") {
+            *label = action_label("honeyamp.yandex-music", action, label).to_owned();
+            // The old logout description incorrectly promises to erase the app registration.
+            if action == "logout" || honeyamp_i18n::locale() != "en" {
+                description.clear();
+            }
+        }
+    }
     directory.background.label_running(&mut actions);
     actions
 }
@@ -732,6 +832,8 @@ fn run_action(id: &str, action: &str, selected: Option<([u8; 32], source::Item)>
     }
     directory.running += 1;
     let (id, action) = (id.to_owned(), action.to_owned());
+    let track_like = matches!(action.as_str(), "like" | "unlike")
+        && selected.as_ref().is_some_and(|(_, item)| item.kind == source::Kind::Track);
     let label = directory.names.get(&id).cloned().unwrap_or_else(|| id.clone());
     let source = selected.as_ref().map(|(digest, item)| ((id.clone(), *digest), item.kind, item.id.clone()));
     let (tx, rx) = async_channel::bounded(1);
@@ -760,13 +862,16 @@ fn run_action(id: &str, action: &str, selected: Option<([u8; 32], source::Item)>
     cx.spawn(async move |cx| {
         let result = rx.recv().await.unwrap_or_else(|_| Err("Plugin stopped.".into()));
         cx.update(|cx| {
-            cx.default_global::<Directory>().running -= 1;
+            let directory = cx.default_global::<Directory>();
+            directory.running -= 1;
+            let local = directory.local;
             if let Some((source, kind, item)) = source
-                && active_library(cx).as_ref() == Some(&source)
+                && directory.source.as_ref() == Some(&source)
+                && (!local || track_like)
                 && let Ok(value) = &result
             {
-                cx.default_global::<Directory>().invalidate_pages();
-                if let Some(url) = value["open_url"].as_str() {
+                directory.invalidate_pages();
+                if !local && let Some(url) = value["open_url"].as_str() {
                     cx.open_url(url);
                 }
                 if let Some(state) = source::ItemState::parse(&value["item_state"])

@@ -38,6 +38,9 @@ pub fn focus_fade(id: impl Into<ElementId>, active: bool, window: &mut Window, c
 
 /// Keep the rating visible even when the title scrolls or gets cut off.
 pub fn explicit_badge(color: Rgba) -> gpui::Div {
+    // Font bearings shift a single glyph inside the small square.
+    let letter = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12">
+        <path fill="white" d="M3 2h6v1.5H5v1.7h3.6v1.5H5v1.8h4V10H3Z"/></svg>"#;
     div()
         .flex_none()
         .size(px(14.0))
@@ -47,11 +50,7 @@ pub fn explicit_badge(color: Rgba) -> gpui::Div {
         .flex()
         .items_center()
         .justify_center()
-        .text_color(color)
-        .font_weight(FontWeight::BOLD)
-        .text_size(px(10.0))
-        .line_height(px(12.0))
-        .child("E")
+        .child(gpui::svg().data(letter.as_slice()).size(px(12.)).text_color(color))
 }
 
 /// Place the rating after a title without changing the layout of unrated rows.
@@ -75,6 +74,19 @@ pub(crate) fn rated_marquee(title: gpui::Div, text: SharedString, color: Rgba) -
 
 pub(crate) const LIKE_SIZE: f32 = 24.;
 
+pub(crate) fn heart_icon(solid: bool) -> gpui::Svg {
+    macro_rules! shape {
+        ($fill:literal) => {
+            concat!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill=""#,
+                $fill,
+                r#"" stroke="white" stroke-width="2" stroke-linejoin="round"><path d="M12 21 4 13C-3 5 7 0 12 6C17 0 27 5 20 13Z"/></svg>"#
+            ).as_bytes()
+        };
+    }
+    gpui::svg().data(if solid { shape!("white") } else { shape!("none") })
+}
+
 /// Keep the outline in place as the solid heart fades in or out.
 pub fn like_button(
     id: impl Into<ElementId>,
@@ -86,19 +98,7 @@ pub fn like_button(
     let p = palette(window, cx);
     let fill = focus_fade(id.clone(), liked, window, cx);
     let color = crate::tint::mix(p.text_2, p.accent_soft, fill);
-    let heart = |solid| {
-        macro_rules! shape {
-            ($fill:literal) => {
-                concat!(
-                    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill=""#,
-                    $fill,
-                    r#"" stroke="white" stroke-width="2" stroke-linejoin="round"><path d="M12 21 4 13C-3 5 7 0 12 6C17 0 27 5 20 13Z"/></svg>"#
-                ).as_bytes()
-            };
-        }
-        let data = if solid { shape!("white") } else { shape!("none") };
-        gpui::svg().data(data).size(px(16.)).text_color(color)
-    };
+    let heart = |solid| heart_icon(solid).size(px(16.)).text_color(color);
     button_surface(id, p.white(0.), p.white(0.14), window, cx)
         .size(px(LIKE_SIZE))
         .rounded_full()

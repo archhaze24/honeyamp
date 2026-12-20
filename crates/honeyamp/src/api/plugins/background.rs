@@ -30,6 +30,7 @@ type Key = (String, String);
 
 #[derive(Clone)]
 struct Spec {
+    client_endpoint: Option<String>,
     auto: bool,
     panel: bool,
     plugin_name: String,
@@ -73,6 +74,12 @@ impl Actions {
                     self.specs.insert(
                         (entry.manifest.id.clone(), name.clone()),
                         Spec {
+                            client_endpoint: entry
+                                .manifest
+                                .account
+                                .as_ref()
+                                .filter(|a| a.client_id.is_none())
+                                .map(|a| a.token_url.clone()),
                             auto: action
                                 .start_when
                                 .as_ref()
@@ -155,7 +162,7 @@ pub(crate) fn source_login(source: &super::SourceId, cx: &App) -> Option<(String
     let actions = &cx.try_global::<Directory>()?.background;
     actions.specs.iter().find_map(|((id, action), spec)| {
         (id == &source.0 && spec.digest == source.1 && spec.mode == ActionMode::Login)
-            .then(|| (action.clone(), spec.label.clone()))
+            .then(|| (action.clone(), super::action_label(id, action, &spec.label).to_owned()))
     })
 }
 
@@ -173,7 +180,7 @@ struct Progress {
 }
 
 enum Update {
-    DeviceCode(String),
+    DeviceCode(String, String),
     Progress(Progress),
 }
 
@@ -199,10 +206,11 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
     };
     let stop = run.stop.clone();
     let chip = run.chip;
-    let message = progress.message.as_deref().unwrap_or(&spec.label);
+    let label = super::action_label(&key.0, &key.1, &spec.label);
+    let message = progress.message.as_deref().unwrap_or(label);
     Some(TaskChip {
         key: run.chip,
-        label: spec.label.clone().into(),
+        label: label.to_owned().into(),
         detail: detail.into(),
         fraction,
         tooltip: honeyamp_i18n::format("card-stop", &[("progress", message.to_owned().into())]).into(),
@@ -353,7 +361,7 @@ impl Worker {
                     &account,
                     &honeyamp_core::net::account::Binding::new(&registry, &key.0, spec.digest)?,
                     |url| crate::app::open_account_browser(url, self.cancelled()),
-                    |code| tx.try_send(Update::DeviceCode(code)).map_err(|_| "Sign-in cancelled.".to_owned()),
+                    |code, url| tx.try_send(Update::DeviceCode(code, url)).map_err(|_| "Sign-in cancelled.".to_owned()),
                     || !self.cancelled() && self.player.online.allowed(),
                 )?;
                 honeyamp_i18n::tr("plugins-signed-in")
@@ -451,7 +459,9 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     if directory.running + actions.running.len() >= 8 {
         return Err("Too many plugin actions in progress.".into());
     }
-    let spec = actions.specs[&key].clone();
+    let mut spec = actions.specs[&key].clone();
+    spec.label = super::action_label(id, action, &spec.label).to_owned();
+    spec.plugin_name = super::display_name(id, &spec.plugin_name).to_owned();
     if spec.mode == ActionMode::Logout {
         for (other, run) in &actions.running {
             if other.0 == id && actions.specs.get(other).is_some_and(|s| s.mode == ActionMode::Login) {
@@ -512,8 +522,8 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
                     return;
                 };
                 match update {
-                    Update::DeviceCode(code) => {
-                        run.device = Some(device::Code::new(code, display.clone()));
+                    Update::DeviceCode(code, url) => {
+                        run.device = Some(device::Code::new(code, display.clone(), url));
                         let _ = app::show_main_window(cx);
                     }
                     Update::Progress(p) if run.progress.as_ref() != Some(&p) => run.progress = Some(p),
@@ -529,10 +539,27 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             let stopped = run.stop.cancelled();
             let current = actions.specs.get(&key).is_some_and(|s| s.digest == digest);
             let signed_in = !stopped && current && result.is_ok() && actions.specs[&key].mode == ActionMode::Login;
+            let registration = actions
+                .specs
+                .get(&key)
+                .filter(|s| !stopped && s.mode == ActionMode::Login)
+                .and_then(|s| s.client_endpoint.clone());
             super::external::finish(chip, cx);
             crate::panels::finish(chip, cx);
             refresh(cx);
             if !current {
+                return;
+            }
+            if result.as_ref().is_err_and(|e| e == honeyamp_core::net::account::NEED_CLIENT)
+                && let Some(endpoint) = registration
+                && app::show_main_window(cx).is_ok()
+                && let Some(window) = app::main_window(cx)
+                && window
+                    .update(cx, |main, w, cx| {
+                        main.prompt_login_client(key.0.clone(), digest, endpoint, key.1.clone(), w, cx)
+                    })
+                    .unwrap_or(false)
+            {
                 return;
             }
             if (signed_in || logout) && super::selected_source(cx).is_some_and(|s| s.0 == key.0 && s.1 == digest) {

@@ -175,6 +175,7 @@ impl Place {
 
 /// The which-key panel: the keys it is shown for, and its fade.
 struct WhichKeyPanel {
+    service: Option<honeyamp_core::keymap::Keymap>,
     context: KeyContext,
     typed: Vec<KeyStroke>,
     shown: Tween,
@@ -968,6 +969,9 @@ impl MainWindow {
             return;
         }
         let area = self.area(window, cx);
+        if self.source.active {
+            self.center.update(cx, |_, cx| cx.notify());
+        }
         if !keep_grid_marks(area, self.screen_shown) {
             self.grid.update(cx, |grid, cx| {
                 grid.clear_visual(cx);
@@ -1156,10 +1160,19 @@ impl MainWindow {
             }
         }
         if matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack)
-            && playlists::playing_origin(cx).is_none()
+            && (self.source.active || playlists::playing_origin(cx).is_none())
             && let Some(target @ LinkTarget::Source(..)) = player::with(cx, |p, cx| p.playing_target(Facet::Album, cx))
         {
-            self.show_target(target, window, cx);
+            let track = (command == Command::GotoPlayingTrack)
+                .then(|| {
+                    player::with(cx, |p, _| {
+                        let state = p.snapshot()?.state;
+                        let remote = state.now_playing.as_ref()?.remote.as_ref()?;
+                        Some(LinkTarget::Source((remote.provider.clone(), remote.digest), remote.id.clone(), None))
+                    })
+                })
+                .flatten();
+            self.show_target(track.unwrap_or(target), window, cx);
             return Ok(None);
         }
         if self.source.active && matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack) {
@@ -1188,6 +1201,11 @@ impl MainWindow {
         }
         match command {
             Command::Sync => self.sync_collection(cx),
+            Command::LikePlaying => {
+                if !self.toggle_stream_like(None, cx) {
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+                }
+            }
             Command::Like => {
                 let handled = match area {
                     _ if self.screen_shown => self.toggle_stream_like(None, cx),
@@ -1239,6 +1257,13 @@ impl MainWindow {
             Command::About => self.set_about(true, cx),
             Command::Settings => self.open_settings(window, cx),
             Command::Filter(query) => {
+                if self.source.active {
+                    if query.is_none() && self.source.catalog_search && self.source.searchable_list() {
+                        self.set_source_scope(false, window, cx);
+                    }
+                    self.source.catalog_search = false;
+                    self.center.update(cx, |_, cx| cx.notify());
+                }
                 if let Some(query) = query {
                     self.filter.update(cx, |input, cx| input.set_text(&query, window, cx));
                     if self.source.active {
@@ -1418,7 +1443,9 @@ impl MainWindow {
                 _ => return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-goto-queue"))),
             },
             Command::SearchNext | Command::SearchPrevious => {
-                if !self.filtered || !self.step_match(command == Command::SearchNext, cx) {
+                if self.source.active {
+                    self.step_source_match(command == Command::SearchNext, cx);
+                } else if !self.filtered || !self.step_match(command == Command::SearchNext, cx) {
                     return Err(DispatchError::NoMatches);
                 }
                 self.focus_grid(window, cx);
@@ -1478,7 +1505,6 @@ impl MainWindow {
             }
             Command::GotoPlayingIn(facet) => {
                 let target = player::with(cx, |player, cx| player.playing_target(facet, cx))
-                    .filter(|target| !self.source.active || matches!(target, LinkTarget::Source(..)))
                     .ok_or(DispatchError::NotHere(honeyamp_i18n::tr("app-missing")))?;
                 self.show_target(target, window, cx);
             }
@@ -2193,15 +2219,13 @@ impl MainWindow {
     /// Enter, Escape, clipboard actions or text editing shortcuts.
     pub(crate) fn intercept(event: &gpui::KeystrokeEvent, window: &mut Window, cx: &mut App) {
         let Some(Some(root)) = window.root::<Self>() else { return };
-        if crate::api::device::key(&event.keystroke, cx) {
-            cx.stop_propagation();
-            return;
-        }
         if crate::panels::active(cx) {
             cx.default_global::<keyseq::EnterPress>().release();
             return;
         }
-        if cx.default_global::<keyseq::EnterPress>().consume_repeat(&event.keystroke.key) {
+        if cx.default_global::<keyseq::EnterPress>().consume_repeat(&event.keystroke.key)
+            || crate::api::device::key(&event.keystroke, cx)
+        {
             cx.stop_propagation();
             return;
         }
@@ -2538,18 +2562,38 @@ impl MainWindow {
             && !self.keys.sequence.is_pending()
             && let Some(cmd) = keyseq::source_tab_key(&app::state(cx).config.keymap, context, stroke)
         {
-            dispatch::post(Action::Command(cmd), Origin::Keymap, cx);
+            if cmd == Command::Filter(None) && self.source.searchable_list() {
+                self.set_source_scope(false, window, cx);
+            } else if self.source_shortcut_allowed(KeyContext::Grid, &cmd, cx) {
+                dispatch::post(Action::Command(cmd), Origin::Keymap, cx);
+            }
             cx.stop_propagation();
             return;
         }
         // A key may move the cursor without the grid saying so (within a track list).
         self.schedule_save(cx);
-        let step = self.keys.sequence.feed(&app::state(cx).config.keymap, context, stroke, alternate);
+        let base = &app::state(cx).config.keymap;
+        let service =
+            (self.source.active && self.keys.sequence.is_pending()).then(|| self.source.tab_keys(base, context));
+        let step = self.keys.sequence.feed(service.as_ref().unwrap_or(base), context, stroke, alternate);
         match step {
+            Step::Unhandled
+                if context == KeyContext::Filter
+                    && self.source.searchable_list()
+                    && self.source.can_search()
+                    && stroke == KeyStroke::plain(Key::Tab)
+                    && base.allows_fallback(context, stroke) =>
+            {
+                if !held {
+                    self.set_source_scope(!self.source.catalog_search, window, cx);
+                }
+                cx.stop_propagation();
+            }
             Step::Unhandled
                 if self.source.active
                     && matches!(context, KeyContext::Grid | KeyContext::Album)
-                    && stroke == KeyStroke::plain(Key::Char('A')) =>
+                    && stroke == KeyStroke::plain(Key::Char('A'))
+                    && base.allows_fallback(context, stroke) =>
             {
                 if !held {
                     self.show_active_section(window, cx);
@@ -2567,6 +2611,9 @@ impl MainWindow {
             Step::Run(resolved) => {
                 cx.stop_propagation();
                 for resolved in resolved {
+                    if !self.source_shortcut_allowed(context, &resolved.command, cx) {
+                        continue;
+                    }
                     // Preserve key repeat for ordinary moves. When this press only
                     // revealed the cursor, require a fresh press to start moving.
                     if context == KeyContext::Queue
@@ -2584,6 +2631,8 @@ impl MainWindow {
                         || matches!(
                             resolved.command,
                             Command::SelectionOrder
+                                | Command::Like
+                                | Command::LikePlaying
                                 | Command::ContextMenu
                                 | Command::CopyFile
                                 | Command::CopyOriginal
@@ -2624,6 +2673,9 @@ impl MainWindow {
                 this.update_in(cx, |this, window, cx| {
                     let _work = honeyamp_ui::debug::ui_work(cx, "timer: main key sequence");
                     for resolved in this.keys.sequence.timeout() {
+                        if !this.source_shortcut_allowed(context, &resolved.command, cx) {
+                            continue;
+                        }
                         dispatch::post_counted(
                             resolved.command,
                             resolved.count,
@@ -2667,8 +2719,9 @@ impl MainWindow {
                         let _work = honeyamp_ui::debug::ui_work(cx, "timer: which-key delay");
                         if let Some((context, typed)) = this.keys.sequence.pending() {
                             let shown = Clock::global(cx).tween(0.0, 1.0, Motion::FADE);
-                            this.keys.panel =
-                                Some(WhichKeyPanel { context, typed: typed.to_vec(), shown, closing: false });
+                            let typed = typed.to_vec();
+                            let service = this.source.active.then(|| this.source_shortcuts(context, cx));
+                            this.keys.panel = Some(WhichKeyPanel { service, context, typed, shown, closing: false });
                             cx.notify();
                         }
                     })
@@ -2999,7 +3052,11 @@ impl MainWindow {
             Command::FilterClear | Command::Close => self.clear_filter(window, cx),
             Command::Focus(Area::Grid) | Command::Activate => self.submit_filter(window, cx),
             Command::SearchNext | Command::SearchPrevious => {
-                self.step_match(*command == Command::SearchNext, cx);
+                if self.source.active {
+                    self.step_source_match(*command == Command::SearchNext, cx);
+                } else {
+                    self.step_match(*command == Command::SearchNext, cx);
+                }
             }
             _ => return None,
         }
@@ -3044,7 +3101,9 @@ impl MainWindow {
     ) {
         match event {
             TextInputEvent::Changed => {
-                if !self.source.active {
+                if self.source.active {
+                    self.filter_source_list(window, cx);
+                } else {
                     let text = input.read(cx).text().to_string();
                     player::with(cx, |player, cx| player.filter(&text, cx));
                 }
@@ -3122,10 +3181,17 @@ impl MainWindow {
             self.palette_shown = clock.tween_at(now, self.palette_shown.value(now), 1.0, Motion::POPUP_SHOW);
             context
         };
-        self.palette = match mode {
+        let mut palette = match mode {
             PaletteMode::Commands => Palette::new(context, cx),
             PaletteMode::Keys => Palette::keys(context, cx),
         };
+        if self.source.active {
+            if mode == PaletteMode::Commands {
+                palette.hide_unavailable(|cmd| self.source_shortcut_allowed(context, cmd, cx));
+            }
+            palette.service_keys(self.source_shortcuts(context, cx), cx);
+        }
+        self.palette = palette;
         self.command_open = true;
         self.command.update(cx, |input, cx| input.set_text("", window, cx));
         window.focus(&self.command.read(cx).focus_handle(cx), cx);
@@ -3612,7 +3678,7 @@ impl Render for MainWindow {
                 honeyamp_ui::debug::animate(window, cx, "which-key");
             }
             let keymap = &app::state(cx).config.keymap;
-            let keys = key_sheet::continuations(keymap, panel.context, &panel.typed);
+            let keys = key_sheet::continuations(panel.service.as_ref().unwrap_or(keymap), panel.context, &panel.typed);
             let typed = key_sheet::sequence_text(&panel.typed);
             let shown = panel.shown.value(now);
             let lift = if Clock::global(cx).reduce_motion() { 0.0 } else { (1.0 - shown) * 10.0 };
@@ -3899,6 +3965,7 @@ mod tests {
         let d = KeyStroke::plain(Key::Char('d'));
         assert_eq!(keys.sequence.feed(&map, KeyContext::Queue, d, None), Step::Pending);
         keys.panel = Some(WhichKeyPanel {
+            service: None,
             context: KeyContext::Queue,
             typed: vec![d],
             shown: Tween::fixed(1.0),

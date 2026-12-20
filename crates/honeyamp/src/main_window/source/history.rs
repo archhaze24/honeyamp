@@ -119,8 +119,8 @@ impl History {
         if !matches!(req, Request::Detail { id, cursor: None } if id == ALL) {
             return None;
         }
-        let home = home?;
-        let title = home.recent_title.clone().or_else(|| home.heading.as_ref().map(|h| h.title.clone()))?;
+        let title =
+            home.and_then(|page| page.recent_title.clone()).unwrap_or_else(|| honeyamp_i18n::tr("app-played").into());
         Some(Reply::Page(Box::new(Page {
             queue_ids: Vec::new(),
             items: self.items.clone(),

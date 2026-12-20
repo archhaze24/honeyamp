@@ -205,7 +205,13 @@ open album or the queue, `gcr` follows that track's artist, including a guest ar
 
 ## The live filter
 
-In a music service, `/` searches the catalog when you press Enter. The following shortcuts apply to the local library.
+In a music service, press `/`, Command+F on macOS or Ctrl+F on Windows and Linux.
+Type words from the title or subtitle in any order. Matches appear as honeyamp loads the list.
+Use the arrow keys to select a match and press Enter to focus the results. Press Enter on a track
+to play it in the original list. Esc clears the filter. To [search the catalog](search.md), press Tab
+in the field and then Enter. Home searches the catalog directly.
+
+### Local library
 
 `/`, Command+F on macOS, Ctrl+F on Windows and Linux, or **Search this view** in the title-bar ellipsis opens
 the filter field. As you type, the view keeps only what

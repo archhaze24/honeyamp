@@ -1427,7 +1427,8 @@ mod tests {
         let (_dir, path) = temp();
         let mut store = UserStore::open(&path).unwrap();
         let mut saved = session();
-        let remote = remote_track();
+        let mut remote = remote_track();
+        remote.collection = Some(crate::net::playback::CollectionArt::History);
         assert_eq!((remote.year, remote.disc, remote.number), (Some(2021), Some(2), Some(12)));
         let mut stored = remote.clone();
         stored.artwork = None;

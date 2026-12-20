@@ -26,7 +26,10 @@ impl Browser {
     fn controls(&self, cx: &App) -> Vec<(String, Control)> {
         let Some(loc) = &self.current else { return Vec::new() };
         let mut controls = Vec::new();
-        if !self.history.is_empty() {
+        if loc.native.filter.is_some() {
+            return controls;
+        }
+        if !self.history.is_empty() || self.return_source.is_some() {
             controls.push((tr("source-back").into(), Control::Back));
         }
         controls
@@ -118,7 +121,9 @@ impl MainWindow {
         let Some(source) = &self.source.selected else { return };
         let mut items = Vec::new();
         for (action, label) in api::item_actions(source, cx) {
-            if !subject.allows_action(&action) {
+            if !subject.allows_action(&action)
+                || matches!(action.as_str(), "like" | "unlike") && likes::action(subject) != Some(action.as_str())
+            {
                 continue;
             }
             let label = loc.page.action_labels.get(&action).cloned().unwrap_or(label);
@@ -154,6 +159,36 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.source.selected.as_ref() != Some(provider) {
+            if !api::approved_source(provider, cx) || !api::music_sources(cx).contains_key(&provider.0) {
+                self.notify_error(tr("app-unavailable").into(), cx);
+                return;
+            }
+            let previous =
+                SourceReturn { selected: self.source.selected.clone(), local: !self.source.active, depth: 0 };
+            let provider = provider.clone();
+            let Some(handle) = app::main_window(cx) else { return };
+            api::select_source_then(Some(provider.0.clone()), cx, move |cx| {
+                if api::selected_source(cx).as_ref() == Some(&provider) {
+                    let _ = handle.update(cx, |main, window, cx| {
+                        main.source.return_source = Some(previous);
+                        main.open_source_release(&provider, album, artist, window, cx);
+                    });
+                }
+            });
+            return;
+        }
+        if self.source.descriptor.is_none() && self.source.busy {
+            self.source.pending_detail = Some((album, artist));
+            return;
+        }
+        if !self.source.active {
+            self.enter_source_tab(self.source.tab, true, window, cx);
+            self.source.return_source = Some(SourceReturn { selected: Some(provider.clone()), local: true, depth: 0 });
+        }
+        if let Some(back) = &mut self.source.return_source {
+            back.depth = (self.source.history.len() + usize::from(self.source.current.is_some())).min(32);
+        }
         if let Some(artist) = artist
             && self.source.descriptor.as_ref().is_some_and(|d| d.artist_release)
             && artist.len() + album.len() < 256
@@ -179,7 +214,7 @@ impl MainWindow {
         }
         if self.source.descriptor.is_none() {
             if self.source.busy {
-                self.source.pending_detail = Some(id);
+                self.source.pending_detail = Some((id, None));
             }
             return self.source.busy;
         }
@@ -217,18 +252,18 @@ impl MainWindow {
                 let Some(item) = loc.page.subject.as_deref().cloned() else { return };
                 self.focus_grid(window, cx);
                 self.source.show_loading(None, true, cx);
-                return self.play_source_tracks(vec![item], 0, Command::PlayAlbum, placement, None, cx);
+                return self.play_source_tracks(vec![(item, 0)], 0, Command::PlayAlbum, placement, (None, None), cx);
             }
             Control::Play { shuffle } => {
-                let mut tracks: Vec<_> =
-                    loc.page.items.iter().filter(|i| i.play && i.kind == Kind::Track).cloned().collect();
+                let (mut tracks, _) = super::native::playable_rows(&loc.page.items, 0);
+                let list = loc.queue_list(self.source.listened.session, 0);
                 if shuffle {
                     fastrand::shuffle(&mut tracks);
                 }
                 self.focus_grid(window, cx);
                 self.source.show_loading(None, true, cx);
                 let context = self.source.list_context(0);
-                return self.play_source_tracks(tracks, 0, Command::PlayAlbum, None, context, cx);
+                return self.play_source_tracks(tracks, 0, Command::PlayAlbum, None, (context, list), cx);
             }
             Control::Action(action) => {
                 if let Some(subject) = loc.page.subject.as_deref()
@@ -263,7 +298,7 @@ impl MainWindow {
         let split = controls
             .iter()
             .position(|(_, control)| matches!(control, Control::Play { .. } | Control::Track(_) | Control::Action(_)));
-        let back = usize::from(!self.source.history.is_empty());
+        let back = usize::from(!self.source.history.is_empty() || self.source.return_source.is_some());
         let Some(loc) = self.source.current.as_mut() else { return false };
         if count == 0 {
             return false;
@@ -356,6 +391,9 @@ pub(super) fn header(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<Stateful<Div>> {
+    if loc.native.filter.is_some() {
+        return None;
+    }
     let selected = loc.selected_category();
     let (bar, hover) = hover_surface(if actions { "source-actions" } else { "source-links" }, window, cx, |_, _, _| {});
     let mut bar = bar.flex().flex_wrap().items_center().gap_2().pb_2().when(!actions, |bar| bar.pt_3().flex_none());

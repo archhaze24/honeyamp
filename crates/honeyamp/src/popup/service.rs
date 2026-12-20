@@ -1,6 +1,7 @@
 //! Provider search has its own result identities. Never send these to the local player.
 use super::*;
 use crate::api::{self, SourceId};
+pub(super) use crate::main_window::source::shortcuts::related;
 use honeyamp_i18n::tr;
 use honeyamp_plugins::source::{Item, Kind, Reply, Request};
 use search_popup::{SearchMeta, SearchRow, SearchSection};
@@ -65,13 +66,48 @@ fn accessible(item: &Item) -> bool {
     item.open || (item.play && item.kind == Kind::Track)
 }
 
+fn like_action(item: &Item) -> Option<&'static str> {
+    let action = if item.liked == Some(true) { "unlike" } else { "like" };
+    item.actions.as_ref()?.iter().any(|id| id == action).then_some(action)
+}
+
+pub(super) fn supports(item: Option<&Item>, command: &Command) -> bool {
+    match command {
+        Command::OpenFolder | Command::CopyFile | Command::CopyOriginal => false,
+        Command::ShowInWindow(Some(facet)) => item.and_then(|i| related(i, *facet)).is_some(),
+        Command::ShowInWindow(None) => item.is_some_and(|i| open_id(i).is_some()),
+        Command::Like => item.and_then(like_action).is_some(),
+        Command::QueueAdd | Command::PlayNext => item.is_some_and(|i| plays_result(i, SearchChoice::Enqueue)),
+        Command::PlayFromLine => item.and_then(alternate).is_some(),
+        _ => true,
+    }
+}
+
+fn filter_keys(keys: &mut Keymap, item: Option<&Item>, like: bool) {
+    keys.retain_commands(|context, command| {
+        context != KeyContext::Search
+            || match command {
+                Command::Like => like,
+                _ => supports(item, command),
+            }
+    });
+}
+
+fn open(source: SourceId, id: String, artist: Option<String>, cx: &mut App) {
+    cx.defer(move |cx| {
+        if api::active_library(cx).as_ref() == Some(&source) {
+            let _ = dispatch::open_target(Some(player::LinkTarget::Source(source, id, artist)), cx);
+        }
+    });
+}
+
 pub(super) fn plays_result(item: &Item, choice: SearchChoice) -> bool {
     if choice == SearchChoice::ShowInWindow {
         return false;
     }
     match item.kind {
         Kind::Track => item.play && choice != SearchChoice::PlayFromLine,
-        Kind::Playlist => item.open && choice == SearchChoice::PlayFromLine,
+        Kind::Playlist => item.open && choice != SearchChoice::Play,
         Kind::Artist | Kind::Album => item.open && choice != SearchChoice::PlayFromLine,
         _ => false,
     }
@@ -81,11 +117,16 @@ pub(super) fn alternate(item: &Item) -> Option<&'static str> {
     Some(match item.kind {
         Kind::Artist => "app-open-artist",
         Kind::Track if item.open && item.play => "app-open-track",
+        Kind::Track if item.play && item.album_id.is_some() => "app-open-album",
         Kind::Album if item.artist_id.is_some() => "app-open-artist",
         Kind::Album => "app-open-album",
         Kind::Playlist => "playlist-play",
         _ => return None,
     })
+}
+
+pub(super) fn open_id(item: &Item) -> Option<&str> {
+    if item.open { Some(&item.id) } else { item.album_id.as_deref() }
 }
 
 fn primary_label(item: &Item) -> &'static str {
@@ -305,6 +346,12 @@ impl Service {
         self.hits.get(self.ids.iter().position(|&candidate| candidate == id)?)
     }
 
+    fn like(&self, item: &Item, cx: &App) -> Option<(&'static str, String)> {
+        let name = like_action(item)?;
+        let (_, label) = api::item_actions(&self.source, cx).into_iter().find(|(id, _)| id == name)?;
+        Some((name, label))
+    }
+
     fn sections(&self) -> Vec<SearchSection> {
         let mut sections = Vec::new();
         for (kind, range) in &self.groups {
@@ -313,18 +360,22 @@ impl Service {
                 .iter()
                 .map(|&index| {
                     let item = &self.hits[index];
+                    let label = item
+                        .duration_ms
+                        .map(|ms| honeyamp_ui::format::duration_seconds(ms / 1000))
+                        .unwrap_or_else(|| kind_label(item.kind).into())
+                        .into();
                     SearchRow {
                         id: self.ids[index],
                         title: item.title.clone().into(),
                         explicit: item.explicit,
                         subtitle: item.subtitle.clone().unwrap_or_default().into(),
                         matches: Vec::new(),
-                        meta: SearchMeta::Text(
-                            item.duration_ms
-                                .map(|ms| honeyamp_ui::format::duration_seconds(ms / 1000))
-                                .unwrap_or_else(|| kind_label(item.kind).into())
-                                .into(),
-                        ),
+                        meta: if plays_result(item, SearchChoice::Enqueue) {
+                            SearchMeta::Text(label)
+                        } else {
+                            SearchMeta::OpenOnly(label)
+                        },
                         action: tr(primary_label(item)).into(),
                         round: item.kind == Kind::Artist,
                         colors: honeyamp_ui::album_grid::fallback_colors(self.ids[index] as usize),
@@ -350,6 +401,7 @@ impl PopupWindow {
         // A click from the last frame must never resolve to a different source's row.
         let next_id = self.service.as_ref().map_or(1, |s| s.next_id);
         if self.current_service(cx).is_none() {
+            self.result_actions = None;
             self.popup.update(cx, |popup, cx| popup.service_results(Vec::new(), "", true, cx));
             self.service = Some(Service::new(source, cx));
         }
@@ -503,43 +555,84 @@ impl PopupWindow {
         service.hit(id)
     }
 
+    pub(super) fn service_keys(&self, cx: &App) -> Keymap {
+        let mut keys = app::state(cx).config.keymap.clone();
+        let item = self.service_selection(cx);
+        let like = item.and_then(|item| self.current_service(cx)?.like(item, cx)).is_some();
+        filter_keys(&mut keys, item, like);
+        keys
+    }
+
+    pub(super) fn service_related(&self, id: u64, facet: Facet, cx: &mut App) -> bool {
+        let Some(service) = self.current_service(cx) else { return false };
+        let Some(target) = service.hit(id).and_then(|item| related(item, facet)) else { return false };
+        open(service.source.clone(), target.to_owned(), None, cx);
+        true
+    }
+
+    pub(super) fn service_like(&mut self, id: u64, expected: Option<&str>, cx: &mut Context<Self>) -> bool {
+        let Some(service) = self.current_service(cx) else { return false };
+        let Some(item) = service.hit(id) else { return false };
+        let Some((action, _)) = service.like(item, cx) else { return false };
+        if expected.is_some_and(|name| name != action) {
+            return false;
+        }
+        if let Err(error) = api::subject_action(&service.source, item.clone(), action, cx) {
+            ToastSlot::show(self, |this| &mut this.toast, ToastText::Error(sentence(&error).into()), STATE_TIME, cx);
+            return false;
+        }
+        true
+    }
+
     pub(super) fn service_menu(&self, id: u64, cx: &Context<Self>) -> Option<(&'static str, Vec<MenuItem>)> {
         let service = self.current_service(cx)?;
         let item = service.hit(id)?;
-        let action = |label, command: Command, choice| {
+        let declared = service.like(item, cx);
+        let like = declared.as_ref().map(|(name, _)| *name);
+        let action = |label: gpui::SharedString, command: Command| {
             let hint = mouse::shortcut_hint(cx, KeyContext::Search, &command);
             let host = cx.weak_entity();
-            MenuItem::new(tr(label), hint, move |window, cx| {
+            MenuItem::new(label, hint, move |window, cx| {
                 let _ = host.update(cx, |popup, cx| {
-                    if !popup.is_hiding() && popup.menu_result == Some(id) && popup.activate_service(id, choice, cx) {
+                    if popup.is_hiding() || popup.menu_result != Some(id) || popup.popup.read(cx).result(id).is_none() {
+                        return;
+                    }
+                    let done = match command {
+                        Command::Activate => popup.activate_service(id, SearchChoice::Play, cx),
+                        Command::PlayFromLine => popup.activate_service(id, SearchChoice::PlayFromLine, cx),
+                        Command::PlayNext => popup.activate_service(id, SearchChoice::PlayNext, cx),
+                        Command::QueueAdd => popup.activate_service(id, SearchChoice::Enqueue, cx),
+                        Command::ShowInWindow(None) => popup.activate_service(id, SearchChoice::ShowInWindow, cx),
+                        Command::ShowInWindow(Some(facet)) => popup.service_related(id, facet, cx),
+                        Command::Like => popup.service_like(id, like, cx),
+                        _ => false,
+                    };
+                    if done {
                         popup.hide(window, cx);
                     }
                 });
             })
         };
-        let mut items = Vec::new();
-        if plays_result(item, SearchChoice::Play) {
-            items.extend([
-                action(primary_label(item), Command::Activate, SearchChoice::Play),
-                action("app-play-next", Command::PlayNext, SearchChoice::PlayNext),
-                action("app-enqueue", Command::QueueAdd, SearchChoice::Enqueue),
-            ]);
+        let mut items = vec![action(tr(primary_label(item)).into(), Command::Activate)];
+        if let Some(label) = alternate(item) {
+            items.push(action(tr(label).into(), Command::PlayFromLine));
         }
-        if item.open || item.album_id.is_some() {
-            let primary = !plays_result(item, SearchChoice::Play);
-            let open = if primary {
-                Command::Activate
-            } else if item.open {
-                Command::PlayFromLine
-            } else {
-                Command::ShowInWindow(None)
-            };
-            let label = if primary { primary_label(item) } else { alternate(item).unwrap_or("app-open-album") };
-            items.push(action(label, open, SearchChoice::ShowInWindow));
-            if plays_result(item, SearchChoice::PlayFromLine)
-                && let Some(label) = alternate(item)
-            {
-                items.push(action(label, Command::PlayFromLine, SearchChoice::PlayFromLine));
+        if plays_result(item, SearchChoice::Enqueue) {
+            items.push(action(tr("app-play-next").into(), Command::PlayNext));
+            items.push(action(tr("app-enqueue").into(), Command::QueueAdd));
+        }
+        if let Some((_, label)) = declared {
+            items.push(action(label.into(), Command::Like));
+        }
+        for (facet, label) in
+            [(None, "app-window"), (Some(Facet::Album), "app-show-album"), (Some(Facet::Artist), "app-show-artist")]
+        {
+            let command = Command::ShowInWindow(facet);
+            if matches!((item.kind, facet), (Kind::Album, Some(Facet::Album)) | (Kind::Artist, Some(Facet::Artist))) {
+                continue;
+            }
+            if supports(Some(item), &command) {
+                items.push(action(tr(label).into(), command));
             }
         }
         Some((kind_label(item.kind), items))
@@ -558,23 +651,14 @@ impl PopupWindow {
             };
             api::play_service_hit(service.source.clone(), item.clone(), placement, cx);
         } else {
-            if matches!(choice, SearchChoice::PlayNext | SearchChoice::Enqueue) {
+            if matches!(choice, SearchChoice::PlayNext | SearchChoice::Enqueue)
+                || (choice == SearchChoice::PlayFromLine && alternate(item).is_none())
+            {
                 return false;
             }
-            let id = if item.open {
-                item.id.clone()
-            } else if let Some(id) = &item.album_id {
-                id.clone()
-            } else {
-                return false;
-            };
+            let Some(id) = open_id(item).map(str::to_owned) else { return false };
             let artist = (item.kind == Kind::Album).then(|| item.artist_id.clone()).flatten();
-            let source = service.source.clone();
-            cx.defer(move |cx| {
-                if api::active_library(cx).as_ref() == Some(&source) {
-                    let _ = dispatch::open_target(Some(player::LinkTarget::Source(source, id, artist)), cx);
-                }
-            });
+            open(service.source.clone(), id, artist, cx);
         }
         true
     }
@@ -590,6 +674,61 @@ mod tests {
             "id": id, "kind": "track", "title": "Синий свет", "subtitle": "Night Sky", "play": true
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn service_facets_require_a_page_or_a_link() {
+        let mut item = track("one");
+        let available = |i: &Item, facet| supports(Some(i), &Command::ShowInWindow(Some(facet)));
+        assert!(!available(&item, Facet::Album));
+        assert!(!available(&item, Facet::Artist));
+        assert!(!supports(Some(&item), &Command::PlayFromLine));
+        item.album_id = Some("album".into());
+        item.artist_id = Some("artist".into());
+        assert_eq!(related(&item, Facet::Album), Some("album"));
+        assert_eq!(related(&item, Facet::Artist), Some("artist"));
+        assert!(!available(&item, Facet::Year));
+        assert!(!available(&item, Facet::Genre));
+        item.open = true;
+        item.kind = Kind::Album;
+        assert_eq!(related(&item, Facet::Album), Some("one"));
+        item.kind = Kind::Artist;
+        assert_eq!(related(&item, Facet::Artist), Some("one"));
+    }
+
+    #[test]
+    fn service_help_keeps_custom_bindings_only_for_available_actions() {
+        let mut keys = honeyamp_core::config::Config::from_toml(
+            r#"[keymap.search]
+"<D-1>" = ""
+"<C-y>" = "open-in-window album"
+"<C-u>" = "like"
+"#,
+        )
+        .unwrap()
+        .config
+        .keymap;
+        let mut item = track("one");
+        item.album_id = Some("album".into());
+        filter_keys(&mut keys, Some(&item), false);
+        let hint = |command| shortcut_hint(&keys, KeyContext::Search, command);
+        let album = hint(Command::ShowInWindow(Some(Facet::Album))).unwrap();
+        assert!(album.modifiers.control);
+        assert!(hint(Command::ShowInWindow(Some(Facet::Artist))).is_none());
+        assert!(hint(Command::ShowInWindow(Some(Facet::Year))).is_none());
+        assert!(hint(Command::Like).is_none());
+    }
+
+    #[test]
+    fn service_likes_require_the_action_for_the_current_state() {
+        let mut item = track("one");
+        assert_eq!(like_action(&item), None);
+        item.actions = Some(vec!["like".into()]);
+        assert_eq!(like_action(&item), Some("like"));
+        item.liked = Some(true);
+        assert_eq!(like_action(&item), None);
+        item.actions = Some(vec!["unlike".into()]);
+        assert_eq!(like_action(&item), Some("unlike"));
     }
 
     #[test]
@@ -613,9 +752,24 @@ mod tests {
         item.kind = Kind::Playlist;
         assert!(!plays_result(&item, SearchChoice::Play));
         assert!(plays_result(&item, SearchChoice::PlayFromLine));
+        assert!(plays_result(&item, SearchChoice::Enqueue));
+        assert!(plays_result(&item, SearchChoice::PlayNext));
         item.kind = Kind::Track;
         item.play = true;
         assert!(!plays_result(&item, SearchChoice::PlayFromLine));
+    }
+
+    #[test]
+    fn a_track_without_its_own_page_opens_its_album_when_available() {
+        let mut item = track("one");
+        assert_eq!(open_id(&item), None);
+        assert_eq!(alternate(&item), None);
+        item.album_id = Some("album".into());
+        assert_eq!(open_id(&item), Some("album"));
+        assert_eq!(alternate(&item), Some("app-open-album"));
+        item.open = true;
+        assert_eq!(open_id(&item), Some("one"));
+        assert_eq!(alternate(&item), Some("app-open-track"));
     }
 
     #[test]

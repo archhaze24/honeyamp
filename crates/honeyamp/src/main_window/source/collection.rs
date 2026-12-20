@@ -1,7 +1,7 @@
 //! Resolve a small window of liked tracks as the queue runs low.
 use super::*;
 use honeyamp_core::{
-    net::playback::QueueContext,
+    net::playback::{QueueContext, QueueList},
     player::{Playback as Status, PlayerState},
     queue::{EntryId, Shuffle},
     store::PlaylistTrack,
@@ -16,13 +16,35 @@ impl Global for Pending {}
 
 struct Fill {
     group: Arc<QueueContext>,
-    ids: Vec<(usize, String)>,
+    ids: Vec<PendingTrack>,
     shuffled: bool,
     request: Option<(u64, Arc<()>)>,
     failed_entry: Option<u64>,
 }
 
-pub(super) fn remaining(ids: &[String], rows: &[Item]) -> Vec<String> {
+#[derive(Debug, PartialEq)]
+pub(super) struct PendingTrack {
+    position: usize,
+    id: String,
+    occurrence: usize,
+}
+
+pub(crate) fn detail_list(id: &str, session: u64) -> QueueList {
+    QueueList { session, id: id.into(), tab: false, section: None, collection: None }
+}
+
+// Number rows in source order before shuffling, rotating or batching them.
+pub(crate) fn occurrences<'a>(ids: impl Iterator<Item = &'a str>) -> impl Iterator<Item = usize> {
+    let mut counts = HashMap::new();
+    ids.map(move |id| {
+        let next = counts.entry(id).or_insert(0);
+        let n = *next;
+        *next += 1;
+        n
+    })
+}
+
+pub(super) fn remaining(ids: &[String], rows: &[Item]) -> Vec<PendingTrack> {
     // Unavailable rows may be absent from the playable list. Match each occurrence
     // in sequence so a repeated ID cannot rewind the queue.
     if rows.is_empty() {
@@ -34,62 +56,68 @@ pub(super) fn remaining(ids: &[String], rows: &[Item]) -> Vec<String> {
             return Vec::new();
         }
     }
-    rest.as_slice().to_vec()
+    let suffix = rest.as_slice();
+    let numbers = occurrences(rows.iter().map(|row| row.id.as_str()).chain(suffix.iter().map(String::as_str)));
+    suffix
+        .iter()
+        .zip(numbers.skip(rows.len()))
+        .enumerate()
+        .map(|(position, (id, occurrence))| PendingTrack { position, id: id.clone(), occurrence })
+        .collect()
 }
 
-pub(super) fn queued_entry(source: &api::SourceId, rows: &[Item], index: usize, cx: &mut App) -> Option<EntryId> {
+pub(super) fn queued_entry(
+    source: &api::SourceId,
+    list: &QueueList,
+    rows: &[Item],
+    index: usize,
+    cx: &mut App,
+) -> Option<EntryId> {
     let snapshot = player::with(cx, |p, _| p.snapshot())?;
-    let fill = cx.try_global::<Pending>()?.0.as_ref()?;
     if snapshot.state.playing_library.as_ref() != Some(&source.0) {
         return None;
     }
     let tracks = snapshot.state.queue.albums.iter().flat_map(|block| &block.tracks);
-    let tracks = tracks.filter_map(|row| Some((row.entry, row.remote.as_deref()?)));
-    fill.entry(source, rows, index, tracks)
+    entry(source, list, rows, index, tracks.filter_map(|row| Some((row.entry, row.remote.as_deref()?))))
 }
 
-pub(super) fn schedule(group: Arc<QueueContext>, ids: Vec<String>, cx: &mut App) {
-    cx.default_global::<Pending>().0 = Some(Fill {
-        group,
-        ids: ids.into_iter().enumerate().collect(),
-        shuffled: false,
-        request: None,
-        failed_entry: None,
-    });
+fn entry<'a>(
+    source: &api::SourceId,
+    list: &QueueList,
+    rows: &[Item],
+    index: usize,
+    mut tracks: impl Iterator<Item = (EntryId, &'a Remote)>,
+) -> Option<EntryId> {
+    let id = &rows.get(index).filter(|row| row.play && row.kind == Kind::Track)?.id;
+    let occurrence = rows[..index].iter().filter(|row| row.play && row.kind == Kind::Track && row.id == *id).count();
+    tracks.find_map(|(entry, track)| {
+        let (origin, n) = track.queue_origin.as_ref()?;
+        (track.provider == source.0
+            && track.digest == source.1
+            && track.id == *id
+            && *n == occurrence
+            && **origin == *list)
+            .then_some(entry)
+    })
+}
+
+pub(super) fn schedule(group: Arc<QueueContext>, ids: Vec<PendingTrack>, cx: &mut App) {
+    cx.default_global::<Pending>().0 = Some(Fill { group, ids, shuffled: false, request: None, failed_entry: None });
 }
 
 impl Fill {
-    fn entry<'a>(
-        &self,
-        source: &api::SourceId,
-        rows: &[Item],
-        index: usize,
-        tracks: impl Iterator<Item = (EntryId, &'a Remote)>,
-    ) -> Option<EntryId> {
-        let id = &rows.get(index)?.id;
-        let occurrence =
-            rows[..index].iter().filter(|row| row.play && row.kind == Kind::Track && row.id == *id).count();
-        tracks
-            .filter(|(_, track)| {
-                track.provider == source.0
-                    && track.digest == source.1
-                    && track.id == *id
-                    && track.queue_context.as_ref().is_some_and(|group| Arc::ptr_eq(group, &self.group))
-            })
-            .nth(occurrence)
-            .map(|(entry, _)| entry)
-    }
-
     fn resolve(&mut self, seed: &Remote, rows: Vec<PlaylistTrack>) -> Option<Vec<Arc<Remote>>> {
         let count = rows.len();
         let mut tracks = Vec::new();
-        for row in rows {
+        for (row, pending) in rows.into_iter().zip(&self.ids) {
             let PlaylistTrack::Stream(mut track) = row else { continue };
             if track.provider != seed.provider || track.digest != seed.digest {
                 return None;
             }
             let item = Arc::make_mut(&mut track);
             item.queue_context = Some(self.group.clone());
+            item.collection = seed.collection;
+            item.queue_origin = seed.queue_origin.as_ref().map(|(list, _)| (list.clone(), pending.occurrence));
             item.liked = Some(true);
             tracks.push(track);
         }
@@ -105,7 +133,7 @@ impl Fill {
             if shuffled {
                 fastrand::shuffle(&mut self.ids);
             } else {
-                self.ids.sort_unstable_by_key(|i| i.0);
+                self.ids.sort_unstable_by_key(|i| i.position);
             }
         }
         if self.request.as_ref().is_some_and(|(id, _)| *id == tail) {
@@ -147,14 +175,24 @@ fn fetch(seed: Arc<Remote>, tail: u64, entry: u64, skips: usize, cx: &mut App) {
         .ids
         .iter()
         .take(BATCH)
-        .map(|(_, id)| PlaylistTrack::Provider { provider: seed.provider.clone(), id: id.clone() })
+        .map(|row| PlaylistTrack::Provider { provider: seed.provider.clone(), id: row.id.clone() })
         .collect();
     let token = Arc::new(());
     let task = Arc::downgrade(&token);
     fill.request = Some((tail, token));
     let resolve = api::collection_resolver(cx, task.clone());
+    let session = seed.queue_origin.as_ref().map(|(list, _)| ((seed.provider.clone(), seed.digest), list.session));
     cx.spawn(async move |cx| {
-        let result = cx.background_spawn(async move { resolve(batch) }).await;
+        let result = cx
+            .background_spawn(async move {
+                let current =
+                    || session.as_ref().is_none_or(|(source, epoch)| api::source_session(source) == Some(*epoch));
+                if !current() {
+                    return None;
+                }
+                resolve(batch).filter(|_| current())
+            })
+            .await;
         cx.update(|cx| {
             if task.upgrade().is_none() {
                 return;
@@ -198,7 +236,9 @@ mod tests {
     fn fill() -> Fill {
         Fill {
             group: Arc::new(QueueContext { name: "Likes".into(), subtitle: None, portrait: None }),
-            ids: (0..50).map(|i| (i, format!("track:{i}"))).collect(),
+            ids: (0..50)
+                .map(|i| super::PendingTrack { position: i, id: format!("track:{i}"), occurrence: 0 })
+                .collect(),
             shuffled: false,
             request: None,
             failed_entry: None,
@@ -209,8 +249,35 @@ mod tests {
     fn index_skips_unavailable_rows_and_matches_repeated_ids_in_order() {
         let ids = ["a", "missing", "b", "a", "c"].map(String::from);
         let row = |id| serde_json::from_value(json!({"id":id,"kind":"track","title":"Song","play":true})).unwrap();
-        assert_eq!(remaining(&ids, &[row("a"), row("b"), row("a")]), ["c"]);
+        assert_eq!(
+            remaining(&ids, &[row("a"), row("b"), row("a")]),
+            [super::PendingTrack { position: 0, id: "c".into(), occurrence: 0 }]
+        );
         assert!(remaining(&ids, &[row("other"), row("a")]).is_empty());
+    }
+
+    #[test]
+    fn shuffled_continuations_keep_the_original_occurrence_across_batches() {
+        let mut fill = fill();
+        let ids = ["a", "missing", "a", "a"].map(String::from);
+        let row = serde_json::from_value(json!({"id":"a","kind":"track","title":"A","play":true})).unwrap();
+        fill.ids = remaining(&ids, &[row]);
+        fill.ids.reverse();
+        let list = Arc::new(super::detail_list("likes", 7));
+        let mut seed = Remote::from_metadata(
+            "test".into(),
+            [1; 32],
+            "a".into(),
+            serde_json::from_value(json!({
+                "artist":"A","album":"B","title":"T","extension":"mp3","duration_ms":1000
+            }))
+            .unwrap(),
+        );
+        seed.queue_origin = Some((list.clone(), 0));
+        for expected in [2, 1] {
+            let tracks = fill.resolve(&seed, vec![PlaylistTrack::Stream(Arc::new(seed.clone()))]).unwrap();
+            assert_eq!(tracks[0].queue_origin, Some((list.clone(), expected)));
+        }
     }
 
     #[test]
@@ -224,10 +291,10 @@ mod tests {
             assert!(fill.prepare(tail, 1, shuffled));
             assert!(weak.upgrade().is_none());
         }
-        let removed = fill.ids.drain(..BATCH).map(|(i, _)| i).collect::<Vec<_>>();
+        let removed = fill.ids.drain(..BATCH).map(|row| row.position).collect::<Vec<_>>();
         assert!(fill.prepare(2, 1, false));
         assert_eq!(
-            fill.ids.iter().map(|(i, _)| *i).collect::<Vec<_>>(),
+            fill.ids.iter().map(|row| row.position).collect::<Vec<_>>(),
             (0..50).filter(|i| !removed.contains(i)).collect::<Vec<_>>()
         );
         fill.failed_entry = Some(1);
@@ -237,8 +304,8 @@ mod tests {
 
     #[test]
     fn jump_matches_the_liked_queue_and_the_selected_occurrence() {
-        let mut fill = fill();
-        fill.ids.clear();
+        let list =
+            Arc::new(super::QueueList { session: 7, id: "album".into(), tab: false, section: None, collection: None });
         let source = ("test".to_owned(), [1; 32]);
         let mut track = Remote::from_metadata(
             source.0.clone(),
@@ -249,17 +316,21 @@ mod tests {
             }))
             .unwrap(),
         );
-        track.queue_context = Some(fill.group.clone());
+        track.queue_origin = Some((list.clone(), 0));
         let mut other = track.clone();
-        other.queue_context = Some(Arc::new((*fill.group).clone()));
-        let tracks = [(EntryId(1), &other), (EntryId(2), &track), (EntryId(3), &track)];
+        other.queue_origin = Some((list.clone(), 1));
+        let tracks = [(EntryId(3), &other), (EntryId(2), &track)];
         let row =
             |play| serde_json::from_value(json!({"id":"same","kind":"track","title":"Song","play":play})).unwrap();
         let rows = [row(true), row(false), row(true), row(true)];
-        assert_eq!(fill.entry(&source, &rows, 0, tracks.into_iter()), Some(EntryId(2)));
-        assert_eq!(fill.entry(&source, &rows, 2, tracks.into_iter()), Some(EntryId(3)));
-        assert_eq!(fill.entry(&source, &rows, 3, tracks.into_iter()), None);
-        assert_eq!(fill.entry(&("test".into(), [2; 32]), &rows, 0, tracks.into_iter()), None);
+        let find = |list: &super::QueueList, index| super::entry(&source, list, &rows, index, tracks.into_iter());
+        assert_eq!(find(&list, 0), Some(EntryId(2)));
+        assert_eq!(find(&list, 2), Some(EntryId(3)));
+        assert_eq!(find(&list, 3), None);
+        assert_eq!(find(&super::QueueList { session: 8, ..(*list).clone() }, 0), None);
+        assert_eq!(find(&super::QueueList { section: Some("Other".into()), ..(*list).clone() }, 0), None);
+        assert_eq!(super::entry(&source, &list, &rows, 0, tracks[..1].iter().copied()), None);
+        assert_eq!(super::entry(&("test".into(), [2; 32]), &list, &rows, 0, tracks.into_iter()), None);
     }
 
     #[test]
@@ -289,6 +360,6 @@ mod tests {
             .unwrap();
         assert_eq!(tracks.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["track:0", "track:2"]);
         assert!(tracks.iter().all(|t| Arc::ptr_eq(t.queue_context.as_ref().unwrap(), &fill.group)));
-        assert_eq!(fill.ids[0].1, "track:3");
+        assert_eq!(fill.ids[0].id, "track:3");
     }
 }

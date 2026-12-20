@@ -59,7 +59,7 @@ pub struct PopupWindow {
     was_active: bool,
     keys: KeySequencer,
     related: Vec<(Facet, RelatedHint)>,
-    result_actions: Option<(Option<&'static str>, bool)>,
+    result_actions: Option<(Option<&'static str>, bool, bool)>,
     /// Ends a pending key sequence; replaced by every key.
     key_timer: Option<Task<()>>,
     /// Removes the window once the popup has faded out; dropped if it comes back.
@@ -238,6 +238,13 @@ impl PopupWindow {
             PaletteMode::Commands => Palette::new(KeyContext::Search, cx),
             PaletteMode::Keys => Palette::keys(KeyContext::Search, cx),
         };
+        if self.service.is_some() {
+            if mode == PaletteMode::Commands {
+                let item = self.service_selection(cx);
+                opened.hide_unavailable(|cmd| service::supports(item, cmd));
+            }
+            opened.service_keys(self.service_keys(cx), cx);
+        }
         opened.refresh(rest, cx);
         self.palette = Some(opened);
         player::with(cx, |player, _| player.end_search());
@@ -454,6 +461,7 @@ impl PopupWindow {
             return;
         }
         if self.service.take().is_some() {
+            self.result_actions = None;
             self.refresh_result_hints(cx);
             self.popup.update(cx, |popup, cx| {
                 popup.set_results_pending(false, cx);
@@ -577,19 +585,25 @@ impl PopupWindow {
         let shortcut = |wanted| shortcut_hint(keymap, KeyContext::Search, wanted);
         let selected = self.service_selection(cx);
         let alternate = selected.and_then(service::alternate);
-        let queue = selected.is_none_or(|item| service::plays_result(item, SearchChoice::Enqueue));
-        if self.result_actions == Some((alternate, queue)) {
+        let queue =
+            self.service.is_none() || selected.is_some_and(|item| service::plays_result(item, SearchChoice::Enqueue));
+        let open = self.service.is_none() || selected.is_some_and(|item| service::open_id(item).is_some());
+        if self.result_actions == Some((alternate, queue, open)) {
             return;
         }
-        self.result_actions = Some((alternate, queue));
+        self.result_actions = Some((alternate, queue, open));
         let hints = SearchShortcutHints {
             field: field_shortcuts(keymap, KeyContext::Search),
             play: shortcut(Command::Activate),
             enqueue: if queue { shortcut(Command::QueueAdd) } else { None },
             play_next: if queue { shortcut(Command::PlayNext) } else { None },
-            show_in_window: shortcut(Command::ShowInWindow(None)),
+            show_in_window: if open { shortcut(Command::ShowInWindow(None)) } else { None },
             alternate: alternate.map(honeyamp_i18n::tr),
-            play_from_line: shortcut(Command::PlayFromLine),
+            play_from_line: if self.service.is_none() || alternate.is_some() {
+                shortcut(Command::PlayFromLine)
+            } else {
+                None
+            },
             row_play: std::array::from_fn(|index| shortcut(Command::PickResult { row: index as u8 + 1, queue: false })),
             row_enqueue: std::array::from_fn(|index| {
                 shortcut(Command::PickResult { row: index as u8 + 1, queue: true })
@@ -735,7 +749,16 @@ impl PopupWindow {
     fn refresh_related(&mut self, cx: &mut Context<Self>) {
         if self.service.is_some() {
             self.refresh_result_hints(cx);
-            self.popup.update(cx, |popup, cx| popup.set_related(Vec::new(), cx));
+            let selected = self.service_selection(cx);
+            let related = self
+                .related
+                .iter()
+                .filter_map(|(facet, hint)| {
+                    service::related(selected?, *facet)?;
+                    Some(RelatedHint { available: true, ..hint.clone() })
+                })
+                .collect();
+            self.popup.update(cx, |popup, cx| popup.set_related(related, cx));
             return;
         }
         let selected = self.popup.read(cx).selected_id();
@@ -758,6 +781,12 @@ impl PopupWindow {
     /// album; a result without a year) leaves the key doing nothing.
     fn show_related(&mut self, facet: Facet, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.popup.read(cx).selected_id() else { return };
+        if self.service.is_some() || crate::api::active_library(cx).is_some() {
+            if self.service_related(id, facet, cx) {
+                self.hide(window, cx);
+            }
+            return;
+        }
         let pick = Pick::SearchResult { id };
         if player::with(cx, |player, cx| player.locate_related(pick, facet, cx)).is_none() {
             return;
@@ -827,22 +856,6 @@ impl PopupWindow {
             }
         }
         let context = if command_mode { KeyContext::CommandLine } else { KeyContext::Search };
-        if !command_mode
-            && let Some(source) = crate::api::active_library(cx)
-            && self.current_service(cx).is_some()
-            && !self.keys.is_pending()
-            && let Some(command) = keyseq::source_tab_key(&app::state(cx).config.keymap, context, stroke)
-        {
-            self.hide(window, cx);
-            cx.defer(move |cx| {
-                if crate::api::active_library(cx).as_ref() == Some(&source)
-                    && app::show_main_window_with_browse_restore(false, cx).is_ok()
-                {
-                    dispatch::post(Action::Command(command), Origin::Popup, cx);
-                }
-            });
-            return true;
-        }
         let step = self.keys.feed(&app::state(cx).config.keymap, context, stroke, alternate);
         let taken = match step {
             Step::Unhandled => false,
@@ -891,11 +904,7 @@ impl PopupWindow {
     /// Carries out a command bound in the `search` context. What the popup has no
     /// use for goes to the dispatcher.
     fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
-        if self.service.is_some()
-            && matches!(
-                command,
-                Command::OpenFolder | Command::CopyFile | Command::CopyOriginal | Command::ShowInWindow(Some(_))
-            )
+        if self.service.is_some() && matches!(command, Command::OpenFolder | Command::CopyFile | Command::CopyOriginal)
         {
             return;
         }
@@ -905,6 +914,7 @@ impl PopupWindow {
         if matches!(
             command,
             Command::Activate
+                | Command::Like
                 | Command::ContextMenu
                 | Command::QueueAdd
                 | Command::PlayNext
@@ -925,6 +935,13 @@ impl PopupWindow {
                 }
             }
             Command::CopySelection => self.copy_selection(cx),
+            Command::Like if self.service.is_some() => {
+                if let Some(id) = popup.read(cx).selected_id()
+                    && self.service_like(id, None, cx)
+                {
+                    self.hide(window, cx);
+                }
+            }
             Command::OpenFolder => {
                 if let Some(id) = popup.read(cx).selected_id() {
                     let pick = Pick::SearchResult { id };

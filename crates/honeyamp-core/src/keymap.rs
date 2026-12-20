@@ -214,6 +214,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<D-S-f>", "search"),
     (Context::Global, "<D-S-p>", "command-palette"),
     (Context::Global, "<D-l>", "goto-playing"),
+    (Context::Global, "<D-S-l>", "like-playing"),
     (Context::Global, "<D-Right>", "next"),
     (Context::Global, "<D-Left>", "previous"),
     (Context::Global, "<D-Up>", "volume +5"),
@@ -591,6 +592,7 @@ pub struct Keymap {
     platform: Platform,
     leader: KeyStroke,
     bindings: BTreeMap<Context, BTreeMap<KeySequence, Command>>,
+    unbound: std::collections::BTreeSet<(Context, KeySequence)>,
 }
 
 impl Default for Keymap {
@@ -614,7 +616,7 @@ impl Keymap {
                 bindings.entry(context).or_default().insert(platform.sequence(tokens.resolve(leader)), command);
             }
         }
-        Keymap { platform, leader: platform.stroke(leader), bindings }
+        Keymap { platform, leader: platform.stroke(leader), bindings, unbound: Default::default() }
     }
 
     /// Builds the keymap of the config file: the defaults, with the file's leader, changed
@@ -669,6 +671,7 @@ impl Keymap {
                     table.insert(keys, command);
                 } else {
                     table.remove(&keys);
+                    keymap.unbound.insert((context, keys));
                 }
             }
         }
@@ -698,6 +701,30 @@ impl Keymap {
     /// The bindings of one context (without the global ones), in key order.
     pub fn bindings(&self, context: Context) -> impl Iterator<Item = (&KeySequence, &Command)> {
         self.bindings.get(&context).into_iter().flatten()
+    }
+
+    /// Whether a built-in single-key fallback is free and was not disabled by the user.
+    pub fn allows_fallback(&self, context: Context, key: KeyStroke) -> bool {
+        self.lookup(context, &[key]) == KeyMatch::None && !self.unbound.contains(&(context, KeySequence(vec![key])))
+    }
+
+    /// Add a contextual default without replacing a binding or a longer sequence.
+    pub fn fallback(&mut self, context: Context, keys: &str, command: Command) {
+        let Ok(keys) = self.resolve(keys) else { return };
+        if !context.is_text_input()
+            && !self.unbound.contains(&(context, keys.clone()))
+            && !self.unbound.contains(&(Context::Global, keys.clone()))
+            && self.lookup(context, keys.strokes()) == KeyMatch::None
+        {
+            self.bindings.entry(context).or_default().insert(keys, command);
+        }
+    }
+
+    /// Project the configured shortcuts onto the actions available in a view.
+    pub fn retain_commands(&mut self, mut keep: impl FnMut(Context, &mut Command) -> bool) {
+        for (&context, bindings) in &mut self.bindings {
+            bindings.retain(|_, command| keep(context, command));
+        }
     }
 
     /// Physical shortcuts reachable in this context, local bindings first, followed by
@@ -779,6 +806,34 @@ mod tests {
 
     fn leader() -> KeyStroke {
         DEFAULT_LEADER.parse().expect("a valid leader")
+    }
+
+    #[test]
+    fn service_shortcuts_respect_remaps_unbinds_and_longer_sequences() {
+        for platform in [
+            Platform::Mac,
+            Platform::Pc(CommandModifier::Alt),
+            Platform::Pc(CommandModifier::Ctrl),
+            Platform::Pc(CommandModifier::Super),
+        ] {
+            let mut raw = RawKeymap::default();
+            raw.grid.insert("g f".into(), "next".into());
+            raw.global.insert("g o".into(), String::new());
+            raw.grid.insert("g u x".into(), "previous".into());
+            let mut map = Keymap::from_raw_for(&raw, platform).unwrap();
+            for context in [Context::Grid, Context::Queue, Context::Search] {
+                for seq in ["g o", "g f", "g u"] {
+                    map.fallback(context, seq, Command::View("Home".into()));
+                }
+            }
+            assert_eq!(map.lookup(Context::Grid, &keys("g f")), KeyMatch::Command(&Command::Next));
+            assert_eq!(map.lookup(Context::Grid, &keys("g o")), KeyMatch::None);
+            assert_eq!(map.lookup(Context::Grid, &keys("g u")), KeyMatch::Pending);
+            assert_eq!(map.lookup(Context::Queue, &keys("g f")), KeyMatch::Command(&Command::View("Home".into())));
+            assert_eq!(map.lookup(Context::Search, &keys("g f")), KeyMatch::None);
+            map.retain_commands(|_, cmd| !matches!(cmd, Command::View(_)));
+            assert_eq!(map.lookup(Context::Queue, &keys("g f")), KeyMatch::None);
+        }
     }
 
     #[test]
@@ -1035,12 +1090,23 @@ mod tests {
 
     #[test]
     fn like_only_acts_outside_text_inputs() {
-        let map = Keymap::default();
-        for area in [Context::Grid, Context::Album, Context::Queue, Context::Lyrics, Context::LyricsFullscreen] {
-            assert_eq!(map.lookup(area, &keys("L")), KeyMatch::Command(&Command::Like));
-        }
-        for area in [Context::Search, Context::Filter, Context::CommandLine] {
-            assert_eq!(map.lookup(area, &keys("L")), KeyMatch::None);
+        for platform in [
+            Platform::Mac,
+            Platform::Pc(CommandModifier::Alt),
+            Platform::Pc(CommandModifier::Ctrl),
+            Platform::Pc(CommandModifier::Super),
+        ] {
+            let map = Keymap::defaults_for(platform, leader());
+            for (binding, command) in [("L", Command::Like), ("<D-S-l>", Command::LikePlaying)] {
+                let sequence = map.resolve(binding).unwrap();
+                for area in [Context::Grid, Context::Album, Context::Queue, Context::Lyrics, Context::LyricsFullscreen]
+                {
+                    assert_eq!(map.lookup(area, sequence.strokes()), KeyMatch::Command(&command));
+                }
+                for area in [Context::Search, Context::Filter, Context::CommandLine] {
+                    assert_eq!(map.lookup(area, sequence.strokes()), KeyMatch::None);
+                }
+            }
         }
     }
 

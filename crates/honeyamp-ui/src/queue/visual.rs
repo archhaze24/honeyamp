@@ -623,6 +623,7 @@ mod tests {
     fn album(ids: &[u64]) -> QueueAlbum {
         QueueAlbum {
             playlist: false,
+            collection: None,
             missing_cover: false,
             id: ids[0],
             title: "Repeated album".into(),

@@ -1,5 +1,5 @@
 use super::*;
-use honeyamp_core::net::playback::QueueContext as Launch;
+use honeyamp_core::net::playback::{QueueContext as Launch, QueueList};
 use honeyamp_ui::album_grid::{
     AlbumDetails, AlbumTrack, GridAlbum, GridEvent, GridMenuTarget, MetaPart, PanelLayout, TrackSource, fallback_colors,
 };
@@ -8,6 +8,7 @@ use std::{collections::HashSet, ops::Range};
 #[derive(Default)]
 pub(super) struct View {
     pub navigation: Option<usize>,
+    pub(super) filter: Option<Box<super::filter::Matches>>,
     pub header_mark: cursor::Mark,
     pub outline: cursor::Mark,
     pub section: std::cell::Cell<Option<(usize, Option<usize>)>>,
@@ -27,6 +28,7 @@ pub(super) struct View {
     visible: Range<usize>,
     seen: HashSet<String>,
     panel_seen: HashSet<String>,
+    playlists: Option<Playlists>,
     pub(super) after_load: Option<(usize, Command)>,
     pub panel: Option<(AlbumKey, Page)>,
     artist: Option<Launch>,
@@ -143,10 +145,13 @@ fn details(key: AlbumKey, item: &Item, page: &Page) -> AlbumDetails {
 }
 
 // Count playable occurrences, not IDs. Repeated tracks can have different event contexts.
-fn playable_rows(items: &[Item], index: usize) -> (Vec<Item>, usize) {
+pub(super) fn playable_rows(items: &[Item], index: usize) -> (Vec<(Item, usize)>, usize) {
     let playable = |i: &&Item| i.kind == Kind::Track && i.play;
     let start = items[..index].iter().filter(playable).count();
-    (items.iter().filter(playable).cloned().collect(), start)
+    let tracks = items.iter().filter(playable);
+    let numbers = super::collection::occurrences(tracks.clone().map(|item| item.id.as_str()));
+    let rows = tracks.cloned().zip(numbers).collect();
+    (rows, start)
 }
 
 impl View {
@@ -184,12 +189,78 @@ impl View {
     }
 }
 
+/// The two playlist grids share one scroll view but have independent page cursors.
+struct Playlists {
+    liked: honeyamp_plugins::source::Tab,
+    reading_liked: bool,
+}
+
 impl Location {
+    fn group_playlists(&mut self, descriptor: &Descriptor) {
+        use honeyamp_plugins::source::Section;
+        let page = &mut self.page;
+        let owned = matches!(&self.request, Request::Browse {tab,..} if tab == "library-owned")
+            || matches!(&self.request,Request::Detail{id,..} if id == "tab:library-owned");
+        if !owned
+            || page.layout != Layout::Grid
+            || !page.sections.is_empty()
+            || !page.items.iter().all(|i| i.kind == Kind::Playlist)
+        {
+            return;
+        }
+        let Some(tab) = descriptor.tabs.iter().find(|t| t.id == "library-owned") else { return };
+        let Some(index) = page.links.iter().position(|link| link.id == "tab:library-playlists") else { return };
+        self.native.playlists = Some(Playlists { liked: page.links.remove(index), reading_liked: false });
+        if !page.items.is_empty() {
+            page.sections.push(Section {
+                title: tab.title.clone(),
+                start: 0,
+                layout: Layout::Grid,
+                liked_collection: false,
+            });
+        }
+    }
+
+    pub(super) fn grouped_playlists(&self) -> bool {
+        self.native.playlists.is_some()
+    }
+
+    pub(super) fn next_playlists(&self) -> Option<Request> {
+        let group = self.native.playlists.as_ref()?;
+        let cursor = self.page.next_cursor.clone();
+        match (group.reading_liked, cursor) {
+            (false, None) => Some(Request::Detail { id: group.liked.id.clone(), cursor: None }),
+            (true, Some(token)) => Some(Request::Detail { id: group.liked.id.clone(), cursor: Some(token) }),
+            _ => None,
+        }
+    }
+
     fn is_history(&self) -> bool {
         matches!(&self.request, Request::Detail { id, .. } if id == super::history::ALL)
     }
 
-    fn queue_rows(&self, range: Range<usize>, index: usize) -> (Vec<Item>, usize) {
+    pub(super) fn queue_list(&self, session: Option<u64>, index: usize) -> Option<QueueList> {
+        let (id, tab) = match &self.request {
+            Request::Browse { tab, .. } => (tab, true),
+            Request::Detail { id, .. } => (id, false),
+            _ => return None,
+        };
+        use honeyamp_core::net::playback::CollectionArt;
+        let current = self.page.sections.iter().rev().find(|s| s.start <= index);
+        let section = current.map(|s| s.title.clone());
+        let collection = if self.is_history()
+            || current.is_some_and(|s| s.start == 1 && Some(&s.title) == self.page.recent_title.as_ref())
+        {
+            Some(CollectionArt::History)
+        } else if self.page.liked_collection || current.is_some_and(|s| s.liked_collection) {
+            Some(CollectionArt::Likes)
+        } else {
+            None
+        };
+        Some(QueueList { session: session?, id: id.clone(), tab, section, collection })
+    }
+
+    fn queue_rows(&self, range: Range<usize>, index: usize) -> (Vec<(Item, usize)>, usize) {
         let offset = index - range.start;
         let (mut rows, start) = playable_rows(&self.page.items[range], offset);
         if (self.native.artist.is_some()
@@ -203,6 +274,28 @@ impl Location {
             return (rows, 0);
         }
         (rows, start)
+    }
+
+    pub(super) fn append_panel(&mut self, id: &str, cursor: &str, page: Page, cx: &mut Context<MainWindow>) -> bool {
+        let Some(grid) = &self.native.grid else { return false };
+        let Some((key, panel)) = &mut self.native.panel else { return false };
+        if grid.read(cx).open_album() != Some(*key) || !page.items.iter().all(|i| i.kind == Kind::Track) {
+            return false;
+        }
+        let item = &self.page.items[key.0 as usize];
+        if item.id != id {
+            return false;
+        }
+        self.native.panel_seen.insert(cursor.to_owned());
+        panel.items.extend(page.items);
+        panel.action_labels.extend(page.action_labels);
+        panel.next_cursor = page.next_cursor.filter(|c| !self.native.panel_seen.contains(c));
+        grid.update(cx, |g, cx| {
+            g.watch_panel_end(panel.next_cursor.is_some());
+            g.refresh(*key, details(*key, item, panel), cx);
+        });
+        self.sync_likes(cx);
+        true
     }
 
     fn track_album(&self) -> Option<Range<usize>> {
@@ -315,8 +408,23 @@ impl Location {
         self.sync_likes(cx);
     }
 
-    fn append(&mut self, mut page: Page) {
+    pub(super) fn append(&mut self, mut page: Page) {
         let offset = self.page.items.len();
+        if let Some(group) = &mut self.native.playlists {
+            page.sections.clear();
+            if !group.reading_liked && self.page.next_cursor.is_none() {
+                group.reading_liked = true;
+                self.native.seen.clear();
+                if !page.items.is_empty() {
+                    self.page.sections.push(honeyamp_plugins::source::Section {
+                        title: group.liked.title.clone(),
+                        start: offset,
+                        layout: Layout::Grid,
+                        liked_collection: true,
+                    });
+                }
+            }
+        }
         if let Some(cursor) = self.page.next_cursor.take() {
             self.native.seen.insert(cursor);
         }
@@ -383,24 +491,9 @@ impl MainWindow {
                 if loc.more_tracks().as_ref() != Some(&req) {
                     return;
                 }
-                let Some(grid) = &loc.native.grid else { return };
-                let Some((key, panel)) = &mut loc.native.panel else { return };
-                if grid.read(cx).open_album() != Some(*key) || !page.items.iter().all(|i| i.kind == Kind::Track) {
+                if !loc.append_panel(id, cursor, page, cx) {
                     return;
                 }
-                let item = &loc.page.items[key.0 as usize];
-                if &item.id != id {
-                    return;
-                }
-                loc.native.panel_seen.insert(cursor.clone());
-                panel.items.extend(page.items);
-                panel.action_labels.extend(page.action_labels);
-                panel.next_cursor = page.next_cursor.filter(|c| !loc.native.panel_seen.contains(c));
-                grid.update(cx, |g, cx| {
-                    g.watch_panel_end(panel.next_cursor.is_some());
-                    g.refresh(*key, details(*key, item, panel), cx);
-                });
-                loc.sync_likes(cx);
                 if let Some((index, cmd)) = loc.native.after_load.take() {
                     self.play_source_row(index, cmd, cx);
                 }
@@ -453,10 +546,7 @@ impl MainWindow {
             Some(subject_context(subject, Some(&link.title)))
         });
         if let Some(old) = s.current.take().filter(|_| !s.reloading) {
-            if s.history.len() >= 32 {
-                s.history.remove(0);
-            }
-            s.history.push(old);
+            s.push_history(old);
         }
         s.reloading = false;
         let mut native = View { revision: s.generation, artist, ..Default::default() };
@@ -464,6 +554,9 @@ impl MainWindow {
             native.fields = super::form::inputs(form, window, cx);
         }
         let mut loc = Location { request: req, page, cursor: 0, native };
+        if let Some(descriptor) = &s.descriptor {
+            loc.group_playlists(descriptor);
+        }
         loc.sync_grids(&self.grid, window, cx);
         if let Some(index) = loc.subject_row() {
             loc.land_on_release(index, cx);
@@ -660,7 +753,7 @@ impl MainWindow {
         } else if let Some(item) =
             loc.page.items.get(loc.cursor).filter(|i| i.open && matches!(i.kind, Kind::Album | Kind::Playlist))
         {
-            if matches!(cmd, Command::PlayAlbum) && item.kind == Kind::Album {
+            if matches!(cmd, Command::PlayAlbum) {
                 let Some(source) = self.source.selected.clone() else { return };
                 let item = item.clone();
                 self.source.cancel_requests();
@@ -673,10 +766,10 @@ impl MainWindow {
 
     pub(super) fn play_source_list(&mut self, range: Range<usize>, index: usize, cx: &mut Context<Self>) {
         let Some(loc) = &mut self.source.current else { return };
-        if loc.page.liked_collection
-            && loc.page.sections.is_empty()
-            && let Some(source) = &self.source.selected
-            && let Some(entry) = super::collection::queued_entry(source, &loc.page.items, index, cx)
+        let list = loc.queue_list(self.source.listened.session, index);
+        if let (Some(list), Some(source)) = (&list, &self.source.selected)
+            && let Some(entry) =
+                super::collection::queued_entry(source, list, &loc.page.items[range.clone()], index - range.start, cx)
         {
             self.source.cancel_requests();
             api::jump_playlist(entry, cx);
@@ -692,11 +785,11 @@ impl MainWindow {
         }
         let (rows, start) = loc.queue_rows(range, index);
         let context = self.source.list_context(index);
-        self.play_source_tracks(rows, start, Command::Activate, None, context, cx);
+        self.play_source_tracks(rows, start, Command::Activate, None, (context, list), cx);
         self.source.show_loading(Some((AlbumKey(index as u64), None)), false, cx);
     }
 
-    fn play_source_row(&mut self, index: usize, cmd: Command, cx: &mut Context<Self>) {
+    pub(super) fn play_source_row(&mut self, index: usize, cmd: Command, cx: &mut Context<Self>) {
         let Some((key, page)) = self.source.current.as_ref().and_then(|l| l.native.panel.as_ref()) else { return };
         let Some(item) = page.items.get(index).filter(|i| i.play) else { return };
         let placement = match cmd {
@@ -708,6 +801,18 @@ impl MainWindow {
             && self.source.current.as_ref().and_then(|l| l.native.grid.as_ref()).is_some_and(|g| g.read(cx).in_tracks())
         {
             self.fetch_source_at(Request::Resolve { id: item.id.clone() }, Some(cmd), cx);
+            return;
+        }
+        let list = self.source.current.as_ref().and_then(|loc| {
+            let item = loc.page.items.get(key.0 as usize)?;
+            Some(super::collection::detail_list(&item.id, self.source.listened.session?))
+        });
+        if cmd == Command::Activate
+            && let (Some(list), Some(source)) = (&list, &self.source.selected)
+            && let Some(entry) = super::collection::queued_entry(source, list, &page.items, index, cx)
+        {
+            self.source.cancel_requests();
+            api::jump_playlist(entry, cx);
             return;
         }
         if let Some(next) = self.source.current.as_ref().and_then(Location::more_tracks) {
@@ -723,20 +828,22 @@ impl MainWindow {
             let item = loc.page.items.get(key.0 as usize)?;
             (item.kind == Kind::Playlist).then(|| subject_context(item, None))
         });
-        self.play_source_tracks(rows, start, cmd, placement, context, cx);
+        self.play_source_tracks(rows, start, cmd, placement, (context, list), cx);
         self.source.show_loading(Some(target), false, cx);
     }
 
     pub(super) fn play_source_tracks(
         &mut self,
-        mut rows: Vec<Item>,
+        rows: Vec<(Item, usize)>,
         start: usize,
         cmd: Command,
         placement: Option<Placement>,
-        context: Option<Launch>,
+        (context, list): (Option<Launch>, Option<QueueList>),
         cx: &mut Context<Self>,
     ) {
         use honeyamp_core::store::PlaylistTrack;
+        let (mut rows, occurrences): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
+        let list = list.filter(|_| placement.is_none()).map(Arc::new);
         let Some(id) = self.source.selected.clone() else { return };
         let remaining = self
             .source
@@ -768,8 +875,14 @@ impl MainWindow {
         self.source.resolving = true;
         self.center.update(cx, |_, cx| cx.notify());
         let resolve = api::playlist_resolver(cx, crate::dispatch::Origin::Window, || false);
+        let session = list.as_ref().map(|list| (id.clone(), list.session));
         cx.spawn(async move |this, cx| {
-            let resolved = cx.background_spawn(async move { resolve(tracks) }).await;
+            let resolved = cx
+                .background_spawn(async move {
+                    resolve(tracks)
+                        .filter(|_| session.is_none_or(|(source, epoch)| api::source_session(&source) == Some(epoch)))
+                })
+                .await;
             let _ = this.update(cx, |this, cx| {
                 if this.source.generation != generation || api::active_library(cx).as_ref() != Some(&id) {
                     return;
@@ -785,12 +898,14 @@ impl MainWindow {
                 }
                 let add = matches!(cmd, Command::AddToPlaylist);
                 let context = context.map(std::sync::Arc::new);
-                for (track, mut row) in tracks.iter_mut().zip(rows) {
+                for ((track, mut row), occurrence) in tracks.iter_mut().zip(rows).zip(occurrences) {
                     if let PlaylistTrack::Stream(remote) = track {
                         let remote = std::sync::Arc::make_mut(remote);
                         if !add {
                             remote.event_context = row.event_context.take();
                             remote.queue_context.clone_from(&context);
+                            remote.queue_origin = list.as_ref().map(|list| (list.clone(), occurrence));
+                            remote.collection = list.as_ref().and_then(|list| list.collection);
                         }
                         super::apply_row(remote, row);
                     }
@@ -882,8 +997,10 @@ impl MainWindow {
                 {
                     loc.adjacent_section(*direction)
                 }
-                Command::Top => Some(0),
-                Command::Bottom => Some(loc.page.items.len() - 1),
+                Command::Top if !loc.native.grid.as_ref().is_some_and(|g| g.read(cx).in_tracks()) => Some(0),
+                Command::Bottom if !loc.native.grid.as_ref().is_some_and(|g| g.read(cx).in_tracks()) => {
+                    loc.page.items.len().checked_sub(1)
+                }
                 Command::Move(Direction::Up) if at_top && index > 0 => Some(loc.page.sections[index].start - 1),
                 Command::Move(Direction::Down) if at_end => loc.page.sections.get(index + 1).map(|s| s.start),
                 _ => None,
@@ -968,7 +1085,7 @@ impl MainWindow {
                     Command::HalfPage(Vertical::Up) => &ag::HalfPageUp,
                     _ => &ag::HalfPageDown,
                 };
-                self.grid_action(action, window, cx);
+                grid.read(cx).focus_handle(cx).dispatch_action(action, window, cx);
             }
             Command::RevealCursor => grid.update(cx, |g, cx| g.reveal_cursor(cx)),
             Command::ContextMenu => {
@@ -1061,6 +1178,36 @@ mod tests {
     }
 
     #[test]
+    fn owned_and_liked_playlists_share_a_grid_page_but_not_pagination_tokens() {
+        let mut descriptor = super::super::tests::browser().descriptor.unwrap();
+        descriptor.tabs.push(honeyamp_plugins::source::Tab { id: "library-owned".into(), title: "Мои".into() });
+        let row = |id| json!({"kind":"playlist","id":id,"title":"Mix","open":true});
+        let page = |id, cursor: Option<&str>| {
+            serde_json::from_value(json!({
+                "items":[row(id)],"layout":"grid","next_cursor":cursor,
+                "links":[{"id":"tab:library-playlists","title":"Любимые"}]
+            }))
+            .unwrap()
+        };
+        let request = Request::Browse { tab: "library-owned".into(), cursor: None };
+        let mut loc = Location { request, page: page("one", Some("2")), cursor: 0, native: View::default() };
+        loc.group_playlists(&descriptor);
+        assert!(loc.page.links.is_empty());
+        assert!(matches!(loc.next(), Some(Request::Browse { cursor: Some(_), .. })));
+        loc.append(page("two", None));
+        assert!(matches!(loc.next(), Some(Request::Detail { cursor: None, .. })));
+        loc.append(page("three", Some("2")));
+        assert!(matches!(loc.next(), Some(Request::Detail { cursor: Some(_), .. })));
+        loc.append(page("four", None));
+        assert_eq!(loc.next(), None);
+        assert_eq!(
+            loc.page.sections.iter().map(|s| (s.title.as_str(), s.start)).collect::<Vec<_>>(),
+            [("Мои", 0), ("Любимые", 2)]
+        );
+        assert!(loc.page.sections[1].liked_collection);
+    }
+
+    #[test]
     fn liked_tracks_keep_the_selected_occurrence_between_pages() {
         let request = Request::Browse { tab: "likes".into(), cursor: None };
         let row = |id| json!({"kind":"track","id":id,"title":"Song","play":true});
@@ -1083,7 +1230,7 @@ mod tests {
         let range = loc.track_list(loc.cursor).unwrap();
         let (rows, start) = super::playable_rows(&loc.page.items[range], loc.cursor);
         assert_eq!(start, 2);
-        assert_eq!(rows.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["first", "same", "same", "last"]);
+        assert_eq!(rows.iter().map(|(i, _)| i.id.as_str()).collect::<Vec<_>>(), ["first", "same", "same", "last"]);
     }
 
     #[test]
@@ -1104,9 +1251,13 @@ mod tests {
         let loc = Location { request, page: *page, cursor: 2, native: View::default() };
         assert_eq!(loc.track_list(0), None);
         assert_eq!(loc.track_list(4), None);
+        assert_eq!(
+            loc.queue_list(Some(8), 2).unwrap().collection,
+            Some(honeyamp_core::net::playback::CollectionArt::Likes)
+        );
         let (rows, start) = loc.queue_rows(loc.track_list(2).unwrap(), 2);
         assert_eq!(start, 0);
-        assert_eq!(rows.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["b", "a", "c"]);
+        assert_eq!(rows.iter().map(|(i, _)| i.id.as_str()).collect::<Vec<_>>(), ["b", "a", "c"]);
         let browser = super::Browser { current: Some(loc), ..Default::default() };
         assert_eq!(browser.list_context(2).unwrap().name, "Recently liked");
     }
@@ -1133,10 +1284,12 @@ mod tests {
         let range = loc.track_list(3).unwrap();
         let (rows, start) = super::playable_rows(&loc.page.items[range.clone()], 3 - range.start);
         assert_eq!(start, 1);
-        assert_eq!(rows.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["same", "same", "last"]);
+        assert_eq!(rows.iter().map(|(i, _)| i.id.as_str()).collect::<Vec<_>>(), ["same", "same", "last"]);
+        let (duplicates, _) = loc.queue_rows(range.clone(), 3);
+        assert_eq!(duplicates.iter().map(|(_, n)| *n).collect::<Vec<_>>(), [1, 0, 0]);
         let (hits, start) = loc.queue_rows(range, 4);
         assert_eq!(start, 0);
-        assert_eq!(hits.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["last", "same", "same"]);
+        assert_eq!(hits.iter().map(|(i, _)| i.id.as_str()).collect::<Vec<_>>(), ["last", "same", "same"]);
         let browser = super::Browser { current: Some(loc), ..Default::default() };
         let launch = browser.list_context(3).unwrap();
         assert_eq!(launch.name, "Sky");

@@ -58,7 +58,9 @@ impl MainWindow {
             )
         {
             use crate::dispatch::{self, Action, Origin};
-            dispatch::post(Action::Command(cmd), Origin::Keymap, cx);
+            if self.source_shortcut_allowed(honeyamp_core::keymap::Context::Grid, &cmd, cx) {
+                dispatch::post(Action::Command(cmd), Origin::Keymap, cx);
+            }
             cx.stop_propagation();
         } else if key.key == "escape" {
             loc.cursor = i;

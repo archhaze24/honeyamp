@@ -256,14 +256,97 @@ fn gpui_keystroke(stroke: &KeyStroke) -> Option<String> {
 
 /// The menu bar, left to right; `launch_at_login` checks its item.
 fn menus(b: &mut Builder, views: &[String], streaming: bool, roots: &[String], launch_at_login: bool) -> Vec<Menu> {
-    let remove_folders: Vec<MenuItem> = if roots.is_empty() {
-        vec![
-            MenuItem::action(tr("platform-no-music-folders"), RunCommand { command: Command::ShowWindow })
-                .disabled(true),
-        ]
+    let mut file = Vec::new();
+    if !streaming {
+        let remove_folders: Vec<MenuItem> = if roots.is_empty() {
+            vec![
+                MenuItem::action(tr("platform-no-music-folders"), RunCommand { command: Command::ShowWindow })
+                    .disabled(true),
+            ]
+        } else {
+            roots.iter().map(|root| b.command(root, Command::LibraryRemove(root.clone()))).collect()
+        };
+        file.extend([
+            b.action(tr("platform-add-music-folder"), AddMusicFolder, &[]),
+            MenuItem::submenu(Menu::new(tr("platform-remove-music-folder")).items(remove_folders)),
+            MenuItem::separator(),
+        ]);
+    }
+    file.extend([
+        b.command(tr("platform-run-command"), Command::CommandLine),
+        MenuItem::separator(),
+        b.command(tr("platform-close-window"), Command::CloseWindow),
+    ]);
+    let mut edit = vec![
+        MenuItem::os_action(tr("platform-undo"), text_input::Undo, OsAction::Undo),
+        MenuItem::os_action(tr("platform-redo"), text_input::Redo, OsAction::Redo),
+        MenuItem::separator(),
+        MenuItem::os_action(tr("platform-cut"), text_input::Cut, OsAction::Cut),
+        MenuItem::os_action(tr("platform-copy"), text_input::Copy, OsAction::Copy),
+        MenuItem::os_action(tr("platform-paste"), text_input::Paste, OsAction::Paste),
+        MenuItem::os_action(tr("platform-select-all"), text_input::SelectAll, OsAction::SelectAll),
+        MenuItem::separator(),
+        b.command(tr("platform-filter-view"), Command::Filter(None)),
+    ];
+    if streaming {
+        edit.push(b.command(tr("source-search-all"), Command::Search(None)));
     } else {
-        roots.iter().map(|root| b.command(root, Command::LibraryRemove(root.clone()))).collect()
-    };
+        edit.extend([
+            b.command(tr("platform-next-match"), Command::SearchNext),
+            b.command(tr("platform-previous-match"), Command::SearchPrevious),
+        ]);
+    }
+    edit.extend([
+        b.command(tr("platform-clear-filter"), Command::FilterClear),
+        b.command(tr("platform-search-everywhere"), Command::ToggleSearchPopup),
+    ]);
+    let mut controls = vec![
+        b.command(tr("platform-play-pause"), Command::PlayPause),
+        b.command(tr("platform-stop"), Command::Stop),
+        MenuItem::separator(),
+        b.command(tr("platform-next-track"), Command::Next),
+        b.command(tr("platform-previous-track"), Command::Previous),
+        b.command(tr("platform-next-album"), Command::NextAlbum),
+        b.command(tr("platform-previous-album"), Command::PreviousAlbum),
+        MenuItem::separator(),
+        b.command(tr("platform-seek-forward-10-s"), Command::Seek(Change::By(SEEK_STEP_MS))),
+        b.command(tr("platform-seek-back-10-s"), Command::Seek(Change::By(-SEEK_STEP_MS))),
+        MenuItem::separator(),
+        b.command(tr("platform-volume-up"), Command::Volume(Change::By(VOLUME_STEP))),
+        b.command(tr("platform-volume-down"), Command::Volume(Change::By(-VOLUME_STEP))),
+        b.command(tr("ui-mute"), Command::ToggleMute),
+        MenuItem::separator(),
+        MenuItem::submenu(Menu::new(tr("platform-shuffle")).items([
+            b.command(tr("platform-next-mode"), Command::Shuffle(None)),
+            MenuItem::separator(),
+            b.command(tr("platform-off"), Command::Shuffle(Some(Shuffle::Off))),
+            b.command(tr("platform-tracks"), Command::Shuffle(Some(Shuffle::Tracks))),
+            b.command(tr("platform-albums"), Command::Shuffle(Some(Shuffle::Albums))),
+        ])),
+        MenuItem::submenu(Menu::new(tr("card-repeat")).items([
+            b.command(tr("platform-next-mode"), Command::Repeat(None)),
+            MenuItem::separator(),
+            b.command(tr("platform-off"), Command::Repeat(Some(Repeat::Off))),
+            b.command(tr("ui-repeat-all"), Command::Repeat(Some(Repeat::All))),
+            b.command(tr("ui-repeat-block"), Command::Repeat(Some(Repeat::Block))),
+            b.command(tr("ui-repeat-one"), Command::Repeat(Some(Repeat::One))),
+        ])),
+    ];
+    if !streaming {
+        controls.push(b.command(tr("platform-add-random-album"), Command::QueueRandomAlbum));
+    }
+    controls.extend([
+        MenuItem::separator(),
+        b.command(tr("platform-play-next"), Command::PlayNext),
+        b.command(tr("platform-add-to-queue"), Command::QueueAdd),
+        b.command(tr("platform-clear-queue"), Command::QueueClear),
+        MenuItem::separator(),
+        MenuItem::submenu(Menu::new(tr("platform-lyrics-offset")).items([
+            b.command(tr("platform-later-by-0-1-s"), Command::LyricsOffset(Change::By(LYRICS_OFFSET_STEP_MS))),
+            b.command(tr("platform-earlier-by-0-1-s"), Command::LyricsOffset(Change::By(-LYRICS_OFFSET_STEP_MS))),
+            b.command(tr("platform-reset"), Command::LyricsOffset(Change::To(0))),
+        ])),
+    ]);
     let view_items: Vec<MenuItem> = views
         .iter()
         .enumerate()
@@ -312,29 +395,8 @@ fn menus(b: &mut Builder, views: &[String], streaming: bool, roots: &[String], l
             MenuItem::separator(),
             b.command(tr("platform-quit-honeyamp"), Command::Quit),
         ]),
-        Menu::new(tr("platform-file")).items([
-            b.action(tr("platform-add-music-folder"), AddMusicFolder, &[]),
-            MenuItem::submenu(Menu::new(tr("platform-remove-music-folder")).items(remove_folders)),
-            MenuItem::separator(),
-            b.command(tr("platform-run-command"), Command::CommandLine),
-            MenuItem::separator(),
-            b.command(tr("platform-close-window"), Command::CloseWindow),
-        ]),
-        Menu::new(tr("platform-edit")).items([
-            MenuItem::os_action(tr("platform-undo"), text_input::Undo, OsAction::Undo),
-            MenuItem::os_action(tr("platform-redo"), text_input::Redo, OsAction::Redo),
-            MenuItem::separator(),
-            MenuItem::os_action(tr("platform-cut"), text_input::Cut, OsAction::Cut),
-            MenuItem::os_action(tr("platform-copy"), text_input::Copy, OsAction::Copy),
-            MenuItem::os_action(tr("platform-paste"), text_input::Paste, OsAction::Paste),
-            MenuItem::os_action(tr("platform-select-all"), text_input::SelectAll, OsAction::SelectAll),
-            MenuItem::separator(),
-            b.command(tr("platform-filter-view"), Command::Filter(None)),
-            b.command(tr("platform-next-match"), Command::SearchNext),
-            b.command(tr("platform-previous-match"), Command::SearchPrevious),
-            b.command(tr("platform-clear-filter"), Command::FilterClear),
-            b.command(tr("platform-search-everywhere"), Command::ToggleSearchPopup),
-        ]),
+        Menu::new(tr("platform-file")).items(file),
+        Menu::new(tr("platform-edit")).items(edit),
         Menu::new("View").items(
             view_items
                 .into_iter()
@@ -365,49 +427,7 @@ fn menus(b: &mut Builder, views: &[String], streaming: bool, roots: &[String], l
                 ])
                 .collect::<Vec<_>>(),
         ),
-        Menu::new(tr("platform-controls")).items([
-            b.command(tr("platform-play-pause"), Command::PlayPause),
-            b.command(tr("platform-stop"), Command::Stop),
-            MenuItem::separator(),
-            b.command(tr("platform-next-track"), Command::Next),
-            b.command(tr("platform-previous-track"), Command::Previous),
-            b.command(tr("platform-next-album"), Command::NextAlbum),
-            b.command(tr("platform-previous-album"), Command::PreviousAlbum),
-            MenuItem::separator(),
-            b.command(tr("platform-seek-forward-10-s"), Command::Seek(Change::By(SEEK_STEP_MS))),
-            b.command(tr("platform-seek-back-10-s"), Command::Seek(Change::By(-SEEK_STEP_MS))),
-            MenuItem::separator(),
-            b.command(tr("platform-volume-up"), Command::Volume(Change::By(VOLUME_STEP))),
-            b.command(tr("platform-volume-down"), Command::Volume(Change::By(-VOLUME_STEP))),
-            b.command(tr("ui-mute"), Command::ToggleMute),
-            MenuItem::separator(),
-            MenuItem::submenu(Menu::new(tr("platform-shuffle")).items([
-                b.command(tr("platform-next-mode"), Command::Shuffle(None)),
-                MenuItem::separator(),
-                b.command(tr("platform-off"), Command::Shuffle(Some(Shuffle::Off))),
-                b.command(tr("platform-tracks"), Command::Shuffle(Some(Shuffle::Tracks))),
-                b.command(tr("platform-albums"), Command::Shuffle(Some(Shuffle::Albums))),
-            ])),
-            MenuItem::submenu(Menu::new(tr("card-repeat")).items([
-                b.command(tr("platform-next-mode"), Command::Repeat(None)),
-                MenuItem::separator(),
-                b.command(tr("platform-off"), Command::Repeat(Some(Repeat::Off))),
-                b.command(tr("ui-repeat-all"), Command::Repeat(Some(Repeat::All))),
-                b.command(tr("ui-repeat-block"), Command::Repeat(Some(Repeat::Block))),
-                b.command(tr("ui-repeat-one"), Command::Repeat(Some(Repeat::One))),
-            ])),
-            b.command(tr("platform-add-random-album"), Command::QueueRandomAlbum),
-            MenuItem::separator(),
-            b.command(tr("platform-play-next"), Command::PlayNext),
-            b.command(tr("platform-add-to-queue"), Command::QueueAdd),
-            b.command(tr("platform-clear-queue"), Command::QueueClear),
-            MenuItem::separator(),
-            MenuItem::submenu(Menu::new(tr("platform-lyrics-offset")).items([
-                b.command(tr("platform-later-by-0-1-s"), Command::LyricsOffset(Change::By(LYRICS_OFFSET_STEP_MS))),
-                b.command(tr("platform-earlier-by-0-1-s"), Command::LyricsOffset(Change::By(-LYRICS_OFFSET_STEP_MS))),
-                b.command(tr("platform-reset"), Command::LyricsOffset(Change::To(0))),
-            ])),
-        ]),
+        Menu::new(tr("platform-controls")).items(controls),
         // AppKit lists the open windows in the menu named "Window".
         Menu::new("Window").items([
             b.command(tr("platform-minimize"), Command::Minimize),
@@ -517,6 +537,36 @@ mod tests {
         assert_eq!(gpui_keystroke(&stroke("<D-S-Right>")).as_deref(), Some("shift-cmd-right"));
         assert_eq!(gpui_keystroke(&stroke("q")), None, "a plain key stays with the window");
         assert_eq!(gpui_keystroke(&stroke("<A-e>")), None, "Option types characters");
+    }
+
+    #[test]
+    fn service_menus_keep_search_and_playback_but_hide_local_library_actions() {
+        let keymap = Keymap::default();
+        for streaming in [false, true] {
+            let menus = menus(&mut Builder::new(&keymap), &[], streaming, &[], false);
+            let shown = |label: &str| {
+                menus.iter().flat_map(|menu| &menu.items).any(|item| match item {
+                    MenuItem::Action { name, .. } => name.as_ref() == label,
+                    MenuItem::Submenu(menu) => menu.name.as_ref() == label,
+                    _ => false,
+                })
+            };
+            assert_eq!(shown(tr("source-search-all")), streaming);
+            for label in [
+                "platform-add-music-folder",
+                "platform-remove-music-folder",
+                "platform-next-match",
+                "platform-previous-match",
+                "platform-add-random-album",
+            ] {
+                assert_eq!(shown(tr(label)), !streaming, "{label}");
+            }
+            for label in
+                ["platform-filter-view", "platform-clear-filter", "platform-search-everywhere", "platform-play-next"]
+            {
+                assert!(shown(tr(label)), "{label}");
+            }
+        }
     }
 
     #[test]

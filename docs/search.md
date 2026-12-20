@@ -4,13 +4,17 @@ The search popup finds albums, artists, tracks, playlists and lyric lines in you
 Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or close it. Change the key under
 [`[hotkeys]`](configuration.md#hotkeys), or see [Linux](linux.md#global-hotkeys) for desktop bindings on Wayland.
 
-In the main window, click the magnifying glass in the title bar or press Command+Shift+F on macOS or Alt+Shift+F
-by default on Windows and Linux. Search opens inside the player, in the same place as `:` and `?`.
-Press comma then `f`, or run `:search-popup`, to toggle it. Esc returns the keyboard to where you were.
+In the main window, click the magnifying glass or press Command+Shift+F on macOS or Alt+Shift+F
+on Windows and Linux. In the local library, this opens the search popup inside the player.
+In a music service, type a query and press Enter to search the **Entire catalog**.
+
+To [filter the current list](browsing.md#the-live-filter), press `/` or Command+F on macOS,
+Ctrl+F on Windows and Linux. In a service list, press Tab to switch between the list and the
+catalog without retyping your query. On Home, both shortcuts search the catalog.
+
+Press comma then `f`, or run `:search-popup`, to toggle the popup inside the player.
 The global shortcut and `honeyamp search-popup` open a separate window on the primary display.
 The command `search [query]` optionally fills in the query, as in `honeyamp cmd search slowdive`.
-
-In a service, press `/`, type a query and press Enter to search the catalog across tabs. Select an album and run `:play-album` to play it. In your local library, `/` [narrows the current view](browsing.md#the-live-filter) as you type.
 
 ## The popup
 
@@ -20,11 +24,16 @@ when it loses focus by default. For service results, hold Command on macOS or Al
 | Result | Enter | Command+Enter or Alt+Enter |
 |---|---|---|
 | Artist | Play popular tracks | Open the artist profile |
-| Album | Show the album on the artist profile | Play the album |
+| Album | Play the album | Open the album on the artist profile when available |
 | Track | Play the track | Open the track page |
 | Playlist | Open the playlist | Play the playlist |
 
-With Data Saver on, only the first page of your collection gets priority. You can still search the full catalog.
+Press Command+1 on macOS or Alt+1 on Windows and Linux to open the selected result's album.
+Use Command+2 or Alt+2 for the artist. These shortcuts require a link to the album or artist.
+In the main window, the same keys select tabs.
+
+With Data Saver on, only the first page of your collection gets priority. The service sets the page size.
+Other saved tracks can still appear in the catalog results.
 
 ### Local library results
 

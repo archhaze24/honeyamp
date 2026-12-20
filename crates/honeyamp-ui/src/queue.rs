@@ -57,11 +57,63 @@ fn paint_order(range: Range<usize>, lifted: impl Fn(usize) -> bool + Copy) -> im
     range.clone().filter(move |&i| !lifted(i)).chain(range.filter(move |&i| lifted(i)))
 }
 
+/// Artwork for a service collection, independent of the first track's album.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CollectionArt {
+    /// Liked tracks.
+    Likes,
+    /// Recently played tracks.
+    History,
+}
+
+impl CollectionArt {
+    fn colors(self, accent: Rgba, amount: f32) -> [Rgba; 3] {
+        let (start, end, glow) = match self {
+            Self::Likes => (0xff9564, 0xc01855, 0xffc089),
+            Self::History => (0x38cad1, 0x4334ac, 0x82eaff),
+        };
+        // Let the glow pick up more of the cover hue than the gradient.
+        [
+            mix(gpui::rgb(start), accent, 0.24 * amount),
+            mix(gpui::rgb(end), accent, 0.14 * amount),
+            mix(gpui::rgb(glow), accent, 0.45 * amount),
+        ]
+    }
+
+    fn tile(self, accent: Rgba, amount: f32) -> gpui::Div {
+        use gpui::{linear_color_stop, linear_gradient, rgb};
+
+        let [start, end, glow] = self.colors(accent, amount);
+        let glyph = match self {
+            Self::Likes => crate::controls::heart_icon(true),
+            Self::History => {
+                let clock = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+                    stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>"#;
+                gpui::svg().data(clock.as_slice())
+            }
+        };
+        div()
+            .relative()
+            .size(px(COVER))
+            .flex_none()
+            .rounded(px(radius::COVER_SMALL))
+            .bg(linear_gradient(145., linear_color_stop(start, 0.), linear_color_stop(end, 1.)))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(div().absolute().size(px(16.)).rounded_full().shadow(theme::glow(glow, 16., 1.)))
+            .child(glyph.size(px(28.)).text_color(rgb(0xffffff)))
+    }
+}
+
 /// An album in the queue.
 #[derive(Clone)]
 pub struct QueueAlbum {
     /// A named playlist has no album links and shows cover art on each track.
     pub playlist: bool,
+    /// Built-in collection artwork for the header only.
+    pub collection: Option<CollectionArt>,
     /// No album artwork exists, as opposed to a thumbnail still loading.
     pub missing_cover: bool,
     /// Identifies this entry of the queue; events name the entry by it. An album
@@ -1144,6 +1196,12 @@ impl QueueView {
         cx.notify();
     }
 
+    /// A track without a supported action has no heart.
+    pub fn track_like(&self, block: u64, row: usize) -> Option<bool> {
+        let track = self.menu_album(block)?.0.tracks.get(row)?;
+        self.likes.get(&track.id).copied()
+    }
+
     /// Set available actions by queue entry, independent of the current selection.
     pub fn set_likes(&mut self, likes: HashMap<u64, bool>, cx: &mut Context<Self>) {
         if self.likes != likes {
@@ -1421,16 +1479,23 @@ impl QueueView {
             let portrait = self.portraits.get(&entry);
             let station = self.stations.contains(&entry);
             let header = portrait.or_else(|| self.playlist_headers.get(&entry)).or(album.cover.as_ref());
-            let cover = crate::fades::thumbnail(
-                ("queue-cover", entry),
-                (header.is_some() || album.missing_cover)
-                    .then(|| crate::fades::CoverPicture::new(header.cloned(), album.colors.primary)),
-                album.colors.primary,
-                COVER,
-                px(if station || portrait.is_some() { COVER / 2.0 } else { radius::COVER_SMALL }),
-                window,
-                cx,
-            )
+            let cover = if let Some(collection) = album.collection {
+                let theme = Theme::global(cx);
+                let active = current && theme.tint_enabled() && theme.tint().is_some();
+                let amount = crate::controls::focus_fade(("queue-collection", entry), active, window, cx);
+                collection.tile(palette.accent, amount)
+            } else {
+                crate::fades::thumbnail(
+                    ("queue-cover", entry),
+                    (header.is_some() || album.missing_cover)
+                        .then(|| crate::fades::CoverPicture::new(header.cloned(), album.colors.primary)),
+                    album.colors.primary,
+                    COVER,
+                    px(if station || portrait.is_some() { COVER / 2.0 } else { radius::COVER_SMALL }),
+                    window,
+                    cx,
+                )
+            }
             .shadow(theme::drop_shadow(6.0, 16.0, -6.0, 0.7))
             .when(station && current && top + BLOCK_TOP < height && top + BLOCK_TOP + COVER > 0., |tile| {
                 tile.children(self.station_view.clone())
@@ -2028,6 +2093,20 @@ impl Render for QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_collection_picks_up_the_cover_without_losing_its_colour() {
+        let warm = gpui::rgb(0xff0000);
+        let cool = gpui::rgb(0x00ffff);
+        for art in [CollectionArt::Likes, CollectionArt::History] {
+            assert_eq!(art.colors(warm, 0.), art.colors(cool, 0.));
+            assert_ne!(art.colors(warm, 1.), art.colors(cool, 1.));
+        }
+        let [start, end, _] = CollectionArt::Likes.colors(cool, 1.);
+        assert!(start.r > start.g && end.r > end.b);
+        let [start, end, _] = CollectionArt::History.colors(warm, 1.);
+        assert!(start.b > start.r && end.b > end.r);
+    }
 
     #[test]
     fn title_reverses_without_resetting_even_on_rapid_clicks() {

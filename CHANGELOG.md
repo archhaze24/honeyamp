@@ -15,25 +15,25 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 ### Added
 
 - Type `:source` to switch between your local library and music plugins. Each source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
-- In a music service, Command+number on macOS or Alt+number on Windows and Linux selects a service tab.
-- Search a service catalog with `/`. Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to see matches from your collection first when supported.
+- In a music service, Command+number on macOS or Alt+number on Windows and Linux selects a service tab. Press `g` to see [available shortcuts](docs/keyboard.md#going-places-g). Use `gp` to find the playing release even while browsing another source. Esc takes you back.
+- New plugins start enabled unless you clear **Allow and enable** during installation. Sign-in asks for missing [OAuth app details](docs/plugins.md#account-sign-in). For device codes, press Enter to copy the code and Enter again to open the browser.
+- Press `/` to filter a service list as you type. Press Tab to switch to the entire catalog, or open [catalog search](docs/search.md) directly with Command+Shift+F on macOS or Alt+Shift+F on Windows and Linux.
 - On supported services, press Shift+A in a section marked **Show All** to see the full list. Press lowercase `l` on a track to see its artist, album and similar tracks.
-- When searching a music service in the popup, press Enter on an artist to play their popular tracks or on an album to open it on the artist profile. Hold Command on macOS or Alt on Windows and Linux to see [alternate actions](docs/search.md#the-popup).
+- In the search popup, press Enter to play an album or an artist's popular tracks. Hold Command on macOS or Alt on Windows and Linux to see [alternate actions](docs/search.md#the-popup).
 - Use `:sync` to refresh a service collection and `:data-saver on` to skip preloading upcoming tracks.
 - Signing out keeps your OAuth client ID and secret for the next sign-in. To remove them, choose **Revoke and disable** for the plugin in Settings → Plugins.
-- Press Enter in **Liked tracks** to play the list from the selected track. Popular tracks stay together under the artist's name in the queue.
+- Selecting a track already queued from the same service list jumps to it and keeps your queue edits. Liked tracks and listening history have distinct covers that follow the playing artwork's colors.
 - With the music cache on, honeyamp prepares the selected track even on pause and loads up to three more ahead. Turn on **Data Saver** in Settings → Network to reduce background downloads.
 - Select a radio station in a music source and press Enter to start a queue of recommended tracks. Its card shows the current track. Press Enter again to pause or resume.
 - If you allow [LRCLIB](docs/playback.md#lyrics-from-lrclib) in Settings → Plugins, honeyamp automatically looks up lyrics for streamed tracks. Use `:lyrics-source local` to skip automatic lookups for one track.
 - Each radio session or playlist you start from a music source stays together in the queue. The player shows cover art, artist and album links, and bitrate when the source supplies them.
-- Some plugins require [app registration](docs/plugins.md#account-sign-in). If a code appears during sign-in, click it or press Enter to copy it, then paste it in the browser. Press Esc to cancel.
 - In Settings → Network, check how much music, cover art and metadata honeyamp has cached. The music limit defaults to 5 GiB. Set it to 0 to clear and disable the music cache. Streaming still requires an internet connection.
 - Press `:` and type `dig 40 genre:shoegaze` to see up to three shoegaze albums, each at most 40 minutes long. Change the minutes, combine [search filters](docs/search.md#field-filters) or leave them out. With plain text, closer matches come first. Among equal matches, unplayed albums come first, then those you heard longest ago. Press Enter to play the selected album.
 - With the music cache on, honeyamp can load a whole streamed track in the background to draw its waveform and scale the spectrum. To save data, turn off **Analyse full streamed tracks** in Settings → Network.
 - Library search puts matches in the current tab's names first. In Artists, `radio` finds Radiohead before artists with a track called "Radio".
 - The spectrum uses a single scale when a full track waveform is available. Replaying a chorus gives the same peaks.
 - Type `:debug` to see CPU use by thread group, including a separate total for plugins.
-- On music services that support likes, click the heart or press Shift+L to like or unlike the selected track, album or artist. In the queue, select a track first. Local files have no likes.
+- On music services that support likes, click the heart or press Shift+L to like or unlike the selection. For the playing track, press Command+Shift+L on macOS or Alt+Shift+L on Windows and Linux.
 - The queue labels each disc of a multi-disc album. The arrow keys skip the labels.
 
 - Music plugins can play tracks from servers without byte ranges and [receive playback events](docs/plugins.md#receive-playback-events) for their own tracks. These streams play from the beginning and cannot seek.
@@ -43,7 +43,6 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - If a music source fails to load its first page, press Enter to retry without leaving the source.
 - Plugins can add smart playlist rules, [account sign-in](docs/plugins.md#account-sign-in) through the system browser. Native plugins can run cancellable tasks and handle controller input. Both WebAssembly and native sources can add actions to their own items.
 - Choose a playlist cover from a JPEG or PNG file. Plugins can supply covers too. Your choice takes priority.
-- Press `gp` to find the playing playlist or album and `gP` to jump straight to the playing track.
 - Click Shuffle or Repeat beside the volume control, or press `s` or `R`. Repeat loops the queue, the current album or playlist, or one track. Next still skips a track on single-track repeat.
 - Press `gs` to open Playlists, drag tracks to reorder them and find playlists by name in global search.
 - By default, open Playlists with Command+5 on macOS or Alt+5 on Windows and Linux. Change its position with [playlist_position](docs/configuration.md#library).

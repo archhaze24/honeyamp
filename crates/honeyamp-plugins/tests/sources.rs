@@ -115,6 +115,10 @@ fn checks_current_signed_metadata_at_install_even_after_restart() -> Result<(), 
     assert!(registry.install_release("example", &selected, &old, 50).is_err());
     assert!(registry.list()?.is_empty());
     let current = &registry.sources()?[0].releases[0];
+    assert!(registry.install_reviewed(&old, "example", Some((&selected, 50)), true).is_err());
+    registry.install_reviewed(&new, "example", Some((current, 50)), true)?;
+    assert!(registry.get("one")?.enabled);
+    registry.uninstall("one")?;
     registry.install_release("example", current, &new, 50)?;
     assert!(!registry.get("one")?.enabled);
     registry.approve("one", new.digest())?;

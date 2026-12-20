@@ -31,6 +31,30 @@ pub struct QueueContext {
     pub portrait: Option<honeyamp_plugins::source::ArtworkUrl>,
 }
 
+/// Built-in queue covers. No source artwork URL is needed to restore them.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub enum CollectionArt {
+    /// The user's liked tracks.
+    Likes,
+    /// Recently played tracks.
+    History,
+}
+
+/// A provider list within one account session. Pagination does not change its identity.
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+pub struct QueueList {
+    /// Account epoch when the list was opened.
+    pub session: u64,
+    /// Tab or item ID.
+    pub id: String,
+    /// Tabs and detail pages have separate ID namespaces.
+    pub tab: bool,
+    /// A page can contain several independent track lists.
+    pub section: Option<String>,
+    /// Cover for a built-in collection, if applicable.
+    pub collection: Option<CollectionArt>,
+}
+
 /// A provider item pinned to the package whose grants the user approved.
 #[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -55,6 +79,12 @@ pub struct Remote {
     /// The source that started this queue occurrence. Never persist image URLs.
     #[serde(skip)]
     pub queue_context: Option<Arc<QueueContext>>,
+    /// Original occurrence of this ID, independent of edits to the live queue.
+    #[serde(skip)]
+    pub queue_origin: Option<(Arc<QueueList>, usize)>,
+    /// Collection cover retained when the queue is restored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<CollectionArt>,
     /// Source detail page for the artist.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artist_id: Option<String>,
@@ -112,6 +142,8 @@ impl Remote {
             actions: stream.actions,
             artwork: stream.artwork,
             queue_context: None,
+            queue_origin: None,
+            collection: None,
             artist_id: stream.artist_id,
             album_id: stream.album_id,
             bitrate_kbps: stream.bitrate_kbps,

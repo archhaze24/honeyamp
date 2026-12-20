@@ -29,6 +29,8 @@ type Keychain = dyn Fn(String, Credential) -> Result<Option<Vec<u8>>> + Send + S
 static KEYCHAIN: OnceLock<Box<Keychain>> = OnceLock::new();
 /// Source requests can offer the provider's approved sign-in action for this failure.
 pub const SIGN_IN: &str = "Sign in to this music service.";
+/// A personal client has not been registered. A keychain failure is a separate error.
+pub const NEED_CLIENT: &str = "Set up the OAuth client in plugin settings first.";
 // A hint for optional personalized metadata. Never use it to authorize a request.
 static ACTIVE: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
 
@@ -101,7 +103,7 @@ impl Client {
         if let Some(id) = &account.client_id {
             return Ok(Self { id: id.clone(), secret: None });
         }
-        let bytes = keychain(key, Credential::Read)?.ok_or("Set up the OAuth client in plugin settings first.")?;
+        let bytes = keychain(key, Credential::Read)?.ok_or(NEED_CLIENT)?;
         let saved: Personal = serde_json::from_slice(&bytes).map_err(|_| SIGN_IN)?;
         Ok(saved.client)
     }
@@ -280,7 +282,7 @@ pub fn login(
     account: &Account,
     binding: &Binding<'_>,
     open: impl FnOnce(String) -> Result<()>,
-    show_code: impl FnOnce(String) -> Result<()>,
+    show_code: impl FnOnce(String, String) -> Result<()>,
     allowed: impl Fn() -> bool,
 ) -> Result<()> {
     let key = binding.key.as_str();
@@ -296,7 +298,7 @@ pub fn login(
         Grant(oauth::Grant),
     }
     let result = if let Some(url) = &account.device_code_url {
-        Authorization::Tokens(device::authorize(account, url, &client, key, open, show_code, &allowed)?)
+        Authorization::Tokens(device::authorize(account, url, &client, key, show_code, &allowed)?)
     } else {
         Authorization::Grant(oauth::authorize(
             &account.authorization,
@@ -667,7 +669,7 @@ mod tests {
                     assert!(!url.contains("synthetic") && !url.contains("secret") && !url.contains("scope="));
                     Err("cancel".into())
                 },
-                |_| unreachable!(),
+                |_, _| unreachable!(),
                 || true,
             );
             assert!(opened && result.is_err());

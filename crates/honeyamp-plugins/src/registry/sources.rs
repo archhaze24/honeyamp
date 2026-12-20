@@ -63,6 +63,15 @@ pub(super) fn check_digest(conn: &Connection, plugin: &str, digest: [u8; 32]) ->
     Ok(())
 }
 
+pub(super) fn check_release(tx: &Connection, id: &str, selected: &Release, package: &Package, now: u64) -> Result<()> {
+    let mut statement = tx.prepare("SELECT * FROM sources WHERE id=?1 AND active=1 AND metadata IS NOT NULL")?;
+    let mut rows = statement.query([id])?;
+    let row = rows.next()?.ok_or(Error::Disabled)?;
+    let mut trust = decode(id, &row.get::<_, Vec<u8>>("trust")?)?;
+    let catalog = cached(&mut trust, row)?;
+    trust.check_package(&catalog, selected, package, now).map_err(Error::Invalid)
+}
+
 impl Registry {
     /// A removed source keeps its identity and checkpoint even after all packages are uninstalled.
     pub fn pin_source(&mut self, id: &str, url: &str, public_key: [u8; 32]) -> Result<()> {
@@ -180,17 +189,7 @@ impl Registry {
 
     /// Recheck the reviewed release under the same transaction that installs it disabled.
     pub fn install_release(&mut self, id: &str, selected: &Release, package: &Package, now: u64) -> Result<()> {
-        let tx = self.0.transaction()?;
-        {
-            let mut statement =
-                tx.prepare("SELECT * FROM sources WHERE id=?1 AND active=1 AND metadata IS NOT NULL")?;
-            let mut rows = statement.query([id])?;
-            let row = rows.next()?.ok_or(Error::Disabled)?;
-            let mut trust = decode(id, &row.get::<_, Vec<u8>>("trust")?)?;
-            let catalog = cached(&mut trust, row)?;
-            trust.check_package(&catalog, selected, package, now).map_err(Error::Invalid)?;
-        }
-        Self::store(tx, package, id, None)
+        self.install_reviewed(package, id, Some((selected, now)), false)
     }
 
     pub fn remove_source(&mut self, id: &str) -> Result<()> {

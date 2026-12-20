@@ -350,17 +350,15 @@ pub fn read(
     }
 }
 
-/// Source text fields keep their editing keys. The local search facets have no
-/// equivalent across providers, so their chords can select visible tabs again.
+/// Main-window fields keep modified tab and filter shortcuts. The popup
+/// reserves the number keys for links from its selected result.
 pub(crate) fn source_tab_key(map: &Keymap, context: Context, stroke: KeyStroke) -> Option<Command> {
     let mods = stroke.modifiers;
-    if !(mods.ctrl || mods.alt || mods.cmd)
-        || !matches!(map.lookup(context, &[stroke]), KeyMatch::None | KeyMatch::Command(Command::ShowInWindow(Some(_))))
-    {
+    if context != Context::Filter || !(mods.ctrl || mods.alt || mods.cmd) || !map.allows_fallback(context, stroke) {
         return None;
     }
     match map.lookup(Context::Global, &[stroke]) {
-        KeyMatch::Command(cmd @ Command::View(_)) => Some(cmd.clone()),
+        KeyMatch::Command(cmd @ (Command::View(_) | Command::Filter(None))) => Some(cmd.clone()),
         _ => None,
     }
 }
@@ -531,13 +529,26 @@ mod tests {
     fn provider_fields_keep_numbered_tabs_and_leave_plain_digits_to_the_editor() {
         let map = keymap_with("[keymap]\ncommand-modifier = \"super\"\n");
         for context in [Context::Filter, Context::Search] {
-            for number in 1..=4 {
+            for number in 1..=7 {
                 let key = stroke(&format!("<D-{number}>"));
-                assert_eq!(source_tab_key(&map, context, key), Some(Command::View(number.to_string())));
+                assert_eq!(
+                    source_tab_key(&map, context, key),
+                    (context == Context::Filter).then(|| Command::View(number.to_string()))
+                );
             }
             assert_eq!(source_tab_key(&map, context, stroke("1")), None);
             assert_eq!(source_tab_key(&map, context, stroke("<D-Enter>")), None);
         }
+    }
+
+    #[test]
+    fn filter_chord_switches_back_to_the_list_without_stealing_text() {
+        let map = keymap_with("[keymap]\ncommand-modifier = \"super\"\n");
+        assert_eq!(source_tab_key(&map, Context::Filter, stroke("<D-f>")), Some(Command::Filter(None)));
+        assert_eq!(source_tab_key(&map, Context::Filter, stroke("/")), None);
+        assert_eq!(source_tab_key(&map, Context::Search, stroke("<D-f>")), None);
+        let map = keymap_with("[keymap]\ncommand-modifier = \"super\"\n[keymap.filter]\n\"<D-f>\" = \"\"\n");
+        assert_eq!(source_tab_key(&map, Context::Filter, stroke("<D-f>")), None);
     }
 
     #[test]

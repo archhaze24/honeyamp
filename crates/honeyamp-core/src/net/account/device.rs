@@ -63,8 +63,7 @@ pub(super) fn authorize(
     url: &str,
     client: &Client,
     key: &str,
-    open: impl FnOnce(String) -> Result<()>,
-    show: impl FnOnce(String) -> Result<()>,
+    show: impl FnOnce(String, String) -> Result<()>,
     allowed: &dyn Fn() -> bool,
 ) -> Result<Tokens> {
     let start = Instant::now();
@@ -84,8 +83,7 @@ pub(super) fn authorize(
             if !allowed() {
                 return Err(DENIED.into());
             }
-            show(code)?;
-            open(account.authorization.clone())
+            show(code, account.authorization.clone())
         },
         |until| wait(until, allowed),
         |body, end| post(&account.token_url, body, end, allowed),

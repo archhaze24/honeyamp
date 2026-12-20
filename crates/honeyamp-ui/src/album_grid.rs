@@ -514,6 +514,44 @@ fn right_click_menu(
 const COVER_SHADOW_Y: f32 = 10.0;
 const COVER_SHADOW_BLUR: f32 = 26.0;
 const COVER_SHADOW_TAIL: f32 = COVER_SHADOW_Y + 3.0 * COVER_SHADOW_BLUR + 1.0;
+const SHADOW_FADE: usize = 14;
+
+fn cover_shadow() -> Vec<gpui::BoxShadow> {
+    theme::drop_shadow(COVER_SHADOW_Y, COVER_SHADOW_BLUR, -12., 0.75)
+}
+
+// GPUI rounds masks outwards. Keep each side just inside the shared device
+// pixel boundary so floating point error cannot make two strips overlap.
+fn shadow_boundary(y: Pixels, scale: f32) -> (Pixels, Pixels) {
+    let edge = (f32::from(y) * scale).round();
+    (px((edge - 0.25) / scale), px((edge + 0.25) / scale))
+}
+
+// Only shadows fade at the viewport edge. Keep covers and the cursor border crisp.
+fn fade_shadow(window: &mut Window, shadow_top: Pixels, paint: impl Fn(&mut Window, f32)) {
+    let mut clip = window.content_mask();
+    let top = clip.bounds.top();
+    if shadow_top >= top + px(SHADOW_FADE as f32) {
+        paint(window, 1.);
+        return;
+    }
+    let bottom = clip.bounds.bottom();
+    let scale = window.scale_factor();
+    for i in 0..SHADOW_FADE {
+        let (edge, next) = shadow_boundary(top + px((i + 1) as f32), scale);
+        clip.bounds.size.height = edge - clip.bounds.top();
+        if clip.bounds.size.height > px(0.) && edge > shadow_top {
+            let t = i as f32 / SHADOW_FADE as f32;
+            window.with_content_mask(Some(clip), |window| paint(window, t * t * (3. - 2. * t)));
+        }
+        if next >= bottom {
+            return;
+        }
+        clip.bounds.origin.y = next;
+    }
+    clip.bounds.size.height = bottom - clip.bounds.top();
+    window.with_content_mask(Some(clip), |window| paint(window, 1.));
+}
 
 /// Space between a cover and the selection ring, and the ring's width.
 const RING_GAP: f32 = 3.0;
@@ -1939,10 +1977,16 @@ impl AlbumGrid {
 
     /// The picture of a tile `side` wide: the album's cover, or the collage of a
     /// group. The flag says whether a cover is still fading in.
-    fn tile_art(&self, album: &GridAlbum, side: f32, now: Time, hairline: Rgba) -> (AnyElement, bool) {
+    fn tile_art(
+        &self,
+        album: &GridAlbum,
+        side: f32,
+        now: Time,
+        hairline: Rgba,
+        shadow: Vec<gpui::BoxShadow>,
+    ) -> (AnyElement, bool) {
         let background = placeholder(album.colors.primary);
         let radius = px(if self.portraits { side / 2.0 } else { radius::COVER });
-        let shadow = || theme::drop_shadow(COVER_SHADOW_Y, COVER_SHADOW_BLUR, -12.0, 0.75);
         let own = self.model.covers.get(&album.key);
         let collage = self.model.visible_collage(album, now);
         let outgoing = self.model.outgoing.get(&album.key);
@@ -1961,7 +2005,7 @@ impl AlbumGrid {
                         .bg(background)
                         .border_1()
                         .border_color(hairline)
-                        .shadow(shadow())
+                        .shadow(shadow)
                         .object_fit(ObjectFit::Cover);
                     return (cover.into_any_element(), false);
                 }
@@ -1972,7 +2016,7 @@ impl AlbumGrid {
                         .bg(background)
                         .border_1()
                         .border_color(hairline)
-                        .shadow(shadow());
+                        .shadow(shadow);
                     if self.playlist_editing && album.key == AlbumKey(u64::MAX) {
                         let ink = Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.65 };
                         cover = cover.flex().items_center().justify_center().child(icon(Icon::Add, side * 0.4, ink));
@@ -2012,7 +2056,7 @@ impl AlbumGrid {
             .size(px(side))
             .relative()
             .rounded(radius)
-            .shadow(shadow())
+            .shadow(shadow)
             .children(pieces)
             .children(over_collage)
             // A hairline that keeps dark covers apart from the dark ground.
@@ -2049,7 +2093,27 @@ impl AlbumGrid {
             }
         });
         let (cell, hover) = hover_surface(("album", key.0), window, cx, pointer);
-        let (art, fading) = self.tile_art(album, side, frame.now, palette.white(0.07 + hover * 0.26));
+        let fade = place.top < COVER_SHADOW_TAIL + SHADOW_FADE as f32;
+        let native_shadow = if fade { Vec::new() } else { cover_shadow() };
+        let (art, fading) = self.tile_art(album, side, frame.now, palette.white(0.07 + hover * 0.26), native_shadow);
+        let shadow = fade.then(|| {
+            let radius = gpui::Corners::all(px(if self.portraits { side / 2. } else { radius::COVER }));
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| {
+                    let shadow = cover_shadow();
+                    fade_shadow(window, bounds.top() - px(COVER_SHADOW_TAIL), |window, alpha| {
+                        let mut layer = shadow[0].clone();
+                        layer.color.a *= alpha;
+                        window.paint_drop_shadows(bounds, radius, &[layer]);
+                    });
+                },
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size(px(side))
+        });
         // A small warning in the top left corner of an album whose tags have notes; a
         // click opens them (as `!` does for the selected tile).
         let open = self.model.notes_open() == Some(index);
@@ -2095,6 +2159,7 @@ impl AlbumGrid {
                     this.apply(cx, |model, clock| model.activate(index, clock, clock.now()));
                 }
             }))
+            .children(shadow)
             .child(art)
             .children(self.loading.indicator((key, None), frame.now, window, cx).map(|i| i.cover(side)))
             .children(self.like_control(key, None, window, cx).and_then(|heart| {
@@ -2322,7 +2387,7 @@ impl AlbumGrid {
             let tile = &self.model.albums[panel.album];
             let side = geometry.cover;
             let cover = if geometry.playlist {
-                let (art, fading) = self.tile_art(tile, side, frame.now, white(0.07));
+                let (art, fading) = self.tile_art(tile, side, frame.now, white(0.07), cover_shadow());
                 settling |= fading;
                 div().size(px(side)).child(art)
             } else if let Some(group) = panel.group()
@@ -3354,6 +3419,26 @@ pub fn fallback_colors(index: usize) -> CoverColors {
 #[cfg(test)]
 mod tests {
     use super::{AlbumKey, PlaylistPress};
+
+    #[test]
+    fn shadow_strips_meet_after_outward_rounding() {
+        for scale in [1.0_f32, 1.1, 1.25, 1.5, 1.75, 2.] {
+            for top in [0., 80., 81.25, 99.5, 112.75] {
+                let mut start = top;
+                let mut first_pixel = (top * scale).floor();
+                for i in 1..=super::SHADOW_FADE {
+                    let (end, next) = super::shadow_boundary(gpui::px(top + i as f32), scale);
+                    let height = f32::from(end) - start;
+                    assert!(height > 0.);
+                    assert_eq!((start * scale).floor(), first_pixel);
+                    first_pixel = ((start + height) * scale).ceil();
+                    start = f32::from(next);
+                }
+                // The banner glow continues at full opacity after the last strip.
+                assert_eq!((start * scale).floor(), first_pixel);
+            }
+        }
+    }
 
     #[test]
     fn portrait_heart_keeps_the_square_cover_margin_at_every_size() {

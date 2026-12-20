@@ -909,6 +909,7 @@ impl Gallery {
                 detail.push(format::duration(album.duration()));
                 QueueAlbum {
                     playlist: false,
+                    collection: None,
                     missing_cover: false,
                     id: queue_id(place, *index),
                     title: album.title.clone().into(),

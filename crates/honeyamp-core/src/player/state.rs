@@ -374,6 +374,7 @@ impl QueueView {
                     || old.disc != item.disc
                     || old.duration_ms != item.duration_ms
                     || old.queue_context != item.queue_context
+                    || old.collection != item.collection
                 {
                     return Self::new(queue, catalog, current);
                 }
@@ -646,6 +647,8 @@ mod tests {
             actions: None,
             artwork: None,
             queue_context: None,
+            queue_origin: None,
+            collection: None,
             artist_id: None,
             album_id: None,
             bitrate_kbps: None,

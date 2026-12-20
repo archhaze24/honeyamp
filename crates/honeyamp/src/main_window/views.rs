@@ -193,6 +193,7 @@ impl Render for TitleView {
         let views = self.tab_labels();
         let language = crate::app::language_opacity(window, cx);
         let current = self.source_tabs.as_ref().map_or(self.current, |(_, i)| *i);
+        let service = self.source_tabs.is_some();
         let menu_room = self.more.as_ref().map(|more| more.room);
         let cursor = self.more.as_ref().and_then(More::selected);
         let scroll = self.more.as_ref().map(|more| more.scroll.clone()).unwrap_or_default();
@@ -303,7 +304,7 @@ impl Render for TitleView {
             actions = actions
                 .child(
                     IconButton::new("search-library", Icon::Search)
-                        .tooltip(honeyamp_i18n::tr("app-search-lib"))
+                        .tooltip(honeyamp_i18n::tr(if service { "source-search-all" } else { "app-search-lib" }))
                         .on_click(|_, _, cx| {
                             dispatch::post(Action::Command(Command::Search(None)), Origin::Window, cx);
                         }),

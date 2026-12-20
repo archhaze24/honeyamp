@@ -173,6 +173,7 @@ pub fn route(command: &Command) -> Route {
         | Command::About
         | Command::Settings
         | Command::Sync
+        | Command::LikePlaying
         // The window knows the lyric lines and the position it shows them at.
         | Command::SeekLine(_)
         // These act on what is selected in the window, which the window resolves.
@@ -250,8 +251,6 @@ pub(crate) fn local_library_command(name: &str) -> bool {
         name,
         "queue-random-album"
             | "filter-order"
-            | "filter-next"
-            | "filter-previous"
             | "rescan-library"
             | "library-add"
             | "library-remove"
@@ -409,6 +408,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Hide
         | Command::ToggleFullscreen
         | Command::OpenConfig
+        | Command::LikePlaying
         | Command::PlayPause
         | Command::Play
         | Command::Pause
@@ -1040,6 +1040,7 @@ mod tests {
             Command::PlayNext,
             Command::QueueAdd,
             Command::Like,
+            Command::LikePlaying,
             Command::Sync,
             Command::QueueRemove,
             Command::OpenFolder,
@@ -1115,6 +1116,7 @@ mod tests {
         // Playback and settings change nothing on the screen but what it shows.
         for text in [
             "play-pause",
+            "like-playing",
             "next",
             "volume +5",
             "lyrics-offset -0.1",

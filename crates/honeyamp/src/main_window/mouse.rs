@@ -197,6 +197,7 @@ impl MainWindow {
                 }
                 lyrics.cursor().and_then(|index| lyrics.menu_line(index)).map(|line| line.text.to_string())
             }
+            Area::Grid if self.source.active => self.source.selection_text(cx),
             Area::Grid if self.grid.read(cx).focus() == GridFocus::Meta => None,
             Area::Grid | Area::Queue => match self.navigation_pick(area, cx) {
                 Some(Pick::Group { group }) => self.grid.read(cx).menu_title(group).map(|title| title.to_string()),
@@ -221,13 +222,19 @@ impl MainWindow {
         let command = |label, command: Command| {
             menu_action(label, KeyContext::Grid, Some(command.clone()), Action::Command(command), Origin::Window, cx)
         };
-        let mut items = vec![
-            command(honeyamp_i18n::tr("app-search-lib"), Command::Search(None)),
-            command(honeyamp_i18n::tr("app-filter-view"), Command::Filter(None)),
+        let mut items = Vec::new();
+        if !self.source.active || self.source.can_search() {
+            let name = if self.source.active { "source-search-all" } else { "app-search-lib" };
+            items.push(command(honeyamp_i18n::tr(name), Command::Search(None)));
+        }
+        if !self.source.active || self.source.searchable_list() {
+            items.push(command(honeyamp_i18n::tr("app-filter-view"), Command::Filter(None)));
+        }
+        items.extend([
             command(honeyamp_i18n::tr("app-clear"), Command::FilterClear).disabled(!self.can_clear_filter(cx)),
             command(honeyamp_i18n::tr("app-full"), Command::ToggleLyricsFullscreen)
                 .disabled(self.playing_album.is_none()),
-        ];
+        ]);
         if cfg!(target_os = "macos") {
             let label = if window.is_simple_fullscreen() || window.is_fullscreen() {
                 honeyamp_i18n::tr("app-exit")
@@ -236,9 +243,13 @@ impl MainWindow {
             };
             items.push(command(label, Command::ToggleFullscreen));
         }
+        items.push(MenuItem::separator());
+        if !self.source.active {
+            items.push(MenuItem::new(honeyamp_i18n::tr("app-add"), None, |_, cx| {
+                crate::platform::menu::add_music_folder(cx)
+            }));
+        }
         items.extend([
-            MenuItem::separator(),
-            MenuItem::new(honeyamp_i18n::tr("app-add"), None, |_, cx| crate::platform::menu::add_music_folder(cx)),
             command(honeyamp_i18n::tr("platform-settings"), Command::Settings),
             command(honeyamp_i18n::tr("app-config"), Command::OpenConfig),
             MenuItem::separator(),
@@ -300,28 +311,38 @@ impl MainWindow {
                 .map(|track| (track.title.clone(), honeyamp_i18n::tr("app-track"))),
         };
         let (items, pick) = match target {
-            QueueMenuTarget::Panel => (
-                vec![
-                    action(
+            QueueMenuTarget::Panel => {
+                let mut items = vec![];
+                if !queue.is_empty() {
+                    items.push(action(
                         honeyamp_i18n::tr("app-go"),
                         Some(Command::GotoQueueCurrent),
                         Action::Command(Command::GotoQueueCurrent),
-                    ),
-                    action(
+                    ));
+                }
+                if !self.source.active {
+                    items.push(action(
                         honeyamp_i18n::tr("app-random"),
                         Some(Command::QueueRandomAlbum),
                         Action::Command(Command::QueueRandomAlbum),
-                    ),
-                    MenuItem::separator(),
-                    action(
-                        honeyamp_i18n::tr("app-clear-queue"),
-                        Some(Command::QueueClear),
-                        Action::Command(Command::QueueClear),
-                    )
-                    .destructive(),
-                ],
-                None,
-            ),
+                    ));
+                }
+                if !queue.is_empty() {
+                    items.push(MenuItem::separator());
+                    items.push(
+                        action(
+                            honeyamp_i18n::tr("app-clear-queue"),
+                            Some(Command::QueueClear),
+                            Action::Command(Command::QueueClear),
+                        )
+                        .destructive(),
+                    );
+                }
+                if items.is_empty() {
+                    return;
+                }
+                (items, None)
+            }
             QueueMenuTarget::Album(_) | QueueMenuTarget::Track { .. } => {
                 let (entry, pick, label, play) = match target {
                     QueueMenuTarget::Album(entry) => {
@@ -345,6 +366,17 @@ impl MainWindow {
                     && queue.menu_album(entry).is_some_and(|(block, _)| block.playlist);
                 let Some(entries) = player::with(cx, |player, _| player.queue_menu_entries(entry)) else { return };
                 let entries: Rc<[u64]> = entries.into();
+                let (album, artist, folder) = if playlist_header {
+                    (false, false, false)
+                } else {
+                    player::with(cx, |p, cx| {
+                        (
+                            p.locate_related(pick, Facet::Album, cx).is_some(),
+                            p.locate_related(pick, Facet::Artist, cx).is_some(),
+                            p.folder_for(pick).is_some(),
+                        )
+                    })
+                };
                 let action =
                     |label, command, action| queue_menu_action(label, command, action, entry, entries.clone(), cx);
                 let mut items = vec![action(label, play, Action::Play(pick))];
@@ -368,15 +400,47 @@ impl MainWindow {
                     );
                 }
                 if !playlist_header {
-                    items.extend([
-                        MenuItem::separator(),
-                        action(
-                            honeyamp_i18n::tr("app-show-album"),
-                            Some(Command::GotoCursor(Facet::Album)),
-                            Action::ShowInWindow(pick, Some(Facet::Album)),
-                        ),
-                        action(honeyamp_i18n::tr("app-folder"), Some(Command::OpenFolder), Action::OpenFolder(pick)),
-                    ]);
+                    let mut links = Vec::new();
+                    for (facet, label, available) in
+                        [(Facet::Album, "app-show-album", album), (Facet::Artist, "app-show-artist", artist)]
+                    {
+                        if available {
+                            links.push(action(
+                                honeyamp_i18n::tr(label),
+                                Some(Command::GotoCursor(facet)),
+                                Action::ShowInWindow(pick, Some(facet)),
+                            ));
+                        }
+                    }
+                    if folder {
+                        links.push(action(
+                            honeyamp_i18n::tr("app-folder"),
+                            Some(Command::OpenFolder),
+                            Action::OpenFolder(pick),
+                        ));
+                    }
+                    if !links.is_empty() {
+                        items.push(MenuItem::separator());
+                        items.extend(links);
+                    }
+                }
+                if let QueueMenuTarget::Track { track, .. } = target
+                    && let Some(liked) = self.queue.read(cx).track_like(entry, track)
+                {
+                    let label = honeyamp_i18n::tr(if liked { "plugins-unlike" } else { "plugins-like" });
+                    let hint = shortcut_hint(cx, KeyContext::Queue, &Command::Like);
+                    let owner = cx.weak_entity();
+                    let expected = entries.clone();
+                    items.push(MenuItem::new(label, hint, move |_, cx| {
+                        let _ = owner.update(cx, |main, cx| {
+                            if main.queue.read(cx).track_like(entry, track) == Some(liked)
+                                && player::with(cx, |p, _| p.queue_menu_entries(entry)).as_deref()
+                                    == Some(expected.as_ref())
+                            {
+                                main.toggle_stream_like(Some((entry, track)), cx);
+                            }
+                        });
+                    }));
                 }
                 let remove = action(honeyamp_i18n::tr("app-remove"), Some(Command::QueueRemove), Action::Remove(pick));
                 let track = match target {

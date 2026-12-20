@@ -34,6 +34,12 @@ type Result<T> = std::result::Result<T, Error>;
 
 pub struct Registry(Connection);
 
+enum Approval {
+    Disabled,
+    Fresh,
+    KeepAccount(AccountUpdate),
+}
+
 /// A review of two specific local builds and the current profile's grant.
 /// The opaque address is not proof of a live session in the system keychain.
 #[derive(Clone, PartialEq)]
@@ -220,11 +226,25 @@ impl Registry {
     /// Local packages cannot claim an identity reserved by a pinned catalog.
     /// A new install is disabled. A replacement needs fresh approval.
     pub fn install(&mut self, package: &Package, source: &str) -> Result<()> {
+        self.install_reviewed(package, source, None, false)
+    }
+
+    /// Recheck the catalog and grant the reviewed package access in the same transaction.
+    /// A fresh install must never silently approve a replacement.
+    pub fn install_reviewed(
+        &mut self,
+        package: &Package,
+        source: &str,
+        release: Option<(&crate::catalog::Release, u64)>,
+        enable: bool,
+    ) -> Result<()> {
         let tx = self.0.transaction()?;
-        if tx.prepare("SELECT 1 FROM sources WHERE id=?1")?.exists([source])? {
+        if let Some((selected, now)) = release {
+            sources::check_release(&tx, source, selected, package, now)?;
+        } else if tx.prepare("SELECT 1 FROM sources WHERE id=?1")?.exists([source])? {
             return Err(Error::Conflict);
         }
-        Self::store(tx, package, source, None)
+        Self::store(tx, package, source, if enable { Approval::Fresh } else { Approval::Disabled })
     }
 
     /// Check eligibility before asking whether to grant the replacement access to the saved account.
@@ -238,15 +258,10 @@ impl Registry {
         if account_update(&tx, package, consent.previous)?.as_ref() != Some(&consent) {
             return Err(Error::Changed);
         }
-        Self::store(tx, package, "local", Some(consent))
+        Self::store(tx, package, "local", Approval::KeepAccount(consent))
     }
 
-    fn store(
-        tx: rusqlite::Transaction<'_>,
-        package: &Package,
-        source: &str,
-        consent: Option<AccountUpdate>,
-    ) -> Result<()> {
+    fn store(tx: rusqlite::Transaction<'_>, package: &Package, source: &str, approval: Approval) -> Result<()> {
         let m = package.manifest();
         let previous = match get(&tx, &m.id) {
             Ok(old) => Some(old),
@@ -254,6 +269,9 @@ impl Registry {
             Err(e) => return Err(e),
         };
         if let Some(old) = &previous {
+            if matches!(approval, Approval::Fresh) {
+                return Err(Error::Changed);
+            }
             if old.source != source || m.version.cmp_precedence(&old.manifest.version).is_le() {
                 return Err(Error::Conflict);
             }
@@ -274,13 +292,18 @@ impl Registry {
                 package.digest(),
                 manifest,
                 previous.map(|p| p.manifest.version.to_string()),
-                consent.as_ref().map(|review| review.replacement)
+                match &approval {
+                    Approval::KeepAccount(review) => Some(review.replacement),
+                    _ => None,
+                }
             ],
         )?;
-        if consent.is_some() {
-            resolve(&tx)?;
-        } else {
-            disable_dependents(&tx)?;
+        match approval {
+            Approval::Fresh => Self::grant(&tx, &m.id, package.digest())?,
+            Approval::KeepAccount(_) => {
+                resolve(&tx)?;
+            }
+            Approval::Disabled => disable_dependents(&tx)?,
         }
         tx.commit()?;
         Ok(())
@@ -288,15 +311,20 @@ impl Registry {
 
     pub fn approve(&mut self, id: &str, reviewed: [u8; 32]) -> Result<()> {
         let tx = self.0.transaction()?;
+        Self::grant(&tx, id, reviewed)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn grant(tx: &Connection, id: &str, reviewed: [u8; 32]) -> Result<()> {
         if tx.execute("UPDATE packages SET approved=digest WHERE id=?1 AND digest=?2", params![id, reviewed])? != 1 {
             return Err(Error::Changed);
         }
-        sources::check_digest(&tx, id, reviewed)?;
-        if get(&tx, id)?.manifest.account.is_some() {
+        sources::check_digest(tx, id, reviewed)?;
+        if get(tx, id)?.manifest.account.is_some() {
             tx.execute("INSERT OR IGNORE INTO account_keys(id) VALUES(?1)", [id])?;
         }
-        resolve(&tx)?;
-        tx.commit()?;
+        resolve(tx)?;
         Ok(())
     }
 

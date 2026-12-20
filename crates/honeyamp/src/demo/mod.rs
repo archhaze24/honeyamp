@@ -378,6 +378,7 @@ fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
             let album = &state.albums[entry.album];
             QueueAlbum {
                 playlist: false,
+                collection: None,
                 missing_cover: false,
                 id: entry.id,
                 title: album.title.clone().into(),
