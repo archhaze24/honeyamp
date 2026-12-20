@@ -27,6 +27,15 @@ fn white(a: f32) -> Rgba {
     Rgba { a, ..rgb(0xffffff) }
 }
 
+fn cache_size(bytes: u64) -> String {
+    match bytes {
+        0..1024 => format!("{bytes} B"),
+        1024..1_048_576 => format!("{:.1} KiB", bytes as f64 / 1024.),
+        1_048_576..1_073_741_824 => format!("{:.1} MiB", bytes as f64 / 1_048_576.),
+        _ => format!("{:.2} GiB", bytes as f64 / 1_073_741_824.),
+    }
+}
+
 fn row() -> Div {
     div().flex().items_center()
 }
@@ -563,7 +572,7 @@ impl View<'_> {
                 Item::AddPlugin => "plugins-add",
                 Item::Plugin(i) => {
                     let entry = &state.rows.installed[i];
-                    let label = if entry.enabled { "plugins-disable" } else { "plugins-enable" };
+                    let label = if entry.enabled { "settings-plugin-enabled" } else { "settings-plugin-disabled" };
                     let on = self.effects.value(format!("installed-{}", entry.manifest.id), entry.enabled);
                     return row().child(
                         self.click("settings-package", index, Event::Activate(index))
@@ -591,8 +600,18 @@ impl View<'_> {
                             .child(small().text_color(self.palette.accent_soft).child(tr(label))),
                     );
                 }
-                Item::RollbackPlugin(_) => "plugins-rollback",
-                Item::RemovePlugin(_) => "plugins-remove",
+                Item::ClearCache(kind) => {
+                    let audio = kind == honeyamp_core::media_cache::CacheKind::Audio;
+                    let label = if audio { "settings-clear-audio" } else { "settings-clear-metadata" };
+                    let size = state
+                        .cache_usage
+                        .map(|usage| cache_size(if audio { usage.audio_bytes } else { usage.metadata_bytes }));
+                    return row()
+                        .py(px(6.))
+                        .gap(px(12.))
+                        .child(self.button("settings-action", index, Event::Activate(index), focused).child(tr(label)))
+                        .child(small().child(if state.cache_busy { "…".into() } else { size.unwrap_or_default() }));
+                }
                 Item::Setup => "settings-reopen",
                 _ => "settings-reset-all",
             };
@@ -701,6 +720,9 @@ impl View<'_> {
                         .child(reset_icon(self.palette)),
                 )
             })
+            .when(matches!(item, Item::PluginClient(_)) && state.rows.saved_clients.contains(&field.key), |line| {
+                line.child(small().text_color(self.palette.accent_soft).child(tr("plugins-client-saved")))
+            })
             .when(!detail, |line| line.child(self.control(field, index)))
             .when(picker && !(self.focused(Focus::Edit) && state.index == index), |line| {
                 line.child(
@@ -722,7 +744,7 @@ impl View<'_> {
             .border_color(white(0.0))
             .rounded(px(9.0))
             .bg(white(0.025 * amount))
-            .when(focused, |line| line.child(state.motion.marker()))
+            .when(focused, |line| line.child(state.motion.marker_with_radius(px(if first || last { 12. } else { 8. }))))
             .when(first, |line| line.rounded_t(px(13.0)))
             .when(last, |line| line.rounded_b(px(13.0)))
             .when(!(self.focused(Focus::Edit) && state.index == index), |line| {
@@ -1000,10 +1022,12 @@ impl View<'_> {
             Prompt::Plugin(review) => {
                 content = content
                     // Reserve 12 px between the cards and the 4 px thumb with its 3 px inset.
-                    .when(review.grants() || dialog.scroll.handle.max_offset().y > px(0.), |body| body.pr(px(19.)))
+                    .when(review.shows_access() || dialog.scroll.handle.max_offset().y > px(0.), |body| {
+                        body.pr(px(19.))
+                    })
                     .child(self.review(review))
                     .children(self.account_choice(review, dialog))
-                    .when(review.grants(), |body| body.child(self.package_info(review)));
+                    .when(review.shows_access(), |body| body.child(self.package_info(review, dialog)));
                 review.label()
             }
             Prompt::ClearFolders => {
@@ -1128,15 +1152,22 @@ impl View<'_> {
         let max = f32::from(dialog.scroll.handle.max_offset().y);
         let at = -f32::from(dialog.scroll.handle.offset().y);
         let thumb = scrollbar::thumb(view_height, view_height + max, at);
-        let buttons = row()
-            .flex_none()
-            .justify_end()
-            .flex_wrap()
-            .gap(px(9.0))
-            .child(
-                self.button("settings-cancel", 0, Event::Cancel, dialog.index == cancel).child(tr("settings-cancel")),
-            )
-            .child(
+        let actions = match &dialog.prompt {
+            Prompt::Plugin(review) => review.actions(),
+            _ => None,
+        };
+        let buttons =
+            row().flex_none().justify_end().flex_wrap().gap(px(9.0)).child(
+                self.button("settings-cancel", 0, Event::Cancel, dialog.index == cancel)
+                    .child(tr(if actions.is_some() { "ui-close" } else { "settings-cancel" })),
+            );
+        let buttons = if let Some(actions) = actions {
+            buttons.children(actions.into_iter().enumerate().map(|(i, (label, _))| {
+                let index = cancel + 1 + i;
+                self.button("plugin-action", i, Event::Dialog(index), dialog.index == index).child(tr(label))
+            }))
+        } else {
+            buttons.child(
                 self.button("settings-ok", 0, Event::Dialog(cancel + 1), dialog.index > cancel && remaining == 0)
                     // Ending the countdown must not move Cancel out from under the pointer.
                     .when(matches!(confirm, "plugins-install" | "plugins-update"), |button| {
@@ -1151,7 +1182,8 @@ impl View<'_> {
                     } else {
                         tr(confirm).to_owned()
                     }),
-            );
+            )
+        };
         row().absolute().inset_0().occlude().justify_center().bg(Rgba { a: 0.56, ..rgb(0) }).child(
             column()
                 .gap(px(12.0))
@@ -1220,10 +1252,21 @@ impl MainWindow {
         let frame = Frame::begin(window, cx);
         let clock = Clock::global(cx);
         let now = frame.now;
+        let pane = match layer {
+            1 => state.menu.as_ref().map(|m| &m.scroll),
+            2 => None,
+            _ if state.focus == Focus::Sidebar => Some(&state.sidebar),
+            _ if matches!(state.focus, Focus::Row | Focus::Edit) => Some(&state.scroll),
+            _ => None,
+        };
+        let prior = pane.map(|p| p.handle.offset().y);
         let mut scrolling = state.sidebar.advance(clock, now);
         scrolling |= state.scroll.advance(clock, now);
         scrolling |= state.menu.as_ref().is_some_and(|m| m.scroll.advance(clock, now));
         scrolling |= state.dialog.as_ref().is_some_and(|d| d.scroll.advance(clock, now));
+        if let Some((pane, prior)) = pane.zip(prior) {
+            state.motion.scroll_by(pane.handle.offset().y - prior);
+        }
         if scrolling {
             honeyamp_ui::debug::animate(window, cx, "settings scroll");
         }
@@ -1237,14 +1280,11 @@ impl MainWindow {
         let incoming = transition(0.245);
         let outgoing = transition(0.125);
         let offset = state.previous.as_ref().map_or(0.0, |old| old.direction * 13.0 * (1.0 - incoming));
-        state.motion.align_while_sliding(
-            scrolling
-                || match layer {
-                    1 => menu_opacity < 1.0,
-                    2 => dialog_opacity < 1.0,
-                    _ => amount < 1.0 || state.closing.is_some() || (offset != 0.0 && state.focus == Focus::Row),
-                },
-        );
+        state.motion.align_while_sliding(match layer {
+            1 => menu_opacity < 1.0,
+            2 => dialog_opacity < 1.0,
+            _ => amount < 1.0 || state.closing.is_some() || (offset != 0.0 && state.focus == Focus::Row),
+        });
         if incoming >= 1.0 {
             state.previous = None;
         }

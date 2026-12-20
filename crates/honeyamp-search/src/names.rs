@@ -1312,7 +1312,7 @@ impl Pass<'_> {
 
 /// Whether every word of a folded `genre:` value begins a word of the folded `genre`, or,
 /// for a word of four letters and more, appears in it anywhere.
-fn genre_matches(genre: &str, wanted: &str) -> bool {
+pub(crate) fn genre_matches(genre: &str, wanted: &str) -> bool {
     wanted.split(' ').filter(|word| !word.is_empty()).all(|word| {
         genre.split(' ').any(|part| part.starts_with(word)) || (word.chars().count() >= 4 && genre.contains(word))
     })

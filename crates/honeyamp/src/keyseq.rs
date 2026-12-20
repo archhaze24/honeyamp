@@ -334,6 +334,16 @@ pub fn read(
     if text_input && !(modifiers.ctrl || modifiers.alt || modifiers.cmd) {
         return Some((typed, None));
     }
+    // Some backends report a lower-case letter and Shift separately.
+    // Do not fall back to the unshifted command when the shortcut is unavailable.
+    let held = &keystroke.modifiers;
+    if held.shift
+        && !(held.control || held.alt || held.platform)
+        && let Some(letter) = typed_char(keystroke).map(|c| layout.us_key(c).unwrap_or(c))
+        && letter.is_ascii_lowercase()
+    {
+        return Some((KeyStroke::new(Modifiers::NONE, Key::Char(letter.to_ascii_uppercase())), None));
+    }
     match chord_symbol(typed, layout).or_else(|| positional_stroke(keystroke, layout, text_input)) {
         Some(positional) if positional != typed => Some((positional, Some(typed))),
         _ => Some((typed, alternate_stroke(keystroke))),
@@ -687,6 +697,16 @@ mod tests {
         enter.released = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
         assert!(!enter.consume_repeat("enter"));
         assert!(enter.consume_repeat("enter"));
+    }
+
+    #[test]
+    fn shifted_letter_commands_preserve_shift_when_the_backend_reports_lowercase() {
+        let shift = gpui::Modifiers { shift: true, ..Default::default() };
+        for (c, layout) in [("l", KeyboardLayout::Other), ("д", KeyboardLayout::RussianPc)] {
+            let key = gpui_keystroke(c, Some(c), shift);
+            assert_eq!(read(&key, layout, false), Some((stroke("L"), None)));
+            assert_eq!(read(&key, layout, true), Some((stroke(c), None)));
+        }
     }
 
     #[test]

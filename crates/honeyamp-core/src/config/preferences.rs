@@ -66,6 +66,7 @@ preferences! {
     QueueEnd: queue, playback.queue_end;
     Playlists: queue, library.playlists;
     Network: network, network.enabled;
+    AudioCache: network, network.audio_cache_gib;
     ArtistPictures: network, appearance.artist_pictures;
     Power: advanced, appearance.power;
     InactiveFps: advanced, appearance.inactive_fps;
@@ -77,6 +78,7 @@ impl Preference {
         static LANGUAGES: LazyLock<Vec<&str>> = LazyLock::new(|| Language::choices().map(Language::code).collect());
         match self {
             Self::Language => Choice(&LANGUAGES),
+            Self::AudioCache => Number { min: 0., max: f64::from(u16::MAX), step: 1. },
             Self::FilterOrder => Choice(&["relevance", "view"]),
             Self::UiScale => Choice(&["75", "85", "90", "100", "110", "125", "150"]),
             Self::Fullscreen => Choice(&["auto", "native", "borderless"]),
@@ -126,6 +128,7 @@ impl Preference {
             Self::QueueEnd => Text(playback.queue_end.name().into()),
             Self::Playlists => Bool(config.library.playlists),
             Self::Network => Bool(config.network.enabled),
+            Self::AudioCache => Integer(config.network.audio_cache_gib.into()),
             Self::ArtistPictures => Bool(appearance.artist_pictures),
             Self::Power => Text(appearance.power.name().into()),
             Self::InactiveFps => match appearance.inactive_fps {
@@ -163,7 +166,12 @@ impl Preference {
         let value = match (self.kind(), value) {
             (Toggle, value @ Bool(_)) => value,
             (Number { min, max, .. }, Float(n)) if (min..=max).contains(&n) => {
-                if matches!(self, Self::PreviousRestartsAfterSeconds | Self::PlayCountAfterSeconds) {
+                if self == Self::AudioCache {
+                    if n.fract() != 0. {
+                        return Err(self.invalid());
+                    }
+                    Integer(n as i64)
+                } else if matches!(self, Self::PreviousRestartsAfterSeconds | Self::PlayCountAfterSeconds) {
                     Float(Duration::from_secs_f64(n).as_secs_f64())
                 } else {
                     Float(n)
@@ -219,6 +227,9 @@ mod tests {
             let edits: Vec<_> = match pref.kind() {
                 PreferenceKind::Choice(items) => items.iter().map(|item| pref.parse(item).unwrap()).collect(),
                 PreferenceKind::Toggle => vec![pref.parse("true").unwrap(), pref.parse("false").unwrap()],
+                PreferenceKind::Number { .. } if pref == Preference::AudioCache => {
+                    [0, 5, 65535].map(|n| pref.edit(Integer(n)).unwrap()).into()
+                }
                 PreferenceKind::Number { min, max, .. } => {
                     [min, max, (min + max) / 2.0].map(|n| pref.edit(Float(n)).unwrap()).into()
                 }
@@ -240,6 +251,9 @@ mod tests {
     fn rejects_unknown_choices_invalid_numbers_and_wrong_types() {
         use Preference::*;
         for (pref, input) in [
+            (AudioCache, "1.5"),
+            (AudioCache, "-1"),
+            (AudioCache, "65536"),
             (Language, "unknown"),
             (Gain, "loud"),
             (QueueEnd, "next"),

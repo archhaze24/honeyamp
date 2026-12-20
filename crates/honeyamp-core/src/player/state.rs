@@ -383,6 +383,8 @@ impl QueueView {
                 current: current == Some(index),
             };
             if let Some(remote) = &track.remote {
+                queue_track.disc = remote.disc.unwrap_or(1);
+                queue_track.number = remote.number;
                 queue_track.title = remote.title.clone();
                 queue_track.artist = remote.artist.clone();
                 queue_track.duration = Duration::from_millis(remote.duration_ms);
@@ -506,10 +508,21 @@ mod tests {
             album: "Night".into(),
             duration_ms: 42000,
             radio_cursor: None,
+            station_id: None,
             event_context: None,
+            disc: None,
+            number: None,
+            liked: None,
+            actions: None,
+            artwork: None,
+            artist_id: None,
+            album_id: None,
+            bitrate_kbps: None,
             extension: "flac".into(),
         };
-        tracks.push(Arc::new(remote).queued());
+        let remote = Arc::new(remote);
+        tracks.push(remote.clone().queued());
+        tracks.push(remote.queued());
         let mut queue = Queue::new();
         let rows = tracks.into_iter().map(|track| (None, track)).collect();
         queue.apply_selection(vec![crate::queue::Selection::Playlist("Mixed".into(), rows)], None);
@@ -520,6 +533,18 @@ mod tests {
         assert_eq!(row.origin, None);
         assert_eq!(row.artist, "Sky");
         assert_eq!(row.album_title.as_deref(), Some("Night"));
+
+        let patch = honeyamp_plugins::source::ItemState { liked: true, actions: vec!["unlike".into()] };
+        assert!(!queue.update_likes(&("example.music".into(), [2; 32]), "stream", &patch));
+        assert!(queue.update_likes(&("example.music".into(), [1; 32]), "stream", &patch));
+        let updated = QueueView::new(&queue, &catalog, Some(1));
+        assert!(updated.albums[0].tracks[0].remote.is_none());
+        for track in &updated.albums[0].tracks[1..] {
+            let item = track.remote.as_ref().unwrap();
+            assert_eq!(item.liked, Some(true));
+            assert_eq!(item.like_action(), Some("unlike"));
+        }
+        assert_eq!(row.remote.as_ref().unwrap().liked, None);
     }
 
     #[test]

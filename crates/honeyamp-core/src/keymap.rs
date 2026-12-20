@@ -248,6 +248,11 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Grid, "o", "open-folder"),
     (Context::Album, "o", "open-folder"),
     (Context::Queue, "o", "open-folder"),
+    (Context::Grid, "L", "like"),
+    (Context::Album, "L", "like"),
+    (Context::Queue, "L", "like"),
+    (Context::Lyrics, "L", "like"),
+    (Context::LyricsFullscreen, "L", "like"),
     (Context::Grid, "p", "play-album"),
     (Context::Grid, "<S-Enter>", "play-selection"),
     (Context::Grid, "i", "play-next"),
@@ -1025,6 +1030,17 @@ mod tests {
                     assert_eq!(map.lookup(area, &keys(binding)), KeyMatch::None);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn like_only_acts_outside_text_inputs() {
+        let map = Keymap::default();
+        for area in [Context::Grid, Context::Album, Context::Queue, Context::Lyrics, Context::LyricsFullscreen] {
+            assert_eq!(map.lookup(area, &keys("L")), KeyMatch::Command(&Command::Like));
+        }
+        for area in [Context::Search, Context::Filter, Context::CommandLine] {
+            assert_eq!(map.lookup(area, &keys("L")), KeyMatch::None);
         }
     }
 

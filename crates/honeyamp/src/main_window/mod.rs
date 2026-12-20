@@ -47,7 +47,7 @@ mod popup_motion;
 mod preferences;
 mod settings;
 pub(crate) mod setup;
-mod source;
+pub(crate) mod source;
 mod surface;
 mod swipe;
 pub(crate) mod tasks;
@@ -409,7 +409,7 @@ impl MainWindow {
         queue.update(cx, |queue, cx| {
             set_queue_shortcut(queue, cx);
             queue.set_cover_provider(|range, rows, cx| {
-                covers::with(cx, |provider, _| provider.queue_covers(range, rows))
+                covers::with(cx, |provider, cx| provider.queue_covers(range, rows, cx))
             });
         });
         let player_bar = cx.new(PlayerBar::new);
@@ -462,8 +462,16 @@ impl MainWindow {
             player::with(cx, |player, _| player.move_queue(movement));
         })
         .detach();
+        cx.subscribe(&player_bar, |this, _, _: &honeyamp_ui::player_bar::LikePlaying, cx| {
+            this.toggle_stream_like(None, cx);
+        })
+        .detach();
         cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
             let action = match *event {
+                QueueEvent::Like(entry, row) => {
+                    this.toggle_stream_like(Some((entry, row)), cx);
+                    return;
+                }
                 QueueEvent::BrowseLibrary => Action::Command(Command::Focus(Area::Grid)),
                 QueueEvent::Link { entry, link } => {
                     let album = Pick::QueueAlbum { entry };
@@ -1053,6 +1061,7 @@ impl MainWindow {
             && matches!(
                 command,
                 Command::CopySelection
+                    | Command::Like
                     | Command::ContextMenu
                     | Command::CopyFile
                     | Command::CopyOriginal
@@ -1100,7 +1109,11 @@ impl MainWindow {
                 | Command::QueueRemove
                 | Command::QueueMoveUp
                 | Command::QueueMoveDown => return self.apply_queue_range(command, cx),
-                Command::OpenFolder | Command::CopyFile | Command::CopyOriginal | Command::CopySelection => {
+                Command::OpenFolder
+                | Command::CopyFile
+                | Command::CopyOriginal
+                | Command::CopySelection
+                | Command::Like => {
                     return Err(DispatchError::NotHere("press Esc to act on a single item"));
                 }
                 _ => {}
@@ -1141,6 +1154,13 @@ impl MainWindow {
                 _ => {}
             }
         }
+        if matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack)
+            && playlists::playing_origin(cx).is_none()
+            && let Some(target @ LinkTarget::Source(..)) = player::with(cx, |p, cx| p.playing_target(Facet::Album, cx))
+        {
+            self.show_target(target, window, cx);
+            return Ok(None);
+        }
         if self.source.active && matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack) {
             self.leave_source(window, cx);
         }
@@ -1153,6 +1173,22 @@ impl MainWindow {
             return Ok(None);
         }
         match command {
+            Command::Like => {
+                let handled = match area {
+                    _ if self.screen_shown => self.toggle_stream_like(None, cx),
+                    Area::Lyrics => self.toggle_stream_like(None, cx),
+                    Area::Queue => {
+                        let Some((entry, Some(track))) = self.queue.read(cx).cursor() else {
+                            return Err(DispatchError::NothingSelected);
+                        };
+                        self.toggle_stream_like(Some((entry, track)), cx)
+                    }
+                    Area::Grid => screen == BrowseScreen::Source && self.like_source_item(cx),
+                };
+                if !handled {
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+                }
+            }
             Command::NewPlaylist => self.playlist_action(playlists::Action::New, window, cx),
             Command::AddToPlaylist => {
                 let picks = self
@@ -2138,6 +2174,10 @@ impl MainWindow {
     /// Enter, Escape, clipboard actions or text editing shortcuts.
     pub(crate) fn intercept(event: &gpui::KeystrokeEvent, window: &mut Window, cx: &mut App) {
         let Some(Some(root)) = window.root::<Self>() else { return };
+        if crate::api::device::key(&event.keystroke, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if crate::panels::active(cx) {
             cx.default_global::<keyseq::EnterPress>().release();
             return;
@@ -2679,6 +2719,10 @@ impl MainWindow {
             self.back.push(here);
         }
         let there = match target {
+            LinkTarget::Source(provider, id) => {
+                self.open_source_detail(&provider, id, window, cx);
+                return;
+            }
             LinkTarget::Playlist(id) => return self.show_playlist(id, playlists::Landing::Open, window, cx),
             LinkTarget::PlayingPlaylist { id, entry } => {
                 let landing = entry.map_or(playlists::Landing::Cover, playlists::Landing::Track);
@@ -3128,6 +3172,10 @@ impl MainWindow {
         }
         let typed = self.command.read(cx).text().to_string();
         match self.palette.take(&typed) {
+            Taken::Source(id) => {
+                self.close_command_line(window, cx);
+                crate::api::select_source(id, cx);
+            }
             Taken::Play(album) => {
                 self.close_command_line(window, cx);
                 dispatch::post(Action::Play(Pick::Album { album }), Origin::CommandLine, cx);
@@ -3611,6 +3659,7 @@ impl Render for MainWindow {
             .when(self.playlists.dialog.is_some(), |content| content.child(self.render_playlist_dialog(window, cx)))
             .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
             .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)))
+            .children(crate::api::device::overlay(cx))
             .child(crate::profile::painted());
         if self.welcome.is_none()
             && !setup::loading(cx)

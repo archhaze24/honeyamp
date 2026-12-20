@@ -43,6 +43,11 @@ It requests no permissions.
 }
 ```
 
+Add an optional top-level `description` to tell listeners what the plugin does
+in one line (up to 512 characters). Without it, Settings shows the features
+listed in `provides` or the plugin's action labels. Omit `description` if you
+support older players that reject unknown fields.
+
 Both author fields are optional. Set `author` to a name (up to 128 characters).
 Add `author_link` to make the name clickable in Settings and during installation.
 In Settings, focus the plugin and press `a` to open the profile.
@@ -400,6 +405,12 @@ The caller receives the result through `resume`.
 
 ## Music sources
 
+If you installed a music plugin from the catalog, enable it in Settings → Plugins → Installed.
+Type `:source` to select it. Press `:` and choose its sign-in action if needed.
+For plugins that require your own app ID, see [Account sign-in](#account-sign-in).
+
+### Build the Shelf example
+
 [The Shelf example](../crates/honeyamp-plugin-sdk/examples/shelf.rs) shows your local tracks and an album grid in
 separate tabs. From the repository root, build an optimized module so a full page fits within
 the Wasm instruction limit.
@@ -427,12 +438,24 @@ With `honeyamp.music-source` version `1.2.0`, check for `params.item_actions: tr
 Omitting it allows all declared item actions. An empty array allows none. Unknown IDs grant no access.
 Always check eligibility in `action.run`, since older players cannot filter actions.
 When `context.selection.actions` is present, a successful `action.run` can return
-`{"item_state":{"liked":true,"actions":["unlike"]}}` to update that item's menu.
+`{"item_state":{"liked":true,"actions":["unlike"]}}` to update that item's menu and heart.
+For a heart, include `like` in the item's actions when the status is unknown or false, and `unlike` when `liked` is true.
 
 To build your own source, declare `honeyamp.music-source` version `1.0.0` under `provides`.
-For localized tabs and results, declare version `1.1.0` or `1.2.0` instead. The player supplies the interface language in
+For localized tabs and results, declare version `1.1.0` or later in the 1.x series. The player supplies the interface language in
 `params.locale` (for example, `"ru"`) for `describe`, `browse`, `detail`, `search` and `submit`.
 Older players that accept version 1.x omit this field. Use a default language in that case. Version `1.0.0` receives no locale.
+
+Version `1.3.0` lets the player show navigation above the results. Check each request flag before returning the corresponding fields, including on cached pages.
+
+- When `describe` receives `params.links: true`, you can move secondary tabs into page links. On `browse` or `detail` with that flag, the page can include up to eight `links` such as `[{"id":"songs:42","title":"All tracks"}]`. Each link on the page needs a distinct ID. Selecting it calls `detail` with that ID. The same flag enables a page `heading` with a required `title` and optional `subtitle` and `artwork`.
+- On `search` with `params.categories: true`, return up to eight categories with distinct prefixes and the selected prefix, even for an empty result. For example, return `{"categories":[{"title":"Tracks","prefix":"track:"},{"title":"Albums","prefix":"album:"}],"selected_category":"track:","items":[]}`. Choosing Albums for `rain` sends `album:rain`. Switching back sends `track:rain`. Both start without a cursor. Keep navigation out of `items`.
+- On `detail` with `params.subject: true`, a page with a heading can also include a `subject`. Pass the non-playable item you opened, with the same ID as the request. The first entry in its `actions` appears above the tracks. Right-click the heading to see all its actions.
+- With `params.action_labels: true`, supply localized labels for declared item actions in the page, for example `"action_labels":{"like":"Me gusta"}`.
+- With `params.likes: true`, you can request the user's favorites to fill in missing `liked` values. The player sends this hint after a successful sign-in or authenticated request. Check account access on every request.
+- On `browse` or `detail` with `params.liked_collection: true`, return `"liked_collection":true` for a page of favorites. Its tiles show hearts only on hover or keyboard focus. Keep each item's `liked` and `actions` fields.
+- With `params.liked_sections: true`, set `"liked_collection":true` on individual sections of favorites, such as liked albums on a home page. Other sections keep their usual heart indicators.
+- When `params.rank` is true, add a positive integer `rank` to each chart item. Keep the chart positions across pages.
 
 Handle `interface.call` with these methods. You can [try them from the command line](api.md#music-sources).
 
@@ -458,7 +481,7 @@ Handle `interface.call` with these methods. You can [try them from the command l
   or use the SDK's `source::form`. Use one to six text fields with unique IDs. Enter moves to the next field
   or submits the last one. Handle `submit` with parameters such as `{"id":"find","fields":{"artist":"Cloud"}}`
   and return a page. Use [account sign-in](#account-sign-in) for credentials.
-- To play tracks, also provide `honeyamp.playback` version `1.0.0` or `1.1.0` in the same plugin.
+- To play tracks, also provide `honeyamp.playback` version `1.0.0`, `1.1.0` or `1.2.0` in the same plugin.
   Set `play: true` on a `track` item. When the user selects it, `resolve` receives its `id`.
   For a local file, return `{"track_key":"…"}` with an ID from `library.tracks`. The player checks that the track still exists.
 
@@ -471,7 +494,7 @@ This leaves the playback queue unchanged.
 
 ### Playlist metadata
 
-With `"honeyamp.playback":"1.1.0"` in `provides`, implement both `resolve` and `metadata`.
+With `honeyamp.playback` version `1.1.0` or `1.2.0` in `provides`, implement both `resolve` and `metadata`.
 When a listener opens or plays a saved playlist, honeyamp can request missing details for up to
 100 distinct IDs at once. Version `1.0.0` receives individual `resolve` calls instead.
 
@@ -499,6 +522,13 @@ Request permission for the audio file's exact host in the manifest, for example
 ```json
 {"stream":{"url":"https://audio.example.org/42.flac","title":"Rain","artist":"Cloud","album":"Sky","duration_ms":182000,"extension":"flac"}}
 ```
+
+Playback 1.2 adds `params.stream_details` to `resolve` and `metadata`. Radio 1.1 sends the same flag in `next`.
+When true, you can include `artwork`, `artist_id`, `album_id` and a positive `bitrate_kbps` in each `stream`.
+Use an HTTPS image URL on an approved host and IDs that your `detail` method accepts.
+When `params.item_actions` is also true, include `"liked":false,"actions":["like"]` for a track
+the listener can like, or `"liked":true,"actions":["unlike"]` for one they already like.
+Declare both actions in the manifest and return `item_state` after the service confirms a change.
 
 Use a stable track ID. The player can call `resolve` again when it opens a track, even after the
 listener switches sources. If a byte range request returns HTTP 403 or 410, the player asks for a fresh URL
@@ -548,7 +578,7 @@ dependencies cannot invoke music source, playback, radio or playback event inter
 
 ### Radio queues
 
-Provide `honeyamp.radio` version `1.0.0` alongside the music source and playback interfaces.
+Provide `honeyamp.radio` version `1.0.0` or `1.1.0` alongside the music source and playback interfaces.
 To show a station before choosing its first track, return an item like this in `browse`.
 
 ```json
@@ -581,6 +611,11 @@ underscores or hyphens. Queries are rejected. Browsing and stream resolution rem
 
 ### Account sign-in
 
+If the plugin requires your own app ID, register an app on the music service's developer site.
+The plugin's setup instructions specify which permissions to select and whether you need a secret.
+Enter those details under **OAuth client** in the enabled plugin's settings.
+Once you see **Saved**, press `:` and choose the plugin's sign-in action.
+
 Register a desktop client that supports the OAuth authorization code flow with PKCE. The player uses PKCE to prevent another app from redeeming the code.
 For the example below, register exactly `http://127.0.0.1:8391/callback`. Only the port can change.
 Use the same port in both places. Substitute your client ID, endpoints and scope in the manifest.
@@ -607,7 +642,7 @@ The response must include a private `device_code` (1 to 4096 bytes) and a `user_
 (1 to 16 ASCII letters, digits or hyphens). The optional `interval` and `expires_in` fields
 are in seconds and default to 5 and 300 respectively.
 The browser opens the page in `authorization` even if the server suggests another URL.
-The player displays the short code while it polls for approval. Click the code to cancel.
+Click the code in the player or press Enter to copy it. Press Esc to cancel sign-in.
 
 If each listener registers their own app, omit `client_id`. The player then adds **OAuth client**
 to the enabled plugin’s settings. The listener enters their app ID and, if required, its secret.

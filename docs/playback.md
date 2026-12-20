@@ -289,13 +289,18 @@ first. `f` also returns to the grid.
 ### Lyrics from LRCLIB
 
 For tracks without local synced lyrics, honeyamp asks [LRCLIB](https://lrclib.net), a free and open database of synced
-lyrics, while the [network](configuration.md#network) is on (the default). The playing track is asked for when it
-starts and the next one just before, in the background, so an album played in order has its lyrics ready track after
-track. They show like those of a `.lrc` file, offset and the output delay included, with a faint "Lyrics from
+lyrics, when the [network](configuration.md#network) is on and you have allowed LRCLIB in Settings → Plugins.
+For local files, honeyamp also looks up the next track in advance. For streaming services, it looks up only the
+current track, using its artist, title, album and duration. To prevent the first request, turn off LRCLIB in
+Settings → Plugins before playing the stream. During playback, `:lyrics-source local` hides LRCLIB lyrics and
+stops future lookups for the playing track. It cannot recall a request already sent. Use `:lyrics-source auto`
+to resume automatic lookups.
+
+Synced lyrics appear like those of a `.lrc` file, offset and the output delay included, with a faint "Lyrics from
 LRCLIB" in the corner of the left panel's lyrics. A track whose answer is still on its way waits a few seconds
 before it says it has no lyrics.
 
-- Local synced lyrics always win. Honeyamp uses only synced lyrics from LRCLIB and shows local plain text until a synced version is available.
+- Local synced lyrics always win. For local files, honeyamp keeps plain local text until a synced version is available. For a stream, it can also show plain lyrics from LRCLIB if no synced version is available.
 - A track matches when its title and artist agree with LRCLIB's, ignoring case, punctuation and different Unicode
   spellings of the same letter, and its length is within two seconds. For "A feat. B" (or "A & B") the first artist
   is enough, and is searched for alone when the whole credit finds nothing. Of several matches the closest length

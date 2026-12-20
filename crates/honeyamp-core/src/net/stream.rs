@@ -11,6 +11,9 @@ use ureq::Body;
 use ureq::http::{HeaderMap, Response, Uri};
 
 use super::plugin_http;
+use crate::media_cache::{Store, key};
+
+type RangeCache = (Store, [u8; 32]);
 
 const CHUNK: u64 = 256 * 1024;
 // Cancellation is observed between blocking reads on the decoder thread.
@@ -22,26 +25,32 @@ type Renew = Box<dyn Fn(Instant) -> io::Result<String> + Send + Sync>;
 
 #[derive(Default)]
 pub(super) struct Targets {
+    pub(super) cache: Option<RangeCache>,
     pub(super) renew: Option<Renew>,
     pub(super) redirects: Vec<String>,
     server: Option<plugin_http::PrivateServer>,
 }
 
 impl Targets {
+    pub(super) fn cacheable(&self) -> bool {
+        self.server.is_none()
+    }
+
     pub(super) fn new(origin: &str, mut redirects: Vec<String>, server: Option<plugin_http::PrivateServer>) -> Self {
         // A private pin applies only to a direct request. Neither side can redirect to the other.
         if let Some(pin) = &server {
             if pin.matches(origin) {
-                return Self { redirects: Vec::new(), server, renew: None };
+                return Self { redirects: Vec::new(), server, ..Self::default() };
             }
             redirects.retain(|host| !pin.matches(host));
         }
-        Self { redirects, server: None, renew: None }
+        Self { redirects, ..Self::default() }
     }
 }
 
 /// One immutable audio resource, scoped to a single playback grant.
 pub struct StreamReader {
+    cache: Option<RangeCache>,
     access: Access,
     fetch: Fetch,
     position: u64,
@@ -49,6 +58,7 @@ pub struct StreamReader {
 }
 
 struct Chunk {
+    cacheable: bool,
     start: u64,
     data: Vec<u8>,
     total: u64,
@@ -88,6 +98,7 @@ fn load(fetch: &Fetch, access: &Access, start: u64, previous: Option<&Chunk>) ->
     access.check()?;
     let response = fetch(start, last, previous.and_then(|c| c.etag.as_deref()))?;
     let headers = response.headers();
+    let cacheable = plugin_http::storage_lifetime(headers).is_some();
     if response.status() != 206
         || headers.contains_key("transfer-encoding")
         || (headers.contains_key("content-encoding") && header(headers, "content-encoding")? != "identity")
@@ -121,7 +132,7 @@ fn load(fetch: &Fetch, access: &Access, start: u64, previous: Option<&Chunk>) ->
     if data.len() != count {
         return Err(ErrorKind::UnexpectedEof.into());
     }
-    Ok(Chunk { start, data, total, etag })
+    Ok(Chunk { start, data, total, etag, cacheable })
 }
 
 // Keep the final address only for this reader. If a signed link expires,
@@ -232,12 +243,13 @@ impl StreamReader {
         url: String,
         allowed: Allowed,
         cancelled: Arc<AtomicBool>,
-        targets: Targets,
+        mut targets: Targets,
     ) -> io::Result<Self> {
         let (uri, _) = plugin_http::target(&url).map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
         let agent = plugin_http::agent_for(RANGE_TIMEOUT, targets.server.as_ref());
         let access = Access { allowed: allowed.clone(), cancelled: cancelled.clone() };
         let location = std::sync::Mutex::new(RangeLocation { origin: uri, cached: None });
+        let cache = targets.cache.take();
         let fetch: Fetch = Box::new(move |start, end, etag| {
             let deadline = Instant::now() + RANGE_TIMEOUT;
             let mut location = location.lock().map_err(|_| invalid())?;
@@ -257,13 +269,48 @@ impl StreamReader {
                 request.call().map_err(|_| io::Error::other("audio request failed"))
             })
         });
-        Self::new(fetch, allowed, cancelled)
+        let mut reader = Self::new(fetch, allowed, cancelled)?;
+        reader.attach(cache);
+        Ok(reader)
     }
 
     fn new(fetch: Fetch, allowed: Allowed, cancelled: Arc<AtomicBool>) -> io::Result<Self> {
         let access = Access { allowed, cancelled };
         let chunk = load(&fetch, &access, 0, None)?;
-        Ok(Self { access, fetch, position: 0, chunk })
+        Ok(Self { access, fetch, position: 0, chunk, cache: None })
+    }
+
+    // Always validate the first response online. A changed validator or prefix
+    // starts a new representation, even when the provider reuses a track ID.
+    fn attach(&mut self, cache: Option<RangeCache>) {
+        if let Some((store, scope)) = cache
+            && self.chunk.cacheable
+            && let Some(tag) = &self.chunk.etag
+        {
+            let version = key(&[&scope, tag.as_bytes(), &self.chunk.total.to_le_bytes(), &self.chunk.data]);
+            store.put(&key(&[&version, &0u64.to_le_bytes()]), &self.chunk.data);
+            self.cache = Some((store, version));
+        }
+    }
+
+    fn range(&self, start: u64) -> io::Result<Chunk> {
+        let Some((store, version)) = &self.cache else {
+            return load(&self.fetch, &self.access, start, Some(&self.chunk));
+        };
+        let id = key(&[version, &start.to_le_bytes()]);
+        let total = self.chunk.total;
+        let expected = (total - start).min(CHUNK) as usize;
+        self.access.check()?;
+        if let Some(data) = store.get(&id, expected).filter(|data| data.len() == expected) {
+            self.access.check()?;
+            return Ok(Chunk { start, data, total, etag: self.chunk.etag.clone(), cacheable: true });
+        }
+        let chunk = load(&self.fetch, &self.access, start, Some(&self.chunk))?;
+        if chunk.cacheable {
+            store.put(&id, &chunk.data);
+        }
+        self.access.check()?;
+        Ok(chunk)
     }
 
     pub fn len_bytes(&self) -> u64 {
@@ -291,7 +338,7 @@ impl Read for StreamReader {
         }
         let start = self.position / CHUNK * CHUNK;
         if self.chunk.start != start {
-            self.chunk = load(&self.fetch, &self.access, start, Some(&self.chunk))?;
+            self.chunk = self.range(start)?;
         }
         let offset = (self.position - start) as usize;
         let data = &self.chunk.data[offset..];
@@ -477,6 +524,59 @@ mod tests {
 
     fn first(tag: &str) -> Response<Body> {
         response(&format!("bytes 0-{}/{}", CHUNK - 1, CHUNK + 2), CHUNK, vec![1; CHUNK as usize], tag)
+    }
+
+    #[test]
+    fn no_store_keeps_even_valid_ranges_off_disk() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = crate::media_cache::MediaCache::new(root.path(), 1);
+        let fetch: Fetch = Box::new(|_, _, _| {
+            let mut response = first(TAG);
+            response.headers_mut().insert("cache-control", "no-store".parse().unwrap());
+            Ok(response)
+        });
+        let mut reader = StreamReader::new(fetch, Arc::new(|| true), Arc::default()).unwrap();
+        reader.attach(Some((cache.audio.clone(), [0; 32])));
+        assert!(reader.cache.is_none());
+        assert_eq!(cache.usage().unwrap().audio_bytes, 0);
+    }
+
+    #[test]
+    fn disk_ranges_require_a_fresh_grant_and_matching_version() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = crate::media_cache::MediaCache::new(root.path(), 1);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let grant = Arc::new(AtomicBool::new(true));
+        let open = |scope, tag: &'static str| {
+            let requests = calls.clone();
+            let allowed = grant.clone();
+            let fetch: Fetch = Box::new(move |start, _, _| {
+                requests.fetch_add(1, Ordering::Relaxed);
+                if start == 0 {
+                    Ok(first(tag))
+                } else {
+                    Ok(response(&format!("bytes {CHUNK}-{}/{}", CHUNK + 1, CHUNK + 2), 2, vec![2, 3], tag))
+                }
+            });
+            let mut reader =
+                StreamReader::new(fetch, Arc::new(move || allowed.load(Ordering::Acquire)), Arc::default()).unwrap();
+            reader.attach(Some((cache.audio.clone(), [scope; 32])));
+            reader.seek(SeekFrom::End(-2)).unwrap();
+            reader
+        };
+        for (scope, tag, count) in [(0, TAG, 2), (0, TAG, 3), (1, TAG, 5), (1, "\"v2\"", 7)] {
+            let mut reader = open(scope, tag);
+            let mut tail = [0; 2];
+            reader.read_exact(&mut tail).unwrap();
+            assert_eq!(tail, [2, 3]);
+            reader.seek(SeekFrom::Start(0)).unwrap();
+            reader.read_exact(&mut tail).unwrap();
+            assert_eq!(tail, [1, 1]);
+            assert_eq!(calls.load(Ordering::Relaxed), count);
+        }
+        let mut reader = open(0, TAG);
+        grant.store(false, Ordering::Release);
+        assert_eq!(reader.read(&mut [0]).unwrap_err().kind(), ErrorKind::PermissionDenied);
     }
 
     #[test]

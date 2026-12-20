@@ -17,6 +17,33 @@ use crate::{
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
+/// A heart for the current queue occurrence or a provider item. The solid
+/// shape remains distinguishable when the window has a neutral tint.
+pub fn like_button(
+    id: impl Into<ElementId>,
+    liked: bool,
+    label: SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::Stateful<gpui::Div> {
+    let p = palette(window, cx);
+    let fill = if liked { "white" } else { "none" };
+    let data = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="{fill}" stroke="white" stroke-width="2" stroke-linejoin="round"><path d="M12 21 4 13C-3 5 7 0 12 6C17 0 27 5 20 13Z"/></svg>"#
+    );
+    button_surface(id, p.white(0.), p.white(0.14), window, cx)
+        .size(px(24.))
+        .rounded_full()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .child(gpui::svg().data(data.as_bytes()).size(px(16.)).text_color(if liked { p.accent_soft } else { p.text_2 }))
+        .tooltip(move |_, cx| Tooltip::view(label.clone(), cx))
+        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
 /// The colours at this moment, for elements that are not views. Like
 /// [`theme::Frame::begin`], it asks for the next frame of the view being drawn
 /// while the colours are changing, so an element keeps following a cross-fade

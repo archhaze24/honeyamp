@@ -52,6 +52,19 @@ pub struct LyricLine {
 }
 
 impl CurrentLyrics {
+    pub(crate) fn plain_stream(entry: EntryId, track: TrackKey, text: &str) -> Self {
+        Self {
+            entry,
+            track,
+            lines: text.lines().map(|line| LyricLine { time: Duration::ZERO, text: line.into() }).collect(),
+            synced: false,
+            offset_ms: 0,
+            source: LyricsSource::Lrclib,
+            local_only: false,
+            has_local: false,
+        }
+    }
+
     /// Whether the lines have times for highlighting and seeking.
     pub fn is_synced(&self) -> bool {
         self.synced

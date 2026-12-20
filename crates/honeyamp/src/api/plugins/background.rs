@@ -1,4 +1,5 @@
 //! Resident native actions share the short-call broker, with a new deadline per turn.
+pub(crate) mod device;
 mod input;
 pub(crate) use input::PluginInput;
 
@@ -47,6 +48,7 @@ struct Running {
     stop: Arc<AtomicBool>,
     digest: [u8; 32],
     progress: Option<Progress>,
+    device: Option<device::Code>,
     worker: std::thread::JoinHandle<()>,
 }
 
@@ -148,6 +150,14 @@ pub(crate) fn stop_plugins(cx: &mut App) {
     }
 }
 
+pub(crate) fn source_login(source: &super::SourceId, cx: &App) -> Option<(String, String)> {
+    let actions = &cx.try_global::<Directory>()?.background;
+    actions.specs.iter().find_map(|((id, action), spec)| {
+        (id == &source.0 && spec.digest == source.1 && spec.mode == ActionMode::Login)
+            .then(|| (action.clone(), spec.label.clone()))
+    })
+}
+
 pub(super) fn handles(id: &str, action: &str, cx: &App) -> bool {
     cx.try_global::<Directory>().is_some_and(|d| d.background.specs.contains_key(&(id.into(), action.into())))
 }
@@ -159,6 +169,11 @@ struct Progress {
     done: u64,
     total: Option<u64>,
     message: Option<String>,
+}
+
+enum Update {
+    DeviceCode(String),
+    Progress(Progress),
 }
 
 pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
@@ -177,7 +192,7 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
     let fraction =
         progress.total.filter(|&t| t > 0).map(|total| (progress.done.min(total) as f32 / total as f32).min(0.99));
     let detail = if spec.mode == ActionMode::Login {
-        progress.message.clone().unwrap_or_default()
+        String::new()
     } else {
         fraction.map(|f| format!("{}%", (f * 100.) as u32)).unwrap_or_else(|| progress.done.to_string())
     };
@@ -320,13 +335,12 @@ impl Worker {
         key: &Key,
         spec: &Spec,
         selection: Value,
-        tx: &async_channel::Sender<Progress>,
+        tx: &async_channel::Sender<Update>,
     ) -> Result<Value, String> {
         let mut registry = open_registry()?;
         if matches!(spec.mode, ActionMode::Login | ActionMode::Logout) {
             let installed = registry.get(&key.0).map_err(|e| e.to_string())?;
             let account = installed.manifest.account.ok_or("Account unavailable.")?;
-            let address = registry.account_key(&key.0, spec.digest).map_err(|e| e.to_string())?;
             let message = if spec.mode == ActionMode::Logout {
                 let address = registry.sign_out(&key.0, spec.digest).map_err(|e| e.to_string())?;
                 honeyamp_core::net::account::logout(&address)?;
@@ -338,17 +352,10 @@ impl Worker {
                 }
                 honeyamp_core::net::account::login(
                     &account,
-                    &address,
+                    &honeyamp_core::net::account::Binding::new(&registry, &key.0, spec.digest)?,
                     |url| crate::app::open_account_browser(url, &self.stop),
-                    |code| {
-                        tx.try_send(Progress { message: Some(code), ..Default::default() })
-                            .map_err(|_| "Sign-in cancelled.".to_owned())
-                    },
-                    || {
-                        !self.cancelled()
-                            && self.player.online.allowed()
-                            && registry.account_key(&key.0, spec.digest).is_ok_and(|k| k == address)
-                    },
+                    |code| tx.try_send(Update::DeviceCode(code)).map_err(|_| "Sign-in cancelled.".to_owned()),
+                    || !self.cancelled() && self.player.online.allowed(),
                 )?;
                 honeyamp_i18n::tr("plugins-signed-in")
             };
@@ -391,7 +398,7 @@ impl Worker {
                 {
                     return Err("invalid action progress".into());
                 }
-                let _ = tx.try_send(progress);
+                let _ = tx.try_send(Update::Progress(progress));
             }
             let Some(delay) = reply.get("next_ms") else { return Ok(reply) };
             let delay = delay.as_u64().ok_or("invalid action interval")?.clamp(16, 1000);
@@ -489,6 +496,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     let digest = spec.digest;
     let display = spec.plugin_name.clone();
     let stopped_label = spec.label.clone();
+    let logout = spec.mode == ActionMode::Logout;
     let may_rescan = spec.library && spec.mode == ActionMode::Job;
     let progress = (spec.mode != ActionMode::Service).then(Progress::default);
     let handle = std::thread::Builder::new()
@@ -500,19 +508,24 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     cx.default_global::<Directory>()
         .background
         .running
-        .insert(key.clone(), Running { chip, stop, digest, progress, worker: handle });
+        .insert(key.clone(), Running { chip, stop, digest, progress, device: None, worker: handle });
     refresh(cx);
     cx.spawn(async move |cx| {
-        while let Ok(progress) = rx.recv().await {
+        while let Ok(update) = rx.recv().await {
             cx.update(|cx| {
                 let actions = &mut cx.default_global::<Directory>().background;
-                if let Some(run) = actions.running.get_mut(&key)
-                    && run.progress.as_ref() != Some(&progress)
-                    && !run.stop.load(Ordering::Acquire)
-                {
-                    run.progress = Some(progress);
-                    refresh(cx);
+                let Some(run) = actions.running.get_mut(&key).filter(|r| !r.stop.load(Ordering::Acquire)) else {
+                    return;
+                };
+                match update {
+                    Update::DeviceCode(code) => {
+                        run.device = Some(device::Code::new(code, display.clone()));
+                        let _ = app::show_main_window(cx);
+                    }
+                    Update::Progress(p) if run.progress.as_ref() != Some(&p) => run.progress = Some(p),
+                    Update::Progress(_) => return,
                 }
+                refresh(cx);
             });
         }
         let result = result.recv().await.unwrap_or_else(|_| Err("Plugin stopped.".into()));
@@ -521,11 +534,21 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             let Some(run) = actions.running.remove(&key) else { return };
             let stopped = run.stop.load(Ordering::Acquire);
             let current = actions.specs.get(&key).is_some_and(|s| s.digest == digest);
+            let signed_in = !stopped && current && result.is_ok() && actions.specs[&key].mode == ActionMode::Login;
             super::external::finish(chip, cx);
             crate::panels::finish(chip, cx);
             refresh(cx);
             if !current {
                 return;
+            }
+            if signed_in
+                && super::active_library(cx).is_some_and(|s| s.0 == key.0 && s.1 == digest)
+                && let Some(window) = app::main_window(cx)
+            {
+                let _ = window.update(cx, |main, _, cx| main.refresh_source(cx));
+            }
+            if logout && let Some(window) = app::main_window(cx) {
+                let _ = window.update(cx, |main, _, cx| main.account_signed_out(&key.0, cx));
             }
             if !stopped && may_rescan && result.as_ref().is_ok_and(|v| v["rescan"] == true) {
                 player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Rescan));
@@ -557,7 +580,10 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
 
 fn refresh(cx: &mut App) {
     if let Some(window) = app::main_window(cx) {
-        let _ = window.update(cx, |main, _, cx| main.refresh_task(cx));
+        let _ = window.update(cx, |main, _, cx| {
+            main.refresh_task(cx);
+            cx.notify();
+        });
     }
 }
 

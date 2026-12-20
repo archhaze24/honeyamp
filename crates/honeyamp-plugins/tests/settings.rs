@@ -101,6 +101,22 @@ fn validates_before_writing_and_resets_to_defaults() -> Result<(), Error> {
 }
 
 #[test]
+fn settings_invalidate_cached_pages_only_after_a_successful_edit() -> Result<(), Error> {
+    let mut registry = Registry::open(":memory:".as_ref())?;
+    let pkg = package(&manifest());
+    registry.install(&pkg, "local")?;
+    registry.approve("example", pkg.digest())?;
+    let before = registry.cache_epoch("example", pkg.digest())?;
+    let playing = registry.session_epoch("example", pkg.digest())?;
+    assert!(registry.set_setting("example", "limit", Some(json!(0))).is_err());
+    assert_eq!(registry.cache_epoch("example", pkg.digest())?, before);
+    registry.set_setting("example", "limit", Some(json!(2)))?;
+    assert_ne!(registry.cache_epoch("example", pkg.digest())?, before);
+    assert_eq!(registry.session_epoch("example", pkg.digest())?, playing);
+    Ok(())
+}
+
+#[test]
 fn corrupt_values_never_reach_guests() -> Result<(), Error> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("plugins.db");

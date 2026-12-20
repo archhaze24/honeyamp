@@ -54,6 +54,7 @@ impl MainWindow {
         };
         let mut settings = Settings::new(&config, setup::grants(cx), extras(&config), window, cx);
         settings.error = error;
+        settings.update_cache(None, cx);
         self.settings = Some(settings);
         self.reload_plugins(None, cx);
         cx.notify();
@@ -62,6 +63,11 @@ impl MainWindow {
     pub(super) fn settings_action(&mut self, action: Action, _: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::Close => self.settings = None,
+            Action::ClearCache(kind) => {
+                if let Some(view) = &mut self.settings {
+                    view.update_cache(Some(kind), cx);
+                }
+            }
             Action::Setup => {
                 self.settings = None;
                 self.welcome = Some(Self::setup_dialog(false, cx));

@@ -174,6 +174,42 @@ mod tests {
     }
 
     #[test]
+    fn playlist_names_lead_track_hits_only_in_relevance_order() {
+        use super::super::{Board, FilterOrder};
+        use honeyamp_core::net::playback::Remote;
+        use honeyamp_plugins::source::StreamMetadata;
+
+        let mut mix = playlist(&[1]);
+        let metadata = StreamMetadata {
+            liked: None,
+            actions: None,
+            artwork: None,
+            artist_id: None,
+            album_id: None,
+            bitrate_kbps: None,
+            title: "Radio".into(),
+            artist: "Band".into(),
+            album: String::new(),
+            extension: "opus".into(),
+            duration_ms: 1000,
+            sequential: false,
+        };
+        mix.entries[0].track =
+            PlaylistTrack::Stream(Remote::from_metadata("source".into(), [0; 32], "1".into(), metadata).into());
+        let mut radio = playlist(&[]);
+        radio.summary.name = "Radio favourites".into();
+        radio.summary.id = 2;
+        let mut board = Board { lists: vec![mix, radio], filter: "radio".into(), ..Default::default() };
+        board.refilter(FilterOrder::Relevance);
+        assert_eq!(board.visible, [1, 0]);
+        board.refilter(FilterOrder::View);
+        assert_eq!(board.visible, [0, 1]);
+        board.filter.clear();
+        board.refilter(FilterOrder::Relevance);
+        assert_eq!(board.visible, [0, 1]);
+    }
+
+    #[test]
     fn playing_track_lands_on_the_saved_occurrence_after_reordering() {
         use super::super::{Board, Landing};
         let mut board = Board { lists: vec![playlist(&[8, 17, 42])], ..Default::default() };

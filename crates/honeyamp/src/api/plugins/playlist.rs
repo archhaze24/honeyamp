@@ -97,7 +97,7 @@ impl Lookup {
                         vec![Some(match reply {
                             source::Playback::Local { track_key } => source::TrackMetadata::Local { track_key },
                             source::Playback::Remote { stream } => {
-                                source::TrackMetadata::Remote { stream: (&stream).into() }
+                                source::TrackMetadata::Remote { stream: stream.as_ref().into() }
                             }
                         })]
                     })

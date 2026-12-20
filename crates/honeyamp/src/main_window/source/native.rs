@@ -6,10 +6,13 @@ use std::{collections::HashSet, ops::Range};
 
 #[derive(Default)]
 pub(super) struct View {
+    pub navigation: Option<usize>,
+    pub revision: u64,
     pub grid: Option<Entity<AlbumGrid>>,
     pub scroll: ScrollHandle,
     pub fields: Vec<Entity<honeyamp_ui::text_input::TextInput>>,
     pub sections: Vec<(Range<usize>, Entity<AlbumGrid>)>,
+    nearby_tracks: Vec<AlbumKey>,
     visible: Range<usize>,
     seen: HashSet<String>,
     panel_seen: HashSet<String>,
@@ -35,7 +38,13 @@ fn tiles(page: &Page, range: Range<usize>) -> Vec<GridAlbum> {
         .collect()
 }
 
-fn details(item: &Item, page: &Page) -> AlbumDetails {
+// Tile keys are zero-based. Reserve the upper half for playlist occurrences,
+// so the same row number in two open or closing panels cannot share a cover.
+fn track_key(panel: AlbumKey, row: usize) -> AlbumKey {
+    AlbumKey((1_u64 << 63) | (panel.0 << 32) | row as u64)
+}
+
+fn details(key: AlbumKey, item: &Item, page: &Page) -> AlbumDetails {
     let tracks = page
         .items
         .iter()
@@ -53,10 +62,11 @@ fn details(item: &Item, page: &Page) -> AlbumDetails {
         PanelLayout::Playlist(
             page.items
                 .iter()
-                .map(|track| TrackSource {
+                .enumerate()
+                .map(|(index, track)| TrackSource {
                     artist: track.subtitle.clone().unwrap_or_default().into(),
                     album: "".into(),
-                    cover: None,
+                    cover: track.artwork.as_ref().map(|_| track_key(key, index)),
                 })
                 .collect(),
         )
@@ -76,7 +86,7 @@ fn details(item: &Item, page: &Page) -> AlbumDetails {
 }
 
 impl View {
-    fn grid_for(&self, index: usize) -> Option<&Entity<AlbumGrid>> {
+    pub(super) fn grid_for(&self, index: usize) -> Option<&Entity<AlbumGrid>> {
         if self.sections.is_empty() {
             self.grid.as_ref()
         } else {
@@ -110,7 +120,12 @@ impl Location {
         Some(Request::Detail { id: self.page.items.get(key.0 as usize)?.id.clone(), cursor: Some(cursor) })
     }
 
-    fn sync_grids(&mut self, library: &Entity<AlbumGrid>, window: &mut Window, cx: &mut Context<MainWindow>) {
+    pub(super) fn sync_grids(
+        &mut self,
+        library: &Entity<AlbumGrid>,
+        window: &mut Window,
+        cx: &mut Context<MainWindow>,
+    ) {
         let page = &self.page;
         let native = &mut self.native;
         let metrics = library.read(cx).metrics();
@@ -123,6 +138,7 @@ impl Location {
                 g
             });
             cx.subscribe_in(&grid, window, MainWindow::source_grid_event).detach();
+            cx.subscribe(&grid, MainWindow::source_like_event).detach();
             grid
         };
         if !page.sections.is_empty() {
@@ -151,6 +167,7 @@ impl Location {
                 native.grid = Some(make_grid(0..page.items.len(), cx));
             }
         }
+        self.sync_likes(cx);
     }
 
     fn append(&mut self, mut page: Page) {
@@ -166,12 +183,21 @@ impl Location {
             section.start += offset;
         }
         self.page.sections.extend(page.sections);
+        self.page.action_labels.extend(page.action_labels);
         self.page.items.extend(page.items);
     }
 }
 
 impl MainWindow {
     pub(super) fn retry_source(&mut self, cx: &mut Context<Self>) {
+        if self.source.sign_in
+            && let Some(source) = self.source.selected.clone()
+            && let Some((action, _)) = api::source_login(&source, cx)
+        {
+            use crate::dispatch::{self, Action, Origin};
+            dispatch::post(Action::Command(Command::Plugin { id: source.0, action }), Origin::Window, cx);
+            return;
+        }
         if let Some((req, action)) = self.source.retry.take() {
             self.fetch_source_at(req, action, cx);
         }
@@ -180,13 +206,20 @@ impl MainWindow {
     pub(super) fn accept_source_page(
         &mut self,
         req: Request,
-        page: Page,
+        mut page: Page,
         action: Option<Command>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let s = &mut self.source;
         if let Some(loc) = &mut s.current {
+            if let Some(subject) = page.subject.as_deref_mut()
+                && let Some(item) =
+                    loc.page.items.iter().find(|i| i.kind == subject.kind && i.id == subject.id && i.liked.is_some())
+            {
+                subject.liked = item.liked;
+                subject.actions.clone_from(&item.actions);
+            }
             if loc.next().as_ref() == Some(&req) {
                 loc.append(page);
                 loc.sync_grids(&self.grid, window, cx);
@@ -207,11 +240,13 @@ impl MainWindow {
                 }
                 loc.native.panel_seen.insert(cursor.clone());
                 panel.items.extend(page.items);
+                panel.action_labels.extend(page.action_labels);
                 panel.next_cursor = page.next_cursor.filter(|c| !loc.native.panel_seen.contains(c));
                 grid.update(cx, |g, cx| {
                     g.watch_panel_end(panel.next_cursor.is_some());
-                    g.refresh(*key, details(item, panel), cx);
+                    g.refresh(*key, details(*key, item, panel), cx);
                 });
+                loc.sync_likes(cx);
                 if let Some((index, cmd)) = loc.native.after_load.take() {
                     self.play_source_row(index, cmd, cx);
                 }
@@ -235,9 +270,10 @@ impl MainWindow {
                 loc.native.after_load = None;
                 grid.update(cx, |g, cx| {
                     g.watch_panel_end(page.next_cursor.is_some());
-                    g.open(key, details(item, &page), cx);
+                    g.open(key, details(key, item, &page), cx);
                 });
                 loc.native.panel = Some((key, page));
+                loc.sync_likes(cx);
                 if let Some(cmd) = action {
                     self.play_source_row(0, cmd, cx);
                 }
@@ -251,7 +287,7 @@ impl MainWindow {
             s.history.push(old);
         }
         s.reloading = false;
-        let mut native = View::default();
+        let mut native = View { revision: s.generation, ..Default::default() };
         if let Some(form) = &page.form {
             native.fields = super::form::inputs(form, window, cx);
         }
@@ -278,7 +314,29 @@ impl MainWindow {
                 .as_ref()
                 .map(|_| loc.native.visible.start.saturating_sub(4).min(count)..(loc.native.visible.end + 4).min(count))
         };
-        s.artwork.update(s.selected.as_ref(), Some(&loc.page), range.clone(), &loc.native.scroll, cx);
+        let tracks: Vec<_> = loc
+            .native
+            .nearby_tracks
+            .iter()
+            .filter_map(|&key| {
+                let (panel, page) = loc.native.panel.as_ref()?;
+                let index = key.0 as u32 as usize;
+                if key != track_key(*panel, index) {
+                    return None;
+                }
+                Some((key, page.items.get(index)?.artwork.as_ref()?))
+            })
+            .collect();
+        s.artwork.update(s.selected.as_ref(), Some(&loc.page), range.clone(), &loc.native.scroll, &tracks, cx);
+        if let Some(grid) = &loc.native.grid {
+            for (key, url) in tracks {
+                if !grid.read(cx).has_cover(key)
+                    && let Some(image) = s.artwork.cover(url)
+                {
+                    grid.update(cx, |g, cx| g.set_cover(key, image, cx));
+                }
+            }
+        }
         let near_end = if let Some(range) = range {
             for i in range {
                 let Some(grid) = loc.native.grid_for(i) else { continue };
@@ -344,8 +402,13 @@ impl MainWindow {
             loc.native.set_section(loc.cursor, cx);
         }
         match event {
-            GridEvent::Selected(key) => loc.cursor = key.0 as usize,
+            GridEvent::Selected(key) => {
+                loc.cursor = key.0 as usize;
+                loc.focus_navigation(None, cx);
+                self.center.update(cx, |_, cx| cx.notify());
+            }
             GridEvent::RangeChanged { visible, nearby, .. } => {
+                loc.native.nearby_tracks = nearby.iter().copied().filter(|key| key.0 >> 63 == 1).collect();
                 if loc.native.sections.is_empty() {
                     loc.native.visible = visible.clone();
                 }
@@ -409,8 +472,6 @@ impl MainWindow {
     }
 
     fn play_source_row(&mut self, index: usize, cmd: Command, cx: &mut Context<Self>) {
-        use honeyamp_core::store::PlaylistTrack;
-        let Some(id) = self.source.selected.clone() else { return };
         let Some((_, page)) = self.source.current.as_ref().and_then(|l| l.native.panel.as_ref()) else { return };
         let Some(item) = page.items.get(index).filter(|i| i.play) else { return };
         let placement = match cmd {
@@ -431,15 +492,33 @@ impl MainWindow {
             self.fetch_source(next, cx);
             return;
         }
-        let contexts: Vec<_> = page.items[index..].iter().filter(|i| i.play).map(|i| i.event_context.clone()).collect();
-        let tracks = page.items[index..]
-            .iter()
-            .filter(|i| i.play)
-            .map(|i| PlaylistTrack::Provider { provider: id.0.clone(), id: i.id.clone() })
-            .collect();
+        let rows = page.items[index..].iter().filter(|i| i.play).cloned().collect();
+        self.play_source_tracks(rows, cmd, placement, cx);
+    }
+
+    pub(super) fn play_source_tracks(
+        &mut self,
+        rows: Vec<Item>,
+        cmd: Command,
+        placement: Option<Placement>,
+        cx: &mut Context<Self>,
+    ) {
+        use honeyamp_core::store::PlaylistTrack;
+        let Some(id) = self.source.selected.clone() else { return };
+        if rows.is_empty() {
+            return;
+        }
+        let name = self.source.current.as_ref().and_then(|loc| {
+            let (key, _) = loc.native.panel.as_ref()?;
+            loc.page.items.get(key.0 as usize).filter(|i| i.kind == Kind::Playlist).map(|i| i.title.clone())
+        });
+        let tracks =
+            rows.iter().map(|i| PlaylistTrack::Provider { provider: id.0.clone(), id: i.id.clone() }).collect();
+
         self.source.cancel_requests();
         let generation = self.source.generation;
         self.source.resolving = true;
+        self.center.update(cx, |_, cx| cx.notify());
         let resolve = api::playlist_resolver(cx, crate::dispatch::Origin::Window, || false);
         cx.spawn(async move |this, cx| {
             let resolved = cx.background_spawn(async move { resolve(tracks) }).await;
@@ -448,6 +527,7 @@ impl MainWindow {
                     return;
                 }
                 this.source.resolving = false;
+                this.center.update(cx, |_, cx| cx.notify());
                 let Some((mut tracks, grants)) = resolved else {
                     this.notify_error(tr("playlist-missing").to_owned(), cx);
                     return;
@@ -455,21 +535,24 @@ impl MainWindow {
                 if !grants.valid(cx) {
                     return;
                 }
-                if matches!(cmd, Command::AddToPlaylist) {
+                let add = matches!(cmd, Command::AddToPlaylist);
+                for (track, mut row) in tracks.iter_mut().zip(rows) {
+                    if let PlaylistTrack::Stream(remote) = track {
+                        let remote = std::sync::Arc::make_mut(remote);
+                        if !add {
+                            remote.event_context = row.event_context.take();
+                        }
+                        super::apply_row(remote, row);
+                    }
+                }
+                if add {
                     this.add_source_to_playlist(tracks, cx);
                     return;
-                }
-                for (track, context) in tracks.iter_mut().zip(contexts) {
-                    if let PlaylistTrack::Stream(remote) = track
-                        && context.is_some()
-                    {
-                        std::sync::Arc::make_mut(remote).event_context = context;
-                    }
                 }
                 if placement.is_none() {
                     api::interrupt_playlists(true, cx);
                 }
-                player::with(cx, |p, _| p.source_request(PlayerRequest::SourceTracks(id.0, tracks, placement)));
+                player::with(cx, |p, _| p.source_request(PlayerRequest::SourceTracks(id.0, name, tracks, placement)));
                 if let Some(place) = placement {
                     this.show_feedback(super::super::feedback::queued(place, None), cx);
                 }
@@ -505,7 +588,7 @@ impl MainWindow {
                 if let Some(g) = &loc.native.grid {
                     g.update(cx, |g, cx| g.select_key(AlbumKey(i as u64), cx));
                 }
-                loc.native.scroll.scroll_to_item(loc.scroll_index());
+                loc.reveal_selection();
                 self.center.update(cx, |_, cx| cx.notify());
                 return true;
             }
@@ -601,7 +684,7 @@ mod tests {
             else {
                 unreachable!()
             };
-            page
+            *page
         };
         let mut loc = Location { request: request.clone(), page: page("one"), cursor: 0, native: View::default() };
         loc.append(page("two"));

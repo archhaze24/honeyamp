@@ -336,6 +336,13 @@ impl OnlineLyrics {
         lyrics
     }
 
+    pub(crate) fn plain(&self, track: &TrackKey) -> Option<String> {
+        match self.cache.read(track)?.found {
+            Found::Plain(text) => Some(text),
+            _ => None,
+        }
+    }
+
     /// Asks for a track's lyrics unless the cache holds an answer that stands, the track
     /// is being asked for, or its last request failed a moment ago. Nothing while the
     /// network is off.

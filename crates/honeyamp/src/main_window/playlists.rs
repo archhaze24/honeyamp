@@ -16,7 +16,7 @@ use editor::{Edit, Editor};
 use gpui::{prelude::*, *};
 use honeyamp_core::{
     catalog::Catalog,
-    command::{Command, Direction, Vertical},
+    command::{Command, Direction, FilterOrder, Vertical},
     keys::{Key, KeyStroke, Modifiers},
     paths,
     queue::Placement,
@@ -182,29 +182,30 @@ impl Board {
         let Some(list) = self.current() else { return vec![] };
         list.entries.iter().skip(from.unwrap_or(0)).collect()
     }
-    fn refilter(&mut self) {
+    fn refilter(&mut self, order: FilterOrder) {
         let query = self.filter.trim().to_lowercase();
-        self.visible = self
-            .lists
-            .iter()
-            .enumerate()
-            .filter(|(_, list)| {
-                query.is_empty()
-                    || list.summary.name.to_lowercase().contains(&query)
-                    || list.entries.iter().any(|entry| {
-                        let track = self.metadata.display(&entry.track);
-                        if let PlaylistTrack::Stream(item) = track {
-                            return item.title.to_lowercase().contains(&query)
-                                || item.artist.to_lowercase().contains(&query);
-                        }
-                        let PlaylistTrack::Local(key) = track else { return false };
-                        self.catalog.as_ref().and_then(|cat| cat.track_in_album(*key)).is_some_and(|(_, track)| {
-                            track.title.to_lowercase().contains(&query) || track.artist.to_lowercase().contains(&query)
-                        })
-                    })
-            })
-            .map(|(index, _)| index)
-            .collect();
+        self.visible.clear();
+        let mut nested = Vec::new();
+        for (index, list) in self.lists.iter().enumerate() {
+            if query.is_empty() || list.summary.name.to_lowercase().contains(&query) {
+                self.visible.push(index);
+            } else if list.entries.iter().any(|entry| {
+                let track = self.metadata.display(&entry.track);
+                if let PlaylistTrack::Stream(item) = track {
+                    return item.title.to_lowercase().contains(&query) || item.artist.to_lowercase().contains(&query);
+                }
+                let PlaylistTrack::Local(key) = track else { return false };
+                self.catalog.as_ref().and_then(|cat| cat.track_in_album(*key)).is_some_and(|(_, track)| {
+                    track.title.to_lowercase().contains(&query) || track.artist.to_lowercase().contains(&query)
+                })
+            }) {
+                match order {
+                    FilterOrder::View => self.visible.push(index),
+                    FilterOrder::Relevance => nested.push(index),
+                }
+            }
+        }
+        self.visible.extend(nested);
         if let Some(editor) = &self.editor {
             let id = editor.playlist.summary.id;
             if let Some((index, list)) =
@@ -249,6 +250,9 @@ impl MainWindow {
         board.visible.clear();
         board.select(0);
         board.reload(cx);
+        if let Some(snapshot) = player::with(cx, |p, _| p.snapshot()) {
+            self.set_stream_likes(&snapshot.state, cx);
+        }
         player::with(cx, |p, _| p.playlists_changed());
         self.refresh_playlists(cx);
         cx.notify();
@@ -267,8 +271,10 @@ impl MainWindow {
     }
 
     pub(super) fn filter_playlists(&mut self, cx: &mut Context<Self>) {
-        self.playlists.catalog = player::with(cx, |p, _| p.snapshot()).map(|s| s.catalog);
-        self.playlists.refilter();
+        let snapshot = player::with(cx, |p, _| p.snapshot());
+        let order = snapshot.as_ref().map(|s| s.state.ui.filter_order).unwrap_or_default();
+        self.playlists.catalog = snapshot.map(|s| s.catalog);
+        self.playlists.refilter(order);
         self.playlists.reload(cx);
         self.refresh_playlist_playing(cx);
         let count = (!self.playlists.filter.is_empty()).then_some(self.playlists.visible.len());

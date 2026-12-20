@@ -15,6 +15,7 @@ mod convert;
 pub(crate) mod keys;
 mod search_pictures;
 pub(crate) mod spectrum;
+mod stream_art;
 mod thumbs;
 
 pub(crate) use art::playlist_image;
@@ -139,7 +140,12 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     honeyamp_ui::spectrum::set_detailed_source(cx, move || {
         let shared = levels.upgrade()?;
         let mut shared = shared.try_borrow_mut().ok()?;
-        shared.analysing.then(|| shared.analyser.analysis())
+        if !shared.analysing {
+            return None;
+        }
+        let gain = shared.state.as_ref().and_then(|state| state.gain).map_or(0.0, |gain| gain.db as f32);
+        let entry = shared.shown_entry;
+        Some(shared.analyser.analysis(entry, gain))
     });
     let drained = shared.clone();
     cx.spawn(async move |cx| {
@@ -212,6 +218,7 @@ struct Shared {
     queue_time: convert::QueueTime,
     /// The images of the playing album, once loaded, and the album being loaded.
     art: Option<((LibraryKey, CoverKey), Art)>,
+    stream_art: stream_art::Covers,
     art_loading: Option<(LibraryKey, CoverKey)>,
     /// The latest search results, and what their ids stand for.
     search: SearchResults,
@@ -293,6 +300,7 @@ impl Shared {
             playlist_rows: Vec::new(),
             queue_time: Default::default(),
             art: None,
+            stream_art: Default::default(),
             art_loading: None,
             search: SearchResults::default(),
             targets: HashMap::new(),
@@ -410,8 +418,9 @@ impl Shared {
         range: std::ops::Range<usize>,
     ) -> Vec<QueueCover> {
         self.queue_window = range.clone();
+        self.stream_art.set_rows(queue, range.clone(), &self.playlist_rows);
         self.thumbs.queue.clear();
-        let mut ready = Vec::new();
+        let mut ready = self.stream_art.ready_rows();
         let headers = range.filter_map(|index| {
             let block = queue.albums.get(index)?;
             Some((index, block.id.0, block.tracks.first()?.album?))
@@ -480,6 +489,16 @@ impl Shared {
     /// The group of the current view behind a group tile.
     fn group(&self, key: AlbumKey) -> Option<&ViewGroup> {
         self.view.as_ref()?.groups.get(*self.groups.get(&key)?)
+    }
+
+    fn queue_source(&self, pick: Pick, facet: Facet) -> Option<LinkTarget> {
+        let (entry, row) = match pick {
+            Pick::QueueTrack { entry, track } => (entry, track),
+            Pick::QueueAlbum { entry } => (entry, 0),
+            _ => return None,
+        };
+        let remote = self.queue_block(entry)?.tracks.get(row)?.remote.as_ref()?;
+        source_target(remote, facet)
     }
 
     /// What a pick stands for in the library.
@@ -645,16 +664,31 @@ impl Shared {
                 self.links.extend(links);
             }
         }
+        if let Some(remote) = &now.remote {
+            let provider = (remote.provider.clone(), remote.digest);
+            let mut links = Vec::new();
+            if let Some(id) = &remote.artist_id {
+                artists.push(convert::Link::Source(provider.clone(), id.clone()).part(now.artist.clone(), &mut links));
+            }
+            if let Some(id) = &remote.album_id {
+                album_parts.push(convert::Link::Source(provider, id.clone()).part(now.album_title.clone(), &mut links));
+            }
+            self.links.extend(links);
+        }
         let now = &now;
+        let stream_cover = now.remote.as_deref().and_then(|r| self.stream_art.cover(r));
+        let stream_hero = now.remote.as_deref().and_then(|r| self.stream_art.hero(r));
         let art = self.art.as_ref().filter(|((album, _), _)| *album == now.album).map(|(_, art)| art);
         // The colours measured from the cover once it is loaded; until then the
         // library's colour of it.
-        let colors = art.and_then(|art| art.colors).unwrap_or_else(|| {
-            let album =
-                self.view.as_ref().and_then(|view| view.catalog.library().album(view.catalog.album(now.album)?));
-            let colour = album.map_or(now.cover_colour, |album| album.cover.as_ref().and_then(|cover| cover.colour));
-            convert::colors(colour, 0)
-        });
+        let colors =
+            stream_hero.and_then(|hero| hero.colors).or_else(|| art.and_then(|art| art.colors)).unwrap_or_else(|| {
+                let album =
+                    self.view.as_ref().and_then(|view| view.catalog.library().album(view.catalog.album(now.album)?));
+                let colour =
+                    album.map_or(now.cover_colour, |album| album.cover.as_ref().and_then(|cover| cover.colour));
+                convert::colors(colour, 0)
+            });
         let (codec, detail) = convert::split_format(&now.format);
         let album_line = match now.year {
             Some(year) if !now.album_title.is_empty() => format!("{} · {year}", now.album_title),
@@ -672,8 +706,8 @@ impl Shared {
             detail,
             duration: now.duration.map_or(0.0, convert::seconds),
             colors,
-            cover: art.and_then(|art| art.cover.clone()),
-            hero: art.and_then(|art| art.hero.clone()),
+            cover: stream_cover.or_else(|| art.and_then(|art| art.cover.clone())),
+            hero: stream_hero.map(|hero| hero.image.clone()).or_else(|| art.and_then(|art| art.hero.clone())),
             backdrop: art.and_then(|art| art.backdrop.clone()),
             no_gain: self.state.as_ref().and_then(|state| state.gain).is_some_and(|gain| gain.missing_tags),
             group: self.group_of(now.album),
@@ -1084,6 +1118,9 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     with_window(shared, cx, |window, cx| {
         window.set_transport(media::transport(&state), cx);
         window.set_queue_mode(convert::shuffle_mode(state.shuffle), cx);
+        if albums.is_some() || changed {
+            window.set_stream_likes(&state, cx);
+        }
         if let Some((albums, playing)) = albums {
             window.set_queue(albums, playing, remaining, cx);
             window.set_playlist_blocks(&state.queue, cx);
@@ -1109,6 +1146,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             window.set_watched(watched, cx);
         }
     });
+    stream_art::request(shared, cx);
     if changed {
         load_art(shared, cx);
     }
@@ -1188,6 +1226,7 @@ fn show_waveform(shared: &Rc<RefCell<Shared>>, waveform: Arc<Waveform>, cx: &mut
     let current = {
         let mut shared = shared.borrow_mut();
         let current = shared.shown_entry == Some(entry);
+        shared.analyser.set_reference(entry, &waveform.rms);
         shared.waveform = Some(waveform);
         current
     };
@@ -1466,6 +1505,15 @@ fn show_art(shared: &Rc<RefCell<Shared>>, album: LibraryKey, file: Option<PathBu
     });
 }
 
+fn source_target(remote: &honeyamp_core::net::playback::Remote, facet: Facet) -> Option<LinkTarget> {
+    let id = match facet {
+        Facet::Album => remote.album_id.as_ref()?,
+        Facet::Artist => remote.artist_id.as_ref()?,
+        _ => return None,
+    };
+    Some(LinkTarget::Source((remote.provider.clone(), remote.digest), id.clone()))
+}
+
 /// What the views of the config group by: where links can lead.
 fn link_views(cx: &App) -> Vec<GroupBy> {
     app::state(cx).config.views.iter().map(|view| view.group).collect()
@@ -1490,6 +1538,10 @@ impl LivePlayer {
 }
 
 impl Player for LivePlayer {
+    fn media_cache(&self) -> Option<honeyamp_core::media_cache::MediaCache> {
+        self.shared.borrow().core.as_ref().map(CorePlayer::media_cache)
+    }
+
     fn album_search(&self) -> Option<(honeyamp_core::player::AlbumSearch, CoverCache)> {
         let shared = self.shared.borrow();
         Some((shared.core.as_ref()?.album_search(), shared.cache.clone()))
@@ -1788,6 +1840,9 @@ impl Player for LivePlayer {
     }
 
     fn locate(&mut self, pick: Pick, cx: &mut App) -> Option<LinkTarget> {
+        if let Some(target) = self.shared.borrow().queue_source(pick, Facet::Album) {
+            return Some(target);
+        }
         if let Some(id) = playlist_hit(pick) {
             return Some(LinkTarget::Playlist(id));
         }
@@ -1809,6 +1864,9 @@ impl Player for LivePlayer {
     }
 
     fn locate_related(&mut self, pick: Pick, facet: Facet, cx: &mut App) -> Option<LinkTarget> {
+        if let Some(target) = self.shared.borrow().queue_source(pick, facet) {
+            return Some(target);
+        }
         let shared = self.shared.borrow();
         let library = shared.view.as_ref()?.catalog.library().clone();
         let views = &app::state(cx).config.views;
@@ -1974,6 +2032,9 @@ impl Player for LivePlayer {
     fn playing_target(&mut self, facet: Facet, cx: &mut App) -> Option<LinkTarget> {
         let shared = self.shared.borrow();
         let now = shared.state.as_ref()?.now_playing.as_ref()?;
+        if let Some(remote) = &now.remote {
+            return source_target(remote, facet);
+        }
         let view = shared.view.as_ref()?;
         let library = view.catalog.library();
         let id = view.catalog.album(now.album)?;
@@ -2147,6 +2208,7 @@ impl CoverProvider for LiveCovers {
         &mut self,
         range: std::ops::Range<usize>,
         rows: Vec<(usize, usize, u64)>,
+        cx: &mut App,
     ) -> Option<Vec<QueueCover>> {
         let mut shared = self.shared.borrow_mut();
         let queue = shared.shown_queue.clone()?;
@@ -2156,6 +2218,8 @@ impl CoverProvider for LiveCovers {
         shared.playlist_rows = rows;
         let ready = shared.queue_thumbnails(&queue, range);
         shared.request_thumbs();
+        drop(shared);
+        stream_art::request(&self.shared, cx);
         Some(ready)
     }
 

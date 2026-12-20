@@ -105,6 +105,7 @@ pub(crate) type PositionSlot = Arc<Mutex<Option<super::PlaybackProgress>>>;
 
 /// What the player thread starts with.
 pub(crate) struct CoreSetup {
+    pub(crate) media_cache: crate::media_cache::MediaCache,
     pub(crate) profile: Option<crate::net::NetworkPermissions>,
     pub(crate) search: SearchHandle,
     pub(crate) config: Config,
@@ -238,7 +239,7 @@ struct Core {
     /// would be heard as a jump; the tracks of an album queued together keep one level.
     /// A peak learnt now serves entries decided later and fresh starts (see `start_current`).
     gains: RefCell<HashMap<EntryId, DecidedGain>>,
-    streams: RefCell<HashMap<EntryId, Arc<dyn honeyamp_audio::StreamSource>>>,
+    streams: RefCell<HashMap<EntryId, Arc<crate::net::playback::Source>>>,
     stream_grants: Option<HashMap<String, [u8; 32]>>,
     /// The output device in use, by name, once one was opened.
     output_device: Option<String>,
@@ -271,6 +272,7 @@ struct Core {
     /// Whether artist pictures are looked up.
     artist_pictures: NetworkSwitch,
     gate: Option<Gate>,
+    media_cache: crate::media_cache::MediaCache,
     /// Lyrics from LRCLIB for tracks without local synced lyrics.
     online_lyrics: Option<OnlineLyrics>,
     /// The playlist tab follows the configured album views.
@@ -400,7 +402,7 @@ fn starts_playback(request: &Request) -> bool {
             | Request::Playlist(_, _, None)
             | Request::SavedPlaylist(_, _, _, None)
             | Request::LibraryPlaylist(_, _, _, _, None)
-            | Request::SourceTracks(_, _, None)
+            | Request::SourceTracks(_, _, _, None)
             | Request::Stream(_, None)
             | Request::Selection(_, None)
             | Request::LibrarySelection(_, _, None)
@@ -479,6 +481,7 @@ impl Core {
             network: setup.network,
             artist_pictures: setup.artist_pictures,
             gate: setup.gate,
+            media_cache: setup.media_cache,
             online_lyrics,
             view_index,
             order_view: view.clone(),
@@ -974,8 +977,8 @@ impl Core {
                 album_title: item.album.clone(),
                 album_artist: item.artist.clone(),
                 year: None,
-                disc: 1,
-                number: None,
+                disc: item.disc.unwrap_or(1),
+                number: item.number,
                 genres: Vec::new(),
                 format: self
                     .listening
@@ -1053,7 +1056,22 @@ impl Core {
     fn current_lyrics(&mut self) -> Option<CurrentLyrics> {
         let index = self.shown_index()?;
         let entry = self.queue.entry_id(index)?;
-        let (id, track) = self.catalog.queued(self.queue.track(index)?)?;
+        let queued = self.queue.track(index)?;
+        if let Some(remote) = &queued.remote {
+            if self.lyrics_local_only || !self.stream_enabled(remote) || !self.gate.as_ref()?.lyrics_allowed() {
+                return None;
+            }
+            let key = remote.key();
+            let online = self.online_lyrics.as_mut()?;
+            if let Some(lines) = online.synced(&key) {
+                let offset = self.data.lyric_offset(&key.to_string());
+                return Some(CurrentLyrics::fetched(entry, key, &lines, offset, false));
+            }
+            online.want(key, || LyricsQuery::for_stream(remote), Urgency::Now);
+            self.state_dirty = true;
+            return online.plain(&key).map(|text| CurrentLyrics::plain_stream(entry, key, &text));
+        }
+        let (id, track) = self.catalog.queued(queued)?;
         let key = track.key;
         let library = self.catalog.library();
         let store = Self::lyrics_store_for(self.lyrics.as_ref(), self.playing_lyrics.as_ref(), library, id);
@@ -1126,13 +1144,22 @@ impl Core {
             self.notice(tr("player-lyrics-stopped").into());
             return;
         };
-        let Some((id, track)) = self.queue.track(index).and_then(|track| self.catalog.queued(track)) else { return };
-        let key = track.key;
-        if !needs_synced_lyrics(self.lyrics.as_ref(), self.catalog.library(), id) {
-            self.notice(tr("player-lyrics-existing").into());
-            return;
-        }
-        let Some(query) = self.lyrics_query(id) else { return };
+        let Some(queued) = self.queue.track(index) else { return };
+        let (key, query) = if let Some(remote) = &queued.remote {
+            if self.lyrics_local_only || !self.stream_enabled(remote) {
+                self.notice(tr("player-lyrics-offline").into());
+                return;
+            }
+            (remote.key(), LyricsQuery::for_stream(remote))
+        } else {
+            let Some((id, track)) = self.catalog.queued(queued) else { return };
+            if !needs_synced_lyrics(self.lyrics.as_ref(), self.catalog.library(), id) {
+                self.notice(tr("player-lyrics-existing").into());
+                return;
+            }
+            (track.key, self.lyrics_query(id))
+        };
+        let Some(query) = query else { return };
         let Some(online) = self.online_lyrics.as_mut() else { return };
         if online.refetch(key, query) {
             self.notice(tr("player-lyrics-fetch").into());
@@ -1170,17 +1197,15 @@ impl Core {
             self.notice(text);
         }
         self.state_dirty = true;
-        if done.synced == Some(true) {
+        if done.synced.is_some() {
             self.show_fetched_lyrics(done.track);
         }
     }
 
     fn show_fetched_lyrics(&mut self, track: honeyamp_library::TrackKey) {
-        let shown = self
-            .shown_index()
-            .and_then(|index| self.queue.track(index))
-            .and_then(|track| self.catalog.queued(track))
-            .map(|(_, track)| track.key);
+        let shown = self.shown_index().and_then(|index| self.queue.track(index)).and_then(|queued| {
+            queued.remote.as_ref().map(|r| r.key()).or_else(|| self.catalog.queued(queued).map(|(_, t)| t.key))
+        });
         if shown == Some(track) {
             self.publish_lyrics();
         }
@@ -1259,6 +1284,13 @@ impl Core {
             if self.engine_active && self.engine.state() == PlaybackState::Playing {
                 self.follow_position();
                 self.follow_output_latency();
+                if let Some(listen) = &self.listening
+                    && listen.stream.is_some()
+                    && let Some(source) = self.streams.borrow().get(&listen.entry)
+                    && let Some(waveform) = source.waveform(listen.entry)
+                {
+                    self.send(Update::Waveform(Arc::new(waveform)));
+                }
             }
         }
         if let Some(deadline) = self.start_deadline
@@ -1349,7 +1381,7 @@ impl Core {
     fn engine_track(&self, index: usize) -> Option<honeyamp_audio::Track> {
         let track = self.queue.track(index)?;
         let entry = self.queue.entry_id(index)?;
-        let stream = if let Some(item) = &track.remote {
+        let stream: Option<Arc<dyn honeyamp_audio::StreamSource>> = if let Some(item) = &track.remote {
             if !self.stream_enabled(item) {
                 return None;
             }
@@ -1682,11 +1714,25 @@ impl Core {
             }
             self.queue_changed();
         }
-        let stream = self
-            .queue
-            .track(index)
-            .and_then(|track| track.remote.clone())
-            .map(|item| Run::new(item, id, decoded_format(info)));
+        let stream = self.queue.track(index).and_then(|track| track.remote.clone()).map(|mut item| {
+            let mut format = decoded_format(info);
+            if let Some(details) = self.streams.borrow().get(&entry).and_then(|source| source.metadata()) {
+                let remote = Arc::make_mut(&mut item);
+                if details.liked.is_some() || remote.liked.is_none() {
+                    remote.liked = details.liked;
+                    remote.actions = details.actions.or(remote.actions.take());
+                }
+                remote.bitrate_kbps = details.bitrate_kbps;
+                remote.artwork = details.artwork.or(remote.artwork.take());
+                remote.artist_id = details.artist_id.or(remote.artist_id.take());
+                remote.album_id = details.album_id.or(remote.album_id.take());
+                self.queue.refresh_remote(index, item.clone());
+            }
+            if let Some(rate) = item.bitrate_kbps {
+                format.push_str(&format!(" · {rate} kbps"));
+            }
+            Run::new(item, id, format)
+        });
         self.pending_start = Some(PendingStart { entry, stream, length, since: Instant::now(), shown });
         self.switch_when_heard();
         if self.repeat == Repeat::Off && self.queue.upcoming().next().is_none() {
@@ -1787,6 +1833,9 @@ impl Core {
         self.report_stream(StreamPhase::Started);
         self.report_stream(if position.is_some() { StreamPhase::Stopped } else { StreamPhase::Finished });
         self.count_play();
+        if let Some(source) = self.streams.borrow().get(&entry) {
+            source.clear_peaks();
+        }
         self.listening = None;
     }
 
@@ -2038,23 +2087,30 @@ impl Core {
             }
             Request::ResumeLibrary(library) => self.resume_library(library.unwrap_or_default()),
             Request::ContinueLibrary { tracks, .. } => {
-                let selection = tracks.into_iter().map(|item| Selection::Track(item.queued())).collect();
-                self.queue.apply_selection(selection, Some(Placement::End));
+                self.queue.append_radio(tracks.into_iter().map(|item| item.queued()));
                 self.sync_engine();
             }
-            Request::SourceTracks(provider, tracks, placement) => {
-                self.apply_tracks(Some(provider), None, tracks.into_iter().map(|t| (None, t)), placement)
+            Request::SourceTracks(provider, name, tracks, placement) => {
+                self.apply_tracks(Some(provider), name, tracks.into_iter().map(|t| (None, t)), placement)
             }
             Request::Stream(item, placement) => {
                 if self.stream_enabled(&item) {
                     let library = item.provider.clone();
-                    self.apply_selection(&library, vec![Selection::Track(item.queued())], placement);
+                    let selection = if item.radio_cursor.is_some() && placement.is_none() {
+                        Selection::Playlist(item.title.clone(), vec![(None, item.queued())])
+                    } else {
+                        Selection::Track(item.queued())
+                    };
+                    self.apply_selection(&library, vec![selection], placement);
                 } else {
                     self.error(
                         tr(if self.network.is_on() { "plugins-stream-unavailable" } else { "plugins-source-offline" })
                             .into(),
                     );
                 }
+            }
+            Request::StreamLike(provider, id, patch) => {
+                self.queue_dirty |= self.queue.update_likes(&provider, &id, &patch);
             }
             Request::StreamGrants(grants) => {
                 let next: HashMap<_, _> = grants.into_iter().collect();
@@ -2784,7 +2840,7 @@ impl Core {
             self.notice(tr("player-lyrics-source-stopped").into());
             return;
         };
-        if choice == LyricsChoice::Local {
+        if choice == LyricsChoice::Local && track.remote.is_none() {
             let library = self.catalog.library();
             let local = self.catalog.queued(track).and_then(|(id, _)| {
                 Self::lyrics_store_for(self.lyrics.as_ref(), self.playing_lyrics.as_ref(), library, id)?
@@ -3078,6 +3134,7 @@ impl Core {
                 self.refresh_streams(true);
             }
         }
+        self.media_cache.set_limit(config.network.audio_cache_gib);
         self.config = config;
         if recovering {
             self.restore_history_sync();

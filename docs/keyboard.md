@@ -71,6 +71,7 @@ work while typing in the filter, command palette or search popup.
 | Key | Command | What it does |
 |---|---|---|
 | `h` `j` `k` `l`, arrows | `move` | Move the cursor |
+| `L` | `like` | Like or unlike the selected track, album or artist on a music service. In the queue, select a track. In lyrics, this acts on the playing track. |
 | `gg`, `<Home>` | `top` | First item |
 | `G`, `<End>` | `bottom` | Last item |
 | `<C-d>`, `<C-u>` | `half-page` | Half a page down, up |

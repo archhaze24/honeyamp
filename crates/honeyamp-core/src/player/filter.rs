@@ -9,8 +9,8 @@
 //! in the views of albums and of groups alike.
 //!
 //! The units come by relevance ([`FilterOrder::Relevance`], the default) or in view order.
-//! A unit is as relevant as the most relevant of what matched in it: its own name, an
-//! album, a track; a unit found only in lyrics is [`Tier::Lyrics`], after every other.
+//! A match in the unit's own name leads. Otherwise its best nested match counts.
+//! A unit found only in lyrics is [`Tier::Lyrics`], after every other.
 //! Equal units keep their view order.
 
 use std::collections::{HashMap, HashSet};
@@ -74,7 +74,7 @@ pub struct UnitMatch {
     /// The matching albums: the album itself for an album unit, the matching albums of a
     /// group in the group's order.
     pub albums: Vec<AlbumMatch>,
-    /// How relevant the unit is: as the most relevant of what matched in it.
+    /// Relevance of the unit's name or, failing that, its best nested match.
     pub relevance: Relevance,
 }
 
@@ -322,11 +322,15 @@ impl<'v> Matched<'v> {
             }
             Units::Groups(groups) => {
                 for (index, group) in groups.iter().enumerate() {
-                    let name = self.group_name_relevance(group);
                     let albums: Vec<AlbumMatch> =
                         group.albums.iter().filter_map(|&id| self.album_match(library, id)).collect();
+                    // A plain group name cannot overrule an explicit field constraint.
+                    if albums.is_empty() && !self.query.filters().is_empty() {
+                        continue;
+                    }
+                    let name = self.group_name_relevance(group);
                     let best_album = albums.iter().map(|album| self.album_relevance(album)).max();
-                    if let Some(relevance) = name.max(best_album) {
+                    if let Some(relevance) = name.or(best_album) {
                         let key = UnitKey::Group(group.key.clone());
                         units.push(UnitMatch { index, key, name: name.is_some(), albums, relevance });
                     }
@@ -335,7 +339,13 @@ impl<'v> Matched<'v> {
         }
         if self.order == FilterOrder::Relevance {
             // Stable: equal units keep their view order.
-            units.sort_by_key(|unit| std::cmp::Reverse(unit.relevance));
+            units.sort_by_key(|unit| {
+                let primary = match unit.key {
+                    UnitKey::Group(_) => unit.name,
+                    UnitKey::Album(_) => self.title_match(unit.albums[0].id).is_some(),
+                };
+                std::cmp::Reverse((primary, unit.relevance))
+            });
         }
         ViewFilter {
             text: self.text.clone(),
@@ -348,9 +358,16 @@ impl<'v> Matched<'v> {
         }
     }
 
-    /// How relevant a matching album is: as the album itself or its most relevant track
-    /// matched by name, or as a match in lyrics alone.
+    fn title_match(&self, id: AlbumId) -> Option<Relevance> {
+        self.album_relevance[id.index()].filter(|r| r.place == Place::Name && self.album_fields[id.index()].name)
+    }
+
     fn album_relevance(&self, album: &AlbumMatch) -> Relevance {
+        if matches!(self.view.units(), Units::Albums(_))
+            && let Some(title) = self.title_match(album.id)
+        {
+            return title;
+        }
         let tracks =
             album.tracks.iter().filter_map(|track| self.track_relevance.get(track.id.index()).copied().flatten());
         let own = self.album_relevance.get(album.id.index()).copied().flatten();
@@ -648,7 +665,9 @@ mod tests {
         let catalog = library(&reordered);
         let view = view_of(&catalog, "Albums");
         let full = filter_now(&shared, view.clone(), "water").pop().expect("a filter");
-        assert_eq!(names(&view, &full), ["Loud Fire", "Quiet Water", "Night Drive"]);
+        assert_eq!(names(&view, &full), ["Quiet Water", "Loud Fire", "Night Drive"]);
+        assert!(full.units[1].albums[0].by_track());
+        assert!(full.units[2].albums[0].by_lyrics());
     }
 
     #[test]
@@ -668,11 +687,11 @@ mod tests {
         let view = view_of(&catalog, "Albums");
         let full = filter_now(&shared, view.clone(), "rock").pop().expect("a filter");
         assert_eq!(full.order, FilterOrder::Relevance);
-        // The genre that is the query, whole words (title and genre), inside a word, lyrics.
-        assert_eq!(names(&view, &full), ["Quiet", "Rock Bottom", "Bright Days", "Krautrock Nights", "Copper"]);
+        // Titles first, then genre matches and lyrics.
+        assert_eq!(names(&view, &full), ["Rock Bottom", "Krautrock Nights", "Quiet", "Bright Days", "Copper"]);
         let tiers: Vec<Tier> = full.units.iter().map(|unit| unit.relevance.tier).collect();
-        assert_eq!(tiers, [Tier::Exact, Tier::Word, Tier::Word, Tier::Inside, Tier::Lyrics]);
-        assert_eq!(full.units[0].index, 3, "the place in the view stays known");
+        assert_eq!(tiers, [Tier::Word, Tier::Inside, Tier::Exact, Tier::Word, Tier::Lyrics]);
+        assert_eq!(full.units[2].index, 3, "the place in the view stays known");
         // The other order: the view's.
         shared.order_for_test(FilterOrder::View);
         let in_view = filter_now(&shared, view.clone(), "rock").pop().expect("a filter");
@@ -682,9 +701,33 @@ mod tests {
         shared.order_for_test(FilterOrder::Relevance);
         let genres = view_of(&catalog, "Genres");
         let groups = filter_now(&shared, genres.clone(), "rock").pop().expect("a filter");
-        // "Unknown" holds the title "Rock Bottom": a whole word in a name, as "Indie Rock".
-        assert_eq!(names(&genres, &groups), ["Rock", "Unknown", "Indie Rock"]);
+        assert_eq!(names(&genres, &groups), ["Rock", "Indie Rock", "Unknown"]);
         assert_eq!(groups.units[0].relevance.tier, Tier::Exact);
+    }
+
+    #[test]
+    fn the_active_view_names_come_before_nested_hits() {
+        let catalog = library(&[
+            AlbumSpec::new("Waves", "Radiohead", 1999).tracks(&["Signal"]),
+            AlbumSpec::new("Radio Days", "Unwound", 1997).tracks(&["Radio"]),
+        ]);
+        let shared = SearchShared::new(Some(2)).unwrap();
+        index_with_lyrics(&shared, catalog.clone(), &[]);
+        for (tab, expected) in [
+            ("Artists", ["Radiohead", "Unwound"]),
+            ("Albums", ["Radio Days", "Waves"]),
+            ("Recently added", ["Radio Days", "Waves"]),
+        ] {
+            let view = view_of(&catalog, tab);
+            for query in ["rad", "radio", "radio year:1990s"] {
+                let result = filter_now(&shared, view.clone(), query).pop().unwrap();
+                assert_eq!(names(&view, &result), expected, "{tab} {query}");
+            }
+            assert!(!filter_now(&shared, view, "").pop().unwrap().active);
+        }
+        let artists = view_of(&catalog, "Artists");
+        let filtered = filter_now(&shared, artists.clone(), "radio year:1997").pop().unwrap();
+        assert_eq!(names(&artists, &filtered), ["Unwound"]);
     }
 
     #[test]

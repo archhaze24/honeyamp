@@ -128,30 +128,32 @@ impl Host for RadioHost {
 
 pub(crate) fn start_radio_job(
     (provider, digest): super::SourceId,
+    station: String,
     cursor: String,
     cx: &App,
 ) -> impl FnOnce() -> Result<Arc<Remote>, String> + Send + 'static {
     let mut host = RadioHost { blocked: false, browse: BrowseHost(PlayerHost::new(cx)), cancelled: Arc::default() };
     move || {
         let page = open_registry()?.radio_next(&provider, digest, &cursor, &mut host)?;
-        first_track(&provider, digest, page)
+        first_track(&provider, digest, &station, page)
     }
 }
 
-fn first_track(provider: &str, digest: [u8; 32], page: RadioPage) -> Result<Arc<Remote>, String> {
+fn first_track(provider: &str, digest: [u8; 32], station: &str, page: RadioPage) -> Result<Arc<Remote>, String> {
     if page.items.len() != 1 {
         return Err("Expected one track to start the station.".into());
     }
-    Ok(tracks(provider, digest, page).pop().expect("one radio track"))
+    Ok(tracks(provider, digest, Some(station), page).pop().expect("one radio track"))
 }
 
-fn tracks(provider: &str, digest: [u8; 32], page: RadioPage) -> Vec<Arc<Remote>> {
+fn tracks(provider: &str, digest: [u8; 32], station: Option<&str>, page: RadioPage) -> Vec<Arc<Remote>> {
     let mut items: Vec<_> = page
         .items
         .into_iter()
         .map(|row| {
             let mut item = Remote::from_metadata(provider.to_owned(), digest, row.id, row.stream);
             item.event_context = row.event_context;
+            item.station_id = station.map(str::to_owned);
             item
         })
         .collect();
@@ -210,7 +212,7 @@ fn fetch(key: (u64, Arc<Remote>), cancelled: Arc<AtomicBool>, cx: &mut App) {
             .background_spawn(async move {
                 let result = open_registry()
                     .and_then(|registry| registry.radio_next(&seed.provider, seed.digest, &cursor, &mut host))
-                    .map(|page| tracks(&seed.provider, seed.digest, page));
+                    .map(|page| tracks(&seed.provider, seed.digest, seed.station_id.as_deref(), page));
                 (result, host.blocked)
             })
             .await;
@@ -324,6 +326,12 @@ mod tests {
             title: "Rain".into(),
             artist: "Sky".into(),
             album: "Blue".into(),
+            liked: None,
+            actions: None,
+            artwork: None,
+            artist_id: None,
+            album_id: None,
+            bitrate_kbps: None,
             extension: "wav".into(),
             duration_ms: 9000,
         };
@@ -331,15 +339,22 @@ mod tests {
             items: vec![RadioTrack { id: "one".into(), stream: metadata.clone(), event_context: Some("first".into()) }],
             next_cursor: Some("two".into()),
         };
-        let seed = first_track("station", [9; 32], initial).unwrap();
+        let seed = first_track("station", [9; 32], "mix", initial).unwrap();
+        assert_eq!(seed.station_id.as_deref(), Some("mix"));
         assert_eq!(seed.radio_cursor.as_deref(), Some("two"));
         assert_eq!(seed.event_context.as_deref(), Some("first"));
-        assert!(first_track("station", [9; 32], RadioPage { items: vec![], next_cursor: None }).is_err());
+        assert!(first_track("station", [9; 32], "mix", RadioPage { items: vec![], next_cursor: None }).is_err());
         let items = ["two", "three"]
             .into_iter()
             .map(|id| RadioTrack { id: id.into(), stream: metadata.clone(), event_context: Some(id.into()) })
             .collect();
-        let rows = tracks(&seed.provider, seed.digest, RadioPage { items, next_cursor: Some("four".into()) });
+        let rows = tracks(
+            &seed.provider,
+            seed.digest,
+            seed.station_id.as_deref(),
+            RadioPage { items, next_cursor: Some("four".into()) },
+        );
+        assert!(rows.iter().all(|row| row.station_id.as_deref() == Some("mix")));
         assert_eq!(rows.len(), 2);
         assert!(rows[0].radio_cursor.is_none());
         assert_eq!(rows[0].event_context.as_deref(), Some("two"));

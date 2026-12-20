@@ -561,6 +561,8 @@ pub enum Command {
     PlayNext,
     /// Add the selected album or track to the end of the queue.
     QueueAdd,
+    /// Toggle the selected music source item's like.
+    Like,
     /// Play the track of the selected lyric line from that line; any other selection plays
     /// as `activate` would. Enter plays a lyric line's track from its start.
     PlayFromLine,
@@ -810,6 +812,7 @@ impl Command {
             Command::PlaySelection => "play-selection",
             Command::PlayNext => "play-next",
             Command::QueueAdd => "queue-add",
+            Command::Like => "like",
             Command::PlayFromLine => "play-from-line",
             Command::QueueRandomAlbum => "queue-random-album",
             Command::QueueRemove => "queue-remove",
@@ -968,6 +971,7 @@ impl Command {
             Command::PlaySelection => "key-play-selection",
             Command::PlayNext => "key-play-next",
             Command::QueueAdd => "key-queue-add",
+            Command::Like => "key-like",
             Command::QueueRandomAlbum => "key-queue-random",
             Command::QueueRemove => "key-queue-remove",
             Command::QueueMoveUp => "key-queue-up",

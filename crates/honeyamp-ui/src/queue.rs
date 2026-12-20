@@ -146,6 +146,8 @@ fn split_year(detail: &str) -> (Option<&str>, &str) {
 /// Actions and requests from the queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueueEvent {
+    /// Toggle a source track by its queue block and row.
+    Like(u64, usize),
     /// Return from an empty queue to the library.
     BrowseLibrary,
     /// Follow an album header link.
@@ -544,6 +546,7 @@ pub struct QueueView {
     cover_provider: Option<QueueCoverProvider>,
     cover_window: Option<Range<usize>>,
     playlist_rows: Vec<(usize, usize, u64)>,
+    likes: HashMap<u64, (bool, SharedString)>,
     playlist_covers: HashMap<u64, Arc<RenderImage>>,
     playlist_headers: HashMap<u64, Arc<RenderImage>>,
     covered: HashSet<usize>,
@@ -623,6 +626,7 @@ impl QueueView {
             cover_provider: None,
             cover_window: None,
             playlist_rows: Vec::new(),
+            likes: HashMap::new(),
             playlist_covers: HashMap::new(),
             playlist_headers: HashMap::new(),
             covered: Default::default(),
@@ -1120,6 +1124,14 @@ impl QueueView {
         }
         self.playlist_headers = headers;
         cx.notify();
+    }
+
+    /// Set available actions by queue entry, independent of the current selection.
+    pub fn set_likes(&mut self, likes: HashMap<u64, (bool, SharedString)>, cx: &mut Context<Self>) {
+        if self.likes != likes {
+            self.likes = likes;
+            cx.notify();
+        }
     }
 
     /// Sets the cover of the entry with this id.
@@ -1741,6 +1753,22 @@ impl QueueView {
                                     )
                                 }),
                         )
+                        .when_some(self.likes.get(&track.id), |line, (liked, label)| {
+                            line.child(
+                                crate::controls::like_button(
+                                    ("queue-like", track.id),
+                                    *liked,
+                                    label.clone(),
+                                    window,
+                                    cx,
+                                )
+                                .opacity(if *liked || track_cursor { 1.0 } else { amount })
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.stop_propagation();
+                                    cx.emit(QueueEvent::Like(entry, row));
+                                })),
+                            )
+                        })
                         .child(
                             div()
                                 .flex_none()

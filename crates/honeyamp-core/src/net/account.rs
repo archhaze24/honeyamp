@@ -25,7 +25,24 @@ pub enum Credential {
 type Result<T> = std::result::Result<T, String>;
 type Keychain = dyn Fn(String, Credential) -> Result<Option<Vec<u8>>> + Send + Sync;
 static KEYCHAIN: OnceLock<Box<Keychain>> = OnceLock::new();
-const SIGN_IN: &str = "Sign in to this music service.";
+/// Source requests can offer the provider's approved sign-in action for this failure.
+pub const SIGN_IN: &str = "Sign in to this music service.";
+// A hint for optional personalized metadata. Never use it to authorize a request.
+static ACTIVE: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
+
+pub fn has_session(key: &str) -> bool {
+    ACTIVE.lock().is_ok_and(|set| set.contains(key))
+}
+
+fn remember_session(key: &str, active: bool) {
+    if let Ok(mut set) = ACTIVE.lock() {
+        if active {
+            set.insert(key.to_owned());
+        } else {
+            set.remove(key);
+        }
+    }
+}
 const DENIED: &str = "Account access cancelled.";
 const INVALID: &str = "The service returned an invalid token response.";
 
@@ -94,10 +111,44 @@ struct Personal<C = Client, T = Tokens> {
     tokens: Option<T>,
 }
 
-pub fn configure(key: &str, client: Client, allowed: impl Fn() -> bool) -> Result<()> {
-    let lock = lock(key);
-    let _guard = lock.lock().map_err(|_| DENIED)?;
-    store(key, &Personal { client, tokens: None::<Tokens> }, &allowed)
+/// Check personal client configuration independently of the sign-in session.
+pub fn client_saved(key: &str) -> bool {
+    keychain(key, Credential::Read)
+        .ok()
+        .flatten()
+        .is_some_and(|bytes| serde_json::from_slice::<Personal>(&bytes).is_ok())
+}
+
+/// An approved address can outlive a sign-in. Invalidate cached media when
+/// replacing credentials, but keep the same scope on ordinary token refresh.
+pub struct Binding<'a> {
+    registry: &'a honeyamp_plugins::Registry,
+    id: &'a str,
+    digest: [u8; 32],
+    key: String,
+}
+
+impl<'a> Binding<'a> {
+    pub fn new(registry: &'a honeyamp_plugins::Registry, id: &'a str, digest: [u8; 32]) -> Result<Self> {
+        let key = registry.account_key(id, digest).map_err(|_| DENIED)?;
+        Ok(Self { registry, id, digest, key })
+    }
+
+    fn current(&self) -> bool {
+        self.registry.account_key(self.id, self.digest).is_ok_and(|key| key == self.key)
+    }
+
+    fn replace(&self, save: impl FnOnce() -> Result<()>) -> Result<()> {
+        self.registry.replace_session(self.id, self.digest, &self.key, save).map_err(|_| DENIED)?
+    }
+
+    pub fn configure(&self, client: Client) -> Result<()> {
+        let lock = lock(&self.key);
+        let _guard = lock.lock().map_err(|_| DENIED)?;
+        self.replace(|| store(&self.key, &Personal { client, tokens: None::<Tokens> }, &|| self.current()))?;
+        remember_session(&self.key, false);
+        Ok(())
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -224,11 +275,13 @@ fn store(key: &str, tokens: &impl Serialize, allowed: &dyn Fn() -> bool) -> Resu
 
 pub fn login(
     account: &Account,
-    key: &str,
+    binding: &Binding<'_>,
     open: impl FnOnce(String) -> Result<()>,
     show_code: impl FnOnce(String) -> Result<()>,
     allowed: impl Fn() -> bool,
 ) -> Result<()> {
+    let key = binding.key.as_str();
+    let allowed = || allowed() && binding.current();
     plugin_http::target(&account.authorization)?;
     plugin_http::target(&account.token_url)?;
     if !allowed() {
@@ -248,7 +301,7 @@ pub fn login(
             &account.scope,
             account.port,
             open,
-            &allowed,
+            allowed,
         )?)
     };
     let lock = lock(key);
@@ -262,12 +315,15 @@ pub fn login(
             exchange(account, &client, Some(grant), None, Instant::now() + Duration::from_secs(15), &allowed)?
         }
     };
-    save_session(key, account.client_id.is_none(), &client, &tokens, &allowed)
+    binding.replace(|| save_session(key, account.client_id.is_none(), &client, &tokens, &allowed))?;
+    remember_session(key, true);
+    Ok(())
 }
 
 pub fn logout(key: &str) -> Result<()> {
     let lock = lock(key);
     let _guard = lock.lock().map_err(|_| DENIED)?;
+    remember_session(key, false);
     keychain(key, Credential::Delete).map(|_| ())
 }
 
@@ -328,7 +384,10 @@ pub fn request(
     if !allowed() {
         return Err(DENIED.into());
     }
-    let bytes = keychain(key, Credential::Read)?.ok_or(SIGN_IN)?;
+    let bytes = keychain(key, Credential::Read)?.ok_or_else(|| {
+        remember_session(key, false);
+        SIGN_IN
+    })?;
     let (client, mut current) = if account.client_id.is_some() {
         (Client::load(account, key)?, serde_json::from_slice(&bytes).map_err(|_| SIGN_IN)?)
     } else {
@@ -371,6 +430,9 @@ pub fn request(
             return Err(DENIED.into());
         }
         let mut reply = json!({"status":status});
+        if status == 401 || status == 403 {
+            remember_session(key, false);
+        }
         if response.status().is_success() {
             let bytes = plugin_http::read_body(response.into_body().into_reader(), 512 * 1024, allowed)?;
             let text = String::from_utf8(bytes).map_err(|_| "Expected UTF-8.")?;
@@ -380,6 +442,7 @@ pub fn request(
             {
                 return Err("Account response withheld.".into());
             }
+            remember_session(key, true);
             reply["text"] = text.into();
         } else if status == 429 {
             if let Some(delay) = response
@@ -422,13 +485,34 @@ mod tests {
             "scope":"","api_host":"music.example.org"
         }))
         .unwrap();
-        let key = "a".repeat(48);
+        let mut registry = honeyamp_plugins::Registry::open(":memory:".as_ref()).unwrap();
+        let manifest = honeyamp_plugins::Manifest::parse(
+            &serde_json::to_vec(&json!({
+                "id":"music","api":1,"name":"Music","version":"1.0.0","runtime":"wasm",
+                "permissions":[{"network":"auth.example.org"},{"network":"music.example.org"}],
+                "account":account,
+                "actions":{
+                    "login":{"label":"Sign in","description":"Connect account","mode":"login"},
+                    "logout":{"label":"Sign out","description":"Disconnect account","mode":"logout"}
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let pkg = honeyamp_plugins::Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap();
+        registry.install(&pkg, "local").unwrap();
+        registry.approve("music", pkg.digest()).unwrap();
+        let binding = Binding::new(&registry, "music", pkg.digest()).unwrap();
+        let key = binding.key.clone();
+        let epoch = || registry.cache_epoch("music", pkg.digest()).unwrap();
         let client = || Client::new("listener".into(), "synthetic".into()).unwrap();
-        configure(&key, client(), || true).unwrap();
+        binding.configure(client()).unwrap();
+        assert!(client_saved(&key));
+        let initial = epoch();
         let mut opened = false;
         let result = login(
             &account,
-            &key,
+            &binding,
             |url| {
                 opened = true;
                 assert!(url.contains("client_id=listener") && url.contains("code_challenge_method=S256"));
@@ -439,13 +523,17 @@ mod tests {
             || true,
         );
         assert!(opened && result.is_err());
+        assert_eq!(epoch(), initial);
         let grant = Tokens { access_token: "fake".into(), refresh_token: None, expires_at: 100 };
         save_session(&key, true, &client(), &grant, &|| true).unwrap();
         let read = || serde_json::from_slice::<Personal>(&keychain(&key, Credential::Read).unwrap().unwrap()).unwrap();
         assert!(read().tokens.is_some() && read().client == client());
-        configure(&key, Client::new("next".into(), String::new()).unwrap(), || true).unwrap();
+        assert_eq!(epoch(), initial);
+        binding.configure(Client::new("next".into(), String::new()).unwrap()).unwrap();
+        assert_ne!(epoch(), initial);
         assert!(read().tokens.is_none() && read().client.secret.is_none());
         logout(&key).unwrap();
+        assert!(!client_saved(&key));
         assert!(Client::load(&account, &key).is_err());
     }
 

@@ -67,6 +67,7 @@ pub trait CoverProvider: 'static {
         &mut self,
         _range: std::ops::Range<usize>,
         _rows: Vec<(usize, usize, u64)>,
+        _cx: &mut App,
     ) -> Option<Vec<QueueCover>> {
         None
     }

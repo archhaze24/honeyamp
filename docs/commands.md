@@ -12,6 +12,9 @@ Each suggestion shows what it does, the keys bound to it and, for a command that
 name and a space, the palette suggests the values the argument takes (`left`, `right`, the names of the views) and
 marks the one in use as `current`.
 
+In the palette, type `source` to list your local library and enabled music sources. Select one and press Enter.
+Browsing another source leaves the current track playing. Use `resume-library` to resume the selected library's queue.
+
 Suggestions that match alike are ordered by how often and how lately you ran them from the palette, so the commands
 you use come up first; with nothing typed, the commands you run most (with the arguments you gave them) come first,
 then the rest. A command you stop using sinks over a few weeks. What you typed exactly always comes first.
@@ -38,6 +41,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 | `play-pause` | `toggle` | Pause or resume playback |
 | `play` | | Start or resume playback |
 | `resume-library` | | Resume the saved queue and position of the library you are browsing |
+| `like` | | Like or unlike the selected track, album or artist on a music service. In lyrics this affects the playing track. |
 | `pause` | | Pause playback |
 | `stop` | | Stop playback |
 | `next` | | Go to the next track |

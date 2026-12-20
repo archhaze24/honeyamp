@@ -378,6 +378,9 @@ static COMMANDS: &[CommandSpec] = &[
     spec("play-selection", &[], Queue, NO_ARGS, "Replace the queue and play the selected album or group", |_| {
         Ok(Command::PlaySelection)
     }),
+    spec("like", &[], Playback, NO_ARGS, "Like or unlike a track, album or artist on a music service", |_| {
+        Ok(Command::Like)
+    }),
     spec("play-next", &[], Queue, NO_ARGS, "Queue the selected album or track to play next", |_| Ok(Command::PlayNext)),
     spec("queue-add", &["add"], Queue, NO_ARGS, "Add the selected album or track to the end of the queue", |_| {
         Ok(Command::QueueAdd)

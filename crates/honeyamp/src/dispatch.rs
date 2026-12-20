@@ -178,6 +178,7 @@ pub fn route(command: &Command) -> Route {
         | Command::PlaySelection
         | Command::PlayNext
         | Command::QueueAdd
+        | Command::Like
         | Command::QueueMoveUp | Command::QueueMoveDown | Command::QueueRemove => Route::Window,
         Command::PlayPause
         | Command::Play
@@ -338,6 +339,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::PlaySelection
         | Command::PlayNext
         | Command::QueueAdd
+        | Command::Like
         | Command::QueueMoveUp
         | Command::QueueMoveDown
         | Command::QueueRemove => OverLyrics::Leave,
@@ -995,6 +997,7 @@ mod tests {
             Command::PlayAlbum,
             Command::PlayNext,
             Command::QueueAdd,
+            Command::Like,
             Command::QueueRemove,
             Command::OpenFolder,
             Command::Filter(Some("kino".into())),

@@ -28,6 +28,7 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = "1"
+sha2 = "0.10"
 # Decodes, crops and re-encodes artist pictures; the same version as the library's.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 serde = { version = "1", features = ["derive"] }

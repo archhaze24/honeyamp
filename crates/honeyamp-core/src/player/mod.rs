@@ -90,7 +90,7 @@ mod lyrics;
 mod peaks;
 mod picks;
 mod search;
-pub use search::AlbumSearch;
+pub use search::{AlbumSearch, AlbumSuggestion};
 mod state;
 mod stream_events;
 pub use stream_events::{StreamEvent, StreamPhase};
@@ -195,7 +195,7 @@ pub enum Request {
     /// Continue the library's last queue. None selects Local.
     ResumeLibrary(Option<String>),
     /// Play or enqueue a source selection without requiring saved playlists.
-    SourceTracks(String, Vec<crate::store::PlaylistTrack>, Option<Placement>),
+    SourceTracks(String, Option<String>, Vec<crate::store::PlaylistTrack>, Option<Placement>),
     /// Play or enqueue a track from a plugin, independent of playlist settings.
     Stream(std::sync::Arc<crate::net::playback::Remote>, Option<Placement>),
     /// Append a radio batch only while this provider's queue is still playing
@@ -212,6 +212,8 @@ pub enum Request {
     },
     /// Invalidate playback sessions whose provider lost approval or was replaced.
     StreamGrants(Vec<(String, [u8; 32])>),
+    /// Patch every occurrence of this track after a provider confirms the action.
+    StreamLike((String, [u8; 32]), String, honeyamp_plugins::source::ItemState),
     /// Like [`Request::Play`], but a [`Target::LyricLine`] plays from its line: what the
     /// `play-from-line` command asks for. Any other target plays as with `Play`.
     PlayFromLine(Target),
@@ -597,6 +599,7 @@ pub(crate) type Publish = Arc<dyn Fn(Update) + Send + Sync>;
 
 /// The handle of a running player. Dropping it saves the session and stops everything.
 pub struct Player {
+    media_cache: crate::media_cache::MediaCache,
     input: Sender<Input>,
     search: search::SearchClient,
     thread: Option<JoinHandle<()>>,
@@ -621,6 +624,10 @@ pub struct PlaybackProgress {
 }
 
 impl Player {
+    pub fn media_cache(&self) -> crate::media_cache::MediaCache {
+        self.media_cache.clone()
+    }
+
     /// Starts the player. `on_update` is called from the player's threads and must not
     /// block: hand the update to where it is shown.
     ///
@@ -678,10 +685,13 @@ impl Player {
         #[cfg(test)]
         let registry = options.test_registry.or(registry);
         let permissions = options.permissions.or_else(|| profile.clone());
+        let media_cache =
+            crate::media_cache::MediaCache::new(&options.cache_dir, options.config.network.audio_cache_gib);
         let gate = options.http.map(|http| {
             let mut gate =
                 Gate::new(http, network.clone()).with_registry(registry).with_permissions(permissions.expect("grants"));
             gate.set_server(options.config.network.private_server.clone());
+            gate.media_cache = Some(media_cache.clone());
             gate
         });
         // On until the player thread has read the setting, which it does first thing.
@@ -722,6 +732,7 @@ impl Player {
         let library_thread = library::LibraryThread { handle, done: done_receiver, stopping };
 
         let core_setup = core::CoreSetup {
+            media_cache: media_cache.clone(),
             profile,
             search: search.handle().clone(),
             config: options.config,
@@ -747,7 +758,7 @@ impl Player {
             gate,
         };
         let thread = thread::Builder::new().name("ha-player".into()).spawn(move || core::run(core_setup, &inputs))?;
-        Ok(Player { input, search, thread: Some(thread), position, spectrum, engine_stats, pictures })
+        Ok(Player { media_cache, input, search, thread: Some(thread), position, spectrum, engine_stats, pictures })
     }
 
     /// Like [`start`](Player::start), with the updates delivered through a channel.

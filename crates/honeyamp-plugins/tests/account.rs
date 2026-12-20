@@ -328,6 +328,38 @@ fn grants_are_unique_per_profile_and_approval() {
 }
 
 #[test]
+fn cache_scope_changes_even_if_the_keychain_address_stays_the_same() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut db = Registry::open(&path).unwrap();
+    let mut other = Registry::open(&path).unwrap();
+    let pkg = music(manifest());
+    install(&mut db, &pkg);
+    let digest = pkg.digest();
+    let address = db.account_key("music", digest).unwrap();
+    let epoch = || db.cache_epoch("music", digest).unwrap();
+    let first = epoch();
+    let playing = db.session_epoch("music", digest).unwrap();
+    assert!(db.cache_epoch("music", [0; 32]).is_err());
+    assert!(db.replace_session("music", digest, "stale", || panic!()).is_err());
+    assert_eq!(epoch(), first);
+    db.replace_session("music", digest, &address, || {
+        assert!(other.cache_epoch("music", digest).is_err());
+        assert!(other.session_epoch("music", digest).is_err());
+    })
+    .unwrap();
+    let second = epoch();
+    assert_ne!(second, first);
+    assert_ne!(db.session_epoch("music", digest).unwrap(), playing);
+    assert_eq!(Registry::open(&path).unwrap().cache_epoch("music", digest).unwrap(), second);
+    assert!(db.account_key("music", digest).unwrap() == address);
+    other.sign_out("music", digest).unwrap();
+    assert_ne!(epoch(), second);
+    other.revoke("music").unwrap();
+    assert!(db.cache_epoch("music", digest).is_err());
+}
+
+#[test]
 fn logout_invalidates_pending_requests_and_queues_credential_deletion() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("plugins.db");

@@ -14,6 +14,33 @@ pub(crate) struct Query {
 }
 
 impl Query {
+    pub(crate) fn for_stream(track: &super::playback::Remote) -> Option<Self> {
+        Self::from_display(&track.artist, &track.title, &track.album, track.duration_ms)
+    }
+
+    fn from_display(artist: &str, title: &str, album: &str, ms: u64) -> Option<Self> {
+        // A provider can supply arbitrary display strings. Never forward a link,
+        // query string or authorization header as a search term.
+        let safe = |s: &str| {
+            let lower = s.to_ascii_lowercase();
+            s.len() <= 512
+                && !s.chars().any(char::is_control)
+                && !["//", "=", "www.", "bearer ", "oauth ", "authorization:", "token:", "data:", "file:"]
+                    .iter()
+                    .any(|marker| lower.contains(marker))
+        };
+        let (artist, title, album) = (artist.trim(), title.trim(), album.trim());
+        if artist.is_empty() || title.is_empty() || artist == "Unknown artist" || !safe(artist) || !safe(title) {
+            return None;
+        }
+        Some(Self {
+            artist: artist.into(),
+            title: title.into(),
+            album: if safe(album) { album.into() } else { String::new() },
+            duration_s: u32::try_from(ms.saturating_add(500) / 1000).ok().filter(|s| *s > 0),
+        })
+    }
+
     pub(crate) fn for_track(library: &honeyamp_library::Library, track: &honeyamp_library::Track) -> Query {
         let album = library
             .album(track.album)
@@ -79,6 +106,17 @@ mod tests {
             album: "Quiet Water".into(),
             duration_s: Some(201),
         }
+    }
+
+    #[test]
+    fn streams_use_only_display_metadata() {
+        assert_eq!(Query::from_display("The Tin Foxes", "Lanterns", "Quiet Water", 200600), Some(query()));
+        for bad in ["", "https://example.org/song", "Bearer example", "id=example", "a\nb"] {
+            assert!(Query::from_display(bad, "Title", "", 0).is_none());
+            assert!(Query::from_display("Artist", bad, "", 0).is_none());
+        }
+        let q = Query::from_display("Artist", "Title", "https://example.org/", 0).unwrap();
+        assert!(q.album.is_empty() && q.duration_s.is_none());
     }
 
     const SYNCED: &str = r#"{"id":7,"trackName":"Lanterns","artistName":"The Tin Foxes","albumName":"Quiet Water",

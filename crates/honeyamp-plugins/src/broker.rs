@@ -16,6 +16,10 @@ use crate::{
 /// The host implements only the public operations allowed below. It checks
 /// global settings (including offline mode) immediately before each effect.
 pub trait Host {
+    fn account_active(&self, _key: &str) -> bool {
+        false
+    }
+
     fn locale(&self) -> Option<&str> {
         None
     }
@@ -596,7 +600,12 @@ impl Registry {
         {
             return Err("unavailable radio capability".into());
         }
-        let params = interface_request("honeyamp.radio", "next", json!({"cursor":cursor}))?;
+        let mut input = json!({"cursor":cursor});
+        if m.provides["honeyamp.radio"].minor >= 1 {
+            input["stream_details"] = json!(true);
+            input["item_actions"] = json!(true);
+        }
+        let params = interface_request("honeyamp.radio", "next", input)?;
         let value = self.invoke_package(&package, "interface.call", params, None, host)?;
         source::radio_reply(value, cursor)
     }
@@ -622,7 +631,12 @@ impl Registry {
         {
             return Err("unavailable playlist metadata capability".into());
         }
-        let params = interface_request(source::PLAYBACK, "metadata", json!({"ids":ids}))?;
+        let mut input = json!({"ids":ids});
+        if m.provides[source::PLAYBACK].minor >= 2 {
+            input["stream_details"] = json!(true);
+            input["item_actions"] = json!(true);
+        }
+        let params = interface_request(source::PLAYBACK, "metadata", input)?;
         let value = self.invoke_package(&package, "interface.call", params, None, host)?;
         let rows = source::metadata_reply(value, ids.len())?;
         if rows.iter().flatten().any(|row| matches!(row, source::TrackMetadata::Remote { .. }))
@@ -659,7 +673,14 @@ impl Registry {
         {
             return Err("unavailable source or playback capability".into());
         }
-        let input = request.localized_params(package.manifest().provides[source::SOURCE].minor, host.locale())?;
+        let mut input =
+            request.localized_params(package.manifest().provides[request.interface()].minor, host.locale())?;
+        if input.get("action_labels").is_some()
+            && package.manifest().account.is_some()
+            && self.account_key(id, digest).is_ok_and(|key| host.account_active(&key))
+        {
+            input["likes"] = json!(true);
+        }
         let params = interface_request(request.interface(), request.method(), input)?;
         let result = self.invoke_package(&package, "interface.call", params, selected, host)?;
         let reply = request.reply(result)?;

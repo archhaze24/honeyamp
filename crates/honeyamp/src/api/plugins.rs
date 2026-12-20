@@ -10,7 +10,7 @@ mod playlist;
 pub(super) mod radio;
 mod rules;
 pub(crate) use background::{
-    PluginInput, background_chip, context_action, context_actions, plugin_focus, stop_plugins,
+    PluginInput, background_chip, context_action, context_actions, device, plugin_focus, source_login, stop_plugins,
 };
 use playlist::MetadataCache;
 pub(crate) use playlist::{cached_playlist_tracks, playlist_preview, playlist_resolver};
@@ -45,6 +45,7 @@ struct Call {
 }
 
 struct PlayerHost {
+    locale: &'static str,
     scope: std::sync::Arc<std::sync::atomic::AtomicBool>,
     events: async_channel::Sender<AppEvent>,
     started: Instant,
@@ -63,6 +64,7 @@ impl PlayerHost {
 
     fn new(cx: &App) -> Self {
         Self {
+            locale: honeyamp_i18n::locale(),
             scope: cx
                 .try_global::<Directory>()
                 .map(|d| d.changes.revisions.scope.lock().expect("library scope").clone())
@@ -210,8 +212,12 @@ fn open_registry() -> Result<Registry, String> {
 struct BrowseHost(PlayerHost);
 
 impl Host for BrowseHost {
+    fn account_active(&self, key: &str) -> bool {
+        honeyamp_core::net::account::has_session(key)
+    }
+
     fn locale(&self) -> Option<&str> {
-        Some(honeyamp_i18n::locale())
+        Some(self.0.locale)
     }
 
     fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
@@ -325,6 +331,7 @@ struct Directory {
     aliases: BTreeMap<String, String>,
     item_actions: BTreeMap<(String, String), String>,
     transport: Option<String>,
+    sources: BTreeMap<String, String>,
     source: Option<SourceId>,
     source_settings: BTreeMap<String, Value>,
     approved: BTreeMap<String, [u8; 32]>,
@@ -360,6 +367,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     directory.batched.clear();
     directory.actions.clear();
     directory.names.clear();
+    directory.sources.clear();
     directory.aliases.clear();
     directory.item_actions.clear();
     directory.transport = None;
@@ -379,11 +387,12 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
         if manifest.provides.get(source::PLAYBACK).is_some_and(|v| v.major == 1 && v.minor >= 1 && v.pre.is_empty()) {
             directory.batched.insert(manifest.id.clone());
         }
-        if selected.get(source::SOURCE) == Some(&manifest.id)
-            && manifest.provides.get(source::SOURCE).is_some_and(|v| v.major == 1 && v.pre.is_empty())
-        {
-            directory.source = Some((manifest.id.clone(), entry.digest));
-            directory.source_settings.clone_from(&entry.settings);
+        if manifest.provides.get(source::SOURCE).is_some_and(|v| v.major == 1 && v.pre.is_empty()) {
+            directory.sources.insert(manifest.id.clone(), manifest.name.clone());
+            if selected.get(source::SOURCE) == Some(&manifest.id) {
+                directory.source = Some((manifest.id.clone(), entry.digest));
+                directory.source_settings.clone_from(&entry.settings);
+            }
         }
         if selected.get(TRANSPORT) == Some(&manifest.id)
             && manifest.provides.get(TRANSPORT).is_some_and(|v| v.major == 1 && v.pre.is_empty())
@@ -393,7 +402,8 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
         for (id, action) in &manifest.actions {
             if action.targets.contains(&honeyamp_plugins::manifest::ActionTarget::Item) {
                 directory.item_actions.insert((manifest.id.clone(), id.clone()), action.label.clone());
-                if selected.get(source::SOURCE) != Some(&manifest.id) {
+                // The palette exposes a single toggle for these item actions.
+                if matches!(id.as_str(), "like" | "unlike") || selected.get(source::SOURCE) != Some(&manifest.id) {
                     continue;
                 }
             }
@@ -465,6 +475,32 @@ pub(crate) fn stream_available(item: &honeyamp_core::net::playback::Remote, cx: 
         && cx.try_global::<Directory>().is_some_and(|d| d.approved.get(&item.provider) == Some(&item.digest))
 }
 
+pub(crate) fn music_sources(cx: &App) -> BTreeMap<String, String> {
+    cx.try_global::<Directory>().map(|d| d.sources.clone()).unwrap_or_default()
+}
+
+pub(crate) fn select_source(id: Option<String>, cx: &mut App) {
+    let turn = directory_update(cx);
+    cx.spawn(async move |cx| {
+        let _turn = turn.await;
+        let result = cx
+            .background_spawn(async move {
+                let mut registry = open_registry()?;
+                registry.select(source::SOURCE, id.as_deref()).map_err(|e| e.to_string())?;
+                Ok::<_, String>((
+                    registry.list().map_err(|e| e.to_string())?,
+                    registry.selections().map_err(|e| e.to_string())?,
+                ))
+            })
+            .await;
+        cx.update(|cx| match result {
+            Ok((list, selections)) => set_directory(&list, &selections, cx),
+            Err(error) => app::notify_main_window(error, cx),
+        });
+    })
+    .detach();
+}
+
 pub(crate) fn selected_source(cx: &App) -> Option<SourceId> {
     cx.try_global::<Directory>()?.source.clone()
 }
@@ -489,10 +525,37 @@ pub(crate) fn browse_local(local: bool, cx: &mut App) {
 pub(crate) fn source_job(
     (id, digest): SourceId,
     req: source::Request,
-    cx: &App,
+    preview: async_channel::Sender<source::Page>,
+    cx: &mut App,
 ) -> impl FnOnce() -> Result<source::Reply, String> + Send + 'static {
     let mut host = BrowseHost(PlayerHost::new(cx));
-    move || open_registry()?.invoke_source(&id, digest, &req, &mut host)
+    let locale = host.0.locale;
+    let media = crate::player::with(cx, |p, _| p.media_cache());
+    move || {
+        let registry = open_registry()?;
+        let online = host.0.online.clone();
+        let scope = host.0.scope.clone();
+        let active = || {
+            online.allowed() && locale == honeyamp_i18n::locale() && !scope.load(std::sync::atomic::Ordering::Acquire)
+        };
+        let cache = media
+            .as_ref()
+            .filter(|_| active() && online.server(&id).is_none())
+            .and_then(|media| honeyamp_core::media_cache::SourceCache::new(&registry, &id, digest, media, locale));
+        if let Some(page) = cache.as_ref().and_then(|cache| cache.preview(&req))
+            && active()
+        {
+            let _ = preview.try_send(page);
+        }
+        drop(preview);
+        let reply = registry.invoke_source(&id, digest, &req, &mut host)?;
+        if let (Some(cache), source::Reply::Page(page)) = (cache, &reply)
+            && active()
+        {
+            cache.save_preview(&req, page);
+        }
+        Ok(reply)
+    }
 }
 
 #[derive(Default)]
@@ -525,6 +588,15 @@ pub(crate) fn load_directory(cx: &mut App) {
         }
     })
     .detach();
+}
+
+pub(crate) fn supports_likes(cx: &App) -> bool {
+    cx.try_global::<Directory>().is_some_and(|d| {
+        !d.local
+            && d.source.as_ref().is_some_and(|(source, _)| {
+                d.item_actions.keys().any(|(id, action)| id == source && matches!(action.as_str(), "like" | "unlike"))
+            })
+    })
 }
 
 pub(crate) fn item_actions(source: &SourceId, cx: &App) -> Vec<(String, String)> {
@@ -569,6 +641,17 @@ pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), 
         } else {
             None
         };
+    run_action(id, action, selected, cx)
+}
+
+pub(crate) fn subject_action(source: &SourceId, item: source::Item, action: &str, cx: &mut App) -> Result<(), String> {
+    if !item.allows_action(action) || !item_actions(source, cx).iter().any(|(id, _)| id == action) {
+        return Err(honeyamp_i18n::tr("app-none").into());
+    }
+    run_action(&source.0, action, Some((source.1, item)), cx)
+}
+
+fn run_action(id: &str, action: &str, selected: Option<([u8; 32], source::Item)>, cx: &mut App) -> Result<(), String> {
     let mut host = PlayerHost::new(cx);
     let directory = cx.default_global::<Directory>();
     if directory.running + directory.background.count() >= 8 {
@@ -615,7 +698,14 @@ pub(crate) fn plugin_action(id: &str, action: &str, cx: &mut App) -> Result<(), 
                 if let Some(state) = source::ItemState::parse(&value["item_state"])
                     && let Some(window) = app::main_window(cx)
                 {
-                    let _ = window.update(cx, |main, _, cx| main.update_source_item(kind, &item, &state, cx));
+                    if kind == source::Kind::Track {
+                        cx.default_global::<Directory>()
+                            .metadata
+                            .lock()
+                            .expect("playlist metadata")
+                            .remove(&(source.0.clone(), item.clone()));
+                    }
+                    let _ = window.update(cx, |main, _, cx| main.update_source_item(&source, kind, &item, &state, cx));
                 }
             }
             if let Some(window) = app::main_window(cx) {
@@ -721,6 +811,7 @@ mod tests {
     use super::*;
     pub(super) fn host() -> PlayerHost {
         PlayerHost {
+            locale: honeyamp_i18n::locale(),
             scope: Default::default(),
             events: async_channel::bounded(1).0,
             started: Instant::now(),

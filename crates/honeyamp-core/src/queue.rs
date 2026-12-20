@@ -363,6 +363,36 @@ impl Queue {
         self.entries.get(index).map(|entry| entry.track.as_ref())
     }
 
+    pub(crate) fn update_likes(
+        &mut self,
+        provider: &(String, [u8; 32]),
+        id: &str,
+        state: &honeyamp_plugins::source::ItemState,
+    ) -> bool {
+        let mut changed = false;
+        for entry in &mut self.entries {
+            if let Some(remote) = &entry.track.remote
+                && remote.provider == provider.0
+                && remote.digest == provider.1
+                && remote.id == id
+            {
+                let item = Arc::make_mut(Arc::make_mut(&mut entry.track).remote.as_mut().expect("remote track"));
+                item.liked = Some(state.liked);
+                item.actions = Some(state.actions.clone());
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Keep a refreshed cover and source links on this occurrence, including
+    /// after restoring a session without the original signed thumbnail URL.
+    pub(crate) fn refresh_remote(&mut self, index: usize, item: Arc<crate::net::playback::Remote>) {
+        let entry = &mut self.entries[index];
+        debug_assert_eq!(entry.track.key, item.key().to_string());
+        entry.track = Arc::new(item.queued());
+    }
+
     /// The tracks in list order.
     pub fn tracks(&self) -> impl ExactSizeIterator<Item = &Track> {
         self.entries.iter().map(|entry| entry.track.as_ref())
@@ -546,6 +576,19 @@ impl Queue {
     pub fn insert_track(&mut self, track: Track, placement: Placement) -> usize {
         let entry = self.new_entry(track, None);
         self.insert(vec![entry], placement, self.shuffle).start
+    }
+
+    /// A refill continues the same station insertion across album boundaries.
+    pub(crate) fn append_radio(&mut self, tracks: impl Iterator<Item = Track>) {
+        let group = self.entries.last().and_then(|entry| entry.playlist.clone());
+        let entries = tracks
+            .map(|track| {
+                let mut entry = self.new_entry(track, None);
+                entry.playlist = group.clone();
+                entry
+            })
+            .collect();
+        self.insert(entries, Placement::End, self.shuffle);
     }
 
     fn insert(&mut self, new: Vec<Entry>, placement: Placement, shuffle: Shuffle) -> Range<usize> {
@@ -1874,6 +1917,24 @@ mod tests {
         }
         q.move_cursor_to(0);
         assert_eq!(q.successors(Repeat::Block).collect::<Vec<_>>(), [0]);
+    }
+
+    #[test]
+    fn radio_refills_keep_the_station_block_but_separate_launches_do_not_merge() {
+        let mut q = queue();
+        for _ in 0..2 {
+            q.apply_selection(
+                vec![Selection::Playlist("Wave".into(), vec![(None, single("one", "a"))])],
+                Some(Placement::End),
+            );
+            q.append_radio([single("two", "b"), single("three", "c")].into_iter());
+            q.append_radio(std::iter::once(single("four", "d")));
+        }
+        assert!(q.same_block(0, 3));
+        assert!(!q.same_block(3, 4));
+        assert!(q.same_block(4, 7));
+        q.move_cursor_to(3);
+        assert_eq!(q.successors(Repeat::Block).collect::<Vec<_>>(), [0, 1, 2, 3]);
     }
 
     #[test]

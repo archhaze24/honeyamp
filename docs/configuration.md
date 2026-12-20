@@ -64,13 +64,20 @@ into the file.
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `enabled` | boolean | `true` | Let honeyamp use the network for [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures). With `false`, honeyamp makes no network request at all. |
+| `audio_cache_gib` | integer, 0 to 65535 | `5` | Maximum GiB of streamed audio to keep on disk. Set it to `0` to clear the audio cache and stop storing audio. |
+
+If a stream supports seeking, honeyamp can reuse audio when you replay the track or jump to another point.
+Even cached tracks need an internet connection to check access and the track version. Lowering the limit frees space in the background.
+Music plugins share a separate 512 MiB cache for covers and page previews, including search results.
+Honeyamp shows a preview while it checks for updates. Both caches discard the least recently used data first.
+Open Settings → Network to see how much space each cache uses or to clear it.
 
 On first launch, choose whether to allow LRCLIB and Artist Pictures to go online. Each needs your
 permission on this device, even when `enabled` is `true`. Skipping setup leaves the network setting
 unchanged and grants neither plugin access. To change either permission, open **Settings → Plugins**.
 
 To let one plugin reach a home server, add this table to `config.toml`.
-Replace all three values with the installed plugin ID, its approved hostname and your server's private address.
+Replace all three values with the `id` from the plugin's `plugin.json`, its approved hostname and your server's private address.
 
 ```toml
 [network.private_server]
@@ -84,13 +91,15 @@ edit the hostname in `plugin.json`, [rebuild Navidrome](https://github.com/archh
 and approve the new package. Every DNS answer must match
 the address you chose (private IPv4 or IPv6 in `fc00::/7`). The server needs a publicly trusted
 HTTPS certificate for that name on port 443. Redirects and loopback addresses are blocked.
-Run `:network off` to stop all online lookups. Cached lyrics and pictures still appear.
+Run `:network off` to stop all online lookups. Cached lyrics and artist pictures still appear.
 
-What is sent where, and only while the network is on:
+Music plugins need separate permission to send search terms, page requests and track IDs to their approved hosts.
+Check the domains in **Settings → Plugins**. The built-in lookup services receive the following data:
 
 - **LRCLIB** (`lrclib.net`) gets the artist, title, album and length of a track without local synced lyrics, when it
   plays or is about to, unless you chose [local lyrics](playback.md#lyrics) for that track.
-  Manual `lyrics-fetch` and [`build-caches`](commands.md#building-the-caches) requests can still send those details.
+  For music from a streaming service, automatic lookups cover only the current track.
+  For local files, manual `lyrics-fetch` and [`build-caches`](commands.md#building-the-caches) requests can still send those details.
 - **MusicBrainz** (`musicbrainz.org`) gets the name of an artist without a MusicBrainz ID when their tile or search
   result needs a picture, or when `build-caches` looks for missing pictures.
 - **Wikidata** (`wikidata.org`) gets the MusicBrainz ID of such an artist, and **Wikimedia Commons**

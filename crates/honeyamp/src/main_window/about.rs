@@ -360,7 +360,7 @@ pub(super) fn opening_flare(since: f32, reduce_motion: bool) -> Option<f32> {
 }
 
 /// The loudness of the low bands in `levels`, for the glow's pulse.
-fn beat(levels: &honeyamp_ui::spectrum::Levels) -> f32 {
+pub(super) fn beat(levels: &honeyamp_ui::spectrum::Levels) -> f32 {
     let low = &levels.bands[..3];
     (low.iter().sum::<f32>() / low.len() as f32 * levels.live).clamp(0.0, 1.0)
 }
