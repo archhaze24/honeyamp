@@ -407,9 +407,12 @@ fn launch_browser(url: &str) -> bool {
     // Some desktop launchers wait for the browser to exit. The callback
     // listener must keep accepting connections while that window is open.
     let (tx, rx) = mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        let _ = tx.send(child.wait().is_ok_and(|s| s.success()));
-    });
+    std::thread::Builder::new()
+        .name("ha-browser".into())
+        .spawn(move || {
+            let _ = tx.send(child.wait().is_ok_and(|s| s.success()));
+        })
+        .expect("spawn browser waiter");
     rx.recv_timeout(Duration::from_secs(1)).unwrap_or_else(|e| e == mpsc::RecvTimeoutError::Timeout)
 }
 

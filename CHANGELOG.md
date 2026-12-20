@@ -48,6 +48,8 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 ### Changed
 
+- The spectrum bars use one scale for the whole track. When you skip back to a chorus, the bars reach the same heights.
+- Type `:debug` to see CPU use by thread group, including a separate total for plugins.
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
 - The search index uses less memory.

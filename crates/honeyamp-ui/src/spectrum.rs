@@ -7,12 +7,9 @@
 //! draw; that is what drives the engine, so nothing is analysed while no view that
 //! shows a spectrum is on screen, and the engine itself owns no timer:
 //!
-//! - It analyses at most every [`ANALYSIS_EVERY`], however many views and windows ask.
-//! - Each band is set against its own recent loudness, its mean over a few seconds
-//!   ([`AVERAGE_TIME`]): louder than that, its bar rises towards the top, quieter, it
-//!   sinks. So quiet and loud passages both move. A band's mean counts as no lower
-//!   than [`SPREAD_DB`] below the loudest band's, so that a band that is near silent
-//!   stays low instead of being lifted into noise.
+//! - Views and windows share an analysis roughly every [`ANALYSIS_EVERY`].
+//! - The source sets the reference for the whole track. The same sound always has
+//!   the same target height, even after a seek or a long quiet passage.
 //! - A bar rises at once to a louder analysis ([`ATTACK`], within a frame), so a beat
 //!   shows when it is heard. Falling, it waits a moment at its peak ([`HOLD`]), then
 //!   glides down from where it was over most of the time between analyses ([`GLIDE`])
@@ -59,8 +56,15 @@ pub struct Reading {
     pub detail: [f32; DETAIL],
 }
 
-/// The shortest time between two analyses, in seconds: about once per frame at 60 Hz.
-pub const ANALYSIS_EVERY: f64 = 1.0 / 62.0;
+/// Nominal time between analyses, in seconds.
+pub const ANALYSIS_EVERY: f64 = 1.0 / 60.0;
+
+/// A 60 Hz frame can arrive a little early. Reusing the last sample then
+/// freezes the target for two frames, especially on 16 ms timers.
+fn reuse_analysis(elapsed: f64) -> bool {
+    elapsed < ANALYSIS_EVERY - 0.002
+}
+
 /// How quickly a bar rises and falls: the time constants of its approach, in seconds.
 /// Rising is nearly immediate (nine tenths of the way in one frame at 60 Hz): a slower
 /// rise makes the bars look late.
@@ -77,18 +81,10 @@ pub const HOLD: f32 = 0.03;
 /// tenths of the gap the two frames share the way almost evenly (56 % and 44 %), for
 /// 15 ms of glide: less than a frame at 60 Hz.
 pub const GLIDE: f32 = 0.9;
-/// Over how long a band's mean loudness is taken (a time constant, in seconds): the
-/// auto-gain that lets quiet passages move as much as loud ones.
-pub const AVERAGE_TIME: f32 = 2.5;
-/// How far below the loudest band's mean a band's own counts at the lowest, in
-/// decibels.
-pub const SPREAD_DB: f32 = 9.0;
-/// What a bar shows below and above its band's mean, in decibels: the mean stands at
-/// about half the height, and a beat some decibels over it reaches the top.
-const BELOW_DB: f32 = 13.0;
-const ABOVE_DB: f32 = 11.0;
-/// The lowest mean: anything quieter is silence, not something to lift.
-const QUIETEST_DB: f32 = -62.0;
+/// Band levels after track gain correction. Leave room for transients above
+/// the loudest sustained passages, while keeping quiet instruments visible.
+const FLOOR_DB: f32 = -56.0;
+const TOP_DB: f32 = -6.0;
 /// How long the views take to ease into their resting shapes when the music stops,
 /// and out of them when it starts, in seconds.
 const LIVE_EASE: f32 = 0.45;
@@ -148,8 +144,6 @@ pub struct Meter<const COUNT: usize = BANDS> {
     to: [f32; COUNT],
     to_at: f64,
     interval: f32,
-    /// Each band's mean loudness, in decibels.
-    averages: [f32; COUNT],
     /// Since when each bar has stood at or above its aim.
     held: [f32; COUNT],
     /// When the last analysis came, and the last step.
@@ -167,7 +161,6 @@ impl<const COUNT: usize> Default for Meter<COUNT> {
             to: [0.0; COUNT],
             to_at: 0.0,
             interval: ANALYSIS_EVERY as f32,
-            averages: [QUIETEST_DB; COUNT],
             held: [0.0; COUNT],
             analysed: None,
             stepped: None,
@@ -191,19 +184,8 @@ impl<const COUNT: usize> Meter<COUNT> {
     fn push_scaled(&mut self, analysis: &[f32; COUNT], at: f64, scale: impl Fn(f32) -> f32) {
         let since = self.analysed.map_or(ANALYSIS_EVERY as f32, |last| (at - last) as f32);
         self.analysed = Some(at);
-        let first = !self.playing;
-        let follow = 1.0 - (-since.max(0.0) / AVERAGE_TIME).exp();
-        for (average, &db) in self.averages.iter_mut().zip(analysis) {
-            let db = if db.is_finite() { db.max(QUIETEST_DB - BELOW_DB) } else { QUIETEST_DB - BELOW_DB };
-            // Music starting (again) is its own mean at first, not that of before.
-            *average = if first { db } else { *average + (db - *average) * follow };
-        }
-        let loudest = self.averages.iter().copied().fold(f32::MIN, f32::max);
-        let targets = std::array::from_fn(|band| {
-            let mean = self.averages[band].max(loudest - SPREAD_DB).max(QUIETEST_DB);
-            let db = analysis[band];
-            if db.is_finite() { scale((db - (mean - BELOW_DB)) / (BELOW_DB + ABOVE_DB)) } else { 0.0 }
-        });
+        let targets =
+            analysis.map(|db| if db.is_finite() { scale((db - FLOOR_DB) / (TOP_DB - FLOOR_DB)) } else { 0.0 });
         self.aim(targets, at, since);
         self.playing = true;
     }
@@ -282,7 +264,7 @@ impl<const COUNT: usize> Meter<COUNT> {
 pub type Source = Rc<dyn Fn() -> Option<Reading>>;
 
 // Keep the differences between loud bands before the compact meter clips them.
-// The mean sits near 46%, +11 dB near 78%, and only exceptional peaks approach 100%.
+// Compress loud peaks gradually so adjacent bars remain distinct.
 fn lyrics_level(level: f32) -> f32 {
     let level = level.max(0.0) * 0.85;
     if level <= 0.55 { level } else { 1.0 - 0.45 * (-(level - 0.55) / 0.45).exp() }
@@ -366,7 +348,7 @@ fn draw_levels<const N: usize>(
     let lyrics = pace == Pace::LyricsBars;
     let meter = select(engine);
     let Ok(mut meter) = meter.try_borrow_mut() else { return Levels::REST };
-    let (at, analysis) = engine.asked.get().filter(|(at, _)| now - at < ANALYSIS_EVERY).unwrap_or_else(|| {
+    let (at, analysis) = engine.asked.get().filter(|(at, _)| reuse_analysis(now - at)).unwrap_or_else(|| {
         let sample = (now, engine.source.as_ref().filter(|_| !still).and_then(|source| source()));
         engine.asked.set(Some(sample));
         sample
@@ -504,6 +486,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn early_frames_get_fresh_samples_but_views_share_one_reading() {
+        assert!(reuse_analysis(0.001));
+        assert!(reuse_analysis(1.0 / 120.0));
+        assert!(reuse_analysis(2.0 / 180.0));
+        assert!(!reuse_analysis(0.015));
+        assert!(!reuse_analysis(0.016));
+        assert!(!reuse_analysis(ANALYSIS_EVERY));
+    }
+
+    #[test]
     fn lyrics_bars_cover_the_same_spectrum_at_every_density() {
         let bands = std::array::from_fn::<_, DETAIL, _>(|i| i as f32);
         for count in 12..=48 {
@@ -517,9 +509,9 @@ mod tests {
     #[test]
     fn lyrics_keep_headroom_and_separate_peaks_above_the_compact_ceiling() {
         let mut meter = Meter::new();
-        meter.push_scaled(&[-40.0; BANDS], 0.0, lyrics_level);
+        meter.push_scaled(&[-29.0; BANDS], 0.0, lyrics_level);
         assert!((0.4..0.5).contains(&meter.to[0]));
-        let peaks = std::array::from_fn(|i| -29.0 + i as f32);
+        let peaks = std::array::from_fn(|i| -15.0 + i as f32);
         meter.push_scaled(&peaks, ANALYSIS_EVERY, lyrics_level);
         assert!(meter.to.windows(2).all(|pair| pair[0] < pair[1]));
         assert!(meter.to[0] < 0.8 && meter.to[BANDS - 1] < 0.95);
@@ -551,35 +543,18 @@ mod tests {
     }
 
     #[test]
-    fn quiet_and_loud_passages_both_move() {
-        // A beat at 120 bpm: the bands swing 12 dB, loud at first, then 30 dB quieter.
-        let beat = |offset: f32| {
-            move |at: f64| {
-                let swing = if (at * 2.0).fract() < 0.5 { 0.0 } else { -12.0 };
-                Some([offset + swing; BANDS])
-            }
-        };
+    fn sustained_chorus_keeps_its_height_and_leaves_room_for_the_finale() {
         let mut meter = Meter::new();
-        let at = run(&mut meter, 0.0, 6.0, beat(-10.0));
-        let (low, high) = swing(&mut meter, at, beat(-10.0));
-        assert!(high - low > 0.25, "loud: {low}..{high}");
-        let at = run(&mut meter, at + 1.0, 10.0, beat(-40.0));
-        let (low, high) = swing(&mut meter, at, beat(-40.0));
-        assert!(high - low > 0.25, "quiet, after the gain caught up: {low}..{high}");
-    }
-
-    /// The lowest and highest level of band 0 over a second.
-    fn swing(meter: &mut Meter, start: f64, analysis: impl Fn(f64) -> Option<Analysis>) -> (f32, f32) {
-        let (mut low, mut high) = (f32::MAX, f32::MIN);
-        let mut at = start;
-        while at < start + 1.0 {
-            meter.push(&analysis(at).expect("music"), at);
-            meter.step(at);
-            low = low.min(meter.levels().bands[0]);
-            high = high.max(meter.levels().bands[0]);
-            at += 1.0 / 60.0;
-        }
-        (low, high)
+        let at = run(&mut meter, 0.0, 1.0, |_| Some([-24.0; BANDS]));
+        let first = meter.levels().bands[0];
+        let at = run(&mut meter, at, 6.0, |_| Some([-24.0; BANDS]));
+        assert!((meter.levels().bands[0] - first).abs() < 0.001);
+        let at = run(&mut meter, at, 2.0, |_| Some([-14.0; BANDS]));
+        assert!(meter.levels().bands[0] > first + 0.15);
+        let at = run(&mut meter, at, 1.0, |_| Some([-24.0; BANDS]));
+        assert!((meter.levels().bands[0] - first).abs() < 0.001);
+        run(&mut meter, at, 1.0, |_| Some([-44.0; BANDS]));
+        assert!((0.2..0.3).contains(&meter.levels().bands[0]));
     }
 
     #[test]

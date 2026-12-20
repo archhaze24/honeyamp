@@ -92,8 +92,16 @@ fn group_of(name: &str, main: bool) -> &'static str {
     }
     let lower = name.to_ascii_lowercase();
     let starts = |prefix: &str| lower.starts_with(prefix);
-    if lower == "ha-decode" {
+    if matches!(lower.as_str(), "ha-decode" | "ha-open") {
         "audio engine, decoding"
+    } else if matches!(lower.as_str(), "ha-plugin" | "ha-action" | "ha-event" | "ha-resident" | "music-source") {
+        "plugins"
+    } else if starts("ha-playing-ly") {
+        "lyrics"
+    } else if lower == "ha-history" {
+        "listening history"
+    } else if lower == "ha-browser" {
+        "browser launch"
     } else if lower == "ha-player" {
         "player"
     } else if lower == "ha-waveform" {
@@ -111,7 +119,7 @@ fn group_of(name: &str, main: bool) -> &'static str {
         "covers"
     } else if lower == "ha-userdata" {
         "user data"
-    } else if matches!(lower.as_str(), "ha-ipc" | "ha-ipc-client") {
+    } else if matches!(lower.as_str(), "ha-ipc" | "ha-ipc-client" | "ha-merge-reply") {
         "control socket"
     } else if matches!(lower.as_str(), "ha-lyrics-net" | "ha-artist-net") {
         "network"
@@ -125,7 +133,7 @@ fn group_of(name: &str, main: bool) -> &'static str {
         "graphics driver"
     } else if lower == "honeyamp" || lower.is_empty() {
         // Dependency workers can inherit the process name on Linux or have no name.
-        "unnamed workers"
+        "unnamed app threads"
     } else {
         "other"
     }
@@ -370,7 +378,12 @@ mod tests {
         assert_eq!(group_of("ha-lyrics-net", false), "network");
         assert_eq!(group_of("ha-ipc-client", false), "control socket");
         assert_eq!(group_of("llvmpipe-4", false), "graphics driver");
-        assert_eq!(group_of("honeyamp", false), "unnamed workers");
+        assert_eq!(group_of("honeyamp", false), "unnamed app threads");
+        assert_eq!(group_of("", false), "unnamed app threads");
+        assert_eq!(group_of("ha-resident", false), "plugins");
+        assert_eq!(group_of("music-source", false), "plugins");
+        assert_eq!(group_of("ha-playing-lyri", false), "lyrics");
+        assert_eq!(group_of("ha-browser", false), "browser launch");
         assert_eq!(group_of("tokio-runtime-w", false), "other");
     }
 

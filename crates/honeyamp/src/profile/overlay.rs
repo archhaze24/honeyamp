@@ -51,19 +51,29 @@ pub(crate) fn overlay(readout: &Readout, shown: f32, palette: Palette, window: &
 
     // The process.
     if let Some(cpu) = &readout.cpu {
-        let memory = cpu.resident.map_or_else(String::new, |bytes| format!(" · RSS {}", megabytes(bytes)));
-        lines.push(line(format!("CPU {:.0} %{memory}", cpu.total), palette.text).mt(px(6.0)).into_any_element());
+        let memory = cpu.resident.map_or_else(String::new, |bytes| format!(" · resident memory {}", megabytes(bytes)));
+        lines.push(
+            line(format!("CPU {:.0}% · 100% = one core{memory}", cpu.total), palette.text)
+                .mt(px(6.0))
+                .into_any_element(),
+        );
         let busy: Vec<String> = cpu
             .groups
             .iter()
             .filter(|load| load.percent >= 0.05)
             .map(|load| {
-                let count = if load.threads > 1 { format!("×{}", load.threads) } else { String::new() };
-                format!("{}{count} {:.1}", load.group, load.percent)
+                let count = if load.threads > 1 { format!(" ({} threads)", load.threads) } else { String::new() };
+                format!("{} {:.1}%{count}", load.group, load.percent)
             })
             .collect();
-        for chunk in busy.chunks(2) {
-            lines.push(line(format!("  {}", chunk.join(" · ")), palette.text_2).into_any_element());
+        let mut groups = busy.iter().peekable();
+        while let Some(group) = groups.next() {
+            let mut row = format!("  {group}");
+            if let Some(next) = groups.next_if(|next| row.len() + next.len() + 3 <= 56) {
+                row.push_str(" · ");
+                row.push_str(next);
+            }
+            lines.push(line(row, palette.text_2).into_any_element());
         }
     } else {
         lines.push(line("CPU: measuring…".into(), palette.text_3).mt(px(6.0)).into_any_element());

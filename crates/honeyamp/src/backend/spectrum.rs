@@ -11,6 +11,7 @@
 //! asks at most once per frame.
 
 use honeyamp_core::audio::SpectrumTap;
+use honeyamp_core::queue::EntryId;
 use honeyamp_ui::spectrum::{BANDS, DETAIL, Reading};
 
 /// The lengths a band can look back over, in samples (2048 is about 46 ms at 44.1 kHz).
@@ -36,6 +37,7 @@ pub(crate) struct Analyser {
     samples: Vec<f32>,
     windows: Windows,
     windowed: Vec<f32>,
+    reference: Option<(EntryId, f32)>,
 }
 
 /// A Hann window of each length of [`WINDOWS`], with its sum. The window keeps a loud
@@ -54,19 +56,54 @@ fn hann_windows() -> Windows {
 
 impl Analyser {
     pub(crate) fn new(tap: SpectrumTap) -> Self {
-        Self { tap, samples: vec![0.0; WINDOW], windows: hann_windows(), windowed: Vec::with_capacity(WINDOW) }
+        Self {
+            tap,
+            samples: vec![0.0; WINDOW],
+            windows: hann_windows(),
+            windowed: Vec::with_capacity(WINDOW),
+            reference: None,
+        }
+    }
+
+    pub(crate) fn set_reference(&mut self, entry: EntryId, rms: &[f32]) {
+        self.reference = track_correction(rms).map(|db| (entry, db));
     }
 
     /// The loudness of each band of what is heard now, in decibels, low frequencies
     /// first.
-    pub(crate) fn analysis(&mut self) -> Reading {
+    pub(crate) fn analysis(&mut self, entry: Option<EntryId>, gain: f32) -> Reading {
         let read = self.tap.read(&mut self.samples);
         let rate = self.tap.sample_rate();
         if read != WINDOW || rate == 0 {
             return Reading { compact: [SILENCE_DB; BANDS], detail: [SILENCE_DB; DETAIL] };
         }
-        band_loudness(&self.samples, &self.windows, &mut self.windowed, rate as f32)
+        // The tap includes playback gain but precedes the volume control.
+        // Old caches and streams without RMS use a fixed full-scale reference.
+        let correction = self.reference.filter(|(id, _)| Some(*id) == entry).map_or(0.0, |(_, db)| db);
+        let mut reading = band_loudness(&self.samples, &self.windows, &mut self.windowed, rate as f32);
+        for db in reading.compact.iter_mut().chain(&mut reading.detail) {
+            *db = (*db - gain + correction).max(SILENCE_DB);
+        }
+        reading
     }
+}
+
+/// Use the same loudest RMS bucket as the waveform. Place it at -12 dBFS
+/// and limit the boost so a nearly silent recording stays quiet.
+fn track_correction(rms: &[f32]) -> Option<f32> {
+    // Missing stream buckets are NaN. A running maximum would change the
+    // scale on every louder passage and depend on where playback started.
+    let mut peak = 0.0_f32;
+    for &value in rms {
+        if !value.is_finite() {
+            return None;
+        }
+        peak = peak.max(value);
+    }
+    if peak == 0.0 {
+        return None;
+    }
+    Some((-12.0 - 20.0 * peak.log10()).min(24.0))
 }
 
 /// The loudness of the bands in the last [`WINDOW`] `samples`, in decibels; each band
@@ -76,19 +113,24 @@ fn band_loudness(samples: &[f32], windows: &Windows, windowed: &mut Vec<f32>, ra
     // Band edges, evenly spaced on a logarithmic scale.
     let edge = |index: usize| LOW_HZ * ratio.powf(index as f32 / BANDS as f32);
     let mut detail = [SILENCE_DB; DETAIL];
+    let mut last_length = 0;
     let compact = std::array::from_fn(|band| {
         let (low, high) = (edge(band), edge(band + 1));
         let needed = CYCLES * rate / low;
         let (window, gain) =
             windows.iter().find(|(window, _)| window.len() as f32 >= needed).unwrap_or(&windows[windows.len() - 1]);
-        let recent = &samples[samples.len().saturating_sub(window.len())..];
-        windowed.clear();
-        windowed.extend(recent.iter().zip(window).map(|(sample, weight)| sample * weight));
-        let mut powers = [0.0; PROBES];
-        for (probe, power) in powers.iter_mut().enumerate() {
-            let frequency = low * (high / low).powf((probe as f32 + 0.5) / PROBES as f32);
-            *power = goertzel(windowed, frequency / rate);
+        // Adjacent bands share a Hann window. Prepare each length just once.
+        if window.len() != last_length {
+            last_length = window.len();
+            let recent = &samples[samples.len() - last_length..];
+            windowed.clear();
+            windowed.extend(recent.iter().zip(window).map(|(sample, weight)| sample * weight));
         }
+        let coefficients = std::array::from_fn(|probe| {
+            let frequency = low * (high / low).powf((probe as f32 + 0.5) / PROBES as f32);
+            2.0 * (std::f32::consts::TAU * (frequency / rate)).cos()
+        });
+        let powers = goertzel(windowed, coefficients);
         let octaves = (low * high).sqrt().log2() - 1000.0_f32.log2();
         // A shorter window reads broadband sound (music) louder, 3 dB per halving: even
         // it out so that the bands keep their balance.
@@ -105,21 +147,35 @@ fn band_loudness(samples: &[f32], windows: &Windows, windowed: &mut Vec<f32>, ra
     Reading { compact, detail }
 }
 
-/// The power of one frequency, given as a fraction of the sample rate, in `samples`.
-fn goertzel(samples: &[f32], frequency: f32) -> f32 {
-    let coefficient = 2.0 * (std::f32::consts::TAU * frequency).cos();
-    let (mut previous, mut before) = (0.0_f32, 0.0_f32);
-    for sample in samples {
-        let current = sample + coefficient * previous - before;
+/// Advance four independent filters together so the compiler can vectorize the loop.
+fn goertzel(samples: &[f32], coefficients: [f32; PROBES]) -> [f32; PROBES] {
+    let (mut previous, mut before) = ([0.0; PROBES], [0.0; PROBES]);
+    for &sample in samples {
+        let current = std::array::from_fn(|i| sample + coefficients[i] * previous[i] - before[i]);
         before = previous;
         previous = current;
     }
-    (previous * previous + before * before - coefficient * previous * before).max(0.0)
+    std::array::from_fn(|i| {
+        let (p, b) = (previous[i], before[i]);
+        (p * p + b * b - coefficients[i] * p * b).max(0.0)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_reference_uses_the_loudest_rms_even_when_it_comes_last() {
+        assert_eq!(track_correction(&[]), None);
+        assert_eq!(track_correction(&[0.0; 8]), None);
+        assert_eq!(track_correction(&[0.1, f32::NAN, 0.5]), None);
+        assert_eq!(track_correction(&[0.0, f32::NAN, f32::INFINITY]), None);
+        assert_eq!(track_correction(&[1e-8]), Some(24.0));
+        let correction = track_correction(&[0.1, 0.2, 0.5]).unwrap();
+        assert!((correction + 5.9794).abs() < 0.001);
+        assert_eq!(track_correction(&[0.5, 0.2, 0.1]), Some(correction));
+    }
 
     /// `WINDOW` samples, silent but for a tone in the last `last` of them.
     fn tone(frequency: f32, rate: f32, last: usize) -> Vec<f32> {

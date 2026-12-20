@@ -139,7 +139,12 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     honeyamp_ui::spectrum::set_detailed_source(cx, move || {
         let shared = levels.upgrade()?;
         let mut shared = shared.try_borrow_mut().ok()?;
-        shared.analysing.then(|| shared.analyser.analysis())
+        if !shared.analysing {
+            return None;
+        }
+        let gain = shared.state.as_ref().and_then(|state| state.gain).map_or(0.0, |gain| gain.db as f32);
+        let entry = shared.shown_entry;
+        Some(shared.analyser.analysis(entry, gain))
     });
     let drained = shared.clone();
     cx.spawn(async move |cx| {
@@ -1188,6 +1193,7 @@ fn show_waveform(shared: &Rc<RefCell<Shared>>, waveform: Arc<Waveform>, cx: &mut
     let current = {
         let mut shared = shared.borrow_mut();
         let current = shared.shown_entry == Some(entry);
+        shared.analyser.set_reference(entry, &waveform.rms);
         shared.waveform = Some(waveform);
         current
     };
