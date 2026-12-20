@@ -27,6 +27,7 @@ pub(super) struct Service {
     // Display order is independent of identity. Even an item first found in
     // the catalog keeps its ID when a later collection page includes it.
     personal: Vec<usize>,
+    pub(super) hold_order: bool,
     first_id: u64,
 }
 
@@ -79,15 +80,26 @@ fn append_catalog(hits: &mut Vec<Item>, items: impl IntoIterator<Item = Item>) {
     }
 }
 
-fn include_personal<'a>(hits: &mut Vec<Item>, personal: &mut Vec<usize>, candidates: impl Iterator<Item = &'a Item>) {
+fn include_personal<'a>(
+    hits: &mut Vec<Item>,
+    personal: &mut Vec<usize>,
+    candidates: impl Iterator<Item = &'a Item>,
+    hold_order: bool,
+) {
     for item in candidates {
         if personal.len() >= COLLECTION_LIMIT {
             break;
         }
-        let index = hits.iter().position(|old| old.id == item.id && old.kind == item.kind).unwrap_or_else(|| {
-            hits.push(item.clone());
-            hits.len() - 1
-        });
+        let index = match hits.iter().position(|old| old.id == item.id && old.kind == item.kind) {
+            // After keyboard navigation, moving an existing result to another
+            // heading can displace the selection even at scroll offset zero.
+            Some(_) if hold_order => continue,
+            Some(index) => index,
+            None => {
+                hits.push(item.clone());
+                hits.len() - 1
+            }
+        };
         if !personal.contains(&index) {
             personal.push(index);
         }
@@ -153,6 +165,7 @@ impl Service {
             catalog_job: None,
             hits: Vec::new(),
             personal: Vec::new(),
+            hold_order: false,
             first_id: 1,
             covers: None,
             attempted: HashSet::new(),
@@ -168,7 +181,7 @@ impl Service {
                 (title != query, !title.starts_with(&query), !title.contains(&query))
             });
         }
-        include_personal(&mut self.hits, &mut self.personal, matches.into_iter().map(|row| &row.item));
+        include_personal(&mut self.hits, &mut self.personal, matches.into_iter().map(|row| &row.item), self.hold_order);
     }
 
     fn sections(&self) -> Vec<SearchSection> {
@@ -226,6 +239,7 @@ impl PopupWindow {
         service.first_id = first_id;
         service.hits.clear();
         service.personal.clear();
+        service.hold_order = false;
         service.catalog_done = self.query.trim().is_empty();
         service.catalog_error = false;
         service.catalog_job = None;
@@ -449,11 +463,14 @@ mod tests {
         let mut hits = vec![track("catalog"), track("selected")];
         let mut personal = Vec::new();
         let late = [track("late"), track("selected")];
-        include_personal(&mut hits, &mut personal, late.iter());
+        include_personal(&mut hits, &mut personal, late.iter(), true);
+        assert_eq!(personal, [2]);
+        assert_eq!(hits[1].id, "selected");
+        include_personal(&mut hits, &mut personal, late.iter(), false);
         assert_eq!(hits[1].id, "selected");
         assert_eq!(hits.len(), 3);
         assert_eq!(personal, [2, 1]);
-        include_personal(&mut hits, &mut personal, late.iter());
+        include_personal(&mut hits, &mut personal, late.iter(), false);
         assert_eq!(personal, [2, 1]);
     }
 
@@ -461,7 +478,7 @@ mod tests {
     fn collection_limit_leaves_room_for_catalog() {
         let mut hits = Vec::new();
         let favorites: Vec<_> = (0..100).map(|id| track(&id.to_string())).collect();
-        include_personal(&mut hits, &mut Vec::new(), favorites.iter());
+        include_personal(&mut hits, &mut Vec::new(), favorites.iter(), false);
         assert_eq!(hits.len(), COLLECTION_LIMIT);
         append_catalog(&mut hits, [track("catalog")]);
         assert_eq!(hits[COLLECTION_LIMIT].id, "catalog");

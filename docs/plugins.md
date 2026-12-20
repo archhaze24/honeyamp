@@ -97,7 +97,7 @@ If you built from source, start the player with `cargo run -p honeyamp` and use
 Drop `echo.hamp` on the main window or run `honeyamp echo.hamp`. On macOS, you can also
 open the file in Finder with honeyamp.app. Finish or skip the first setup screen if it appears.
 To choose the file manually, use Settings → Plugins → Installed → **Install from file…**. Review the
-permissions. **Install** becomes available after five seconds. Select Echo, then **Allow and enable**.
+permissions. **Install** becomes available after five seconds. Select Echo, choose **Enable** and confirm with **Allow and enable**.
 To check installation in the player, press `:`, type `Say hello` and press Enter.
 For the Terminal examples on macOS, [link the command](getting-started.md#macos) first.
 Run `honeyamp api plugins.call '{"id":"example.echo","method":"echo","params":{"id":7}}'`.
@@ -668,10 +668,11 @@ Sign-out and disabling a plugin revoke local access. To revoke the service's gra
 
 ### Updating a plugin with a saved account
 
-When you open a newer local `.hamp` file, honeyamp checks whether the enabled plugin and its
-replacement both use WebAssembly and the same sign-in registration. If the update can use your
-saved account, a checkbox appears below the permissions. Review the domains and radio requests.
-Check the box to enable the update with all listed permissions and let it use the saved account.
+In Settings → Plugins → Installed, choose **Install from file…** and open the newer `.hamp` file.
+If the enabled plugin and its replacement both use WebAssembly and the same sign-in registration,
+a checkbox appears below the permissions. Review the sites the plugin can contact. Radio access
+lets it start and resume stations and report plays and skips of its tracks to the service.
+If you check the box, choosing **Update** grants all listed permissions, enables the plugin and lets it use your saved account.
 Otherwise the update starts disabled. Enable it in Settings → Plugins → Installed and sign in
 again. Catalog updates and rollbacks also require you to enable the plugin and sign in again.
 
@@ -743,10 +744,11 @@ Under **Sources**, use **Check for updates** beside a source to refresh its list
 **Catalog** shows new plugins and newer versions of installed plugins. From the sidebar,
 press `l` to enter the list, move with `j` and `k`, then press Enter to download and review a package.
 If the author provided a link, click the name or press `h` from Cancel and then Enter.
+After a catalog update or rollback, you must enable the plugin again. If it uses an account, you must also sign in again.
 After five seconds, press `l` from Cancel and then Enter to **Install** or **Update**.
 After installing or updating, switch to **Installed** with `[`, enter the list if needed, select the plugin and press Enter.
-Review its permissions, then press `l` from Cancel and Enter to **Allow and enable**.
-Under **Installed**, select **Restore previous version** below the plugin to review the target version before you confirm. Revoked versions are unavailable.
+Choose **Enable**, review the permissions and confirm with **Allow and enable**.
+To roll back, open the plugin under **Installed** and choose **Restore previous version**. Review the version before confirming. You cannot restore a version the catalog has revoked.
 If you disable a selected music source, honeyamp shows **Local library** and remembers your choice
 and switches back when you enable it again, unless you reset it or select another source. Disconnecting a catalog disables
 its plugins and their dependents. Reconnecting requires the same URL and key.

@@ -64,11 +64,12 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
-- The search index uses less memory.
-- Global search shows the same cover collage as the grid.
+- Searching lyrics is faster in large libraries. The lyrics index uses more memory, while the index for track, album and artist names uses less.
+- The player spends less time extracting colours from large covers and calculating waveforms.
+- Global search shows the same cover collage as the grid. If your collection loads after you select a catalog result, the selected result stays in the catalog section.
 - Settings scroll smoothly with the keyboard and mouse wheel. Press Esc to return from search to the setting you left. Clicking a switch keeps keyboard focus on the section list.
 - Plugin updates highlight new permissions. Cancel to keep your current version, or approve all requested permissions together when you enable the plugin. Before you disable a plugin, you can see which other plugins will stop working and whether you will need to sign in again.
-- For compatible local plugin updates, check the box below the permissions to [enable the update with your saved account](docs/plugins.md#updating-a-plugin-with-a-saved-account). Leave it unchecked to install the update disabled and sign in again later.
+- For compatible local plugin updates, you can [keep your saved account](docs/plugins.md#updating-a-plugin-with-a-saved-account). If you check the box below the permissions, confirming **Update** grants all listed permissions and enables the plugin. Leave it unchecked to install the update disabled and sign in again later.
 - Album and playlist backgrounds use softer gradients based on the cover colours.
 - LRCLIB and Artist Pictures now use the [plugin SDK](docs/plugins.md#build-the-bundled-providers). Both ship with the player and keep your cached lyrics and photos.
 - In Settings and first-run setup, the keyboard cursor moves smoothly between controls. Switches, menus and permission changes animate too.
@@ -76,17 +77,19 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 ### Fixed
 
+- On short screens, the queue keeps the selected track in view even when the album heading no longer fits.
+- After you scroll through synced lyrics, seeking near the start or end of the track keeps the current line in view.
 - Playing a track from the current playlist keeps the queue even when Play Next split the playlist. Adding several playlists in quick succession keeps each request.
 - Opening a playlist loads missing track details from its music source. Full-screen lyrics show the artist for each upcoming track.
 - Opening a local search result leaves the music source tab. Shortcuts in that tab no longer edit a hidden selection.
 - With no tracks marked, pressing `x` on an off-screen playlist track shows it before a second press removes it.
-- Settings show Local library when the selected music source is disabled and the target version before you restore a plugin. Catalog updates apply revocations even if you close Settings.
+- Settings show Local library when the selected music source is disabled and the target version before you restore a plugin. Refreshing a catalog disables any versions the publisher has revoked and the plugins that depend on them, even if you close Settings.
 - The outline around the selected control follows settings dialogs, menus and setup pages as they slide into view.
 - On tracks without lyrics, press `b` in the full-screen lyrics view to toggle spectrum bars without moving the cover.
 - The catalog no longer offers the bundled versions of LRCLIB and Artist Pictures for download.
 - Rectangular playlist covers are cropped to a centred square so they no longer overlap the playlist name.
 - Click a playlist track once to play it, or drag it to change its position.
-- `gp` keeps the playing playlist open. Holding `j` or `k` scrolls its tracks smoothly. Album tiles stay steadier during slow window resizing.
+- Press `gp` to return to the playing playlist. It stays open. Holding `j` or `k` scrolls its tracks smoothly. Album tiles stay steadier during slow window resizing.
 - Resizing the window keeps the selected track in place inside an open album or playlist.
 - Previous works when the queue repeats, including from the first track back to the last.
 - Holding `k` in a playlist keeps the selected track below the pinned header.

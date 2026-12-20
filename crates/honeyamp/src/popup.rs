@@ -520,7 +520,12 @@ impl PopupWindow {
                 self.hide(window, cx);
             }
             SearchPopupEvent::Dismissed => self.hide(window, cx),
-            SearchPopupEvent::SelectionChanged(_) => self.refresh_related(cx),
+            SearchPopupEvent::SelectionChanged(_) => {
+                if let Some(service) = &mut self.service {
+                    service.hold_order = true;
+                }
+                self.refresh_related(cx);
+            }
             &SearchPopupEvent::ContextMenu { id, position } => self.open_result_menu(id, position, false, cx),
         }
     }
