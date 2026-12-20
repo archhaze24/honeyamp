@@ -158,29 +158,32 @@ static PROBE_WEIGHTS: LazyLock<[(f32, f32); DETAIL]> = LazyLock::new(|| {
     })
 });
 
+/// Band edges, evenly spaced on a logarithmic scale.
+fn edge(index: usize) -> f32 {
+    LOW_HZ * (HIGH_HZ / LOW_HZ).powf(index as f32 / BANDS as f32)
+}
+
+fn window_indices(rate: f32) -> [usize; BANDS] {
+    std::array::from_fn(|band| {
+        let needed = CYCLES * rate / edge(band);
+        WINDOWS.iter().position(|&length| length as f32 >= needed).unwrap_or(WINDOWS.len() - 1)
+    })
+}
+
 /// The loudness of the bands in the last [`WINDOW`] `samples`, in decibels; each band
 /// takes the end of them that its window covers (`windowed` is room for that).
 fn band_loudness(samples: &[f32], windows: &Windows, windowed: &mut Vec<f32>, rate: f32) -> Reading {
-    let ratio = HIGH_HZ / LOW_HZ;
-    // Band edges, evenly spaced on a logarithmic scale.
-    let edge = |index: usize| LOW_HZ * ratio.powf(index as f32 / BANDS as f32);
     let mut detail = [SILENCE_DB; DETAIL];
-    let mut last_length = 0;
+    let window_indices = window_indices(rate);
+
+    // Neighbouring bands with the same window can share one pass over the samples.
+    let all_powers = probe_powers(samples, windows, windowed, rate, &window_indices);
+
     let compact = std::array::from_fn(|band| {
         let (low, high) = (edge(band), edge(band + 1));
-        let needed = CYCLES * rate / low;
-        let (window, gain) =
-            windows.iter().find(|(window, _)| window.len() as f32 >= needed).unwrap_or(&windows[windows.len() - 1]);
-        // Adjacent bands share a Hann window. Prepare each length just once.
-        if window.len() != last_length {
-            last_length = window.len();
-            let recent = &samples[samples.len() - last_length..];
-            windowed.clear();
-            windowed.extend(recent.iter().zip(window).map(|(sample, weight)| sample * weight));
-        }
+        let (window, gain) = &windows[window_indices[band]];
         let probes = PROBE_WEIGHTS.as_chunks::<PROBES>().0[band];
-        let coefficients = probes.map(|(frequency, _)| 2.0 * (std::f32::consts::TAU * (frequency / rate)).cos());
-        let mut powers = goertzel(windowed, coefficients);
+        let mut powers = all_powers[band];
         for (power, (_, weight)) in powers.iter_mut().zip(probes) {
             *power *= weight;
         }
@@ -200,18 +203,54 @@ fn band_loudness(samples: &[f32], windows: &Windows, windowed: &mut Vec<f32>, ra
     Reading { compact, detail }
 }
 
-/// Advance four independent filters together so the compiler can vectorize the loop.
-fn goertzel(samples: &[f32], coefficients: [f32; PROBES]) -> [f32; PROBES] {
-    let (mut previous, mut before) = ([0.0; PROBES], [0.0; PROBES]);
+fn probe_powers(
+    samples: &[f32],
+    windows: &Windows,
+    windowed: &mut Vec<f32>,
+    rate: f32,
+    window_indices: &[usize; BANDS],
+) -> [[f32; PROBES]; BANDS] {
+    let mut result = [[0.0; PROBES]; BANDS];
+    let mut first = 0;
+    for group in window_indices.chunk_by(|a, b| a == b) {
+        let (window, _) = &windows[group[0]];
+        let recent = &samples[samples.len() - window.len()..];
+        windowed.clear();
+        windowed.extend(recent.iter().zip(window).map(|(sample, weight)| sample * weight));
+
+        // Interleave up to four bands so the CPU can advance other filters while
+        // each recurrence waits for the previous sample. Keep the loop width static.
+        let end = first + group.len();
+        for (index, bands) in result[first..end].chunks_mut(4).enumerate() {
+            let start = (first + index * 4) * PROBES;
+            let count = bands.len();
+            let powers = bands.as_flattened_mut();
+            match count {
+                1 => goertzel::<PROBES>(windowed, start, rate, powers),
+                2 => goertzel::<{ 2 * PROBES }>(windowed, start, rate, powers),
+                3 => goertzel::<{ 3 * PROBES }>(windowed, start, rate, powers),
+                4 => goertzel::<{ 4 * PROBES }>(windowed, start, rate, powers),
+                _ => unreachable!(),
+            }
+        }
+        first = end;
+    }
+    result
+}
+
+fn goertzel<const N: usize>(samples: &[f32], start: usize, rate: f32, powers: &mut [f32]) {
+    let probes = &PROBE_WEIGHTS[start..];
+    let coefficients: [f32; N] = std::array::from_fn(|i| 2.0 * (std::f32::consts::TAU * (probes[i].0 / rate)).cos());
+    let (mut previous, mut before) = ([0.0; N], [0.0; N]);
     for &sample in samples {
         let current = std::array::from_fn(|i| sample + coefficients[i] * previous[i] - before[i]);
         before = previous;
         previous = current;
     }
-    std::array::from_fn(|i| {
+    for i in 0..N {
         let (p, b) = (previous[i], before[i]);
-        (p * p + b * b - coefficients[i] * p * b).max(0.0)
-    })
+        powers[i] = (p * p + b * b - coefficients[i] * p * b).max(0.0);
+    }
 }
 
 #[cfg(test)]
@@ -311,6 +350,25 @@ mod tests {
         let frequency = LOW_HZ * (HIGH_HZ / LOW_HZ).powf(10.125 / BANDS as f32);
         let reading = band_loudness(&tone(frequency, 44_100.0, WINDOW), &hann_windows(), &mut Vec::new(), 44_100.0);
         assert!(reading.detail[40] > reading.detail[41] + 15.0);
+    }
+
+    #[test]
+    fn grouped_filters_match_individual_bands() {
+        let windows = hann_windows();
+        let mut windowed = Vec::new();
+        for rate in [22_050.0, 44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+            let samples = tone(750.0, rate, 380);
+            let indices = window_indices(rate);
+            let grouped = probe_powers(&samples, &windows, &mut windowed, rate, &indices);
+            for (band, index) in indices.into_iter().enumerate() {
+                let (window, _) = &windows[index];
+                let recent = &samples[WINDOW - window.len()..];
+                let input: Vec<_> = recent.iter().zip(window).map(|(s, w)| s * w).collect();
+                let mut expected = [0.0; PROBES];
+                goertzel::<PROBES>(&input, band * PROBES, rate, &mut expected);
+                assert_eq!(grouped[band], expected, "{rate} Hz, band {band}");
+            }
+        }
     }
 
     #[test]

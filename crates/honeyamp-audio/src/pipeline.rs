@@ -403,33 +403,47 @@ impl Feeder {
         if self.carry_start == self.carry.len() {
             self.carry.clear();
             self.carry_start = 0;
+            self.pump_instructions();
+            let pushed = Self::write(&mut self.producer, samples, &self.link);
+            self.pushed += (pushed / CHANNELS) as u64;
+            self.carry.extend_from_slice(&samples[pushed..]);
+        } else {
+            self.carry.extend_from_slice(samples);
+            self.pump();
         }
-        self.carry.extend_from_slice(samples);
-        self.pump();
+    }
+
+    /// Write whole frames straight from the decoder or from a previous block's tail.
+    fn write(producer: &mut Producer<f32>, samples: &[f32], link: &Link) -> usize {
+        let fit = (producer.slots() / CHANNELS * CHANNELS).min(samples.len());
+        if fit == 0 {
+            return 0;
+        }
+        let (_, rest) = producer.push_partial_slice(&samples[..fit]);
+        link.wake_consumer();
+        fit - rest.len()
     }
 
     /// Push queued samples and instructions as far as they fit. Returns `true` when no samples
     /// are left waiting, which means the engine may produce more.
     pub(crate) fn pump(&mut self) -> bool {
+        self.pump_instructions();
+        let waiting = &self.carry[self.carry_start..];
+        if !waiting.is_empty() {
+            let pushed = Self::write(&mut self.producer, waiting, &self.link);
+            self.carry_start += pushed;
+            self.pushed += (pushed / CHANNELS) as u64;
+        }
+        self.carry_start == self.carry.len()
+    }
+
+    fn pump_instructions(&mut self) {
         while let Some(&instruction) = self.backlog.front() {
             if self.instructions.push(instruction).is_err() {
                 break;
             }
             self.backlog.pop_front();
         }
-        let waiting = &self.carry[self.carry_start..];
-        if !waiting.is_empty() {
-            // Whole frames only: the renderer relies on it.
-            let fit = (self.producer.slots() / CHANNELS * CHANNELS).min(waiting.len());
-            if fit > 0 {
-                let (_, rest) = self.producer.push_partial_slice(&waiting[..fit]);
-                let pushed = fit - rest.len();
-                self.carry_start += pushed;
-                self.pushed += (pushed / CHANNELS) as u64;
-                self.link.wake_consumer();
-            }
-        }
-        self.carry_start == self.carry.len()
     }
 
     /// Prepare to sleep until the renderer has drained the ring buffer to the low-water mark.

@@ -47,6 +47,18 @@ fn audio_passes_through_untouched() {
 }
 
 #[test]
+fn only_the_tail_that_did_not_fit_needs_a_copy() {
+    let (mut feeder, mut renderer, _) = make(RAMP, 1024);
+    feeder.push(&ramp_signal(0, 1000));
+    assert!(feeder.carry.is_empty());
+    feeder.push(&ramp_signal(1000, 1100));
+    assert_eq!(feeder.carry, ramp_signal(1024, 1100));
+    assert_eq!(pull_exact(&mut renderer, 1024), ramp_signal(0, 1024));
+    feeder.push(&ramp_signal(1100, 1200));
+    assert_eq!(pull_exact(&mut renderer, 176), ramp_signal(1024, 1200));
+}
+
+#[test]
 fn what_does_not_fit_is_carried_and_pushed_later() {
     let (mut feeder, mut renderer, _link) = make(RAMP, 1024);
     feeder.push(&ramp_signal(0, 5000));

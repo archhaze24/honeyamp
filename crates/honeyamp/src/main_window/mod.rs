@@ -436,6 +436,7 @@ impl MainWindow {
             };
             let mut shell = Shell::new(slots, cx);
             shell.set_right_overlay(queue.update(cx, |queue, _| queue.marker_overlay()));
+            shell.set_bottom_overlay(player_bar.update(cx, |bar, _| bar.spectrum_overlay()));
             // A left panel the window is too narrow for is the full-screen lyrics.
             shell.set_left_in_place(false, cx);
             shell

@@ -575,6 +575,7 @@ impl CoverFlight {
 pub struct Shell {
     slots: ShellSlots,
     right_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
+    bottom_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     action_height: f32,
     notch: Option<Notch>,
     native_buttons: bool,
@@ -642,6 +643,7 @@ impl Shell {
         Self {
             slots,
             right_overlay: None,
+            bottom_overlay: None,
             notch: None,
             native_buttons: false,
             left: Side::new(true),
@@ -757,6 +759,11 @@ impl Shell {
     /// the panel's layout on each animation tick.
     pub fn set_right_overlay(&mut self, overlay: impl Fn() -> gpui::AnyElement + 'static) {
         self.right_overlay = Some(Box::new(overlay));
+    }
+
+    /// Paint the player bar's spectrum independently of its controls.
+    pub fn set_bottom_overlay(&mut self, overlay: impl Fn() -> gpui::AnyElement + 'static) {
+        self.bottom_overlay = Some(Box::new(overlay));
     }
 
     /// Whether the right panel is open and the window has room for it.
@@ -1373,7 +1380,8 @@ impl Render for Shell {
                 .bg(palette.glass_dense)
                 .border_1()
                 .border_color(palette.line)
-                .child(bottom),
+                .child(bottom)
+                .children(self.bottom_overlay.as_ref().map(|build| build())),
         );
 
         div()
@@ -1383,7 +1391,7 @@ impl Render for Shell {
             .text_color(palette.text)
             .text_size(px(theme::text::BODY.size))
             .line_height(px(theme::text::BODY.line))
-            .child(self.backdrop.ground(now, palette.ground))
+            .child(self.backdrop.root_ground(now, palette.ground))
             .when(!obscured, |root| {
                 root.child(
                     div()
@@ -1402,7 +1410,9 @@ impl Render for Shell {
                         .absolute()
                         .inset_0()
                         .occlude()
-                        .child(self.backdrop.ground(now, palette.ground).opacity(overlay_shown))
+                        .when(!obscured || palette.ground.a < 1.0, |cover| {
+                            cover.child(self.backdrop.ground(now, palette.ground).opacity(overlay_shown))
+                        })
                         .child(
                             div().absolute().inset_0().opacity(if flying { 1.0 } else { overlay_shown }).child(overlay),
                         ),

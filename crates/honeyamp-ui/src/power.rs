@@ -287,8 +287,10 @@ pub fn until_tick(fps: u32) -> Duration {
 /// its point (the wait ends [`EARLY`]) or after it counts as that point's: the wait is
 /// for the point after.
 fn until_tick_at(elapsed: Duration, interval: Duration) -> Duration {
-    let step = interval.as_secs_f64();
-    let next = ((elapsed.as_secs_f64() / step).round() + 1.0) * step;
+    // Fixed rates are whole Hz. Rounding each period to nanoseconds before
+    // multiplying makes 30 and 60 Hz drift apart over a long session.
+    let hz = interval.as_secs_f64().recip().round().max(1.0);
+    let next = ((elapsed.as_secs_f64() * hz).round() + 1.0) / hz;
     Duration::from_secs_f64(next).saturating_sub(elapsed).saturating_sub(EARLY)
 }
 
@@ -301,6 +303,7 @@ pub struct Power {
     rates: Rates,
     /// The earliest requested frame for each view.
     pending: Rc<RefCell<HashMap<EntityId, Instant>>>,
+    timers: FrameTimers,
 }
 
 impl Global for Power {}
@@ -429,6 +432,23 @@ pub fn rate(window: &Window, cx: &App, pace: Pace) -> Option<u32> {
     frame_pacing(window, cx, pace, &rates).0.map(|interval| (1.0 / interval.as_secs_f64()).round().max(1.0) as u32)
 }
 
+/// One wakeup per tick, even when several views requested that frame.
+#[derive(Clone, Default)]
+struct FrameTimers(Rc<RefCell<HashMap<Instant, Vec<FrameReminder>>>>);
+
+impl FrameTimers {
+    fn schedule(&self, reminder: FrameReminder) -> bool {
+        let mut timers = self.0.borrow_mut();
+        let batch = timers.entry(reminder.deadline).or_default();
+        batch.push(reminder);
+        batch.len() == 1
+    }
+
+    fn take(&self, deadline: Instant) -> Vec<FrameReminder> {
+        self.0.borrow_mut().remove(&deadline).unwrap_or_default()
+    }
+}
+
 struct FrameReminder {
     view: EntityId,
     deadline: Instant,
@@ -492,12 +512,17 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
         window.request_animation_frame();
         return;
     };
+    let start = epoch();
     let now = Instant::now();
-    let delay =
-        if refreshes.is_some() { interval } else { until_tick_at(now.saturating_duration_since(epoch()), interval) };
+    let delay = if refreshes.is_some() { interval } else { until_tick_at(now.duration_since(start), interval) };
     let Some(reminder) = FrameReminder::reserve(window.current_view(), now + delay, &power.pending) else { return };
     if let Some(count) = refreshes {
         reminder.after_refreshes(window, count);
+        return;
+    }
+    let timers = power.timers.clone();
+    let deadline = reminder.deadline;
+    if !timers.schedule(reminder) {
         return;
     }
     let timer = cx.background_executor().timer(delay);
@@ -506,9 +531,7 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
         .spawn(async move {
             timer.await;
             async_cx.update(|cx| {
-                if !reminder.is_current() {
-                    return;
-                }
+                let batch = timers.take(deadline);
                 let source = match pace {
                     Pace::Motion => "Pace: motion",
                     Pace::Spectrum | Pace::LyricsBars => "Pace: spectrum",
@@ -517,8 +540,10 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
                     Pace::Marker => "Pace: marker",
                     Pace::Gap => "Pace: lyrics gap",
                 };
-                let _work = crate::debug::ui_work(cx, source);
-                reminder.notify(cx);
+                let _work = crate::debug::ui_work(cx, if batch.len() > 1 { "Pace: shared" } else { source });
+                for reminder in batch {
+                    reminder.notify(cx);
+                }
             });
         })
         .detach();
@@ -562,6 +587,33 @@ pub fn describe(cx: &App) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_rates_still_share_a_timer_after_a_day() {
+        let timers = FrameTimers::default();
+        let pending = Rc::new(RefCell::new(HashMap::new()));
+        let start = Instant::now();
+        let deadline = |ms, fps| {
+            let elapsed = Duration::from_secs(86400) + Duration::from_millis(ms);
+            start + elapsed + until_tick_at(elapsed, interval(fps))
+        };
+        let slow = deadline(0, 30);
+        let fast = deadline(17, 60);
+        assert_eq!(fast, slow);
+        let reserve = |id: u64, when| FrameReminder::reserve(EntityId::from(id), when, &pending).unwrap();
+        assert!(timers.schedule(reserve(1, slow)));
+        assert!(!timers.schedule(reserve(2, fast)));
+        let earlier = deadline(0, 60);
+        assert!(timers.schedule(reserve(1, earlier)));
+        drop(timers.take(earlier));
+        let batch = timers.take(slow);
+        assert_eq!(batch.len(), 2);
+        assert!(!batch[0].is_current());
+        assert!(batch[1].is_current());
+        drop(batch);
+        assert!(pending.borrow().is_empty());
+        assert!(timers.0.borrow().is_empty());
+    }
 
     #[test]
     fn an_earlier_frame_request_replaces_a_later_one_for_the_same_view() {

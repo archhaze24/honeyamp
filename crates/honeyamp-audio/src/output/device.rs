@@ -45,11 +45,23 @@ impl Limiter {
         Self { reduction: 0.0, decay: decay as f32 }
     }
 
-    fn write<T: SizedSample + FromSample<f32>>(&mut self, stereo: &[f32], part: &mut [T], channels: usize) {
+    fn passes_unchanged(&self, stereo: &[f32]) -> bool {
         // With unity gain and no peaks the whole stereo block passes unchanged. Check every
         // sample so the compiler can vectorize the scan. A single peak needs the normal
         // frame order for both the attack and the release.
-        if channels == CHANNELS && self.reduction == 0.0 && stereo.iter().fold(true, |ok, s| ok & (s.abs() <= 1.0)) {
+        self.reduction == 0.0 && stereo.iter().fold(true, |ok, s| ok & (s.abs() <= 1.0))
+    }
+
+    fn limit_stereo(&mut self, stereo: &mut [f32]) {
+        if !self.passes_unchanged(stereo) {
+            for [left, right] in stereo.as_chunks_mut::<CHANNELS>().0 {
+                (*left, *right) = self.limited(*left, *right);
+            }
+        }
+    }
+
+    fn write<T: SizedSample + FromSample<f32>>(&mut self, stereo: &[f32], part: &mut [T], channels: usize) {
+        if channels == CHANNELS && self.passes_unchanged(stereo) {
             for (out, &sample) in part.iter_mut().zip(stereo) {
                 *out = T::from_sample(sample);
             }
@@ -57,11 +69,7 @@ impl Limiter {
         }
 
         for (frame, pair) in part.chunks_exact_mut(channels).zip(stereo.as_chunks::<CHANNELS>().0) {
-            let (left, right) = self.apply(pair[0], pair[1]);
-            // The limiter keeps the samples within full scale; the clamp only catches
-            // the rounding of `1 / peak`.
-            let left = left.clamp(-1.0, 1.0);
-            let right = right.clamp(-1.0, 1.0);
+            let (left, right) = self.limited(pair[0], pair[1]);
             match frame {
                 [mono] => *mono = T::from_sample((left + right) * 0.5),
                 [first, second, rest @ ..] => {
@@ -72,6 +80,12 @@ impl Limiter {
                 [] => {}
             }
         }
+    }
+
+    fn limited(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let (left, right) = self.apply(left, right);
+        // The clamp catches the rounding of `1 / peak`.
+        (left.clamp(-1.0, 1.0), right.clamp(-1.0, 1.0))
     }
 
     /// One stereo frame through the limiter.
@@ -179,6 +193,12 @@ impl Output for DeviceOutput {
         // Looked up again instead of kept: the handle must not outlive a device change.
         let device = default_device()?;
         let stream = match format {
+            SampleFormat::F32 if usize::from(config.channels) == CHANNELS => {
+                build_with(&device, config, renderer, events, |renderer, limiter, part| {
+                    renderer.render(part);
+                    limiter.limit_stereo(part);
+                })
+            }
             SampleFormat::F32 => build::<f32>(&device, config, renderer, events),
             SampleFormat::F64 => build::<f64>(&device, config, renderer, events),
             SampleFormat::I8 => build::<i8>(&device, config, renderer, events),
@@ -215,15 +235,30 @@ impl Output for DeviceOutput {
 fn build<T>(
     device: &cpal::Device,
     config: StreamConfig,
-    mut renderer: Renderer,
+    renderer: Renderer,
     events: OutputEvents,
 ) -> Result<cpal::Stream, OutputError>
 where
     T: SizedSample + FromSample<f32>,
 {
     let channels = usize::from(config.channels);
-    let rate = f64::from(config.sample_rate);
     let mut scratch = vec![0.0f32; SCRATCH_FRAMES * CHANNELS];
+    build_with(device, config, renderer, events, move |renderer, limiter, part: &mut [T]| {
+        let stereo = &mut scratch[..part.len() / channels * CHANNELS];
+        renderer.render(stereo);
+        limiter.write(stereo, part, channels);
+    })
+}
+
+fn build_with<T: SizedSample>(
+    device: &cpal::Device,
+    config: StreamConfig,
+    mut renderer: Renderer,
+    events: OutputEvents,
+    mut render: impl FnMut(&mut Renderer, &mut Limiter, &mut [T]) + Send + 'static,
+) -> Result<cpal::Stream, OutputError> {
+    let channels = usize::from(config.channels);
+    let rate = f64::from(config.sample_rate);
     let mut limiter = Limiter::new(rate);
     // Looked up once per stream: it belongs to the device, and a device change reopens the
     // stream.
@@ -236,9 +271,7 @@ where
         renderer.set_latency((delay.as_secs_f64() * rate + extra_frames).min(rate * 2.0) as u32);
 
         for part in data.chunks_mut(SCRATCH_FRAMES * channels) {
-            let stereo = &mut scratch[..part.len() / channels * CHANNELS];
-            renderer.render(stereo);
-            limiter.write(stereo, part, channels);
+            render(&mut renderer, &mut limiter, part);
         }
     };
 
@@ -264,12 +297,17 @@ mod tests {
     #[test]
     fn stereo_blocks_match_frame_processing_across_peaks_and_release() {
         let mut limiter = Limiter::new(48_000.0);
+        let mut direct = limiter;
         let mut reference = limiter;
         let mut input = [0.5; 1024];
         let mut output = [0.0; 1024];
         for block in 0..100 {
             input[1023] = if block == 1 { -2.0 } else { -1.0 };
             limiter.write(&input, &mut output, CHANNELS);
+            let mut in_place = input;
+            direct.limit_stereo(&mut in_place);
+            assert_eq!(in_place, output);
+            assert_eq!(direct.reduction, limiter.reduction);
             for (pair, actual) in input.as_chunks::<2>().0.iter().zip(output.as_chunks::<2>().0) {
                 let (left, right) = reference.apply(pair[0], pair[1]);
                 assert_eq!(*actual, [left.clamp(-1.0, 1.0), right.clamp(-1.0, 1.0)]);

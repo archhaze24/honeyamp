@@ -95,7 +95,7 @@ impl StreamResampler {
             channels,
             in_rate,
             out_rate,
-            pending: Vec::with_capacity(blocks * block * channels * 4),
+            pending: Vec::with_capacity(blocks * block * channels),
             scratch,
             tail,
             last: Vec::with_capacity(blocks * block * channels),
@@ -124,26 +124,25 @@ impl StreamResampler {
     }
 
     /// Feed interleaved input and append the resampled frames that are ready to `out`.
-    pub(crate) fn process(&mut self, input: &[f32], out: &mut Vec<f32>) -> Result<(), DecodeError> {
+    pub(crate) fn process(&mut self, mut input: &[f32], out: &mut Vec<f32>) -> Result<(), DecodeError> {
         debug_assert_eq!(input.len() % self.channels, 0);
         self.frames_in += (input.len() / self.channels) as u64;
-        self.pending.extend_from_slice(input);
         let out_before = out.len();
-        let mut consumed = 0;
-        loop {
+        while !input.is_empty() {
             let need = self.inner.input_frames_next() * self.channels;
-            if self.pending.len() - consumed < need {
+            let take = input.len().min(need - self.pending.len());
+            self.pending.extend_from_slice(&input[..take]);
+            input = &input[take..];
+            if self.pending.len() < need {
                 break;
             }
-            let chunk = &self.pending[consumed..consumed + need];
-            let produced = run_chunk(&mut self.inner, chunk, &mut self.scratch, self.channels, None)?;
-            self.last.clear();
-            self.last.extend_from_slice(chunk);
+            let produced = run_chunk(&mut self.inner, &self.pending, &mut self.scratch, self.channels, None)?;
+            // Keep the checkpoint chunk without copying it or moving a partial chunk.
+            std::mem::swap(&mut self.last, &mut self.pending);
+            self.pending.clear();
             self.has_last = true;
-            consumed += need;
             emit(&self.scratch[..produced * self.channels], self.channels, &mut self.to_trim, out);
         }
-        self.pending.drain(..consumed);
         self.frames_out += ((out.len() - out_before) / self.channels) as u64;
         Ok(())
     }

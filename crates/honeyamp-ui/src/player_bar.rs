@@ -129,6 +129,7 @@ pub struct PlayerBar {
     muted: Tween,
     waveform: Entity<Waveform>,
     spectrum: Entity<Spectrum>,
+    meter_bounds: Option<Rc<Cell<Option<Bounds<Pixels>>>>>,
     spectrum_enabled: bool,
     /// Whether the last frame had room for the spectrum.
     spectrum_shown: bool,
@@ -232,6 +233,7 @@ impl PlayerBar {
             muted: Tween::fixed(0.0),
             waveform,
             spectrum: cx.new(|cx| Spectrum::new(SPECTRUM_BARS, cx)),
+            meter_bounds: None,
             spectrum_enabled: true,
             spectrum_shown: false,
             like: None,
@@ -440,6 +442,34 @@ impl PlayerBar {
         if self.spectrum_enabled != enabled {
             self.spectrum_enabled = enabled;
             cx.notify();
+        }
+    }
+
+    /// Mount the meter beside the cached bar so a spectrum tick doesn't
+    /// invalidate the title, buttons, volume and seek layout.
+    pub fn spectrum_overlay(&mut self) -> impl Fn() -> AnyElement + use<> {
+        let slot = Rc::new(Cell::new(None::<Bounds<Pixels>>));
+        self.meter_bounds = Some(slot.clone());
+        let spectrum = self.spectrum.clone();
+        move || {
+            let slot = slot.clone();
+            let spectrum = spectrum.clone();
+            canvas(
+                move |_, window, cx| {
+                    let bounds = slot.get()?;
+                    let mut view = spectrum.cached(StyleRefinement::default().size_full()).into_any_element();
+                    view.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+                    Some(view)
+                },
+                |_, view, window, cx| {
+                    if let Some(mut view) = view {
+                        view.paint(window, cx);
+                    }
+                },
+            )
+            .absolute()
+            .size_full()
+            .into_any_element()
         }
     }
 
@@ -769,7 +799,18 @@ impl PlayerBar {
                     .child(chip),
             );
         }
+        if let Some(slot) = &self.meter_bounds {
+            slot.set(None);
+        }
         if spectrum_room > 0.0 {
+            // During a reveal keep the meter inside its original mask and opacity.
+            let meter = if let Some(slot) =
+                self.meter_bounds.clone().filter(|_| spectrum_room == 1.0 && spectrum_alpha == 1.0)
+            {
+                canvas(move |bounds, _, _| slot.set(Some(bounds)), |_, _, _, _| {}).size_full().into_any_element()
+            } else {
+                self.spectrum.clone().cached(StyleRefinement::default().size_full()).into_any_element()
+            };
             aux = aux.child(
                 div()
                     .w(px((SPECTRUM_WIDTH + AUX_GAP) * spectrum_room))
@@ -777,12 +818,7 @@ impl PlayerBar {
                     .overflow_hidden()
                     .opacity(spectrum_alpha)
                     .flex_none()
-                    .child(
-                        div()
-                            .w(px(SPECTRUM_WIDTH))
-                            .h_full()
-                            .child(self.spectrum.clone().cached(StyleRefinement::default().size_full())),
-                    ),
+                    .child(div().w(px(SPECTRUM_WIDTH)).h_full().child(meter)),
             );
         }
         if format_room > 0.0 {

@@ -31,6 +31,7 @@ const FADE_STEPS: usize = 20;
 
 #[derive(Clone)]
 struct Layer {
+    opaque: bool,
     /// The image, or `None` for the plain ground colour.
     image: Option<Arc<RenderImage>>,
     opacity: Tween,
@@ -70,7 +71,7 @@ pub fn ground_bounds(window: Size<Pixels>, texels: (u32, u32)) -> Bounds<Pixels>
 }
 
 /// Paints a ground image as [`ground_bounds`] places it, clipped to `clip`.
-fn paint_ground(image: &Arc<RenderImage>, clip: Bounds<Pixels>, window: &mut Window) {
+fn paint_ground(image: &Arc<RenderImage>, clip: Bounds<Pixels>, window: &mut Window) -> bool {
     let texels = image.size(0);
     let texels = (u32::try_from(texels.width.0).unwrap_or(0), u32::try_from(texels.height.0).unwrap_or(0));
     let whole = ground_bounds(window.viewport_size(), texels);
@@ -78,8 +79,8 @@ fn paint_ground(image: &Arc<RenderImage>, clip: Bounds<Pixels>, window: &mut Win
         // The image bounds and the painted bounds are the same, so GPUI draws the whole
         // texture and the mask alone cuts it; a sub-rectangle would be snapped to
         // whole texels and no longer line up with the rest of the ground.
-        let _ = window.paint_image(whole, whole, Corners::default(), image.clone(), 0, false);
-    });
+        window.paint_image(whole, whole, Corners::default(), image.clone(), 0, false).is_ok()
+    })
 }
 
 impl Backdrop {
@@ -122,7 +123,11 @@ impl Backdrop {
         } else {
             clock.tween_at(start, 0.0, 1.0, Motion::TINT)
         };
-        self.layers.push(Layer { image, opacity });
+        let opaque = image
+            .as_ref()
+            .and_then(|image| image.as_bytes(0))
+            .is_some_and(|bytes| !bytes.is_empty() && bytes.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
+        self.layers.push(Layer { image, opacity, opaque });
     }
 
     /// Whether a cross-fade is running.
@@ -137,6 +142,27 @@ impl Backdrop {
         if let Some(top_opaque) = self.layers.iter().rposition(|layer| layer.opacity.done(now)) {
             self.layers.drain(..top_opaque);
         }
+    }
+
+    // Only the window root has no translucent ancestors. A settled opaque
+    // texture covers every pixel of the base fill, including on resize.
+    pub(crate) fn root_ground(&self, now: Time, ground: Rgba) -> Div {
+        let [layer] = self.layers.as_slice() else { return self.ground(now, ground) };
+        if !layer.opacity.done(now) || (layer.image.is_some() && !layer.opaque) || ground.a < 1.0 {
+            return self.ground(now, ground);
+        }
+        let image = layer.image.clone();
+        div().absolute().inset_0().child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| {
+                    if !image.as_ref().is_some_and(|image| paint_ground(image, bounds, window)) {
+                        window.paint_quad(fill(bounds, ground));
+                    }
+                },
+            )
+            .size_full(),
+        )
     }
 
     /// The ground itself: an element that fills its parent, which should be the
@@ -179,7 +205,9 @@ fn strip(layers: Vec<(Option<Arc<RenderImage>>, f32)>, ground: Rgba) -> AnyEleme
         let layer = canvas(
             |_, _, _| (),
             move |bounds: Bounds<Pixels>, _, window: &mut Window, _| match &image {
-                Some(image) => paint_ground(image, bounds, window),
+                Some(image) => {
+                    paint_ground(image, bounds, window);
+                }
                 None => window.paint_quad(fill(bounds, ground)),
             },
         )
