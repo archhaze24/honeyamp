@@ -69,6 +69,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Changed
 
+- The cover in the player bar highlights on hover. Click it to open or close full-screen lyrics.
 - Editing or closing a `:dig` query stops the previous album search and skips any remaining cover loads.
 - In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items.
 - When you filter local albums or playlists, nearby covers slide into place as you type. The alphabet strip fades out when the results fit under one letter. In a music service's list, new matches fade in as more results arrive.
@@ -92,6 +93,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- If a music service stops loading before your filter finds a match, press Enter in the empty results to retry. If there are matches, Enter still acts on the selected result.
 - If you start searching Settings or move to another row while a plugin update finishes, the keyboard cursor stays where you moved it.
 - Clearing the media cache in Settings now waits for an active write to finish, for up to five seconds.
 - Closing an album or playlist disables its buttons immediately. The player ignores clicks from a previous playlist instead of playing the same row in the new one.

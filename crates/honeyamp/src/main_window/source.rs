@@ -1623,6 +1623,12 @@ impl MainWindow {
             return false;
         }
         if matches!(cmd, Command::Open | Command::Activate)
+            && self.source.matches().is_some_and(filter::Matches::retry_on_activate)
+        {
+            self.retry_filter(cx);
+            return true;
+        }
+        if matches!(cmd, Command::Open | Command::Activate)
             && self.source.current.is_none()
             && self.source.retry.is_some()
         {
@@ -1823,6 +1829,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
         }
         main.prepare_source(cx);
         let editing = main.filter.read(cx).focus_handle(cx).is_focused(window);
+        let retry_context = main.source.scan_failed().then(|| main.key_context(window, cx));
         let hint = if main.source.searchable_list() && !main.source.catalog_search {
             "source-filter-list"
         } else {
@@ -1832,9 +1839,17 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
         let s = &mut main.source;
         let mut root = div().size_full().flex().flex_col().text_color(p.text);
         if s.searchable_list() {
-            root = root.children(filter::scope_bar(&owner, s, editing, &frame, window, cx));
+            root = root.children(filter::scope_bar(&owner, s, editing, retry_context, &frame, window, cx));
         }
         if s.current.is_none() && s.preview.is_none() && s.retry.is_some() {
+            let fade = window.use_keyed_state("source-retry", cx, |_, cx| {
+                Clock::global(cx).tween_at(frame.now, 0.65, 1.0, Motion::FADE)
+            });
+            let fade = fade.read(cx);
+            if !fade.done(frame.now) {
+                honeyamp_ui::debug::animate(window, cx, "source retry");
+            }
+            root = root.opacity(fade.value(frame.now));
             let retry = owner.clone();
             let button = honeyamp_ui::controls::Button::new("source-empty-retry", s.retry_label(cx))
                 .on_click(move |_, _, cx| retry.update(cx, |m, cx| m.retry_source(cx)));

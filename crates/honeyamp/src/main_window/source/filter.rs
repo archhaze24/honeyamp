@@ -32,6 +32,11 @@ impl Matches {
         !self.failed && self.scanning.upgrade().is_none()
     }
 
+    // Keep Enter available for any matches that arrived before the failure.
+    pub(super) fn retry_on_activate(&self) -> bool {
+        self.failed && self.rows.is_empty()
+    }
+
     fn page<'a>(&self, original: &'a Location) -> Option<&'a Page> {
         if self.panel { Some(&original.native.panel.as_ref()?.1) } else { Some(&original.page) }
     }
@@ -378,6 +383,7 @@ pub(super) fn scope_bar(
     owner: &Entity<MainWindow>,
     source: &Browser,
     editing: bool,
+    retry_context: Option<honeyamp_core::keymap::Context>,
     frame: &Frame,
     window: &mut Window,
     cx: &mut App,
@@ -476,15 +482,37 @@ pub(super) fn scope_bar(
                 .on_click(move |_, w, cx| main.update(cx, |main, cx| main.submit_filter(w, cx))),
         );
     }
-    if source.scan_failed() {
+    let retry = scope_motion("scope-retry", 0., f32::from(retry_context.is_some()), window, cx);
+    if let Some(context) = retry_context
+        && let Some(hit) = source.matches()
+    {
+        use super::super::mouse::shortcut_hint;
+        use honeyamp_core::keymap::Context as Keys;
         let main = owner.clone();
-        bar = bar.child(
-            honeyamp_ui::controls::Button::new("retry-list", tr("playlist-retry"))
-                .on_click(move |_, _, cx| main.update(cx, |main, cx| main.retry_filter(cx))),
-        );
+        let scan = hit.scanning.clone();
+        let hint = match context {
+            Keys::Filter => shortcut_hint(cx, context, &Command::Focus(honeyamp_core::command::Area::Grid)),
+            Keys::Grid if hit.retry_on_activate() => {
+                shortcut_hint(cx, context, &Command::Open).or_else(|| shortcut_hint(cx, context, &Command::Activate))
+            }
+            _ => None,
+        };
+        bar = bar.child(div().flex_none().opacity(0.65 + 0.35 * retry).child(
+            honeyamp_ui::controls::Button::new("retry-list", tr("playlist-retry")).shortcut(hint).on_click(
+                move |_, _, cx| {
+                    main.update(cx, |main, cx| {
+                        if main.source.matches().is_some_and(|hit| hit.scanning.ptr_eq(&scan)) {
+                            main.retry_filter(cx);
+                        }
+                    })
+                },
+            ),
+        ));
     }
-    let bar = bar.when_some(source.scan_status(), |bar, status| {
-        bar.child(div().flex_1().min_w_0().truncate().text_right().child(status))
+    let status = source.scan_status();
+    let shown = scope_motion("scope-status", 0., f32::from(status.is_some()), window, cx);
+    let bar = bar.when_some(status, |bar, status| {
+        bar.child(div().flex_1().min_w_0().truncate().text_right().opacity(shown).child(status))
     });
     let height = window.rem_size() * 3.25;
     Some(
@@ -512,6 +540,19 @@ mod tests {
         assert_eq!(super::pill_bounds(list, catalog, 1.), catalog);
         assert_eq!(super::pill_bounds(list, catalog, 0.5), button(55., 110.));
         assert_eq!(super::pill_bounds(list, catalog, 0.25), super::pill_bounds(catalog, list, 0.75));
+    }
+
+    #[test]
+    fn enter_retries_only_an_empty_failed_scan() {
+        let mut hit = Matches::default();
+        assert!(!hit.retry_on_activate());
+        hit.failed = true;
+        assert!(hit.retry_on_activate());
+        hit.rows.push(4);
+        assert!(!hit.retry_on_activate());
+        hit.rows.clear();
+        hit.failed = false;
+        assert!(!hit.retry_on_activate());
     }
 
     #[test]

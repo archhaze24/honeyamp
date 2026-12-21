@@ -739,18 +739,14 @@ impl PlayerBar {
             // The shadow is drawn once around the pictures, so that it does not darken
             // while one cover fades in over another.
             let flying = self.flight.progress.get().is_some();
-            let mut covers = div()
-                .id("bar-cover")
-                .size(px(64.0))
-                .flex_none()
-                .relative()
-                .left(swipe)
-                .rounded(px(radius::COVER))
-                .opacity(presence);
+            let (cover, hover) = crate::controls::hover_surface("bar-cover", window, cx, |_, _, _| {});
+            let mut covers =
+                cover.size(px(64.0)).flex_none().relative().left(swipe).rounded(px(radius::COVER)).opacity(presence);
             if self.track.is_some() {
                 let bar = self.flight.bar.clone();
                 covers = covers
                     .cursor_pointer()
+                    .tooltip(|_, cx| Tooltip::view(tr("command-toggle-lyrics-fullscreen"), cx))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ShowScreen)))
                     .child(canvas(move |bounds, _, _| bar.set(Some(bounds)), |_, (), _, _| {}).absolute().inset_0());
             }
@@ -758,6 +754,17 @@ impl PlayerBar {
                 covers = covers.shadow(theme::drop_shadow(8.0, 20.0, -8.0, 0.8));
                 for (picture, opacity) in pictures {
                     covers = covers.child(cover_layer(picture, 64.0, px(radius::COVER), opacity / presence.max(1e-3)));
+                }
+                if self.track.is_some() && hover > 0.0 {
+                    covers = covers.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded(px(radius::COVER))
+                            .bg(palette.black(0.16 * hover))
+                            .border_1()
+                            .border_color(palette.white(0.6 * hover)),
+                    );
                 }
             }
             now_playing = now_playing.child(covers);
