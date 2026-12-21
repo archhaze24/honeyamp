@@ -262,6 +262,7 @@ impl Registry {
     }
 
     fn store(tx: rusqlite::Transaction<'_>, package: &Package, source: &str, approval: Approval) -> Result<()> {
+        package.check_platform().map_err(Error::Invalid)?;
         let m = package.manifest();
         let previous = match get(&tx, &m.id) {
             Ok(old) => Some(old),
@@ -512,6 +513,7 @@ impl Registry {
         if package.manifest().id != id || package.digest() != checked {
             return Err(Error::Changed);
         }
+        package.check_platform().map_err(Error::Invalid)?;
         let tx = self.0.transaction()?;
         sources::check_digest(&tx, id, checked)?;
         migrate_settings(&tx, package.manifest())?;

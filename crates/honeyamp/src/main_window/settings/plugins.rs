@@ -314,6 +314,7 @@ fn read_package(path: PathBuf) -> Result<(Package, Option<AccountUpdate>), Strin
         .and_then(|f| f.take(MAX_PACKAGE as u64 + 1).read_to_end(&mut bytes))
         .map_err(|e| e.to_string())?;
     let package = Package::parse(bytes)?;
+    package.check_platform()?;
     let mut account_update = None;
     if package.manifest().account.is_some() {
         let registry = registry()?;

@@ -16,6 +16,14 @@ pub struct Package {
 }
 
 impl Package {
+    /// Keep building and inspecting packages independent of the machine that runs them.
+    pub fn check_platform(&self) -> Result<(), String> {
+        if self.manifest.runtime == Runtime::Native {
+            crate::native::platform::check(self.payload())?;
+        }
+        Ok(())
+    }
+
     pub fn parse(bytes: Vec<u8>) -> Result<Self, String> {
         let (length, body) = bytes
             .strip_prefix(PREFIX)

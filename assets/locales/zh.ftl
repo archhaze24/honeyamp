@@ -629,6 +629,7 @@ plugins-interface = 调用插件接口
 plugins-approve = 允许并启用
 plugins-dependents = 停用插件时，依赖它的插件也会一并停用。
 plugins-type = 请选择 .hamp 插件文件。
+plugins-build-required = 请向插件作者获取适用于 { $platform } 的版本。
 plugins-busy = 处理中…
 plugins-removed = 卸载此插件及其上一版本？
 plugins-remove-single = 卸载此插件？

@@ -108,6 +108,7 @@ fn run(job: Job, online: setup::Online) -> Result<Option<(String, Release, Packa
         {
             return Err(error());
         }
+        package.check_platform()?;
         return Ok(Some((id, release, package)));
     }
     let url = match &job {

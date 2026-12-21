@@ -635,6 +635,7 @@ plugins-interface = Appeler l’interface de l’extension
 plugins-approve = Autoriser et activer
 plugins-dependents = Désactiver une extension désactive aussi les extensions qui en dépendent.
 plugins-type = Choisissez un fichier d’extension au format .hamp.
+plugins-build-required = Demandez à l’auteur de l’extension la version pour { $platform }.
 plugins-busy = Veuillez patienter…
 plugins-removed = Désinstaller cette extension et sa version précédente ?
 plugins-remove-single = Désinstaller cette extension ?

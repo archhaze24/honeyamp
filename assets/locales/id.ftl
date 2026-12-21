@@ -629,6 +629,7 @@ plugins-interface = Memanggil antarmuka plugin
 plugins-approve = Izinkan dan aktifkan
 plugins-dependents = Jika Anda menonaktifkan plugin, plugin lain yang memerlukannya juga akan dinonaktifkan.
 plugins-type = Pilih berkas plugin dengan ekstensi .hamp.
+plugins-build-required = Minta versi untuk { $platform } dari pembuat plugin.
 plugins-busy = Memproses…
 plugins-removed = Copot pemasangan plugin ini beserta versi sebelumnya?
 plugins-remove-single = Copot pemasangan plugin ini?

@@ -82,6 +82,7 @@ fn operation_error(message: &str) -> Value {
 }
 
 fn executable(package: &Package) -> Result<tempfile::TempPath, String> {
+    package.check_platform()?;
     let mut file = tempfile::Builder::new()
         .prefix("honeyamp-")
         .suffix(std::env::consts::EXE_SUFFIX)

@@ -635,6 +635,7 @@ plugins-interface = Chamar a interface do plugin
 plugins-approve = Permitir e ativar
 plugins-dependents = Ao desativar um plugin, você também desativa os plugins que dependem dele.
 plugins-type = Escolha um arquivo de plugin com a extensão .hamp.
+plugins-build-required = Peça ao autor do plugin a versão para { $platform }.
 plugins-busy = Processando…
 plugins-removed = Desinstalar este plugin e a versão anterior?
 plugins-remove-single = Desinstalar este plugin?

@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 
 use crate::MAX_MESSAGE;
 
+pub(crate) mod platform;
+
 /// Run a trusted executable and return its bounded stdout for protocol decoding.
 pub fn invoke(executable: &Path, request: &[u8], timeout: Duration) -> Result<Vec<u8>, String> {
     if request.len() > MAX_MESSAGE {
@@ -52,6 +54,11 @@ fn spawn(executable: &Path) -> Result<Child, String> {
                 {
                     thread::sleep(Duration::from_millis(ms));
                     continue;
+                }
+                // Windows leaves the executable placeholder in these messages.
+                #[cfg(windows)]
+                if matches!(error.raw_os_error(), Some(193 | 216)) {
+                    return Err(platform::required_build());
                 }
                 return Err(format!("cannot start native plugin: {error}"));
             }

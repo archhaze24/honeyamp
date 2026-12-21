@@ -629,6 +629,7 @@ plugins-interface = プラグインインターフェースの呼び出し
 plugins-approve = 許可して有効にする
 plugins-dependents = プラグインを無効にすると、そのプラグインを必要とする他のプラグインも無効になります。
 plugins-type = 拡張子が .hamp のプラグインファイルを選択してください。
+plugins-build-required = プラグインの作者から { $platform } 用のバージョンを入手してください。
 plugins-busy = 処理中…
 plugins-removed = このプラグインと前のバージョンをアンインストールしますか？
 plugins-remove-single = このプラグインをアンインストールしますか？

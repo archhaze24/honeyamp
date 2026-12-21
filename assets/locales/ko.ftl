@@ -629,6 +629,7 @@ plugins-interface = 플러그인 인터페이스 호출
 plugins-approve = 허용 및 활성화
 plugins-dependents = 플러그인을 비활성화하면 해당 플러그인이 필요한 다른 플러그인도 비활성화됩니다.
 plugins-type = 확장자가 .hamp인 플러그인 파일을 선택하세요.
+plugins-build-required = 플러그인 제작자에게 { $platform }용 버전을 받으세요.
 plugins-busy = 처리 중…
 plugins-removed = 이 플러그인과 이전 버전을 제거할까요?
 plugins-remove-single = 이 플러그인을 제거할까요?

@@ -643,6 +643,7 @@ plugins-interface = Вызывать интерфейс плагина
 plugins-approve = Разрешить и включить
 plugins-dependents = При отключении плагина отключатся и все зависящие от него плагины.
 plugins-type = Выберите файл плагина с расширением .hamp.
+plugins-build-required = Скачайте у автора плагина сборку для { $platform }.
 plugins-busy = Подождите…
 plugins-removed = Удалить этот плагин и его предыдущую версию?
 plugins-remove-single = Удалить этот плагин?

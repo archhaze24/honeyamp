@@ -16,7 +16,7 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 - Type `:source` to switch between your local library and music plugins. You can shorten the command and filter by name, for example `:sou ya` for Yandex Music. Each source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
 - In a music service, Command+number on macOS or Alt+number on Windows and Linux selects a service tab. Press `g` to see [available shortcuts](docs/keyboard.md#going-places-g). Use `gp` to find the playing release even while browsing another source. Esc takes you back.
-- New plugins start enabled unless you clear **Allow and enable** during installation. Updates start disabled unless you explicitly [allow an update to use your saved account](docs/plugins.md#updating-a-plugin-with-a-saved-account). Sign-in asks for missing [OAuth app details](docs/plugins.md#account-sign-in). For device codes, press Enter to copy the code and Enter again to open the browser.
+- New plugins start enabled unless you clear **Allow and enable** during installation. After updating a plugin, enable it again in Settings → Plugins → Installed, even if it uses no account. You can skip this step if you [allow a local update to use your saved account](docs/plugins.md#updating-a-plugin-with-a-saved-account). Sign-in asks for missing [OAuth app details](docs/plugins.md#account-sign-in). For device codes, press Enter to copy the code and Enter again to open the browser.
 - Press `/` to filter a service list as you type. Press Tab to switch to the entire catalog, or open [catalog search](docs/search.md) directly with Command+Shift+F on macOS or Alt+Shift+F on Windows and Linux.
 - On supported services, press Shift+A in a section marked **Show All** to see the full list. Press lowercase `l` on a track to see its artist, album and similar tracks.
 - In the search popup, press Enter to play an album or an artist's popular tracks. Pick a single track from a music service to play it first, followed by other tracks from the artist's page when available. Hold Command on macOS or Alt on Windows and Linux to see [alternate actions](docs/search.md#the-popup).
@@ -63,6 +63,7 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 - Plugins can add their own [settings](docs/plugins.md#plugin-settings) to the sidebar. Search for them or reset changes under Settings → Modified.
 - Connect the [official plugin catalog](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog) from Settings → Plugins.
 - Install plugins from local files or [signed catalogs](docs/plugins.md#connect-a-plugin-catalog). Check for updates in Settings.
+- If a plugin targets a different system or processor, honeyamp shows the build you need. Look for that label in the plugin author's downloads, for example `Windows x64`.
 - In Settings → Plugins → Installed, each plugin shows its current status. Click a plugin or press Enter to review permissions, enable, disable or uninstall it. After an update you can also restore the previous version. Press Esc to go back without confirming a change.
 
 ### Changed

@@ -632,6 +632,7 @@ plugins-interface = Eklenti arayüzünü çağırma
 plugins-approve = İzin ver ve etkinleştir
 plugins-dependents = Bir eklentiyi devre dışı bıraktığınızda ona bağımlı eklentiler de devre dışı kalır.
 plugins-type = .hamp uzantılı bir eklenti dosyası seçin.
+plugins-build-required = Eklentinin { $platform } sürümünü geliştiricisinden edinin.
 plugins-busy = İşleniyor…
 plugins-removed = Bu eklenti ve önceki sürümü kaldırılsın mı?
 plugins-remove-single = Bu eklenti kaldırılsın mı?

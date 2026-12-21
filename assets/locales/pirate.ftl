@@ -632,6 +632,7 @@ plugins-interface = Call plugin interface
 plugins-approve = Allow and enable
 plugins-dependents = Disabling a plugin also disables plugins that require it.
 plugins-type = Pick a .hamp plugin file, matey.
+plugins-build-required = Fetch the { $platform } build from the plugin's captain, matey.
 plugins-busy = All hands on deck…
 plugins-removed = Uninstall this plugin and its previous version?
 plugins-remove-single = Throw this mate overboard?
