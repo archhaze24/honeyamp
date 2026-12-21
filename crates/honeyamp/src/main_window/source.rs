@@ -97,11 +97,23 @@ impl MainWindow {
 
 pub(crate) fn apply_row(remote: &mut Remote, row: Item) {
     remote.explicit |= row.explicit;
+    // The stream resolver may have picked a different release of this recording.
+    // Never fill gaps in the selected edition with that release's metadata.
+    let album = row.album_id.as_ref().or_else(|| row.queue_metadata.as_ref()?.album_id.as_ref());
+    if album.zip(remote.album_id.as_ref()).is_some_and(|(selected, resolved)| selected != resolved) {
+        remote.artwork = None;
+        remote.year = None;
+        remote.disc = None;
+        remote.number = None;
+    }
     if row.liked.is_some() || remote.liked.is_none() {
         remote.liked = row.liked;
         remote.actions = row.actions.or(remote.actions.take());
     }
-    if let Some(selected) = row.queue_metadata {
+    if let Some(selected) = row.queue_metadata
+        && row.album_id.as_ref().zip(selected.album_id.as_ref()).is_none_or(|(row, metadata)| row == metadata)
+    {
+        remote.artist_id = selected.artist_id.or(remote.artist_id.take());
         remote.album_id = selected.album_id.or(remote.album_id.take());
         remote.album = selected.album;
         remote.artwork = selected.artwork.or(remote.artwork.take());
@@ -2326,6 +2338,65 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
 mod tests {
     use super::{Browser, Command, Descriptor, Location, Page, Request, artwork, tab_names, tr, visible_rows};
     use honeyamp_plugins::source::Tab;
+
+    #[test]
+    fn incomplete_editions_only_inherit_artwork_and_numbers_from_the_same_album() {
+        use serde_json::json;
+        for same in [false, true] {
+            let metadata = json!({
+                "artist":"Sky", "album":"Night", "title":"Song", "album_id":"original",
+                "artwork":"https://example.org/original.jpg", "bitrate_kbps":320,
+                "duration_ms":1000, "extension":"mp3", "disc":1, "number":3, "year":1991
+            });
+            let mut remote = super::Remote::from_metadata(
+                "example.music".into(),
+                [1; 32],
+                "song".into(),
+                serde_json::from_value(metadata).unwrap(),
+            );
+            let album = if same { "original" } else { "deluxe" };
+            let row = serde_json::from_value(json!({
+                "kind":"track", "id":"song", "title":"Song", "play":true,
+                "queue_metadata":{
+                    "artist":"Sky", "artist_id":"sky", "album":"Night", "title":"Song", "album_id":album,
+                    "duration_ms":1000, "extension":"mp3"
+                }
+            }))
+            .unwrap();
+            super::apply_row(&mut remote, row);
+            assert_eq!(remote.album_id.as_deref(), Some(album));
+            assert_eq!(remote.artist_id.as_deref(), Some("sky"));
+            assert_eq!(remote.artwork.is_some(), same);
+            assert_eq!(remote.year, same.then_some(1991));
+            assert_eq!(remote.disc, same.then_some(1));
+            assert_eq!(remote.number, same.then_some(3));
+            assert_eq!(remote.bitrate_kbps, Some(320));
+        }
+    }
+
+    #[test]
+    fn a_row_album_takes_precedence_over_a_conflicting_metadata_hint() {
+        use serde_json::json;
+        let metadata = json!({
+            "artist":"Sky", "album":"Night", "title":"Song", "album_id":"original",
+            "duration_ms":1000, "extension":"mp3", "year":1991
+        });
+        let mut remote = super::Remote::from_metadata(
+            "example.music".into(),
+            [1; 32],
+            "song".into(),
+            serde_json::from_value(metadata.clone()).unwrap(),
+        );
+        let row = serde_json::from_value(json!({
+            "kind":"track", "id":"song", "title":"Song", "play":true,
+            "album_id":"deluxe", "number":7, "queue_metadata":metadata
+        }))
+        .unwrap();
+        super::apply_row(&mut remote, row);
+        assert_eq!(remote.album_id.as_deref(), Some("deluxe"));
+        assert_eq!(remote.year, None);
+        assert_eq!(remote.number, Some(7));
+    }
 
     #[test]
     fn direct_play_keeps_release_metadata_from_the_selected_row() {
