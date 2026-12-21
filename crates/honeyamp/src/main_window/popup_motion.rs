@@ -4,15 +4,13 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use gpui::{
-    BorderStyle, Bounds, Canvas, Context, Corners, Edges, Pixels, Rgba, Window, canvas, point, prelude::*, px, quad,
-    rgb, size,
+    App, BorderStyle, Bounds, Canvas, Corners, Edges, Pixels, Rgba, Window, canvas, point, prelude::*, px, quad, rgb,
+    size,
 };
 use honeyamp_ui::motion::{Clock, Motion, Spring, Time, lerp};
 
-use super::MainWindow;
-
 #[derive(Clone, Default)]
-pub(super) struct PopupMotion(Rc<RefCell<State>>);
+pub(crate) struct PopupMotion(Rc<RefCell<State>>);
 
 struct Change {
     motion: Motion,
@@ -100,7 +98,7 @@ impl State {
 }
 
 impl PopupMotion {
-    pub(super) fn begin(&self, _: &mut Window, cx: &mut Context<MainWindow>) {
+    pub(crate) fn begin(&self, _: &mut Window, cx: &App) {
         let mut state = self.0.borrow_mut();
         let clock = Clock::global(cx);
         state.values.retain(|_, change| std::mem::take(&mut change.seen));
@@ -149,7 +147,7 @@ impl PopupMotion {
         }
     }
 
-    pub(super) fn opacity(&self, alpha: f32) {
+    pub(crate) fn opacity(&self, alpha: f32) {
         self.0.borrow_mut().opacity = alpha;
     }
 
@@ -174,7 +172,7 @@ impl PopupMotion {
         self.marker_with_radius(px(8.))
     }
 
-    pub(super) fn marker_with_radius(&self, radius: Pixels) -> Canvas<()> {
+    pub(crate) fn marker_with_radius(&self, radius: Pixels) -> Canvas<()> {
         self.marker_in_pane(radius, false)
     }
 
@@ -198,7 +196,7 @@ impl PopupMotion {
         .size_full()
     }
 
-    pub(super) fn overlay(&self) -> Canvas<()> {
+    pub(crate) fn overlay(&self) -> Canvas<()> {
         let state = self.0.clone();
         canvas(
             |_, _, _| (),

@@ -100,8 +100,7 @@ impl MainWindow {
         match command {
             Command::View(name) => self.source.view_title(name).is_some(),
             Command::Back if grid => {
-                self.source.return_source.is_some()
-                    || !self.source.history.is_empty()
+                self.source.can_go_back()
                     || loc.is_some_and(|l| l.native.panel.is_some() || l.native.navigation.is_some())
             }
             Command::GotoCursor(facet) if grid => {

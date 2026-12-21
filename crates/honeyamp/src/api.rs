@@ -32,7 +32,9 @@ use std::{
 
 use gpui::{App, AppContext, AsyncApp};
 use honeyamp_core::{
-    command, paths,
+    command,
+    net::playback::QueueContext,
+    paths,
     queue::Placement,
     store::{Playlist, PlaylistTrack, UserStore},
 };
@@ -251,13 +253,26 @@ fn artist_followups(
     page: honeyamp_plugins::source::Page,
     artist: &str,
     selected: &str,
-) -> Vec<honeyamp_plugins::source::Item> {
+    fallback_name: &str,
+) -> (Vec<honeyamp_plugins::source::Item>, Option<Arc<QueueContext>>) {
+    let subject = page.subject.as_deref().filter(|item| item.kind == honeyamp_plugins::source::Kind::Artist);
+    let heading = page.heading.as_ref();
+    let name = subject.map(|item| &item.title).or_else(|| heading.map(|h| &h.title));
+    let name = name.map(String::as_str).unwrap_or(fallback_name);
+    let context = (!name.is_empty()).then(|| {
+        Arc::new(QueueContext {
+            name: name.to_owned(),
+            subtitle: page.sections.first().map(|section| section.title.clone()),
+            portrait: subject.and_then(|item| item.artwork.clone()).or_else(|| heading?.artwork.clone()),
+        })
+    });
     let mut seen = std::collections::HashSet::from([selected.to_owned()]);
-    artist_tracks(page)
+    let rows = artist_tracks(page)
         .into_iter()
         .filter(|row| row.radio_cursor.is_none())
         .filter(|row| followup_artist(row, None).is_none_or(|id| id == artist) && seen.insert(row.id.clone()))
-        .collect()
+        .collect();
+    (rows, context)
 }
 
 pub(crate) fn source_session(source: &SourceId) -> Option<u64> {
@@ -301,7 +316,7 @@ pub(crate) fn play_service_hit(
     });
     let provider = source.0.clone();
     let job = cx.spawn(async move |cx| {
-        let (mut rows, context, list) = match detail {
+        let (mut rows, mut context, list) = match detail {
             Some(detail) => {
                 let origin = quick_play_detail(&item, placement).map(|id| (lookup.clone(), id));
                 let (mut page, list) = cx
@@ -333,7 +348,7 @@ pub(crate) fn play_service_hit(
                     }
                 }
                 let context = (placement.is_none() && item.kind != Kind::Album).then(|| {
-                    Arc::new(honeyamp_core::net::playback::QueueContext {
+                    Arc::new(QueueContext {
                         name: item.title,
                         subtitle: page.sections.first().map(|s| s.title.clone()),
                         portrait: (item.kind == Kind::Artist).then_some(item.artwork).flatten(),
@@ -365,9 +380,10 @@ pub(crate) fn play_service_hit(
             // still leave the selected track playable with its original metadata.
             if let Some((artist, profile, resolve_more)) = followups
                 && !pending.superseded(serial, placement)
+                && let Some(PlaylistTrack::Stream(selected)) = tracks.first()
                 && let Ok(Reply::Page(page)) = profile()
             {
-                let more = artist_followups(*page, &artist, &rows[0].id);
+                let (more, group) = artist_followups(*page, &artist, &rows[0].id, &selected.artist);
                 if !more.is_empty()
                     && let Some((resolved, _)) = resolve_more(more.iter().map(queued).collect())
                 {
@@ -376,6 +392,9 @@ pub(crate) fn play_service_hit(
                             tracks.push(track);
                             rows.push(row);
                         }
+                    }
+                    if tracks.len() > 1 {
+                        context = group;
                     }
                 }
             }
@@ -722,8 +741,24 @@ mod tests {
             {"id":"one","kind":"track","title":"One","play":true}
         ]}))
         .unwrap();
-        let rows = artist_followups(page, "sky", "song");
+        let (rows, group) = artist_followups(page, "sky", "song", "Sky");
+        assert_eq!(group.unwrap().name, "Sky");
         assert_eq!(rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(), ["two", "one"]);
+    }
+
+    #[test]
+    fn quick_play_groups_an_unlisted_selection_with_the_localized_artist_section() {
+        let page = serde_json::from_value(json!({
+            "heading":{"title":"Sky"},
+            "sections":[{"title":"Популярные треки","start":0,"layout":"rows"}],
+            "items":[{"id":"one","kind":"track","title":"One","play":true}]
+        }))
+        .unwrap();
+        let (rows, group) = artist_followups(page, "sky", "other", "Sky & Sea");
+        let group = group.unwrap();
+        assert_eq!(group.name, "Sky");
+        assert_eq!(group.subtitle.as_deref(), Some("Популярные треки"));
+        assert_eq!(rows[0].id, "one");
     }
 
     #[test]

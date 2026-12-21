@@ -38,6 +38,7 @@ pub(crate) struct TitleView {
     filter: Entity<TextInput>,
     views: Vec<SharedString>,
     pub(super) source_return: Option<SharedString>,
+    pub(super) can_go_back: bool,
     pub(super) source_tabs: Option<(Vec<SharedString>, usize)>,
     current: usize,
     more: Option<More>,
@@ -71,6 +72,7 @@ impl More {
 }
 
 pub(crate) enum TitleMenu {
+    Back,
     Application(Point<Pixels>),
     SourceTab(usize),
     More,
@@ -87,6 +89,7 @@ impl TitleView {
             filter,
             views,
             source_return: None,
+            can_go_back: false,
             source_tabs: None,
             current: 0,
             more: None,
@@ -194,6 +197,8 @@ impl Render for TitleView {
         let language = crate::app::language_opacity(window, cx);
         let current = self.source_tabs.as_ref().map_or(self.current, |(_, i)| *i);
         let service = self.source_tabs.is_some();
+        let back = self.can_go_back;
+        let reserve_back = service || self.source_return.is_some();
         let menu_room = self.more.as_ref().map(|more| more.room);
         let cursor = self.more.as_ref().and_then(More::selected);
         let scroll = self.more.as_ref().map(|more| more.scroll.clone()).unwrap_or_default();
@@ -216,7 +221,8 @@ impl Render for TitleView {
                 None
             };
             let show_correction = width >= 900.0 && correction.is_some();
-            let tabs_room = title_tabs_room(width, actions_width, field, show_correction);
+            let back_width = if reserve_back { HEADER_BUTTON + TITLE_GAP } else { 0. };
+            let tabs_room = title_tabs_room(width - back_width, actions_width, field, show_correction);
             let show_tabs = field.is_none() || tabs_room >= 300.0 || Tabs::fits(&views, current, tabs_room, window, cx);
             // In a narrow window the tabs and filter take turns in the same space.
             // Keep the search, menu and panel buttons steady through the swap.
@@ -289,6 +295,7 @@ impl Render for TitleView {
                         cx.notify();
                     })
                 });
+            let previous = entity.clone();
             let mut actions = div().flex().flex_none().items_center().gap(px(TITLE_GAP));
             if let Some(field) = field {
                 let filter = SearchField::new(filter)
@@ -337,6 +344,39 @@ impl Render for TitleView {
             let actions = actions.child(div().w(px(0.0)));
             let row = div().w(bounds.size.width).h(bounds.size.height).flex().items_center();
             row.gap(px(TITLE_GAP))
+                .when(reserve_back, |row| {
+                    if !back {
+                        return row.child(div().flex_none().w(px(HEADER_BUTTON)));
+                    }
+                    let label = honeyamp_i18n::tr("source-back");
+                    let hint = super::mouse::shortcut_hint(cx, honeyamp_core::keymap::Context::Grid, &Command::Back)
+                        .map_or_else(|| label.to_owned(), |key| format!("{label} · {key}"));
+                    row.child(
+                        honeyamp_ui::controls::button_surface(
+                            "source-back",
+                            palette.white(0.),
+                            palette.white(0.1),
+                            window,
+                            cx,
+                        )
+                        .size(px(HEADER_BUTTON))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .child(icon(Icon::ArrowUp, 18., palette.text).with_transformation(
+                            gpui::Transformation::rotate(gpui::radians(-std::f32::consts::FRAC_PI_2)),
+                        ))
+                        .tooltip(move |_, cx| Tooltip::view(hint.clone(), cx))
+                        .on_click(move |_, _, cx| {
+                            previous.update(cx, |this, cx| {
+                                this.close_more(cx);
+                                cx.emit(TitleMenu::Back);
+                            })
+                        }),
+                    )
+                })
                 .when(show_tabs, |row| row.child(div().flex_none().opacity(reveal * language).child(tabs)))
                 .child(drag_area().flex_1().min_w(px(DRAG_MIN)))
                 .child(actions)

@@ -185,6 +185,10 @@ struct Saved {
 }
 
 impl Browser {
+    pub(super) fn can_go_back(&self) -> bool {
+        self.return_source.is_some() || !self.history.is_empty()
+    }
+
     fn expired_tab(&self) -> bool {
         let Some((id, _)) = &self.selected else { return false };
         let Some(saved) = self.saved.get(id) else { return false };
@@ -698,6 +702,7 @@ impl MainWindow {
             return;
         }
         self.hide_source(window, cx);
+        self.back.retain(|target| !matches!(target, super::BackTarget::Service));
         self.source.descriptor = None;
         self.title.update(cx, |title, cx| {
             title.source_return = None;
@@ -1018,6 +1023,13 @@ impl MainWindow {
         .detach();
     }
 
+    pub(crate) fn return_to_service(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.source.active {
+            self.prepare_navigation(window, cx);
+            self.source_tab(0, window, cx);
+        }
+    }
+
     pub(super) fn source_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.source.return_source = None;
         self.enter_source_tab(index, false, window, cx);
@@ -1026,6 +1038,9 @@ impl MainWindow {
     fn enter_source_tab(&mut self, index: usize, direct_jump: bool, window: &mut Window, cx: &mut Context<Self>) {
         // The extra tab in Local always emits index zero, regardless of where we left.
         let returning = !self.source.showing();
+        if returning {
+            self.back.retain(|target| !matches!(target, super::BackTarget::Service));
+        }
         let expired = returning && !direct_jump && self.source.expired_tab();
         let index = if returning {
             let saved = self.source.restore();
@@ -1233,7 +1248,7 @@ impl MainWindow {
         true
     }
 
-    fn source_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn source_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.source.catalog_search = false;
         if self.source.matches().is_some() {
             self.restore_list(cx);
@@ -1816,7 +1831,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 } else {
                     72.
                 };
-                let mut profile = div().flex().items_center().gap_4().pb_3().px_3();
+                let mut profile = div().flex().items_center().gap_4().pt_3().pb_3().px_3();
                 if artist || heading.artwork.is_some() {
                     let radius = if artist { side / 2. } else { 12. };
                     let mut tile =
@@ -2016,14 +2031,11 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 if let Some(station) = item.filter(|item| item.kind == Kind::Station)
                     && (!loc.page.sections.is_empty() || count == 1)
                 {
-                    let card = station::card(&owner, s, station, i, &frame, window, cx).into_any_element();
-                    return div()
-                        .relative()
-                        .child(card)
+                    return station::card(&owner, s, station, i, &frame, window, cx)
                         .when(section.is_some() && loc.cursor == i, |row| {
                             row.child(cursor::marker(
                                 &destination,
-                                cursor::Shape::ring(Default::default(), 12., 2., 1., 0.3),
+                                cursor::Shape::ring(Default::default(), station::RADIUS, 2., 1., 0.),
                             ))
                         })
                         .into_any_element();
@@ -2427,6 +2439,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn back_arrow_follows_the_service_history_and_cross_library_jumps() {
+        let mut b = browser();
+        assert!(!b.can_go_back());
+        b.push_history(location(4));
+        assert!(b.can_go_back());
+        b.history.pop();
+        b.return_source = Some(super::SourceReturn { selected: b.selected.clone(), local: true, depth: 0 });
+        assert!(b.can_go_back());
+        b.return_source = None;
+        assert!(!b.can_go_back());
     }
 
     #[test]

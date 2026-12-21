@@ -14,7 +14,6 @@ impl Browser {
 }
 
 enum Control {
-    Back,
     Artist(String),
     Destination(usize),
     Play { shuffle: bool },
@@ -28,9 +27,6 @@ impl Browser {
         let mut controls = Vec::new();
         if loc.native.filter.is_some() {
             return controls;
-        }
-        if !self.history.is_empty() || self.return_source.is_some() {
-            controls.push((tr("source-back").into(), Control::Back));
         }
         controls
             .extend(loc.page.categories.iter().enumerate().map(|(i, c)| (c.title.clone(), Control::Destination(i))));
@@ -238,7 +234,6 @@ impl MainWindow {
         loc.focus_navigation(None, cx);
         self.center.update(cx, |_, cx| cx.notify());
         let index = match control {
-            Control::Back => return self.source_back(window, cx),
             Control::Artist(id) => {
                 if let Some(provider) = self.source.selected.clone() {
                     self.open_source_detail(&provider, id, window, cx);
@@ -302,7 +297,6 @@ impl MainWindow {
         let split = controls
             .iter()
             .position(|(_, control)| matches!(control, Control::Play { .. } | Control::Track(_) | Control::Action(_)));
-        let back = usize::from(!self.source.history.is_empty() || self.source.return_source.is_some());
         let Some(loc) = self.source.current.as_mut() else { return false };
         if count == 0 {
             return false;
@@ -320,11 +314,11 @@ impl MainWindow {
                 } else if loc.cursor != 0 {
                     return false;
                 }
-                Some(split.unwrap_or((back + loc.selected_category().unwrap_or(0)).min(count - 1)))
+                Some(split.unwrap_or(loc.selected_category().unwrap_or(0).min(count - 1)))
             }
             (Some(i), Command::Move(Direction::Up)) if split.is_some_and(|s| i >= s && s > 0) => {
                 let artist = controls.iter().position(|(_, c)| matches!(c, Control::Artist(_)));
-                Some(artist.unwrap_or(back.min(split.unwrap() - 1)))
+                Some(artist.unwrap_or(0))
             }
             (Some(i), Command::Move(Direction::Down)) if split.is_some_and(|s| i < s) => split,
             (Some(i), Command::Move(Direction::Left)) => Some(i.saturating_sub(1)),
@@ -427,20 +421,13 @@ pub(super) fn header(
         }
     }
     let controls = source.controls(cx);
-    // Keep Back beside the page actions when it would occupy a row by itself.
-    let inline_back =
-        loc.page.heading.is_some() && !controls.iter().any(|(_, control)| matches!(control, Control::Destination(_)));
-    let mut populated = false;
+    let mut populated = heading.is_some();
+    bar = bar.children(heading);
     for (i, (title, control)) in controls.into_iter().enumerate() {
         if matches!(control, Control::Artist(_)) {
             continue;
         }
-        let in_actions = match control {
-            Control::Back => inline_back,
-            Control::Destination(_) => false,
-            _ => true,
-        };
-        if in_actions != actions {
+        if matches!(control, Control::Destination(_)) == actions {
             continue;
         }
         populated = true;
@@ -485,9 +472,6 @@ pub(super) fn header(
                     ))
                 }),
         );
-        if matches!(control, Control::Back) {
-            bar = bar.children(heading.take());
-        }
     }
     populated.then_some(bar)
 }

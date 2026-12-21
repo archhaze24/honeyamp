@@ -189,7 +189,9 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
     let (key, run) = actions
         .running
         .iter()
-        .filter(|(k, r)| r.progress.is_some() && !r.stop.cancelled() && actions.specs.contains_key(*k))
+        .filter(|(k, r)| {
+            r.device.is_none() && r.progress.is_some() && !r.stop.cancelled() && actions.specs.contains_key(*k)
+        })
         .min_by_key(|(k, _)| match actions.specs[*k].mode {
             ActionMode::Login => 0,
             ActionMode::Service => 2,

@@ -88,6 +88,7 @@ use crate::palette::{self, Palette, Taken};
 use crate::player::{self, BrowsePlace, LinkTarget, Pick};
 use feedback::{Feedback, NOTE_TIME, STATE_TIME, ToastSlot};
 pub(crate) use feedback::{Topic, Watched, queued, scanned};
+pub(crate) use popup_motion::PopupMotion;
 pub use surface::{Filtered, LinkTags, NowPlaying};
 use views::{CenterEvent, CenterView, NowPlayingEvent, NowPlayingView, TitleMenu, TitleView};
 
@@ -115,6 +116,11 @@ impl BrowseScreen {
             (false, false) => Self::Library,
         }
     }
+}
+
+enum BackTarget {
+    Local(Place),
+    Service,
 }
 
 /// Where the grid was, to come back to: the view, the filter, the selected tile, the
@@ -268,7 +274,7 @@ pub struct MainWindow {
     pending_place: Option<Place>,
     restore_browse: bool,
     /// Where links were followed from, the latest last.
-    back: Vec<Place>,
+    back: Vec<BackTarget>,
     /// The command palette: its suggestions, whether it is open, how far it shows (it
     /// fades in rising, as the search popup does) and its height, which follows its
     /// suggestions smoothly; `None` before its first frame, which takes it at once.
@@ -449,8 +455,30 @@ impl MainWindow {
         player_bar.update(cx, |bar, _| bar.set_obscured(obscured));
 
         cx.subscribe_in(&grid, window, Self::on_grid_event).detach();
+        cx.observe(&center, |this, _, cx| {
+            let available = if this.source.active {
+                this.source.can_go_back()
+            } else {
+                matches!(this.back.last(), Some(BackTarget::Service))
+            };
+            if this.title.read(cx).can_go_back != available {
+                this.title.update(cx, |title, cx| {
+                    title.can_go_back = available;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
         cx.subscribe_in(&title, window, |this, _, event: &TitleMenu, window, cx| {
             this.keys.cancel(Clock::global(cx));
+            if let TitleMenu::Back = event {
+                this.prepare_navigation(window, cx);
+                if this.source.active {
+                    this.source_back(window, cx);
+                } else if matches!(this.back.last(), Some(BackTarget::Service)) {
+                    this.step_back(window, cx);
+                }
+            }
             if let TitleMenu::SourceTab(i) = event {
                 this.source_tab(*i, window, cx);
             }
@@ -1479,7 +1507,7 @@ impl MainWindow {
                     return Err(DispatchError::NothingSelected);
                 };
                 self.end_takeover(window, cx);
-                self.back.push(self.place(cx));
+                self.back.push(BackTarget::Local(self.place(cx)));
                 self.go_to(Place::reveal(&view, album), window, cx);
             }
             Command::GotoPlaying => {
@@ -1570,8 +1598,9 @@ impl MainWindow {
                 self.sync_focus(window, cx);
             }
             Command::Back => {
-                let place = self.back.pop().ok_or(DispatchError::NotHere(honeyamp_i18n::tr("app-no-back")))?;
-                self.go_to(place, window, cx);
+                if !self.step_back(window, cx) {
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-no-back")));
+                }
             }
             Command::SeekLine(step) => return Ok(self.seek_line(step, 1, cx)),
             other => {
@@ -1670,6 +1699,15 @@ impl MainWindow {
         Ok(None)
     }
 
+    fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        match self.back.pop() {
+            Some(BackTarget::Local(place)) => self.go_to(place, window, cx),
+            Some(BackTarget::Service) => self.source_tab(0, window, cx),
+            None => return false,
+        }
+        true
+    }
+
     /// Esc: closes what lies on top, in this order: the full-screen lyrics, a panel in
     /// place of the grid, the keyboard in a side panel (back to the grid), an album
     /// inside a group, the view a link led to, the remaining grid panels and the filter.
@@ -1681,11 +1719,9 @@ impl MainWindow {
         } else if self.end_takeover(window, cx) {
         } else if area != Area::Grid {
             self.focus_grid(window, cx);
-        } else if self.grid.read(cx).group_album().is_none()
-            && let Some(place) = self.back.pop()
+        } else if (self.grid.read(cx).group_album().is_none() && self.step_back(window, cx))
+            || self.grid.update(cx, |grid, cx| grid.close_innermost(cx))
         {
-            self.go_to(place, window, cx);
-        } else if self.grid.update(cx, |grid, cx| grid.close_innermost(cx)) {
         } else if self.filtered {
             self.clear_filter(window, cx);
         } else {
@@ -2825,7 +2861,7 @@ impl MainWindow {
         // Source pages own their navigation history. The hidden library grid
         // is not a return destination for a source link or a failed lookup.
         if !self.source.active && !matches!(target, LinkTarget::Source(..)) && here.can_return() {
-            self.back.push(here);
+            self.back.push(BackTarget::Local(here));
         }
         let there = match target {
             LinkTarget::Source(provider, id, artist) => {
@@ -2945,6 +2981,7 @@ impl MainWindow {
     /// Goes to a place: its view and its filter, then its tiles.
     fn go_to(&mut self, mut place: Place, window: &mut Window, cx: &mut Context<Self>) {
         if self.source.active {
+            self.back.push(BackTarget::Service);
             self.leave_source(window, cx);
         }
         self.focus_grid(window, cx);

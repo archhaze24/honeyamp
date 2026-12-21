@@ -1,9 +1,9 @@
 //! Only the login worker can show a user code. The private polling code stays in core.
 use super::{Directory, Running};
+use crate::main_window::PopupMotion;
 use gpui::{prelude::*, *};
 use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
-use honeyamp_ui::tint::mix;
 
 pub(super) struct Code {
     value: String,
@@ -114,7 +114,9 @@ struct Card {
     plugin: String,
     value: String,
     opacity: Tween,
-    controls: [Tween; 4],
+    focus: Choice,
+    motion: PopupMotion,
+    controls: [Tween; 3],
 }
 
 impl Popup {
@@ -126,16 +128,18 @@ impl Popup {
                     plugin: code.plugin.clone(),
                     value: code.value.clone(),
                     opacity: clock.tween_at(now, 0., 1., Motion::POPUP_SHOW),
-                    controls: [1., 0., 0., 0.].map(Tween::fixed),
+                    focus: code.focus,
+                    motion: PopupMotion::default(),
+                    controls: [1., 0., 0.].map(Tween::fixed),
                 });
             }
             let card = self.0.as_mut()?;
-            let targets = [
-                code.focus == Choice::Copy,
-                code.focus == Choice::Open,
-                code.focus == Choice::Cancel,
-                code.copied && code.focus != Choice::Copy,
-            ];
+            card.focus = code.focus;
+            if clock.reduce_motion() {
+                card.opacity = Tween::fixed(1.);
+            }
+            let targets =
+                [code.focus == Choice::Copy, code.focus == Choice::Open, code.copied && code.focus != Choice::Copy];
             for (control, target) in card.controls.iter_mut().zip(targets) {
                 let target = f32::from(target);
                 if clock.reduce_motion() {
@@ -149,7 +153,7 @@ impl Popup {
             if card.opacity.target() != 0. {
                 card.opacity = clock.tween_at(now, card.opacity.value(now), 0., Motion::POPUP_HIDE);
             }
-            if card.opacity.done(now) {
+            if clock.reduce_motion() || card.opacity.done(now) {
                 self.0 = None;
             }
         }
@@ -167,16 +171,15 @@ impl Popup {
         if !card.opacity.done(now) || card.controls.iter().any(|control| !control.done(now)) {
             honeyamp_ui::debug::animate(window, cx, "device sign-in");
         }
+        card.motion.begin(window, cx);
+        card.motion.opacity(card.opacity.value(now));
         Some(render(card, now))
     }
 }
 
 fn render(code: &Card, now: Time) -> Div {
     let chip = code.chip;
-    let [copy_focus, open, cancel, copied] = code.controls.map(|control| control.value(now));
-    let accent = rgb(0xffcc66);
-    let base = rgb(0x393631);
-    let ink = rgb(0xfaf8f5);
+    let [copy_focus, open, copied] = code.controls.map(|control| control.value(now));
     let copy = div()
         .id("device-copy")
         .w_full()
@@ -190,8 +193,8 @@ fn render(code: &Card, now: Time) -> Div {
         .py(px(20.))
         .bg(rgb(0x393631))
         .hover(|el| el.bg(rgb(0x49453f)))
-        .border_1()
-        .border_color(mix(base, accent, copy_focus))
+        .relative()
+        .when(code.focus == Choice::Copy, |el| el.child(code.motion.marker_with_radius(px(10.))))
         .on_click(move |_, _, cx| act(chip, Choice::Copy, cx))
         .child(
             div()
@@ -263,11 +266,11 @@ fn render(code: &Card, now: Time) -> Div {
                         .rounded(px(8.))
                         .px(px(18.))
                         .py(px(10.))
-                        .bg(mix(base, accent, open))
-                        .text_color(mix(ink, rgb(0x211c14), open))
+                        .bg(rgb(0x393631))
                         .hover(|el| el.opacity(0.85))
                         .on_click(move |_, _, cx| act(chip, Choice::Open, cx))
                         .relative()
+                        .when(code.focus == Choice::Open, |el| el.child(code.motion.marker_with_radius(px(8.))))
                         .child(div().opacity(open).child(format!("{} · Enter", tr("plugins-device-open"))))
                         .child(
                             div()
@@ -287,11 +290,13 @@ fn render(code: &Card, now: Time) -> Div {
                         .rounded(px(6.))
                         .p(px(8.))
                         .hover(|el| el.bg(rgb(0x393631)))
-                        .bg(mix(rgb(0x242321), rgb(0x49453f), cancel))
+                        .relative()
+                        .when(code.focus == Choice::Cancel, |el| el.child(code.motion.marker_with_radius(px(6.))))
                         .on_click(move |_, _, cx| act(chip, Choice::Cancel, cx))
                         .child(format!("{} · Esc", tr("ui-cancel"))),
                 ),
         )
+        .child(code.motion.overlay())
 }
 
 #[cfg(test)]
@@ -320,13 +325,19 @@ mod tests {
         code.copied();
         let now = Time(1.05);
         let card = popup.update(Some((1, &code)), &clock, Time(1.)).unwrap();
-        let [copy, open, _, copied] = card.controls.map(|t| t.value(now));
+        let [copy, open, copied] = card.controls.map(|t| t.value(now));
         assert_eq!(code.focus, Choice::Open);
+        assert_eq!(card.focus, Choice::Open);
         assert!(copy > 0. && open > 0. && open < 1.);
         assert_eq!(open, copied);
         clock.set_reduce_motion(true);
         let card = popup.update(Some((1, &code)), &clock, now).unwrap();
-        assert_eq!(card.controls.map(|t| t.value(now)), [0., 1., 0., 1.]);
+        assert_eq!(card.controls.map(|t| t.value(now)), [0., 1., 1.]);
+        code.advance(true);
+        let card = popup.update(Some((1, &code)), &clock, now).unwrap();
+        assert_eq!(card.focus, Choice::Cancel);
+        assert_eq!(card.controls.map(|t| t.value(now)), [0., 0., 1.]);
+        assert!(popup.update(None, &clock, now).is_none());
     }
 
     #[test]

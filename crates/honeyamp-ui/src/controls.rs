@@ -50,7 +50,7 @@ pub fn explicit_badge(color: Rgba) -> gpui::Div {
         .flex()
         .items_center()
         .justify_center()
-        .child(gpui::svg().data(letter.as_slice()).size(px(12.)).text_color(color))
+        .child(gpui::svg().data(letter.as_slice()).size(px(10.)).text_color(color))
 }
 
 /// Place the rating after a title without changing the layout of unrated rows.

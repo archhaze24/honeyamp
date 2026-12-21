@@ -180,7 +180,7 @@ impl Light {
                 .inset_0()
                 .size_full()
                 .object_fit(ObjectFit::Fill)
-                .rounded_xl()
+                .rounded(px(INNER_RADIUS))
                 .when(round, |image| image.rounded_full())
         };
         let Some(playing) = active else {
@@ -239,10 +239,23 @@ impl Light {
 }
 
 fn dim(intensity: f32) -> Div {
-    div().absolute().inset_0().rounded_xl().bg(Rgb::hex(0x100b21).alpha(1. - intensity))
+    div().absolute().inset_0().rounded(px(INNER_RADIUS)).bg(Rgb::hex(0x100b21).alpha(1. - intensity))
 }
 
 pub(super) const HEIGHT: f32 = 144.;
+pub(super) const RADIUS: f32 = 12.;
+// Absolute children start inside the one pixel border.
+const INNER_RADIUS: f32 = RADIUS - 1.;
+const BLUR: f32 = 22.;
+
+// Keep the shadow in one piece behind the ribbon. GPUI extends the blur
+// three radii beyond its source, so shorten the source near the scroll edge.
+fn glow_bounds(mut bounds: Bounds<Pixels>, viewport_top: Pixels) -> Option<Bounds<Pixels>> {
+    let bottom = bounds.bottom();
+    bounds.origin.y = bounds.top().max(viewport_top + px(3. * BLUR));
+    bounds.size.height = bottom - bounds.top();
+    (bounds.size.height > px(0.)).then_some(bounds)
+}
 
 struct Thumbnail(std::rc::Rc<Light>);
 
@@ -293,7 +306,7 @@ pub(super) fn card(
     frame: &Frame,
     window: &mut Window,
     cx: &mut Context<MainWindow>,
-) -> impl IntoElement {
+) -> Div {
     let p = frame.palette;
     let selected = source.current.as_ref().is_some_and(|loc| loc.cursor == index && loc.native.navigation.is_none());
     let focus = honeyamp_ui::controls::focus_fade(("station-focus", index), selected, window, cx);
@@ -320,7 +333,8 @@ pub(super) fn card(
         }
         fade.value(frame.now)
     });
-    card.bg(rgb(0x100b21))
+    let card = card
+        .bg(rgb(0x100b21))
         .cursor_pointer()
         .relative()
         .overflow_hidden()
@@ -330,11 +344,11 @@ pub(super) fn card(
         .w_full()
         .h(px(HEIGHT))
         .px_6()
-        .rounded_xl()
+        .rounded(px(RADIUS))
         .border_1()
         .border_color(p.white(0.08 + 0.34 * focus))
         .child(source.station_light.draw(active, false, window, cx))
-        .child(div().absolute().inset_0().rounded_xl().bg(linear_gradient(
+        .child(div().absolute().inset_0().rounded(px(INNER_RADIUS)).bg(linear_gradient(
             90.,
             linear_color_stop(rgba(0x0b0718ed), 0.),
             linear_color_stop(rgba(0x10072200), 0.68),
@@ -383,12 +397,44 @@ pub(super) fn card(
         .on_mouse_down(MouseButton::Right, move |event, w, cx| {
             menu.update(cx, |m, cx| m.source_menu(index, event.position, w, cx))
         })
-        .on_click(move |_, w, cx| pick.update(cx, |m, cx| m.source_pick(index, w, cx)))
+        .on_click(move |_, w, cx| pick.update(cx, |m, cx| m.source_pick(index, w, cx)));
+    let glow = focus > 0. && source.current.as_ref().is_some_and(|loc| !loc.page.sections.is_empty());
+    div()
+        .relative()
+        .when(glow, |row| {
+            let shadow = honeyamp_ui::theme::glow(p.white(0.3 * focus), BLUR, 0.);
+            row.child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        if let Some(bounds) = glow_bounds(bounds, window.content_mask().bounds.top()) {
+                            window.paint_drop_shadows(bounds, Corners::all(px(RADIUS)), &shadow);
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            )
+        })
+        .child(card)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{CoverColors, Light, Rgb, colors, field, weights};
+
+    #[test]
+    fn station_glow_fits_the_viewport_and_keeps_its_bottom_when_scrolling() {
+        use gpui::{Bounds, point, px, size};
+        let card = Bounds::new(point(px(10.), px(100.)), size(px(600.), px(super::HEIGHT)));
+        assert_eq!(super::glow_bounds(card, px(0.)), Some(card));
+        for top in [100., 111.5, 143.25] {
+            let glow = super::glow_bounds(card, px(top)).unwrap();
+            assert_eq!(glow.top() - px(3. * super::BLUR), px(top));
+            assert_eq!(glow.bottom(), card.bottom());
+        }
+        assert!(super::glow_bounds(card, card.bottom()).is_none());
+    }
 
     #[test]
     fn queue_thumbnail_uses_the_same_ribbon_pixels_at_each_phase() {

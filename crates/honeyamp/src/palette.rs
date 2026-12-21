@@ -285,7 +285,7 @@ impl Palette {
             local,
         );
         if let Some(query) = self.source_query(text) {
-            self.list_sources(query, crate::api::music_sources(cx), crate::api::selected_source(cx).map(|s| s.0));
+            self.list_sources(query, crate::api::music_sources(cx), crate::api::active_library(cx).map(|s| s.0));
         }
     }
 
@@ -595,7 +595,7 @@ impl Palette {
                 if suggestion.kind == SuggestionKind::Argument
                     && suggestion.line.starts_with("source ")
                     && suggestion.line.strip_prefix("source plugin ")
-                        == crate::api::selected_source(cx).as_ref().map(|s| s.0.as_str())
+                        == crate::api::active_library(cx).as_ref().map(|s| s.0.as_str())
                 {
                     item.state = Some("✓".into());
                 }

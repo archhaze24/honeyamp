@@ -526,8 +526,32 @@ pub(crate) fn music_sources(cx: &App) -> BTreeMap<String, String> {
     directory.sources.iter().map(|(id, name)| (id.clone(), display_name(id, name).to_owned())).collect()
 }
 
+impl Directory {
+    fn returning_to_service(&self, requested: Option<&str>) -> bool {
+        self.local && self.source.as_ref().is_some_and(|(id, _)| Some(id.as_str()) == requested)
+    }
+}
+
+#[test]
+fn selecting_the_playback_service_again_leaves_local_browsing() {
+    let mut directory = Directory { local: true, source: Some(("music".into(), [1; 32])), ..Default::default() };
+    assert!(directory.returning_to_service(Some("music")));
+    assert!(!directory.returning_to_service(None));
+    assert!(!directory.returning_to_service(Some("other")));
+    directory.local = false;
+    assert!(!directory.returning_to_service(Some("music")));
+}
+
 pub(crate) fn select_source(id: Option<String>, cx: &mut App) {
-    select_source_then(id, cx, |_| {});
+    // A local jump leaves the service selected for playback. Selecting it
+    // again does not change the registry, so no directory event will reopen it.
+    select_source_then(id.clone(), cx, move |cx| {
+        if cx.try_global::<Directory>().is_some_and(|d| d.returning_to_service(id.as_deref()))
+            && let Some(handle) = app::main_window(cx)
+        {
+            let _ = handle.update(cx, |main, window, cx| main.return_to_service(window, cx));
+        }
+    });
 }
 
 pub(crate) fn select_source_then(id: Option<String>, cx: &mut App, after: impl FnOnce(&mut App) + 'static) {
