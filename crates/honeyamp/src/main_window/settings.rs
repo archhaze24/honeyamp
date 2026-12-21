@@ -409,12 +409,15 @@ impl Settings {
     }
 
     fn reselect(&mut self) {
+        self.reselect_item(self.visible.get(self.index).copied());
+    }
+
+    fn reselect_item(&mut self, selected: Option<Item>) {
         self.previous = None;
         if !self.rows.sections.contains(&self.section) {
             self.section = "plugins".into();
             self.menu = None;
         }
-        let selected = self.visible.get(self.index).copied();
         self.visible = self.rows.visible(&self.section, &self.query);
         if self.visible.is_empty() {
             self.index = 0;
@@ -1150,6 +1153,7 @@ impl MainWindow {
                 state.index = index;
                 state.focus = Focus::Sidebar;
                 if matches!(event, Event::Row(_)) {
+                    state.picker_generation += 1;
                     window.focus(&state.handle, cx);
                     cx.notify();
                     return;

@@ -537,12 +537,12 @@ impl MainWindow {
                             Ok(sources) => view.rows.sources = sources,
                             Err(e) => view.error = Some(e),
                         }
-                        view.rows.set_plugins(list);
+                        let cursor = view.rows.replace_plugins(list, view.visible.get(view.index).copied());
                         view.check_saved_clients(clients, cx);
                         if let Some(super::Dialog { prompt: Prompt::Plugin(review), .. }) = &mut view.dialog {
                             review.refresh(&view.rows);
                         }
-                        view.reselect();
+                        view.reselect_item(cursor);
                         if let Some(saved) = saved_client {
                             view.resume_login(saved, cx);
                         }

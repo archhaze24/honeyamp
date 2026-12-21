@@ -93,9 +93,11 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Clearing a filter with no matches restores your place in tabs with names such as "Альбомы".
+- Installing or removing a plugin earlier in the list keeps the keyboard cursor on the same plugin or setting.
 - If a music service stops loading before your filter finds a match, press Enter in the empty results to retry. If there are matches, Enter still acts on the selected result.
 - If you start searching Settings or move to another row while a plugin update finishes, the keyboard cursor stays where you moved it.
-- Clearing the media cache in Settings now waits for an active write to finish, for up to five seconds.
+- When you clear the media cache in Settings, honeyamp waits up to five seconds for other changes to the cache to finish. If the cache stays busy, try again.
 - Closing an album or playlist disables its buttons immediately. The player ignores clicks from a previous playlist instead of playing the same row in the new one.
 - The heart beside the current track stays aligned when you narrow the window until the title disappears.
 - When a plugin controls playback on another device, two quick presses of Play/Pause toggle playback twice. Repeated skips forward or back by a few seconds add up.

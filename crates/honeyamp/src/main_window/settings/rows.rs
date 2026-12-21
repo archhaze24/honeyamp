@@ -318,6 +318,24 @@ impl Rows {
         lookup(&format!("settings-section-{section}")).unwrap_or(section).to_owned()
     }
 
+    // Installation and removal can shift every plugin index. Track the selected
+    // plugin by ID and its settings by their fully qualified keys.
+    pub(super) fn replace_plugins(&mut self, installed: Vec<Installed>, selected: Option<Item>) -> Option<Item> {
+        let plugin = match selected {
+            Some(Item::Plugin(i)) => self.installed.get(i).map(|p| p.manifest.id.clone()),
+            _ => None,
+        };
+        let field = selected.and_then(|item| self.get(item)).map(|field| field.key.clone());
+        self.set_plugins(installed);
+        if let Some(id) = plugin {
+            return self.installed.iter().position(|p| p.manifest.id == id).map(Item::Plugin);
+        }
+        if let Some(key) = field {
+            return self.fields.iter().find(|field| field.key == key).map(|field| field.item);
+        }
+        selected
+    }
+
     pub fn set_plugins(&mut self, installed: Vec<Installed>) {
         self.sections.retain(|s| !s.starts_with("plugin:"));
         self.fields.retain(|f| !matches!(f.item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_)));
@@ -736,6 +754,28 @@ mod tests {
         plugin.enabled = true;
         rows.set_plugins(vec![plugin]);
         assert_eq!(raw(&rows.get(Item::Provider(0)).unwrap().value), "example.echo");
+    }
+
+    #[test]
+    fn installing_an_earlier_plugin_keeps_the_same_plugin_and_field_selected() {
+        let mut rows = Rows::new(&Config::default(), [false; 2], Vec::new());
+        let echo = Installed {
+            manifest: honeyamp_plugins::Manifest::parse(include_bytes!(
+                "../../../../honeyamp-plugin-sdk/examples/echo.json"
+            ))
+            .unwrap(),
+            digest: [1; 32],
+            enabled: true,
+            source: "local".into(),
+            rollback: None,
+            settings: Default::default(),
+        };
+        let mut first = echo.clone();
+        first.manifest.id = "example.alpha".into();
+        rows.set_plugins(vec![echo.clone()]);
+        assert_eq!(rows.replace_plugins(vec![first, echo.clone()], Some(Item::Plugin(0))), Some(Item::Plugin(1)));
+        assert_eq!(rows.replace_plugins(vec![echo], Some(Item::PluginSetting(1, 0))), Some(Item::PluginSetting(0, 0)));
+        assert_eq!(rows.replace_plugins(vec![], Some(Item::Plugin(0))), None);
     }
 
     #[test]

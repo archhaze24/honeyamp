@@ -941,6 +941,11 @@ impl Model {
         self.trim_remembered();
     }
 
+    fn same_view(&self, view: &str) -> bool {
+        // set_view_albums stores Unicode lowercase, including custom tab names.
+        view.eq_ignore_ascii_case(&self.view) || (!view.is_ascii() && view.to_lowercase() == self.view)
+    }
+
     pub(super) fn update_tiles(
         &mut self,
         view: &str,
@@ -951,7 +956,7 @@ impl Model {
         now: Time,
     ) {
         let filtering = (filtered || self.filter_generation.is_some())
-            && view.eq_ignore_ascii_case(&self.view)
+            && self.same_view(view)
             && !self.albums.is_empty()
             && !albums.is_empty();
         let origins = if filtering { self.filter_origins(&albums, clock, now) } else { Vec::new() };
@@ -969,7 +974,7 @@ impl Model {
         filtered: bool,
         now: Time,
     ) {
-        let same_view = view.eq_ignore_ascii_case(&self.view);
+        let same_view = self.same_view(view);
         // With no matches there is no cursor to carry over. Leave the unfiltered
         // view's place for enter_view, whether we clear here or switch views first.
         if self.albums.is_empty()
@@ -4888,6 +4893,23 @@ mod tests {
         model.update_tiles("Artists", albums(0..2), 1, true, &clock, now);
         assert!(model.reflow.done(now));
         assert_eq!(model.reflow_place(0, first, now).1, 1.0);
+    }
+
+    #[test]
+    fn filtering_a_cyrillic_view_preserves_the_original_album_after_no_matches() {
+        let (mut model, clock) = grid();
+        model.set_view_albums("Альбомы", albums(0..50), Time(0.0));
+        model.select(23, &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        let scroll = model.scroll.target();
+        model.update_tiles("Альбомы", albums(1..48), 1, true, &clock, Time(3.0));
+        assert!(!model.reflow.done(Time(3.0)));
+        model.jump_to_first(Time(3.0));
+        model.update_tiles("Альбомы", vec![], 1, true, &clock, Time(4.0));
+        model.update_tiles("АЛЬБОМЫ", albums(0..50), 1, false, &clock, Time(5.0));
+        model.prepare(Time(5.1), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.selected_key(), Some(AlbumKey(23)));
+        assert_eq!(model.scroll.target(), scroll);
     }
 
     #[test]
