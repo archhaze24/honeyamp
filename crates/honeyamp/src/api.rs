@@ -242,6 +242,20 @@ fn artist_tracks(page: honeyamp_plugins::source::Page) -> Vec<honeyamp_plugins::
     page.items.into_iter().filter(|row| row.kind == Kind::Track && row.play).collect()
 }
 
+// A profile can lead with releases or contain several lists of tracks.
+// Only label the whole queue when the playable tracks share one section.
+fn track_section(page: &honeyamp_plugins::source::Page) -> Option<String> {
+    let playable = |row: &honeyamp_plugins::source::Item| row.kind == honeyamp_plugins::source::Kind::Track && row.play;
+    let first = page.items.iter().position(playable)?;
+    let end = page.sections.partition_point(|section| section.start <= first);
+    if let Some(next) = page.sections.get(end)
+        && page.items.get(next.start..)?.iter().any(playable)
+    {
+        return None;
+    }
+    Some(page.sections[..end].last()?.title.clone())
+}
+
 fn followup_artist(item: &honeyamp_plugins::source::Item, placement: Option<Placement>) -> Option<&str> {
     if placement.is_some() || item.kind != honeyamp_plugins::source::Kind::Track || item.radio_cursor.is_some() {
         return None;
@@ -262,7 +276,7 @@ fn artist_followups(
     let context = (!name.is_empty()).then(|| {
         Arc::new(QueueContext {
             name: name.to_owned(),
-            subtitle: page.sections.first().map(|section| section.title.clone()),
+            subtitle: track_section(&page),
             portrait: subject.and_then(|item| item.artwork.clone()).or_else(|| heading?.artwork.clone()),
         })
     });
@@ -350,7 +364,7 @@ pub(crate) fn play_service_hit(
                 let context = (placement.is_none() && item.kind != Kind::Album).then(|| {
                     Arc::new(QueueContext {
                         name: item.title,
-                        subtitle: page.sections.first().map(|s| s.title.clone()),
+                        subtitle: track_section(&page),
                         portrait: (item.kind == Kind::Artist).then_some(item.artwork).flatten(),
                     })
                 });
@@ -759,6 +773,23 @@ mod tests {
         assert_eq!(group.name, "Sky");
         assert_eq!(group.subtitle.as_deref(), Some("Популярные треки"));
         assert_eq!(rows[0].id, "one");
+    }
+
+    #[test]
+    fn quick_play_labels_the_tracks_instead_of_the_first_release_section() {
+        let mut page: honeyamp_plugins::source::Page = serde_json::from_value(json!({
+            "sections":[{"title":"Albums","start":0,"layout":"grid"},
+                        {"title":"Popular tracks","start":1,"layout":"rows"},
+                        {"title":"Guests","start":2,"layout":"rows"}],
+            "items":[{"id":"album","kind":"album","title":"Album","open":true},
+                     {"id":"one","kind":"track","title":"One","play":true},
+                     {"id":"two","kind":"track","title":"Two","play":true}]
+        }))
+        .unwrap();
+        assert_eq!(track_section(&page), None);
+        page.items[2].play = false;
+        let (_, group) = artist_followups(page, "sky", "other", "Sky");
+        assert_eq!(group.unwrap().subtitle.as_deref(), Some("Popular tracks"));
     }
 
     #[test]
