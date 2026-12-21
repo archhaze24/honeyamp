@@ -351,10 +351,14 @@ impl Drop for Live {
 static PRELOAD_AFTER: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
 
 pub(super) fn rate_limited(delay: Option<Duration>) -> io::Error {
+    defer_preload(&PRELOAD_AFTER, delay)
+}
+
+pub(super) fn defer_preload(after: &std::sync::Mutex<Option<Instant>>, delay: Option<Duration>) -> io::Error {
     let now = Instant::now();
     let delay = delay.unwrap_or(Duration::from_secs(30));
     let until = now.checked_add(delay).unwrap_or(now + Duration::from_secs(86400));
-    if let Ok(mut next) = PRELOAD_AFTER.lock() {
+    if let Ok(mut next) = after.lock() {
         *next = (*next).max(Some(until));
     }
     io::Error::other(honeyamp_i18n::format(

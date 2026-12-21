@@ -127,12 +127,22 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> io::Result<&'a str> {
 }
 
 fn load(fetch: &Fetch, access: &Access, start: u64, previous: Option<&Chunk>) -> io::Result<Chunk> {
+    load_range(fetch, access, start, previous, super::playback::rate_limited)
+}
+
+fn load_range(
+    fetch: &Fetch,
+    access: &Access,
+    start: u64,
+    previous: Option<&Chunk>,
+    rate_limited: impl FnOnce(Option<Duration>) -> io::Error,
+) -> io::Result<Chunk> {
     let last = start.saturating_add(CHUNK - 1);
     access.check()?;
     let response = fetch(start, last, previous.and_then(|c| c.etag.as_deref()))?;
     let headers = response.headers();
     if response.status() == 429 {
-        return Err(super::playback::rate_limited(
+        return Err(rate_limited(
             headers
                 .get("retry-after")
                 .and_then(|v| v.to_str().ok())
@@ -562,7 +572,15 @@ mod tests {
                 .body(Body::builder().data(b"provider details".to_vec()))
                 .unwrap())
         });
-        let error = StreamReader::new(fetch, Arc::new(|| true), Arc::default()).err().unwrap().to_string();
+        // A simulated 429 must not block other tests' preload workers.
+        let after = Mutex::new(None);
+        let access = Access { allowed: Arc::new(|| true), cancelled: Arc::default() };
+        let before = Instant::now();
+        let error = load_range(&fetch, &access, 0, None, |delay| crate::net::playback::defer_preload(&after, delay))
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(after.into_inner().unwrap().unwrap() >= before + Duration::from_secs(37));
         assert!(error.contains("37"));
         assert!(!error.contains("provider details"));
     }
