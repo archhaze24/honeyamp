@@ -8,16 +8,28 @@ use honeyamp_core::library::covers::{CoverCache, CoverSource, Variant};
 use honeyamp_core::player::AlbumSearch;
 use honeyamp_core::{paths, store::UserStore};
 use honeyamp_i18n::tr;
+use honeyamp_search::Cancel;
 use honeyamp_ui::album_grid::AlbumKey;
 use honeyamp_ui::command_palette::AlbumCover;
 
 use super::{Item, Palette};
 use crate::{backend, player};
 
+// Palette copies may share an edit. Workers hold only its cancellation flag,
+// so closing the last copy stops a search even after its debounce.
+#[derive(Debug)]
+struct Edit(Cancel);
+
+impl Drop for Edit {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct Dig {
     text: String,
-    token: Arc<()>,
+    token: Arc<Edit>,
     status: Status,
     submit: Option<async_channel::Sender<()>>,
     preview: Vec<Item>,
@@ -34,7 +46,7 @@ enum Status {
 }
 
 pub(crate) struct Answer {
-    token: Arc<()>,
+    token: Arc<Edit>,
     result: ResultState,
 }
 
@@ -69,16 +81,24 @@ fn load(
     snapshot: player::Snapshot,
     search: AlbumSearch,
     cache: CoverCache,
+    cancel: &Cancel,
 ) -> Option<Vec<(AlbumKey, Item)>> {
     let (limit, filter) = parse(text)?;
     let store = UserStore::open_with_patience(&paths::user_store_file()?, Duration::from_millis(500)).ok()?;
+    if cancel.is_cancelled() {
+        return None;
+    }
     let history = store.albums_last_played().ok()?;
+    drop(store);
     let library = snapshot.catalog.library();
     let current = snapshot.state.now_playing.as_ref().map(|track| track.album);
-    let candidates = search.suggest(&snapshot.catalog, filter, limit, current, &history)?;
+    let candidates = search.suggest_with_cancel(&snapshot.catalog, filter, limit, current, &history, cancel)?;
     let now = SystemTime::now();
     let mut rows = Vec::new();
     for honeyamp_core::player::AlbumSuggestion { id, last, detail } in candidates {
+        if cancel.is_cancelled() {
+            return None;
+        }
         let album = library.album(id)?;
         let cover = CoverSource::of_album(library, id)
             .and_then(|source| cache.load(&source, Variant::Small).ok())
@@ -117,7 +137,7 @@ impl Dig {
         let valid = parse(text).is_some();
         Some(Self {
             text: text.into(),
-            token: Arc::new(()),
+            token: Arc::new(Edit(Cancel::new())),
             rows: Vec::new(),
             status: if valid { Status::New } else { Status::Done },
             submit: None,
@@ -159,7 +179,8 @@ impl Palette {
     pub(crate) fn start_dig<T: 'static>(&mut self, cx: &mut Context<T>, deliver: fn(&mut T, Answer, &mut Context<T>)) {
         let Some(dig) = self.dig.as_mut().filter(|d| d.status == Status::New) else { return };
         dig.status = Status::Loading;
-        let token = dig.token.clone();
+        let pending = Arc::downgrade(&dig.token);
+        let cancel = dig.token.0.clone();
         let text = dig.text.clone();
         let Some((snapshot, (search, cache))) = player::with(cx, |p, _| p.snapshot().zip(p.album_search())) else {
             dig.empty = tr("app-unavailable");
@@ -167,7 +188,7 @@ impl Palette {
             dig.preview.clear();
             return;
         };
-        let request = Arc::downgrade(&token);
+        let request = pending.clone();
         let slow = cx.background_executor().timer(Duration::from_millis(300));
         cx.spawn(async move |this, cx| {
             slow.await;
@@ -179,10 +200,11 @@ impl Palette {
         let delay = cx.background_executor().timer(Duration::from_millis(85));
         cx.spawn(async move |this, cx| {
             delay.await;
-            if Arc::strong_count(&token) == 1 {
+            if cancel.is_cancelled() {
                 return;
             }
-            let rows = cx.background_spawn(async move { load(&text, snapshot, search, cache) }).await;
+            let rows = cx.background_spawn(async move { load(&text, snapshot, search, cache, &cancel) }).await;
+            let Some(token) = pending.upgrade() else { return };
             this.update(cx, |this, cx| deliver(this, Answer { token, result: ResultState::Finished(rows) }, cx)).ok();
         })
         .detach();
@@ -227,6 +249,19 @@ mod tests {
             assert_eq!(parse(text), None);
         }
         assert!(Dig::new("digital", None).is_none());
+    }
+
+    #[test]
+    fn replacing_or_closing_a_dig_cancels_only_its_own_search() {
+        let mut palette = super::super::tests::palette_for("");
+        palette.dig = Dig::new("dig 30", None);
+        let first = palette.dig.as_ref().unwrap().token.0.clone();
+        palette.dig = Dig::new("dig 30 rock", palette.dig.as_ref());
+        let second = palette.dig.as_ref().unwrap().token.0.clone();
+        assert!(first.is_cancelled());
+        assert!(!second.is_cancelled());
+        palette.cancel_dig();
+        assert!(second.is_cancelled());
     }
 
     #[test]

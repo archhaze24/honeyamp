@@ -434,11 +434,31 @@ impl AlbumSearch {
         current: Option<AlbumKey>,
         history: &HashMap<String, SystemTime>,
     ) -> Option<Vec<AlbumSuggestion>> {
+        self.suggest_with_cancel(catalog, text, limit_ms, current, history, &Cancel::new())
+    }
+
+    /// Like [Self::suggest], but stop searching and discard partial results
+    /// when the caller cancels an edit.
+    pub fn suggest_with_cancel(
+        &self,
+        catalog: &Catalog,
+        text: &str,
+        limit_ms: u64,
+        current: Option<AlbumKey>,
+        history: &HashMap<String, SystemTime>,
+        cancel: &Cancel,
+    ) -> Option<Vec<AlbumSuggestion>> {
+        if cancel.is_cancelled() {
+            return None;
+        }
         let query = Query::parse(text);
-        let matches = if text.is_empty() { None } else { Some(self.matching(&query)?) };
+        let matches = if text.is_empty() { None } else { Some(self.matching(&query, cancel)?) };
         let library = catalog.library();
         let mut best = Vec::with_capacity(4);
         for &id in catalog.albums() {
+            if cancel.is_cancelled() {
+                return None;
+            }
             let Some(album) = library.album(id) else { continue };
             if album.kind != honeyamp_library::AlbumKind::Album
                 || !(1..=limit_ms).contains(&album.duration_ms)
@@ -472,20 +492,26 @@ impl AlbumSearch {
 
     /// Return stable release keys so a concurrent rescan cannot redirect a match.
     /// A pending filter must not silently broaden the selection.
-    fn matching(&self, query: &Query) -> Option<HashMap<AlbumKey, DigMatch>> {
+    fn matching(&self, query: &Query, cancel: &Cancel) -> Option<HashMap<AlbumKey, DigMatch>> {
         if query.is_empty() || !query.pending_filters().is_empty() {
             return Some(HashMap::new());
         }
-        let names = self.0.engine.match_names(query, &Cancel::new()).ok()?;
+        let names = self.0.engine.match_names(query, cancel).ok()?;
         let index = self.0.catalog(names.generation)?;
         let library = index.catalog.library();
         let mut hits = HashMap::new();
         for (at, id) in names.albums.into_iter().enumerate() {
+            if cancel.is_cancelled() {
+                return None;
+            }
             let album = library.album(AlbumId(id as u32))?;
             let found = names.albums_in[at];
             hits.insert(album.key, DigMatch { tier: names.albums_relevance[at].tier, found, track: None });
         }
         for (at, id) in names.tracks.into_iter().enumerate() {
+            if cancel.is_cancelled() {
+                return None;
+            }
             let track = library.track(TrackId(id as u32))?;
             let key = library.album(track.album)?.key;
             let tier = names.tracks_relevance[at].tier;
@@ -925,6 +951,13 @@ mod tests {
         let shared = Arc::new(SearchShared::new(Some(2)).unwrap());
         index_with_lyrics(&shared, catalog.clone(), &[]);
         let search = AlbumSearch(shared);
+        let cancelled = Cancel::new();
+        cancelled.cancel();
+        for filter in ["", "emo"] {
+            assert!(
+                search.suggest_with_cancel(&catalog, filter, 3_000_000, None, &HashMap::new(), &cancelled).is_none()
+            );
+        }
         let picks = |text| search.suggest(&catalog, text, 3_000_000, None, &HashMap::new()).unwrap();
         let free = picks("emo");
         assert_eq!(free.len(), 2);
@@ -947,7 +980,7 @@ mod tests {
         index_with_lyrics(&shared, catalog.clone(), &[]);
         let search = AlbumSearch(shared);
         let key = catalog.library().albums.iter().find(|a| a.title == "Quiet Water").unwrap().key;
-        let matching = |text| search.matching(&Query::parse(text)).unwrap();
+        let matching = |text| search.matching(&Query::parse(text), &Cancel::new()).unwrap();
         assert_eq!(matching("genre:shoegaze").len(), 2);
         for filter in ["genre:shoegaze year:1990s", "artist:\"tin foxes\"", "album:quiet", "harbor"] {
             assert_eq!(matching(filter).into_keys().collect::<Vec<_>>(), [key], "{filter}");

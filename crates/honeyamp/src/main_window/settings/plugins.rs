@@ -24,6 +24,12 @@ fn picked_path(paths: Option<Vec<PathBuf>>) -> Result<Option<String>, &'static s
     }
 }
 
+// A file opened from Finder starts in the sidebar. Preserve that route, but
+// don't move the cursor if the listener has since gone elsewhere.
+fn follow_plugin(start: (u64, Focus), current: (u64, Focus)) -> bool {
+    start == current && matches!(current.1, Focus::Row | Focus::Sidebar)
+}
+
 impl Settings {
     pub(super) fn has_path_picker(&self) -> bool {
         self.visible.get(self.index).and_then(|&item| self.rows.path_picker(item)).is_some()
@@ -467,7 +473,10 @@ impl MainWindow {
             Some(SettingEdit::Client { id, digest, .. }) => Some((id.clone(), *digest)),
             _ => None,
         };
-        let selected = action.as_ref().map(|r| r.manifest.id.clone());
+        let selected = action
+            .as_ref()
+            .zip(self.settings.as_ref())
+            .map(|(review, view)| (review.manifest.id.clone(), (view.picker_generation, view.focus)));
         let turn = crate::api::directory_update(cx);
         let job = async move {
             let mut registry = registry()?;
@@ -537,7 +546,11 @@ impl MainWindow {
                         if let Some(saved) = saved_client {
                             view.resume_login(saved, cx);
                         }
-                        if let Some(id) = selected
+                        if let Some((id, start)) = selected
+                            && follow_plugin(start, (view.picker_generation, view.focus))
+                            && view.dialog.is_none()
+                            && view.menu.is_none()
+                            && view.closing.is_none()
                             && let Some(index) = view.visible.iter().position(
                                 |item| matches!(item,super::Item::Plugin(i) if view.rows.installed[*i].manifest.id==id),
                             )
@@ -694,6 +707,17 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finished_plugin_jobs_do_not_take_focus_back_from_search_or_navigation() {
+        let start = (4, Focus::Row);
+        assert!(follow_plugin(start, start));
+        assert!(follow_plugin((4, Focus::Sidebar), (4, Focus::Sidebar)));
+        assert!(!follow_plugin(start, (5, Focus::Search)));
+        assert!(!follow_plugin(start, (5, Focus::Row)));
+        assert!(!follow_plugin(start, (4, Focus::Sidebar)));
+        assert!(!follow_plugin((4, Focus::Edit), (4, Focus::Edit)));
+    }
 
     #[test]
     fn path_picker_preserves_text_and_never_treats_cancel_as_a_reset() {
