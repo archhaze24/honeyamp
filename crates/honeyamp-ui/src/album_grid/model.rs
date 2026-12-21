@@ -17,7 +17,7 @@ use std::{
 use gpui::{RenderImage, Rgba, ScrollDelta};
 
 use super::{
-    AlbumKey, GridAlbum, GridCoverUsage, GridEvent, GridFocus, GridStep,
+    AlbumKey, GridAlbum, GridCoverUsage, GridCursor, GridEvent, GridFocus, GridStep,
     layout::{self, GridLayout, GridMetrics, PanelSlot},
     panel::{self, AlbumDetails, GroupDetails, GroupGeometry, MetaLayout, MetaStop, PanelGeometry, PanelLine},
 };
@@ -1424,6 +1424,37 @@ impl Model {
             GridFocus::Strip if panel.group().is_some_and(|group| !group.details.albums.is_empty()) => GridFocus::Strip,
             _ => GridFocus::Tiles,
         }
+    }
+
+    pub(super) fn saved_cursor(&self) -> GridCursor {
+        match self.focus() {
+            GridFocus::Tiles => None,
+            GridFocus::Strip => self.strip_selection().map(GridCursor::Strip),
+            GridFocus::Meta => self.open_panel().and_then(Panel::album_body).map(|body| GridCursor::Meta(body.link)),
+            GridFocus::Tracks => self.track_cursor().map(|(_, index)| GridCursor::Track(index)),
+        }
+        .unwrap_or(GridCursor::Tiles)
+    }
+
+    pub(super) fn restore_cursor(&mut self, cursor: GridCursor, clock: &Clock, now: Time) -> bool {
+        let restored = match cursor {
+            GridCursor::Tiles => false,
+            GridCursor::Strip(key) => {
+                let index = self
+                    .open_panel()
+                    .and_then(Panel::group)
+                    .and_then(|group| group.details.albums.iter().position(|album| album.key == key));
+                index.is_some_and(|index| self.select_in_group(index, clock, now))
+            }
+            GridCursor::Meta(link) => {
+                if let Some(body) = self.open_panel_mut().and_then(Panel::album_body_mut) {
+                    body.link = link;
+                }
+                self.enter_meta(clock, now)
+            }
+            GridCursor::Track(track) => self.put_track_cursor(track, clock, now),
+        };
+        restored || self.focus_tile(self.selected, clock, now)
     }
 
     /// The album whose tracks the cursor walks and the track under it, if the album
@@ -4002,6 +4033,39 @@ mod tests {
         assert!(model.set_large_cover(second, image()));
         assert!(!model.set_large_cover(first, image()));
         assert_eq!(model.large_cover.unwrap().0, second);
+    }
+
+    #[test]
+    fn returning_from_the_playing_track_restores_the_cover_or_link_in_the_same_album() {
+        let (mut model, clock) = grid();
+        let at = Time(1.0);
+        model.open(AlbumKey(0), details(5), &clock, at);
+        let cover = model.saved_cursor();
+        assert!(model.put_track_cursor(3, &clock, at));
+        assert!(model.restore_cursor(cover, &clock, at));
+        assert_eq!(model.focus(), GridFocus::Tiles);
+        assert_eq!(model.open_album(), Some(AlbumKey(0)));
+        assert!(model.enter_meta(&clock, at));
+        assert!(model.step(GridStep::Right, &clock, at));
+        let link = model.saved_cursor();
+        assert_eq!(link, GridCursor::Meta(1));
+        assert!(model.put_track_cursor(3, &clock, at));
+        assert!(model.restore_cursor(link, &clock, at));
+        assert_eq!(model.saved_cursor(), link);
+    }
+
+    #[test]
+    fn returning_to_a_group_finds_the_album_by_key_after_reordering() {
+        let (mut model, clock) = grid();
+        let at = Time(1.0);
+        model.open_group(AlbumKey(0), group(1000..1003), &clock, at);
+        assert!(model.select_in_group(1, &clock, at));
+        let cursor = model.saved_cursor();
+        model.close(&clock, at);
+        model.open_group(AlbumKey(0), group(1001..1004), &clock, Time(2.0));
+        assert!(model.restore_cursor(cursor, &clock, Time(2.0)));
+        assert_eq!(model.focus(), GridFocus::Strip);
+        assert_eq!(model.strip_selection(), Some(AlbumKey(1001)));
     }
 
     #[test]

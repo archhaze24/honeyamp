@@ -227,23 +227,17 @@ impl Render for TitleView {
             // In a narrow window the tabs and filter take turns in the same space.
             // Keep the search, menu and panel buttons steady through the swap.
             let field = if show_tabs { field } else { field.map(|w| (w + tabs_room + TITLE_GAP).max(0.0)) };
-            let layout = (show_tabs, field.is_some());
-            let state = window.use_keyed_state("title-layout", cx, |_, _| (layout, Tween::fixed(1.0)));
-            let reveal = state.update(cx, |(previous, opacity), cx| {
+            let layout = [show_tabs, field.is_some()];
+            let state =
+                window.use_keyed_state("title-layout", cx, |_, _| layout.map(|shown| (shown, Tween::fixed(1.0))));
+            let [tabs_alpha, field_alpha] = state.update(cx, |parts, cx| {
                 let clock = Clock::global(cx);
                 let now = clock.now();
-                if *previous != layout {
-                    *previous = layout;
-                    if clock.reduce_motion() {
-                        *opacity = Tween::fixed(1.0);
-                    } else if opacity.done(now) {
-                        *opacity = clock.tween_at(now, 0.0, 1.0, Motion::FADE);
-                    }
-                }
-                if !opacity.done(now) {
+                let alpha = title_opacities(parts, layout, clock, now);
+                if parts.iter().any(|(shown, opacity)| *shown && !opacity.done(now)) {
                     honeyamp_ui::debug::animate(window, cx, "title layout");
                 }
-                opacity.value(now)
+                alpha
             });
             let more_open = menu_room == Some(tabs_room) && show_tabs;
             if menu_room.is_some() && !more_open {
@@ -305,7 +299,7 @@ impl Render for TitleView {
                 let hint =
                     super::mouse::shortcut_hint(cx, honeyamp_core::keymap::Context::Grid, &Command::Filter(None));
                 let filter = if let Some(hint) = hint { filter.key_hint(hint) } else { filter };
-                actions = actions.child(div().flex_none().opacity(reveal).child(filter));
+                actions = actions.child(div().flex_none().opacity(field_alpha).child(filter));
             }
             let palette = honeyamp_ui::controls::palette(window, cx);
             actions = actions
@@ -377,7 +371,7 @@ impl Render for TitleView {
                         }),
                     )
                 })
-                .when(show_tabs, |row| row.child(div().flex_none().opacity(reveal * language).child(tabs)))
+                .when(show_tabs, |row| row.child(div().flex_none().opacity(tabs_alpha * language).child(tabs)))
                 .child(drag_area().flex_1().min_w(px(DRAG_MIN)))
                 .child(actions)
                 .into_any_element()
@@ -392,6 +386,18 @@ const DRAG_MIN: f32 = 8.0;
 const HEADER_BUTTON: f32 = 28.0;
 /// The widest the filter correction and the gap beside it get in SearchField.
 const FILTER_CORRECTION: f32 = 230.0;
+
+fn title_opacities(parts: &mut [(bool, Tween); 2], layout: [bool; 2], clock: &Clock, now: Time) -> [f32; 2] {
+    for ((previous, opacity), shown) in parts.iter_mut().zip(layout) {
+        if clock.reduce_motion() {
+            *opacity = Tween::fixed(1.0);
+        } else if shown && !*previous && opacity.done(now) {
+            *opacity = clock.tween_at(now, 0.0, 1.0, Motion::FADE);
+        }
+        *previous = shown;
+    }
+    parts.map(|(_, opacity)| opacity.value(now))
+}
 
 fn title_tabs_room(width: f32, actions: f32, field: Option<f32>, correction: bool) -> f32 {
     width
@@ -1172,6 +1178,21 @@ impl Render for NowPlayingView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_newly_visible_title_controls_fade_in() {
+        let mut clock = Clock::new();
+        let mut parts = [(true, Tween::fixed(1.0)); 2];
+        let now = Time(1.0);
+        assert_eq!(title_opacities(&mut parts, [false, true], &clock, now)[1], 1.0);
+        assert_eq!(title_opacities(&mut parts, [true, true], &clock, now), [0.0, 1.0]);
+        let middle = now.after(Motion::FADE.seconds / 2.0);
+        let tabs = title_opacities(&mut parts, [true, false], &clock, middle)[0];
+        assert!(tabs > 0.0 && tabs < 1.0);
+        assert_eq!(title_opacities(&mut parts, [true, true], &clock, middle), [tabs, 0.0]);
+        clock.set_reduce_motion(true);
+        assert_eq!(title_opacities(&mut parts, [true, true], &clock, middle), [1.0, 1.0]);
+    }
 
     #[test]
     fn the_filter_correction_takes_room_from_the_tabs() {

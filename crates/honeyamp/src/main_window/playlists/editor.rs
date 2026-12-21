@@ -60,6 +60,15 @@ impl Editor {
         self.marks.clear();
     }
 
+    pub(super) fn focus_menu_row(&mut self, row: usize, toggle_mark: bool) -> bool {
+        let Some(entry) = self.playlist.entries.get(row) else { return false };
+        if !toggle_mark && !self.marks.contains(&entry.id) {
+            self.clear();
+        }
+        self.cursor = row;
+        true
+    }
+
     fn items(&self) -> Vec<PlaylistItem> {
         self.playlist.entries.iter().map(|entry| PlaylistItem::Existing(entry.id)).collect()
     }
@@ -71,22 +80,23 @@ impl Editor {
         Edit { items, cursor, inverse: Some(inverse) }
     }
 
-    pub(crate) fn move_rows(&self, down: bool) -> Option<Edit> {
+    pub(super) fn move_block(&self) -> Option<Range<usize>> {
         let entries = &self.playlist.entries;
-        let block = if self.marks.is_empty() {
-            self.cursor..self.cursor + 1
-        } else {
-            let marked: HashSet<_> = self.marks.iter().copied().collect();
-            let first = entries.iter().position(|entry| marked.contains(&entry.id))?;
-            let rows = first..first + marked.len();
-            if !entries.get(rows.clone())?.iter().all(|entry| marked.contains(&entry.id)) {
-                return None;
-            }
-            rows
-        };
+        if self.marks.is_empty() {
+            return Some(self.cursor..self.cursor + 1);
+        }
+        let marked: HashSet<_> = self.marks.iter().copied().collect();
+        let first = entries.iter().position(|entry| marked.contains(&entry.id))?;
+        let rows = first..first + marked.len();
+        entries.get(rows.clone())?.iter().all(|entry| marked.contains(&entry.id)).then_some(rows)
+    }
+
+    pub(crate) fn move_rows(&self, down: bool) -> Option<Edit> {
+        let block = self.move_block()?;
         let cursor = if block.contains(&self.cursor) { self.cursor } else { block.start };
         if down {
-            (block.end < entries.len()).then(|| self.rotate(block.start..block.end + 1, block.len(), cursor + 1))
+            (block.end < self.playlist.entries.len())
+                .then(|| self.rotate(block.start..block.end + 1, block.len(), cursor + 1))
         } else {
             (block.start > 0).then(|| self.rotate(block.start - 1..block.end, 1, cursor - 1))
         }
@@ -173,9 +183,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn playlist_names_lead_track_hits_only_in_relevance_order() {
-        use super::super::{Board, FilterOrder};
+    fn radio_mix() -> Playlist {
         use honeyamp_core::net::playback::Remote;
         use honeyamp_plugins::source::StreamMetadata;
 
@@ -199,6 +207,49 @@ mod tests {
         };
         mix.entries[0].track =
             PlaylistTrack::Stream(Remote::from_metadata("source".into(), [0; 32], "1".into(), metadata).into());
+        mix
+    }
+
+    #[test]
+    fn deleting_the_only_match_keeps_undo_without_clearing_a_new_query() {
+        use super::super::{Board, FilterOrder};
+        for (filter, input, clear) in [("radio", "radio", true), ("mix", "mix", false), ("radio", "band", false)] {
+            let mix = radio_mix();
+            let mut board = Board {
+                active: true,
+                lists: vec![mix.clone()],
+                filter: filter.into(),
+                editor: Some(Editor::new(mix.clone())),
+                ..Default::default()
+            };
+            let edit = board.editor.as_ref().unwrap().delete().unwrap();
+            let mut updated = playlist(&[]);
+            updated.summary.revision += 1;
+            board.editor.as_mut().unwrap().apply(edit, updated.clone());
+            assert_eq!(board.reveal_saved(&updated, filter, input), clear);
+            assert_eq!(board.filter, if clear { "" } else { filter });
+            if filter == input {
+                board.lists[0] = updated;
+                board.refilter(FilterOrder::Relevance);
+                assert_eq!(board.editor.unwrap().undo().unwrap().items, [New(mix.entries[0].track.clone())]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_new_playlist_only_clears_the_filter_that_would_hide_it() {
+        use super::super::Board;
+        let mut board = Board { active: true, filter: "radio".into(), ..Default::default() };
+        assert!(!board.reveal_saved(&radio_mix(), "radio", "radio"));
+        assert!(!board.reveal_saved(&playlist(&[]), "older", "radio"));
+        assert!(board.reveal_saved(&playlist(&[]), "radio", "radio"));
+        assert!(board.filter.is_empty());
+    }
+
+    #[test]
+    fn playlist_names_lead_track_hits_only_in_relevance_order() {
+        use super::super::{Board, FilterOrder};
+        let mix = radio_mix();
         let mut radio = playlist(&[]);
         radio.summary.name = "Radio favourites".into();
         radio.summary.id = 2;
@@ -238,6 +289,20 @@ mod tests {
     }
 
     #[test]
+    fn menu_targets_the_clicked_occurrence_or_its_marked_group() {
+        let mut editor = Editor::new(playlist(&[17, 42, 8]));
+        editor.set_marks([0, 1]);
+        assert!(!editor.focus_menu_row(3, false));
+        assert!(editor.focus_menu_row(2, true));
+        assert_eq!(editor.marks(), [17, 42]);
+        assert!(editor.focus_menu_row(1, false));
+        assert_eq!(editor.delete().unwrap().items, [Existing(8)]);
+        assert!(editor.focus_menu_row(2, false));
+        assert_eq!(editor.delete().unwrap().items, [Existing(17), Existing(42)]);
+        assert_eq!(editor.move_rows(false).unwrap().items, [Existing(17), Existing(8), Existing(42)]);
+    }
+
+    #[test]
     fn marks_distinguish_duplicate_tracks_in_grid_selection_order() {
         let mut editor = Editor::new(playlist(&[17, 42, 8]));
         editor.set_marks([2, 0]);
@@ -252,16 +317,19 @@ mod tests {
     fn only_a_contiguous_block_moves_and_it_keeps_both_orders() {
         let mut editor = Editor::new(playlist(&[1, 2, 3, 4]));
         editor.set_marks([2, 0]);
+        assert_eq!(editor.move_block(), None);
         assert!(editor.move_rows(true).is_none());
         assert!(editor.drag(0, 3).is_none());
         editor.set_marks([2, 0, 1]);
         editor.focus(3);
+        assert_eq!(editor.move_block(), Some(0..3));
         assert!(editor.move_rows(false).is_none());
         let edit = editor.move_rows(true).unwrap();
         assert_eq!(edit.items, [Existing(4), Existing(1), Existing(2), Existing(3)]);
         editor.apply(edit, playlist(&[4, 1, 2, 3]));
         assert_eq!(editor.cursor, 1);
         assert_eq!(editor.marks(), [3, 1, 2]);
+        assert_eq!(editor.move_block(), Some(1..4));
         assert!(editor.move_rows(true).is_none());
         assert_eq!(editor.move_rows(false).unwrap().items, editor.undo().unwrap().items);
     }

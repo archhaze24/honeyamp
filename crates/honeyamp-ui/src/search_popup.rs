@@ -1530,8 +1530,8 @@ fn footer(hints: FooterHints, equalizer: [f32; EQUALIZER_BARS], palette: crate::
         .rounded_b(px(radius::BAR - 1.0))
         .text_size(px(text::SMALL.size))
         .text_color(palette.text_3)
-        .child(sized(move |bounds, window, _| {
-            footer_row(f32::from(bounds.size.width), &hints, equalizer, palette.accent, palette.text_4, window)
+        .child(sized(move |bounds, window, cx| {
+            footer_row(f32::from(bounds.size.width), &hints, equalizer, palette.accent, palette.text_4, window, cx)
         }))
 }
 
@@ -1766,6 +1766,21 @@ const EQUALIZER_HEIGHT: f32 = 9.0;
 /// The equalizer's width, and the space between it and the name beside it.
 const EQUALIZER_WIDTH: f32 = EQUALIZER_BARS as f32 * EQUALIZER_BAR + (EQUALIZER_BARS - 1) as f32 * EQUALIZER_BAR_GAP;
 const EQUALIZER_GAP: f32 = 7.0;
+const FOOTER_NAME: &str = "honeyamp";
+
+// Equalizer frames and accent transitions do not change the widths of shortcut labels.
+struct FooterLayout {
+    font: gpui::Font,
+    width: f32,
+    hints: FooterHints,
+    fitted: Fitted,
+}
+
+impl FooterLayout {
+    fn matches(&self, font: &gpui::Font, width: f32, hints: &FooterHints) -> bool {
+        self.width == width && self.font == *font && self.hints == *hints
+    }
+}
 
 /// The footer's content `width` wide: the equalizer with the name of the app at the
 /// left, the key hints at the right. What does not fit is left out by rank (the
@@ -1778,13 +1793,24 @@ pub(crate) fn footer_row(
     accent: Rgba,
     dim: Rgba,
     window: &mut Window,
+    cx: &mut App,
 ) -> AnyElement {
-    const NAME: &str = "honeyamp";
-
+    let cache = window.use_keyed_state("footer-layout", cx, |_, _| None::<FooterLayout>);
     let style = window.text_style();
-    let measure = |text: &str, size: f32| {
+    let font = style.font();
+    if !cache.read(cx).as_ref().is_some_and(|layout| layout.matches(&font, width, hints)) {
+        let fitted = measure_footer(width, hints, window);
+        cache.update(cx, |layout, _| *layout = Some(FooterLayout { font, width, hints: hints.clone(), fitted }));
+    }
+    let fitted = &cache.read(cx).as_ref().expect("measured footer").fitted;
+    footer_content(width, hints, equalizer, accent, dim, fitted)
+}
+
+fn measure_footer(width: f32, hints: &FooterHints, window: &Window) -> Fitted {
+    let style = window.text_style();
+    let measure = |text: &SharedString, size: f32| {
         let run = style.to_run(text.len());
-        let line = window.text_system().shape_line(SharedString::from(text.to_string()), px(size), &[run], None);
+        let line = window.text_system().shape_line(text.clone(), px(size), &[run], None);
         f32::from(line.width).ceil() + 1.0
     };
     // A cap is at least 20 wide: an icon of 11 or a label of 11 with 5 on each side.
@@ -1804,8 +1830,18 @@ pub(crate) fn footer_row(
         .enumerate()
         .filter_map(|(index, hint)| hint.more.as_ref().map(|(rank, keys)| (index, *rank, keys_width(keys))))
         .collect();
-    let name_width = measure(NAME, text::SMALL.size) + EQUALIZER_GAP;
-    let fitted = fit(&measured, &more, (hints.name_rank, name_width), width);
+    let name_width = measure(&FOOTER_NAME.into(), text::SMALL.size) + EQUALIZER_GAP;
+    fit(&measured, &more, (hints.name_rank, name_width), width)
+}
+
+fn footer_content(
+    width: f32,
+    hints: &FooterHints,
+    equalizer: [f32; EQUALIZER_BARS],
+    accent: Rgba,
+    dim: Rgba,
+    fitted: &Fitted,
+) -> AnyElement {
     let with_name = fitted.name;
 
     // A quiet bar is a round dot, never shorter than it is wide.
@@ -1834,8 +1870,13 @@ pub(crate) fn footer_row(
                 .gap(px(EQUALIZER_BAR_GAP))
                 .children(bars),
         )
-        .when(with_name, |left| left.child(div().flex_none().child(NAME)));
-    let shown = hints.hints.iter().zip(fitted.shown).zip(fitted.more).filter(|((_, shown), _)| *shown);
+        .when(with_name, |left| left.child(div().flex_none().child(FOOTER_NAME)));
+    let shown = hints
+        .hints
+        .iter()
+        .zip(fitted.shown.iter().copied())
+        .zip(fitted.more.iter().copied())
+        .filter(|((_, shown), _)| *shown);
     let hints = shown.enumerate().map(|(index, ((hint, _), with_more))| {
         let more = hint.more.as_ref().filter(|_| with_more).map(|(_, keys)| keys.clone()).unwrap_or_default();
         div()
@@ -2416,6 +2457,23 @@ mod tests {
         let facets = search_hints(&shortcuts, &related, alt, 1, action, false);
         let labels: Vec<&str> = facets.hints.iter().map(|hint| hint.label.as_ref()).collect();
         assert_eq!(labels, ["Artist"]);
+    }
+
+    #[test]
+    fn footer_layout_depends_on_width_font_and_shortcuts() {
+        let font = gpui::font("sans");
+        let mut hints = FooterHints { hints: vec![], name_rank: 3 };
+        let layout = FooterLayout {
+            font: font.clone(),
+            width: 300.,
+            hints: hints.clone(),
+            fitted: fit(&[], &[], (3, 60.), 300.),
+        };
+        assert!(layout.matches(&font, 300., &hints));
+        assert!(!layout.matches(&font, 299., &hints));
+        assert!(!layout.matches(&gpui::font("mono"), 300., &hints));
+        hints.hints.push(FooterHint::new(1, vec![], "Open"));
+        assert!(!layout.matches(&font, 300., &hints));
     }
 
     #[test]

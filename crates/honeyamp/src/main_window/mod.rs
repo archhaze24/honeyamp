@@ -65,7 +65,7 @@ use honeyamp_core::command::{Area, Change, Command, Direction, Facet, LineStep, 
 use honeyamp_core::keymap::Context as KeyContext;
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
-use honeyamp_ui::album_grid::{self, AlbumGrid, AlbumKey, GridEvent, GridFocus, GridStep};
+use honeyamp_ui::album_grid::{self, AlbumGrid, AlbumKey, GridCursor, GridEvent, GridFocus, GridStep};
 use honeyamp_ui::command_palette::{self, CommandPalette, PaletteCard, PaletteContent, PaletteHint, PaletteMode};
 use honeyamp_ui::context_menu::ContextMenu;
 use honeyamp_ui::lyrics::{LyricsEvent, LyricsStyle, LyricsView};
@@ -124,7 +124,7 @@ enum BackTarget {
 }
 
 /// Where the grid was, to come back to: the view, the filter, the selected tile, the
-/// open one, the album open in it and the track under the cursor.
+/// open one, the album open in it and the keyboard cursor.
 #[derive(Clone, Debug, PartialEq)]
 struct Place {
     view: String,
@@ -132,7 +132,7 @@ struct Place {
     selected: Option<AlbumKey>,
     open: Option<AlbumKey>,
     inner: Option<AlbumKey>,
-    track: Option<usize>,
+    cursor: GridCursor,
     /// How far the grid was scrolled, to show it so again; `None` lets the grid bring
     /// the selection into view.
     scroll: Option<f32>,
@@ -153,7 +153,7 @@ impl Place {
                 self.selected = None;
             }
         }
-        Self { filter: text, open: None, inner: None, track: None, scroll: None, ..self }
+        Self { filter: text, open: None, inner: None, cursor: GridCursor::Tiles, scroll: None, ..self }
     }
 
     /// A filtered-out tile can only be selected after the full view arrives.
@@ -165,7 +165,7 @@ impl Place {
             selected: Some(tile),
             open: None,
             inner: None,
-            track: None,
+            cursor: GridCursor::Tiles,
             scroll: None,
             focus: None,
         }
@@ -2884,7 +2884,7 @@ impl MainWindow {
                     selected,
                     open,
                     inner: None,
-                    track: None,
+                    cursor: GridCursor::Tiles,
                     scroll: None,
                     focus: None,
                 }
@@ -2895,8 +2895,8 @@ impl MainWindow {
                     !self.playlists.active && !self.view_groups && self.grid.read(cx).index_of(album).is_some();
                 let view = if shown_here { self.view_name.clone() } else { view };
                 let filter = if shown_here { self.filter_shown.clone() } else { String::new() };
-                let (selected, open, track) = (Some(album), Some(album), Some(track));
-                Place { view, filter, selected, open, inner: None, track, scroll: None, focus: None }
+                let (selected, open, cursor) = (Some(album), Some(album), GridCursor::Track(track));
+                Place { view, filter, selected, open, inner: None, cursor, scroll: None, focus: None }
             }
             LinkTarget::Filter(text) => self.place(cx).artist_filter(text, &app::state(cx).config),
         };
@@ -2912,7 +2912,7 @@ impl MainWindow {
             selected: grid.selected_key(),
             open: grid.open_album(),
             inner: grid.group_album(),
-            track: grid.track_cursor().filter(|_| grid.in_tracks()).map(|(_, track)| track),
+            cursor: grid.saved_cursor(),
             scroll: Some(grid.scroll_offset()),
             focus: None,
         }
@@ -2932,7 +2932,7 @@ impl MainWindow {
             selected: place.selected,
             open: place.open,
             inner: place.inner,
-            track: place.track,
+            cursor: place.track.map_or(GridCursor::Tiles, GridCursor::Track),
             scroll: Some(place.scroll),
             focus: Some(place.focus),
         });
@@ -2974,7 +2974,10 @@ impl MainWindow {
             selected: place.selected,
             open: place.open,
             inner: place.inner,
-            track: place.track,
+            track: match place.cursor {
+                GridCursor::Track(track) => Some(track),
+                _ => None,
+            },
             scroll: place.scroll.unwrap_or(0.0),
             focus: self.focused_area,
         };
@@ -3052,9 +3055,7 @@ impl MainWindow {
         {
             grid.update(cx, |grid, cx| grid.open_group_album(group, album, details, cx));
         }
-        if let Some(track) = place.track {
-            grid.update(cx, |grid, cx| grid.put_track_cursor(track, cx));
-        }
+        grid.update(cx, |grid, cx| grid.restore_cursor(place.cursor, cx));
         if let Some(scroll) = place.scroll {
             grid.update(cx, |grid, cx| grid.restore_scroll(scroll, cx));
         }
@@ -4074,7 +4075,7 @@ mod tests {
         let mut config = honeyamp_core::config::Config::default();
         config.views.swap(0, 1);
         config.views[1].name = "Records".into();
-        let here = Place { selected: Some(AlbumKey(9)), track: Some(3), ..place("Playlists") };
+        let here = Place { selected: Some(AlbumKey(9)), cursor: GridCursor::Track(3), ..place("Playlists") };
         let filter = "artist:Guest".to_owned();
         assert_eq!(here.artist_filter(filter.clone(), &config), Place { filter, ..place("Records") });
     }
@@ -4194,7 +4195,7 @@ mod tests {
             selected: None,
             open: None,
             inner: None,
-            track: None,
+            cursor: GridCursor::Tiles,
             scroll: None,
             focus: None,
         }

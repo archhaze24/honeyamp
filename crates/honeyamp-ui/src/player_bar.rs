@@ -615,12 +615,12 @@ impl PlayerBar {
         format.set(format_on, clock);
         let spectrum_room = span(width, 1110.0, 1180.0) * spectrum.room(now);
         let format_room = span(width, 920.0, 1040.0) * format.room(now);
-        let spectrum_alpha = span(width, 1150.0, 1180.0) * spectrum.opacity(now);
+        let spectrum_alpha = spectrum_opacity(width, spectrum.opacity(now));
         let format_alpha = span(width, 1010.0, 1040.0) * format.opacity(now);
         if spectrum.is_animating(now) || format.is_animating(now) {
             crate::debug::animate(window, cx, "player bar extras");
         }
-        self.spectrum_shown = spectrum_alpha > 0.0;
+        self.spectrum_shown = spectrum_alpha.is_some();
         let slider_room = span(width, 780.0, 860.0);
         let slider_alpha = span(width, 824.0, 860.0);
         let show_slider = slider_alpha > 0.0;
@@ -812,23 +812,22 @@ impl PlayerBar {
             slot.set(None);
         }
         if spectrum_room > 0.0 {
-            // During a reveal keep the meter inside its original mask and opacity.
-            let meter = if let Some(slot) =
-                self.meter_bounds.clone().filter(|_| spectrum_room == 1.0 && spectrum_alpha == 1.0)
-            {
-                canvas(move |bounds, _, _| slot.set(Some(bounds)), |_, _, _, _| {}).size_full().into_any_element()
-            } else {
-                self.spectrum.clone().cached(StyleRefinement::default().size_full()).into_any_element()
-            };
-            aux = aux.child(
-                div()
-                    .w(px((SPECTRUM_WIDTH + AUX_GAP) * spectrum_room))
-                    .h(px(SPECTRUM_HEIGHT))
-                    .overflow_hidden()
-                    .opacity(spectrum_alpha)
-                    .flex_none()
-                    .child(div().w(px(SPECTRUM_WIDTH)).h_full().child(meter)),
-            );
+            // Reserve space without scheduling spectrum frames until the meter is visible.
+            let mut slot = div()
+                .w(px((SPECTRUM_WIDTH + AUX_GAP) * spectrum_room))
+                .h(px(SPECTRUM_HEIGHT))
+                .overflow_hidden()
+                .flex_none();
+            if let Some(alpha) = spectrum_alpha {
+                let overlay = self.meter_bounds.clone().filter(|_| spectrum_room == 1.0 && alpha == 1.0);
+                let meter = if let Some(bounds) = overlay {
+                    canvas(move |rect, _, _| bounds.set(Some(rect)), |_, _, _, _| {}).size_full().into_any_element()
+                } else {
+                    self.spectrum.clone().cached(StyleRefinement::default().size_full()).into_any_element()
+                };
+                slot = slot.opacity(alpha).child(div().w(px(SPECTRUM_WIDTH)).h_full().child(meter));
+            }
+            aux = aux.child(slot);
         }
         if format_room > 0.0 {
             if self.codec.is_animating(now) || self.detail.is_animating(now) {
@@ -933,6 +932,11 @@ fn span(width: f32, start: f32, end: f32) -> f32 {
     ((width - start) / (end - start)).clamp(0.0, 1.0)
 }
 
+fn spectrum_opacity(width: f32, reveal: f32) -> Option<f32> {
+    let alpha = span(width, 1150.0, 1180.0) * reveal;
+    (alpha > 0.0).then_some(alpha)
+}
+
 fn metadata_width(width: f32) -> f32 {
     78.0 + 132.0 * span(width, 530.0, 700.0) + 62.0 * span(width, 1040.0, 1110.0)
 }
@@ -1013,6 +1017,16 @@ pub fn transport_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spectrum_stays_unmounted_while_its_slot_is_transparent() {
+        assert_eq!(spectrum_opacity(1130.0, 1.0), None);
+        assert_eq!(spectrum_opacity(1150.0, 1.0), None);
+        assert_eq!(spectrum_opacity(1160.0, 1.0), Some(1.0 / 3.0));
+        assert_eq!(spectrum_opacity(1180.0, 0.0), None);
+        assert_eq!(spectrum_opacity(1180.0, 0.5), Some(0.5));
+        assert_eq!(spectrum_opacity(1180.0, 1.0), Some(1.0));
+    }
 
     #[test]
     fn widening_the_bar_never_pushes_transport_faster_than_the_window_edge() {

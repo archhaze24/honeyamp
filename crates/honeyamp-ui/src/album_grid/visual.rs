@@ -431,7 +431,8 @@ impl Visual {
             if !selection.whole(row) {
                 return None;
             }
-            first = first.or_else(|| selection.rank(row.0, row.1));
+            let rank = selection.rank(row.0, row.1)?;
+            first = Some(first.unwrap_or(rank).min(rank));
         }
         first
     }
@@ -891,6 +892,19 @@ impl AlbumGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn group_badge_follows_the_earliest_pick_after_reordering() {
+        let group = AlbumKey(10);
+        let mut visual = Visual::default();
+        visual.members.insert(group, vec![(AlbumKey(1), "A".into()), (AlbumKey(2), "B".into())]);
+        let mut s = Selection::new(Scope::Tiles);
+        s.set_order(vec![(Scope::Hidden(AlbumKey(1)), 0), (Scope::Hidden(AlbumKey(2)), 0)]);
+        assert!(s.edit_order(1, Some(0)));
+        assert_eq!(visual.group_rank(group, &s), Some(1));
+        assert!(s.edit_order(0, None));
+        assert_eq!(visual.group_rank(group, &s), None);
+    }
 
     #[test]
     fn overlapping_groups_are_ordered_and_partial_picks_become_whole() {

@@ -162,6 +162,19 @@ pub enum GridFocus {
     Tracks,
 }
 
+/// Where to return after following a library link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GridCursor {
+    /// The selected album or group cover.
+    Tiles,
+    /// The selected album in an expanded group.
+    Strip(AlbumKey),
+    /// A link in the album details, in display order.
+    Meta(usize),
+    /// A track in the open album, in display order.
+    Track(usize),
+}
+
 /// Identifies a tile or an album of the grid, whatever its place: the owner's own id
 /// for it. Keys must be unique within the grid; of tiles that share one, the first
 /// counts.
@@ -1415,6 +1428,16 @@ impl AlbumGrid {
     /// the selected tile.
     pub fn in_tracks(&self) -> bool {
         self.model.in_tracks()
+    }
+
+    /// Remember the focused part of the current tile for back navigation.
+    pub fn saved_cursor(&self) -> GridCursor {
+        self.model.saved_cursor()
+    }
+
+    /// Restore focus after selecting the tile and opening its saved panels.
+    pub fn restore_cursor(&mut self, cursor: GridCursor, cx: &mut Context<Self>) {
+        self.apply(cx, |model, clock| model.restore_cursor(cursor, clock, clock.now()));
     }
 
     /// The album of an open group under the cursor of its row.

@@ -182,6 +182,34 @@ impl Board {
         let Some(list) = self.current() else { return vec![] };
         list.entries.iter().skip(from.unwrap_or(0)).collect()
     }
+    fn track_match(&self, list: &Playlist, query: &str) -> bool {
+        list.entries.iter().any(|entry| {
+            let track = self.metadata.display(&entry.track);
+            if let PlaylistTrack::Stream(item) = track {
+                return item.title.to_lowercase().contains(query) || item.artist.to_lowercase().contains(query);
+            }
+            let PlaylistTrack::Local(key) = track else { return false };
+            self.catalog.as_ref().and_then(|cat| cat.track_in_album(*key)).is_some_and(|(_, track)| {
+                track.title.to_lowercase().contains(query) || track.artist.to_lowercase().contains(query)
+            })
+        })
+    }
+
+    // Keep a new playlist or the editor's undo history visible after saving.
+    // A query typed while the save was in flight takes precedence.
+    fn reveal_saved(&mut self, updated: &Playlist, submitted: &str, input: &str) -> bool {
+        if !self.active || input != submitted || self.filter != submitted {
+            return false;
+        }
+        let query = self.filter.trim().to_lowercase();
+        if query.is_empty() || updated.summary.name.to_lowercase().contains(&query) || self.track_match(updated, &query)
+        {
+            return false;
+        }
+        self.filter.clear();
+        true
+    }
+
     fn refilter(&mut self, order: FilterOrder) {
         let query = self.filter.trim().to_lowercase();
         self.visible.clear();
@@ -189,16 +217,7 @@ impl Board {
         for (index, list) in self.lists.iter().enumerate() {
             if query.is_empty() || list.summary.name.to_lowercase().contains(&query) {
                 self.visible.push(index);
-            } else if list.entries.iter().any(|entry| {
-                let track = self.metadata.display(&entry.track);
-                if let PlaylistTrack::Stream(item) = track {
-                    return item.title.to_lowercase().contains(&query) || item.artist.to_lowercase().contains(&query);
-                }
-                let PlaylistTrack::Local(key) = track else { return false };
-                self.catalog.as_ref().and_then(|cat| cat.track_in_album(*key)).is_some_and(|(_, track)| {
-                    track.title.to_lowercase().contains(&query) || track.artist.to_lowercase().contains(&query)
-                })
-            }) {
+            } else if self.track_match(list, &query) {
                 match order {
                     FilterOrder::View => self.visible.push(index),
                     FilterOrder::Relevance => nested.push(index),
@@ -365,6 +384,7 @@ impl MainWindow {
         }
         self.playlists.generation += 1;
         self.playlists.saving = true;
+        let submitted = self.playlists.filter.clone();
         let generation = self.playlists.library_generation;
         let library = self.playlists.library.clone();
         let job = cx.background_spawn(async move { (change.write(library.as_deref()), change, library) });
@@ -400,11 +420,11 @@ impl MainWindow {
                             }
                         }
                         let create = matches!(change, Change::Create(..));
+                        let mut reveal = create;
                         if let Change::Edit(s, edit) = change {
-                            if let Some(editor) = &mut this.playlists.editor
-                                && editor.playlist.summary == s
-                            {
+                            if let Some(editor) = this.playlists.editor.as_mut().filter(|e| e.playlist.summary == s) {
                                 editor.apply(edit, updated.clone());
+                                reveal = true;
                             }
                         } else if matches!(change, Change::Append(..) | Change::Create(..))
                             && !updated.entries.is_empty()
@@ -415,6 +435,12 @@ impl MainWindow {
                             }
                             this.playlists.clear_marks(cx);
                             this.show_feedback(ToastText::Note(tr("playlist-added").into()), cx);
+                        }
+                        if reveal && this.playlists.reveal_saved(&updated, &submitted, this.filter.read(cx).text()) {
+                            let _ = this.window_handle.update(cx, |_, window, cx| {
+                                this.filter.update(cx, |input, cx| input.set_text("", window, cx));
+                            });
+                            player::with(cx, |player, cx| player.filter("", cx));
                         }
                         if let Some(old) = this.playlists.lists.iter_mut().find(|l| l.summary.id == id) {
                             *old = updated
@@ -465,11 +491,32 @@ impl MainWindow {
 
 impl MainWindow {
     fn playlist_menu(&mut self, row: Option<usize>, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(list) = self.playlists.current() else { return };
         let mut items = Vec::new();
         let mut item = |label: &'static str, key: &str, action: Action| {
+            let summary = list.summary.clone();
             let owner = cx.weak_entity();
             items.push(MenuItem::new(tr(label), (!key.is_empty()).then(|| key.to_string().into()), move |w, cx| {
-                let _ = owner.update(cx, |this, cx| this.playlist_action(action.clone(), w, cx));
+                let _ = owner.update(cx, |this, cx| {
+                    let board = &mut this.playlists;
+                    if !board.active || board.current().is_none_or(|list| list.summary != summary) {
+                        return;
+                    }
+                    if let Some(row) = row {
+                        let (Some(editor), Some(grid)) = (&mut board.editor, &board.grid) else { return };
+                        if !editor.focus_menu_row(row, matches!(action, Action::Mark(_))) {
+                            return;
+                        }
+                        grid.update(cx, |g, cx| {
+                            g.commit_visual_range(cx);
+                            if editor.marks().is_empty() {
+                                g.clear_visual(cx);
+                            }
+                            g.put_track_cursor(row, cx);
+                        });
+                    }
+                    this.playlist_action(action.clone(), w, cx);
+                });
             }));
         };
         if let Some(i) = row {
@@ -616,12 +663,6 @@ impl MainWindow {
                 self.playlist_menu(None, position, cx);
             }
             Action::Menu(row, position) => {
-                if let (Some(row), Some(e)) = (row, &mut board.editor) {
-                    if let Some(grid) = &board.grid {
-                        grid.update(cx, |g, cx| g.put_track_cursor(row, cx));
-                    }
-                    e.focus(row);
-                }
                 self.playlist_menu(row, position, cx);
             }
             Action::PlayTile(i) => {
@@ -678,7 +719,7 @@ impl MainWindow {
                     return;
                 }
                 match other {
-                    Action::Move(_) if editor.marks().len() > 1 => {
+                    Action::Move(_) if editor.move_block().is_none() => {
                         self.notify_error(tr("playlist-block").to_owned(), cx)
                     }
                     Action::Focus(i) => editor.focus(i),

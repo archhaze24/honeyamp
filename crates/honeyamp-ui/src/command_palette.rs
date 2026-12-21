@@ -700,8 +700,8 @@ impl RenderOnce for CommandPalette {
             .rounded_b(px(radius::BAR - 1.0))
             .text_size(px(text::SMALL.size))
             .text_color(palette.text_3)
-            .child(sized(move |bounds, window, _| {
-                search_popup::footer_row(f32::from(bounds.size.width), &hints, equalizer, accent, dim, window)
+            .child(sized(move |bounds, window, cx| {
+                search_popup::footer_row(f32::from(bounds.size.width), &hints, equalizer, accent, dim, window, cx)
             }));
 
         div()

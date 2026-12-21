@@ -86,6 +86,9 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- In a playlist, right-clicking an unmarked track and choosing **Remove** removes only that track. If deleting the last match would hide the playlist, honeyamp clears the filter so you can still undo. New playlists also stay visible.
+- In the local library, `gb` returns the cursor to the cover, album link or track you left. If you mark an artist's albums out of order, the artist tile shows the first number you picked.
+- The filter no longer flashes when you resize the window and the tabs disappear. In narrow windows, the spectrum stops updating when hidden.
 - Undoing a queue reorder after playback ends leaves the player stopped. If the queue collapses an album's track list automatically, adding more music keeps the same track selected.
 - End and `G` reach the bottom of the queue or lyrics even before you select a row. Lyrics keep your place when you resize the window or synced lines arrive.
 - Clearing a catalog search keeps late replies from replacing your list. A click on a row that disappeared while filtering no longer plays or likes its replacement.
@@ -102,7 +105,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Opening a playlist loads missing track details from its music source. Full-screen lyrics show the artist for each upcoming track.
 - Opening a local search result leaves the music source tab. Shortcuts in that tab no longer edit a hidden selection.
 - With no tracks marked, pressing `x` on an off-screen playlist track shows it before a second press removes it.
-- Settings show Local library when the selected music source is disabled and the target version before you restore a plugin. Refreshing a catalog disables any versions the publisher has revoked and the plugins that depend on them, even if you close Settings.
+- Settings show Local library when the selected music source is disabled and the target version before you restore a plugin. Catalog refreshes automatically disable revoked versions and dependent plugins without a preview, even if you close Settings. Check **Settings → Plugins → Installed** afterward.
 - The outline around the selected control follows settings dialogs, menus and setup pages as they slide into view.
 - On tracks without lyrics, press `b` in the full-screen lyrics view to toggle spectrum bars without moving the cover.
 - The catalog no longer offers the bundled versions of LRCLIB and Artist Pictures for download.

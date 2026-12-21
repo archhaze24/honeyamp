@@ -454,7 +454,12 @@ impl MainWindow {
                     let Some(i) = grid.read(cx).index_of(key) else { return };
                     Action::TileMenu(i, position)
                 }
-                GridMenuTarget::Track { track, .. } => Action::Menu(Some(track), position),
+                GridMenuTarget::Track { album, track } => {
+                    if board.editor.as_ref().is_none_or(|ed| ed.playlist.summary.id as u64 != album.0) {
+                        return;
+                    }
+                    Action::Menu(Some(track), position)
+                }
                 _ => Action::Menu(None, position),
             },
             _ => return,
