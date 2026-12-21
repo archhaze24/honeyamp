@@ -808,10 +808,27 @@ mod tests {
         use honeyamp_plugins::source::{self, Reply};
         use std::sync::mpsc::Receiver;
 
+        #[track_caller]
         fn wait(updates: &Receiver<Update>, mut ready: impl FnMut(&Update) -> bool) {
             let until = Instant::now() + Duration::from_secs(8);
+            let mut last_state = None;
+            let mut last_position = None;
+            let mut waveform = false;
             loop {
-                let update = updates.recv_timeout(until.saturating_duration_since(Instant::now())).unwrap();
+                let update = match updates.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                    Ok(update) => update,
+                    Err(error) => panic!(
+                        "{error}: last state (playback, position, tracks) {last_state:?}, last position {last_position:?}, waveform received {waveform}"
+                    ),
+                };
+                match &update {
+                    Update::State(state) => {
+                        last_state = Some((state.playback, state.position, state.queue.track_count))
+                    }
+                    Update::Position { position, .. } => last_position = Some(*position),
+                    Update::Waveform(_) => waveform = true,
+                    _ => {}
+                }
                 if matches!(update, Update::Event(PlayerEvent::Error(_) | PlayerEvent::TrackFailed { .. })) {
                     panic!("{update:?}");
                 }

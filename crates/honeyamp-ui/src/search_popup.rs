@@ -391,8 +391,16 @@ impl ListLayout {
         }
     }
 
+    // Entries are ordered and never overlap. Include the clipped rows for
+    // painting, even though only complete rows get numbered shortcuts.
+    fn visible_entries(&self, scroll: f32, viewport: f32) -> &[(Entry, f32, f32)] {
+        let start = self.entries.partition_point(|(_, top, height)| top + height < scroll);
+        let rest = &self.entries[start..];
+        &rest[..rest.partition_point(|(_, top, _)| *top <= scroll + viewport)]
+    }
+
     fn quick_picks(&self, scroll: f32, viewport: f32) -> impl Iterator<Item = usize> + '_ {
-        self.entries
+        self.visible_entries(scroll, viewport)
             .iter()
             .filter_map(move |(entry, top, height)| match entry {
                 Entry::Row { flat, .. } if *top >= scroll && top + height <= scroll + viewport => Some(*flat),
@@ -428,7 +436,7 @@ impl ListLayout {
             if scroll == 0. {
                 return None;
             }
-            return self.entries.iter().find_map(|(entry, top, height)| match entry {
+            return self.visible_entries(scroll, viewport).iter().find_map(|(entry, top, height)| match entry {
                 Entry::Row { flat, .. } if top + height > scroll && *top < scroll + viewport => {
                     Some((*flat, top - scroll))
                 }
@@ -1099,15 +1107,14 @@ impl SearchPopup {
         self.menu_anchor = None;
         let mut content: Vec<AnyElement> = Vec::new();
         let mut visible = Vec::new();
-        let arrival = |id: u64| self.arrivals.get(&id).map_or(1., |fade| fade.value(frame.now));
-        if self.arrivals.values().any(|fade| !fade.done(frame.now)) {
-            crate::debug::animate(window, cx, "service results");
-        }
-        for (entry, top, entry_height) in &self.layout.entries {
+        let mut fading = false;
+        let mut arrival = |id: u64| {
+            let Some(fade) = self.arrivals.get(&id) else { return 1. };
+            fading |= !fade.done(frame.now);
+            fade.value(frame.now)
+        };
+        for (entry, top, entry_height) in self.layout.visible_entries(scroll, height) {
             let top = *top - scroll;
-            if top > height || top + entry_height < 0.0 {
-                continue;
-            }
             match *entry {
                 Entry::Heading { section } => {
                     let section = &self.sections[section];
@@ -1329,6 +1336,9 @@ impl SearchPopup {
             }
         }
 
+        if fading {
+            crate::debug::animate(window, cx, "service results");
+        }
         if self.visible_service_rows != visible {
             self.visible_service_rows.clone_from(&visible);
             cx.emit(ServiceCovers(visible));
@@ -2638,6 +2648,24 @@ mod tests {
         assert_eq!(layout.scroll_after_refresh((2, true), (2, true), 96.0, 130.0), 96.0);
         assert_eq!(layout.scroll_after_refresh((2, true), top, 96.0, 130.0), 0.0);
         assert!(layout.scroll_after_refresh((2, true), (4, true), 96.0, 130.0) > 96.0);
+    }
+
+    #[test]
+    fn visible_entries_match_clipping_across_headings_gaps_and_partial_rows() {
+        let layout = layout();
+        for scroll in 0..=layout.height as usize + 1 {
+            let scroll = scroll as f32;
+            for viewport in [0., 1.5, ROW, ROW_STACKED + HEADING, layout.height] {
+                let expected: Vec<_> = layout
+                    .entries
+                    .iter()
+                    .copied()
+                    .filter(|(_, top, height)| top - scroll <= viewport && top - scroll + height >= 0.)
+                    .collect();
+                assert_eq!(layout.visible_entries(scroll, viewport), expected);
+            }
+        }
+        assert!(ListLayout::default().visible_entries(0., ROW).is_empty());
     }
 
     #[test]
