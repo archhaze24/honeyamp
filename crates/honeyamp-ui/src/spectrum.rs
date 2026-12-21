@@ -278,6 +278,23 @@ pub struct Engine {
 
 impl Global for Engine {}
 
+impl Engine {
+    fn invalidate(&self) {
+        // A cached pause on the first frame after Play would leave a resting
+        // meter with no reason to request another frame.
+        self.asked.set(None);
+    }
+
+    fn sample(&self, now: f64, still: bool) -> (f64, Option<Reading>) {
+        if let Some(sample) = self.asked.get().filter(|(at, _)| reuse_analysis(now - at)) {
+            return sample;
+        }
+        let sample = (now, self.source.as_ref().filter(|_| !still).and_then(|source| source()));
+        self.asked.set(Some(sample));
+        sample
+    }
+}
+
 impl Default for Engine {
     fn default() -> Self {
         Self {
@@ -309,7 +326,7 @@ pub fn set_detailed_source(cx: &mut App, source: impl Fn() -> Option<Reading> + 
 /// gets them following it (or settling) again. Views observe the [`Engine`] global
 /// for this ([`observe`]).
 pub fn wake(cx: &mut App) {
-    cx.update_default_global::<Engine, _>(|_, _| {});
+    cx.update_default_global::<Engine, _>(|engine, _| engine.invalidate());
 }
 
 /// Makes a view draw a frame whenever music starts or stops ([`wake`]).
@@ -343,11 +360,7 @@ fn draw_levels<const N: usize>(
     let now = engine.anchor.elapsed().as_secs_f64();
     let meter = select(engine);
     let Ok(mut meter) = meter.try_borrow_mut() else { return Levels::REST };
-    let (at, analysis) = engine.asked.get().filter(|(at, _)| reuse_analysis(now - at)).unwrap_or_else(|| {
-        let sample = (now, engine.source.as_ref().filter(|_| !still).and_then(|source| source()));
-        engine.asked.set(Some(sample));
-        sample
-    });
+    let (at, analysis) = engine.sample(now, still);
     // A hidden meter may have missed both a pause and a change of track.
     if meter.analysed.is_some_and(|last| at - last > 1.0) {
         *meter = Meter::new();
@@ -478,6 +491,29 @@ pub fn bars<const N: usize>(levels: &Levels<N>, count: usize, low: Rgba, high: R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn waking_between_frames_replaces_cached_silence_and_shares_the_new_sample() {
+        let playing = Rc::new(Cell::new(false));
+        let state = playing.clone();
+        let engine = Engine {
+            source: Some(Rc::new(move || {
+                state.get().then_some(Reading { compact: [-12.0; BANDS], detail: [-12.0; DETAIL] })
+            })),
+            ..Engine::default()
+        };
+        assert!(engine.sample(0.0, false).1.is_none());
+        playing.set(true);
+        engine.invalidate();
+        let (at, reading) = engine.sample(0.001, false);
+        let mut meter = Meter::new();
+        meter.push(&reading.unwrap().compact, at);
+        assert!(meter.is_active());
+        assert_eq!(engine.sample(0.002, false).0, at);
+        playing.set(false);
+        engine.invalidate();
+        assert!(engine.sample(0.003, false).1.is_none());
+    }
 
     #[test]
     fn early_frames_get_fresh_samples_but_views_share_one_reading() {

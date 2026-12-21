@@ -383,6 +383,7 @@ impl MainWindow {
             this.visible = visibility.is_visible();
             if this.visible {
                 this.set_position(this.position, cx);
+                honeyamp_ui::spectrum::wake(cx);
             }
         })
         .detach();
@@ -390,7 +391,10 @@ impl MainWindow {
         cx.observe_window_activation(window, |this, window, cx| {
             crate::api::plugin_focus(window.is_window_active(), cx);
             crate::panels::focus(window.is_window_active(), cx);
-            if !window.is_window_active() {
+            if window.is_window_active() {
+                // Switching apps can pause frame delivery without hiding the window.
+                honeyamp_ui::spectrum::wake(cx);
+            } else {
                 this.awaiting_key_up = None;
                 *cx.default_global::<keyseq::EnterPress>() = Default::default();
                 this.keys.cancel(Clock::global(cx));
