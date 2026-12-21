@@ -2376,7 +2376,9 @@ impl AlbumGrid {
                             .on_mouse_up(MouseButton::Left, cx.listener(Self::release_playlist))
                             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_playlist))
                     })
-                    .child(div().relative().w_full().h(px(panel.rest_height(width))).children(children)),
+                    .child(div().relative().w_full().h(px(panel.rest_height(width))).children(children))
+                    // Closing controls still paint but no longer accept clicks.
+                    .when(panel.closing, |body| body.child(div().absolute().inset_0().block_mouse_except_scroll())),
             )
             .into_any_element();
         (element, settling, overlay)

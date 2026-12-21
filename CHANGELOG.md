@@ -91,6 +91,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Closing an album or playlist disables its buttons immediately. The player ignores clicks from a previous playlist instead of playing the same row in the new one.
 - The heart beside the current track stays aligned when you narrow the window until the title disappears.
 - When a plugin controls playback on another device, two quick presses of Play/Pause toggle playback twice. Repeated skips forward or back by a few seconds add up.
 - Returning to a music service's listening history shows recent plays and keeps the selected track in view. Reopening history with `gh` no longer adds an extra Back step. Likes changed in history survive a restart.
@@ -116,9 +117,9 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - After you scroll through synced lyrics, seeking near the start or end of the track keeps the current line in view.
 - Playing a track from the current playlist keeps the queue even when Play Next split the playlist. Adding several playlists in quick succession keeps each request.
 - Opening a playlist loads missing track details from its music source. Full-screen lyrics show the artist for each upcoming track.
-- Opening a local search result leaves the music source tab. Shortcuts in that tab no longer edit a hidden selection.
+- Opening a local search result switches to your local library. Shortcuts in the music service tab no longer edit a hidden selection.
 - With no tracks marked, pressing `x` on an off-screen playlist track shows it before a second press removes it.
-- Settings show Local library when the selected music source is disabled and the target version before you restore a plugin. Choosing **Check for updates** for a catalog disables revoked versions and plugins that depend on them, even if you close Settings. If a replacement is available, [install it and enable the affected plugins](docs/plugins.md#connect-a-plugin-catalog).
+- Settings show the target version before you restore a plugin. Choosing **Check for updates** for a catalog disables revoked versions and plugins that depend on them without a preview, even if you close Settings. If this disables your music service, honeyamp switches to **Local library**. You can use local music until you [install a supported version and enable the affected plugins](docs/plugins.md#connect-a-plugin-catalog).
 - The outline around the selected control follows settings dialogs, menus and setup pages as they slide into view.
 - On tracks without lyrics, press `b` in the full-screen lyrics view to toggle spectrum bars without moving the cover.
 - The catalog no longer offers the bundled versions of LRCLIB and Artist Pictures for download.

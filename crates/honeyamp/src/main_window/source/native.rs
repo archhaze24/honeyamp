@@ -185,6 +185,10 @@ pub(super) fn playable_rows(items: &[Item], index: usize) -> (Vec<(Item, usize)>
 }
 
 impl View {
+    fn owns_track(&self, open: Option<AlbumKey>, album: AlbumKey, track: usize) -> bool {
+        open == Some(album) && self.panel.as_ref().is_some_and(|(key, page)| *key == album && track < page.items.len())
+    }
+
     pub(super) fn scroll_spring(&self) -> Spring {
         let y = self.scroll.offset().y;
         match self.glide.get() {
@@ -711,6 +715,16 @@ impl MainWindow {
     ) {
         self.schedule_save(cx);
         let Some(loc) = self.source.current.as_mut().filter(|_| self.source.active) else { return };
+        // Validate the sending panel before a late click can switch sections.
+        if let GridEvent::TrackActivated { album, track }
+        | GridEvent::TrackPlayNext { album, track }
+        | GridEvent::TrackEnqueue { album, track }
+        | GridEvent::ContextMenu { target: GridMenuTarget::Track { album, track }, .. } = event
+            && (loc.native.grid_for(album.0 as usize) != Some(grid)
+                || !loc.native.owns_track(grid.read(cx).open_album(), *album, *track))
+        {
+            return;
+        }
         if loc.native.grid.as_ref() != Some(grid) {
             let Some((range, _)) = loc.native.sections.iter().find(|(_, g)| g == grid) else { return };
             if matches!(event, GridEvent::RangeChanged { .. } | GridEvent::Closed(_)) {
@@ -1072,7 +1086,7 @@ impl MainWindow {
             self.fetch_source(Request::Detail { id: item.id.clone(), cursor: None }, cx);
             return true;
         }
-        let row = grid.read(cx).track_cursor().filter(|_| grid.read(cx).in_tracks()).map(|(_, i)| i);
+        let row = grid.read(cx).track_cursor().filter(|_| grid.read(cx).in_tracks());
         match cmd {
             Command::Move(d) => {
                 grid.update(cx, |g, cx| g.step(super::super::grid_step(*d), cx));
@@ -1085,8 +1099,15 @@ impl MainWindow {
                 }
             }
             Command::PlayAlbum | Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist => {
-                if let Some(i) = row.filter(|_| !matches!(cmd, Command::PlayAlbum)) {
-                    self.play_source_row(i, cmd.clone(), cx)
+                if let Some((album, i)) = row.filter(|_| !matches!(cmd, Command::PlayAlbum)) {
+                    if self
+                        .source
+                        .current
+                        .as_ref()
+                        .is_some_and(|loc| loc.native.owns_track(grid.read(cx).open_album(), album, i))
+                    {
+                        self.play_source_row(i, cmd.clone(), cx)
+                    }
                 } else {
                     self.source_album_action(cmd.clone(), cx)
                 }
@@ -1182,6 +1203,23 @@ mod tests {
         browser.current = Some(location());
         browser.leave_page(&Request::Detail { id: "album".into(), cursor: None });
         assert_eq!(browser.history.len(), 2);
+    }
+
+    #[test]
+    fn a_track_action_belongs_to_the_open_panel_even_in_later_sections() {
+        let mut view = View::default();
+        let album = AlbumKey(42);
+        let old = AlbumKey(3);
+        let page = serde_json::from_value(json!({
+            "items":[{"kind":"track","id":"one","title":"Song","play":true}]
+        }))
+        .unwrap();
+        view.panel = Some((album, page));
+        assert!(view.owns_track(Some(album), album, 0));
+        assert!(!view.owns_track(Some(old), old, 0));
+        assert!(!view.owns_track(Some(album), old, 0));
+        assert!(!view.owns_track(None, album, 0));
+        assert!(!view.owns_track(Some(album), album, 1));
     }
 
     #[test]

@@ -438,8 +438,16 @@ impl MainWindow {
                 let Some(i) = grid.read(cx).index_of(key) else { return };
                 if grid.read(cx).open_album() == Some(key) { Action::Whole(None) } else { Action::PlayTile(i) }
             }
-            GridEvent::TrackActivated { track, .. } => Action::Play(track),
-            GridEvent::PlayNext(_) | GridEvent::Enqueue(_) => {
+            GridEvent::TrackActivated { album, track } => {
+                if !board.accepts_panel(album, Some(track)) {
+                    return;
+                }
+                Action::Play(track)
+            }
+            GridEvent::PlayNext(key) | GridEvent::Enqueue(key) => {
+                if !board.accepts_panel(key, None) {
+                    return;
+                }
                 self.send_playlist(
                     None,
                     true,
@@ -455,12 +463,13 @@ impl MainWindow {
                     Action::TileMenu(i, position)
                 }
                 GridMenuTarget::Track { album, track } => {
-                    if board.editor.as_ref().is_none_or(|ed| ed.playlist.summary.id as u64 != album.0) {
+                    if !board.accepts_panel(album, Some(track)) {
                         return;
                     }
                     Action::Menu(Some(track), position)
                 }
-                _ => Action::Menu(None, position),
+                GridMenuTarget::Album(key) if board.accepts_panel(key, None) => Action::Menu(None, position),
+                _ => return,
             },
             _ => return,
         };

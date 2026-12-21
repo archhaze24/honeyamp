@@ -247,6 +247,35 @@ mod tests {
     }
 
     #[test]
+    fn closing_playlist_controls_cannot_act_on_a_new_editor_or_a_missing_row() {
+        use super::super::{AlbumKey, Board};
+        let mut board = Board { lists: vec![playlist(&[10, 20])], ..Default::default() };
+        assert!(!board.accepts_panel(AlbumKey(1), None));
+        assert!(board.open_by_id(1));
+        assert!(board.accepts_panel(AlbumKey(1), None));
+        assert!(board.accepts_panel(AlbumKey(1), Some(1)));
+        assert!(!board.accepts_panel(AlbumKey(1), Some(2)));
+        assert!(!board.accepts_panel(AlbumKey(2), Some(1)));
+        assert!(!board.accepts_panel(AlbumKey(2), None));
+        board.select(0);
+        assert!(!board.accepts_panel(AlbumKey(1), Some(0)));
+    }
+
+    #[test]
+    fn playlist_filter_reuses_storage_and_keeps_contextual_lowercase() {
+        use super::super::PlaylistFilter;
+        let mut filter = PlaylistFilter::new("  rAdIo ");
+        assert!(filter.matches("Midnight RADIO"));
+        let capacity = filter.scratch.capacity();
+        assert!(!filter.matches("AM"));
+        assert!(filter.matches("Radio"));
+        assert_eq!(filter.scratch.capacity(), capacity);
+        assert!(PlaylistFilter::new("ος").matches("ΟΣ"));
+        assert!(PlaylistFilter::new("ёж").matches("ЁЖИК"));
+        assert!(PlaylistFilter::new(" ").matches(""));
+    }
+
+    #[test]
     fn playlist_names_lead_track_hits_only_in_relevance_order() {
         use super::super::{Board, FilterOrder};
         let mix = radio_mix();

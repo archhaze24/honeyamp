@@ -130,6 +130,32 @@ pub(super) fn playing_origin(cx: &mut App) -> Option<(i64, i64)> {
     snapshot.state.queue.albums.iter().flat_map(|block| &block.tracks).find(|row| row.current)?.origin
 }
 
+struct PlaylistFilter {
+    query: String,
+    scratch: String,
+}
+
+impl PlaylistFilter {
+    fn new(input: &str) -> Self {
+        Self { query: input.trim().to_lowercase(), scratch: String::new() }
+    }
+
+    fn matches(&mut self, field: &str) -> bool {
+        if self.query.is_empty() {
+            return true;
+        }
+        // Reuse storage across titles and artists. Unicode lowercasing can
+        // depend on neighbouring letters, so keep the full string conversion.
+        if !field.is_ascii() {
+            return field.to_lowercase().contains(&self.query);
+        }
+        self.scratch.clear();
+        self.scratch.push_str(field);
+        self.scratch.make_ascii_lowercase();
+        self.scratch.contains(&self.query)
+    }
+}
+
 impl Board {
     fn open_by_id(&mut self, id: i64) -> bool {
         let Some(list) = self.lists.iter().find(|list| list.summary.id == id) else { return false };
@@ -182,16 +208,23 @@ impl Board {
         let Some(list) = self.current() else { return vec![] };
         list.entries.iter().skip(from.unwrap_or(0)).collect()
     }
-    fn track_match(&self, list: &Playlist, query: &str) -> bool {
+    fn accepts_panel(&self, key: AlbumKey, row: Option<usize>) -> bool {
+        self.editor.as_ref().is_some_and(|editor| {
+            editor.playlist.summary.id as u64 == key.0 && row.is_none_or(|i| i < editor.playlist.entries.len())
+        })
+    }
+
+    fn track_match(&self, list: &Playlist, filter: &mut PlaylistFilter) -> bool {
         list.entries.iter().any(|entry| {
             let track = self.metadata.display(&entry.track);
             if let PlaylistTrack::Stream(item) = track {
-                return item.title.to_lowercase().contains(query) || item.artist.to_lowercase().contains(query);
+                return filter.matches(&item.title) || filter.matches(&item.artist);
             }
             let PlaylistTrack::Local(key) = track else { return false };
-            self.catalog.as_ref().and_then(|cat| cat.track_in_album(*key)).is_some_and(|(_, track)| {
-                track.title.to_lowercase().contains(query) || track.artist.to_lowercase().contains(query)
-            })
+            self.catalog
+                .as_ref()
+                .and_then(|cat| cat.track_in_album(*key))
+                .is_some_and(|(_, track)| filter.matches(&track.title) || filter.matches(&track.artist))
         })
     }
 
@@ -201,9 +234,8 @@ impl Board {
         if !self.active || input != submitted || self.filter != submitted {
             return false;
         }
-        let query = self.filter.trim().to_lowercase();
-        if query.is_empty() || updated.summary.name.to_lowercase().contains(&query) || self.track_match(updated, &query)
-        {
+        let mut filter = PlaylistFilter::new(&self.filter);
+        if filter.matches(&updated.summary.name) || self.track_match(updated, &mut filter) {
             return false;
         }
         self.filter.clear();
@@ -211,13 +243,13 @@ impl Board {
     }
 
     fn refilter(&mut self, order: FilterOrder) {
-        let query = self.filter.trim().to_lowercase();
+        let mut filter = PlaylistFilter::new(&self.filter);
         self.visible.clear();
         let mut nested = Vec::new();
         for (index, list) in self.lists.iter().enumerate() {
-            if query.is_empty() || list.summary.name.to_lowercase().contains(&query) {
+            if filter.matches(&list.summary.name) {
                 self.visible.push(index);
-            } else if self.track_match(list, &query) {
+            } else if self.track_match(list, &mut filter) {
                 match order {
                     FilterOrder::View => self.visible.push(index),
                     FilterOrder::Relevance => nested.push(index),
