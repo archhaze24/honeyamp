@@ -707,13 +707,11 @@ mod tests {
     #[test]
     fn restored_streams_wait_for_intent_and_next_preloads_silently() {
         use crate::command::Command;
-        use crate::media_cache::CacheKind;
         use crate::player::{OutputChoice, Playback as State, Player, PlayerOptions, Request, Update};
         use crate::queue::Queue;
         use crate::store::{Session, UserStore};
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("plugins.sqlite");
-        let store = tmp.path().join("user.sqlite");
         let (mut registry, digest) = install(&path, false);
         registry.select(honeyamp_plugins::source::SOURCE, Some("music")).unwrap();
         let tracks = (0..6)
@@ -728,6 +726,11 @@ mod tests {
         let mut queue = Queue::new();
         queue.play_album(tracks, Some(0)).unwrap();
         for (data_saver, analysis) in [(true, false), (true, true), (false, true)] {
+            // Start cold for each policy. Clearing a shared cache after startup
+            // races trimming and can hide a premature download.
+            let profile = tmp.path().join(format!("saver-{data_saver}-analysis-{analysis}"));
+            std::fs::create_dir(&profile).unwrap();
+            let store = profile.join("user.sqlite");
             UserStore::open(&store)
                 .unwrap()
                 .save_session(&Session { queue: queue.snapshot(), position: Duration::ZERO })
@@ -736,7 +739,7 @@ mod tests {
             config.library.roots.clear();
             config.network.data_saver = data_saver;
             config.network.stream_analysis = analysis;
-            let mut options = PlayerOptions::with_paths(config, tmp.path().join("cache"), store.clone());
+            let mut options = PlayerOptions::with_paths(config, profile.join("cache"), store);
             options.http = Some(Arc::new(Fixtures::default()));
             options.test_registry = Some(path.clone());
             options.output = OutputChoice::Null;
@@ -745,11 +748,11 @@ mod tests {
             let (player, updates) = Player::with_channel(options).unwrap();
             player.send(Request::StreamGrants(vec![("music".into(), digest)]));
             let cache = player.media_cache();
-            cache.clear(CacheKind::Audio).unwrap();
             let until = Instant::now() + Duration::from_secs(10);
             let next = loop {
-                if let Update::State(state) =
-                    updates.recv_timeout(until.saturating_duration_since(Instant::now())).unwrap()
+                if let Update::State(state) = updates
+                    .recv_timeout(until.saturating_duration_since(Instant::now()))
+                    .unwrap_or_else(|e| panic!("restore: {e}, data_saver={data_saver}, analysis={analysis}"))
                     && state.playback == State::Paused
                 {
                     break state.queue.albums[0].tracks[1].entry;
@@ -762,14 +765,21 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(750));
                 assert_eq!(cache.usage().unwrap().audio_bytes, 0);
             } else {
+                // Measure the command separately from restoring the session.
+                let until = Instant::now() + Duration::from_secs(10);
+                let mut last_wave = None;
                 loop {
-                    match updates.recv_timeout(until.saturating_duration_since(Instant::now())).unwrap() {
+                    match updates.recv_timeout(until.saturating_duration_since(Instant::now())).unwrap_or_else(|e| {
+                        let bytes = cache.usage().map(|usage| usage.audio_bytes);
+                        panic!("waveform: {e}, data_saver={data_saver}, expected={next:?}, last={last_wave:?}, audio_bytes={bytes:?}")
+                    }) {
                         Update::State(state) => assert_eq!(state.playback, State::Paused),
                         Update::Waveform(wave) if wave.entry == next => {
                             assert_eq!(wave.rms.len(), 1024);
                             assert!(wave.rms.iter().all(|v| *v > 0.01));
                             break;
                         }
+                        Update::Waveform(wave) => last_wave = Some(wave.entry),
                         _ => (),
                     }
                 }
