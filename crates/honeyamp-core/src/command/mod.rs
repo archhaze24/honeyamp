@@ -119,10 +119,10 @@ pub enum LyricsVisual {
     /// The lyrics alone.
     Off,
     /// A glow in the colour of the cover that follows the loudness.
-    #[default]
     Glow,
     /// Soft clouds of the cover's colours drifting behind everything, swelling with
     /// the bass, the middle and the treble.
+    #[default]
     Aurora,
     /// A light behind the cover and a ring of short bars around it.
     Halo,

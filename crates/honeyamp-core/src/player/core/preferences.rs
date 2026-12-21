@@ -123,3 +123,29 @@ impl Core {
             load(&mut self.data, &mut self.config, self.config_file.as_deref(), &self.publish);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command::LyricsVisual;
+
+    #[test]
+    fn new_visual_default_never_overrides_an_existing_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("user.db");
+        let publish: Publish = std::sync::Arc::new(|_| {});
+        let read = || {
+            let mut data = UserData::open(&path, &publish).unwrap();
+            load_ui(&mut data, &Config::default()).lyrics_visual
+        };
+        assert_eq!(read(), LyricsVisual::Aurora);
+        let store = crate::store::UserStore::open(&path).unwrap();
+        store.set_setting(super::super::LYRICS_VISUAL_SETTING, "off").unwrap();
+        assert_eq!(read(), LyricsVisual::Off);
+        // Simulate a profile created before local defaults were recorded.
+        let db = rusqlite::Connection::open(&path).unwrap();
+        let keys = [super::super::LYRICS_VISUAL_SETTING, crate::store::DEFAULT_VISUAL];
+        db.execute("DELETE FROM settings WHERE key IN (?1, ?2)", keys).unwrap();
+        assert_eq!(read(), LyricsVisual::Glow);
+    }
+}

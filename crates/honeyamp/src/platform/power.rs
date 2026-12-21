@@ -73,7 +73,7 @@ pub(crate) fn rates_text(fps: FrameRates) -> String {
         };
         let rate = fps.get(animation);
         let name = match rate {
-            FrameRate::Default if animation == Animation::Marquee => rate.name(),
+            FrameRate::Default if matches!(animation, Animation::Marquee | Animation::Visual) => rate.name(),
             FrameRate::Default => power::default_fps(pace).map_or_else(|| "vsync".to_string(), |fps| fps.to_string()),
             rate => rate.name(),
         };

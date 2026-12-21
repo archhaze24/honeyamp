@@ -119,6 +119,8 @@ pub enum Pace {
     Marker,
     /// The visualization behind the full-screen lyrics.
     Visual,
+    /// Aurora shares the visual setting but uses a lower default on battery.
+    Aurora,
     /// A title too long for its place, scrolling while it is looked at.
     Marquee,
     /// The dots of an instrumental gap in the lyrics, which light up over seconds.
@@ -161,7 +163,7 @@ impl Rates {
         match pace {
             Pace::Motion => Rate::Vsync,
             Pace::Spectrum | Pace::LyricsBars => self.spectrum,
-            Pace::Visual => self.visual,
+            Pace::Visual | Pace::Aurora => self.visual,
             Pace::Marquee => self.marquee,
             Pace::Marker => self.markers,
             Pace::Gap => self.gap,
@@ -209,7 +211,7 @@ pub fn default_fps(pace: Pace) -> Option<u32> {
     match pace {
         Pace::Motion => None,
         Pace::Marquee => Some(60),
-        Pace::Spectrum | Pace::LyricsBars | Pace::Visual => Some(AMBIENT_FPS),
+        Pace::Spectrum | Pace::LyricsBars | Pace::Visual | Pace::Aurora => Some(AMBIENT_FPS),
         Pace::Marker => Some(MARKER_FPS),
         Pace::Gap => Some(GAP_FPS),
     }
@@ -227,6 +229,9 @@ pub fn chosen_fps(pace: Pace, rates: &Rates) -> Option<u32> {
 /// The most frames a second `pace` draws in a tier with these rates set: the rate set,
 /// or less where the tier holds it back. `None` is every refresh.
 pub fn max_fps(tier: Tier, pace: Pace, rates: &Rates) -> Option<u32> {
+    if tier == Tier::Battery && pace == Pace::Aurora && rates.visual == Rate::Default {
+        return Some(30);
+    }
     match (chosen_fps(pace, rates), tier_limit(tier, pace)) {
         (Some(chosen), Some(held)) => Some(chosen.min(held)),
         (chosen, held) => chosen.or(held),
@@ -535,7 +540,7 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
                 let source = match pace {
                     Pace::Motion => "Pace: motion",
                     Pace::Spectrum | Pace::LyricsBars => "Pace: spectrum",
-                    Pace::Visual => "Pace: visual",
+                    Pace::Visual | Pace::Aurora => "Pace: visual",
                     Pace::Marquee => "Pace: marquee",
                     Pace::Marker => "Pace: marker",
                     Pace::Gap => "Pace: lyrics gap",
@@ -575,7 +580,11 @@ pub fn describe(cx: &App) -> String {
         if low_power(cx) { format!(" · {}", tr("ui-power-low")) } else { String::new() },
         tier.name(),
         label(Pace::Spectrum),
-        label(Pace::Visual),
+        if label(Pace::Aurora) == label(Pace::Visual) {
+            label(Pace::Visual)
+        } else {
+            format!("{} · aurora {}", label(Pace::Visual), label(Pace::Aurora))
+        },
         label(Pace::Marquee),
         label(Pace::Marker),
         label(Pace::Gap),
@@ -660,6 +669,18 @@ mod tests {
         assert_eq!(fps(Tier::Saver, Pace::Marker), Some(20));
         assert_eq!(fps(Tier::Saver, Pace::Visual), Some(30));
         assert_eq!(fps(Tier::Saver, Pace::Motion), None, "transitions stay smooth");
+    }
+
+    #[test]
+    fn only_auroras_default_rate_changes_on_battery() {
+        let mut rates = Rates::default();
+        assert_eq!(max_fps(Tier::Full, Pace::Aurora, &rates), Some(60));
+        assert_eq!(max_fps(Tier::Battery, Pace::Aurora, &rates), Some(30));
+        assert_eq!(max_fps(Tier::Battery, Pace::Visual, &rates), Some(60));
+        for rate in [Rate::Fps(45), Rate::Fps(20), Rate::Vsync, Rate::VsyncDivided(2)] {
+            rates.visual = rate;
+            assert_eq!(max_fps(Tier::Battery, Pace::Aurora, &rates), chosen_fps(Pace::Visual, &rates));
+        }
     }
 
     #[test]

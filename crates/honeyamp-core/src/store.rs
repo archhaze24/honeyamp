@@ -35,6 +35,7 @@ pub use playlists::{
     CoverLayer, MAX_PLAYLIST_COVER_BYTES, Playlist, PlaylistEntry, PlaylistError, PlaylistItem, PlaylistSummary,
     PlaylistTrack, Playlists, decode_playlist_cover,
 };
+pub(crate) use setup::DEFAULT_VISUAL;
 pub use setup::SetupStatus;
 
 /// Marks the database as honeyamp's user data (`hnyd` in ASCII).

@@ -42,9 +42,9 @@ pub enum LyricsVisual {
     /// Nothing.
     None,
     /// A soft glow behind everything that swells with the music's energy.
-    #[default]
     Glow,
     /// Soft clouds of the cover's colours drifting slowly behind everything.
+    #[default]
     Aurora,
     /// A light behind the cover and a ring of short bars around it.
     Halo,
@@ -224,7 +224,8 @@ impl Render for LyricsVisualView {
             self.calmed = None;
             return root;
         }
-        let heard = spectrum::levels(window, cx, "lyrics visual", Pace::Visual);
+        let pace = if self.drawn == LyricsVisual::Aurora { Pace::Aurora } else { Pace::Visual };
+        let heard = spectrum::levels(window, cx, "lyrics visual", pace);
         let levels = self.calm_on(now, &heard);
         if fading {
             crate::debug::animate(window, cx, "lyrics visual change");
@@ -509,7 +510,7 @@ mod tests {
         for visual in [LyricsVisual::Glow, LyricsVisual::Aurora, LyricsVisual::Halo, LyricsVisual::Drift] {
             assert!(visual.wants_spectrum(), "{visual:?}");
         }
-        assert_eq!(LyricsVisual::default(), LyricsVisual::Glow);
+        assert_eq!(LyricsVisual::default(), LyricsVisual::Aurora);
     }
 
     #[test]

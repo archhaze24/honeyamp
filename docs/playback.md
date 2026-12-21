@@ -148,12 +148,12 @@ format of the playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
 ## Frame rates and battery
 
 On a display that refreshes 120 or 180 times a second, drawing every refresh costs more power. Use `:fps` to set
-each animation's frame rate by name.
+each animation's frame rate by name. Press `:` in the main window, type the command after the colon and press Enter.
 
 | Name | What it is | Default |
 |---|---|---|
 | `spectrum` | The spectrum in the player bar | 60 |
-| `visual` | The visual behind the full-screen lyrics | 60 |
+| `visual` | The visual behind the full-screen lyrics | 60, or 30 for the Aurora background on battery in Auto mode |
 | `marquee` | A long title scrolling while hovered or under the keyboard cursor | 60 fps, or every other refresh on a display at 144 Hz or higher |
 | `markers` | The playing track's bars in the grid and the queue, the search popup's equalizer, the menu bar or tray panel's spectrum | 30 |
 | `gap` | The dots of an instrumental gap in the lyrics | 15 |
@@ -164,8 +164,10 @@ choices are kept. Transitions (a panel opening, a cover fading in, the lyrics gl
 they always draw on every refresh while the window is in front.
 
 The default `power = "auto"` under [`[appearance]`](configuration.md#appearance) follows the system's power settings.
-On mains power, honeyamp uses the chosen animation rates. On battery, it caps the playing markers at 30 frames a
-second and keeps the other animation rates. It switches to saver mode when macOS Low Power Mode or the Linux
+On battery, Auto caps the playing markers at 30 frames a second. Aurora also runs at 30 on battery unless
+you set a rate with `:fps visual`, for example `:fps visual 60`. Use `:fps visual default` to restore automatic switching.
+Other animations keep their usual rates.
+Auto switches to saver mode when macOS Low Power Mode or the Linux
 power-saver profile is active.
 
 Use `:fps marquee vsync/2` or `:fps marquee vsync / 2` to draw every other refresh. Moving the window from a 120 Hz
@@ -265,6 +267,7 @@ If the window cannot fit the left panel beside the album grid, opening that pane
 without lyrics shows its cover large in the middle, with the track, its links and
 buttons under it. Click **Back** in the top-right corner or press Esc to return to the grid.
 
+New profiles start with Aurora. Existing profiles keep their current visual.
 Press `v` in full-screen lyrics to cycle through these visuals. The name appears briefly on screen.
 
 - `glow`: a soft light in the middle that swells with the loudness.
@@ -275,7 +278,8 @@ Press `v` in full-screen lyrics to cycle through these visuals. The name appears
 - `off`: the lyrics alone.
 
 The visuals settle when playback pauses. The `reduce_motion` setting keeps them still.
-Power saver hides them. Use `:lyrics-visual aurora` to pick one directly. The choice is kept.
+Power saver hides both the background and the spectrum bars until you leave saver mode.
+Use `:lyrics-visual aurora` to pick a background directly. The choice is kept.
 
 Press `b` to toggle spectrum bars below the album details, even with the background off. In a narrow window the bars
 sit beside the cover. Use `:lyrics-bars 32` to show 32 bars. You can choose any whole number from 12 to 48.

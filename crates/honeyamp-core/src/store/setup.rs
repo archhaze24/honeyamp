@@ -4,6 +4,8 @@
 use super::{StoreError, UserStore};
 
 const KEY: &str = "setup.v1";
+// An installation default must not replace a listener's choice during a library merge.
+pub(crate) const DEFAULT_VISUAL: &str = "local.default_lyrics_visual";
 
 /// What remains of first-run setup for this profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +27,7 @@ pub enum SetupStatus {
 /// have no marker, even when upgrading through several schema versions.
 pub(super) fn mark_new(transaction: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
     transaction.execute("INSERT INTO settings(key, value) VALUES (?1, 'new')", [KEY])?;
+    transaction.execute("INSERT INTO settings(key, value) VALUES (?1, 'aurora')", [DEFAULT_VISUAL])?;
     Ok(())
 }
 
@@ -64,6 +67,7 @@ mod tests {
         let path = dir.path().join("user.db");
         let store = UserStore::open(&path).unwrap();
         assert_eq!(store.setup_status().unwrap(), SetupStatus::New);
+        assert_eq!(store.setting(DEFAULT_VISUAL).unwrap().as_deref(), Some("aurora"));
         store.set_setting("network", "true").unwrap();
         drop(store);
         assert_eq!(UserStore::open(&path).unwrap().setup_status().unwrap(), SetupStatus::New);
@@ -90,6 +94,7 @@ mod tests {
             drop(raw);
             let store = UserStore::open(&path).unwrap();
             assert_eq!(store.setup_status().unwrap(), SetupStatus::Upgrade);
+            assert_eq!(store.setting(DEFAULT_VISUAL).unwrap(), None);
             assert_eq!(store.setting("network").unwrap().as_deref(), Some("true"));
             store.set_setting(KEY, "lyrics,pictures,unknown").unwrap();
             assert_eq!(store.setup_status().unwrap(), SetupStatus::Upgrade);

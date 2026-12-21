@@ -3679,8 +3679,9 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         .and_then(|value| value.parse::<u16>().ok())
         .unwrap_or(config.appearance.ui_scale)
         .clamp(75, 150);
-    let visual_name = data.setting(LYRICS_VISUAL_SETTING);
-    let mut lyrics_visual = visual_name.as_deref().and_then(LyricsVisual::from_stored).unwrap_or_default();
+    // Older profiles with no explicit choice have always used Glow.
+    let visual_name = data.setting(LYRICS_VISUAL_SETTING).or_else(|| data.setting(crate::store::DEFAULT_VISUAL));
+    let mut lyrics_visual = visual_name.as_deref().and_then(LyricsVisual::from_stored).unwrap_or(LyricsVisual::Glow);
     if visual_name.as_deref() == Some("bars") {
         lyrics_visual = LyricsVisual::Off;
         if data.setting(LYRICS_BARS_SETTING).is_none() {

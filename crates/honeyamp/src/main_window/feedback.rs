@@ -550,7 +550,7 @@ mod tests {
         let mut feedback = Feedback::default();
         feedback.observe(state(), start);
         feedback.arm(Topic::LyricsVisual, start);
-        assert_eq!(text(feedback.tick(start + ANSWER_WAIT)).as_deref(), Some("Lyrics visual glow"));
+        assert_eq!(text(feedback.tick(start + ANSWER_WAIT)).as_deref(), Some("Lyrics visual aurora"));
         let late = Watched { ui: UiSettings { lyrics_visual: LyricsVisual::Off, ..UiSettings::default() }, ..state() };
         assert_eq!(text(feedback.observe(late, start + ms(400))).as_deref(), Some("Lyrics visual off"));
     }
@@ -671,7 +671,7 @@ mod tests {
             text(Topic::Mute.message(&Watched { muted: false, ..state.clone() })).as_deref(),
             Some("Volume 35%")
         );
-        assert_eq!(says(Topic::LyricsVisual).as_deref(), Some("Lyrics visual glow"));
+        assert_eq!(says(Topic::LyricsVisual).as_deref(), Some("Lyrics visual aurora"));
         assert_eq!(says(Topic::Waveform).as_deref(), Some("Waveform off"));
         assert_eq!(says(Topic::Spectrum).as_deref(), Some("Spectrum on"));
         assert_eq!(says(Topic::FormatInfo).as_deref(), Some("Format info on"));
@@ -680,10 +680,11 @@ mod tests {
         assert_eq!(says(Topic::Power).as_deref(), Some("Power auto"));
         assert_eq!(
             says(Topic::Fps).as_deref(),
-            Some("Frame rates spectrum 60 · visual 60 · marquee default · markers 30 · gap 15")
+            Some("Frame rates spectrum 60 · visual default · marquee default · markers 30 · gap 15")
         );
         let mut set = state.clone();
         set.ui.fps.set(honeyamp_core::command::Animation::Spectrum, honeyamp_core::command::FrameRate::Vsync);
+        set.ui.fps.set(honeyamp_core::command::Animation::Visual, honeyamp_core::command::FrameRate::Fps(60));
         set.ui.fps.set(honeyamp_core::command::Animation::Marquee, honeyamp_core::command::FrameRate::VsyncDivided(2));
         set.ui.fps.set(honeyamp_core::command::Animation::Gap, honeyamp_core::command::FrameRate::Fps(5));
         assert_eq!(
