@@ -362,11 +362,28 @@ impl Palette {
                 })
             })
             .collect();
+        // Prefer an explicit destination. Keep the current source for ties and
+        // when opening the picker without a query.
         self.selected = self
             .suggestions
             .iter()
-            .position(|row| row.line.strip_prefix("source plugin ") == current.as_deref())
-            .or_else(|| (!self.suggestions.is_empty()).then_some(0));
+            .enumerate()
+            .min_by_key(|(_, row)| {
+                let id = row.line.strip_prefix("source plugin ");
+                let arg = row.line.strip_prefix("source ").unwrap_or_default().to_lowercase();
+                let label = row.label.to_lowercase();
+                let rank = if query.is_empty() || arg == query {
+                    0
+                } else if label == query || arg.strip_prefix("plugin ") == Some(query.as_str()) {
+                    1
+                } else if arg.starts_with(&query) || label.starts_with(&query) {
+                    2
+                } else {
+                    3
+                };
+                (rank, id != current.as_deref())
+            })
+            .map(|(index, _)| index);
     }
 
     fn list_commands(
@@ -1206,6 +1223,31 @@ mod tests {
         assert!(palette.message.is_none());
         assert_eq!(palette_for("sou").source_query("sou"), None);
         assert_eq!(palette_for("s ya").source_query("s ya"), None);
+    }
+
+    #[test]
+    fn source_picker_prefers_a_typed_destination_to_a_partial_current_match() {
+        let sources = std::collections::BTreeMap::from([
+            ("radio".to_owned(), "Radio".to_owned()),
+            ("radio-plus".to_owned(), "Radio Plus".to_owned()),
+            ("sky".to_owned(), "Music".to_owned()),
+            ("sky-plus".to_owned(), "Music Plus".to_owned()),
+            ("local".to_owned(), "Cloud".to_owned()),
+        ]);
+        for (query, current, expected) in [
+            ("Radio", "radio-plus", Some("radio")),
+            ("plugin radio", "radio-plus", Some("radio")),
+            ("sky", "sky-plus", Some("sky")),
+            ("local", "local", None),
+            ("lo", "local", None),
+            ("plugin local", "radio", Some("local")),
+            ("rad", "radio-plus", Some("radio-plus")),
+        ] {
+            let text = format!("sou {query}");
+            let mut palette = palette_for(&text);
+            palette.list_sources(query, sources.clone(), Some(current.into()));
+            assert_eq!(palette.take(&text), Taken::Source(expected.map(str::to_owned)), "{query}");
+        }
     }
 
     #[test]
