@@ -14,7 +14,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Added
 
-- In the search popup, Page Up and Page Down move through results one page at a time and stop at either end.
+- In the search popup, Page Up and Page Down scroll smoothly and stop at either end. Number shortcuts follow the results visible on screen.
 - Type `:source` to switch between your local library and music plugins. You can shorten the command and filter by name, for example `:sou ya` for Yandex Music. Each source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
 - In a music service, Command+number on macOS or Alt+number on Windows and Linux selects a service tab. Press `g` to see [available shortcuts](docs/keyboard.md#going-places-g). Use `gp` to find the playing release even while browsing another source. Esc takes you back.
 - New plugins start enabled unless you clear **Allow and enable** during installation. After updating a plugin, enable it again in Settings → Plugins → Installed, even if it uses no account. You can skip this step if you [allow a local update to use your saved account](docs/plugins.md#updating-a-plugin-with-a-saved-account). Sign-in asks for missing [OAuth app details](docs/plugins.md#account-sign-in). For device codes, press Enter to copy the code and Enter again to open the browser. Use Tab or Shift+Tab to move between actions.
@@ -51,7 +51,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Save albums and tracks to [playlists](docs/browsing.md#playlists) with `P`. Move tracks together or change the play order of a selection.
 - New playlists open with the keyboard cursor on their cover. Each queued copy keeps its own track order. In playlists and their queue blocks, each track shows album art and the artist below the title.
 - Open Settings with Command+, on macOS, Ctrl+, on Windows and Linux, or `:settings`. Search settings, review modified values and reset individual preferences. `:open-config` still opens the file in your editor.
-- First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). When you upgrade, honeyamp asks only about network access and keeps your library.
+- First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). Upgrades keep your library and ask only about network access. Local playback works offline. You can enable either lookup later in **Settings → Plugins**.
 - Use [the JSON API](docs/api.md) to search your library, control playback, read player events and manage playlists from scripts.
 - Plugins can post form data and send playback feedback to approved paths for their own radio tracks.
 - If a seekable stream link expires during playback, the player requests a fresh link and retries the failed part.
@@ -70,10 +70,11 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 ### Changed
 
 - In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items.
+- In open playlists, tracks slide into place when you add or remove a song. When you filter a music service's list, new matches fade in as more results arrive.
 - The keyboard highlight moves between lyric lines, track links and rows in the list of marked tracks and albums. In music services, artist links and search tabs change color gradually on hover.
 - On a music service's track page, the keyboard cursor moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the queue.
 - When you sign in with a code, the waveform stays in place. The background of **Open in browser** fades to yellow when selected.
-- New profiles use Aurora behind full-screen lyrics. Existing profiles keep their background. On battery, Auto runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
+- New profiles use Aurora, an animated background behind full-screen lyrics. Existing profiles keep their background. On battery, Auto runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
 - Searching lyrics is faster in large libraries. The lyrics index uses more memory, while the index for track, album and artist names uses less.
@@ -89,6 +90,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- When a plugin controls playback on another device, two quick presses of Play/Pause toggle playback twice. Repeated skips forward or back by a few seconds add up.
 - Returning to a music service's listening history shows recent plays and keeps the selected track in view. Reopening history with `gh` no longer adds an extra Back step. Likes changed in history survive a restart.
 - On macOS, the File menu lists your saved music folders after you add or remove a folder with a command.
 

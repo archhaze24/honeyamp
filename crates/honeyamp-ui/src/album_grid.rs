@@ -2715,6 +2715,12 @@ impl AlbumGrid {
             |column: usize| at.left + list_left - 8.0 + column as f32 * (column_width + panel::COLUMN_GAP);
         let opacity_at = |row: usize| appear(LINES_DELAY + row as f32 * stagger);
         let moving = geometry.playlist && !reduce && !body.row_motion.done(frame.now);
+        let rows = if moving {
+            let margin = model::AlbumBody::EDIT_MARGIN;
+            rows.start.saturating_sub(margin)..rows.end.saturating_add(margin)
+        } else {
+            rows
+        };
         settling |= moving;
         let line_top = |row: usize| {
             let offset = if moving { body.row_offset(row, frame.now) } else { 0.0 };

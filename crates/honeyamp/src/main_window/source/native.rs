@@ -438,6 +438,12 @@ impl Location {
         self.sync_likes(cx);
     }
 
+    pub(super) fn fade_appended_rows(&mut self, first: usize, clock: &Clock) {
+        if self.page.sections.is_empty() && self.page.layout == Layout::Rows && first < self.page.items.len() {
+            self.native.appended = Some((first, clock.tween(0., 1., Motion::FADE)));
+        }
+    }
+
     pub(super) fn append(&mut self, mut page: Page) {
         let offset = self.page.items.len();
         if let Some(group) = &mut self.native.playlists {
@@ -504,10 +510,9 @@ impl MainWindow {
                 subject.actions.clone_from(&item.actions);
             }
             if loc.next().as_ref() == Some(&req) {
-                if loc.page.sections.is_empty() && loc.page.layout == Layout::Rows {
-                    loc.native.appended = Some((loc.page.items.len(), Clock::global(cx).tween(0., 1., Motion::FADE)));
-                }
+                let first = loc.page.items.len();
                 loc.append(page);
+                loc.fade_appended_rows(first, Clock::global(cx));
                 loc.sync_grids(&self.grid, window, cx);
                 if matches!(action, Some(Command::Activate))
                     && let Some((index, _)) = loc.native.after_load.take()

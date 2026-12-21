@@ -3,7 +3,7 @@
 use crate::{platform::media, player};
 use gpui::{App, Global};
 use honeyamp_core::{
-    command::Command,
+    command::{Change, Command},
     player::{Playback, PlayerState, Request},
 };
 use honeyamp_plugins::native::ActionStop;
@@ -49,20 +49,48 @@ impl Snapshot {
         Ok(state)
     }
 
-    fn command(&self, command: &Command) -> Option<Value> {
+    fn transport(&self) -> Transport {
+        Transport { playing: self.playing, position_ms: self.position_ms, duration_ms: self.duration_ms }
+    }
+
+    fn command(&self, command: &Command) -> Option<Control> {
         let name = match command {
             Command::Play => "play",
             Command::Pause => "pause",
-            Command::PlayPause if self.playing => "pause",
-            Command::PlayPause => "play",
+            Command::PlayPause => return Some(Control::Toggle),
             Command::Stop => "stop",
             Command::Next => "next",
             Command::Previous => "previous",
-            Command::Seek(change) => {
-                let position = change.apply(self.position_ms as i64).clamp(0, self.duration_ms? as i64);
+            Command::Seek(change) if self.duration_ms.is_some() => return Some(Control::Seek(*change)),
+            _ => return None,
+        };
+        Some(Control::Named(name))
+    }
+}
+
+struct Transport {
+    playing: bool,
+    position_ms: u64,
+    duration_ms: Option<u64>,
+}
+
+#[derive(Clone, Copy)]
+enum Control {
+    Named(&'static str),
+    Toggle,
+    Seek(Change),
+}
+
+impl Control {
+    fn resolve(self, state: &Transport) -> Option<Value> {
+        let name = match self {
+            Self::Named(name) => name,
+            Self::Toggle if state.playing => "pause",
+            Self::Toggle => "play",
+            Self::Seek(change) => {
+                let position = change.apply(state.position_ms as i64).clamp(0, state.duration_ms? as i64);
                 return Some(json!({"command":"seek","position_ms":position}));
             }
-            _ => return None,
         };
         Some(json!({"command":name}))
     }
@@ -72,14 +100,14 @@ pub(super) struct Worker {
     reports: async_channel::Sender<Snapshot>,
     grant: Receiver<bool>,
     commands: Arc<Mutex<Controls>>,
-    acquired: bool,
+    latest: Option<Transport>,
     stopping: bool,
 }
 
 #[derive(Default)]
 struct Controls {
     action: Arc<ActionStop>,
-    pending: VecDeque<Value>,
+    pending: VecDeque<Control>,
     stopping: bool,
 }
 
@@ -89,14 +117,14 @@ impl Controls {
             return false;
         }
         self.pending.clear();
-        self.pending.push_back(json!({"command":"stop"}));
+        self.pending.push_back(Control::Named("stop"));
         self.stopping = true;
         self.action.request_tick();
         true
     }
 
-    fn enqueue(&mut self, control: Value, count: u32) -> Result<(), String> {
-        if control["command"] == "stop" {
+    fn enqueue(&mut self, control: Control, count: u32) -> Result<(), String> {
+        if matches!(control, Control::Named("stop")) {
             self.stop();
             return Ok(());
         }
@@ -110,9 +138,13 @@ impl Controls {
 
 impl Worker {
     pub(super) fn context(&mut self, context: &mut Value) {
-        if let Some(command) = self.commands.lock().expect("external controls").pending.pop_front() {
-            self.stopping = command["command"] == "stop";
-            context["external_control"] = command;
+        let Some(state) = &self.latest else { return };
+        let control = self.commands.lock().expect("external controls").pending.pop_front();
+        if let Some(control) = control {
+            self.stopping = matches!(control, Control::Named("stop"));
+            if let Some(command) = control.resolve(state) {
+                context["external_control"] = command;
+            }
         }
     }
 
@@ -122,7 +154,7 @@ impl Worker {
             return Err("External player did not stop.".into());
         }
         let Some(value) = reply.get("external") else {
-            if self.acquired && continuing {
+            if self.latest.is_some() && continuing {
                 return Err("External playback state missing.".into());
             }
             return Ok(());
@@ -132,8 +164,10 @@ impl Worker {
         }
         // A slow frame must not disconnect the device. Every tick supplies
         // another complete report, so an intermediate one can be skipped.
-        let report = self.reports.try_send(Snapshot::parse(value.clone())?);
-        if !self.acquired {
+        let state = Snapshot::parse(value.clone())?;
+        let transport = state.transport();
+        let report = self.reports.try_send(state);
+        if self.latest.is_none() {
             report.map_err(|_| "External playback unavailable.")?;
             // Wait on the worker only. Never let a slow core stall the UI.
             let granted =
@@ -141,8 +175,9 @@ impl Worker {
             if !granted {
                 return Err("External playback already in use.".into());
             }
-            self.acquired = true;
         }
+        // Resolve the next control against this turn even if the UI missed it.
+        self.latest = Some(transport);
         Ok(())
     }
 }
@@ -170,7 +205,7 @@ impl Session {
         if self.grant.try_send(true).is_err() {
             return false;
         }
-        controls.pending.push_back(json!({"command":"acquired"}));
+        controls.pending.push_back(Control::Named("acquired"));
         self.acquired = true;
         true
     }
@@ -185,7 +220,7 @@ pub(super) fn start(chip: u64, stopped: Arc<ActionStop>, cx: &mut App) -> Worker
     let (reports, rx) = async_channel::bounded::<Snapshot>(2);
     let (tx, grant) = mpsc::sync_channel(1);
     let commands = Arc::new(Mutex::new(Controls { action: stopped.clone(), ..Controls::default() }));
-    let worker = Worker { reports, grant, commands: commands.clone(), acquired: false, stopping: false };
+    let worker = Worker { reports, grant, commands: commands.clone(), latest: None, stopping: false };
     cx.spawn(async move |cx| {
         while let Ok(state) = rx.recv().await {
             if stopped.cancelled() || rx.is_closed() {
@@ -276,7 +311,6 @@ pub(super) fn finish(chip: u64, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use honeyamp_core::command::Change;
 
     fn track() -> Value {
         json!({"title":"Drone","playing":false,"position_ms":2500,"duration_ms":10000})
@@ -299,21 +333,61 @@ mod tests {
     #[test]
     fn controls_use_the_last_reported_position_and_playback() {
         let mut state = Snapshot::parse(track()).unwrap();
-        assert_eq!(state.command(&Command::PlayPause).unwrap()["command"], "play");
+        assert_eq!(Control::Toggle.resolve(&state.transport()).unwrap()["command"], "play");
         assert!(!state.playing);
         state.playing = true;
-        assert_eq!(state.command(&Command::PlayPause).unwrap()["command"], "pause");
+        assert_eq!(Control::Toggle.resolve(&state.transport()).unwrap()["command"], "pause");
         for (change, expected) in [(Change::By(500), 3000), (Change::By(i64::MAX), 10000), (Change::To(-1), 0)] {
-            assert_eq!(state.command(&Command::Seek(change)), Some(json!({"command":"seek","position_ms":expected})));
+            assert_eq!(
+                Control::Seek(change).resolve(&state.transport()),
+                Some(json!({"command":"seek","position_ms":expected}))
+            );
         }
         state.duration_ms = None;
         assert!(state.command(&Command::Seek(Change::By(-1))).is_none());
+        assert!(Control::Seek(Change::By(-1)).resolve(&state.transport()).is_none());
+    }
+
+    #[test]
+    fn queued_toggles_and_seeks_follow_each_reply_even_when_the_ui_channel_is_full() {
+        let (reports, rx) = async_channel::bounded(1);
+        let (tx, grant) = mpsc::sync_channel(1);
+        let commands = Arc::new(Mutex::new(Controls::default()));
+        let mut worker = Worker { reports, grant, commands, latest: None, stopping: false };
+        let mut reply = json!({"next_ms":100,"external":track()});
+        tx.try_send(true).unwrap();
+        worker.report(&reply, true).unwrap();
+        let initial = Snapshot::parse(track()).unwrap();
+        {
+            let mut queue = worker.commands.lock().unwrap();
+            for command in [Command::PlayPause, Command::Seek(Change::By(500))] {
+                for _ in 0..2 {
+                    queue.enqueue(initial.command(&command).unwrap(), 1).unwrap();
+                }
+            }
+        }
+        for expected in [
+            json!({"command":"play"}),
+            json!({"command":"pause"}),
+            json!({"command":"seek","position_ms":3000}),
+            json!({"command":"seek","position_ms":3500}),
+        ] {
+            let mut context = json!({});
+            worker.context(&mut context);
+            assert_eq!(context["external_control"], expected);
+            reply["external"]["playing"] = json!(expected["command"] == "play");
+            if let Some(position) = expected.get("position_ms") {
+                reply["external"]["position_ms"] = position.clone();
+            }
+            worker.report(&reply, true).unwrap();
+        }
+        assert_eq!(rx.try_recv().unwrap(), initial);
     }
 
     #[test]
     fn stop_command_interrupts_the_tick_delay_without_cancelling_the_action() {
         let mut queue = Controls::default();
-        queue.enqueue(json!({"command":"stop"}), 1).unwrap();
+        queue.enqueue(Control::Named("stop"), 1).unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         queue.action.wait_until(deadline).unwrap();
         assert!(Instant::now() < deadline);
@@ -325,7 +399,7 @@ mod tests {
         let (reports, rx) = async_channel::bounded(2);
         let (tx, grant) = mpsc::sync_channel(1);
         let commands = Arc::new(Mutex::new(Controls::default()));
-        let mut worker = Worker { reports, grant, commands: commands.clone(), acquired: false, stopping: false };
+        let mut worker = Worker { reports, grant, commands: commands.clone(), latest: None, stopping: false };
         let reply = json!({"next_ms":100,"external":track()});
         assert!(worker.report(&reply, false).is_err());
         assert!(worker.report(&json!({"next_ms":"invalid","external":track()}), true).is_err());
@@ -356,8 +430,8 @@ mod tests {
         assert_eq!(context["external_control"]["command"], "acquired");
         {
             let mut queue = session.commands.lock().unwrap();
-            queue.enqueue(json!({"command":"next"}), 16).unwrap();
-            assert!(queue.enqueue(json!({"command":"previous"}), 1).is_err());
+            queue.enqueue(Control::Named("next"), 16).unwrap();
+            assert!(queue.enqueue(Control::Named("previous"), 1).is_err());
             assert!(queue.stop());
             assert!(!queue.stop());
         }

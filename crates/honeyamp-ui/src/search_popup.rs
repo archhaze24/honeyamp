@@ -481,6 +481,15 @@ impl ListLayout {
     }
 }
 
+fn page_slide(from: f32, to: f32, viewport: f32, clock: &Clock, now: Time) -> Option<Tween> {
+    // Never race through many pages if key repeat outruns the animation.
+    if clock.reduce_motion() || from == to || (from - to).abs() > viewport * 1.5 {
+        return None;
+    }
+    let motion = Motion { seconds: 0.105, moves: true, ..Motion::POPUP_SHOW };
+    Some(clock.tween_at(now, from, to, motion))
+}
+
 /// Align the menu with the title, halfway down the visible part of the row.
 fn menu_anchor(bounds: Bounds<Pixels>, top: f32, height: f32) -> Option<Point<Pixels>> {
     let bottom = (top + height).min(f32::from(bounds.size.height));
@@ -562,6 +571,9 @@ pub struct SearchPopup {
     menu_anchor: Option<(u64, Point<Pixels>)>,
     summary: SharedString,
     summary_label: ChangingLabel,
+    /// Selection and repeated page keys use the target. Badges and pointer
+    /// actions use the rows painted at the current offset.
+    page_scroll: Option<Tween>,
     scroll: f32,
     viewport: f32,
     wheeled: bool,
@@ -630,6 +642,7 @@ impl SearchPopup {
             menu_anchor: None,
             summary: SharedString::default(),
             summary_label: ChangingLabel::default(),
+            page_scroll: None,
             scroll: 0.0,
             viewport: 0.0,
             wheeled: false,
@@ -740,6 +753,7 @@ impl SearchPopup {
         }
         self.quick_picks.fill(None);
         self.menu_anchor = None;
+        self.page_scroll = None;
         if pending {
             self.pending = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(SEARCH_DELAY).await;
@@ -784,6 +798,7 @@ impl SearchPopup {
         }
         // A new query: whatever was chosen for the old one means nothing now.
         self.highlight = None;
+        self.page_scroll = None;
         self.moved = false;
         self.quick_picks.fill(None);
         self.menu_anchor = None;
@@ -834,6 +849,7 @@ impl SearchPopup {
         let layout = ListLayout::new(&stacked);
         if self.layout != layout {
             self.highlight = None;
+            self.page_scroll = None;
         }
         self.layout = layout;
         self.sections = sections;
@@ -844,6 +860,7 @@ impl SearchPopup {
         let (selected, moved) = selection_after_refresh(selected_id.filter(|_| self.moved), &ids);
         if self.selected != selected || selected_id != ids.get(selected).copied() {
             self.highlight = None;
+            self.page_scroll = None;
         }
         self.scroll = self.layout.scroll_after_refresh(
             (self.selected, self.moved),
@@ -961,6 +978,7 @@ impl SearchPopup {
             cx.notify();
         }
         if flat != self.selected {
+            self.page_scroll = None;
             self.selected = flat;
             self.scroll = self.layout.scroll_to_reveal(flat, self.scroll, self.viewport);
             if let Some(row) = self.row(flat) {
@@ -1031,7 +1049,25 @@ impl SearchPopup {
 
     /// Move by the visible height of the result list without wrapping at the ends.
     pub fn select_page(&mut self, down: bool, cx: &mut Context<Self>) {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let from = self.painted_scroll(now);
+        let previous = self.selected;
         self.select(self.layout.page_target(self.selected, self.viewport, down), cx);
+        if self.selected == previous {
+            return;
+        }
+        let clock = Clock::global(cx);
+        if let Some(marker) = self.highlight
+            && let Some((top, bottom)) = self.layout.row_span(self.selected)
+        {
+            self.highlight = Some(marker.slide(self.selected, top - self.scroll, bottom - top, clock, now));
+            self.page_scroll = page_slide(from, self.scroll, self.viewport, clock, now);
+        }
+    }
+
+    fn painted_scroll(&self, now: Time) -> f32 {
+        self.page_scroll.map_or(self.scroll, |motion| motion.value(now))
     }
 
     /// Selects the previous result, wrapping around.
@@ -1074,9 +1110,11 @@ impl SearchPopup {
             ScrollDelta::Pixels(delta) => f32::from(delta.y),
             ScrollDelta::Lines(delta) => delta.y * ROW,
         };
-        let scroll = (self.scroll - delta).clamp(0.0, (self.layout.height - self.viewport).max(0.0));
+        let from = self.painted_scroll(Clock::global(cx).now());
+        let scroll = (from - delta).clamp(0.0, (self.layout.height - self.viewport).max(0.0));
         if scroll != self.scroll {
             self.highlight = None;
+            self.page_scroll = None;
             self.menu_anchor = None;
             self.scroll = scroll;
             self.wheeled = true;
@@ -1091,9 +1129,15 @@ impl SearchPopup {
         // A row's grey subtitle stands on the baseline of its title.
         let subtitle_shift = theme::baseline_shift(window, &frame.font, ROW_TITLE, ROW_SUBTITLE);
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        if self.viewport != height
+            || Clock::global(cx).reduce_motion()
+            || self.page_scroll.is_some_and(|motion| motion.done(frame.now))
+        {
+            self.page_scroll = None;
+        }
         self.scroll = self.layout.scroll_after_resize(self.selected, self.scroll, self.viewport, height);
         self.viewport = height;
-        let scroll = self.scroll;
+        let scroll = self.painted_scroll(frame.now);
         let row_width = width - 2.0 * LIST_PAD_X;
         let pending = self.has_pending_results();
         self.quick_picks = if pending {
@@ -1103,7 +1147,12 @@ impl SearchPopup {
             std::array::from_fn(|_| self.row(rows.next()?).map(|row| row.id))
         };
 
-        let mut highlight = None;
+        let mut highlight = if self.page_scroll.is_some() {
+            crate::debug::animate(window, cx, "search page");
+            self.highlight
+        } else {
+            None
+        };
         self.menu_anchor = None;
         let mut content: Vec<AnyElement> = Vec::new();
         let mut visible = Vec::new();
@@ -1156,14 +1205,16 @@ impl SearchPopup {
                         if !pending {
                             self.menu_anchor = menu_anchor(bounds, top, *entry_height).map(|point| (id, point));
                         }
-                        highlight = Some(RowHighlight::follow(
-                            self.highlight,
-                            flat,
-                            top,
-                            *entry_height,
-                            Clock::global(cx),
-                            frame.now,
-                        ));
+                        if self.page_scroll.is_none() {
+                            highlight = Some(RowHighlight::follow(
+                                self.highlight,
+                                flat,
+                                top,
+                                *entry_height,
+                                Clock::global(cx),
+                                frame.now,
+                            ));
+                        }
                     }
                     let corner = if data.round { RESULT_IMAGE_SIDE / 2.0 } else { radius::COVER_TINY };
                     let side = px(RESULT_IMAGE_SIDE);
@@ -1428,7 +1479,7 @@ impl Render for SearchPopup {
         } else {
             let mut shortcuts = std::borrow::Cow::Borrowed(&self.shortcuts);
             let mut visible = 0;
-            for (slot, flat) in self.layout.quick_picks(self.scroll, self.viewport).enumerate() {
+            for (slot, flat) in self.layout.quick_picks(self.painted_scroll(frame.now), self.viewport).enumerate() {
                 visible += 1;
                 if row_shortcut(&self.shortcuts.row_enqueue, slot, self.held).is_some()
                     && self.row(flat).is_some_and(|row| matches!(row.meta, SearchMeta::OpenOnly(_)))
@@ -2666,6 +2717,24 @@ mod tests {
             }
         }
         assert!(ListLayout::default().visible_entries(0., ROW).is_empty());
+    }
+
+    #[test]
+    fn page_keys_follow_the_drawn_offset_and_digits_follow_complete_rows() {
+        let mut clock = Clock::new();
+        let layout = ListLayout::new(&[vec![false; 50]]);
+        let viewport = 200.;
+        let slide = page_slide(0., 180., viewport, &clock, Time(0.)).unwrap();
+        let now = Time(0.035);
+        let at = slide.value(now);
+        assert!(at > 0. && at < 180.);
+        let first = layout.quick_picks(at, viewport).next().unwrap();
+        assert!(layout.row_span(first).unwrap().0 >= at);
+        assert!(layout.row_span(first - 1).unwrap().0 < at);
+        assert_eq!(page_slide(at, 0., viewport, &clock, now).unwrap().value(now), at);
+        assert!(page_slide(at, 800., viewport, &clock, now).is_none());
+        clock.set_reduce_motion(true);
+        assert!(page_slide(at, 0., viewport, &clock, now).is_none());
     }
 
     #[test]

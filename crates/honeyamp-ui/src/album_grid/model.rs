@@ -158,6 +158,9 @@ pub(super) struct AlbumBody {
 }
 
 impl AlbumBody {
+    /// Keep a bounded number of extra rows around the viewport during edits.
+    pub const EDIT_MARGIN: usize = 3;
+
     // Normalize once when opening or refreshing. The panel measures and
     // paints the same metadata on every frame of the opening animation.
     fn normalize_meta(details: &mut AlbumDetails) {
@@ -193,27 +196,45 @@ impl AlbumBody {
 
     fn reorder(&mut self, next: &AlbumDetails, clock: &Clock, now: Time) {
         let old = &self.details.tracks;
-        if old.len() != next.tracks.len() || clock.reduce_motion() {
+        if clock.reduce_motion() {
             self.row_offsets.clear();
             self.row_motion = Tween::fixed(1.0);
             return;
         }
-        if old.iter().zip(&next.tracks).all(|(a, b)| a.id == b.id) {
+        let prefix = old.iter().zip(&next.tracks).take_while(|(a, b)| a.id == b.id).count();
+        if prefix == old.len().min(next.tracks.len()) {
+            // Loading another page or trimming the tail moves no surviving rows.
+            if next.tracks.len() < old.len() {
+                self.row_offsets.retain(|&row, _| row < next.tracks.len());
+            }
             return;
         }
+        // A second edit can catch even the unchanged prefix in motion.
+        let moving = !self.row_motion.done(now);
+        let start = if moving { 0 } else { prefix };
         // Playlist IDs identify occurrences, even for two copies of one song.
-        let origins: HashMap<_, _> =
-            old.iter().enumerate().map(|(i, track)| (track.id, i as f32 + self.row_offset(i, now))).collect();
+        let origins: HashMap<_, _> = old.iter().enumerate().skip(start).map(|(i, track)| (track.id, i)).collect();
         self.row_offsets = next
             .tracks
             .iter()
             .enumerate()
+            .skip(start)
             .filter_map(|(i, track)| {
-                let offset = origins.get(&track.id)? - i as f32;
+                let &from = origins.get(&track.id)?;
+                let remaining = if moving { self.row_offset(from, now) } else { 0.0 };
+                let mut offset = (from as f32 - i as f32) + remaining;
+                if old.len() != next.tracks.len() && !moving {
+                    let margin = Self::EDIT_MARGIN as f32;
+                    offset = offset.clamp(-margin, margin);
+                }
                 (offset.abs() > 0.001).then_some((i, offset))
             })
             .collect();
-        self.row_motion = clock.tween_at(now, 0.0, 1.0, Motion::REORDER);
+        self.row_motion = if self.row_offsets.is_empty() {
+            Tween::fixed(1.0)
+        } else {
+            clock.tween_at(now, 0.0, 1.0, Motion::REORDER)
+        };
     }
 
     /// Whether the album's tag notes are open (or opening).
@@ -3340,6 +3361,56 @@ mod tests {
         assert_ne!(model.cols, 5);
         assert_eq!(model.panels.len(), 1);
         assert_eq!(model.open_album(), Some(AlbumKey(7)));
+    }
+
+    #[test]
+    fn playlist_edits_move_survivors_by_entry_id_and_keep_the_cursor() {
+        let clock = Clock::new();
+        let mut next = details(4);
+        next.layout = panel::PanelLayout::Playlist(Vec::new());
+        let mut body = AlbumBody::new(AlbumKey(1), next.clone(), Time(0.0));
+        body.cursor = 2;
+        let removed = next.tracks.remove(1);
+        body.reorder(&next, &clock, Time(1.0));
+        body.refresh(next.clone());
+        assert_eq!(body.cursor, 1);
+        assert_eq!(body.row_offset(0, Time(1.0)), 0.0);
+        assert_eq!(body.row_offset(1, Time(1.0)), 1.0);
+
+        let now = Time(1.06);
+        let remaining = body.row_offset(1, now);
+        assert!((0.0..1.0).contains(&remaining));
+        next.tracks.insert(2, removed);
+        body.reorder(&next, &clock, now);
+        assert_eq!(body.row_offset(1, now), remaining);
+        assert_eq!(body.row_offset(2, now), 0.0);
+        assert!((body.row_offset(3, now) - (remaining - 1.0)).abs() < 0.001);
+        assert_eq!(body.row_offset(3, Time(2.0)), 0.0);
+    }
+
+    #[test]
+    fn bulk_removal_limits_travel_to_the_extra_painted_rows() {
+        let clock = Clock::new();
+        let mut next = details(200);
+        let mut body = AlbumBody::new(AlbumKey(1), next.clone(), Time(0.));
+        next.tracks.drain(0..150);
+        body.reorder(&next, &clock, Time(1.));
+        assert_eq!(body.row_offset(0, Time(1.)), AlbumBody::EDIT_MARGIN as f32);
+        assert_eq!(body.row_offset(0, Time(2.)), 0.);
+    }
+
+    #[test]
+    fn playlist_paging_and_tail_removal_do_not_start_motion() {
+        let clock = Clock::new();
+        let mut body = AlbumBody::new(AlbumKey(1), details(20), Time(0.0));
+        let now = Time(1.0);
+        let page = details(200);
+        body.reorder(&page, &clock, now);
+        assert!(body.row_motion.done(now));
+        body.refresh(page);
+        body.reorder(&details(10), &clock, now);
+        assert!(body.row_motion.done(now));
+        assert!(body.row_offsets.is_empty());
     }
 
     #[test]

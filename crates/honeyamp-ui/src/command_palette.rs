@@ -268,8 +268,17 @@ impl RowHighlight {
         if index == old.index && top == old.top.target() && height == old.height.target() {
             return old;
         }
-        if index.abs_diff(old.index) != 1 || (top == old.top.value(now) && height == old.height.value(now)) {
+        if index.abs_diff(old.index) != 1 {
             return snap;
+        }
+        old.slide(index, top, height, clock, now)
+    }
+
+    /// A page key can cross several visible rows without wrapping.
+    pub(crate) fn slide(self, index: usize, top: f32, height: f32, clock: &Clock, now: Time) -> Self {
+        let old = self;
+        if clock.reduce_motion() || (top == old.top.value(now) && height == old.height.value(now)) {
+            return Self { index, top: Tween::fixed(top), height: Tween::fixed(height) };
         }
         let motion = Motion { seconds: 0.105, moves: true, ..Motion::POPUP_SHOW };
         Self {
@@ -280,7 +289,7 @@ impl RowHighlight {
     }
 
     pub(crate) fn paint(self, now: Time, color: Rgba, window: &Window, cx: &App) -> gpui::Div {
-        if !self.top.done(now) {
+        if !self.top.done(now) || !self.height.done(now) {
             crate::debug::animate(window, cx, "row highlight");
         }
         div().absolute().top(px(self.top.value(now))).h(px(self.height.value(now))).rounded(px(11.0)).bg(color)
@@ -790,6 +799,20 @@ mod tests {
         assert!(redraw.top.done(Time(1.15)));
         assert_eq!(redraw.top.value(Time(1.15)), 0.0);
         assert_eq!(redraw.height.value(Time(1.15)), ROW);
+    }
+
+    #[test]
+    fn a_page_step_can_travel_between_non_adjacent_rows_without_changing_wrap_behavior() {
+        let mut clock = Clock::new();
+        let now = Time(0.);
+        let first = RowHighlight::follow(None, 0, 0., ROW, &clock, now);
+        let slide = first.slide(5, 200., ROW + 10., &clock, now);
+        let turn = Time(0.04);
+        let y = slide.top.value(turn);
+        assert!(y > 0. && y < 200.);
+        assert_eq!(slide.slide(0, 0., ROW, &clock, turn).top.value(turn), y);
+        clock.set_reduce_motion(true);
+        assert_eq!(slide.slide(0, 0., ROW, &clock, turn).top.value(turn), 0.);
     }
 
     #[test]

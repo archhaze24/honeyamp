@@ -297,11 +297,13 @@ impl MainWindow {
                         original.sync_grids(&main.grid, window, cx);
                     }
                     let page = hit.page(original)?;
+                    let first = loc.page.items.len();
                     hit.extend(page, &mut loc.page.items);
                     let more = hit.next(original).is_some();
                     if turn == 127 && more {
                         hit.failed = true;
                     }
+                    loc.fade_appended_rows(first, Clock::global(cx));
                     loc.sync_grids(&main.grid, window, cx);
                     main.center.update(cx, |_, cx| cx.notify());
                     Some(more)
@@ -549,6 +551,37 @@ mod tests {
             assert_eq!(hit.rows, [expected], "{query}");
             assert_eq!(hit.folded.len(), page.items.len());
         }
+    }
+
+    #[test]
+    fn scan_fades_only_new_matching_rows_and_preserves_the_fade_on_a_miss() {
+        let clock = super::Clock::new();
+        let mut page: Page = serde_json::from_value(json!({"items":[
+            {"id":"a","kind":"track","title":"Sky"},
+            {"id":"b","kind":"track","title":"Sea"}
+        ]}))
+        .unwrap();
+        let mut hit = Matches::edited("sky".into(), None);
+        let mut results = page.clone();
+        results.items.clear();
+        hit.extend(&page, &mut results.items);
+        let mut loc = super::Location {
+            request: super::Request::Detail { id: "list".into(), cursor: None },
+            page: results,
+            cursor: 0,
+            native: Default::default(),
+        };
+        for index in [0, 1] {
+            page.items.push(page.items[index].clone());
+            let first = loc.page.items.len();
+            hit.extend(&page, &mut loc.page.items);
+            loc.fade_appended_rows(first, &clock);
+            assert_eq!(loc.native.appended.map(|(first, _)| first), Some(1));
+        }
+        loc.native.appended = None;
+        loc.page.layout = super::Layout::Grid;
+        loc.fade_appended_rows(1, &clock);
+        assert!(loc.native.appended.is_none());
     }
 
     #[test]
