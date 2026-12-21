@@ -24,6 +24,9 @@ pub struct LetterIndex {
 }
 
 impl LetterIndex {
+    /// Full width of the strip in logical pixels.
+    pub const WIDTH: f32 = 24.0;
+
     /// An index with the given entries: letters, or a short label for a range
     /// such as `А–Я`.
     pub fn new(entries: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
@@ -80,7 +83,7 @@ impl RenderOnce for LetterIndex {
         let current = self.current;
         let on_select = self.on_select;
         div()
-            .w(px(24.0))
+            .w(px(Self::WIDTH))
             .h_full()
             .flex()
             .flex_col()
@@ -118,7 +121,7 @@ impl RenderOnce for LetterIndex {
                     .items_center()
                     .justify_center()
                     .rounded_full()
-                    .cursor_pointer()
+                    .when(on_select.is_some(), |entry| entry.cursor_pointer())
                     .when(wide, |entry| entry.text_size(px(9.0)))
                     .child(crate::fades::LiveLabel::new("initial", label));
                 let rest = crate::tint::mix(if wide { palette.text_3 } else { palette.text_4 }, hover, amount);

@@ -606,6 +606,40 @@ impl EmptyAction {
     }
 }
 
+struct LetterRail {
+    shown: Tween,
+    settled_once: bool,
+    outgoing: Vec<(SharedString, usize)>,
+    current: Option<usize>,
+}
+
+impl LetterRail {
+    fn new() -> Self {
+        Self { shown: Tween::fixed(0.0), settled_once: false, outgoing: Vec::new(), current: None }
+    }
+
+    fn width(&self, opacity: f32) -> f32 {
+        // Reserve full width on first layout so a warm library doesn't briefly
+        // show an extra column while the letters fade in.
+        LetterIndex::WIDTH * if self.settled_once { opacity } else { 1.0 }
+    }
+
+    fn update(&mut self, visible: bool, current: Option<usize>, clock: &Clock, now: Time) -> f32 {
+        let target = f32::from(visible);
+        if self.shown.target() != target {
+            self.settled_once |= !visible;
+            self.shown = clock.tween_at(now, self.shown.value(now), target, Motion { moves: true, ..Motion::FADE });
+        }
+        if visible {
+            self.current = current;
+        }
+        if visible || self.shown.done(now) {
+            self.outgoing.clear();
+        }
+        self.shown.value(now)
+    }
+}
+
 /// The album grid with the letter index beside it, and a message while there is no
 /// library. (The command palette, notes and errors float over the whole window, over
 /// the full-screen lyrics too.)
@@ -617,8 +651,7 @@ pub(crate) struct CenterView {
     grid: Entity<AlbumGrid>,
     selection: selection::SelectionBar,
     /// Whether the letter index shows, and its fade.
-    index_visible: bool,
-    index_shown: Tween,
+    rail: LetterRail,
     index_generation: usize,
     view_shown: Tween,
     empty: Option<EmptyAction>,
@@ -681,8 +714,7 @@ impl CenterView {
             source: None,
             source_swipe: honeyamp_ui::motion::SwipeFeedback::content(56.),
             selection: selection::SelectionBar::new(),
-            index_visible: false,
-            index_shown: Tween::fixed(0.0),
+            rail: LetterRail::new(),
             index_generation: 0,
             view_shown: Tween::fixed(1.0),
             empty: None,
@@ -722,6 +754,7 @@ impl CenterView {
         // Start its highlights at the restored row, with fresh slot animations.
         self.mark = LetterMark { top: self.grid.read(cx).top_tiles(now), picked: None };
         self.index_generation += 1;
+        self.rail = LetterRail::new();
     }
 
     /// Says how many library folders the config lists, for the message shown while
@@ -736,7 +769,10 @@ impl CenterView {
     /// Sets the entries of the letter index, each with the place of its first tile.
     pub(crate) fn set_letters(&mut self, letters: Vec<(SharedString, usize)>, cx: &mut Context<Self>) {
         if self.letters != letters {
-            self.letters = letters;
+            let old = std::mem::replace(&mut self.letters, letters);
+            if old.len() > 1 && self.letters.len() <= 1 && self.rail.shown.target() > 0.0 {
+                self.rail.outgoing = old;
+            }
             self.mark.forget();
             cx.notify();
         }
@@ -827,37 +863,41 @@ impl Render for CenterView {
         let starts = self.starts();
         let letter = self.mark.current(&starts);
         let entity = cx.entity();
-        // The index fades in when it appears (its entries are gone when it goes).
         let index_visible = self.letters.len() > 1 && !empty;
-        if index_visible != self.index_visible {
-            self.index_visible = index_visible;
-            let clock = Clock::global(cx);
-            self.index_shown =
-                if index_visible { clock.tween_at(frame.now, 0.0, 1.0, Motion::FADE) } else { Tween::fixed(0.0) };
-        }
-        let index_shown = self.index_shown.value(frame.now);
-        if !self.index_shown.done(frame.now) {
+        let index_shown = self.rail.update(index_visible, letter, Clock::global(cx), frame.now);
+        if !self.rail.shown.done(frame.now) {
             honeyamp_ui::debug::animate(window, cx, "letter index");
         }
         if !self.view_shown.done(frame.now) {
             honeyamp_ui::debug::animate(window, cx, "view switch");
         }
-        let index = index_visible.then(|| {
+        let index = (index_visible || index_shown > 0.0).then(|| {
             let rail = div().id(("letter-index", self.index_generation));
-            rail.flex_none().pt(px(4.0)).pb(px(theme::size::GAP)).opacity(index_shown).child(
-                LetterIndex::new(self.letters.iter().map(|(letter, _)| letter.clone()))
-                    .current(letter)
-                    .height(f32::from(window.viewport_size().height) - 200.0)
-                    .on_select(move |entry, _, cx| {
-                        if let Some(start) = starts.get(entry).copied() {
-                            entity.update(cx, |this, cx| {
-                                this.mark.pick(entry, Clock::global(cx).now());
-                                cx.emit(CenterEvent::LetterPicked(start));
-                                cx.notify();
-                            });
-                        }
-                    }),
-            )
+            let entries = if self.rail.outgoing.is_empty() { &self.letters } else { &self.rail.outgoing };
+            let strip = LetterIndex::new(entries.iter().map(|(letter, _)| letter.clone()))
+                .current(self.rail.current)
+                .height(f32::from(window.viewport_size().height) - 200.0);
+            // A departing label no longer points at a row in the filtered grid.
+            let strip = if index_visible {
+                strip.on_select(move |entry, _, cx| {
+                    if let Some(start) = starts.get(entry).copied() {
+                        entity.update(cx, |this, cx| {
+                            this.mark.pick(entry, Clock::global(cx).now());
+                            cx.emit(CenterEvent::LetterPicked(start));
+                            cx.notify();
+                        });
+                    }
+                })
+            } else {
+                strip
+            };
+            rail.flex_none()
+                .pt(px(4.0))
+                .pb(px(theme::size::GAP))
+                .w(px(self.rail.width(index_shown)))
+                .overflow_hidden()
+                .opacity(index_shown)
+                .child(strip)
         });
 
         let selection = self.selection.render(&self.grid, &frame, window, cx);
@@ -1181,6 +1221,27 @@ impl Render for NowPlayingView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_disappearing_letter_index_retains_its_mark_and_reverses_in_place() {
+        let mut clock = Clock::new();
+        let mut rail = LetterRail::new();
+        rail.update(true, Some(1), &clock, Time(0.0));
+        assert_eq!(rail.width(0.0), LetterIndex::WIDTH);
+        rail.outgoing = vec![("A".into(), 0), ("B".into(), 1)];
+        assert_eq!(rail.update(false, None, &clock, Time(1.0)), 1.0);
+        let now = Time(1.04);
+        let middle = rail.update(false, None, &clock, now);
+        assert!((0.01..0.99).contains(&middle));
+        assert_eq!(rail.width(middle), LetterIndex::WIDTH * middle);
+        assert_eq!(rail.current, Some(1));
+        assert_eq!(rail.outgoing.len(), 2);
+        assert_eq!(rail.update(true, Some(0), &clock, now), middle);
+        assert!(rail.outgoing.is_empty());
+        assert_eq!(rail.current, Some(0));
+        clock.set_reduce_motion(true);
+        assert_eq!(rail.update(false, None, &clock, Time(2.0)), 0.0);
+    }
 
     #[test]
     fn only_newly_visible_title_controls_fade_in() {

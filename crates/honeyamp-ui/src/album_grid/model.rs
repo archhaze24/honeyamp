@@ -950,18 +950,13 @@ impl Model {
         clock: &Clock,
         now: Time,
     ) {
-        // Ranking can change even when the number of results stays the same.
-        let animate = (filtered || self.filter_generation.is_some())
+        let filtering = (filtered || self.filter_generation.is_some())
             && view.eq_ignore_ascii_case(&self.view)
-            && !clock.reduce_motion()
             && !self.albums.is_empty()
-            && !albums.is_empty()
-            && !self.same_order(&albums);
-        let origins = animate.then(|| self.tile_origins(now));
+            && !albums.is_empty();
+        let origins = if filtering { self.filter_origins(&albums, clock, now) } else { Vec::new() };
         self.set_filtered_view_albums(view, albums, generation, filtered, now);
-        if let Some(origins) = origins {
-            self.move_tiles(origins, true, clock, now);
-        }
+        self.move_tiles(origins, true, clock, now);
     }
 
     /// The same view with a live filter applied or cleared. Hold the covers it was
@@ -2631,10 +2626,29 @@ impl Model {
         GridLayout::new(self.metrics, self.albums.len(), cols, width, height, panels)
     }
 
-    pub(super) fn insert_playlist(&mut self, albums: Vec<GridAlbum>, key: AlbumKey, clock: &Clock, now: Time) {
-        let origins = self.tile_origins(now);
-        self.replace_albums(albums, Some(key), now);
-        self.move_tiles(origins, false, clock, now);
+    pub(super) fn update_playlists(
+        &mut self,
+        albums: Vec<GridAlbum>,
+        target: Option<AlbumKey>,
+        clock: &Clock,
+        now: Time,
+    ) {
+        let inserted = target.is_some_and(|key| self.index_of(key).is_none());
+        // The last tile creates a playlist. Don't animate from it on first load.
+        let origins = if inserted {
+            self.tile_origins(now)
+        } else if self.albums.len() > 1 {
+            self.filter_origins(&albums, clock, now)
+        } else {
+            Vec::new()
+        };
+        self.replace_albums(albums, target, now);
+        self.move_tiles(origins, !inserted, clock, now);
+    }
+
+    fn filter_origins(&self, albums: &[GridAlbum], clock: &Clock, now: Time) -> Vec<(AlbumKey, Place)> {
+        // Ranking can change even when the number of results stays the same.
+        if clock.reduce_motion() || self.same_order(albums) { Vec::new() } else { self.tile_origins(now) }
     }
 
     fn tile_origins(&self, now: Time) -> Vec<(AlbumKey, Place)> {
@@ -3487,12 +3501,28 @@ mod tests {
         let (mut model, clock) = grid();
         model.set_albums(albums([1, 2, 99]), Time(0.0));
         model.select(2, &clock, Time(1.0));
-        model.insert_playlist(albums([1, 2, 3, 99]), AlbumKey(3), &clock, Time(2.0));
+        model.update_playlists(albums([1, 2, 3, 99]), Some(AlbumKey(3)), &clock, Time(2.0));
         assert!(model.reflow_from.contains_key(&3));
         assert!(!model.reflow_from.contains_key(&2));
         assert_eq!(model.selected_key(), Some(AlbumKey(3)));
         assert_eq!(model.ring.0.value(Time(2.0)), 0.0);
         assert_eq!(model.ring.1.value(Time(2.0)), 0.0);
+    }
+
+    #[test]
+    fn playlist_filter_moves_the_create_tile_without_stealing_selection() {
+        let (mut model, clock) = grid();
+        model.set_albums(albums([99]), Time(0.0));
+        model.update_playlists(albums([1, 2, 99]), None, &clock, Time(1.0));
+        assert!(model.reflow.done(Time(1.0)));
+        model.select(1, &clock, Time(1.0));
+        let now = Time(2.0);
+        let old = model.visible_places(now);
+        model.update_playlists(albums([2, 99]), None, &clock, now);
+        assert_eq!(model.selected_key(), Some(AlbumKey(2)));
+        assert_eq!(model.reflow_place(1, old[1].1, now).0.left, old[2].1.left);
+        model.update_playlists(albums([2, 99]), None, &clock, Time(2.1));
+        assert!(model.reflow.done(Time(2.15)));
     }
 
     #[test]

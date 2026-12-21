@@ -70,7 +70,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 ### Changed
 
 - In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items.
-- When you filter your local library, nearby covers slide into place as you type. In a music service's list, new matches fade in as more results arrive.
+- When you filter local albums or playlists, nearby covers slide into place as you type. The alphabet strip fades out when the results fit under one letter. In a music service's list, new matches fade in as more results arrive.
 - In open playlists, tracks slide into place when you add or remove a song.
 - The keyboard highlight moves between lyric lines, track links and rows in the list of marked tracks and albums. In music services, artist links and search tabs change color gradually on hover.
 - On a music service's track page, the keyboard highlight moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the queue.

@@ -1074,10 +1074,8 @@ impl AlbumGrid {
         self.initial_covers = None;
         let playlist = self.playlist_editing;
         self.apply(cx, |model, clock| {
-            if let Some(key) =
-                target.filter(|key| playlist && model.index_of(*key).is_none() && !model.albums.is_empty())
-            {
-                model.insert_playlist(albums, key, clock, clock.now());
+            if playlist && !model.albums.is_empty() {
+                model.update_playlists(albums, target, clock, clock.now());
             } else {
                 model.replace_albums(albums, target, clock.now());
             }
