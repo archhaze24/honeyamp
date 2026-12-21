@@ -117,12 +117,12 @@ impl Store {
         Ok(db)
     }
 
-    fn size(&self) -> io::Result<u64> {
+    // Both Settings actions run on a worker and can wait for a download or
+    // startup trim. Neither needs schema setup or the short playback timeout.
+    fn existing_cache(&self) -> io::Result<Option<Connection>> {
         if !self.path.try_exists()? {
-            return Ok(0);
+            return Ok(None);
         }
-        // Settings can wait for a writer on their worker. Don't run schema
-        // setup or use the short playback timeout just to count bytes.
         let db = Connection::open(&*self.path).map_err(io::Error::other)?;
         db.busy_timeout(std::time::Duration::from_secs(5)).map_err(io::Error::other)?;
         // The first download may have created the file but not the table yet.
@@ -131,15 +131,17 @@ impl Store {
                 row.get(0)
             })
             .map_err(io::Error::other)?;
-        if !initialized {
-            return Ok(0);
-        }
+        Ok(initialized.then_some(db))
+    }
+
+    fn size(&self) -> io::Result<u64> {
+        let Some(db) = self.existing_cache()? else { return Ok(0) };
         total(&db).map_err(io::Error::other)
     }
 
     fn clear(&self) -> io::Result<()> {
-        if self.path.try_exists()? {
-            self.open()?.execute("DELETE FROM entries", []).map_err(io::Error::other)?;
+        if let Some(db) = self.existing_cache()? {
+            db.execute("DELETE FROM entries", []).map_err(io::Error::other)?;
         }
         Ok(())
     }
@@ -235,14 +237,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn measuring_an_empty_cache_does_not_initialize_it() {
+    fn measuring_or_clearing_an_empty_cache_does_not_initialize_it() {
         let root = tempfile::tempdir().unwrap();
         let cache = MediaCache::new(root.path(), 1);
         std::fs::create_dir_all(cache.audio.path.parent().unwrap()).unwrap();
         let db = Connection::open(&*cache.audio.path).unwrap();
         assert_eq!(cache.usage().unwrap(), CacheUsage::default());
+        cache.clear(CacheKind::All).unwrap();
+        assert!(!cache.metadata.path.exists());
         let objects: i64 = db.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get(0)).unwrap();
         assert_eq!(objects, 0);
+    }
+
+    #[test]
+    fn clearing_audio_waits_for_a_writer_and_keeps_metadata() {
+        use std::time::Duration;
+        let root = tempfile::tempdir().unwrap();
+        let cache = MediaCache::new(root.path(), 1);
+        assert!(cache.audio.put(&[1; 32], b"abc"));
+        assert!(cache.metadata.put(&[2; 32], b"art"));
+        let db = cache.audio.open().unwrap();
+        db.execute_batch("BEGIN IMMEDIATE; UPDATE entries SET used=used+1;").unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let worker = cache.clone();
+        let clear = std::thread::spawn(move || tx.send(worker.clear(CacheKind::Audio)).unwrap());
+        assert!(matches!(rx.recv_timeout(Duration::from_millis(400)), Err(std::sync::mpsc::RecvTimeoutError::Timeout)));
+        db.execute_batch("COMMIT").unwrap();
+        rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        clear.join().unwrap();
+        assert_eq!(cache.usage().unwrap(), CacheUsage { audio_bytes: 0, metadata_bytes: 3 });
     }
 
     #[test]

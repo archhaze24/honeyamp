@@ -91,6 +91,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Clearing the media cache in Settings now waits for an active write to finish, for up to five seconds.
 - Closing an album or playlist disables its buttons immediately. The player ignores clicks from a previous playlist instead of playing the same row in the new one.
 - The heart beside the current track stays aligned when you narrow the window until the title disappears.
 - When a plugin controls playback on another device, two quick presses of Play/Pause toggle playback twice. Repeated skips forward or back by a few seconds add up.
@@ -119,7 +120,8 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Opening a playlist loads missing track details from its music source. Full-screen lyrics show the artist for each upcoming track.
 - Opening a local search result switches to your local library. Shortcuts in the music service tab no longer edit a hidden selection.
 - With no tracks marked, pressing `x` on an off-screen playlist track shows it before a second press removes it.
-- Settings show the target version before you restore a plugin. Choosing **Check for updates** for a catalog disables revoked versions and plugins that depend on them without a preview, even if you close Settings. If this disables your music service, honeyamp switches to **Local library**. You can use local music until you [install a supported version and enable the affected plugins](docs/plugins.md#connect-a-plugin-catalog).
+- Settings show the target version before you restore a plugin.
+- Updating honeyamp does not refresh plugin catalogs. When you choose **Check for updates** for a catalog, you cannot preview which plugins will stop working. The check disables revoked versions and plugins that depend on them, even if you close Settings. If this disables your music service, honeyamp switches to **Local library** until you [install a supported version and enable the affected plugins](docs/plugins.md#connect-a-plugin-catalog) or select another service.
 - The outline around the selected control follows settings dialogs, menus and setup pages as they slide into view.
 - On tracks without lyrics, press `b` in the full-screen lyrics view to toggle spectrum bars without moving the cover.
 - The catalog no longer offers the bundled versions of LRCLIB and Artist Pictures for download.
