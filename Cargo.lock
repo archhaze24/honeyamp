@@ -2774,6 +2774,7 @@ dependencies = [
  "honeyamp-core",
  "honeyamp-i18n",
  "honeyamp-plugins",
+ "honeyamp-search",
  "honeyamp-ui",
  "ksni",
  "libc",

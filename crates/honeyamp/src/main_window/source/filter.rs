@@ -2,17 +2,36 @@
 //! The live, unfiltered location stays just below the results in navigation history.
 use super::*;
 
+pub(super) type Prefetch = (Request, async_channel::Receiver<Result<Reply, String>>);
+
 #[derive(Default)]
 pub(super) struct Matches {
     pub query: String,
     rows: Vec<usize>,
     panel: bool,
     scanned: usize,
+    folded: Vec<String>,
     failed: bool,
     scanning: std::sync::Weak<()>,
 }
 
 impl Matches {
+    // The scan belongs to the list. Editing only changes which loaded rows match.
+    fn edited(query: String, previous: Option<&mut Self>) -> Self {
+        let Some(previous) = previous else { return Self { query, ..Default::default() } };
+        Self {
+            query,
+            failed: previous.failed,
+            scanning: previous.scanning.clone(),
+            folded: std::mem::take(&mut previous.folded),
+            ..Default::default()
+        }
+    }
+
+    fn can_scan(&self) -> bool {
+        !self.failed && self.scanning.upgrade().is_none()
+    }
+
     fn page<'a>(&self, original: &'a Location) -> Option<&'a Page> {
         if self.panel { Some(&original.native.panel.as_ref()?.1) } else { Some(&original.page) }
     }
@@ -22,11 +41,18 @@ impl Matches {
     }
 
     fn extend(&mut self, page: &Page, output: &mut Vec<Item>) {
-        let query = self.query.to_lowercase();
-        let words: Vec<_> = query.split_whitespace().collect();
+        let readings = honeyamp_search::list_readings(&self.query);
+        let words: Vec<Vec<_>> = readings.iter().map(|text| text.split_whitespace().collect()).collect();
         for (index, item) in page.items.iter().enumerate().skip(self.scanned) {
-            let text = format!("{} {}", item.title, item.subtitle.as_deref().unwrap_or_default()).to_lowercase();
-            if words.iter().all(|word| text.contains(word)) {
+            if index == self.folded.len() {
+                let mut text = honeyamp_search::fold(&item.title);
+                if let Some(subtitle) = &item.subtitle {
+                    text.push(' ');
+                    text.push_str(&honeyamp_search::fold(subtitle));
+                }
+                self.folded.push(text);
+            }
+            if words.iter().any(|reading| reading.iter().all(|word| self.folded[index].contains(word))) {
                 self.rows.push(index);
                 output.push(item.clone());
             }
@@ -36,6 +62,15 @@ impl Matches {
 }
 
 impl Browser {
+    pub(super) fn take_filter_prefetch(&mut self) -> Option<Prefetch> {
+        if self.pending.is_some() {
+            return None;
+        }
+        let loc = self.current.as_ref()?;
+        let next = if loc.native.panel.is_some() { loc.more_tracks() } else { loc.next() }?;
+        self.prefetch_page.take().filter(|(req, _)| *req == next)
+    }
+
     pub(super) fn matches(&self) -> Option<&Matches> {
         self.current.as_ref()?.native.filter.as_deref()
     }
@@ -126,19 +161,17 @@ impl MainWindow {
             self.continue_filter(cx);
             return true;
         }
-        let scan = self.source.matches().and_then(|m| m.scanning.upgrade());
+        let previous = self.source.current.as_mut().and_then(|loc| loc.native.filter.as_deref_mut());
+        let mut hit = Matches::edited(query, previous);
         self.restore_list(cx);
-        if scan.is_none() {
+        let mut prefetch = None;
+        if hit.scanning.upgrade().is_none() {
+            prefetch = self.source.take_filter_prefetch();
             self.source.cancel_requests();
             self.source.position = None;
         }
         let Some(original) = self.source.current.take() else { return false };
-        let mut hit = Matches {
-            query,
-            panel: original.native.panel.is_some(),
-            scanning: scan.as_ref().map(Arc::downgrade).unwrap_or_default(),
-            ..Default::default()
-        };
+        hit.panel = original.native.panel.is_some();
         let page = hit.page(&original).expect("current list");
         let mut results = Page {
             items: Vec::new(),
@@ -167,21 +200,33 @@ impl MainWindow {
         self.source.current = Some(loc);
         self.source.artwork.invalidate_rows();
         self.center.update(cx, |_, cx| cx.notify());
-        self.continue_filter(cx);
+        self.scan_filter(prefetch, cx);
         true
+    }
+
+    pub(super) fn retry_filter(&mut self, cx: &mut Context<Self>) {
+        let Some(hit) = self.source.current.as_mut().and_then(|loc| loc.native.filter.as_mut()) else { return };
+        if hit.failed {
+            hit.failed = false;
+            self.continue_filter(cx);
+            self.center.update(cx, |_, cx| cx.notify());
+        }
     }
 
     // One sequential scan per list. Editing the query reuses all pages and the in-flight request.
     pub(super) fn continue_filter(&mut self, cx: &mut Context<Self>) {
+        self.scan_filter(None, cx);
+    }
+
+    fn scan_filter(&mut self, mut prefetch: Option<Prefetch>, cx: &mut Context<Self>) {
         let Some(id) = self.source.selected.clone() else { return };
         let Some(original) = self.source.history.last() else { return };
         let Some(hit) = self.source.current.as_mut().and_then(|loc| loc.native.filter.as_mut()) else { return };
-        if hit.scanning.upgrade().is_some() || hit.next(original).is_none() {
+        if !hit.can_scan() || hit.next(original).is_none() {
             return;
         }
         let token = Arc::new(());
         hit.scanning = Arc::downgrade(&token);
-        hit.failed = false;
         let Some(handle) = app::main_window(cx) else { return };
         cx.spawn(async move |this, cx| {
             for turn in 0..128 {
@@ -194,6 +239,14 @@ impl MainWindow {
                         return None;
                     }
                     let req = hit.next(s.history.last()?)?;
+                    if let Some((_, receive)) = prefetch.take().filter(|(sent, _)| *sent == req) {
+                        return Some((
+                            req,
+                            cx.background_spawn(
+                                async move { receive.recv().await.map_err(|error| error.to_string())? },
+                            ),
+                        ));
+                    }
                     let job = api::source_job(id.clone(), req.clone(), None, cx);
                     Some((req, cx.background_spawn(async move { job() })))
                 }) else {
@@ -407,14 +460,10 @@ pub(super) fn scope_bar(
     }
     if source.scan_failed() {
         let main = owner.clone();
-        bar = bar.child(honeyamp_ui::controls::Button::new("retry-list", tr("playlist-retry")).on_click(
-            move |_, _, cx| {
-                main.update(cx, |main, cx| {
-                    main.continue_filter(cx);
-                    main.center.update(cx, |_, cx| cx.notify());
-                })
-            },
-        ));
+        bar = bar.child(
+            honeyamp_ui::controls::Button::new("retry-list", tr("playlist-retry"))
+                .on_click(move |_, _, cx| main.update(cx, |main, cx| main.retry_filter(cx))),
+        );
     }
     let bar = bar.when_some(source.scan_status(), |bar, status| {
         bar.child(div().flex_1().min_w_0().truncate().text_right().child(status))
@@ -445,6 +494,45 @@ mod tests {
         assert_eq!(super::pill_bounds(list, catalog, 1.), catalog);
         assert_eq!(super::pill_bounds(list, catalog, 0.5), button(55., 110.));
         assert_eq!(super::pill_bounds(list, catalog, 0.25), super::pill_bounds(catalog, list, 0.75));
+    }
+
+    #[test]
+    fn typing_reuses_the_scan_and_never_retries_a_failed_page() {
+        let token = std::sync::Arc::new(());
+        let mut hit = Matches { scanning: std::sync::Arc::downgrade(&token), ..Default::default() };
+        hit = Matches::edited("sea".into(), Some(&mut hit));
+        assert!(!hit.can_scan());
+        drop(token);
+        assert!(hit.can_scan());
+        hit.failed = true;
+        let page: Page = serde_json::from_value(json!({"items":[
+            {"id":"a","kind":"track","title":"Sky"}
+        ]}))
+        .unwrap();
+        let mut revised = Matches::edited("sky".into(), Some(&mut hit));
+        revised.extend(&page, &mut Vec::new());
+        assert_eq!(revised.rows, [0]);
+        assert!(!revised.can_scan());
+        assert!(Matches::edited("sky".into(), None).can_scan());
+    }
+
+    #[test]
+    fn list_filter_reuses_folded_titles_and_reads_both_keyboard_layouts() {
+        let page: Page = serde_json::from_value(json!({"items":[
+            {"id":"a","kind":"track","title":"Jóga","subtitle":"Björk"},
+            {"id":"b","kind":"track","title":"Ёлка"},
+            {"id":"c","kind":"track","title":"Radiohead"},
+            {"id":"d","kind":"track","title":"!!!"}
+        ]}))
+        .unwrap();
+        let mut hit = Matches::default();
+        for (query, expected) in [("bjork joga", 0), ("елка", 1), ("tkrf", 1), ("кфвшщруфв", 2), ("!!!", 3)]
+        {
+            hit = Matches::edited(query.into(), Some(&mut hit));
+            hit.extend(&page, &mut Vec::new());
+            assert_eq!(hit.rows, [expected], "{query}");
+            assert_eq!(hit.folded.len(), page.items.len());
+        }
     }
 
     #[test]

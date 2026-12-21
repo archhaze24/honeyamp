@@ -7,6 +7,25 @@ use crate::names::Kind;
 use crate::rank::{PER_MILLE, Tier};
 use crate::translit::{keeps_every_sound, key, romanize};
 
+fn other_layouts(text: &str) -> [Option<String>; 3] {
+    [to_us(text, RussianLayout::Pc), to_us(text, RussianLayout::Mac), to_russian(text)]
+}
+
+/// Folded alternatives for a plain list filter, without interpreting field syntax.
+/// Avoid guessing the layout from a single letter or a punctuation key.
+pub fn list_readings(text: &str) -> Vec<String> {
+    let mut readings = vec![fold(text)];
+    if text.chars().filter(|c| c.is_alphabetic()).nth(1).is_some() {
+        for alternate in other_layouts(text).into_iter().flatten() {
+            let folded = fold(&alternate);
+            if !folded.is_empty() && !readings.contains(&folded) {
+                readings.push(folded);
+            }
+        }
+    }
+    readings
+}
+
 /// Longest query that is looked at, in characters; the rest is ignored.
 pub const MAX_QUERY_CHARS: usize = 256;
 /// Words of a query that take part in name matching.
@@ -407,7 +426,7 @@ impl Query {
             readings.push((typed.clone(), Interpretation::AsTyped, AS_TYPED));
         }
         // The other layout is read from the raw text: its punctuation keys are letters.
-        let converted = [to_us(&text, RussianLayout::Pc), to_us(&text, RussianLayout::Mac), to_russian(&text)];
+        let converted = other_layouts(&text);
         for reading in converted.into_iter().flatten() {
             let folded = fold(&reading);
             if !folded.is_empty() && readings.iter().all(|known| known.0 != folded) {

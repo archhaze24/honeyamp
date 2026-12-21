@@ -146,6 +146,8 @@ pub(super) struct Browser {
     current: Option<Location>,
     history: Vec<Location>,
     prefetch: bool,
+    // A list filter may take over the next page before its request completes.
+    prefetch_page: Option<filter::Prefetch>,
     resolving: bool,
     loading: honeyamp_ui::loading::Loading<(AlbumKey, Option<usize>)>,
     loading_revision: Option<u64>,
@@ -335,6 +337,7 @@ impl Browser {
     }
 
     fn cancel_requests(&mut self) {
+        self.prefetch_page = None;
         self.release = None;
         if let Some(loc) = &mut self.current {
             loc.native.after_load = None;
@@ -835,12 +838,19 @@ impl MainWindow {
         let job = api::source_job(id.clone(), req.clone(), None, cx);
         let handle = self.window_handle;
         let (tx, rx) = async_channel::bounded(1);
+        let forward = (self.source.prefetch && action.is_none()).then(|| {
+            let (send, receive) = async_channel::bounded(1);
+            self.source.prefetch_page = Some((req.clone(), receive));
+            send
+        });
         if let Err(e) = std::thread::Builder::new().name("music-source".into()).spawn(move || {
             let position = describe.then(position::Position::load).flatten();
             let result = local.map_or_else(job, Ok);
             let _ = tx.try_send((result, position, history.and_then(|rx| rx.recv().ok())));
         }) {
             self.source.busy = false;
+            self.source.prefetch_page = None;
+            self.source.prefetch = false;
             self.notify_error(e.to_string(), cx);
             return;
         }
@@ -851,11 +861,17 @@ impl MainWindow {
                 let _ = this.update(cx, |this, cx| {
                     this.source.busy = false;
                     this.source.prefetch = false;
+                    this.source.prefetch_page = None;
                     if let Some((next, action)) = this.source.pending.take() {
                         this.fetch_source_at(next, action, cx);
                         return;
                     }
-                    if this.source.generation != generation || api::selected_source(cx).as_ref() != Some(&id) {
+                    let same_source = api::selected_source(cx).as_ref() == Some(&id);
+                    if this.source.generation != generation || !same_source {
+                        // Only the filter that claimed this request still holds a receiver.
+                        if same_source && let Some(send) = forward {
+                            let _ = send.try_send(result);
+                        }
                         this.center.update(cx, |_, cx| cx.notify());
                         return;
                     }
@@ -1199,6 +1215,7 @@ impl MainWindow {
     pub(super) fn source_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.source.position = None;
         if self.filter_source_list(window, cx) {
+            self.retry_filter(cx);
             self.focus_grid(window, cx);
             return;
         }
@@ -2381,6 +2398,30 @@ mod tests {
             cursor,
             native: Default::default(),
         }
+    }
+
+    #[test]
+    fn filtering_can_claim_only_the_pending_page_of_this_list() {
+        let mut b = browser();
+        let mut loc = location(0);
+        loc.request = Request::Browse { tab: "liked".into(), cursor: None };
+        loc.page.next_cursor = Some("next".into());
+        let req = loc.next().unwrap();
+        b.current = Some(loc);
+        let (send, receive) = async_channel::bounded(1);
+        b.prefetch_page = Some((req.clone(), receive));
+        let (claimed, pending) = b.take_filter_prefetch().unwrap();
+        b.cancel_requests();
+        assert_eq!(claimed, req);
+        assert!(b.take_filter_prefetch().is_none());
+        send.try_send(Err("offline".into())).unwrap();
+        assert_eq!(pending.try_recv().unwrap().unwrap_err(), "offline");
+
+        let (send, receive) = async_channel::bounded(1);
+        b.prefetch_page = Some((req, receive));
+        b.current.as_mut().unwrap().page.next_cursor = Some("different".into());
+        assert!(b.take_filter_prefetch().is_none());
+        assert!(send.is_closed());
     }
 
     #[test]

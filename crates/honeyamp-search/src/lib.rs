@@ -72,5 +72,5 @@ pub use fold::fold;
 pub use layout::{RussianLayout, us_key};
 pub use lyrics::{LyricHit, LyricIndex, LyricMatches, LyricResults, LyricSource, TrackLyrics};
 pub use names::{Item, Kind, MatchedIn, NameHit, NameIndex, NameMatches, NameResults, SectionResults};
-pub use query::{Filter, FilterField, Interpretation, MAX_QUERY_CHARS, Query};
+pub use query::{Filter, FilterField, Interpretation, MAX_QUERY_CHARS, Query, list_readings};
 pub use rank::{Place, Relevance, Tier};

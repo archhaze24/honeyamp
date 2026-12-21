@@ -23,6 +23,7 @@ runtime-shaders = ["honeyamp-ui/runtime-shaders"]
 honeyamp-plugins = { path = "../honeyamp-plugins" }
 honeyamp-i18n = { path = "../honeyamp-i18n" }
 honeyamp-core = { path = "../honeyamp-core" }
+honeyamp-search = { path = "../honeyamp-search" }
 honeyamp-ui = { path = "../honeyamp-ui" }
 # The same pinned version as the UI crate: GPUI changes its API between minor releases.
 gpui = { package = "gpui-unofficial", version = "=1.30.2" }

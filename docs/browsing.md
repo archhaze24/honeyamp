@@ -207,9 +207,12 @@ open album or the queue, `gcr` follows that track's artist, including a guest ar
 
 In a music service, press `/`, Command+F on macOS or Ctrl+F on Windows and Linux.
 Type words from the title or subtitle in any order. Matches appear as honeyamp loads the list.
-Use the arrow keys to select a match and press Enter to focus the results. Press Enter on a track
-to play it in the original list. Esc clears the filter. To [search the catalog](search.md), press Tab
-in the field and then Enter. Home searches the catalog directly.
+For example, `bjork` finds Björk. If you type at least two letters, the filter also tries the same
+keys on the other keyboard layout, Russian or US English. If a page fails to load, you can still
+filter the results you have. Click **Try again** to retry that page.
+Use the arrow keys to select a match. Enter moves focus to the results and retries any failed page.
+Press Enter on a track to play it in the original list. Esc clears the filter. To [search the catalog](search.md),
+press Tab in the field and then Enter. On the Home tab, you always search the catalog.
 
 ### Local library
 
