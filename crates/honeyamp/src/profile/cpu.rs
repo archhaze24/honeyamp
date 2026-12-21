@@ -431,9 +431,11 @@ mod tests {
         std::thread::Builder::new()
             .name("ha-plugin-write".into())
             .spawn(move || {
-                let id = this_thread();
+                // On Linux this_thread() identifies the process leader, even here.
+                let current = std::thread::current();
+                let name = current.name().unwrap();
                 let snapshot = sample(ui).expect("CPU sample");
-                let worker = snapshot.threads.iter().find(|thread| thread.id == id).expect("worker thread");
+                let worker = snapshot.threads.iter().find(|thread| thread.name == name).expect("worker thread");
                 assert_eq!(group_of(&worker.name, worker.main), "plugins");
             })
             .unwrap()
