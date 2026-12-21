@@ -94,6 +94,7 @@ pub(super) struct SelectionBar {
     shown: Tween,
     /// The open list has its own cursor so browsing never extends a grid range.
     cursor: Option<usize>,
+    highlight: Option<Tween>,
     list_height: Tween,
     shift: Option<(usize, Option<usize>, Tween)>,
     press: Option<Press>,
@@ -107,6 +108,7 @@ impl SelectionBar {
             outgoing: None,
             shown: Tween::fixed(0.0),
             cursor: None,
+            highlight: None,
             list_height: Tween::fixed(0.0),
             shift: None,
             press: None,
@@ -128,6 +130,7 @@ impl SelectionBar {
 
     pub(super) fn collapse(&mut self, cx: &mut gpui::Context<CenterView>) -> bool {
         self.press = None;
+        self.highlight = None;
         if self.cursor.take().is_none() {
             return false;
         }
@@ -275,8 +278,18 @@ impl SelectionBar {
         let selection = current.or(self.last)?;
         let line = self.drag_line(selection.count, now, window, cx);
         let dragging = self.press.as_ref().filter(|p| p.dragging).map(|p| p.index);
+        // Edited rows already carry the selection through their own displacement.
+        self.highlight = cursor
+            .filter(|_| dragging.is_none() && shift.is_none())
+            .map(|i| honeyamp_ui::context_menu::menu_highlight(self.highlight, i as f32 * ROW, Clock::global(cx), now));
+        let slide = self.highlight.filter(|t| !t.done(now));
         let outgoing = self.change_count(selection, now, Clock::global(cx));
-        if !self.shown.done(now) || !self.list_height.done(now) || outgoing.is_some() || shift.is_some() {
+        if !self.shown.done(now)
+            || !self.list_height.done(now)
+            || outgoing.is_some()
+            || shift.is_some()
+            || slide.is_some()
+        {
             honeyamp_ui::debug::animate(window, cx, "selection bar");
         }
         let shown = self.shown.value(now);
@@ -505,6 +518,11 @@ impl SelectionBar {
                 if let Some((_, Some(to), _)) = shift {
                     visible.sort_by_key(|(i, _)| *i == to);
                 }
+                let list = div()
+                    .id("selection-list")
+                    .on_mouse_move(window.listener_for(&center, CenterView::drag_order))
+                    .on_mouse_up(MouseButton::Left, window.listener_for(&center, CenterView::release_order))
+                    .on_mouse_up_out(MouseButton::Left, window.listener_for(&center, CenterView::release_order));
                 let rows = visible.into_iter().map(|(i, (key, track, title))| {
                     let mut opacity = if dragging == Some(i) { 0.4 } else { 1.0 };
                     let displacement = match shift {
@@ -519,8 +537,9 @@ impl SelectionBar {
                         _ => 0.0,
                     };
                     let center = center.clone();
-                    div()
-                        .id(("order-entry", i))
+                    let (entry, hover) =
+                        honeyamp_ui::controls::hover_surface(("order-entry", i), window, cx, |_, _, _| {});
+                    entry
                         .absolute()
                         .top(px((i as f32 + displacement) * ROW + 1.0))
                         .h(px(ROW - 2.0))
@@ -528,7 +547,7 @@ impl SelectionBar {
                         .right(px(5.0))
                         .rounded(px(radius::ROW))
                         .cursor_pointer()
-                        .hover(|style| style.bg(palette.white(0.08)))
+                        .bg(palette.white(0.08 * hover))
                         .opacity(opacity)
                         .on_mouse_down(MouseButton::Left, move |event, _, cx| {
                             center.update(cx, |view, _| {
@@ -547,8 +566,8 @@ impl SelectionBar {
                         .items_center()
                         .gap(px(8.0))
                         .when(dragging.or(cursor) == Some(i), |row| {
-                            row.bg(honeyamp_ui::tint::over(palette.accent_wash(0.18), palette.ground))
-                                .text_color(palette.accent_soft)
+                            let fill = honeyamp_ui::tint::over(palette.accent_wash(0.18), palette.ground);
+                            row.text_color(palette.accent_soft).when(slide.is_none(), |row| row.bg(fill))
                         })
                         .child(div().min_w(px(18.0)).font_features(tabular()).child((i + 1).to_string()))
                         .child(artwork(key, track, cx))
@@ -560,33 +579,44 @@ impl SelectionBar {
                         })
                 });
                 panel = panel.child(
-                    div()
-                        .id("selection-list")
-                        .on_mouse_move(window.listener_for(&center, CenterView::drag_order))
-                        .on_mouse_up(MouseButton::Left, window.listener_for(&center, CenterView::release_order))
-                        .on_mouse_up_out(MouseButton::Left, window.listener_for(&center, CenterView::release_order))
-                        .overflow_y_scroll()
+                    list.overflow_y_scroll()
                         .track_scroll(&scroll)
                         .h(px((list_height - ROW).max(0.0)))
                         .flex_none()
                         .w_full()
                         .text_size(px(text::SMALL.size))
                         .text_color(palette.text_2)
-                        .child(div().relative().h(px(selection.count as f32 * ROW)).w_full().children(rows).when_some(
-                            line,
-                            |list, y| {
-                                list.child(
-                                    div()
-                                        .absolute()
-                                        .left(px(6.0))
-                                        .right(px(6.0))
-                                        .top(px(y - 1.0))
-                                        .h(px(2.0))
-                                        .rounded(px(1.0))
-                                        .bg(palette.accent),
-                                )
-                            },
-                        )),
+                        .child(
+                            div()
+                                .relative()
+                                .h(px(selection.count as f32 * ROW))
+                                .w_full()
+                                .when_some(slide, |list, slide| {
+                                    list.child(
+                                        div()
+                                            .absolute()
+                                            .left(px(5.))
+                                            .right(px(5.))
+                                            .top(px(slide.value(now) + 1.))
+                                            .h(px(ROW - 2.))
+                                            .rounded(px(radius::ROW))
+                                            .bg(honeyamp_ui::tint::over(palette.accent_wash(0.18), palette.ground)),
+                                    )
+                                })
+                                .children(rows)
+                                .when_some(line, |list, y| {
+                                    list.child(
+                                        div()
+                                            .absolute()
+                                            .left(px(6.0))
+                                            .right(px(6.0))
+                                            .top(px(y - 1.0))
+                                            .h(px(2.0))
+                                            .rounded(px(1.0))
+                                            .bg(palette.accent),
+                                    )
+                                }),
+                        ),
                 );
                 let mut footer = div()
                     .flex()

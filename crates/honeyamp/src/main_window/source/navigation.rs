@@ -1,5 +1,5 @@
 use super::*;
-use honeyamp_ui::controls::{Button, ButtonStyle};
+use honeyamp_ui::controls::{Button, ButtonStyle, HoverTint};
 
 impl Browser {
     pub(super) fn retry_label(&self, cx: &App) -> String {
@@ -403,27 +403,20 @@ pub(super) fn subtitle(
     };
     let owner = owner.clone();
     let p = frame.palette;
-    Some(
-        div()
-            .flex()
-            .child(
-                label
-                    .id("track-artist")
-                    .cursor_pointer()
-                    .text_color(p.accent)
-                    .hover(move |style| style.text_color(p.text))
-                    .relative()
-                    .min_w_0()
-                    .when(loc.native.navigation == Some(index), |label| {
-                        label.child(cursor::marker(
-                            &loc.native.header_mark,
-                            cursor::Shape::ring(Default::default(), 5., 1.5, 1., 0.),
-                        ))
-                    })
-                    .on_click(move |_, w, cx| owner.update(cx, |m, cx| m.follow_navigation(index, w, cx))),
-            )
-            .into_any_element(),
-    )
+    let link = label
+        .id("track-artist")
+        .cursor_pointer()
+        .relative()
+        .min_w_0()
+        .when(loc.native.navigation == Some(index), |label| {
+            label.child(cursor::marker(
+                &loc.native.header_mark,
+                cursor::Shape::ring(Default::default(), 5., 1.5, 1., 0.),
+            ))
+        })
+        .on_click(move |_, w, cx| owner.update(cx, |m, cx| m.follow_navigation(index, w, cx)));
+    let link = HoverTint::new(link, p.white(0.), p.white(0.)).ink(p.accent, p.text);
+    Some(div().flex().child(link).into_any_element())
 }
 
 pub(super) fn header(

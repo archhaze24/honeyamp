@@ -41,7 +41,7 @@ use crate::{
     lyrics_visual::{LyricsVisual, LyricsVisualView},
     marquee::marquee,
     motion::{Clock, Easing, Motion, SwipeFeedback, Time, Tween},
-    now_playing::{LinkHandler, LinkRows, WebLink, WebLinkRows, link_row, web_link_row},
+    now_playing::{LinkFocus, LinkHandler, LinkRows, WebLink, WebLinkRows, focused_link_row, focused_web_link_row},
     player_bar::{
         PlayerBarEvent, PlayerBarLink, TransportAvailability, elapsed_width, same_text, seek_position, transport_row,
     },
@@ -933,6 +933,7 @@ impl LyricsScreen {
         side: f32,
         width: f32,
         frame: &Frame,
+        focus: &LinkFocus,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         let palette = frame.palette;
@@ -956,16 +957,15 @@ impl LyricsScreen {
                     .child(marquee(("stacked-title", text.key), text.value.clone())),
             );
         }
-        let cursor = self.link_cursor;
         let artist_count = self.artist_links.current().iter().filter(|part| part.link.is_some()).count();
         let track_links = artist_count + self.album_links.current().iter().filter(|part| part.link.is_some()).count();
         let row = |swap: &mut Swap<Vec<MetaPart>>, kind, id: &'static str, first: usize, color: gpui::Rgba| {
             let mut row = div().h(px(22.0)).relative().text_size(px(15.0)).line_height(px(22.0)).text_color(color);
             for text in swap.frame(now) {
                 // Only the text that stays takes the cursor and clicks.
-                let (cursor, handler) = if text.current { (cursor, Some(on_link.clone())) } else { (None, None) };
+                let handler = text.current.then(|| on_link.clone());
                 row = row.child(
-                    link_row(id, kind, text.value, first, cursor, handler, &palette)
+                    focused_link_row(id, kind, text.value, first, focus, handler, &palette)
                         .when(centered, |row| row.justify_center())
                         .absolute()
                         .top_0()
@@ -985,13 +985,20 @@ impl LyricsScreen {
             artist_count,
             palette.text_3,
         );
-        let web_cursor = cursor.and_then(|cursor| cursor.checked_sub(track_links));
+        let web_cursor = focus.after(track_links);
         let web = (!self.web_links.is_empty()).then(|| {
             let open: crate::now_playing::WebLinkHandler = Rc::new(|url, _, cx| cx.open_url(url));
-            web_link_row(&self.web_links, web_cursor, Some(open), Some(self.web_rows.clone()), &palette)
+            focused_web_link_row(&self.web_links, &web_cursor, Some(open), Some(self.web_rows.clone()), &palette)
                 .when(centered, |row| row.justify_center())
         });
-        let block = div().flex().flex_col().child(title).child(artists.mt(px(6.0))).child(album).children(web);
+        let block = div()
+            .flex()
+            .flex_col()
+            .child(title)
+            .child(artists.mt(px(6.0)))
+            .child(album)
+            .children(web)
+            .children(focus.overlay());
         if centered {
             let playing = self.track.is_some();
             block.w(px(width)).children(self.lyrics_note.frame(now).into_iter().filter_map(|note| {
@@ -1316,6 +1323,7 @@ impl Render for LyricsScreen {
                 )
             });
 
+        let focus = LinkFocus::frame("screen-links", self.link_cursor, now, window, cx);
         let content = match shape {
             Shape::Centered => {
                 // The track under the cover's place, centred on it.
@@ -1328,7 +1336,7 @@ impl Render for LyricsScreen {
                 let text_width = side.max(420.0).min(room - 2.0 * pad).max(120.0);
                 let left = (room - text_width) / 2.0;
                 let top = f32::from(place.origin.y) + side + 26.0;
-                let text = self.track_text(true, side, text_width, &frame, cx).when_some(
+                let text = self.track_text(true, side, text_width, &frame, &focus, cx).when_some(
                     centered_spectrum,
                     |text, (bars, h)| {
                         let width = side.min(text_width);
@@ -1374,7 +1382,7 @@ impl Render for LyricsScreen {
                             .pt(px(HEADER_TOP))
                             .px(px(pad))
                             .child(div().size(px(side)).flex_none())
-                            .child(self.track_text(false, side, 0.0, &frame, cx)),
+                            .child(self.track_text(false, side, 0.0, &frame, &focus, cx)),
                     )
                     .child(
                         div()

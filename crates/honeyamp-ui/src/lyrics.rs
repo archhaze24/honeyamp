@@ -462,6 +462,39 @@ fn matching_line(index: usize, old: &[LyricLine], new: &[LyricLine]) -> Option<u
     )
 }
 
+/// Offsets from the selected line, so the highlight moves with the list
+/// even while the user scrolls or the singing line changes size.
+#[derive(Clone, Copy)]
+struct ReadingHighlight {
+    index: usize,
+    top: Tween,
+    height: Tween,
+}
+
+impl ReadingHighlight {
+    fn follow(
+        previous: Option<Self>,
+        index: usize,
+        top: f32,
+        height: f32,
+        previous_bounds: Option<(f32, f32)>,
+        clock: &Clock,
+        now: Time,
+    ) -> Self {
+        let still = Self { index, top: Tween::fixed(0.), height: Tween::fixed(0.) };
+        let (Some(old), Some((y, h))) = (previous, previous_bounds) else { return still };
+        if clock.reduce_motion() || index.abs_diff(old.index) > 2 {
+            return still;
+        }
+        if index == old.index {
+            return old;
+        }
+        let motion = Motion { seconds: 0.13, moves: true, ..Motion::POPUP_SHOW };
+        let settle = |delta| clock.tween_at(now, delta, 0., motion);
+        Self { index, top: settle(y + old.top.value(now) - top), height: settle(h + old.height.value(now) - height) }
+    }
+}
+
 /// The lyrics view.
 pub struct LyricsView {
     lines: Vec<LyricLine>,
@@ -486,6 +519,8 @@ pub struct LyricsView {
     viewport: f32,
     menu_anchor: (Option<usize>, Point<Pixels>),
     hovered: Option<usize>,
+    hover_fades: Vec<(usize, Tween)>,
+    highlight: Option<ReadingHighlight>,
     focus: FocusHandle,
     /// The line under the keyboard cursor, while the view has the keyboard.
     cursor: Option<usize>,
@@ -565,6 +600,8 @@ impl LyricsView {
             viewport: 0.0,
             menu_anchor: (None, Point::default()),
             hovered: None,
+            hover_fades: Vec::new(),
+            highlight: None,
             focus: cx.focus_handle(),
             cursor: None,
             outgoing: None,
@@ -795,6 +832,8 @@ impl LyricsView {
         self.return_timer = None;
         self.measured_for = None;
         self.hovered = None;
+        self.hover_fades.clear();
+        self.highlight = None;
         if holding {
             self.return_after_idle(cx);
         }
@@ -1055,6 +1094,7 @@ impl LyricsView {
             self.measured_for = Some(key);
         }
         if resized || remeasure {
+            self.highlight = None;
             self.scroll = ListScroll::rest(self.geometry.scroll_for(self.current, height, style.anchor));
             if let Some((index, offset)) = self.reading_line.take() {
                 let scroll = self.geometry.prefix[index] - offset;
@@ -1137,6 +1177,37 @@ impl LyricsView {
         let placed =
             Placed::all(&self.geometry, &emphasized, scroll - drift * (1.0 - come), height, style, self.is_plain());
         let line = placed.iter().find(|line| Some(line.index) == self.cursor.or(self.current) && line.edge > 0.0);
+        self.highlight = line.filter(|_| self.cursor.is_some()).map(|target| {
+            let previous = self.highlight.and_then(|old| placed.iter().find(|p| p.index == old.index));
+            let marker = ReadingHighlight::follow(
+                self.highlight,
+                target.index,
+                target.top,
+                target.height,
+                previous.map(|p| (p.top, p.height)),
+                Clock::global(cx),
+                now,
+            );
+            if !marker.top.done(now) || !marker.height.done(now) {
+                crate::debug::animate(window, cx, "lyrics cursor");
+            }
+            content.push(
+                div()
+                    .absolute()
+                    .left(px(style.pad_x))
+                    .top(px(target.top + marker.top.value(now)))
+                    .w(px(text_width))
+                    .h(px((target.height + marker.height.value(now)).max(1.)))
+                    .rounded(px(10.))
+                    .bg(palette.white(0.09 * come))
+                    .into_any_element(),
+            );
+            marker
+        });
+        self.hover_fades.retain(|(_, fade)| !fade.done(now));
+        if !self.hover_fades.is_empty() {
+            crate::debug::animate(window, cx, "lyrics hover");
+        }
         let y = line.map_or(full_height / 2.0, |line| line.top + style.pad_top + line.height);
         self.menu_anchor =
             (line.map(|line| line.index), bounds.origin + gpui::point(px(width / 2.0), px(y.min(full_height))));
@@ -1159,16 +1230,21 @@ impl LyricsView {
                 continue;
             }
             let past = self.current.is_some_and(|current| index < current);
-            let dim = if self.is_plain() || self.hovered == Some(index) {
+            let dim = if self.is_plain() {
                 palette.text_2
             } else if past {
                 palette.text_4
             } else {
                 palette.text_3
             };
+            let hover = self
+                .hover_fades
+                .iter()
+                .find(|(i, _)| *i == index)
+                .map_or_else(|| f32::from(self.hovered == Some(index)), |(_, t)| t.value(now));
             let looks = LineLooks {
                 text: shown_text(&self.lines[index]),
-                dim,
+                dim: mix(dim, palette.text_2, hover),
                 bright: palette.text,
                 opacity: placed.edge * come,
                 gap: is_gap(&self.lines[index]).then_some(gap_fill(index, self.current, gap_progress)),
@@ -1177,12 +1253,20 @@ impl LyricsView {
             let shape = self.shapes.get(index).and_then(Option::as_ref);
             let line = line_element(&placed, style, text_width, looks, shape)
                 .id(("lyric", index))
-                .when(self.cursor == Some(index), |line| line.bg(palette.white(0.09 * come)))
                 .when(visible && !self.is_plain(), |line| {
                     line.cursor_pointer()
                         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                             let target = hovered.then_some(index);
-                            if *hovered || this.hovered == Some(index) {
+                            if target != this.hovered && (*hovered || this.hovered == Some(index)) {
+                                let clock = Clock::global(cx);
+                                pass_highlight(
+                                    &mut this.hover_fades,
+                                    this.hovered,
+                                    target,
+                                    clock,
+                                    clock.now(),
+                                    Motion::FADE,
+                                );
                                 this.hovered = target;
                                 cx.notify();
                             }
@@ -1241,10 +1325,21 @@ impl Render for LyricsView {
 /// Passes the emphasis from line `old` to line `new` at `now`: each turns from where it
 /// is over [`Motion::LYRIC`].
 fn pass_emphasis(emphasis: &mut Vec<(usize, Tween)>, old: Option<usize>, new: Option<usize>, clock: &Clock, now: Time) {
+    pass_highlight(emphasis, old, new, clock, now, Motion::LYRIC);
+}
+
+fn pass_highlight(
+    emphasis: &mut Vec<(usize, Tween)>,
+    old: Option<usize>,
+    new: Option<usize>,
+    clock: &Clock,
+    now: Time,
+    motion: Motion,
+) {
     let mut turn = |line: usize, rest: f32, to: f32| {
         let from = emphasis.iter().find(|(index, _)| *index == line).map_or(rest, |(_, tween)| tween.value(now));
         emphasis.retain(|(index, _)| *index != line);
-        emphasis.push((line, clock.tween_at(now, from, to, Motion::LYRIC)));
+        emphasis.push((line, clock.tween_at(now, from, to, motion)));
     };
     if let Some(old) = old {
         turn(old, 1.0, 0.0);
@@ -1678,6 +1773,27 @@ mod tests {
 
     fn lines(times: &[f32]) -> Vec<LyricLine> {
         times.iter().map(|time| LyricLine { time: *time, text: "la".into() }).collect()
+    }
+
+    #[test]
+    fn reading_highlight_reverses_during_scroll_and_wraps_to_a_taller_line() {
+        let mut clock = Clock::new();
+        let first = ReadingHighlight::follow(None, 0, 40., 24., None, &clock, Time(0.));
+        let next = ReadingHighlight::follow(Some(first), 2, 88., 48., Some((40., 24.)), &clock, Time(0.));
+        let now = Time(0.04);
+        assert!(next.top.value(now) < 0. && next.top.value(now) > -48.);
+        // The entire list has scrolled up by ten pixels.
+        let back = ReadingHighlight::follow(Some(next), 0, 30., 24., Some((78., 48.)), &clock, now);
+        assert_eq!(30. + back.top.value(now), 78. + next.top.value(now));
+        assert_eq!(24. + back.height.value(now), 48. + next.height.value(now));
+        assert_eq!(back.top.value(Time(1.)), 0.);
+        assert_eq!(back.height.value(Time(1.)), 0.);
+        let jump = ReadingHighlight::follow(Some(back), 9, 300., 24., Some((30., 24.)), &clock, now);
+        assert_eq!(jump.top.value(now), 0.);
+        clock.set_reduce_motion(true);
+        let reduced = ReadingHighlight::follow(Some(next), 2, 78., 48., Some((78., 48.)), &clock, now);
+        assert_eq!(reduced.top.value(now), 0.);
+        assert_eq!(reduced.height.value(now), 0.);
     }
 
     #[test]

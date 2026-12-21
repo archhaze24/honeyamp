@@ -70,9 +70,9 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 ### Changed
 
 - In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items.
-
+- The keyboard highlight moves between lyric lines, track links and rows in the list of marked tracks and albums. In music services, artist links and search tabs change color gradually on hover.
 - On a music service's track page, the keyboard cursor moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the queue.
-- When you sign in with a code, the waveform stays in place. **Open in browser** turns yellow when selected.
+- When you sign in with a code, the waveform stays in place. The background of **Open in browser** fades to yellow when selected.
 - New profiles use Aurora behind full-screen lyrics. Existing profiles keep their background. On battery, Auto runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
@@ -80,10 +80,10 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - The player spends less time extracting colours from large covers and calculating waveforms.
 - Global search shows the same cover collage as the grid. If your collection loads after you select a catalog result, the selected result stays in the catalog section.
 - Settings scroll smoothly with the keyboard and mouse wheel. Press Esc to return from search to the setting you left. Clicking a switch keeps keyboard focus on the section list.
-- When you update a plugin, honeyamp highlights new permissions and disables the plugin by default. Enable it to grant permissions and sign in again if it uses an account.
+- When you update an installed plugin package, honeyamp highlights new permissions and disables the plugin by default. Enable it to grant permissions and sign in again if it uses an account.
 - Only [compatible updates from a local file](docs/plugins.md#updating-a-plugin-with-a-saved-account) can keep your saved sign-in. Check the box below the permissions and choose **Update** to grant all listed permissions and enable the plugin immediately.
 - Album and playlist backgrounds use softer gradients based on the cover colours.
-- LRCLIB and Artist Pictures now use the [plugin SDK](docs/plugins.md#build-the-bundled-providers). Both ship with the player and keep your cached lyrics and photos.
+- The [built-in versions of LRCLIB and Artist Pictures](docs/plugins.md#build-the-bundled-providers) update with honeyamp. They need no separate package or sign-in. Your cached lyrics and photos stay in place.
 - In Settings and first-run setup, the keyboard cursor moves smoothly between controls. Switches, menus and permission changes animate too.
 - Commands such as `:network off` now update `config.toml`. Other settings and comments stay in place. Apply later edits with `:reload-config`.
 

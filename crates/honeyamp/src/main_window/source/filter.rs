@@ -429,8 +429,8 @@ pub(super) fn scope_bar(
         let id = if catalog { "catalog-search" } else { "list-filter" };
         let amount = if catalog { slide } else { 1. - slide };
         let color = honeyamp_ui::tint::mix(p.text_2, p.ink, amount);
-        let button = div()
-            .id(id)
+        let (button, hover) = hover_surface(id, window, cx, |_, _, _| {});
+        let button = button
             .flex()
             .items_center()
             .gap_1()
@@ -440,7 +440,7 @@ pub(super) fn scope_bar(
             .px_3()
             .py_1()
             .text_color(color)
-            .hover(|b| b.opacity(0.86))
+            .opacity(1. - 0.14 * hover)
             .on_click(move |_, w, cx| {
                 main.update(cx, |main, cx| {
                     main.set_source_scope(catalog, w, cx);

@@ -169,9 +169,9 @@ struct Navigation {
     highlight: Rc<Cell<Option<Tween>>>,
 }
 
-// Use list coordinates so the highlight stays attached to the row during
-// scrolling. Jump on wrap and long pointer moves instead of sweeping the list.
-pub(crate) fn menu_highlight(previous: Option<Tween>, top: f32, clock: &Clock, now: Time) -> Tween {
+/// Use list coordinates so the highlight stays attached to the row during
+/// scrolling. Jump on wrap and long pointer moves instead of sweeping the list.
+pub fn menu_highlight(previous: Option<Tween>, top: f32, clock: &Clock, now: Time) -> Tween {
     let Some(old) = previous else { return Tween::fixed(top) };
     if clock.reduce_motion() || (old.target() - top).abs() > f32::from(ACTION_HEIGHT * 2.) {
         return Tween::fixed(top);

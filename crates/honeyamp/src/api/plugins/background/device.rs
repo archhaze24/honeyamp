@@ -192,9 +192,19 @@ impl Popup {
     }
 }
 
+// Interpolating both colours would make the label disappear halfway through.
+fn open_colors(amount: f32) -> (Rgba, Rgba) {
+    use honeyamp_ui::tint::{contrast, mix};
+    let fill = mix(rgb(0x393631), rgb(0xf4b84a), amount);
+    let light = rgb(0xfaf8f5);
+    let dark = rgb(0x211708);
+    (fill, if contrast(fill, light) > contrast(fill, dark) { light } else { dark })
+}
+
 fn render(code: &Card, now: Time) -> Div {
     let chip = code.chip;
     let [copy_focus, open, copied] = code.controls.map(|control| control.value(now));
+    let (fill, ink) = open_colors(open);
     let copy = div()
         .id("device-copy")
         .w_full()
@@ -281,13 +291,12 @@ fn render(code: &Card, now: Time) -> Div {
                         .rounded(px(8.))
                         .px(px(18.))
                         .py(px(10.))
-                        .bg(rgb(0x393631))
+                        .bg(fill)
+                        .text_color(ink)
                         .hover(|el| el.opacity(0.85))
                         .on_click(move |_, _, cx| act(chip, Choice::Open, cx))
                         .relative()
-                        .when(code.focus == Choice::Open, |el| {
-                            el.bg(rgb(0xf4b84a)).text_color(rgb(0x211708)).child(code.motion.marker_with_radius(px(8.)))
-                        })
+                        .when(code.focus == Choice::Open, |el| el.child(code.motion.marker_with_radius(px(8.))))
                         .child(div().opacity(open).child(format!("{} · Enter", tr("plugins-device-open"))))
                         .child(
                             div()
@@ -319,6 +328,16 @@ fn render(code: &Card, now: Time) -> Div {
 #[cfg(test)]
 mod tests {
     use super::{Choice, Clock, Code, Popup, Time};
+
+    #[test]
+    fn browser_focus_keeps_the_label_legible_as_the_fill_turns_yellow() {
+        assert_eq!(super::open_colors(0.).0, gpui::rgb(0x393631));
+        assert_eq!(super::open_colors(1.).0, gpui::rgb(0xf4b84a));
+        for step in 0..=100 {
+            let (fill, ink) = super::open_colors(step as f32 / 100.);
+            assert!(honeyamp_ui::tint::contrast(fill, ink) >= 4.);
+        }
+    }
 
     #[test]
     fn dismissal_reverses_the_opening_and_releases_the_card() {

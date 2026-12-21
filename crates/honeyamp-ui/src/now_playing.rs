@@ -11,8 +11,11 @@
 //! album stays as it is. When the layout changes with the window, the old one fades
 //! out, then the new one in.
 
+mod focus;
+
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
+pub(crate) use focus::LinkFocus;
 use gpui::{
     AnyElement, AnyView, App, Div, FontWeight, IntoElement, MouseButton, RenderImage, SharedString, StyleRefinement,
     Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px,
@@ -547,6 +550,18 @@ pub fn link_row(
     on_link: Option<LinkHandler>,
     palette: &Palette,
 ) -> Div {
+    focused_link_row(id, kind, parts, first, &LinkFocus::still(cursor), on_link, palette)
+}
+
+pub(crate) fn focused_link_row(
+    id: &'static str,
+    kind: LinkLine,
+    parts: &[MetaPart],
+    first: usize,
+    focus: &LinkFocus,
+    on_link: Option<LinkHandler>,
+    palette: &Palette,
+) -> Div {
     let hover = palette.white(0.12);
     // The row reaches past the text by the links' padding on both sides, so that a
     // link's pill at either end is not cut while the text stays where it was.
@@ -555,7 +570,7 @@ pub fn link_row(
     let mut link_index = first;
     for (index, part) in parts.iter().enumerate() {
         let linked = part.link.zip(on_link.clone());
-        let under_cursor = linked.is_some() && cursor == Some(link_index);
+        let under_cursor = linked.is_some() && focus.index == Some(link_index);
         link_index += usize::from(linked.is_some());
         // Let names shrink to make room for separators and the year. An
         // intrinsic-width line keeps short names and their pills snug even
@@ -589,11 +604,11 @@ pub fn link_row(
             .mx(px(-LINK_PAD))
             .rounded(px(5.0))
             .cursor_pointer()
-            .when(under_cursor, |link| link.bg(palette.white(0.2)).text_color(palette.text))
+            .when(under_cursor && !focus.moving(), |link| link.bg(palette.white(0.2)).text_color(palette.text))
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(move |_, window, cx| handler(target, window, cx));
         row = if under_cursor {
-            row.child(link)
+            row.child(link.children(focus.marker(false)))
         } else {
             row.child(crate::controls::HoverTint::new(link, palette.white(0.0), hover))
         };
@@ -612,6 +627,16 @@ pub fn web_link_row(
     rows: Option<WebLinkRows>,
     palette: &Palette,
 ) -> Div {
+    focused_web_link_row(links, &LinkFocus::still(cursor), on_click, rows, palette)
+}
+
+pub(crate) fn focused_web_link_row(
+    links: &[WebLink],
+    focus: &LinkFocus,
+    on_click: Option<WebLinkHandler>,
+    rows: Option<WebLinkRows>,
+    palette: &Palette,
+) -> Div {
     let hover = palette.white(0.12);
     let hover_text = palette.text_2;
     let row = div().flex().flex_wrap().flex_none().gap(px(6.0)).pt(px(10.0));
@@ -624,9 +649,9 @@ pub fn web_link_row(
     row.children(links.iter().enumerate().map(|(index, link)| {
         let url = link.url.clone();
         let on_click = on_click.clone();
-        let under_cursor = cursor == Some(index);
-        let (fill, ink) =
-            if under_cursor { (palette.white(0.2), palette.text) } else { (palette.white(0.06), palette.text_3) };
+        let under_cursor = focus.index == Some(index);
+        let lit = under_cursor && !focus.moving();
+        let (fill, ink) = if lit { (palette.white(0.2), palette.text) } else { (palette.white(0.06), palette.text_3) };
         let button = div()
             .id(("web-link", index))
             .h(px(22.0))
@@ -638,16 +663,16 @@ pub fn web_link_row(
             .rounded_full()
             .bg(fill)
             .border_1()
-            .border_color(palette.white(if under_cursor { 0.32 } else { 0.0 }))
+            .border_color(palette.white(if lit { 0.32 } else { 0.0 }))
             .text_size(px(11.0))
             .line_height(px(text::TINY.line))
             .text_color(ink)
             .cursor_pointer()
             .when_some(on_click, |button, on_click| button.on_click(move |_, window, cx| on_click(&url, window, cx)))
-            .child(icon(Icon::Link, 10.0, if under_cursor { palette.text_2 } else { palette.text_3 }))
+            .child(icon(Icon::Link, 10.0, if lit { palette.text_2 } else { palette.text_3 }))
             .child(link.label.clone());
         if under_cursor {
-            button.into_any_element()
+            button.children(focus.marker(true)).into_any_element()
         } else {
             crate::controls::HoverTint::new(button, fill, hover).ink(ink, hover_text).into_any_element()
         }
@@ -696,7 +721,8 @@ impl RenderOnce for NowPlaying {
                 crate::debug::animate(window, cx, "left panel layout");
             }
             let scale = window.scale_factor();
-            let links = (self.link_cursor, self.on_link.clone());
+            let focus = LinkFocus::frame("playing-links", self.link_cursor, now, window, cx);
+            let links = (&focus, self.on_link.clone());
             // The current texts' opacity: a note in place of the lyrics goes with them.
             let change = fades.titles.iter().find(|text| text.current).map_or(0.0, |text| text.opacity);
 
@@ -753,11 +779,11 @@ impl RenderOnce for NowPlaying {
             let track_links =
                 self.track.artists.iter().chain(&self.track.album).filter(|part| part.link.is_some()).count();
             let title = usize::from(self.on_title.is_some());
-            let web_cursor = self.link_cursor.and_then(|cursor| cursor.checked_sub(title + track_links));
+            let web_cursor = focus.after(title + track_links);
             let web_links = |width: Option<f32>| {
                 (!self.web_links.is_empty()).then(|| {
                     let rows = self.web_link_rows.clone();
-                    web_link_row(&self.web_links, web_cursor, self.on_web_link.clone(), rows, &palette)
+                    focused_web_link_row(&self.web_links, &web_cursor, self.on_web_link.clone(), rows, &palette)
                         .when_some(width, |row, width| row.w(px(width)))
                 })
             };
@@ -793,6 +819,7 @@ impl RenderOnce for NowPlaying {
                         .children(format(Some(side)).map(|row| row.px(px(20.0))))
                         .children(web_links(Some(side)).map(|row| row.px(px(20.0))))
                         .children(lyrics(div().w_full().h(px(134.0)).flex_grow_1().min_h_0().mt(px(14.0))))
+                        .children(focus.overlay())
                         .into_any_element()
                 }
                 Shape::Header => {
@@ -815,6 +842,7 @@ impl RenderOnce for NowPlaying {
                         .children(format(None))
                         .children(web_links(None))
                         .children(lyrics(div().w_full().flex_1().min_h_0().mt(px(18.0))))
+                        .children(focus.overlay())
                         .into_any_element()
                 }
                 Shape::Columns => {
@@ -846,6 +874,7 @@ impl RenderOnce for NowPlaying {
                                 .children(web_links(Some(side))),
                         )
                         .children(lyrics(div().flex_1().min_w_0().h_full().py(px(24.0))))
+                        .children(focus.overlay())
                         .into_any_element()
                 }
             }
@@ -944,14 +973,14 @@ fn track_text(
     fades: &PanelFrame,
     shape: Shape,
     display: &SharedString,
-    links: (Option<usize>, Option<LinkHandler>),
+    links: (&LinkFocus, Option<LinkHandler>),
     on_title: Option<TitleHandler>,
     palette: &Palette,
 ) -> Div {
     let (title, line) = type_of(shape);
-    let (cursor, on_link) = links;
-    let title_selected = on_title.is_some() && cursor == Some(0);
-    let cursor = cursor.and_then(|i| i.checked_sub(usize::from(on_title.is_some())));
+    let (focus, on_link) = links;
+    let title_selected = on_title.is_some() && focus.index == Some(0);
+    let cursor = focus.after(usize::from(on_title.is_some()));
     let mut titles = div()
         .mx(px(-LINK_PAD))
         .h(px(title.line))
@@ -992,7 +1021,8 @@ fn track_text(
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 .on_click(move |_, window, cx| handler(window, cx));
             if title_selected {
-                titles.child(link.bg(palette.white(0.2)))
+                titles
+                    .child(link.when(!focus.moving(), |link| link.bg(palette.white(0.2))).children(focus.marker(false)))
             } else {
                 titles.child(crate::controls::HoverTint::new(link, palette.white(0.0), palette.white(0.1)))
             }
@@ -1008,9 +1038,9 @@ fn track_text(
     let row = |texts: &[Faded<Vec<MetaPart>>], kind, id: &'static str, first: usize| {
         let mut row = div().h(px(line.line + 1.0)).relative();
         for text in texts {
-            let (cursor, on_link) = if text.current { (cursor, on_link.clone()) } else { (None, None) };
+            let on_link = on_link.clone().filter(|_| text.current);
             row = row.child(
-                link_row(id, kind, &text.value, first, cursor, on_link, palette)
+                focused_link_row(id, kind, &text.value, first, &cursor, on_link, palette)
                     .absolute()
                     .top_0()
                     .left_0()

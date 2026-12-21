@@ -2,6 +2,7 @@
 use super::*;
 use honeyamp_plugins::source::Form;
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
+use honeyamp_ui::tint::mix;
 
 pub(super) fn inputs(form: &Form, window: &mut Window, cx: &mut Context<MainWindow>) -> Vec<Entity<TextInput>> {
     form.fields
@@ -138,6 +139,7 @@ pub(super) fn render(
         .child(div().text_size(px(text::TITLE.size)).child(form.title.clone()));
     for (i, (field, input)) in form.fields.iter().zip(&loc.native.fields).enumerate() {
         let selected = loc.cursor == i || input.read(cx).focus_handle(cx).is_focused(window);
+        let focus = focus_fade(("source-field", i), selected, window, cx);
         body = body.child(div().text_color(p.text_2).child(field.label.clone())).child(
             div()
                 .h(px(36.))
@@ -146,16 +148,17 @@ pub(super) fn render(
                 .px_2()
                 .rounded_md()
                 .border_1()
-                .border_color(if selected { p.accent } else { p.white(0.1) })
+                .border_color(mix(p.white(0.1), p.accent, focus))
                 .child(input.clone()),
         );
     }
+    let focus = focus_fade("source-submit", loc.cursor == loc.native.fields.len(), window, cx);
     let submit = button_surface("source-submit", p.white(0.08), p.white(0.16), window, cx)
         .cursor_pointer()
         .rounded_md()
         .p_2()
         .border_1()
-        .border_color(if loc.cursor == loc.native.fields.len() { p.accent } else { p.white(0.1) })
+        .border_color(mix(p.white(0.1), p.accent, focus))
         .child(form.submit.clone())
         .on_click(move |_, w, cx| owner.update(cx, |m, cx| m.submit_form(w, cx)));
     div().id("source-form").size_full().overflow_y_scroll().child(body.child(submit)).into_any_element()
