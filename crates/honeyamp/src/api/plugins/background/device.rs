@@ -2,6 +2,7 @@
 use super::{Directory, Running};
 use crate::main_window::PopupMotion;
 use gpui::{prelude::*, *};
+use honeyamp_core::keys::Key;
 use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 
@@ -77,16 +78,31 @@ fn act(chip: u64, choice: Choice, cx: &mut App) {
     cx.defer(super::refresh);
 }
 
+fn direction(key: Key, shift: bool) -> Option<bool> {
+    match key {
+        Key::Tab => Some(!shift),
+        Key::Down | Key::Right | Key::Char('j' | 'l' | 'J' | 'L') => Some(true),
+        Key::Up | Key::Left | Key::Char('k' | 'h' | 'K' | 'H') => Some(false),
+        _ => None,
+    }
+}
+
 // Intercept before the focused input. Leaving focus in place also restores it on expiry.
 pub(crate) fn key(key: &Keystroke, cx: &mut App) -> bool {
     let Some((run, code)) = active(cx) else { return false };
     let chip = run.chip;
-    match key.key.as_str() {
-        "escape" => act(chip, Choice::Cancel, cx),
-        "enter" => act(chip, code.focus, cx),
-        "space" | "c" => act(chip, Choice::Copy, cx),
-        "tab" | "down" | "up" | "j" | "k" | "left" | "right" | "h" | "l" => {
-            let forward = !matches!(key.key.as_str(), "up" | "k" | "left" | "h") && !key.modifiers.shift;
+    let Some((stroke, alternate)) = crate::keyseq::read(key, crate::keyseq::layout(cx), false) else { return true };
+    if crate::keyseq::modal_quit(&crate::app::state(cx).config.keymap, stroke, alternate) {
+        use crate::dispatch::{self, Action, Origin};
+        dispatch::post(Action::Command(honeyamp_core::command::Command::Quit), Origin::Keymap, cx);
+        return true;
+    }
+    match stroke.key {
+        Key::Escape => act(chip, Choice::Cancel, cx),
+        Key::Enter => act(chip, code.focus, cx),
+        Key::Space | Key::Char('c' | 'C') => act(chip, Choice::Copy, cx),
+        other => {
+            let Some(forward) = direction(other, key.modifiers.shift) else { return true };
             if let Some(code) = cx
                 .default_global::<Directory>()
                 .background
@@ -99,7 +115,6 @@ pub(crate) fn key(key: &Keystroke, cx: &mut App) -> bool {
                 cx.defer(super::refresh);
             }
         }
-        _ => {}
     }
     true
 }
@@ -338,6 +353,20 @@ mod tests {
         assert_eq!(card.focus, Choice::Cancel);
         assert_eq!(card.controls.map(|t| t.value(now)), [0., 0., 1.]);
         assert!(popup.update(None, &clock, now).is_none());
+    }
+
+    #[test]
+    fn login_navigation_uses_physical_keys_and_only_shift_tab_reverses() {
+        use honeyamp_core::keys::{Key, KeyboardLayout};
+        for (letter, forward) in [("о", true), ("д", true), ("л", false), ("р", false)] {
+            let event =
+                gpui::Keystroke { key: letter.into(), key_char: Some(letter.into()), modifiers: Default::default() };
+            let (stroke, _) = crate::keyseq::read(&event, KeyboardLayout::RussianMac, false).unwrap();
+            assert_eq!(super::direction(stroke.key, false), Some(forward));
+        }
+        assert_eq!(super::direction(Key::Tab, true), Some(false));
+        assert_eq!(super::direction(Key::Down, true), Some(true));
+        assert_eq!(super::direction(Key::Right, true), Some(true));
     }
 
     #[test]

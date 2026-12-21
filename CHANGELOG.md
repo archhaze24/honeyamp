@@ -9,15 +9,15 @@ All notable changes to honeyamp are documented here. The format follows
 Before upgrading, quit honeyamp and [back up your config file and data folder](docs/getting-started.md#where-honeyamp-keeps-its-files).
 On first launch, preferences saved in the player overwrite matching values in `config.toml`.
 Older builds cannot open the upgraded database.
-If you use the Playlist Rules example, [update it in place](docs/plugins.md#smart-playlists)
-and save each smart playlist once. Uninstalling first can erase the old rules.
+In the new player, [update the Playlist Rules example in place](docs/plugins.md#smart-playlists) if you use it.
+Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling first can erase the old rules.
 
 ### Added
 
 - Type `:source` to switch between your local library and music plugins. You can shorten the command and filter by name, for example `:sou ya` for Yandex Music. Each source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
 - In a music service, Command+number on macOS or Alt+number on Windows and Linux selects a service tab. Press `g` to see [available shortcuts](docs/keyboard.md#going-places-g). Use `gp` to find the playing release even while browsing another source. Esc takes you back.
-- New plugins start enabled unless you clear **Allow and enable** during installation. After updating a plugin, enable it again in Settings → Plugins → Installed, even if it uses no account. You can skip this step if you [allow a local update to use your saved account](docs/plugins.md#updating-a-plugin-with-a-saved-account). Sign-in asks for missing [OAuth app details](docs/plugins.md#account-sign-in). For device codes, press Enter to copy the code and Enter again to open the browser.
-- Press `/` to filter a service list as you type. Press Tab to switch to the entire catalog, or open [catalog search](docs/search.md) directly with Command+Shift+F on macOS or Alt+Shift+F on Windows and Linux.
+- New plugins start enabled unless you clear **Allow and enable** during installation. After updating a plugin, enable it again in Settings → Plugins → Installed, even if it uses no account. You can skip this step if you [allow a local update to use your saved account](docs/plugins.md#updating-a-plugin-with-a-saved-account). Sign-in asks for missing [OAuth app details](docs/plugins.md#account-sign-in). For device codes, press Enter to copy the code and Enter again to open the browser. Use Tab or Shift+Tab to move between actions.
+- Press `/` to [filter a service list](docs/browsing.md#the-live-filter). The filter ignores accents and checks both Russian and US keyboard layouts. Press Tab to switch to the entire catalog, or open [catalog search](docs/search.md) directly with Command+Shift+F on macOS or Alt+Shift+F on Windows and Linux.
 - On supported services, press Shift+A in a section marked **Show All** to see the full list. Press lowercase `l` on a track to see its artist, album and similar tracks.
 - In the search popup, press Enter to play an album or an artist's popular tracks. Pick a single track from a music service to play it first, followed by other tracks from the artist's page when available. Hold Command on macOS or Alt on Windows and Linux to see [alternate actions](docs/search.md#the-popup).
 - Use `:sync` to refresh a service collection. If you filtered the current list with `/`, honeyamp reapplies that filter to the refreshed list. Use `:data-saver on` to skip preloading upcoming tracks.
@@ -68,6 +68,7 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 ### Changed
 
+- New profiles use Aurora behind full-screen lyrics. Existing profiles keep their background. On battery, Auto runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
 - Searching lyrics is faster in large libraries. The lyrics index uses more memory, while the index for track, album and artist names uses less.
@@ -83,6 +84,7 @@ and save each smart playlist once. Uninstalling first can erase the old rules.
 
 ### Fixed
 
+- The spectrum requests a fresh reading when playback resumes and when you switch back to the player.
 - If a music service limits playback requests, honeyamp tells you how long to wait before trying again.
 - On macOS, the small app icon now stores color and transparency separately for compatibility with Force Quit.
 - The glow around selected covers stays closer to the frame.
