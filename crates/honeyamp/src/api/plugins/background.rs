@@ -31,6 +31,7 @@ type Key = (String, String);
 #[derive(Clone)]
 struct Spec {
     client_endpoint: Option<String>,
+    device_login: bool,
     auto: bool,
     panel: bool,
     plugin_name: String,
@@ -74,6 +75,8 @@ impl Actions {
                     self.specs.insert(
                         (entry.manifest.id.clone(), name.clone()),
                         Spec {
+                            device_login: mode == ActionMode::Login
+                                && entry.manifest.account.as_ref().is_some_and(|a| a.device_code_url.is_some()),
                             client_endpoint: entry
                                 .manifest
                                 .account
@@ -182,6 +185,20 @@ struct Progress {
 enum Update {
     DeviceCode(String, String),
     Progress(Progress),
+}
+
+// Device login has its own dialog. A chip while fetching the code would briefly shrink the waveform.
+fn initial_progress(mode: ActionMode, device_login: bool) -> Option<Progress> {
+    (mode != ActionMode::Service && !device_login).then(Progress::default)
+}
+
+fn completion_message(result: &Result<Value, String>, stopped: bool, device_login: bool) -> Option<&str> {
+    match result {
+        _ if stopped && device_login => None,
+        _ if stopped => Some(honeyamp_i18n::tr("plugins-action-stopped")),
+        Ok(v) => v["message"].as_str(),
+        Err(e) => Some(e.as_str()),
+    }
 }
 
 pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
@@ -504,7 +521,8 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     let stopped_label = spec.label.clone();
     let logout = spec.mode == ActionMode::Logout;
     let may_rescan = spec.library && spec.mode == ActionMode::Job;
-    let progress = (spec.mode != ActionMode::Service).then(Progress::default);
+    let device_login = spec.device_login;
+    let progress = initial_progress(spec.mode, device_login);
     let handle = std::thread::Builder::new()
         .name("ha-resident".into())
         .spawn(move || {
@@ -528,7 +546,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
                         run.device = Some(device::Code::new(code, display.clone(), url));
                         let _ = app::show_main_window(cx);
                     }
-                    Update::Progress(p) if run.progress.as_ref() != Some(&p) => run.progress = Some(p),
+                    Update::Progress(p) if !device_login && run.progress.as_ref() != Some(&p) => run.progress = Some(p),
                     Update::Progress(_) => return,
                 }
                 refresh(cx);
@@ -579,12 +597,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             if !stopped && may_rescan && result.as_ref().is_ok_and(|v| v["rescan"] == true) {
                 player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Rescan));
             }
-            let message = match &result {
-                _ if stopped => Some(honeyamp_i18n::tr("plugins-action-stopped")),
-                Ok(v) => v["message"].as_str(),
-                Err(e) => Some(e.as_str()),
-            };
-            if let Some(message) = message
+            if let Some(message) = completion_message(&result, stopped, device_login)
                 && let Some(window) = app::main_window(cx)
             {
                 let text: String = message.chars().filter(|c| !c.is_control()).take(180).collect();
@@ -616,6 +629,18 @@ fn refresh(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_login_skips_the_chip_and_only_silences_cancellation() {
+        assert!(initial_progress(ActionMode::Login, true).is_none());
+        assert!(initial_progress(ActionMode::Login, false).is_some());
+        let error = Err("Expired".to_owned());
+        assert_eq!(completion_message(&error, true, true), None);
+        assert!(completion_message(&error, true, false).is_some());
+        assert_eq!(completion_message(&error, false, true), Some("Expired"));
+        let success = Ok(json!({"message":"Connected"}));
+        assert_eq!(completion_message(&success, false, true), Some("Connected"));
+    }
 
     #[test]
     fn input_is_one_key_or_one_printable_character() {

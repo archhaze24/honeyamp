@@ -68,6 +68,8 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Changed
 
+- On a music service's track page, the keyboard cursor moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the queue.
+- When you sign in with a code, the waveform stays in place. **Open in browser** turns yellow when selected.
 - New profiles use Aurora behind full-screen lyrics. Existing profiles keep their background. On battery, Auto runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
@@ -75,8 +77,8 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - The player spends less time extracting colours from large covers and calculating waveforms.
 - Global search shows the same cover collage as the grid. If your collection loads after you select a catalog result, the selected result stays in the catalog section.
 - Settings scroll smoothly with the keyboard and mouse wheel. Press Esc to return from search to the setting you left. Clicking a switch keeps keyboard focus on the section list.
-- Plugin updates highlight new permissions. Cancel to keep your current version, or approve all requested permissions together when you enable the plugin. Before you disable a plugin, you can see which other plugins will stop working and whether you will need to sign in again.
-- For compatible local plugin updates, you can [keep your saved account](docs/plugins.md#updating-a-plugin-with-a-saved-account). If you check the box below the permissions, confirming **Update** grants all listed permissions and enables the plugin. Leave it unchecked to install the update disabled and sign in again later.
+- When you update a plugin, honeyamp highlights new permissions and disables the plugin by default. Enable it to grant permissions and sign in again if it uses an account.
+- Only [compatible updates from a local file](docs/plugins.md#updating-a-plugin-with-a-saved-account) can keep your saved sign-in. Check the box below the permissions and choose **Update** to grant all listed permissions and enable the plugin immediately.
 - Album and playlist backgrounds use softer gradients based on the cover colours.
 - LRCLIB and Artist Pictures now use the [plugin SDK](docs/plugins.md#build-the-bundled-providers). Both ship with the player and keep your cached lyrics and photos.
 - In Settings and first-run setup, the keyboard cursor moves smoothly between controls. Switches, menus and permission changes animate too.
@@ -84,6 +86,12 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Undoing a queue reorder after playback ends leaves the player stopped. If the queue collapses an album's track list automatically, adding more music keeps the same track selected.
+- End and `G` reach the bottom of the queue or lyrics even before you select a row. Lyrics keep your place when you resize the window or synced lines arrive.
+- Clearing a catalog search keeps late replies from replacing your list. A click on a row that disappeared while filtering no longer plays or likes its replacement.
+- In the search popup, press `?` again to close empty keyboard help. Help respects custom shortcut sequences in the popup and the main window.
+- On Linux, keypad plus and minus work for zoom. Number shortcuts in search recognize Shift on Russian and German PC layouts.
+- In Settings, an empty language search keeps the search field active. In a narrow window, Enter opens the focused section menu.
 - The spectrum requests a fresh reading when playback resumes and when you switch back to the player.
 - If a music service limits playback requests, honeyamp tells you how long to wait before trying again.
 - On macOS, the small app icon now stores color and transparency separately for compatibility with Force Quit.

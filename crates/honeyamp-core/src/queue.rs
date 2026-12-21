@@ -1198,6 +1198,18 @@ impl Queue {
         *self = saved;
     }
 
+    /// Keep the live entry or the end of playback when undoing a non-playing edit.
+    pub(crate) fn follow_playback(&mut self, live: &Self) -> bool {
+        if self.current_index().is_some() && matches!(live.cursor, Cursor::Gap(pos) if pos == live.len() && pos > 0) {
+            self.cursor = Cursor::Gap(self.len());
+            return true;
+        }
+        live.current_index()
+            .and_then(|i| live.entry_id(i))
+            .and_then(|id| self.index_of(id))
+            .is_some_and(|index| self.move_cursor_to(index))
+    }
+
     /// Undo must never recycle IDs that a window or the audio engine may still hold.
     pub(crate) fn restore_edit(&mut self, mut saved: Self) {
         saved.next_entry = self.next_entry.max(saved.next_entry);
@@ -1489,6 +1501,19 @@ mod tests {
         q.insert_track(single("u", "x"), Placement::Next);
         q.insert_track(single("v", "x"), Placement::End);
         assert_eq!(play_out(&mut q), ["u", "v"]);
+    }
+
+    #[test]
+    fn undoing_removal_from_a_stopped_queue_keeps_unplayed_tracks() {
+        let mut q = queue();
+        q.insert_track(single("heard", "x"), Placement::End);
+        assert_eq!(play_out(&mut q), ["heard"]);
+        q.insert_track(single("next", "x"), Placement::End);
+        let mut saved = q.clone();
+        q.remove(1..2).unwrap();
+        assert!(!saved.follow_playback(&q));
+        q.restore_edit(saved);
+        assert_eq!(play_out(&mut q), ["next"]);
     }
 
     #[test]

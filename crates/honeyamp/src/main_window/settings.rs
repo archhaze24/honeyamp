@@ -83,6 +83,12 @@ struct PreviousPage {
     direction: f32,
 }
 
+enum FilterKey {
+    Edit,
+    Stay,
+    Navigate,
+}
+
 struct Menu {
     index: usize,
     selected: Option<usize>,
@@ -116,6 +122,15 @@ impl Menu {
         self.index = self.choices.iter().position(|v| Some(v) == current).unwrap_or(0);
         self.scroll = Pane::default();
         self.scroll.follow(self.index);
+    }
+
+    fn filter_key(&self, key: Key) -> FilterKey {
+        match key {
+            Key::Escape => FilterKey::Navigate,
+            Key::Enter | Key::Up | Key::Down | Key::Tab if self.choices.is_empty() => FilterKey::Stay,
+            Key::Enter | Key::Up | Key::Down | Key::Tab => FilterKey::Navigate,
+            _ => FilterKey::Edit,
+        }
     }
 
     fn selected_choice(&self, option: &str) -> bool {
@@ -237,6 +252,18 @@ pub(super) struct Settings {
     previous: Option<PreviousPage>,
     closing: Option<Time>,
     picker_generation: u64,
+}
+
+fn closes_settings(KeyStroke { key, modifiers }: KeyStroke) -> bool {
+    key == Key::Char(',') && (modifiers.ctrl || modifiers.cmd) && !modifiers.shift && !modifiers.alt
+}
+
+fn card_width(viewport: f32) -> f32 {
+    (viewport - 20.0).clamp(1.0, 865.0)
+}
+
+fn narrow(viewport: f32) -> bool {
+    card_width(viewport) < 590.0
 }
 
 fn destination(at: usize, count: usize, key: Key, shift: bool) -> usize {
@@ -892,16 +919,22 @@ impl Settings {
         if self.closing.is_some() || repeat && matches!(key, Key::Enter | Key::Escape) {
             return handled;
         }
+        if closes_settings(stroke) {
+            if repeat {
+                return handled;
+            }
+            self.menu = None;
+            self.dialog = None;
+            return (true, self.event(Event::Close, window, cx));
+        }
         if let Some(menu) = self.menu.as_mut().filter(|m| m.filtering) {
-            match key {
-                Key::Escape | Key::Enter | Key::Up | Key::Down | Key::Tab => {
-                    if key == Key::Enter && menu.choices.is_empty() {
-                        return handled;
-                    }
+            match menu.filter_key(key) {
+                FilterKey::Edit => return (false, None),
+                FilterKey::Stay => return handled,
+                FilterKey::Navigate => {
                     menu.filtering = false;
                     window.focus(&self.handle, cx);
                 }
-                _ => return (false, None),
             }
         }
         if repeat && (left || right) && !self.editing_text() {
@@ -926,14 +959,7 @@ impl Settings {
             self.hovered.set(None);
             self.keyboard_pointer.set(Some(window.mouse_position()));
         }
-        let event = if key == Key::Char(',') && (modifiers.ctrl || modifiers.cmd) && !shift && !modifiers.alt {
-            if repeat {
-                return handled;
-            }
-            self.menu = None;
-            self.dialog = None;
-            Event::Close
-        } else if key == Key::Escape {
+        let event = if key == Key::Escape {
             Event::Cancel
         } else if let Some(menu) = &mut self.menu {
             if key == Key::Char('/') && menu.languages.is_some() {
@@ -1036,6 +1062,8 @@ impl Settings {
                 Event::Section(next)
             } else if activate && self.focus == Focus::Config {
                 Event::Config
+            } else if activate && narrow(window.viewport_size().width.into()) {
+                Event::Sections
             } else if (right || activate || key == Key::Tab) && !self.visible.is_empty() {
                 Event::Row(self.index)
             } else {
@@ -1193,8 +1221,28 @@ mod tests {
         assert!(!menu.selected_choice("pirate"));
         menu.filter("xx-invalid");
         assert!(menu.choices.is_empty());
+        for key in [Key::Up, Key::Down, Key::Enter, Key::Tab] {
+            assert!(matches!(menu.filter_key(key), FilterKey::Stay));
+        }
+        assert!(matches!(menu.filter_key(Key::Escape), FilterKey::Navigate));
+        assert!(matches!(menu.filter_key(Key::Char('a')), FilterKey::Edit));
         menu.filter("");
         assert_eq!(Some(menu.index), selected);
+        assert!(matches!(menu.filter_key(Key::Down), FilterKey::Navigate));
+    }
+
+    #[test]
+    fn settings_close_shortcut_requires_control_or_command_without_shift_or_alt() {
+        use honeyamp_core::keys::Modifiers;
+
+        let comma = Key::Char(',');
+        assert!(!closes_settings(KeyStroke::plain(comma)));
+        for ctrl in [false, true] {
+            let modifiers = Modifiers { ctrl, cmd: !ctrl, ..Modifiers::NONE };
+            assert!(closes_settings(KeyStroke::new(modifiers, comma)));
+            assert!(!closes_settings(KeyStroke::new(Modifiers { shift: true, ..modifiers }, comma)));
+            assert!(!closes_settings(KeyStroke::new(Modifiers { alt: true, ..modifiers }, comma)));
+        }
     }
 
     #[test]

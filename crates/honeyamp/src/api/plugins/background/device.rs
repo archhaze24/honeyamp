@@ -285,7 +285,9 @@ fn render(code: &Card, now: Time) -> Div {
                         .hover(|el| el.opacity(0.85))
                         .on_click(move |_, _, cx| act(chip, Choice::Open, cx))
                         .relative()
-                        .when(code.focus == Choice::Open, |el| el.child(code.motion.marker_with_radius(px(8.))))
+                        .when(code.focus == Choice::Open, |el| {
+                            el.bg(rgb(0xf4b84a)).text_color(rgb(0x211708)).child(code.motion.marker_with_radius(px(8.)))
+                        })
                         .child(div().opacity(open).child(format!("{} · Enter", tr("plugins-device-open"))))
                         .child(
                             div()

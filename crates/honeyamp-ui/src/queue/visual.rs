@@ -667,6 +667,22 @@ mod tests {
     }
 
     #[test]
+    fn appending_after_an_automatic_fold_keeps_the_track_in_the_second_copy() {
+        let old = [album(&[1, 2]), album(&[3, 4])];
+        let new = [album(&[1, 2]), album(&[3, 4]), album(&[5, 6])];
+        let folded = Geometry::new(vec![Block { tracks: 2, folded: true }, Block { tracks: 2, folded: true }]);
+        let mut cursor = Some((3, Some(1)));
+        assert_eq!(folded.cursor_stop(1, Some(1)), Some(0));
+        assert_eq!(folded.relocate_cursor(&mut cursor, 1, &old, &new), None);
+        assert_eq!(cursor, Some((3, Some(1))));
+
+        // A manual fold explicitly puts the cursor on the header.
+        cursor = Some((3, None));
+        assert_eq!(folded.relocate_cursor(&mut cursor, 1, &old, &new), None);
+        assert_eq!(cursor, Some((3, None)));
+    }
+
+    #[test]
     fn deleting_across_albums_lands_on_the_first_survivor_in_either_direction() {
         let old = [album(&[1, 2, 3, 4, 5, 6]), album(&[7, 8, 9, 10]), album(&[11]), album(&[12]), album(&[13])];
         let new = [album(&[1, 2]), album(&[9, 10]), album(&[11]), album(&[12]), album(&[13])];

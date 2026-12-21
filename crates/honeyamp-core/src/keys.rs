@@ -428,6 +428,8 @@ pub enum KeyboardLayout {
     /// The US layout, a layout with the same punctuation, or one not known here.
     #[default]
     Other,
+    /// Standard German number row on Windows and Linux.
+    GermanPc,
     /// Russian as on Windows and Linux, and "Russian – PC" on macOS.
     RussianPc,
     /// The macOS "Russian" layout.
@@ -439,12 +441,14 @@ impl KeyboardLayout {
     /// on macOS, `00000419` on Windows) or its name (`Russian` on Linux).
     pub fn identify(id: &str, name: &str) -> KeyboardLayout {
         match id {
+            "00000407" => KeyboardLayout::GermanPc,
             "com.apple.keylayout.RussianWin" | "00000419" => KeyboardLayout::RussianPc,
             "com.apple.keylayout.Russian" => KeyboardLayout::RussianMac,
             // macOS names its layouts in the user's language: only the identifier counts.
             _ if id.starts_with("com.apple.") => KeyboardLayout::Other,
             // Linux gives the XKB name of the layout as both.
             _ => match name {
+                "German" => KeyboardLayout::GermanPc,
                 "Russian" => KeyboardLayout::RussianPc,
                 "Russian (Macintosh)" => KeyboardLayout::RussianMac,
                 _ => KeyboardLayout::Other,
@@ -463,8 +467,8 @@ impl KeyboardLayout {
         let russian = match self {
             KeyboardLayout::RussianPc => honeyamp_search::RussianLayout::Pc,
             KeyboardLayout::RussianMac => honeyamp_search::RussianLayout::Mac,
-            KeyboardLayout::Other if !c.is_ascii() => honeyamp_search::RussianLayout::Pc,
-            KeyboardLayout::Other => return None,
+            KeyboardLayout::Other | KeyboardLayout::GermanPc if !c.is_ascii() => honeyamp_search::RussianLayout::Pc,
+            KeyboardLayout::Other | KeyboardLayout::GermanPc => return None,
         };
         honeyamp_search::us_key(c, russian).filter(|us| *us != c)
     }
@@ -525,6 +529,8 @@ mod tests {
         assert_eq!(KeyboardLayout::identify("00000419", "Русская"), KeyboardLayout::RussianPc);
         assert_eq!(KeyboardLayout::identify("com.apple.keylayout.US", "U.S."), KeyboardLayout::Other);
         assert_eq!(KeyboardLayout::identify("English (US)", "English (US)"), KeyboardLayout::Other);
+        assert_eq!(KeyboardLayout::identify("German", "German"), KeyboardLayout::GermanPc);
+        assert_eq!(KeyboardLayout::identify("00000407", "Deutsch"), KeyboardLayout::GermanPc);
     }
 
     fn seq(text: &str) -> Vec<KeyToken> {

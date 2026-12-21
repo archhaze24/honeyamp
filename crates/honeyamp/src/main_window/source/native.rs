@@ -5,15 +5,35 @@ use honeyamp_ui::album_grid::{
 };
 use std::{collections::HashSet, ops::Range};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum FocusTarget {
+    Header(usize),
+    Grid(usize),
+    Row(usize, usize),
+    List,
+}
+
+impl FocusTarget {
+    pub fn motion(self, next: Self) -> Option<Motion> {
+        if self == next {
+            return None;
+        }
+        Some(match (self, next) {
+            (Self::Row(a, _), Self::Row(b, _)) if a == b => Motion { seconds: 0.16, ..Motion::REFLOW },
+            _ => Motion::REFLOW,
+        })
+    }
+}
+
 #[derive(Default)]
 pub(super) struct View {
     pub navigation: Option<usize>,
     pub(super) filter: Option<Box<super::filter::Matches>>,
     pub header_mark: cursor::Mark,
     pub outline: cursor::Mark,
-    pub section: std::cell::Cell<Option<(usize, Option<usize>)>>,
+    pub focus_target: std::cell::Cell<Option<FocusTarget>>,
     pub outline_offset: std::cell::Cell<Pixels>,
-    pub transition: std::cell::Cell<Option<(cursor::Shape, Pixels, Tween)>>,
+    pub transition: std::cell::Cell<Option<(cursor::Shape, Option<Pixels>, Tween)>>,
     column: Option<usize>,
     pub revision: u64,
     pub grid: Option<Entity<AlbumGrid>>,
@@ -1231,6 +1251,17 @@ mod tests {
         let (rows, start) = super::playable_rows(&loc.page.items[range], loc.cursor);
         assert_eq!(start, 2);
         assert_eq!(rows.iter().map(|(i, _)| i.id.as_str()).collect::<Vec<_>>(), ["first", "same", "same", "last"]);
+    }
+
+    #[test]
+    fn header_focus_moves_between_actions_and_back_into_the_list() {
+        use super::{FocusTarget::*, Motion};
+        for from in [Grid(0), Row(0, 0), List, Header(1)] {
+            assert_eq!(from.motion(Header(0)), Some(Motion::REFLOW));
+            assert_eq!(Header(0).motion(from), Some(Motion::REFLOW));
+            assert_eq!(from.motion(from), None);
+        }
+        assert_eq!(Row(0, 3).motion(Row(0, 4)).unwrap().seconds, 0.16);
     }
 
     #[test]

@@ -139,6 +139,7 @@ pub(super) struct Browser {
     artwork: artwork::Artwork,
     pub(super) active: bool,
     pub(super) catalog_search: bool,
+    catalog_pending: bool,
     query: String,
     saved: HashMap<String, Saved>,
     recent: Vec<VisitedTab>,
@@ -348,7 +349,14 @@ impl Browser {
         self.page_loading.set(page.then_some(()), clock, now);
     }
 
+    pub(super) fn cancel_catalog(&mut self) {
+        if self.catalog_pending {
+            self.cancel_requests();
+        }
+    }
+
     fn cancel_requests(&mut self) {
+        self.catalog_pending = false;
         self.prefetch_page = None;
         self.release = None;
         if let Some(loc) = &mut self.current {
@@ -575,6 +583,9 @@ impl Location {
     }
 
     fn focused_item(&self, cx: &App) -> Option<&Item> {
+        if let Some(track) = self.header_track() {
+            return Some(track);
+        }
         if let Some(grid) = &self.native.grid
             && grid.read(cx).in_tracks()
             && let Some((key, i)) = grid.read(cx).track_cursor()
@@ -803,6 +814,7 @@ impl MainWindow {
         self.source.sign_in = false;
         self.source.resolving = false;
         self.source.generation += 1;
+        self.source.catalog_pending = matches!(req, Request::Search { cursor: None, .. });
         if let Some(loc) = &mut self.source.current
             && loc.native.after_load.is_some()
             && loc.more_tracks().as_ref() != Some(&req)
@@ -861,6 +873,7 @@ impl MainWindow {
             let _ = tx.try_send((result, position, history.and_then(|rx| rx.recv().ok())));
         }) {
             self.source.busy = false;
+            self.source.catalog_pending = false;
             self.source.prefetch_page = None;
             self.source.prefetch = false;
             self.notify_error(e.to_string(), cx);
@@ -872,6 +885,7 @@ impl MainWindow {
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.source.busy = false;
+                    this.source.catalog_pending = false;
                     this.source.prefetch = false;
                     this.source.prefetch_page = None;
                     if let Some((next, action)) = this.source.pending.take() {
@@ -1233,6 +1247,7 @@ impl MainWindow {
         }
         let query = self.filter.read(cx).text().trim().to_owned();
         if query.is_empty() && self.source.searchable_list() {
+            self.source.cancel_catalog();
             self.source.catalog_search = false;
             self.focus_grid(window, cx);
             return;
@@ -1850,7 +1865,8 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 tween.value(now)
             });
             root = root.opacity(0.65 + 0.35 * amount);
-            root = root.children(navigation::header(&owner, loc, s, &frame, false, window, cx));
+            let mut page_header = s.page_header(cx);
+            root = root.children(navigation::header(&owner, loc, &mut page_header, &frame, false, window, cx));
             let mut introduction = None;
             if let Some(heading) = &loc.page.heading {
                 let artist = loc.page.subject.as_deref().is_some_and(|item| item.kind == Kind::Artist);
@@ -1881,7 +1897,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     profile = profile.child(tile);
                 }
                 let menu = owner.clone();
-                let mut actions = navigation::header(&owner, loc, s, &frame, true, window, cx);
+                let mut actions = navigation::header(&owner, loc, &mut page_header, &frame, true, window, cx);
                 let profile = profile
                     .child(
                         div()
@@ -1901,7 +1917,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                 )
                                 .mb_1(),
                             )
-                            .children(navigation::subtitle(&owner, loc, s, &frame, cx))
+                            .children(navigation::subtitle(&owner, loc, &page_header, &frame))
                             .when(artist || track.is_some(), |column| {
                                 column.children(actions.take().map(|bar| bar.pt_2()))
                             }),
@@ -1920,42 +1936,79 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             if let Some(form) = &loc.page.form {
                 return root.child(form::render(owner.clone(), form, loc, window, cx)).into_any_element();
             }
-            if loc.page.sections.is_empty()
-                && let Some(grid) = &loc.native.grid
-            {
-                let now = frame.now;
-                let transition = loc.native.transition.get().filter(|(_, _, tween)| !tween.done(now));
-                let header = loc.native.navigation.is_some();
+            use native::FocusTarget;
+            let now = frame.now;
+            let plain = loc.page.sections.is_empty();
+            let header = loc.native.navigation.is_some();
+            let target = if let Some(i) = loc.native.navigation {
+                FocusTarget::Header(i)
+            } else if loc.native.grid.is_some() {
+                FocusTarget::Grid(if plain { 0 } else { loc.scroll_index() })
+            } else if plain {
+                FocusTarget::List
+            } else {
+                FocusTarget::Row(loc.scroll_index(), loc.cursor)
+            };
+            let previous = loc.native.focus_target.replace(Some(target));
+            let offset = loc.native.scroll.offset().y;
+            let prior_offset = loc.native.outline_offset.replace(offset);
+            if let Some(motion) = previous.and_then(|old| old.motion(target)) {
+                let from = loc.native.outline.get();
+                let scroll_start =
+                    (!header && !matches!(previous, Some(FocusTarget::Header(_)))).then_some(prior_offset);
+                loc.native
+                    .transition
+                    .set(from.map(|shape| (shape, scroll_start, Clock::global(cx).tween_at(now, 0., 1., motion))));
+            }
+            let transition = loc.native.transition.get().filter(|(_, _, tween)| !tween.done(now));
+            if transition.is_some() {
+                honeyamp_ui::debug::animate(window, cx, "source cursor");
+            }
+            let destination = cursor::Mark::default();
+            let row_mark = destination.clone();
+            let mark = loc.native.header_mark.clone();
+            mark.set(None);
+            let outline = loc.native.outline.clone();
+            let active = loc.native.grid.clone();
+            let scroll = loc.native.scroll.clone();
+            // The cursor crosses the list clip on its way to the header.
+            let overlay = canvas(
+                |_, _, _| (),
+                move |_, _, window, cx| {
+                    let end = if header {
+                        mark.get().map(|shape| shape.at(shape.bounds.dilate(px(4.))))
+                    } else {
+                        active.as_ref().and_then(|g| g.read(cx).cursor_shape()).or(row_mark.get())
+                    };
+                    let Some(end) = end else {
+                        outline.set(None);
+                        return;
+                    };
+                    let shape = transition.map_or(end, |(mut from, start, motion)| {
+                        if let Some(start) = start {
+                            from.bounds.origin.y += offset - start;
+                        }
+                        from.towards(&end, motion.value(now))
+                    });
+                    outline.set(Some(shape));
+                    if header || transition.is_some_and(|(_, start, _)| start.is_none()) {
+                        shape.paint(window);
+                    } else if !plain && (transition.is_some() || active.is_none()) {
+                        let mut clip = window.content_mask();
+                        clip.bounds.origin.y = scroll.bounds().top();
+                        clip.bounds.size.height = scroll.bounds().size.height;
+                        window.with_content_mask(Some(clip), |window| shape.paint(window));
+                    }
+                },
+            )
+            .absolute()
+            .inset_0();
+            root = root.relative();
+            if plain && let Some(grid) = &loc.native.grid {
                 grid.update(cx, |g, cx| g.set_page_morph(transition.is_some(), cx));
-                if transition.is_some() {
-                    honeyamp_ui::debug::animate(window, cx, "source cursor");
-                }
-                let active = grid.clone();
-                let mark = loc.native.header_mark.clone();
-                let outline = loc.native.outline.clone();
                 return root
-                    .relative()
                     .child(div().flex_1().min_h_0().child(grid.clone().cached(StyleRefinement::default().size_full())))
-                    .when(header || transition.is_some(), |root| {
-                        root.child(
-                            canvas(
-                                |_, _, _| (),
-                                move |bounds, _, window, cx| {
-                                    let target = if header { mark.get() } else { active.read(cx).cursor_shape() };
-                                    let Some(target) = target else { return };
-                                    let shape = transition
-                                        .map_or(target, |(from, _, tween)| from.towards(&target, tween.value(now)));
-                                    outline.set(Some(shape));
-                                    let mut clip = window.content_mask();
-                                    clip.bounds.origin.y = bounds.top();
-                                    clip.bounds.size.height = bounds.size.height;
-                                    window.with_content_mask(Some(clip), |window| shape.paint(window));
-                                },
-                            )
-                            .absolute()
-                            .inset_0(),
-                        )
-                    })
+                    .child(overlay)
                     .into_any_element();
             }
             let body = div().relative().flex_1().min_h_0();
@@ -1974,6 +2027,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         )
                         .flex_1(),
                     )
+                    .child(overlay)
                     .into_any_element();
             }
             if loc.page.sections.is_empty()
@@ -1989,10 +2043,14 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         .left_0()
                         .right_0()
                         .h(px(artwork::ROW_HEIGHT))
-                        .rounded_lg()
-                        .bg(p.white(0.08))
-                        .border_1()
-                        .border_color(p.text_2),
+                        .child(cursor::marker(&destination, {
+                            let mut shape = cursor::Shape::ring(Default::default(), 8., 1., p.text_2.a, 0.);
+                            shape.fill_alpha = 0.08;
+                            shape
+                        }))
+                        .when(transition.is_none(), |row| {
+                            row.rounded_lg().bg(p.white(0.08)).border_1().border_color(p.text_2)
+                        }),
                 );
             }
             use honeyamp_core::keymap::Context::{Album, Grid};
@@ -2027,28 +2085,6 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 center.update(cx, |_, cx| cx.notify());
                 cx.stop_propagation();
             };
-            let section =
-                (loc.native.navigation.is_none() && !loc.page.sections.is_empty()).then(|| loc.scroll_index());
-            let target = section.map(|i| (i, loc.native.grid.is_none().then_some(loc.cursor)));
-            let previous = loc.native.section.replace(target);
-            let offset = loc.native.scroll.offset().y;
-            let prior_offset = loc.native.outline_offset.replace(offset);
-            if previous != target {
-                let from = previous.and(section).and(loc.native.outline.get());
-                let motion = if previous.map(|p| p.0) == section {
-                    Motion { seconds: 0.16, ..Motion::REFLOW }
-                } else {
-                    Motion::REFLOW
-                };
-                loc.native
-                    .transition
-                    .set(from.map(|shape| (shape, prior_offset, Clock::global(cx).tween(0., 1., motion))));
-            }
-            let transition = loc.native.transition.get().filter(|(_, _, motion)| !motion.done(frame.now));
-            if transition.is_some() {
-                honeyamp_ui::debug::animate(window, cx, "source cursor");
-            }
-            let destination = cursor::Mark::default();
             let appended = loc.native.appended.filter(|(_, fade)| !fade.done(frame.now));
             if appended.is_some() {
                 honeyamp_ui::debug::animate(window, cx, "source rows");
@@ -2061,7 +2097,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     && (!loc.page.sections.is_empty() || count == 1)
                 {
                     return station::card(&owner, s, station, i, &frame, window, cx)
-                        .when(section.is_some() && loc.cursor == i, |row| {
+                        .when(!plain && !header && loc.cursor == i, |row| {
                             row.child(cursor::marker(
                                 &destination,
                                 cursor::Shape::ring(Default::default(), station::RADIUS, 2., 1., 0.),
@@ -2071,7 +2107,14 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 }
                 let pick = owner.clone();
                 let menu = owner.clone();
+                let row_key = loc.row_key(i);
                 let generation = s.generation;
+                let still_visible = move |s: &Browser| {
+                    s.active
+                        && s.generation == generation
+                        && s.preview.is_none()
+                        && s.current.as_ref().is_some_and(|l| l.row_key(i) == row_key)
+                };
                 let (surface, hover) = hover_surface(("source-row", i), window, cx, |_, _, _| {});
                 let selected = loc.native.navigation.is_none() && loc.cursor == i;
                 let mut row = surface
@@ -2082,7 +2125,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     .active(|style| style.opacity(0.8))
                     .on_mouse_down(MouseButton::Right, move |event, window, cx| {
                         menu.update(cx, |main, cx| {
-                            if main.source.generation == generation {
+                            if still_visible(&main.source) {
                                 main.source_menu(i, event.position, window, cx);
                             }
                         });
@@ -2179,7 +2222,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                 .on_click(move |_, w, cx| {
                                     cx.stop_propagation();
                                     like.update(cx, |main, cx| {
-                                        if main.source.generation != generation {
+                                        if !still_visible(&main.source) {
                                             return;
                                         }
                                         if let Some(loc) = &mut main.source.current {
@@ -2223,7 +2266,13 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         .border_1()
                         .border_color(p.white(0.))
                 })
-                .on_click(move |_, window, cx| pick.update(cx, |m, cx| m.source_pick(i, window, cx)))
+                .on_click(move |_, window, cx| {
+                    pick.update(cx, |m, cx| {
+                        if still_visible(&m.source) {
+                            m.source_pick(i, window, cx);
+                        }
+                    })
+                })
                 .into_any_element()
             };
             if loc.page.sections.is_empty() {
@@ -2278,29 +2327,6 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     }
                     blocks.push((block.id(("source-block", i)).on_scroll(wheel.clone()), grid));
                 }
-                let outline = loc.native.outline.clone();
-                let active = loc.native.grid.clone();
-                let now = frame.now;
-                let overlay = canvas(
-                    |_, _, _| (),
-                    move |_, _, window, cx| {
-                        if section.is_none() {
-                            return;
-                        }
-                        let target = active.as_ref().and_then(|g| g.read(cx).cursor_shape()).or(destination.get());
-                        let Some(target) = target else { return };
-                        let shape = transition.map_or(target, |(mut from, start, motion)| {
-                            from.bounds.origin.y += offset - start;
-                            from.towards(&target, motion.value(now))
-                        });
-                        outline.set(Some(shape));
-                        if transition.is_some() || active.is_none() {
-                            shape.paint(window);
-                        }
-                    },
-                )
-                .absolute()
-                .inset_0();
                 root = root.child(div().flex_1().min_h_0().child(honeyamp_ui::sized::sized_rows(
                     move |bounds, window, cx| {
                         let width = f32::from(bounds.size.width);
@@ -2324,11 +2350,11 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                             .relative()
                             .size_full()
                             .child(list.h_full().mx(px(-gutter)).px(px(gutter)))
-                            .child(overlay)
                             .into_any_element()
                     },
                 )));
             }
+            root = root.child(overlay);
         }
         root.into_any_element()
     })
@@ -2826,6 +2852,22 @@ mod tests {
         assert_eq!(tabs.len(), 2);
         assert_eq!(tabs[0].as_ref(), "Artists");
         assert_eq!(tabs[1].as_ref(), tr("app-playlists"));
+    }
+
+    #[test]
+    fn clearing_catalog_invalidates_the_query_but_not_ordinary_pagination() {
+        let mut b = browser();
+        let started = b.generation;
+        b.busy = true;
+        b.cancel_catalog();
+        assert_eq!(b.generation, started);
+        b.catalog_pending = true;
+        b.pending = Some((Request::Search { query: "night".into(), cursor: None }, None));
+        b.cancel_catalog();
+        assert_ne!(b.generation, started);
+        assert!(b.pending.is_none());
+        assert!(!b.catalog_pending);
+        assert!(b.busy);
     }
 
     #[test]

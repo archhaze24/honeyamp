@@ -223,6 +223,13 @@ fn group_results(
             let item = &hits[i];
             rank(&item.title.to_lowercase(), query, item.kind, personal.contains(&i) || item.liked == Some(true))
         });
+    } else if !hold_order {
+        // A later page can displace a saved result even when the first row stays.
+        // Keep its identity and position only if it still appears in either list.
+        groups.retain_mut(|(_, rows)| {
+            rows.retain(|i| order.contains(i));
+            !rows.is_empty()
+        });
     }
     // The best match sets the category order. Once the user navigates,
     // append within each category without moving any existing choice.
@@ -835,6 +842,28 @@ mod tests {
         assert_eq!(personal, [2, 1]);
         include_personal(&mut hits, &mut personal, late.iter(), false);
         assert_eq!(personal, [2, 1]);
+    }
+
+    #[test]
+    fn late_album_replaces_the_last_saved_match_unless_the_user_navigated() {
+        let mut hits: Vec<_> = (0..COLLECTION_LIMIT).map(|id| track(&id.to_string())).collect();
+        hits[COLLECTION_LIMIT - 1].kind = Kind::Artist;
+        let mut album = track("edition");
+        album.kind = Kind::Album;
+        let mut personal: Vec<_> = (0..COLLECTION_LIMIT).collect();
+        let mut groups = Vec::new();
+        group_results(&mut groups, &hits, &personal, &[], "синий свет", false);
+        let original = groups.clone();
+        include_personal(&mut hits, &mut personal, std::iter::once(&album), true);
+        group_results(&mut groups, &hits, &personal, &[], "синий свет", true);
+        assert_eq!(groups, original);
+
+        let ranked = std::iter::once(&album).chain(hits.iter()).cloned().collect::<Vec<_>>();
+        personal.clear();
+        include_personal(&mut hits, &mut personal, ranked.iter(), false);
+        group_results(&mut groups, &hits, &personal, &[], "синий свет", false);
+        let tracks: Vec<_> = (0..COLLECTION_LIMIT - 1).collect();
+        assert_eq!(groups, [(Kind::Track, tracks), (Kind::Album, vec![COLLECTION_LIMIT])]);
     }
 
     #[test]

@@ -300,6 +300,9 @@ impl PopupWindow {
     /// the palette: moving through the suggestions, running, closing.
     fn run_in_palette(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
+            Command::CommandLine if self.palette.as_ref().is_some_and(|p| p.mode() == PaletteMode::Keys) => {
+                self.enter_palette(PaletteMode::Commands, "", window, cx);
+            }
             Command::Search(query) => self.show_search(query.as_deref(), window, cx),
             Command::Activate => {
                 if !self.popup.update(cx, |popup, cx| popup.reveal_selection(cx)) {
@@ -822,6 +825,11 @@ impl PopupWindow {
         if command_mode {
             let text_empty = self.popup.read(cx).input().read(cx).text().is_empty();
             if let Some(keys) = self.palette.as_mut().filter(|p| p.mode() == PaletteMode::Keys) {
+                let searched = !text_empty || keys.has_chord() || self.keys.is_pending();
+                if crate::main_window::closes_key_help(stroke, searched) {
+                    self.hide(window, cx);
+                    return true;
+                }
                 if matches!(stroke.key, Key::Backspace | Key::Escape) && keys.clear_chord(cx) {
                     self.show_palette(cx);
                     return true;
@@ -832,12 +840,8 @@ impl PopupWindow {
                     self.show_palette(cx);
                     return true;
                 }
-                let bound = app::state(cx)
-                    .config
-                    .keymap
-                    .bindings(KeyContext::CommandLine)
-                    .any(|(keys, _)| keys.strokes() == [stroke]);
-                if !bound && crate::main_window::is_chord(stroke) {
+                let map = &app::state(cx).config.keymap;
+                if crate::main_window::lookup_chord(map, &self.keys, (stroke, alternate)) {
                     self.popup.read(cx).input().clone().update(cx, |input, cx| input.set_text("", window, cx));
                     keys.press((stroke, alternate), cx);
                     self.show_palette(cx);

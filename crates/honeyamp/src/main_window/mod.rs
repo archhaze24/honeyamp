@@ -2204,7 +2204,7 @@ impl MainWindow {
             self.show_palette(cx);
             return true;
         }
-        if !searched && stroke == KeyStroke::new(Modifiers::NONE, Key::Char('?')) {
+        if closes_key_help(stroke, searched || self.keys.sequence.is_pending()) {
             self.close_command_line(window, cx);
             return true;
         }
@@ -2214,8 +2214,7 @@ impl MainWindow {
             return true;
         }
         let keymap = &app::state(cx).config.keymap;
-        let bound_here = keymap.bindings(KeyContext::CommandLine).any(|(keys, _)| keys.strokes() == [stroke]);
-        if bound_here || !is_chord(stroke) {
+        if !lookup_chord(keymap, &self.keys.sequence, key) {
             return false;
         }
         self.command.update(cx, |input, cx| input.set_text("", window, cx));
@@ -3145,6 +3144,7 @@ impl MainWindow {
         match event {
             TextInputEvent::Changed => {
                 if self.source.active {
+                    self.source.cancel_catalog();
                     self.filter_source_list(window, cx);
                 } else {
                     let text = input.read(cx).text().to_string();
@@ -3928,10 +3928,27 @@ fn line_target(stops: &[f32], position: f32, pending: Option<usize>, step: LineS
     }
 }
 
+pub(crate) fn closes_key_help(stroke: KeyStroke, searched: bool) -> bool {
+    !searched && stroke == KeyStroke::plain(Key::Char('?'))
+}
+
+/// Let the command line finish a sequence before looking up another shortcut.
+pub(crate) fn lookup_chord(
+    map: &honeyamp_core::keymap::Keymap,
+    sequence: &KeySequencer,
+    (stroke, alternate): (KeyStroke, Option<KeyStroke>),
+) -> bool {
+    is_chord(stroke)
+        && !sequence.is_pending()
+        && std::iter::once(stroke)
+            .chain(alternate)
+            .all(|key| map.lookup(KeyContext::CommandLine, &[key]) == honeyamp_core::keymap::KeyMatch::None)
+}
+
 /// Whether a key pressed in the palette looking up the keys is looked up rather than
 /// typed or used to edit the text: a chord with Control, Alt or Command, Shift with a
 /// key that moves, or a key that neither types nor edits (Page Down, a function key).
-pub(crate) fn is_chord(stroke: KeyStroke) -> bool {
+fn is_chord(stroke: KeyStroke) -> bool {
     let held = stroke.modifiers;
     if held.ctrl || held.alt || held.cmd {
         return true;
@@ -4000,6 +4017,31 @@ fn focus_home(last: Area, shown: PanelsShown) -> Area {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn question_mark_only_closes_empty_key_help() {
+        let question = KeyStroke::plain(Key::Char('?'));
+        assert!(closes_key_help(question, false));
+        assert!(!closes_key_help(question, true));
+        assert!(!closes_key_help(KeyStroke::plain(Key::Char('a')), false));
+    }
+
+    #[test]
+    fn key_help_respects_command_line_sequences_and_alternate_keys() {
+        let config = honeyamp_core::config::Config::from_toml("[keymap.command-line]\n\"<C-g> <C-h>\" = \"move down\"")
+            .expect("custom keymap")
+            .config;
+        let map = &config.keymap;
+        let mut sequence = KeySequencer::new();
+        let first = "<C-g>".parse::<KeyStroke>().unwrap();
+        let last = "<C-h>".parse::<KeyStroke>().unwrap();
+        assert!(lookup_chord(map, &sequence, (last, None)));
+        assert!(!lookup_chord(map, &sequence, (last, Some(first))));
+        assert!(!lookup_chord(map, &sequence, (first, None)));
+        assert_eq!(sequence.feed(map, KeyContext::CommandLine, first, None), Step::Pending);
+        assert!(!lookup_chord(map, &sequence, (last, None)));
+        assert!(matches!(sequence.feed(map, KeyContext::CommandLine, last, None), Step::Run(_)));
+    }
 
     #[test]
     fn a_menu_interrupts_queue_removal_and_clears_the_shortcut_hint() {

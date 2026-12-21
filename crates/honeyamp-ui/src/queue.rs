@@ -554,6 +554,32 @@ impl Geometry {
         (0..self.counts.len()).map(|block| self.stops(block)).sum()
     }
 
+    fn move_target(&self, from: Option<(usize, usize)>, delta: isize) -> Option<(usize, usize)> {
+        let place = match from {
+            Some((album, stop)) => self.flat(album, stop).saturating_add_signed(delta),
+            None if delta == isize::MAX => usize::MAX,
+            None => 0,
+        };
+        self.landing(place)
+    }
+
+    /// Follow the stored row even when an automatic fold hides it. Only a
+    /// wholesale replacement needs the old visible position as a fallback.
+    fn relocate_cursor(
+        &self,
+        cursor: &mut Option<(u64, Option<usize>)>,
+        block: usize,
+        old: &[QueueAlbum],
+        new: &[QueueAlbum],
+    ) -> Option<usize> {
+        let (_, row) = (*cursor)?;
+        *cursor = visual::cursor_after_change(old, new, block, row);
+        if cursor.is_some() {
+            return None;
+        }
+        Some(self.flat(block, self.cursor_stop(block, row)?))
+    }
+
     /// Where a cursor that was at `place` (counted across all blocks) lands when what
     /// it was on is gone: on what took its place, or on the last stop when it was at
     /// the end. `None` for a queue without stops.
@@ -834,15 +860,10 @@ impl QueueView {
             }
         }
         let mut place = None;
-        if changed && let Some((block, stop)) = self.cursor_stop() {
-            let row = Geometry::track_of(stop);
-            self.cursor = visual::cursor_after_change(&self.albums, &albums, block, row);
-            if self.cursor.is_none() {
-                // A wholesale replacement has no common occurrence to follow.
-                place = Some(self.geometry.flat(block, stop));
-            }
+        if changed && let Some(block) = self.cursor.and_then(|(entry, _)| self.position_of(entry)) {
+            place = self.geometry.relocate_cursor(&mut self.cursor, block, &self.albums, &albums);
         }
-        // cursor_stop above still needs the old positions.
+        // Cursor relocation above still needs the old positions.
         if changed {
             self.positions = albums.iter().enumerate().map(|(index, album)| (album.id, index)).collect();
             self.closed.retain(|id| self.positions.contains_key(id));
@@ -924,12 +945,8 @@ impl QueueView {
         if self.extend_visual(delta, cx) {
             return;
         }
-        let Some(last) = self.geometry.total_stops().checked_sub(1) else { return };
-        let target = match self.cursor_stop().or_else(|| self.playing_stop()) {
-            Some((album, stop)) => (self.geometry.flat(album, stop) as isize).saturating_add(delta),
-            None => 0,
-        };
-        let Some((album, stop)) = self.geometry.unflat(target.clamp(0, last as isize) as usize) else { return };
+        let from = self.cursor_stop().or_else(|| self.playing_stop());
+        let Some((album, stop)) = self.geometry.move_target(from, delta) else { return };
         self.focus_stop(album, stop, cx);
     }
 
@@ -2205,6 +2222,16 @@ mod tests {
         assert_eq!(geometry.unflat(3), Some((0, 3)));
         assert_eq!(geometry.unflat(4), Some((1, 0)));
         assert_eq!(geometry.unflat(7), None);
+    }
+
+    #[test]
+    fn bottom_without_a_cursor_or_playing_track_goes_to_the_last_stop() {
+        let folded = Geometry::new(vec![Block { tracks: 3, folded: true }, Block { tracks: 2, folded: true }]);
+        assert_eq!(folded.move_target(None, isize::MAX), Some((1, 0)));
+        assert_eq!(folded.move_target(None, isize::MIN), Some((0, 0)));
+        assert_eq!(folded.move_target(None, 1), Some((0, 0)));
+        assert_eq!(open(&[3, 2]).move_target(None, isize::MAX), Some((1, 2)));
+        assert_eq!(open(&[]).move_target(None, isize::MAX), None);
     }
 
     #[test]

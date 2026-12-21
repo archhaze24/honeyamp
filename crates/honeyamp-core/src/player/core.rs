@@ -2258,13 +2258,7 @@ impl Core {
             return;
         };
         // Mere edits must not rewind the song, even if it has advanced since.
-        let keep = !undo.restart
-            && self
-                .queue
-                .current_index()
-                .and_then(|i| self.queue.entry_id(i))
-                .and_then(|id| undo.queue.index_of(id))
-                .is_some_and(|index| undo.queue.move_cursor_to(index));
+        let keep = !undo.restart && undo.queue.follow_playback(&self.queue);
         self.queue.restore_edit(undo.queue);
         if keep {
             self.sync_engine();

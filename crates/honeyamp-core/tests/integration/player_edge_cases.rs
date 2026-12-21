@@ -415,6 +415,34 @@ fn undo_restores_the_previous_song_and_pause_after_a_replacement() {
 }
 
 #[test]
+fn undo_of_a_reorder_after_the_queue_ends_stays_stopped() {
+    require_encoders!();
+    let fixture = Fixture::new(2_000);
+    let mut config = fixture.config();
+    config.playback.queue_end = QueueEndPolicy::Stop;
+    let (mut h, mut audio) = Harness::start_manual(&fixture, config);
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 350);
+    let [a, b, c] = ["Alpha 1", "Alpha 2", "Alpha 3"].map(|name| h.entry(name));
+    h.player.send(Request::MoveQueue { entries: vec![c], anchor: b, after: false });
+    h.sync_playback();
+    assert_eq!(*h.state.up_next, [c, b]);
+    for _ in [a, c, b] {
+        h.player.command(Command::Next).unwrap();
+        h.sync_playback();
+    }
+    assert_eq!(h.state.playback, Playback::Stopped);
+    h.player.command(Command::Undo).unwrap();
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Stopped);
+    assert!(h.state.up_next.is_empty());
+    h.player.command(Command::Previous).unwrap();
+    h.sync_playback();
+    assert_eq!(h.now(), Some("Alpha 3"));
+}
+
+#[test]
 fn undo_of_an_edit_keeps_live_progress_and_ignores_invalid_moves() {
     require_encoders!();
     let fixture = Fixture::new(2_000);

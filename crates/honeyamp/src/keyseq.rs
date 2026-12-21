@@ -388,12 +388,14 @@ fn chord_symbol(stroke: KeyStroke, layout: KeyboardLayout) -> Option<KeyStroke> 
     if !(held.ctrl || held.alt || held.cmd) {
         return None;
     }
-    if held.shift && matches!(key, '+' | '=') {
+    if held.shift && (key == '+' || key == '=' && layout != KeyboardLayout::GermanPc) {
         return Some(KeyStroke::new(Modifiers { shift: false, ..held }, Key::Char('+')));
     }
     let us = layout.us_key(key).unwrap_or(key);
     let index = |row: &str| row.chars().position(|symbol| symbol == us);
-    let (at, shift) = if let Some(at) = index("!@#$%^&*()") {
+    let (at, shift) = if layout == KeyboardLayout::GermanPc {
+        (index("!\"§$%&/()=")?, true)
+    } else if let Some(at) = index("!@#$%^&*()") {
         (at, true)
     } else if held.alt && !held.ctrl && !held.cmd {
         // US macOS Option, then Option-Shift, on the number row.
@@ -476,6 +478,10 @@ fn named_key(name: &str) -> Option<Key> {
         "end" => Key::End,
         "pageup" => Key::PageUp,
         "pagedown" => Key::PageDown,
+        // GPUI on Linux uses XKB names and strips the keypad's KP_ prefix.
+        "add" => Key::Char('+'),
+        "subtract" => Key::Char('-'),
+        "numerosign" => Key::Char('№'),
         _ => {
             if let Some(number) = name.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
                 return (1..=24).contains(&number).then_some(Key::F(number));
@@ -787,6 +793,10 @@ mod tests {
         for (layout, modifiers, key, expected) in [
             (KeyboardLayout::Other, control, "!", "<C-S-1>"),
             (KeyboardLayout::Other, control, "#", "<C-S-3>"),
+            (KeyboardLayout::Other, control, "&", "<C-S-7>"),
+            (KeyboardLayout::GermanPc, control, "&", "<C-S-6>"),
+            (KeyboardLayout::GermanPc, control, "/", "<C-S-7>"),
+            (KeyboardLayout::GermanPc, alt, "(", "<A-S-8>"),
             (KeyboardLayout::Other, alt, "(", "<A-S-9>"),
             (KeyboardLayout::Other, alt, "™", "<A-2>"),
             (KeyboardLayout::Other, alt, "‹", "<A-S-3>"),
@@ -806,6 +816,32 @@ mod tests {
         );
         let text = gpui_keystroke("№", Some("№"), gpui::Modifiers { shift: true, ..Default::default() });
         assert_eq!(read(&text, KeyboardLayout::RussianPc, true), Some((stroke("№"), None)));
+    }
+
+    #[test]
+    fn linux_numero_sign_preserves_text_and_resolves_the_shifted_digit() {
+        let shift = gpui::Modifiers { shift: true, ..Default::default() };
+        let text = gpui_keystroke("numerosign", Some("№"), shift);
+        assert_eq!(read(&text, KeyboardLayout::RussianPc, true), Some((stroke("№"), None)));
+        for held_shift in [true, false] {
+            let modifiers = gpui::Modifiers { control: true, shift: held_shift, ..Default::default() };
+            let key = gpui_keystroke("numerosign", Some("№"), modifiers);
+            assert_eq!(read(&key, KeyboardLayout::RussianPc, true).unwrap().0, stroke("<C-S-3>"));
+        }
+    }
+
+    #[test]
+    fn linux_keypad_operators_preserve_text_and_match_zoom_shortcuts() {
+        let control = gpui::Modifiers { control: true, ..Default::default() };
+        let alt = gpui::Modifiers { alt: true, ..Default::default() };
+        for (name, symbol, ctrl_key, alt_key) in [("add", "+", "<C-+>", "<A-+>"), ("subtract", "-", "<C-->", "<A-->")] {
+            let text = gpui_keystroke(name, Some(symbol), Default::default());
+            assert_eq!(read(&text, KeyboardLayout::Other, true), Some((stroke(symbol), None)));
+            for (modifiers, expected) in [(control, ctrl_key), (alt, alt_key)] {
+                let key = gpui_keystroke(name, Some(symbol), modifiers);
+                assert_eq!(read(&key, KeyboardLayout::Other, false), Some((stroke(expected), None)));
+            }
+        }
     }
 
     /// What a key typed on the Russian PC layout runs in the grid, from the keystroke

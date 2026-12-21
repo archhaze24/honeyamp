@@ -1315,7 +1315,7 @@ impl MainWindow {
             honeyamp_ui::debug::animate(window, cx, "settings");
         }
         let viewport = (f32::from(window.viewport_size().width), f32::from(window.viewport_size().height));
-        let width = (viewport.0 - 20.0).clamp(1.0, 865.0);
+        let width = super::card_width(viewport.0);
         let height = (viewport.1 - 20.0).clamp(1.0, 650.0);
         let view = View {
             state,
@@ -1328,7 +1328,7 @@ impl MainWindow {
             font: gpui::font(frame.font.clone()),
             palette: frame.palette,
             entity: cx.entity(),
-            narrow: width < 590.0,
+            narrow: super::narrow(viewport.0),
             viewport,
         };
         let header = row()

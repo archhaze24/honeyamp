@@ -61,6 +61,13 @@ impl Matches {
     }
 }
 
+impl Location {
+    // Filtering reuses the page revision. Track the original occurrence as well.
+    pub(super) fn row_key(&self, index: usize) -> (u64, Option<usize>) {
+        (self.native.revision, self.native.filter.as_ref().and_then(|hit| hit.rows.get(index).copied()))
+    }
+}
+
 impl Browser {
     pub(super) fn take_filter_prefetch(&mut self) -> Option<Prefetch> {
         if self.pending.is_some() {
@@ -152,6 +159,7 @@ impl MainWindow {
         if self.source.catalog_search || !self.source.searchable_list() {
             return false;
         }
+        self.source.cancel_catalog();
         let query = self.filter.read(cx).text().trim().to_owned();
         if query.is_empty() {
             self.restore_list(cx);
@@ -554,5 +562,17 @@ mod tests {
         let mut revised = Matches { query: "звук".into(), ..Default::default() };
         revised.extend(&page, &mut Vec::new());
         assert_eq!(revised.rows, [1]);
+        let mut loc = super::Location {
+            request: super::Request::Detail { id: "list".into(), cursor: None },
+            page,
+            cursor: 0,
+            native: Default::default(),
+        };
+        let original = loc.row_key(0);
+        loc.native.filter = Some(Box::new(hit));
+        let first = loc.row_key(0);
+        assert_ne!(first, original);
+        loc.native.filter = Some(Box::new(revised));
+        assert_ne!(loc.row_key(0), first);
     }
 }

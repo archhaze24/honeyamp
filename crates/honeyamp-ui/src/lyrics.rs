@@ -163,6 +163,14 @@ pub struct ReadingPlace {
     fraction: f32,
 }
 
+impl ReadingPlace {
+    fn with_timings(self, old: &[LyricLine], new: &[LyricLine]) -> Option<Self> {
+        let index = word_near(old, self.line, 0)?;
+        let line = matching_line(index, old, new)?;
+        Some(Self { line, fraction: if index == self.line { self.fraction } else { 0.0 } })
+    }
+}
+
 /// What the user did in the lyrics.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum LyricsEvent {
@@ -425,6 +433,14 @@ impl Timing {
     }
 }
 
+fn cursor_target(start: Option<usize>, delta: isize, last: usize) -> usize {
+    match start {
+        Some(from) => from.saturating_add_signed(delta).min(last),
+        None if delta == isize::MAX => last,
+        None => 0,
+    }
+}
+
 /// Blank verse separators occupy space but never hide the reading cursor.
 fn word_near(lines: &[LyricLine], target: usize, delta: isize) -> Option<usize> {
     let up = || (0..=target).rev().find(|&index| !is_gap(&lines[index]));
@@ -614,10 +630,7 @@ impl LyricsView {
         if start.is_none() && self.timing != Timing::Synced && self.manual.target() > 0.0 {
             start = self.geometry.reading_line(self.manual.value(clock.now()), self.viewport, self.style.anchor);
         }
-        let target = match start {
-            Some(from) => (from as isize).saturating_add(delta).clamp(0, last as isize) as usize,
-            None => 0,
-        };
+        let target = cursor_target(start, delta, last);
         self.cursor = if self.is_plain() { word_near(&self.lines, target, delta) } else { Some(target) };
         // The cursor line goes where the current line would be.
         let offset = self.manual_rest();
@@ -656,6 +669,7 @@ impl LyricsView {
         }
         let Some(time) = self.lines.get(index).map(|line| line.time) else { return };
         self.timing = Timing::Synced;
+        self.place = None;
         self.reading_line = None;
         let clock = Clock::global(cx);
         let now = clock.now();
@@ -723,6 +737,7 @@ impl LyricsView {
             && !lines.is_empty()
             && (self.cursor.is_some() || self.place.is_some() || scroll > 0.0 || self.manual.target() > 0.0);
         self.reading_line = None;
+        let place = self.place.take();
         if holding {
             self.cursor = self.cursor.and_then(|index| matching_line(index, &self.lines, &lines));
             self.reading_line = self
@@ -734,6 +749,10 @@ impl LyricsView {
                     let line = matching_line(index, &self.lines, &lines)?;
                     Some((line, self.geometry.prefix[index] - scroll))
                 });
+            // A hidden layout may have received a reading place before its first measurement.
+            if self.reading_line.is_none() {
+                self.place = place.and_then(|place| place.with_timings(&self.lines, &lines));
+            }
         } else {
             self.cursor = None;
         }
@@ -763,7 +782,6 @@ impl LyricsView {
             }
         }
         self.lines = lines;
-        self.place = None;
         self.timing = match position {
             None => Timing::Plain,
             Some(_) if holding => Timing::Holding,
@@ -1047,6 +1065,9 @@ impl LyricsView {
                 self.manual = Spring::rest(self.geometry.restore(place, height));
             } else if self.timing != Timing::Synced {
                 self.manual = Spring::rest(self.manual.target().clamp(0.0, self.geometry.max_scroll(None, height)));
+            } else {
+                let limit = self.geometry.max_scroll(self.current, height);
+                self.scroll.fit_manual(Clock::global(cx), now, limit, &mut self.manual);
             }
         }
         // The cursor goes with the keyboard focus, and the list returns to the song.
@@ -1267,6 +1288,17 @@ impl ListScroll {
     /// Where the list is heading.
     fn target(&self) -> f32 {
         self.spring.target()
+    }
+
+    fn fit_manual(&self, clock: &Clock, now: Time, limit: f32, manual: &mut Spring) {
+        let base = self.target();
+        let bound = |offset: f32| offset.clamp(-base, limit - base);
+        let shown = manual.value(now);
+        let target = manual.target();
+        if bound(shown) != shown || bound(target) != target {
+            manual.snap(bound(shown));
+            clock.spring_to_at(now, manual, bound(target), Spring::SCROLL);
+        }
     }
 
     /// Keep a reader's offset across line changes unless it would carry the
@@ -1658,6 +1690,30 @@ mod tests {
     }
 
     #[test]
+    fn bottom_reaches_the_last_line_before_a_cursor_or_sung_line_exists() {
+        assert_eq!(cursor_target(None, isize::MAX, 4), 4);
+        assert_eq!(cursor_target(None, 1, 4), 0);
+        assert_eq!(cursor_target(Some(3), isize::MIN, 4), 0);
+        assert_eq!(cursor_target(Some(3), isize::MAX, 4), 4);
+    }
+
+    #[test]
+    fn a_hidden_reader_keeps_its_place_when_timings_arrive_before_measurement() {
+        let mut words = lines(&[0.0; 4]);
+        words[1].text = "".into();
+        words[2].text = "next".into();
+        let mut timed = words.clone();
+        timed[0].time = 10.0;
+        let timed = with_intro(timed);
+        let place = ReadingPlace { line: 2, fraction: 0.5 };
+        let mapped = place.with_timings(&words, &timed).unwrap();
+        assert_eq!(mapped, ReadingPlace { line: 3, fraction: 0.5 });
+        assert_eq!(geometry().restore(mapped, 30.0), 105.0);
+        let separator = ReadingPlace { line: 1, fraction: 0.5 };
+        assert_eq!(separator.with_timings(&words, &timed), Some(ReadingPlace { line: 3, fraction: 0.0 }));
+    }
+
+    #[test]
     fn reading_cursor_skips_verse_breaks_and_tracks_a_new_intro() {
         let mut words = lines(&[0.0; 3]);
         words[1].text = "".into();
@@ -1801,6 +1857,20 @@ mod tests {
                 assert_eq!(manual.target(), 0.0);
             }
         }
+    }
+
+    #[test]
+    fn resizing_synced_lyrics_bounds_both_the_wheel_position_and_its_target() {
+        let now = Time(10.0);
+        let clock = Clock::new();
+        let mut manual = Spring::rest(-80.0);
+        manual.retarget(now, 90.0, Spring::SCROLL);
+        ListScroll::rest(20.0).fit_manual(&clock, now, 60.0, &mut manual);
+        assert_eq!(manual.value(now), -20.0);
+        assert_eq!(manual.target(), 40.0);
+        ListScroll::rest(0.0).fit_manual(&clock, now, 0.0, &mut manual);
+        assert_eq!(manual.value(now), 0.0);
+        assert_eq!(manual.target(), 0.0);
     }
 
     #[test]

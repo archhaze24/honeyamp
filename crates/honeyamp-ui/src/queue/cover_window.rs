@@ -54,6 +54,27 @@ fn artwork_rows(rows: Range<usize>, header_in_window: bool) -> impl Iterator<Ite
     (!header_in_window).then_some(0).into_iter().chain(rows.start.max(1)..rows.end)
 }
 
+type CoverRow = (usize, usize, u64);
+
+// Keep the matching prefix across frames and reuse the allocation when scrolling.
+fn update_rows(rows: &mut Vec<CoverRow>, mut next: impl Iterator<Item = CoverRow>) -> bool {
+    for (index, &previous) in rows.iter().enumerate() {
+        let Some(row) = next.next() else {
+            rows.truncate(index);
+            return true;
+        };
+        if previous != row {
+            rows.truncate(index);
+            rows.push(row);
+            rows.extend(next);
+            return true;
+        }
+    }
+    let before = rows.len();
+    rows.extend(next);
+    rows.len() != before
+}
+
 impl QueueView {
     /// Install the queue's artwork provider before its first frame.
     pub fn set_cover_provider(&mut self, provider: QueueCoverProvider) {
@@ -80,28 +101,27 @@ impl QueueView {
         let Some(provider) = self.cover_provider else { return };
         let blocks = request(visible, self.albums.len(), self.cover_window.as_ref());
         let range = blocks.clone().or_else(|| self.cover_window.clone()).unwrap_or_default();
-        let mut rows = Vec::new();
-        for index in candidates {
+        let mut rows = std::mem::take(&mut self.playlist_rows);
+        let next = candidates.filter_map(|index| {
             let album = &self.albums[index];
             let header_in_window = range.contains(&index);
             if (!album.playlist && header_in_window) || album.tracks.is_empty() {
-                continue;
+                return None;
             }
             let layout = self.block_frame(index, now);
             if layout.top + layout.height <= scroll || layout.top >= scroll + height {
-                continue;
+                return None;
             }
             let painted = if album.playlist && layout.fold < 1.0 {
                 self.painted_rows(index, scroll, height, layout)
             } else {
                 0..0
             };
-            for row in artwork_rows(painted, header_in_window) {
-                rows.push((index, row, album.tracks[row].id));
-            }
-        }
-        if blocks.is_some() || rows != self.playlist_rows {
-            self.playlist_rows = rows;
+            Some(artwork_rows(painted, header_in_window).map(move |row| (index, row, album.tracks[row].id)))
+        });
+        let changed = update_rows(&mut rows, next.flatten());
+        self.playlist_rows = rows;
+        if blocks.is_some() || changed {
             if let Some(ready) = provider(range.clone(), self.playlist_rows.clone(), cx) {
                 self.covered.retain(|&index| {
                     if range.contains(&index) {
@@ -151,6 +171,21 @@ mod tests {
 
     fn playlist(tracks: usize) -> Geometry {
         Geometry::with_rows(vec![Block { tracks, folded: false }], |_| PLAYLIST_ROW)
+    }
+
+    #[test]
+    fn cover_requests_reuse_storage_and_detect_changes_after_a_shared_prefix() {
+        let mut rows = Vec::with_capacity(3);
+        let storage = rows.as_ptr();
+        let first = (0, 1, 21);
+        let second = (0, 2, 22);
+        let replacement = (0, 2, 23);
+        for expected in [vec![first, second], vec![first, replacement], vec![first], vec![]] {
+            assert!(update_rows(&mut rows, expected.iter().copied()));
+            assert_eq!(rows, expected);
+            assert!(!update_rows(&mut rows, expected.iter().copied()));
+            assert_eq!(rows.as_ptr(), storage);
+        }
     }
 
     #[test]
