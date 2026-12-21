@@ -315,6 +315,9 @@ On Windows and Linux, Ctrl+C copies selected text. On macOS, Command+C copies an
 
 ## The search popup
 
+Press comma then `f` to search the current source. Choose Local to search your library.
+Number shortcuts start at the first fully visible result and skip section headings.
+
 For service results, use `<D-1>` for the album and `<D-2>` for the artist when available.
 The year and genre shortcuts apply only to local results.
 
@@ -331,11 +334,12 @@ The year and genre shortcuts apply only to local results.
 | `<A-S-1>` to `<A-S-9>` (macOS), `<C-S-1>` to `<C-S-9>` (Windows and Linux) | `pick-result 1 queue` … | Add the result in that row to the queue |
 | `<Down>`, `<C-n>`, `<C-j>` | `move down` | Next result |
 | `<Up>`, `<C-p>`, `<C-k>` | `move up` | Previous result |
+| `<PageUp>`, `<PageDown>` | `page up`, `page down` | Move one page through the results without wrapping |
 | `<Esc>` | `close` | Close the popup |
 | `?` typed first | | Look up shortcuts by key or action |
 | `:` typed first | | Turn the popup into the [command palette](search.md#commands-in-the-popup) |
 
-With Ctrl as the app modifier, use Alt+1 to Alt+4 for related views and Alt+Enter for playing from a lyric line.
+On Windows and Linux with Ctrl as the app modifier, use Alt+1 to Alt+4 for related views and Alt+Enter for playing from a lyric line.
 
 ## Global hotkeys
 

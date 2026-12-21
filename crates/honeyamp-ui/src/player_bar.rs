@@ -131,9 +131,7 @@ pub struct PlayerBar {
     playing: bool,
     available: TransportAvailability,
     position: f32,
-    volume: f32,
-    volume_drag: bool,
-    level: Tween,
+    volume: VolumeSlider,
     modes: modes::Modes,
     muted: Tween,
     waveform: Entity<Waveform>,
@@ -150,6 +148,69 @@ pub struct PlayerBar {
     /// The status of long-running work, while there is some.
     task: ChipSlot,
     obscured: Obscured,
+}
+
+struct VolumeSlider {
+    level: Tween,
+    // Keep the latest backend level while the pointer controls the display.
+    reported: f32,
+    drag: Option<f32>,
+}
+
+impl VolumeSlider {
+    fn new() -> Self {
+        Self { level: Tween::fixed(1.0), reported: 1.0, drag: None }
+    }
+
+    fn report(&mut self, volume: f32, clock: &Clock) -> bool {
+        self.reported = volume;
+        if self.drag.is_some() || self.level.target() == volume {
+            return false;
+        }
+        let now = clock.now();
+        self.level = if (self.level.target() - volume).abs() <= 0.005 {
+            Tween::fixed(volume)
+        } else {
+            clock.tween_at(now, self.level.value(now), volume, Motion { seconds: 0.1, moves: true, ..Motion::FADE })
+        };
+        true
+    }
+
+    fn finish(&mut self, clock: &Clock) -> bool {
+        if self.drag.take().is_none() {
+            return false;
+        }
+        self.report(self.reported, clock);
+        true
+    }
+
+    fn pointer(&mut self, pointer: Pointer, muted: bool, clock: &Clock) -> Option<f32> {
+        let at = match pointer {
+            Pointer::Down(at) => {
+                self.drag = Some(at);
+                if self.level.target() == at && !muted {
+                    return None;
+                }
+                at
+            }
+            Pointer::Move { at, .. } | Pointer::Up { at, .. } => {
+                let previous = self.drag?;
+                if matches!(pointer, Pointer::Up { .. }) {
+                    self.finish(clock);
+                } else {
+                    self.drag = Some(at);
+                }
+                if previous == at {
+                    return None;
+                }
+                at
+            }
+        };
+        // A new pointer position supersedes any earlier volume reports.
+        self.reported = at;
+        self.level = Tween::fixed(at);
+        Some(at)
+    }
 }
 
 /// A duration as the bar keeps it: a positive number of seconds, or zero for
@@ -235,9 +296,7 @@ impl PlayerBar {
             playing: false,
             available: TransportAvailability::ALL,
             position: 0.0,
-            volume: 1.0,
-            volume_drag: false,
-            level: Tween::fixed(1.0),
+            volume: VolumeSlider::new(),
             modes: modes::Modes::default(),
             muted: Tween::fixed(0.0),
             waveform,
@@ -415,15 +474,7 @@ impl PlayerBar {
     /// Sets the shown volume, from 0 to 1.
     pub fn set_volume(&mut self, volume: f32, cx: &mut Context<Self>) {
         let volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 0.0 };
-        if self.volume != volume && !self.volume_drag {
-            let clock = Clock::global(cx);
-            let now = clock.now();
-            self.level = if (self.volume - volume).abs() <= 0.005 {
-                Tween::fixed(volume)
-            } else {
-                clock.tween_at(now, self.level.value(now), volume, Motion { seconds: 0.1, moves: true, ..Motion::FADE })
-            };
-            self.volume = volume;
+        if self.volume.report(volume, Clock::global(cx)) {
             cx.notify();
         }
     }
@@ -565,35 +616,28 @@ impl PlayerBar {
     /// Escape abandons a pending seek. Volume changes are already audible,
     /// so stop following the pointer at the current level.
     pub fn cancel_drag(&mut self, cx: &mut Context<Self>) -> bool {
-        std::mem::take(&mut self.volume_drag) || self.waveform.update(cx, Waveform::cancel_drag)
+        if self.volume.finish(Clock::global(cx)) {
+            cx.notify();
+            return true;
+        }
+        self.waveform.update(cx, Waveform::cancel_drag)
     }
 
     /// Discards previews and unfinished drags when switching screens. A release
     /// over the other screen may never reach these controls.
     pub fn cancel_pointer(&mut self, cx: &mut Context<Self>) {
-        self.volume_drag = false;
+        self.volume.finish(Clock::global(cx));
         self.waveform.update(cx, Waveform::cancel_pointer);
         cx.notify();
     }
 
     fn volume_pointer(&mut self, pointer: Pointer, cx: &mut Context<Self>) {
-        let at = match pointer {
-            Pointer::Down(at) => {
-                self.volume_drag = true;
-                at
-            }
-            Pointer::Move { at, .. } if self.volume_drag => at,
-            Pointer::Up { at, .. } if self.volume_drag => {
-                self.volume_drag = false;
-                at
-            }
-            _ => return,
-        };
-        if self.volume != at || self.muted() {
+        let before = self.volume.level;
+        if let Some(at) = self.volume.pointer(pointer, self.muted(), Clock::global(cx)) {
             self.set_muted(false, cx);
-            self.level = Tween::fixed(at);
-            self.volume = at;
             cx.emit(PlayerBarEvent::Volume(at));
+        }
+        if before != self.volume.level {
             cx.notify();
         }
     }
@@ -625,7 +669,7 @@ impl PlayerBar {
         let slider_alpha = span(width, 824.0, 860.0);
         let show_slider = slider_alpha > 0.0;
         if !show_slider {
-            self.volume_drag = false;
+            self.volume.finish(clock);
         }
         let metadata_gap = 13.0;
         let heart_room = if self.like.is_some() { metadata_gap + crate::controls::LIKE_SIZE } else { 0.0 };
@@ -846,7 +890,7 @@ impl PlayerBar {
                 ),
             );
         }
-        if !self.muted.done(now) || (show_slider && !self.level.done(now)) {
+        if !self.muted.done(now) || (show_slider && !self.volume.level.done(now)) {
             crate::debug::animate(window, cx, "volume");
         }
         let mute = self.muted.value(now);
@@ -878,7 +922,7 @@ impl PlayerBar {
         }
         volume_control = volume_control.child(speaker);
         if show_slider {
-            let (volume, filled, empty) = (self.level.value(now), palette.text, palette.white(0.2));
+            let (volume, filled, empty) = (self.volume.level.value(now), palette.text, palette.white(0.2));
             let slider = canvas(
                 |bounds, window, _| pointer::hitbox(bounds, window),
                 move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
@@ -1017,6 +1061,46 @@ pub fn transport_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn muting_during_a_stationary_press_survives_motion_and_release() {
+        let clock = Clock::new();
+        let mut slider = VolumeSlider::new();
+        assert_eq!(slider.pointer(Pointer::Down(0.5), false, &clock), Some(0.5));
+        assert_eq!(slider.pointer(Pointer::Move { inside: false, at: 0.5 }, true, &clock), None);
+        assert_eq!(slider.pointer(Pointer::Up { inside: false, at: 0.5 }, true, &clock), None);
+        assert_eq!(slider.pointer(Pointer::Down(0.5), true, &clock), Some(0.5));
+        assert_eq!(slider.pointer(Pointer::Up { inside: false, at: 0.8 }, true, &clock), Some(0.8));
+    }
+
+    #[test]
+    fn a_volume_shortcut_is_visible_after_release_or_escape() {
+        let clock = Clock::new();
+        for escape in [false, true] {
+            let mut slider = VolumeSlider::new();
+            slider.pointer(Pointer::Down(0.5), false, &clock);
+            assert!(!slider.report(0.55, &clock));
+            assert_eq!(slider.level.target(), 0.5);
+            let release = Pointer::Up { inside: true, at: 0.5 };
+            if escape {
+                assert!(slider.finish(&clock));
+            }
+            assert_eq!(slider.pointer(release, false, &clock), None);
+            assert_eq!(slider.level.target(), 0.55);
+            assert!(slider.drag.is_none());
+        }
+    }
+
+    #[test]
+    fn moving_the_slider_supersedes_an_earlier_volume_report() {
+        let clock = Clock::new();
+        let mut slider = VolumeSlider::new();
+        slider.pointer(Pointer::Down(0.5), false, &clock);
+        slider.report(0.55, &clock);
+        assert_eq!(slider.pointer(Pointer::Move { inside: true, at: 0.7 }, true, &clock), Some(0.7));
+        assert_eq!(slider.pointer(Pointer::Up { inside: true, at: 0.7 }, false, &clock), None);
+        assert_eq!(slider.level, Tween::fixed(0.7));
+    }
 
     #[test]
     fn spectrum_stays_unmounted_while_its_slot_is_transparent() {

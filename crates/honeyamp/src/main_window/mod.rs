@@ -2309,12 +2309,17 @@ impl MainWindow {
         if self.context_menu.as_ref().is_some_and(ContextMenu::is_open) {
             let context = self.key_context(window, cx);
             if let (Some((stroke, _)), Some(menu)) = (stroke, self.context_menu.as_mut()) {
-                mouse::menu_key(menu, stroke, context, window, cx);
+                let consumed = mouse::menu_key(menu, stroke, context, window, cx);
                 cx.notify();
+                return consumed;
             }
             return true;
         }
         let Some((stroke, alternate)) = stroke else { return self.about || self.confirming() };
+        if (self.about || self.confirming()) && keyseq::modal_quit(&app::state(cx).config.keymap, stroke, alternate) {
+            dispatch::post(Action::Command(Command::Quit), Origin::Keymap, cx);
+            return true;
+        }
         if self.title.read(cx).more_open() && self.title.update(cx, |title, cx| title.more_key(stroke, cx)) {
             return true;
         }
@@ -2540,12 +2545,13 @@ impl MainWindow {
             return;
         }
         if matches!(context, KeyContext::Grid | KeyContext::Album)
-            && !self.keys.sequence.is_pending()
+            && self.keys.sequence.allows_local_edit(context)
             && !self.screen_shown
             && self.browse_screen() != BrowseScreen::Source
         {
             if self.browse_screen() == BrowseScreen::Playlists && self.playlist_key(stroke, &key.key, held, window, cx)
             {
+                self.keys.cancel(Clock::global(cx));
                 cx.stop_propagation();
                 return;
             }
@@ -2562,6 +2568,7 @@ impl MainWindow {
             if let Some(delta) = edit
                 && self.center.update(cx, |center, cx| center.edit_selection_order(delta, cx))
             {
+                self.keys.cancel(Clock::global(cx));
                 if delta.is_none() {
                     self.awaiting_key_up = Some(key.key.clone());
                 }
@@ -2616,7 +2623,19 @@ impl MainWindow {
         let base = &app::state(cx).config.keymap;
         let service =
             (self.source.active && self.keys.sequence.is_pending()).then(|| self.source.tab_keys(base, context));
-        let step = self.keys.sequence.feed(service.as_ref().unwrap_or(base), context, stroke, alternate);
+        let map = service.as_ref().unwrap_or(base);
+        if context == KeyContext::Queue
+            && (held || cfg!(target_os = "linux"))
+            && keyseq::queue_prefix(map, stroke, alternate)
+        {
+            if held {
+                cx.stop_propagation();
+                return;
+            }
+            // X11 may send repeated key downs without the held flag.
+            self.awaiting_key_up = Some(key.key.clone());
+        }
+        let step = self.keys.sequence.feed(map, context, stroke, alternate);
         match step {
             Step::Unhandled
                 if context == KeyContext::Filter
@@ -2643,7 +2662,7 @@ impl MainWindow {
             }
             Step::Unhandled => {}
             Step::Pending => {
-                // A held first d must not supply the second d of queue removal on X11.
+                // A custom removal can repeat a key in the middle of a sequence.
                 if cfg!(target_os = "linux") && context == KeyContext::Queue {
                     crate::file_share::claim_file_key(&key.key, window, cx);
                 }

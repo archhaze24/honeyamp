@@ -22,7 +22,7 @@ use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, Focusable, Keystroke, KeystrokeEvent, Pixels, Point, Subscription,
     Task, Window, WindowHandle, div, prelude::*,
 };
-use honeyamp_core::command::{Command, Direction, Facet};
+use honeyamp_core::command::{Command, Direction, Facet, Vertical};
 use honeyamp_core::keymap::{Context as KeyContext, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
@@ -811,8 +811,9 @@ impl PopupWindow {
         let layout = keyseq::layout(cx);
         if let Some(menu) = self.context_menu.as_mut().filter(|menu| menu.is_open()) {
             if let Some((stroke, _)) = keyseq::read(keystroke, layout, false) {
-                mouse::menu_key(menu, stroke, KeyContext::Search, window, cx);
+                let consumed = mouse::menu_key(menu, stroke, KeyContext::Search, window, cx);
                 cx.notify();
+                return consumed;
             }
             return true;
         }
@@ -969,6 +970,9 @@ impl PopupWindow {
             Command::Search(query) => self.show_search(query.as_deref(), window, cx),
             Command::Move(Direction::Down) => popup.update(cx, |popup, cx| popup.select_next(cx)),
             Command::Move(Direction::Up) => popup.update(cx, |popup, cx| popup.select_previous(cx)),
+            Command::Page(direction) => {
+                popup.update(cx, |popup, cx| popup.select_page(direction == Vertical::Down, cx))
+            }
             Command::Activate => popup.update(cx, |popup, cx| popup.choose(SearchChoice::Play, cx)),
             Command::PlayNext => popup.update(cx, |popup, cx| popup.choose(SearchChoice::PlayNext, cx)),
             Command::QueueAdd => popup.update(cx, |popup, cx| popup.choose(SearchChoice::Enqueue, cx)),

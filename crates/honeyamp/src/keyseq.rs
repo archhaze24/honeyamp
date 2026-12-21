@@ -186,6 +186,12 @@ impl KeySequencer {
         !self.pending.is_empty() || self.count.is_some()
     }
 
+    /// A count alone still allows playlist and selection edits. Once a binding
+    /// has started, its next key belongs to that binding.
+    pub(crate) fn allows_local_edit(&self, context: Context) -> bool {
+        self.context != Some(context) || self.pending.is_empty()
+    }
+
     /// The keys of a sequence typed so far, with the context they were typed in: what
     /// a which-key popup lists the continuations of.
     pub fn pending(&self) -> Option<(Context, &[KeyStroke])> {
@@ -274,6 +280,19 @@ fn digit(stroke: KeyStroke) -> Option<u32> {
         KeyStroke { modifiers: Modifiers::NONE, key: Key::Char(c) } => c.to_digit(10),
         _ => None,
     }
+}
+
+/// A held prefix can finish a queue removal or start the next one.
+/// Check before feeding it, even when the previous command already ran.
+pub(crate) fn queue_prefix(map: &Keymap, stroke: KeyStroke, alternate: Option<KeyStroke>) -> bool {
+    for key in std::iter::once(stroke).chain(alternate) {
+        match map.lookup(Context::Queue, &[key]) {
+            KeyMatch::None => continue,
+            KeyMatch::Command(_) => return false,
+            KeyMatch::Pending | KeyMatch::CommandOrPending(_) => return true,
+        }
+    }
+    false
 }
 
 /// The core's form of a GPUI keystroke, or `None` for a modifier key pressed alone.
@@ -585,6 +604,49 @@ mod tests {
         assert_eq!(type_keys(&mut keys, &keymap, Context::Grid, "G"), vec![once(Command::Bottom)]);
         assert_eq!(type_keys(&mut keys, &keymap, Context::Queue, "dd"), vec![once(Command::QueueRemove)]);
         assert_eq!(keys.feed(&keymap, Context::Grid, stroke("<F5>"), None), Step::Unhandled);
+    }
+
+    #[test]
+    fn held_queue_prefix_neither_finishes_nor_restarts_removal() {
+        let map = Keymap::default();
+        let mut keys = KeySequencer::new();
+        let mut press = |key: &str, held: bool| {
+            let key = stroke(key);
+            if held && queue_prefix(&map, key, None) {
+                return None;
+            }
+            Some(keys.feed(&map, Context::Queue, key, None))
+        };
+        assert_eq!(press("d", false), Some(Step::Pending));
+        assert_eq!(press("d", true), None);
+        assert_eq!(press("d", false), Some(Step::Run(vec![once(Command::QueueRemove)])));
+        assert_eq!(press("d", true), None);
+        assert_eq!(press("d", false), Some(Step::Pending));
+        assert_eq!(press("j", true), Some(Step::Run(vec![once(Command::Move(Direction::Down))])));
+        let custom = keymap_with("[keymap.queue]\n\"qq\" = \"queue-remove\"\n");
+        assert!(queue_prefix(&custom, stroke("q"), None));
+    }
+
+    #[test]
+    fn counts_allow_playlist_rename_and_undo_but_sequences_keep_their_keys() {
+        let map = keymap_with(
+            "[keymap]\ncommand-modifier = \"super\"\n[keymap.global]\n\"q r\" = \"top\"\n\"q <C-z>\" = \"top\"\n\"q <D-z>\" = \"top\"\n",
+        );
+        for context in [Context::Grid, Context::Album] {
+            for shortcut in ["r", "<C-z>", "<D-z>"] {
+                let mut keys = KeySequencer::new();
+                assert_eq!(keys.feed(&map, context, stroke("2"), None), Step::Pending);
+                assert!(keys.allows_local_edit(context));
+                keys.reset();
+                assert_eq!(type_keys(&mut keys, &map, context, "j"), [once(Command::Move(Direction::Down))]);
+                type_keys(&mut keys, &map, context, "2q");
+                assert!(!keys.allows_local_edit(context));
+                assert_eq!(
+                    type_keys(&mut keys, &map, context, shortcut),
+                    [Resolved { command: Command::Top, count: 2, count_specified: true }]
+                );
+            }
+        }
     }
 
     #[test]

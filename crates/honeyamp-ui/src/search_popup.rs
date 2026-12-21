@@ -374,6 +374,23 @@ impl ListLayout {
         })
     }
 
+    // Keep one result in common between pages, allowing for headings and two-line results.
+    fn page_target(&self, flat: usize, viewport: f32, down: bool) -> usize {
+        let Some((top, bottom)) = self.row_span(flat) else { return flat };
+        let mut visible = self.entries.iter().filter_map(|(entry, y, height)| match entry {
+            Entry::Row { flat, .. } if down && *y >= top && y + height <= top + viewport => Some(*flat),
+            Entry::Row { flat, .. } if !down && *y >= bottom - viewport && y + height <= bottom => Some(*flat),
+            _ => None,
+        });
+        if down {
+            let next = (flat + 1).min(self.rows - 1);
+            visible.next_back().unwrap_or(next).max(next)
+        } else {
+            let previous = flat.saturating_sub(1);
+            visible.next().unwrap_or(previous).min(previous)
+        }
+    }
+
     fn quick_picks(&self, scroll: f32, viewport: f32) -> impl Iterator<Item = usize> + '_ {
         self.entries
             .iter()
@@ -930,7 +947,11 @@ impl SearchPopup {
         let flat = flat.min(self.layout.rows - 1);
         // The user chose this row: it stays chosen while the results of the query change.
         self.moved = true;
-        self.wheeled = false;
+        let wheeled = std::mem::take(&mut self.wheeled);
+        if flat == self.selected && wheeled {
+            self.scroll = self.layout.scroll_to_reveal(flat, self.scroll, self.viewport);
+            cx.notify();
+        }
         if flat != self.selected {
             self.selected = flat;
             self.scroll = self.layout.scroll_to_reveal(flat, self.scroll, self.viewport);
@@ -998,6 +1019,11 @@ impl SearchPopup {
     pub fn select_next(&mut self, cx: &mut Context<Self>) {
         let next = if self.selected + 1 >= self.layout.rows { 0 } else { self.selected + 1 };
         self.select(next, cx);
+    }
+
+    /// Move by the visible height of the result list without wrapping at the ends.
+    pub fn select_page(&mut self, down: bool, cx: &mut Context<Self>) {
+        self.select(self.layout.page_target(self.selected, self.viewport, down), cx);
     }
 
     /// Selects the previous result, wrapping around.
@@ -2571,6 +2597,21 @@ mod tests {
     /// Three plain rows, an empty section, and two stacked rows.
     fn layout() -> ListLayout {
         ListLayout::new(&[vec![false, false, false], Vec::new(), vec![true, true]])
+    }
+
+    #[test]
+    fn result_pages_account_for_headings_and_never_wrap() {
+        let layout = layout();
+        let (top, _) = layout.row_span(0).unwrap();
+        let (_, bottom) = layout.row_span(2).unwrap();
+        let height = bottom - top;
+        assert_eq!(layout.page_target(0, height, true), 2);
+        assert_eq!(layout.page_target(2, height, false), 0);
+        assert_eq!(layout.page_target(2, height, true), 3);
+        assert_eq!(layout.page_target(3, 10., true), 4);
+        assert_eq!(layout.page_target(4, height, true), 4);
+        assert_eq!(layout.page_target(0, height, false), 0);
+        assert_eq!(ListLayout::new(&[]).page_target(0, height, true), 0);
     }
 
     #[test]

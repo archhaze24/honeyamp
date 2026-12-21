@@ -14,6 +14,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Added
 
+- In the search popup, Page Up and Page Down move through results one page at a time and stop at either end.
 - Type `:source` to switch between your local library and music plugins. You can shorten the command and filter by name, for example `:sou ya` for Yandex Music. Each source has its own playlists, queue and playback position. Browse another library without interrupting playback. Use `:resume-library` to resume the library you are browsing.
 - In a music service, Command+number on macOS or Alt+number on Windows and Linux selects a service tab. Press `g` to see [available shortcuts](docs/keyboard.md#going-places-g). Use `gp` to find the playing release even while browsing another source. Esc takes you back.
 - New plugins start enabled unless you clear **Allow and enable** during installation. After updating a plugin, enable it again in Settings → Plugins → Installed, even if it uses no account. You can skip this step if you [allow a local update to use your saved account](docs/plugins.md#updating-a-plugin-with-a-saved-account). Sign-in asks for missing [OAuth app details](docs/plugins.md#account-sign-in). For device codes, press Enter to copy the code and Enter again to open the browser. Use Tab or Shift+Tab to move between actions.
@@ -86,6 +87,9 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Holding the second `d` in the queue's `dd` shortcut no longer starts another removal. Typing a number before `r` in Playlists still opens Rename.
+- Releasing the volume slider without moving it keeps changes you made with the keyboard, including mute.
+- You can copy a track title from its menu while the filter has focus. The Quit shortcut works in About and in the dialogs for clearing the cache or history.
 - In a playlist, right-clicking an unmarked track and choosing **Remove** removes only that track. If deleting the last match would hide the playlist, honeyamp clears the filter so you can still undo. New playlists also stay visible.
 - In the local library, `gb` returns the cursor to the cover, album link or track you left. If you mark an artist's albums out of order, the artist tile shows the first number you picked.
 - The filter no longer flashes when you resize the window and the tabs disappear. In narrow windows, the spectrum stops updating when hidden.

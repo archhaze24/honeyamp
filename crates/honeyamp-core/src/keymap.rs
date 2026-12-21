@@ -311,6 +311,8 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Search, "<D-4>", "open-in-window genre"),
     (Context::Search, "<Down>", "move down"),
     (Context::Search, "<Up>", "move up"),
+    (Context::Search, "<PageDown>", "page down"),
+    (Context::Search, "<PageUp>", "page up"),
     (Context::Search, "<C-n>", "move down"),
     (Context::Search, "<C-p>", "move up"),
     (Context::Search, "<C-j>", "move down"),
@@ -1161,6 +1163,8 @@ mod tests {
         }
         // The search popup is text input: its own Control keys win there.
         assert_eq!(command(Context::Search, "<C-j>"), Command::Move(Direction::Down));
+        assert_eq!(command(Context::Search, "<PageUp>"), Command::Page(crate::command::Vertical::Up));
+        assert_eq!(command(Context::Search, "<PageDown>"), Command::Page(crate::command::Vertical::Down));
     }
 
     #[test]

@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use gpui::{App, ClipboardItem, Context, Entity, Focusable, Pixels, Point, SharedString, Window};
 use honeyamp_core::command::{Area, Change, Command, Facet, LyricsChoice};
-use honeyamp_core::keymap::{Context as KeyContext, KeyMatch};
-use honeyamp_core::keys::{Key, KeyStroke};
+use honeyamp_core::keymap::{Context as KeyContext, KeyMatch, Keymap};
+use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::album_grid::{GridEvent, GridFocus, GridMenuTarget, TrackMark};
 use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
@@ -17,33 +17,50 @@ use crate::app;
 use crate::dispatch::{self, Action, Origin};
 use crate::player::{self, Pick, ShareArchive, ShareItem};
 
-/// The main window and search keep their focus while the menu takes keys.
+fn menu_copy_binding(map: &Keymap, context: KeyContext, stroke: KeyStroke) -> bool {
+    // The filter and command line keep focus on a right click. Search has
+    // its own copy binding, so a search override must stay local.
+    let context =
+        if matches!(context, KeyContext::Filter | KeyContext::CommandLine) && map.allows_fallback(context, stroke) {
+            KeyContext::Global
+        } else {
+            context
+        };
+    matches!(map.lookup(context, &[stroke]), KeyMatch::Command(Command::CopySelection))
+}
+
+fn field_copy_key() -> KeyStroke {
+    let mac = cfg!(target_os = "macos");
+    KeyStroke::new(Modifiers { cmd: mac, ctrl: !mac, ..Modifiers::NONE }, Key::Char('c'))
+}
+
+/// Return false only when the focused field should handle native Copy.
 pub(crate) fn menu_key(
     menu: &mut ContextMenu,
     stroke: KeyStroke,
     context: KeyContext,
     window: &mut Window,
     cx: &mut App,
-) {
-    if stroke == KeyStroke::plain(stroke.key) {
-        match stroke.key {
-            Key::Down | Key::Char('j') => return menu.navigate(true),
-            Key::Up | Key::Char('k') => return menu.navigate(false),
-            Key::Escape => return menu.close(cx),
-            Key::Enter => {
-                if menu.activate(window, cx) {
-                    menu.close(cx);
-                }
-                return;
+) -> bool {
+    match (stroke.modifiers, stroke.key) {
+        (Modifiers::NONE, Key::Down | Key::Char('j')) => menu.navigate(true),
+        (Modifiers::NONE, Key::Up | Key::Char('k')) => menu.navigate(false),
+        (Modifiers::NONE, Key::Escape) => menu.close(cx),
+        (Modifiers::NONE, Key::Enter) => {
+            if menu.activate(window, cx) {
+                menu.close(cx);
             }
-            _ => {}
         }
+        _ if menu_copy_binding(&app::state(cx).config.keymap, context, stroke) => {
+            if menu.copy_title(window, cx) {
+                menu.close(cx);
+            } else if context.is_text_input() && stroke == field_copy_key() {
+                return false;
+            }
+        }
+        _ => {}
     }
-    if matches!(app::state(cx).config.keymap.lookup(context, &[stroke]), KeyMatch::Command(Command::CopySelection))
-        && menu.copy_title(window, cx)
-    {
-        menu.close(cx);
-    }
+    true
 }
 
 pub(crate) fn shortcut_hint(cx: &App, context: KeyContext, command: &Command) -> Option<SharedString> {
@@ -705,5 +722,36 @@ impl MainWindow {
             }
         });
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use honeyamp_core::config::Config;
+
+    #[test]
+    fn menu_copy_uses_global_binding_while_filter_keeps_focus() {
+        let map = Keymap::default();
+        let copy = field_copy_key();
+        assert_eq!(map.lookup(KeyContext::Filter, &[copy]), KeyMatch::None);
+        for context in [KeyContext::Filter, KeyContext::CommandLine, KeyContext::Search] {
+            assert!(menu_copy_binding(&map, context, copy));
+        }
+    }
+
+    #[test]
+    fn menu_copy_respects_unbinds_and_local_overrides() {
+        let key = if cfg!(target_os = "macos") { "<D-c>" } else { "<C-c>" };
+        for (table, context, binding) in [
+            ("global", KeyContext::Filter, ""),
+            ("filter", KeyContext::Filter, ""),
+            ("filter", KeyContext::Filter, "pause"),
+            ("search", KeyContext::Search, ""),
+        ] {
+            let config = format!("[keymap.{table}]\n\"{key}\" = \"{binding}\"\n");
+            let map = Config::from_toml(&config).unwrap().config.keymap;
+            assert!(!menu_copy_binding(&map, context, field_copy_key()));
+        }
     }
 }
