@@ -1048,6 +1048,8 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         && loaded.config.library.resolved_roots() == state.library_roots
     {
         cx.global_mut::<app::AppState>().config.library.roots = loaded.config.library.roots;
+        #[cfg(target_os = "macos")]
+        crate::platform::menu::rebuild(cx);
         with_window(shared, cx, |window, cx| window.sync_setup_folders(cx));
     }
     if folders || online {

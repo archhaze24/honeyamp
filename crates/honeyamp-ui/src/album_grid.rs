@@ -621,6 +621,29 @@ impl PlaylistPress {
     }
 }
 
+#[derive(Default)]
+struct PlaylistDrag {
+    press: Option<PlaylistPress>,
+    frame: Option<Time>,
+    // A click can arrive after the panel has handled mouse-up.
+    suppress_click: bool,
+}
+
+impl PlaylistDrag {
+    fn finish(&mut self, cancelled: bool) -> bool {
+        self.frame = None;
+        let Some(press) = self.press.take() else { return false };
+        self.suppress_click = cancelled || press.dragging;
+        true
+    }
+}
+
+fn playlist_drag_offset(scroll: f32, limit: f32, delta: f32) -> f32 {
+    // The grid can already be past the end of the playlist. Scrolling up
+    // starts there, even when tiles below the playlist are visible.
+    (scroll + delta).clamp(0.0, limit.max(scroll))
+}
+
 /// The album grid view.
 pub struct AlbumGrid {
     loading: crate::loading::Loading<(AlbumKey, Option<usize>)>,
@@ -634,8 +657,7 @@ pub struct AlbumGrid {
     appended: Option<(usize, Tween)>,
     panel_end: Option<bool>,
     playlist_editing: bool,
-    playlist_press: Option<PlaylistPress>,
-    drag_frame: Option<Time>,
+    playlist_drag: PlaylistDrag,
     visual: visual::Visual,
     swipe: SwipeFeedback,
     initial_covers: Option<InitialCovers>,
@@ -767,8 +789,7 @@ impl AlbumGrid {
             liked_collection: false,
             panel_end: None,
             playlist_editing: false,
-            playlist_press: None,
-            drag_frame: None,
+            playlist_drag: PlaylistDrag::default(),
             visual: visual::Visual::default(),
             swipe: SwipeFeedback::content(56.0),
             initial_covers: None,
@@ -854,10 +875,19 @@ impl AlbumGrid {
         self.playlist_editing = true;
     }
 
+    /// Cancel the pending playlist drop and ignore the corresponding click.
+    pub fn cancel_playlist_drag(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.playlist_drag.finish(true) {
+            return false;
+        }
+        cx.notify();
+        true
+    }
+
     fn drag_playlist(&mut self, event: &gpui::MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(press) = &mut self.playlist_press else { return };
+        let Some(press) = &mut self.playlist_drag.press else { return };
         if event.pressed_button != Some(MouseButton::Left) {
-            self.playlist_press = None;
+            self.playlist_drag.finish(true);
         } else {
             press.update(event.position);
             if !press.dragging {
@@ -868,14 +898,14 @@ impl AlbumGrid {
     }
 
     fn release_playlist(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.playlist_press.take().is_some_and(|press| press.dragging) {
+        if self.playlist_drag.finish(false) && self.playlist_drag.suppress_click {
             cx.notify();
         }
     }
 
     fn scroll_playlist_drag(&mut self, now: Time, bounds: Bounds<Pixels>, window: &Window, cx: &App) {
-        let last = self.drag_frame.take();
-        let Some(press) = self.playlist_press.as_ref().filter(|p| p.dragging) else { return };
+        let last = self.playlist_drag.frame.take();
+        let Some(press) = self.playlist_drag.press.as_ref().filter(|p| p.dragging) else { return };
         let pointer = window.mouse_position();
         if !bounds.contains(&pointer) || self.open_album() != Some(press.key) {
             return;
@@ -892,9 +922,9 @@ impl AlbumGrid {
         let speed = ((y - bottom + 40.0).max(0.0) - (first + 40.0 - y).max(0.0)) * 12.0;
         let limit = (top + geometry.height - bottom).clamp(0.0, layout.max_scroll(false));
         if (speed > 0.0 && scroll < limit) || (speed < 0.0 && scroll > 0.0 && y >= first - 12.0) {
-            self.drag_frame = Some(now);
+            self.playlist_drag.frame = Some(now);
             let elapsed = last.map_or(0.0, |time| now.since(time).min(0.05));
-            self.model.restore_scroll((scroll + speed * elapsed).clamp(0.0, limit), now);
+            self.model.restore_scroll(playlist_drag_offset(scroll, limit, speed * elapsed), now);
             crate::debug::animate(window, cx, "playlist drag");
         }
     }
@@ -920,6 +950,9 @@ impl AlbumGrid {
     fn apply(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Model, &Clock) -> bool) {
         let changed = change(&mut self.model, Clock::global(cx));
         if changed {
+            if self.playlist_drag.press.as_ref().is_some_and(|press| Some(press.key) != self.open_album()) {
+                self.playlist_drag.finish(true);
+            }
             self.sync_visual(cx);
         }
         for event in self.model.take_events() {
@@ -1365,6 +1398,10 @@ impl AlbumGrid {
     /// Gives an open album new details without opening it again, for instance other
     /// tracks marked by a new filter.
     pub fn refresh(&mut self, album: AlbumKey, details: AlbumDetails, cx: &mut Context<Self>) {
+        // A saved edit can replace the track at the pressed index.
+        if self.playlist_drag.press.as_ref().is_some_and(|press| press.key == album) {
+            self.cancel_playlist_drag(cx);
+        }
         self.refresh_visual_tracks(album, Some(&details), cx);
         self.apply(cx, |model, clock| model.refresh(album, details, clock));
     }
@@ -2796,13 +2833,16 @@ impl AlbumGrid {
                                 )
                             }),
                         );
-                        if self.playlist_editing && self.open_album() == Some(key) && self.visual_count().is_none() {
+                        if self.playlist_editing && self.open_album() == Some(key) {
                             line = line.on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, event: &MouseDownEvent, _, _| {
-                                    if !event.modifiers.shift && !toggle_modifier(event.modifiers) {
-                                        this.drag_frame = None;
-                                        this.playlist_press = Some(PlaylistPress {
+                                    this.playlist_drag = PlaylistDrag::default();
+                                    if this.visual_count().is_none()
+                                        && !event.modifiers.shift
+                                        && !toggle_modifier(event.modifiers)
+                                    {
+                                        this.playlist_drag.press = Some(PlaylistPress {
                                             key,
                                             from: track_index,
                                             start: event.position,
@@ -2811,7 +2851,9 @@ impl AlbumGrid {
                                     }
                                 }),
                             );
-                            if let Some(bounds) = self.swipe.bounds().get() {
+                            if self.visual_count().is_none()
+                                && let Some(bounds) = self.swipe.bounds().get()
+                            {
                                 let origin = bounds.origin
                                     + point(
                                         px(place.left + column_left(column) + 1.0),
@@ -2827,7 +2869,8 @@ impl AlbumGrid {
                                 // A fast drag can deliver mouse-up before the first move.
                                 if this.playlist_editing
                                     && let ClickEvent::Mouse(click) = event
-                                    && (this.playlist_press.as_ref().is_some_and(|press| press.dragging)
+                                    && (this.playlist_drag.suppress_click
+                                        || this.playlist_drag.press.as_ref().is_some_and(|press| press.dragging)
                                         || PlaylistPress::moved(click.down.position, click.up.position))
                                 {
                                     return;
@@ -2911,7 +2954,7 @@ impl AlbumGrid {
     ) -> gpui::Stateful<Div> {
         let below = move |y| y >= bounds.origin.y + bounds.size.height * 0.5;
         let pointer = window.mouse_position();
-        if let Some(press) = self.playlist_press.as_ref().filter(|press| Some(press.key) == self.open_album())
+        if let Some(press) = self.playlist_drag.press.as_ref().filter(|press| Some(press.key) == self.open_album())
             && bounds.contains(&pointer)
             && press.gap(index, below(pointer.y)).is_some()
         {
@@ -2930,7 +2973,7 @@ impl AlbumGrid {
             MouseButton::Left,
             cx.listener(move |this, event: &gpui::MouseUpEvent, window, cx| {
                 let open = this.open_album();
-                let Some(press) = &mut this.playlist_press else { return };
+                let Some(press) = &mut this.playlist_drag.press else { return };
                 press.update(event.position);
                 if Some(press.key) == open
                     && let Some(gap) = press.gap(index, below(event.position.y))
@@ -3442,7 +3485,39 @@ pub fn fallback_colors(index: usize) -> CoverColors {
 
 #[cfg(test)]
 mod tests {
-    use super::{AlbumKey, PlaylistPress};
+    use super::{AlbumKey, PlaylistDrag, PlaylistPress, playlist_drag_offset};
+
+    #[test]
+    fn cancelled_playlist_press_cannot_drop_or_activate_a_replacement_row() {
+        let mut drag = PlaylistDrag {
+            press: Some(PlaylistPress { key: AlbumKey(1), from: 1, start: Default::default(), dragging: false }),
+            ..Default::default()
+        };
+        assert!(drag.finish(true));
+        assert!(drag.press.is_none());
+        assert!(!drag.finish(false));
+        assert!(drag.suppress_click);
+    }
+
+    #[test]
+    fn playlist_release_suppresses_click_only_after_dragging() {
+        for dragging in [false, true] {
+            let mut drag = PlaylistDrag {
+                press: Some(PlaylistPress { key: AlbumKey(1), from: 1, start: Default::default(), dragging }),
+                ..Default::default()
+            };
+            assert!(drag.finish(false));
+            assert_eq!(drag.suppress_click, dragging);
+        }
+    }
+
+    #[test]
+    fn playlist_drag_scroll_starts_at_the_current_grid_offset() {
+        assert_eq!(playlist_drag_offset(500., 300., 0.), 500.);
+        assert_eq!(playlist_drag_offset(500., 300., -4.), 496.);
+        assert_eq!(playlist_drag_offset(299., 300., 4.), 300.);
+        assert_eq!(playlist_drag_offset(1., 300., -4.), 0.);
+    }
 
     #[test]
     fn shadow_strips_meet_after_outward_rounding() {

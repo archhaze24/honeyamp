@@ -166,23 +166,24 @@ impl MenuItem {
 struct Navigation {
     index: Rc<Cell<Option<usize>>>,
     scroll: ScrollHandle,
-    highlights: Rc<[Cell<Tween>]>,
+    highlight: Rc<Cell<Option<Tween>>>,
+}
+
+// Use list coordinates so the highlight stays attached to the row during
+// scrolling. Jump on wrap and long pointer moves instead of sweeping the list.
+pub(crate) fn menu_highlight(previous: Option<Tween>, top: f32, clock: &Clock, now: Time) -> Tween {
+    let Some(old) = previous else { return Tween::fixed(top) };
+    if clock.reduce_motion() || (old.target() - top).abs() > f32::from(ACTION_HEIGHT * 2.) {
+        return Tween::fixed(top);
+    }
+    if old.target() == top {
+        return old;
+    }
+    let motion = Motion { seconds: 0.105, moves: true, ..Motion::POPUP_SHOW };
+    clock.tween_at(now, old.value(now), top, motion)
 }
 
 impl Navigation {
-    fn highlight(&self, index: usize, now: Time, clock: &Clock) -> Tween {
-        let target = f32::from(self.index.get() == Some(index));
-        let state = &self.highlights[index];
-        let fade = state.get();
-        if fade.target() == target {
-            return fade;
-        }
-        let motion = Motion { seconds: if target > 0.0 { 0.09 } else { 0.14 }, ..Motion::POPUP_SHOW };
-        let next = clock.tween_at(now, fade.value(now), target, motion);
-        state.set(next);
-        next
-    }
-
     fn reveal_hidden(&self, index: usize) -> bool {
         let Some(row) = self.scroll.bounds_for_item(index) else { return false };
         let area = self.scroll.bounds();
@@ -223,7 +224,6 @@ pub struct ContextMenu {
 impl ContextMenu {
     /// Places the menu at a pointer position in window coordinates.
     pub fn new(position: Point<Pixels>, items: Vec<MenuItem>) -> Self {
-        let highlights = (0..items.len()).map(|_| Cell::new(Tween::fixed(0.0))).collect();
         Self {
             position,
             title: None,
@@ -232,7 +232,7 @@ impl ContextMenu {
             dismiss: None,
             outside_press: Rc::default(),
             first_frame: Rc::default(),
-            navigation: Navigation { highlights, ..Navigation::default() },
+            navigation: Navigation::default(),
             closing: None,
         }
     }
@@ -274,6 +274,12 @@ impl ContextMenu {
         if let Some(index) = index {
             self.navigation.scroll.scroll_to_item(index);
         }
+    }
+
+    /// Select the first or last enabled action.
+    pub fn navigate_edge(&self, first: bool) {
+        self.navigation.index.set(None);
+        self.navigate(first);
     }
 
     /// Defer the action until the host has released its own mutable borrow.
@@ -364,7 +370,8 @@ impl RenderOnce for ContextMenu {
             // Fade each label in as its centre clears the leading edge.
             ((f32::from(shown_height - distance) / f32::from(row) - 0.5) * 2.0).clamp(0.0, 1.0)
         };
-        let mut row_top = INSET + title_height + self.navigation.scroll.offset().y;
+        let list_top = INSET + title_height + self.navigation.scroll.offset().y;
+        let mut row_top = list_top;
         let outside_press = self.outside_press;
         let dismiss = self.dismiss;
         let end_press = |outside_press: Rc<Cell<Option<MouseButton>>>, dismiss: Option<Dismiss>| {
@@ -454,13 +461,19 @@ impl RenderOnce for ContextMenu {
                             .map(|(index, item)| {
                                 let row = item.height();
                                 let alpha = reveal(row_top, row);
+                                let top = f32::from(row_top - list_top);
                                 row_top += row;
-                                let highlight = self.navigation.highlight(index, now, Clock::global(cx));
-                                highlighting |= !highlight.done(now);
-                                div().flex_none().opacity(alpha)
+                                let selected = self.navigation.index.get() == Some(index);
+                                div().flex_none().relative().opacity(alpha)
+                                    .when(selected, |row| {
+                                        let state = &self.navigation.highlight;
+                                        let slide = menu_highlight(state.get(), top, Clock::global(cx), now);
+                                        state.set(Some(slide));
+                                        highlighting = !slide.done(now);
+                                        row.child(div().absolute().left_0().top(px(slide.value(now) - top))
+                                            .size_full().rounded(px(radius::KEY)).bg(palette.white(0.1)))
+                                    })
                                     .child(item.row(index, palette, width * 0.45, dismiss.clone(), &self.navigation, closing))
-                                    .rounded(px(radius::KEY))
-                                    .bg(palette.white(0.1 * highlight.value(now)))
                                     // The fading list has no scroll listener. Keep its last painted offset.
                                     .when(closing, |row| row.relative().top(self.navigation.scroll.offset().y))
                             }),
@@ -536,17 +549,18 @@ mod tests {
 
     #[test]
     fn changing_menu_direction_continues_from_the_painted_highlight() {
-        let clock = Clock::new();
-        let nav = Navigation { highlights: Rc::new([Cell::new(Tween::fixed(0.0))]), ..Navigation::default() };
-        nav.index.set(Some(0));
-        let start = nav.highlight(0, Time(0.0), &clock);
+        let mut clock = Clock::new();
+        let first = menu_highlight(None, 0., &clock, Time(0.));
+        let start = menu_highlight(Some(first), 38., &clock, Time(0.0));
         let turn = Time(0.04);
         let mid = start.value(turn);
-        assert!(mid > 0.0 && mid < 1.0);
-        nav.index.set(None);
-        let end = nav.highlight(0, turn, &clock);
+        assert!(mid > 0.0 && mid < 38.0);
+        let end = menu_highlight(Some(start), 0., &clock, turn);
         assert_eq!(end.value(turn), mid);
         assert_eq!(end.value(Time(1.0)), 0.0);
+        assert_eq!(menu_highlight(Some(end), 160., &clock, turn).value(turn), 160.);
+        clock.set_reduce_motion(true);
+        assert_eq!(menu_highlight(Some(start), 38., &clock, turn).value(turn), 38.);
     }
 
     #[test]
@@ -560,5 +574,10 @@ mod tests {
         assert_eq!(step(&items, Some(1), false), Some(3));
         assert_eq!(step(&items[..1], None, true), None);
         assert_eq!(step(&[], None, false), None);
+        let menu = ContextMenu::new(Point::default(), items.to_vec());
+        menu.navigate_edge(false);
+        assert_eq!(menu.navigation.index.get(), Some(3));
+        menu.navigate_edge(true);
+        assert_eq!(menu.navigation.index.get(), Some(1));
     }
 }

@@ -1,7 +1,10 @@
 //! Serialize listens and reads so a fast source switch cannot lose the last play.
-use super::{Item, Kind, Page, Reply, Request, api};
+use super::{Browser, Item, Kind, Location, Page, Reply, Request, api};
 use honeyamp_core::{paths, store::UserStore};
-use honeyamp_plugins::{Registry, source::Heading};
+use honeyamp_plugins::{
+    Registry,
+    source::{Heading, ItemState},
+};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 pub(super) const ALL: &str = "\0recent";
@@ -19,12 +22,13 @@ type Snapshot = (u64, Vec<Item>);
 enum Job {
     Read(api::SourceId, Sender<Snapshot>),
     Play(api::SourceId, Option<u64>, Box<Item>),
+    Update(api::SourceId, u64, String, ItemState),
 }
 
 impl Job {
     fn source(&self) -> &api::SourceId {
         match self {
-            Self::Read(id, _) | Self::Play(id, ..) => id,
+            Self::Read(id, _) | Self::Play(id, ..) | Self::Update(id, ..) => id,
         }
     }
 }
@@ -41,16 +45,21 @@ fn process(db: &UserStore, job: Job, session: u64) -> Option<()> {
     let key = format!("ui.listened.{}.{session}", job.source().0);
     let mut items: Vec<Item> = db.setting(&key).ok()?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
     match job {
-        Job::Read(_, tx) => tx.send((session, items)).ok()?,
+        Job::Read(_, tx) => return tx.send((session, items)).ok(),
         Job::Play(_, expected, item) => {
             if expected.is_some_and(|s| s != session) || !safe(&item) {
                 return None;
             }
             insert(&mut items, *item);
-            db.set_setting(&key, &serde_json::to_string(&items).ok()?).ok()?;
+        }
+        Job::Update(_, expected, id, state) => {
+            if expected != session {
+                return None;
+            }
+            items.iter_mut().find(|item| item.id == id)?.apply_state(&state);
         }
     }
-    Some(())
+    db.set_setting(&key, &serde_json::to_string(&items).ok()?).ok()
 }
 
 fn safe(item: &Item) -> bool {
@@ -66,6 +75,42 @@ fn insert(items: &mut Vec<Item>, item: Item) {
     items.retain(|i| i.id != item.id);
     items.insert(0, item);
     items.truncate(LIMIT);
+}
+
+impl Location {
+    fn replace_history_rows(&mut self, items: Vec<Item>) {
+        let selected = self.page.items.get(self.cursor);
+        let cursor = selected
+            .and_then(|row| items.iter().position(|item| item.id == row.id))
+            .unwrap_or_else(|| self.cursor.min(items.len().saturating_sub(1)));
+        if cursor != self.cursor {
+            self.native.reveal_after_layout.set(true);
+        }
+        self.cursor = cursor;
+        self.page.items = items;
+    }
+}
+
+impl Browser {
+    // Keep playback from reordering the list under the pointer. Refresh on return.
+    pub(super) fn refresh_history(&mut self) {
+        let Some(loc) = self.current.as_mut().filter(|loc| loc.is_history()) else { return };
+        let items = &self.listened.items;
+        if let Some(hit) = loc.native.filter.as_mut() {
+            let Some(original) = self.history.last_mut().filter(|loc| loc.is_history()) else { return };
+            if original.page.items == *items {
+                return;
+            }
+            original.replace_history_rows(items.clone());
+            let results = hit.rebuild(&original.page);
+            loc.replace_history_rows(results);
+        } else if loc.page.items != *items {
+            loc.replace_history_rows(items.clone());
+        } else {
+            return;
+        }
+        self.artwork.invalidate_rows();
+    }
 }
 
 impl History {
@@ -113,6 +158,14 @@ impl History {
         }
         let expected = if selected { self.session } else { None };
         self.send(Job::Play(id, expected, Box::new(item)));
+    }
+
+    pub fn update(&mut self, source: &api::SourceId, id: &str, state: &ItemState) {
+        let Some(item) = self.items.iter_mut().find(|item| item.id == id) else { return };
+        item.apply_state(state);
+        if let Some(session) = self.session {
+            self.send(Job::Update(source.clone(), session, id.to_owned(), state.clone()));
+        }
     }
 
     pub fn page(&self, req: &Request, home: Option<&Page>) -> Option<Reply> {
@@ -178,6 +231,70 @@ mod tests {
         let mut bad = track(5);
         bad.album_id = Some("https://example.org/temporary".into());
         assert!(!safe(&bad));
+    }
+
+    #[test]
+    fn a_like_survives_restart_without_moving_the_song_or_crossing_sessions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("user.sqlite");
+        let db = UserStore::open(&path).unwrap();
+        let source = ("music".to_owned(), [1; 32]);
+        let (tx, rx) = mpsc::channel();
+        let mut history = History { worker: Some(tx), session: Some(7), ..Default::default() };
+        for id in [1, 2] {
+            history.play(source.clone(), true, track(id));
+            process(&db, rx.try_recv().unwrap(), 7).unwrap();
+        }
+        let state = ItemState { liked: true, actions: vec!["unlike".into()] };
+        history.update(&source, "track:1", &state);
+        assert_eq!(history.items[1].liked, Some(true));
+        process(&db, rx.try_recv().unwrap(), 7).unwrap();
+        history.session = Some(8);
+        history.update(&source, "track:1", &ItemState { liked: false, actions: vec!["like".into()] });
+        assert!(process(&db, rx.try_recv().unwrap(), 7).is_none());
+        drop(db);
+        let db = UserStore::open(&path).unwrap();
+        let read = history.read(source).unwrap();
+        process(&db, rx.try_recv().unwrap(), 7).unwrap();
+        let (_, items) = read.try_recv().unwrap();
+        assert_eq!(items[0].id, "track:2");
+        assert_eq!(items[1].id, "track:1");
+        assert_eq!(super::super::likes::action(&items[1]), Some("unlike"));
+    }
+
+    #[test]
+    fn returning_to_history_follows_the_selected_track_and_updates_filtered_indices() {
+        let mut browser = super::super::tests::browser();
+        let request = Request::Detail { id: ALL.into(), cursor: None };
+        browser.listened.items = vec![track(1), track(2)];
+        let Some(Reply::Page(page)) = browser.listened.page(&request, None) else { panic!() };
+        browser.current = Some(Location { request, page: *page, cursor: 1, native: Default::default() });
+        browser.swap_tab(0);
+        insert(&mut browser.listened.items, track(3));
+        browser.swap_tab(1);
+        browser.refresh_history();
+        let original = browser.current.take().unwrap();
+        assert_eq!(original.page.items[0].id, "track:3");
+        assert_eq!(original.cursor, 2);
+
+        let mut hit = Box::<super::super::filter::Matches>::default();
+        hit.query = "night".into();
+        let mut page = original.page.clone();
+        page.items = hit.rebuild(&original.page);
+        let mut filtered = Location { request: original.request.clone(), page, cursor: 2, native: Default::default() };
+        filtered.native.filter = Some(hit);
+        browser.push_history(original);
+        browser.current = Some(filtered);
+        let mut other = track(4);
+        other.title = "Morning".into();
+        insert(&mut browser.listened.items, other);
+        insert(&mut browser.listened.items, track(5));
+        browser.refresh_history();
+        let loc = browser.current.as_ref().unwrap();
+        assert_eq!(loc.page.items[0].id, "track:5");
+        assert_eq!(loc.cursor, 3);
+        assert_eq!(loc.row_key(loc.cursor).1, Some(4));
+        assert_eq!(browser.history[0].page.items[4].id, "track:2");
     }
 
     #[test]

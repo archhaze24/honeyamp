@@ -73,6 +73,7 @@ fn history_changes_keep_the_cursor_in_the_original_section() {
 
 impl MainWindow {
     pub(super) fn refresh_recent(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        self.source.refresh_history();
         let Some(loc) = self.source.current.as_mut() else { return };
         let recent = &self.source.listened.items;
         if loc.page.recent_title.is_none()

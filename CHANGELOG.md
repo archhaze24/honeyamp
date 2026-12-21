@@ -69,6 +69,8 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Changed
 
+- In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items.
+
 - On a music service's track page, the keyboard cursor moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the queue.
 - When you sign in with a code, the waveform stays in place. **Open in browser** turns yellow when selected.
 - New profiles use Aurora behind full-screen lyrics. Existing profiles keep their background. On battery, Auto runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
@@ -86,6 +88,9 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Commands such as `:network off` now update `config.toml`. Other settings and comments stay in place. Apply later edits with `:reload-config`.
 
 ### Fixed
+
+- Returning to a music service's listening history shows recent plays and keeps the selected track in view. Reopening history with `gh` no longer adds an extra Back step. Likes changed in history survive a restart.
+- On macOS, the File menu lists your saved music folders after you add or remove a folder with a command.
 
 - Holding the second `d` in the queue's `dd` shortcut no longer starts another removal. Typing a number before `r` in Playlists still opens Rename.
 - Releasing the volume slider without moving it keeps changes you made with the keyboard, including mute.
@@ -114,7 +119,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - On tracks without lyrics, press `b` in the full-screen lyrics view to toggle spectrum bars without moving the cover.
 - The catalog no longer offers the bundled versions of LRCLIB and Artist Pictures for download.
 - Rectangular playlist covers are cropped to a centred square so they no longer overlap the playlist name.
-- Click a playlist track once to play it, or drag it to change its position.
+- Click a playlist track once to play it, or drag it to change its position. Esc cancels the drag. Switching windows or editing the list during a drag no longer moves a different track.
 - Press `gp` to return to the playing playlist. It stays open. Holding `j` or `k` scrolls its tracks smoothly. Album tiles stay steadier during slow window resizing.
 - Resizing the window keeps the selected track in place inside an open album or playlist.
 - Previous works when the queue repeats, including from the first track back to the last.

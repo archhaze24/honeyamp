@@ -402,6 +402,7 @@ impl MainWindow {
                 this.set_details(false, cx);
                 this.dismiss_menu(cx);
                 this.center.update(cx, CenterView::cancel_order_drag);
+                this.cancel_playlist_drag(cx);
                 this.queue.update(cx, |queue, cx| queue.cancel_drag(cx));
                 this.player_bar.update(cx, PlayerBar::cancel_pointer);
                 this.screen.update(cx, |screen, cx| screen.cancel_pointer(cx));
@@ -2391,6 +2392,10 @@ impl MainWindow {
         Some(if self.command_open { self.command.clone() } else { self.filter.clone() })
     }
 
+    fn cancel_playlist_drag(&self, cx: &mut App) -> bool {
+        self.playlists.grid.as_ref().is_some_and(|grid| grid.update(cx, AlbumGrid::cancel_playlist_drag))
+    }
+
     fn dismiss_transients(&mut self, cx: &mut Context<Self>) {
         self.dismiss_menu(cx);
         self.title.update(cx, TitleView::close_more);
@@ -2398,6 +2403,7 @@ impl MainWindow {
         self.set_details(false, cx);
         self.interrupt_panel_swipe(cx);
         self.center.update(cx, CenterView::cancel_order_drag);
+        self.cancel_playlist_drag(cx);
         self.queue.update(cx, |queue, cx| queue.cancel_drag(cx));
         self.player_bar.update(cx, PlayerBar::cancel_pointer);
         self.screen.update(cx, |screen, cx| screen.cancel_pointer(cx));
@@ -2506,6 +2512,7 @@ impl MainWindow {
         };
         if stroke == KeyStroke::plain(Key::Escape)
             && (self.center.update(cx, CenterView::cancel_order_drag)
+                || self.cancel_playlist_drag(cx)
                 || self.queue.update(cx, |queue, cx| queue.cancel_drag(cx))
                 || self.player_bar.update(cx, PlayerBar::cancel_drag)
                 || self.screen.update(cx, LyricsScreen::cancel_drag))

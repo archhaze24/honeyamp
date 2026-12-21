@@ -243,7 +243,9 @@ page, and Esc takes the cursor back to the lyrics; another Esc leaves the full s
 
 ## Context menus
 
-Press `M` (Shift+M) or Shift+F10 to open the menu at the cursor. In search, use Shift+F10.
+Press `M` (Shift+M) or Shift+F10 to open the highlighted item's menu. In the search popup, use Shift+F10.
+When the tabs don't fit, click **More** to see hidden tabs or use `gt` and `gT` to cycle through all views.
+In either menu, Home and End select the first and last available items.
 
 ## Copying titles and lyrics
 

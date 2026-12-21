@@ -578,6 +578,7 @@ impl MainWindow {
                 self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
                 self.refresh_playlists(cx);
             } else {
+                self.cancel_playlist_drag(cx);
                 self.playlists.clear_marks(cx);
                 crate::covers::with(cx, |provider, _| provider.visual_covers(&[]));
             }

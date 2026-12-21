@@ -64,6 +64,16 @@ fn subject_context(item: &Item, section: Option<&str>) -> Launch {
 }
 
 impl Browser {
+    fn leave_page(&mut self, next: &Request) {
+        let reloading = std::mem::take(&mut self.reloading);
+        let Some(old) = self.current.take() else { return };
+        // Reopening the full history refreshes it. Back still restores a filtered list.
+        if reloading || (old.is_history() && old.native.filter.is_none() && old.request == *next) {
+            return;
+        }
+        self.push_history(old);
+    }
+
     pub(super) fn list_context(&self, index: usize) -> Option<Launch> {
         let loc = self.current.as_ref()?;
         let section = loc.page.sections.iter().rev().find(|s| s.start <= index).map(|s| s.title.as_str());
@@ -255,7 +265,7 @@ impl Location {
         }
     }
 
-    fn is_history(&self) -> bool {
+    pub(super) fn is_history(&self) -> bool {
         matches!(&self.request, Request::Detail { id, .. } if id == super::history::ALL)
     }
 
@@ -565,10 +575,7 @@ impl MainWindow {
             let link = loc.page.links.iter().find(|link| link.id == *id)?;
             Some(subject_context(subject, Some(&link.title)))
         });
-        if let Some(old) = s.current.take().filter(|_| !s.reloading) {
-            s.push_history(old);
-        }
-        s.reloading = false;
+        s.leave_page(&req);
         let mut native = View { revision: s.generation, artist, ..Default::default() };
         if let Some(form) = &page.form {
             native.fields = super::form::inputs(form, window, cx);
@@ -1148,6 +1155,29 @@ impl MainWindow {
 mod tests {
     use super::{AlbumKey, Location, Reply, Request, View, tiles};
     use serde_json::json;
+
+    #[test]
+    fn reopening_history_does_not_add_a_back_step_unless_leaving_a_filter() {
+        let mut browser = super::super::tests::browser();
+        let request = Request::Detail { id: super::super::history::ALL.into(), cursor: None };
+        let location = || Location {
+            request: request.clone(),
+            page: serde_json::from_value(json!({"items":[]})).unwrap(),
+            cursor: 0,
+            native: View::default(),
+        };
+        browser.current = Some(location());
+        browser.leave_page(&request);
+        assert!(browser.history.is_empty());
+        let mut filtered = location();
+        filtered.native.filter = Some(Default::default());
+        browser.current = Some(filtered);
+        browser.leave_page(&request);
+        assert_eq!(browser.history.len(), 1);
+        browser.current = Some(location());
+        browser.leave_page(&Request::Detail { id: "album".into(), cursor: None });
+        assert_eq!(browser.history.len(), 2);
+    }
 
     #[test]
     fn panel_keeps_explicit_rating_separate_from_the_title() {

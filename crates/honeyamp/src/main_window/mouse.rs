@@ -45,6 +45,8 @@ pub(crate) fn menu_key(
     match (stroke.modifiers, stroke.key) {
         (Modifiers::NONE, Key::Down | Key::Char('j')) => menu.navigate(true),
         (Modifiers::NONE, Key::Up | Key::Char('k')) => menu.navigate(false),
+        (Modifiers::NONE, Key::Home) => menu.navigate_edge(true),
+        (Modifiers::NONE, Key::End) => menu.navigate_edge(false),
         (Modifiers::NONE, Key::Escape) => menu.close(cx),
         (Modifiers::NONE, Key::Enter) => {
             if menu.activate(window, cx) {

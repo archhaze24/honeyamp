@@ -135,8 +135,11 @@ impl TitleView {
     pub(crate) fn more_key(&mut self, stroke: KeyStroke, cx: &mut Context<Self>) -> bool {
         let Some(more) = &mut self.more else { return false };
         let plain = |key| stroke == KeyStroke::plain(key);
-        let next = plain(Key::Down) || plain(Key::Char('j'));
-        if next || plain(Key::Up) || plain(Key::Char('k')) {
+        let next = plain(Key::Down) || plain(Key::Char('j')) || plain(Key::Home);
+        if next || plain(Key::Up) || plain(Key::Char('k')) || plain(Key::End) {
+            if plain(Key::Home) || plain(Key::End) {
+                more.cursor = None;
+            }
             more.step(next);
             if let Some(slot) = more.cursor {
                 more.scroll.scroll_to_item(slot);

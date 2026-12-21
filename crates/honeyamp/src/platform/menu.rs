@@ -81,12 +81,6 @@ const SEEK_STEP_MS: i64 = 10_000;
 const VOLUME_STEP: i64 = 5;
 const LYRICS_OFFSET_STEP_MS: i64 = 100;
 
-/// The library folders the File menu offers to remove: the config's, and those
-/// added or removed from the menu since.
-struct MenuRoots(Vec<String>);
-
-impl Global for MenuRoots {}
-
 #[derive(Default)]
 struct SourceViews(Option<Vec<String>>);
 
@@ -98,7 +92,7 @@ pub(crate) fn source_views(tabs: Option<&[gpui::SharedString]>, cx: &mut App) {
     if cx.default_global::<SourceViews>().0 != names {
         cx.global_mut::<SourceViews>().0 = names;
         if cfg!(target_os = "macos") {
-            set_menus(cx);
+            rebuild(cx);
         }
     }
 }
@@ -117,22 +111,14 @@ pub(crate) fn install(cx: &mut App) {
     rebuild(cx);
 }
 
-/// Builds the menus and their shortcuts again from the config: at start and after
-/// `reload-config`.
+/// Build the menus from the current config and the active source.
 pub(crate) fn rebuild(cx: &mut App) {
-    let roots = app::state(cx).config.library.roots.iter().map(|root| root.display().to_string()).collect();
-    cx.set_global(MenuRoots(roots));
-    set_menus(cx);
-}
-
-/// Sets the menus from the config and the known library folders.
-fn set_menus(cx: &mut App) {
     let state = app::state(cx);
+    let roots: Vec<_> = state.config.library.roots.iter().map(|root| root.display().to_string()).collect();
     let source = cx.try_global::<SourceViews>().and_then(|views| views.0.as_ref());
     let views = source.cloned().unwrap_or_else(|| state.config.tab_names());
     let mut builder = Builder::new(&state.config.keymap);
-    let menus =
-        menus(&mut builder, &views, source.is_some(), &cx.global::<MenuRoots>().0, super::login::state().is_set());
+    let menus = menus(&mut builder, &views, source.is_some(), &roots, super::login::state().is_set());
     let shortcuts = builder.shortcuts;
     if cfg!(target_os = "macos") {
         bind_shortcuts(shortcuts, cx);
@@ -450,13 +436,6 @@ fn menus(b: &mut Builder, views: &[String], streaming: bool, roots: &[String], l
 /// Makes every menu action do its work, as an app-wide handler.
 fn register_actions(cx: &mut App) {
     cx.on_action(|action: &RunCommand, cx| {
-        if let Command::LibraryRemove(root) = &action.command {
-            let root = root.clone();
-            cx.defer(move |cx| {
-                cx.global_mut::<MenuRoots>().0.retain(|known| *known != root);
-                set_menus(cx);
-            });
-        }
         dispatch::post(Action::Command(action.command.clone()), Origin::System, cx);
     });
     cx.on_action(|_: &AddMusicFolder, cx| add_music_folder(cx));
@@ -493,13 +472,8 @@ pub(crate) fn add_music_folder(cx: &mut App) {
         cx.update(|cx| {
             for folder in folders {
                 let folder = folder.display().to_string();
-                let roots = &mut cx.global_mut::<MenuRoots>().0;
-                if !roots.contains(&folder) {
-                    roots.push(folder.clone());
-                }
                 dispatch::post(Action::Command(Command::LibraryAdd(folder)), Origin::System, cx);
             }
-            set_menus(cx);
         });
     })
     .detach();

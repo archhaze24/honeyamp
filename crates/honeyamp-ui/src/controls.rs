@@ -672,6 +672,7 @@ struct TabMotion {
     extent: f32,
     items: Vec<SharedString>,
     cursor: Option<usize>,
+    highlight: Option<Tween>,
 }
 
 impl TabMotion {
@@ -720,7 +721,9 @@ impl RenderOnce for Tabs {
             extent: 0.0,
             items: Vec::new(),
             cursor: None,
+            highlight: None,
         });
+        let row_height = text::BODY.line + 10.0;
         let now = Clock::global(cx).now();
         tabs.update(cx, |state, cx| {
             let clock = Clock::global(cx);
@@ -736,12 +739,20 @@ impl RenderOnce for Tabs {
                 state.extent = if clock.reduce_motion() { 1.0 } else { state.menu.value(now) };
                 state.items = hidden.iter().map(|&i| self.labels[i].clone()).collect();
                 state.cursor = hidden.iter().position(|&i| Some(i) == self.menu_cursor);
+                state.highlight = state.cursor.map(|slot| {
+                    crate::context_menu::menu_highlight(state.highlight, slot as f32 * (row_height + 2.), clock, now)
+                });
             } else if state.menu.done(now) {
                 state.items.clear();
+                state.highlight = None;
             }
         });
         let state = tabs.read(cx);
-        if !state.left.done(now) || !state.width.done(now) || !state.menu.done(now) {
+        if !state.left.done(now)
+            || !state.width.done(now)
+            || !state.menu.done(now)
+            || state.highlight.is_some_and(|slide| !slide.done(now))
+        {
             crate::debug::animate(window, cx, "tabs");
         }
         let row = div()
@@ -795,7 +806,6 @@ impl RenderOnce for Tabs {
                     .iter()
                     .map(|label| tab_label_width(label, FontWeight::NORMAL, window, cx))
                     .fold(0.0, f32::max));
-            let row_height = text::BODY.line + 10.0;
             let available = (f32::from(crate::shell::content_size(window).height) - 72.0).max(row_height + 14.0);
             let height = px((12.0 + (row_height + 2.0) * state.items.len() as f32).min(available));
             let (shown_width, shown_height) = crate::context_menu::revealed_size(width, height, extent);
@@ -808,6 +818,7 @@ impl RenderOnce for Tabs {
                 };
                 let row = div()
                     .id(("more-tab", slot))
+                    .relative()
                     .flex_none()
                     .opacity(alpha)
                     .px(px(TAB_PAD))
@@ -815,7 +826,17 @@ impl RenderOnce for Tabs {
                     .rounded_full()
                     .whitespace_nowrap()
                     .text_color(palette.text_3)
-                    .when(state.cursor == Some(slot), |row| row.text_color(palette.text).bg(palette.white(0.12)))
+                    .when_some(state.highlight.filter(|_| state.cursor == Some(slot)), |row, slide| {
+                        row.text_color(palette.text).child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .top(px(slide.value(now) - slide.target()))
+                                .size_full()
+                                .rounded_full()
+                                .bg(palette.white(0.12)),
+                        )
+                    })
                     .child(label.clone());
                 if !open {
                     return row;
@@ -988,6 +1009,7 @@ mod tests {
             extent: 0.0,
             items: Vec::new(),
             cursor: None,
+            highlight: None,
         };
         tabs.select(2, 160.0, 124.0, &clock, Time(0.0));
         let now = Time(0.06);

@@ -40,6 +40,13 @@ impl Matches {
         if self.panel { original.more_tracks() } else { original.next() }
     }
 
+    pub(super) fn rebuild(&mut self, page: &Page) -> Vec<Item> {
+        *self = Self { query: std::mem::take(&mut self.query), ..Default::default() };
+        let mut results = Vec::new();
+        self.extend(page, &mut results);
+        results
+    }
+
     fn extend(&mut self, page: &Page, output: &mut Vec<Item>) {
         let readings = honeyamp_search::list_readings(&self.query);
         let words: Vec<Vec<_>> = readings.iter().map(|text| text.split_whitespace().collect()).collect();
@@ -163,6 +170,7 @@ impl MainWindow {
         let query = self.filter.read(cx).text().trim().to_owned();
         if query.is_empty() {
             self.restore_list(cx);
+            self.source.refresh_history();
             return true;
         }
         if self.source.matches().is_some_and(|m| m.query == query) {

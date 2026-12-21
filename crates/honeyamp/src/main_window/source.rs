@@ -1296,6 +1296,7 @@ impl MainWindow {
         self.source.catalog_search = false;
         if self.source.matches().is_some() {
             self.restore_list(cx);
+            self.source.refresh_history();
             self.filter.update(cx, |input, cx| input.set_text(self.source.current_query(), window, cx));
             self.focus_grid(window, cx);
             return;
@@ -1461,10 +1462,8 @@ impl MainWindow {
         }
         // A membership change can add or remove a row on any collection tab.
         self.source.recent.clear();
-        if kind == Kind::Track
-            && let Some(item) = self.source.listened.items.iter_mut().find(|i| i.id == id)
-        {
-            item.apply_state(state);
+        if kind == Kind::Track {
+            self.source.listened.update(source, id, state);
         }
         for loc in self.source.current.iter_mut().chain(&mut self.source.history) {
             let panel = loc.native.panel.iter_mut().flat_map(|(_, page)| &mut page.items);
