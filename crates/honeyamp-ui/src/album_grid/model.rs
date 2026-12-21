@@ -566,6 +566,7 @@ pub(super) struct Model {
     /// places, and where those on screen were before.
     pub reflow: Tween,
     reflow_from: HashMap<usize, Place>,
+    filtering_tiles: bool,
     /// Width at which the old columns were captured, before the panel settled.
     reflow_width: f32,
 
@@ -646,6 +647,7 @@ impl Model {
             panels: Vec::new(),
             reflow: Tween::fixed(1.0),
             reflow_from: HashMap::new(),
+            filtering_tiles: false,
             reflow_width: 0.0,
             viewport: (0.0, 0.0),
             cols: 0,
@@ -806,17 +808,22 @@ impl Model {
         self.ranges = None;
     }
 
+    fn same_order(&self, albums: &[GridAlbum]) -> bool {
+        self.albums.len() == albums.len() && self.albums.iter().zip(albums).all(|(old, new)| old.key == new.key)
+    }
+
     pub(super) fn replace_albums(&mut self, albums: Vec<GridAlbum>, target: Option<AlbumKey>, now: Time) {
         self.outgoing.clear();
         // The same albums in the same order with new titles or colours: nothing moves,
         // not even a scroll that is under way.
-        let same_order =
-            self.albums.len() == albums.len() && self.albums.iter().zip(&albums).all(|(old, new)| old.key == new.key);
-        if same_order {
+        if self.same_order(&albums) {
             self.collage_keys = collage_keys(&albums);
             self.albums = albums;
             return;
         }
+        // The saved positions are indexed by the old order.
+        self.reflow_from.clear();
+        self.reflow = Tween::fixed(1.0);
         let target = target.filter(|key| self.index_of(*key).is_none());
         let anchor = self.anchor(now);
         let selected_key = self.selected_key();
@@ -920,6 +927,8 @@ impl Model {
             return;
         }
         let left = std::mem::replace(&mut self.view, view);
+        self.reflow_from.clear();
+        self.reflow = Tween::fixed(1.0);
         // An empty grid has nothing to remember, and must not wipe what was.
         if !left.is_empty() && !self.albums.is_empty() {
             let remembered = self.remember(now);
@@ -930,6 +939,29 @@ impl Model {
         self.enter_view(now);
         // The returning view's covers belong to the visible grid now.
         self.trim_remembered();
+    }
+
+    pub(super) fn update_tiles(
+        &mut self,
+        view: &str,
+        albums: Vec<GridAlbum>,
+        generation: u64,
+        filtered: bool,
+        clock: &Clock,
+        now: Time,
+    ) {
+        // Ranking can change even when the number of results stays the same.
+        let animate = (filtered || self.filter_generation.is_some())
+            && view.eq_ignore_ascii_case(&self.view)
+            && !clock.reduce_motion()
+            && !self.albums.is_empty()
+            && !albums.is_empty()
+            && !self.same_order(&albums);
+        let origins = animate.then(|| self.tile_origins(now));
+        self.set_filtered_view_albums(view, albums, generation, filtered, now);
+        if let Some(origins) = origins {
+            self.move_tiles(origins, true, clock, now);
+        }
     }
 
     /// The same view with a live filter applied or cleared. Hold the covers it was
@@ -2600,10 +2632,23 @@ impl Model {
     }
 
     pub(super) fn insert_playlist(&mut self, albums: Vec<GridAlbum>, key: AlbumKey, clock: &Clock, now: Time) {
-        self.remember_places(now, clock);
-        let origins: Vec<_> =
-            self.reflow_from.drain().filter_map(|(i, place)| Some((self.albums.get(i)?.key, place))).collect();
+        let origins = self.tile_origins(now);
         self.replace_albums(albums, Some(key), now);
+        self.move_tiles(origins, false, clock, now);
+    }
+
+    fn tile_origins(&self, now: Time) -> Vec<(AlbumKey, Place)> {
+        self.visible_places(now).into_iter().map(|(i, place)| (self.albums[i].key, place)).collect()
+    }
+
+    fn move_tiles(&mut self, origins: Vec<(AlbumKey, Place)>, filtering: bool, clock: &Clock, now: Time) {
+        if origins.is_empty() || clock.reduce_motion() {
+            return;
+        }
+        self.filtering_tiles = filtering;
+        self.reflow_width = self.viewport.0;
+        let motion = if filtering { Motion { seconds: 0.145, ..Motion::REFLOW } } else { Motion::REFLOW };
+        self.reflow = clock.tween_at(now, 0.0, 1.0, motion);
         for (key, place) in origins {
             if let Some(i) = self.index_of(key) {
                 self.reflow_from.insert(i, place);
@@ -2614,12 +2659,10 @@ impl Model {
     /// Notes where the cells on screen are before the columns change, so that they
     /// glide from there to their new places ([`Model::reflow_place`]) instead of
     /// jumping.
-    fn remember_places(&mut self, now: Time, clock: &Clock) {
-        let Some(layout) = self.layout(now) else { return };
+    fn visible_places(&self, now: Time) -> Vec<(usize, Place)> {
+        let Some(layout) = self.layout(now) else { return Vec::new() };
         let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
-        let previous = std::mem::take(&mut self.reflow_from);
-        let progress = self.reflow.value(now);
-        self.reflow_from = layout
+        layout
             .albums_in(layout.visible_rows(scroll))
             .map(|index| {
                 let here = Place {
@@ -2628,13 +2671,14 @@ impl Model {
                     side: layout.cover,
                 };
                 // A cell still gliding from an earlier change starts from where it is.
-                let here = match previous.get(&index) {
-                    Some(from) if progress < 1.0 => self.fit_origin(*from).towards(here, progress),
-                    _ => here,
-                };
-                (index, here)
+                (index, self.reflow_place(index, here, now).0)
             })
-            .collect();
+            .collect()
+    }
+
+    fn remember_places(&mut self, now: Time, clock: &Clock) {
+        self.reflow_from = self.visible_places(now).into_iter().collect();
+        self.filtering_tiles = false;
         self.reflow_width = self.viewport.0;
         self.reflow =
             if clock.reduce_motion() { Tween::fixed(1.0) } else { clock.tween_at(now, 0.0, 1.0, Motion::REFLOW) };
@@ -2657,10 +2701,14 @@ impl Model {
         if progress >= 1.0 {
             return (target, 1.0);
         }
-        match self.reflow_from.get(&index) {
-            Some(from) => (self.fit_origin(*from).towards(target, progress), 1.0),
-            None => (target, progress),
+        if let Some(from) = self.reflow_from.get(&index) {
+            let from = self.fit_origin(*from);
+            // Avoid sweeping across other results on every keystroke.
+            if !self.filtering_tiles || (from.left - target.left).hypot(from.top - target.top) <= target.side * 1.5 {
+                return (from.towards(target, progress), 1.0);
+            }
         }
+        (target, if self.filtering_tiles { 0.8 + 0.2 * progress } else { progress })
     }
 
     /// The covers worth loading for the tiles in `tiles`: their own (a group's own is
@@ -4761,6 +4809,55 @@ mod tests {
         model.set_view_albums("albums", albums(0..50), Time(4.0));
         model.set_view_albums("artists", groups(), Time(5.0));
         assert_eq!(model.selected_key(), Some(AlbumKey(1007)));
+    }
+
+    #[test]
+    fn filtering_moves_nearby_covers_from_their_current_positions() {
+        let (mut model, clock) = albums_view();
+        let start = Time(1.0);
+        let old = model.visible_places(start);
+        let first = old[0].1;
+        let second = old[1].1;
+        model.update_tiles("Albums", albums(1..20), 1, true, &clock, start);
+        assert_eq!(model.reflow_place(0, first, start).0.left, second.left);
+        let now = Time(1.04);
+        let current = model.reflow_place(0, first, now).0.left;
+        assert!(current > first.left && current < second.left);
+        model.update_tiles("Albums", albums(1..20), 1, true, &clock, now);
+        assert_eq!(model.reflow_place(0, first, now).0.left, current);
+        model.update_tiles("Albums", albums(0..50), 1, false, &clock, now);
+        assert_eq!(model.reflow_place(1, second, now).0.left, current);
+        assert_eq!(model.reflow_place(1, second, Time(2.0)).0.left, second.left);
+    }
+
+    #[test]
+    fn reranking_the_same_number_of_matches_tracks_each_album() {
+        let (mut model, clock) = albums_view();
+        model.update_tiles("Albums", albums([1, 2]), 1, true, &clock, Time(1.0));
+        let now = Time(2.0);
+        let old = model.visible_places(now);
+        model.update_tiles("Albums", albums([2, 1]), 1, true, &clock, now);
+        assert_eq!(model.reflow_place(0, old[0].1, now).0.left, old[1].1.left);
+        model.update_tiles("Other", albums([2, 1]), 1, false, &clock, now);
+        assert!(model.reflow.done(now));
+    }
+
+    #[test]
+    fn filtering_never_sweeps_across_the_grid_or_into_a_different_view() {
+        let (mut model, mut clock) = albums_view();
+        let now = Time(1.0);
+        let first = model.visible_places(now)[0].1;
+        model.update_tiles("Albums", albums(4..20), 1, true, &clock, now);
+        let (place, opacity) = model.reflow_place(0, first, now);
+        assert_eq!(place.left, first.left);
+        assert!((0.75..1.0).contains(&opacity));
+        model.update_tiles("Artists", groups(), 1, false, &clock, now);
+        assert!(model.reflow.done(now));
+        assert!(model.reflow_from.is_empty());
+        clock.set_reduce_motion(true);
+        model.update_tiles("Artists", albums(0..2), 1, true, &clock, now);
+        assert!(model.reflow.done(now));
+        assert_eq!(model.reflow_place(0, first, now).1, 1.0);
     }
 
     #[test]

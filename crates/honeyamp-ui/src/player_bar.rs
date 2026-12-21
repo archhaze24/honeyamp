@@ -782,12 +782,14 @@ impl PlayerBar {
         }
 
         if let Some(liked) = self.like {
-            now_playing = now_playing.child(crate::controls::like_button("playing-like", liked, window, cx).on_click(
-                cx.listener(|_, _, _, cx| {
-                    cx.stop_propagation();
-                    cx.emit(LikePlaying);
-                }),
-            ));
+            // Keep the heart at the same edge when the flexible title disappears.
+            now_playing =
+                now_playing.child(crate::controls::like_button("playing-like", liked, window, cx).ml_auto().on_click(
+                    cx.listener(|_, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(LikePlaying);
+                    }),
+                ));
         }
 
         // ---- transport and seek bar --------------------------------------------

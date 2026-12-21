@@ -70,9 +70,10 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 ### Changed
 
 - In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items.
-- In open playlists, tracks slide into place when you add or remove a song. When you filter a music service's list, new matches fade in as more results arrive.
+- When you filter your local library, nearby covers slide into place as you type. In a music service's list, new matches fade in as more results arrive.
+- In open playlists, tracks slide into place when you add or remove a song.
 - The keyboard highlight moves between lyric lines, track links and rows in the list of marked tracks and albums. In music services, artist links and search tabs change color gradually on hover.
-- On a music service's track page, the keyboard cursor moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the queue.
+- On a music service's track page, the keyboard highlight moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the queue.
 - When you sign in with a code, the waveform stays in place. The background of **Open in browser** fades to yellow when selected.
 - New profiles use Aurora, an animated background behind full-screen lyrics. Existing profiles keep their background. On battery, Auto runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
@@ -81,15 +82,16 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - The player spends less time extracting colours from large covers and calculating waveforms.
 - Global search shows the same cover collage as the grid. If your collection loads after you select a catalog result, the selected result stays in the catalog section.
 - Settings scroll smoothly with the keyboard and mouse wheel. Press Esc to return from search to the setting you left. Clicking a switch keeps keyboard focus on the section list.
-- When you update an installed plugin package, honeyamp highlights new permissions and disables the plugin by default. Enable it to grant permissions and sign in again if it uses an account.
+- When you replace a plugin from the catalog or a file, honeyamp highlights new permissions and disables the plugin by default. Enable it to grant permissions and sign in again if it uses an account. Updating honeyamp alone does not replace these packages.
 - Only [compatible updates from a local file](docs/plugins.md#updating-a-plugin-with-a-saved-account) can keep your saved sign-in. Check the box below the permissions and choose **Update** to grant all listed permissions and enable the plugin immediately.
 - Album and playlist backgrounds use softer gradients based on the cover colours.
-- The [built-in versions of LRCLIB and Artist Pictures](docs/plugins.md#build-the-bundled-providers) update with honeyamp. They need no separate package or sign-in. Your cached lyrics and photos stay in place.
+- The [built-in providers for lyrics (LRCLIB) and artist photos](docs/plugins.md#build-the-bundled-providers) update with honeyamp. They need no separate package or sign-in. Your cached lyrics and photos stay in place.
 - In Settings and first-run setup, the keyboard cursor moves smoothly between controls. Switches, menus and permission changes animate too.
 - Commands such as `:network off` now update `config.toml`. Other settings and comments stay in place. Apply later edits with `:reload-config`.
 
 ### Fixed
 
+- The heart beside the current track stays aligned when you narrow the window until the title disappears.
 - When a plugin controls playback on another device, two quick presses of Play/Pause toggle playback twice. Repeated skips forward or back by a few seconds add up.
 - Returning to a music service's listening history shows recent plays and keeps the selected track in view. Reopening history with `gh` no longer adds an extra Back step. Likes changed in history survive a restart.
 - On macOS, the File menu lists your saved music folders after you add or remove a folder with a command.
@@ -97,7 +99,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Holding the second `d` in the queue's `dd` shortcut no longer starts another removal. Typing a number before `r` in Playlists still opens Rename.
 - Releasing the volume slider without moving it keeps changes you made with the keyboard, including mute.
 - You can copy a track title from its menu while the filter has focus. The Quit shortcut works in About and in the dialogs for clearing the cache or history.
-- In a playlist, right-clicking an unmarked track and choosing **Remove** removes only that track. If deleting the last match would hide the playlist, honeyamp clears the filter so you can still undo. New playlists also stay visible.
+- In a playlist, right-clicking an unmarked track and choosing **Remove** removes only that track. If deleting the last match would hide the playlist, honeyamp clears the filter so you can still undo with Command+Z on macOS or Ctrl+Z elsewhere. New playlists also stay visible.
 - In the local library, `gb` returns the cursor to the cover, album link or track you left. If you mark an artist's albums out of order, the artist tile shows the first number you picked.
 - The filter no longer flashes when you resize the window and the tabs disappear. In narrow windows, the spectrum stops updating when hidden.
 - Undoing a queue reorder after playback ends leaves the player stopped. If the queue collapses an album's track list automatically, adding more music keeps the same track selected.
@@ -116,7 +118,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Opening a playlist loads missing track details from its music source. Full-screen lyrics show the artist for each upcoming track.
 - Opening a local search result leaves the music source tab. Shortcuts in that tab no longer edit a hidden selection.
 - With no tracks marked, pressing `x` on an off-screen playlist track shows it before a second press removes it.
-- Settings show Local library when the selected music source is disabled and the target version before you restore a plugin. Catalog refreshes automatically disable revoked versions and dependent plugins without a preview, even if you close Settings. Check **Settings → Plugins → Installed** afterward.
+- Settings show Local library when the selected music source is disabled and the target version before you restore a plugin. Choosing **Check for updates** for a catalog disables revoked versions and plugins that depend on them, even if you close Settings. If a replacement is available, [install it and enable the affected plugins](docs/plugins.md#connect-a-plugin-catalog).
 - The outline around the selected control follows settings dialogs, menus and setup pages as they slide into view.
 - On tracks without lyrics, press `b` in the full-screen lyrics view to toggle spectrum bars without moving the cover.
 - The catalog no longer offers the bundled versions of LRCLIB and Artist Pictures for download.

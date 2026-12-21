@@ -1106,7 +1106,7 @@ impl AlbumGrid {
         }
         self.initial_covers = None;
         self.apply(cx, |model, clock| {
-            model.set_filtered_view_albums(view, albums, generation, filtered, clock.now());
+            model.update_tiles(view, albums, generation, filtered, clock, clock.now());
             true
         });
     }
