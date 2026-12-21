@@ -194,6 +194,7 @@ impl Process {
         // A descendant can inherit the pipes, so never block shutdown on joining workers.
         let received = sent.clone();
         thread::Builder::new()
+            .name("ha-plugin-write".into())
             .spawn(move || {
                 for request in requests {
                     let result = stdin
@@ -207,6 +208,7 @@ impl Process {
             })
             .map_err(|e| e.to_string())?;
         thread::Builder::new()
+            .name("ha-plugin-read".into())
             .spawn(move || {
                 for () in reads {
                     if received.send(read_turn(&mut stdout, &frame).map(Event::Reply)).is_err() {
@@ -228,6 +230,7 @@ impl Process {
         let state = Arc::downgrade(&self.state);
         self.cancellation = Some(stop.clone());
         thread::Builder::new()
+            .name("ha-plugin-stop".into())
             .spawn(move || {
                 if stop.wait_for_cancel()
                     && let Some(state) = state.upgrade()
@@ -355,8 +358,12 @@ fn exchange(child: &mut Child, request: Vec<u8>, start: Instant, timeout: Durati
     // the plugin exits, so only join workers that have finished.
     let mut stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
-    let writer = thread::Builder::new().spawn(move || stdin.write_all(&request)).map_err(|e| e.to_string())?;
+    let writer = thread::Builder::new()
+        .name("ha-plugin-write".into())
+        .spawn(move || stdin.write_all(&request))
+        .map_err(|e| e.to_string())?;
     let reader = thread::Builder::new()
+        .name("ha-plugin-read".into())
         .spawn(move || {
             let mut bytes = Vec::new();
             stdout

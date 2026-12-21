@@ -94,7 +94,9 @@ fn group_of(name: &str, main: bool) -> &'static str {
     let starts = |prefix: &str| lower.starts_with(prefix);
     if matches!(lower.as_str(), "ha-decode" | "ha-open") {
         "audio engine, decoding"
-    } else if matches!(lower.as_str(), "ha-plugin" | "ha-action" | "ha-event" | "ha-resident" | "music-source") {
+    } else if starts("ha-plugin-")
+        || matches!(lower.as_str(), "ha-plugin" | "ha-action" | "ha-event" | "ha-resident" | "music-source")
+    {
         "plugins"
     } else if starts("ha-playing-ly") {
         "lyrics"
@@ -381,6 +383,9 @@ mod tests {
         assert_eq!(group_of("honeyamp", false), "unnamed app threads");
         assert_eq!(group_of("", false), "unnamed app threads");
         assert_eq!(group_of("ha-resident", false), "plugins");
+        for worker in ["ha-plugin-read", "ha-plugin-write", "ha-plugin-stop"] {
+            assert_eq!(group_of(worker, false), "plugins");
+        }
         assert_eq!(group_of("music-source", false), "plugins");
         assert_eq!(group_of("ha-playing-lyri", false), "lyrics");
         assert_eq!(group_of("ha-browser", false), "browser launch");
@@ -419,7 +424,24 @@ mod tests {
         assert_eq!(reading.resident, Some(1 << 20));
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn sampler_recognizes_named_plugin_workers() {
+        let ui = this_thread();
+        std::thread::Builder::new()
+            .name("ha-plugin-write".into())
+            .spawn(move || {
+                let id = this_thread();
+                let snapshot = sample(ui).expect("CPU sample");
+                let worker = snapshot.threads.iter().find(|thread| thread.id == id).expect("worker thread");
+                assert_eq!(group_of(&worker.name, worker.main), "plugins");
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     #[test]
     fn this_process_can_be_sampled() {
         let mut meter = CpuMeter::default();
