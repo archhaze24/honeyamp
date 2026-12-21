@@ -138,6 +138,8 @@ pub(super) struct Browser {
     release: Option<(String, String)>,
     /// A popup can open the main window before Describe returns.
     pending_detail: Option<(String, Option<String>)>,
+    // The restored page is a Back destination, not the target of this jump.
+    opening_destination: bool,
     return_source: Option<SourceReturn>,
     pending_view: Option<Command>,
     tab: usize,
@@ -163,6 +165,8 @@ struct SourceReturn {
     depth: usize,
 }
 
+const FRESH_FOR: std::time::Duration = std::time::Duration::from_secs(90);
+
 struct VisitedTab {
     index: usize,
     left: std::time::Instant,
@@ -171,6 +175,7 @@ struct VisitedTab {
 }
 
 struct Saved {
+    left: std::time::Instant,
     session: Option<u64>,
     digest: [u8; 32],
     tab: String,
@@ -180,6 +185,17 @@ struct Saved {
 }
 
 impl Browser {
+    fn expired_tab(&self) -> bool {
+        let Some((id, _)) = &self.selected else { return false };
+        let Some(saved) = self.saved.get(id) else { return false };
+        saved.left.elapsed() >= FRESH_FOR
+            && saved.current.as_ref().is_some_and(|loc| {
+                matches!(loc.request, Request::Browse { cursor: None, .. })
+                    && loc.page.form.is_none()
+                    && loc.native.filter.is_none()
+            })
+    }
+
     fn push_history(&mut self, location: Location) {
         if self.history.len() >= 32 {
             // Evict the filter together with the list its row numbers refer to.
@@ -214,7 +230,7 @@ impl Browser {
                 && tab.history.is_empty()
                 && page.items.get(1).filter(|i| i.kind == Kind::Track).map(|i| &i.id)
                     != self.listened.items.first().map(|i| &i.id);
-            if !changed && tab.left.elapsed().as_secs() < 90 {
+            if !changed && tab.left.elapsed() < FRESH_FOR {
                 self.current = Some(tab.current);
                 self.history = tab.history;
             } else {
@@ -271,6 +287,7 @@ impl Browser {
         self.saved.insert(
             id.clone(),
             Saved {
+                left: std::time::Instant::now(),
                 session: self.listened.session,
                 digest: *digest,
                 tab: tab.id.clone(),
@@ -296,6 +313,10 @@ impl Browser {
         tab
     }
 
+    fn waiting_for_destination(&self) -> bool {
+        self.busy && (self.opening_destination || (self.position.is_some() && !self.reloading))
+    }
+
     fn show_loading(&mut self, target: Option<(AlbumKey, Option<usize>)>, page: bool, cx: &App) {
         let clock = Clock::global(cx);
         let now = clock.now();
@@ -315,6 +336,7 @@ impl Browser {
             loc.native.after_load = None;
         }
         self.pending_detail = None;
+        self.opening_destination = false;
         self.pending_view = None;
         self.preview = None;
         self.generation += 1;
@@ -859,8 +881,10 @@ impl MainWindow {
                                 this.enter_source_tab(0, detail.is_some(), window, cx);
                                 if let Some((detail, artist)) = detail {
                                     this.open_source_release(&id, detail, artist, window, cx);
+                                    this.source.opening_destination = this.source.busy;
                                 } else if let Some(view) = view {
                                     this.source_view(&view, window, cx);
+                                    this.source.opening_destination = this.source.busy;
                                 }
                             }
                         }
@@ -984,6 +1008,9 @@ impl MainWindow {
                             }
                         }
                     }
+                    if !this.source.busy {
+                        this.source.opening_destination = false;
+                    }
                     this.center.update(cx, |_, cx| cx.notify());
                 });
             });
@@ -996,9 +1023,10 @@ impl MainWindow {
         self.enter_source_tab(index, false, window, cx);
     }
 
-    fn enter_source_tab(&mut self, index: usize, opening_detail: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn enter_source_tab(&mut self, index: usize, direct_jump: bool, window: &mut Window, cx: &mut Context<Self>) {
         // The extra tab in Local always emits index zero, regardless of where we left.
         let returning = !self.source.showing();
+        let expired = returning && !direct_jump && self.source.expired_tab();
         let index = if returning {
             let saved = self.source.restore();
             self.source
@@ -1029,9 +1057,22 @@ impl MainWindow {
         self.source.catalog_search = false;
         if !resume {
             self.source.swap_tab(index);
+            if returning {
+                self.source.preview = None;
+            }
         }
-        self.refresh_recent(window, cx);
-        self.continue_filter(cx);
+        if expired
+            && resume
+            && let Some(loc) = self.source.current.as_ref()
+        {
+            self.source.position =
+                Some(position::Position { tab: tab.clone(), ..position::Position::capture(loc, cx) });
+            self.source.current = None;
+        }
+        if !direct_jump {
+            self.refresh_recent(window, cx);
+            self.continue_filter(cx);
+        }
         self.filter.update(cx, |field, cx| field.set_text(&self.source.query, window, cx));
         let owner = cx.weak_entity();
         self.center.update(cx, |center, cx| {
@@ -1041,7 +1082,7 @@ impl MainWindow {
         });
         if self.source.current.is_some() {
             self.schedule_save(cx);
-        } else if !opening_detail {
+        } else if !direct_jump {
             self.fetch_source(Request::Browse { tab, cursor: None }, cx);
         }
     }
@@ -1171,10 +1212,13 @@ impl MainWindow {
         if api::active_library(cx).is_none() || !self.source.descriptor.as_ref().is_some_and(|d| d.search) {
             return false;
         }
-        if !self.source.active {
-            self.source_tab(self.source.tab, window, cx);
-        }
         let submit = query.is_some();
+        let returning = !self.source.active;
+        if returning {
+            self.source.return_source = None;
+            let searching = query.as_deref().is_some_and(|text| !text.trim().is_empty());
+            self.enter_source_tab(self.source.tab, searching, window, cx);
+        }
         self.set_source_scope(true, window, cx);
         if let Some(query) = query {
             self.filter.update(cx, |field, cx| field.set_text(&query, window, cx));
@@ -1182,6 +1226,7 @@ impl MainWindow {
         let query = self.filter.read(cx).text().to_owned();
         if submit && !query.trim().is_empty() {
             self.source_filter(window, cx);
+            self.source.opening_destination = returning && self.source.busy;
         } else {
             window.focus(&self.filter.read(cx).focus_handle(cx), cx);
         }
@@ -1484,7 +1529,7 @@ impl MainWindow {
             return true;
         }
         // A preview has no actionable IDs. Never dispatch to the page underneath.
-        if self.source.preview.is_some() {
+        if self.source.preview.is_some() || self.source.waiting_for_destination() {
             if matches!(cmd, Command::Back | Command::Close) {
                 self.source_back(window, cx);
                 return true;
@@ -1675,6 +1720,17 @@ fn glyph(item: &Item, color: Rgba) -> Svg {
 }
 
 pub(super) fn render(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<CenterView>) -> AnyElement {
+    let source = &owner.read(cx).source;
+    if source.waiting_for_destination() || (source.busy && source.current.is_none() && source.preview.is_none()) {
+        let frame = Frame::begin(window, cx);
+        return div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(honeyamp_ui::loading::Indicator::immediate(frame.now, window, cx).ring(24., frame.palette.accent))
+            .into_any_element();
+    }
     let content = render_page(owner.clone(), window, cx);
     let frame = Frame::begin(window, cx);
     let source = &owner.read(cx).source;
@@ -1717,8 +1773,8 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
         main.filter.update(cx, |input, cx| input.set_placeholder(tr(hint), cx));
         let s = &mut main.source;
         let mut root = div().size_full().flex().flex_col().text_color(p.text);
-        if s.searchable_list() && (editing || s.matches().is_some()) {
-            root = root.child(filter::scope_bar(&owner, s, editing, &frame, window, cx));
+        if s.searchable_list() {
+            root = root.children(filter::scope_bar(&owner, s, editing, &frame, window, cx));
         }
         if s.current.is_none() && s.preview.is_none() && s.retry.is_some() {
             let retry = owner.clone();
@@ -2371,6 +2427,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn returning_from_local_only_expires_a_saved_browse_page() {
+        let mut b = browser();
+        b.current = Some(location(12));
+        b.remember("night");
+        b.saved.get_mut("one").unwrap().left -= super::FRESH_FOR;
+        assert!(!b.expired_tab());
+        b.restore();
+        b.current.as_mut().unwrap().request = Request::Browse { tab: "mix".into(), cursor: None };
+        b.remember("");
+        assert!(!b.expired_tab());
+        b.saved.get_mut("one").unwrap().left -= super::FRESH_FOR;
+        assert!(b.expired_tab());
+    }
+
+    #[test]
+    fn jump_hides_the_restored_page_until_the_target_arrives_or_the_jump_is_cancelled() {
+        let mut b = browser();
+        b.current = Some(location(12));
+        b.busy = true;
+        assert!(!b.waiting_for_destination());
+        b.opening_destination = true;
+        assert!(b.waiting_for_destination());
+        b.busy = false;
+        assert!(!b.waiting_for_destination());
+        b.busy = true;
+        b.cancel_requests();
+        assert!(!b.waiting_for_destination());
+        assert_eq!(b.current.unwrap().cursor, 12);
     }
 
     #[test]

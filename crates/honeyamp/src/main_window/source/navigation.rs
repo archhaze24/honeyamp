@@ -182,7 +182,8 @@ impl MainWindow {
             self.source.pending_detail = Some((album, artist));
             return;
         }
-        if !self.source.active {
+        let returning = !self.source.active;
+        if returning {
             self.enter_source_tab(self.source.tab, true, window, cx);
             self.source.return_source = Some(SourceReturn { selected: Some(provider.clone()), local: true, depth: 0 });
         }
@@ -199,6 +200,9 @@ impl MainWindow {
             }
         } else {
             self.open_source_detail(provider, album, window, cx);
+        }
+        if returning {
+            self.source.opening_destination = self.source.busy;
         }
     }
 
@@ -398,40 +402,48 @@ pub(super) fn header(
     let (bar, hover) = hover_surface(if actions { "source-actions" } else { "source-links" }, window, cx, |_, _, _| {});
     let mut bar = bar.flex().flex_wrap().items_center().gap_2().pb_2().when(!actions, |bar| bar.pt_3().flex_none());
     let mut heading = None;
-    if let Some(previous) = source.history.last().filter(|_| !actions) {
-        if loc.page.heading.is_none()
-            && let Request::Detail { id, .. } = &loc.request
-        {
-            let title = previous
-                .page
-                .links
-                .iter()
-                .find(|l| &l.id == id)
-                .map(|l| &l.title)
-                .or_else(|| previous.page.items.iter().find(|item| &item.id == id).map(|item| &item.title));
-            if let Some(title) = title {
-                heading = Some(
-                    div()
-                        .max_w(px(280.))
-                        .truncate()
-                        .text_size(px(text::HEADING.size))
-                        .line_height(px(text::HEADING.line))
-                        .font_family(frame.display_font.clone())
-                        .font_weight(FontWeight::BOLD)
-                        .child(title.clone()),
-                );
-            }
+    if let Some(previous) = source.history.last().filter(|_| !actions)
+        && loc.page.heading.is_none()
+        && let Request::Detail { id, .. } = &loc.request
+    {
+        let title = previous
+            .page
+            .links
+            .iter()
+            .find(|l| &l.id == id)
+            .map(|l| &l.title)
+            .or_else(|| previous.page.items.iter().find(|item| &item.id == id).map(|item| &item.title));
+        if let Some(title) = title {
+            heading = Some(
+                div()
+                    .max_w(px(280.))
+                    .truncate()
+                    .text_size(px(text::HEADING.size))
+                    .line_height(px(text::HEADING.line))
+                    .font_family(frame.display_font.clone())
+                    .font_weight(FontWeight::BOLD)
+                    .child(title.clone()),
+            );
         }
-    } else if !actions && loc.page.links.is_empty() && loc.page.categories.is_empty() {
-        return None;
     }
-    for (i, (title, control)) in source.controls(cx).into_iter().enumerate() {
+    let controls = source.controls(cx);
+    // Keep Back beside the page actions when it would occupy a row by itself.
+    let inline_back =
+        loc.page.heading.is_some() && !controls.iter().any(|(_, control)| matches!(control, Control::Destination(_)));
+    let mut populated = false;
+    for (i, (title, control)) in controls.into_iter().enumerate() {
         if matches!(control, Control::Artist(_)) {
             continue;
         }
-        if matches!(control, Control::Play { .. } | Control::Track(_) | Control::Action(_)) != actions {
+        let in_actions = match control {
+            Control::Back => inline_back,
+            Control::Destination(_) => false,
+            _ => true,
+        };
+        if in_actions != actions {
             continue;
         }
+        populated = true;
         let pick = owner.clone();
         let primary = matches!(control, Control::Destination(index) if selected==Some(index))
             || matches!(control, Control::Play { shuffle: false } | Control::Track(None));
@@ -477,7 +489,7 @@ pub(super) fn header(
             bar = bar.children(heading.take());
         }
     }
-    Some(bar)
+    populated.then_some(bar)
 }
 
 #[cfg(test)]

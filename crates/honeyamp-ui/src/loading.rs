@@ -50,6 +50,15 @@ pub struct Indicator {
 }
 
 impl Indicator {
+    /// Show progress immediately when there is no previous content to display.
+    pub fn immediate(now: Time, window: &Window, cx: &App) -> Self {
+        let rotate = !Clock::global(cx).reduce_motion();
+        if rotate {
+            crate::debug::animate(window, cx, "loading");
+        }
+        Self { alpha: 1., phase: if rotate { now.0 as f32 * 1.25 } else { 0. } }
+    }
+
     /// Draw a trail of dots in a fixed square without moving adjacent labels.
     pub fn ring(self, side: f32, ink: Rgba) -> Div {
         let dot = side * 0.16;

@@ -40,7 +40,7 @@ pub fn focus_fade(id: impl Into<ElementId>, active: bool, window: &mut Window, c
 pub fn explicit_badge(color: Rgba) -> gpui::Div {
     // Font bearings shift a single glyph inside the small square.
     let letter = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12">
-        <path fill="white" d="M3 2h6v1.5H5v1.7h3.6v1.5H5v1.8h4V10H3Z"/></svg>"#;
+        <path fill="white" d="M3 2h6v1H4v2.5h4.5v1H4V9h5v1H3Z"/></svg>"#;
     div()
         .flex_none()
         .size(px(14.0))

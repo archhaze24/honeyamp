@@ -240,6 +240,26 @@ fn artist_tracks(page: honeyamp_plugins::source::Page) -> Vec<honeyamp_plugins::
     page.items.into_iter().filter(|row| row.kind == Kind::Track && row.play).collect()
 }
 
+fn followup_artist(item: &honeyamp_plugins::source::Item, placement: Option<Placement>) -> Option<&str> {
+    if placement.is_some() || item.kind != honeyamp_plugins::source::Kind::Track || item.radio_cursor.is_some() {
+        return None;
+    }
+    item.artist_id.as_deref().or_else(|| item.queue_metadata.as_ref()?.artist_id.as_deref())
+}
+
+fn artist_followups(
+    page: honeyamp_plugins::source::Page,
+    artist: &str,
+    selected: &str,
+) -> Vec<honeyamp_plugins::source::Item> {
+    let mut seen = std::collections::HashSet::from([selected.to_owned()]);
+    artist_tracks(page)
+        .into_iter()
+        .filter(|row| row.radio_cursor.is_none())
+        .filter(|row| followup_artist(row, None).is_none_or(|id| id == artist) && seen.insert(row.id.clone()))
+        .collect()
+}
+
 pub(crate) fn source_session(source: &SourceId) -> Option<u64> {
     plugins::open_registry().ok()?.session_epoch(&source.0, source.1).ok()
 }
@@ -270,9 +290,18 @@ pub(crate) fn play_service_hit(
         .then(|| source_job(source.clone(), Request::Detail { id: item.id.clone(), cursor: None }, None, cx));
     let lookup = source.clone();
     let pending = cx.global::<PlaylistOrder>().cancelled.clone();
+    let followups = followup_artist(&item, placement).map(|artist| {
+        let req = Request::Detail { id: artist.to_owned(), cursor: None };
+        (artist.to_owned(), source_job(source.clone(), req, None, cx))
+    });
+    let followups = followups.map(|(artist, profile)| {
+        let cancelled = pending.clone();
+        let resolve = playlist_resolver(cx, Origin::Window, move || cancelled.superseded(serial, placement));
+        (artist, profile, resolve)
+    });
     let provider = source.0.clone();
     let job = cx.spawn(async move |cx| {
-        let (rows, context, list) = match detail {
+        let (mut rows, context, list) = match detail {
             Some(detail) => {
                 let origin = quick_play_detail(&item, placement).map(|id| (lookup.clone(), id));
                 let (mut page, list) = cx
@@ -317,7 +346,7 @@ pub(crate) fn play_service_hit(
         if rows.is_empty() {
             return None;
         }
-        let ids = rows.iter().map(|row| match row.queue_metadata.clone() {
+        let queued = move |row: &honeyamp_plugins::source::Item| match row.queue_metadata.clone() {
             Some(metadata) => PlaylistTrack::Stream(
                 honeyamp_core::net::playback::Remote::from_metadata(
                     provider.clone(),
@@ -328,10 +357,28 @@ pub(crate) fn play_service_hit(
                 .into(),
             ),
             None => PlaylistTrack::Provider { provider: provider.clone(), id: row.id.clone() },
-        });
-        let ids = ids.collect();
+        };
+        let ids = rows.iter().map(&queued).collect();
         cx.background_spawn(async move {
             let (mut tracks, grants) = resolve(ids)?;
+            // The profile and its metadata are optional. A failed lookup must
+            // still leave the selected track playable with its original metadata.
+            if let Some((artist, profile, resolve_more)) = followups
+                && !pending.superseded(serial, placement)
+                && let Ok(Reply::Page(page)) = profile()
+            {
+                let more = artist_followups(*page, &artist, &rows[0].id);
+                if !more.is_empty()
+                    && let Some((resolved, _)) = resolve_more(more.iter().map(queued).collect())
+                {
+                    for (track, row) in resolved.into_iter().zip(more) {
+                        if matches!(track, PlaylistTrack::Stream(_)) {
+                            tracks.push(track);
+                            rows.push(row);
+                        }
+                    }
+                }
+            }
             if let Some(list) = list {
                 // Pagination and metadata lookup may span a change of account.
                 if source_session(&lookup)? != list.session {
@@ -647,6 +694,36 @@ mod tests {
             assert_eq!(quick_play_detail(&item, Some(Placement::Next)), None);
             assert_eq!(quick_play_detail(&item, Some(Placement::End)), None);
         }
+    }
+
+    #[test]
+    fn only_direct_track_play_requests_an_artist_profile() {
+        let mut item = serde_json::from_value(json!({
+            "id":"song","kind":"track","title":"Song","artist_id":"sky","play":true
+        }))
+        .unwrap();
+        assert_eq!(followup_artist(&item, None), Some("sky"));
+        assert_eq!(followup_artist(&item, Some(Placement::Next)), None);
+        assert_eq!(followup_artist(&item, Some(Placement::End)), None);
+        item.radio_cursor = Some("radio".into());
+        assert_eq!(followup_artist(&item, None), None);
+        item.radio_cursor = None;
+        item.artist_id = None;
+        assert_eq!(followup_artist(&item, None), None);
+    }
+
+    #[test]
+    fn quick_play_follows_the_selection_in_profile_order_without_duplicates() {
+        let page = serde_json::from_value(json!({"items": [
+            {"id":"two","kind":"track","title":"Two","artist_id":"sky","play":true},
+            {"id":"song","kind":"track","title":"Song","play":true},
+            {"id":"skip","kind":"track","title":"Other artist","artist_id":"sea","play":true},
+            {"id":"two","kind":"track","title":"Two","play":true},
+            {"id":"one","kind":"track","title":"One","play":true}
+        ]}))
+        .unwrap();
+        let rows = artist_followups(page, "sky", "song");
+        assert_eq!(rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(), ["two", "one"]);
     }
 
     #[test]

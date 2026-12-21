@@ -2,6 +2,8 @@
 use super::{Directory, Running};
 use gpui::{prelude::*, *};
 use honeyamp_i18n::tr;
+use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
+use honeyamp_ui::tint::mix;
 
 pub(super) struct Code {
     value: String,
@@ -102,9 +104,79 @@ pub(crate) fn key(key: &Keystroke, cx: &mut App) -> bool {
     true
 }
 
-pub(crate) fn overlay(cx: &App) -> Option<Div> {
-    let (run, code) = active(cx)?;
-    let chip = run.chip;
+#[derive(Default)]
+pub(crate) struct Popup(Option<Card>);
+
+// Keep only the display data for the exit fade. The worker and keyboard
+// handler stop using the code as soon as the login ends.
+struct Card {
+    chip: u64,
+    plugin: String,
+    value: String,
+    opacity: Tween,
+    controls: [Tween; 4],
+}
+
+impl Popup {
+    fn update(&mut self, active: Option<(u64, &Code)>, clock: &Clock, now: Time) -> Option<&Card> {
+        if let Some((chip, code)) = active {
+            if self.0.as_ref().is_none_or(|card| card.chip != chip || card.value != code.value) {
+                self.0 = Some(Card {
+                    chip,
+                    plugin: code.plugin.clone(),
+                    value: code.value.clone(),
+                    opacity: clock.tween_at(now, 0., 1., Motion::POPUP_SHOW),
+                    controls: [1., 0., 0., 0.].map(Tween::fixed),
+                });
+            }
+            let card = self.0.as_mut()?;
+            let targets = [
+                code.focus == Choice::Copy,
+                code.focus == Choice::Open,
+                code.focus == Choice::Cancel,
+                code.copied && code.focus != Choice::Copy,
+            ];
+            for (control, target) in card.controls.iter_mut().zip(targets) {
+                let target = f32::from(target);
+                if clock.reduce_motion() {
+                    *control = Tween::fixed(target);
+                } else if control.target() != target {
+                    *control = clock.tween_at(now, control.value(now), target, Motion::FADE);
+                }
+            }
+        } else {
+            let card = self.0.as_mut()?;
+            if card.opacity.target() != 0. {
+                card.opacity = clock.tween_at(now, card.opacity.value(now), 0., Motion::POPUP_HIDE);
+            }
+            if card.opacity.done(now) {
+                self.0 = None;
+            }
+        }
+        self.0.as_ref()
+    }
+
+    pub(crate) fn overlay(&mut self, window: &mut Window, cx: &App) -> Option<Div> {
+        let active = active(cx).map(|(run, code)| (run.chip, code));
+        if active.is_none() && self.0.is_none() {
+            return None;
+        }
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let card = self.update(active, clock, now)?;
+        if !card.opacity.done(now) || card.controls.iter().any(|control| !control.done(now)) {
+            honeyamp_ui::debug::animate(window, cx, "device sign-in");
+        }
+        Some(render(card, now))
+    }
+}
+
+fn render(code: &Card, now: Time) -> Div {
+    let chip = code.chip;
+    let [copy_focus, open, cancel, copied] = code.controls.map(|control| control.value(now));
+    let accent = rgb(0xffcc66);
+    let base = rgb(0x393631);
+    let ink = rgb(0xfaf8f5);
     let copy = div()
         .id("device-copy")
         .w_full()
@@ -119,7 +191,7 @@ pub(crate) fn overlay(cx: &App) -> Option<Div> {
         .bg(rgb(0x393631))
         .hover(|el| el.bg(rgb(0x49453f)))
         .border_1()
-        .border_color(rgb(if code.focus == Choice::Copy { 0xffcc66 } else { 0x393631 }))
+        .border_color(mix(base, accent, copy_focus))
         .on_click(move |_, _, cx| act(chip, Choice::Copy, cx))
         .child(
             div()
@@ -129,89 +201,133 @@ pub(crate) fn overlay(cx: &App) -> Option<Div> {
                 .font_weight(FontWeight::BOLD)
                 .child(code.value.clone()),
         )
-        .child(if code.focus == Choice::Copy {
-            format!("{} · Enter", tr("platform-copy"))
-        } else if code.copied {
-            tr("card-clipboard").to_owned()
-        } else {
-            format!("{} · C", tr("platform-copy"))
-        });
-    Some(
-        div()
-            .absolute()
-            .inset_0()
-            .p(px(16.))
-            .occlude()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(Rgba { a: 0.6, ..rgb(0) })
-            .child(
-                div()
-                    .w(px(480.))
-                    .max_w_full()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(20.))
-                    .p(px(28.))
-                    .rounded(px(16.))
-                    .bg(rgb(0x242321))
-                    .text_color(rgb(0xfaf8f5))
-                    .text_size(px(14.))
-                    .line_height(px(21.))
-                    .text_center()
-                    .child(
-                        div()
-                            .w_full()
-                            .flex()
-                            .flex_col()
-                            .gap(px(6.))
-                            .child(div().w_full().truncate().child(code.plugin.clone()))
-                            .child(
-                                div()
-                                    .text_size(px(20.))
-                                    .line_height(px(26.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(tr("plugins-device-code")),
-                            ),
-                    )
-                    .child(copy)
-                    .child(
-                        div()
-                            .id("device-open")
-                            .cursor_pointer()
-                            .rounded(px(8.))
-                            .px(px(18.))
-                            .py(px(10.))
-                            .bg(rgb(if code.focus == Choice::Open { 0xffcc66 } else { 0x393631 }))
-                            .text_color(rgb(if code.focus == Choice::Open { 0x211c14 } else { 0xfaf8f5 }))
-                            .hover(|el| el.opacity(0.85))
-                            .on_click(move |_, _, cx| act(chip, Choice::Open, cx))
-                            .child(format!(
-                                "{}{}",
-                                tr("plugins-device-open"),
-                                if code.focus == Choice::Open { " · Enter" } else { "" }
-                            )),
-                    )
-                    .child(
-                        div()
-                            .id("device-cancel")
-                            .cursor_pointer()
-                            .rounded(px(6.))
-                            .p(px(8.))
-                            .hover(|el| el.bg(rgb(0x393631)))
-                            .when(code.focus == Choice::Cancel, |el| el.bg(rgb(0x49453f)))
-                            .on_click(move |_, _, cx| act(chip, Choice::Cancel, cx))
-                            .child(format!("{} · Esc", tr("ui-cancel"))),
-                    ),
-            ),
-    )
+        .child(
+            div()
+                .relative()
+                .w_full()
+                .child(div().opacity(copy_focus).child(format!("{} · Enter", tr("platform-copy"))))
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .opacity((1. - copy_focus - copied).max(0.))
+                        .child(format!("{} · C", tr("platform-copy"))),
+                )
+                .child(div().absolute().inset_0().opacity(copied).child(tr("card-clipboard"))),
+        );
+    div()
+        .absolute()
+        .inset_0()
+        .opacity(code.opacity.value(now))
+        .p(px(16.))
+        .occlude()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(Rgba { a: 0.6, ..rgb(0) })
+        .child(
+            div()
+                .w(px(480.))
+                .max_w_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(20.))
+                .p(px(28.))
+                .rounded(px(16.))
+                .bg(rgb(0x242321))
+                .text_color(rgb(0xfaf8f5))
+                .text_size(px(14.))
+                .line_height(px(21.))
+                .text_center()
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(div().w_full().truncate().child(code.plugin.clone()))
+                        .child(
+                            div()
+                                .text_size(px(20.))
+                                .line_height(px(26.))
+                                .font_weight(FontWeight::BOLD)
+                                .child(tr("plugins-device-code")),
+                        ),
+                )
+                .child(copy)
+                .child(
+                    div()
+                        .id("device-open")
+                        .cursor_pointer()
+                        .rounded(px(8.))
+                        .px(px(18.))
+                        .py(px(10.))
+                        .bg(mix(base, accent, open))
+                        .text_color(mix(ink, rgb(0x211c14), open))
+                        .hover(|el| el.opacity(0.85))
+                        .on_click(move |_, _, cx| act(chip, Choice::Open, cx))
+                        .relative()
+                        .child(div().opacity(open).child(format!("{} · Enter", tr("plugins-device-open"))))
+                        .child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .opacity(1. - open)
+                                .child(tr("plugins-device-open")),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("device-cancel")
+                        .cursor_pointer()
+                        .rounded(px(6.))
+                        .p(px(8.))
+                        .hover(|el| el.bg(rgb(0x393631)))
+                        .bg(mix(rgb(0x242321), rgb(0x49453f), cancel))
+                        .on_click(move |_, _, cx| act(chip, Choice::Cancel, cx))
+                        .child(format!("{} · Esc", tr("ui-cancel"))),
+                ),
+        )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Choice, Code};
+    use super::{Choice, Clock, Code, Popup, Time};
+
+    #[test]
+    fn dismissal_reverses_the_opening_and_releases_the_card() {
+        let clock = Clock::new();
+        let mut popup = Popup::default();
+        let code = Code::new(String::new(), String::new(), String::new());
+        let now = Time(0.06);
+        let opacity = popup.update(Some((1, &code)), &clock, Time(0.)).unwrap().opacity.value(now);
+        assert!(opacity > 0. && opacity < 1.);
+        let closing = popup.update(None, &clock, now).unwrap().opacity;
+        assert_eq!(closing.value(now), opacity);
+        assert!(popup.update(None, &clock, Time(1.)).is_none());
+    }
+
+    #[test]
+    fn copy_focus_changes_immediately_and_reduced_motion_settles_the_controls() {
+        let mut clock = Clock::new();
+        let mut popup = Popup::default();
+        let mut code = Code::new(String::new(), String::new(), String::new());
+        popup.update(Some((1, &code)), &clock, Time(0.));
+        code.copied();
+        let now = Time(1.05);
+        let card = popup.update(Some((1, &code)), &clock, Time(1.)).unwrap();
+        let [copy, open, _, copied] = card.controls.map(|t| t.value(now));
+        assert_eq!(code.focus, Choice::Open);
+        assert!(copy > 0. && open > 0. && open < 1.);
+        assert_eq!(open, copied);
+        clock.set_reduce_motion(true);
+        let card = popup.update(Some((1, &code)), &clock, now).unwrap();
+        assert_eq!(card.controls.map(|t| t.value(now)), [0., 1., 0., 1.]);
+    }
 
     #[test]
     fn enter_copies_then_focuses_the_browser_and_allows_copying_again() {

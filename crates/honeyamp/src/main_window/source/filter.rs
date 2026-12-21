@@ -281,6 +281,28 @@ fn list_name(source: &Browser) -> Option<&str> {
     Some(&source.descriptor.as_ref()?.tabs.get(source.tab)?.title)
 }
 
+fn scope_motion(id: &'static str, initial: f32, target: f32, window: &mut Window, cx: &mut App) -> f32 {
+    let state = window.use_keyed_state(id, cx, |_, _| Tween::fixed(initial));
+    state.update(cx, |motion, cx| {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        if motion.target() != target {
+            *motion = clock.tween_at(now, motion.value(now), target, Motion::REORDER);
+        }
+        if !motion.done(now) {
+            honeyamp_ui::debug::animate(window, cx, "search scope");
+        }
+        motion.value(now)
+    })
+}
+
+fn pill_bounds(list: Bounds<Pixels>, catalog: Bounds<Pixels>, amount: f32) -> Bounds<Pixels> {
+    let mut bounds = list;
+    bounds.origin.x += (catalog.origin.x - list.origin.x) * amount;
+    bounds.size.width += (catalog.size.width - list.size.width) * amount;
+    bounds
+}
+
 pub(super) fn scope_bar(
     owner: &Entity<MainWindow>,
     source: &Browser,
@@ -288,19 +310,46 @@ pub(super) fn scope_bar(
     frame: &Frame,
     window: &mut Window,
     cx: &mut App,
-) -> Div {
+) -> Option<Div> {
+    let visible = editing || source.matches().is_some();
+    let reveal = scope_motion("scope-reveal", 0., f32::from(visible), window, cx);
+    if !visible && reveal == 0. {
+        return None;
+    }
     let p = frame.palette;
-    let mut bar = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap_2()
-        .px_2()
-        .py_2()
-        .text_size(px(text::SMALL.size))
-        .text_color(p.text_2);
-    let mut group = div().flex().min_w_0().items_center().rounded_full().bg(p.white(0.065)).p(px(3.));
+    let mut bar =
+        div().flex().flex_none().items_center().gap_2().px_2().text_size(px(text::SMALL.size)).text_color(p.text_2);
     let can_switch = source.descriptor.as_ref().is_some_and(|d| d.search);
+    let target = f32::from(can_switch && source.catalog_search);
+    let slide = scope_motion("scope-slide", target, target, window, cx);
+    // Measure both labels in this layout pass. They can differ in width and truncate independently.
+    let pill = std::rc::Rc::new(std::cell::Cell::<Option<Bounds<Pixels>>>::new(None));
+    let paint = pill.clone();
+    let mut group = div()
+        .relative()
+        .flex()
+        .min_w_0()
+        .items_center()
+        .rounded_full()
+        .bg(p.white(0.065))
+        .p(px(3.))
+        .child(
+            canvas(
+                |_, _, _| (),
+                move |_, _, window, _| {
+                    if let Some(bounds) = paint.get() {
+                        window.paint_quad(fill(bounds, p.accent).corner_radii(bounds.size.height * 0.5));
+                    }
+                },
+            )
+            .absolute()
+            .inset_0(),
+        )
+        .on_children_prepainted(move |children, _, _| {
+            if let [_, list, rest @ ..] = children.as_slice() {
+                pill.set(Some(pill_bounds(*list, *rest.first().unwrap_or(list), slide)));
+            }
+        });
     for (catalog, label) in
         [(false, list_name(source).unwrap_or(tr("source-filter-list"))), (true, tr("source-search-all"))]
     {
@@ -309,19 +358,7 @@ pub(super) fn scope_bar(
         }
         let main = owner.clone();
         let id = if catalog { "catalog-search" } else { "list-filter" };
-        let target = f32::from(source.catalog_search == catalog);
-        let fade = window.use_keyed_state(id, cx, |_, _| Tween::fixed(target));
-        let amount = fade.update(cx, |fade, cx| {
-            let clock = Clock::global(cx);
-            let now = clock.now();
-            if fade.target() != target {
-                *fade = clock.tween_at(now, fade.value(now), target, Motion::FADE);
-            }
-            if !fade.done(now) {
-                honeyamp_ui::debug::animate(window, cx, "search scope");
-            }
-            fade.value(now)
-        });
+        let amount = if catalog { slide } else { 1. - slide };
         let color = honeyamp_ui::tint::mix(p.text_2, p.ink, amount);
         let button = div()
             .id(id)
@@ -333,7 +370,6 @@ pub(super) fn scope_bar(
             .rounded_full()
             .px_3()
             .py_1()
-            .bg(honeyamp_ui::tint::mix(p.white(0.), p.accent, amount))
             .text_color(color)
             .hover(|b| b.opacity(0.86))
             .on_click(move |_, w, cx| {
@@ -380,15 +416,36 @@ pub(super) fn scope_bar(
             },
         ));
     }
-    bar.when_some(source.scan_status(), |bar, status| {
+    let bar = bar.when_some(source.scan_status(), |bar, status| {
         bar.child(div().flex_1().min_w_0().truncate().text_right().child(status))
-    })
+    });
+    let height = window.rem_size() * 3.25;
+    Some(
+        div()
+            .relative()
+            .flex_none()
+            .h(height * reveal)
+            .overflow_hidden()
+            .child(bar.absolute().bottom_0().w_full().h(height)),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Matches, Page};
     use serde_json::json;
+
+    #[test]
+    fn scope_highlight_tracks_both_edges_of_unequal_buttons() {
+        use gpui::{Bounds, point, px, size};
+        let button = |x, width| Bounds::new(point(px(x), px(6.)), size(px(width), px(28.)));
+        let list = button(10., 90.);
+        let catalog = button(100., 130.);
+        assert_eq!(super::pill_bounds(list, catalog, 0.), list);
+        assert_eq!(super::pill_bounds(list, catalog, 1.), catalog);
+        assert_eq!(super::pill_bounds(list, catalog, 0.5), button(55., 110.));
+        assert_eq!(super::pill_bounds(list, catalog, 0.25), super::pill_bounds(catalog, list, 0.75));
+    }
 
     #[test]
     fn matches_keep_original_occurrences_across_pages_and_query_edits() {

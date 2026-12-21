@@ -272,12 +272,6 @@ impl Palette {
             self.recent = 0;
             return;
         }
-        if let Some(query) =
-            text.trim_start().strip_prefix("source").filter(|rest| rest.is_empty() || rest.starts_with(' '))
-        {
-            self.list_sources(query, crate::api::music_sources(cx), crate::api::selected_source(cx).map(|s| s.0));
-            return;
-        }
         let views = crate::platform::menu::active_views(cx);
         let names: Vec<&str> = views.iter().map(String::as_str).collect();
         let actions = crate::api::plugin_actions(cx);
@@ -290,6 +284,21 @@ impl Palette {
             crate::api::supports_playing_like(cx),
             local,
         );
+        if let Some(query) = self.source_query(text) {
+            self.list_sources(query, crate::api::music_sources(cx), crate::api::selected_source(cx).map(|s| s.0));
+        }
+    }
+
+    fn source_query<'a>(&self, text: &'a str) -> Option<&'a str> {
+        let typed = text.trim_start();
+        if typed == "source" {
+            return Some("");
+        }
+        let (name, query) = typed.split_once(char::is_whitespace)?;
+        // Before filtering, the best row is "source ". Afterwards it names
+        // a source, or there are no rows if the query matched nothing.
+        let source_first = self.suggestions.first().is_none_or(|row| row.line.starts_with("source "));
+        (name == "source" || ("source".starts_with(name) && source_first)).then_some(query)
     }
 
     fn filter_source_commands(&mut self, text: &str, selected: bool, likes: bool, playing_like: bool, local: bool) {
@@ -486,7 +495,7 @@ impl Palette {
                 None => Taken::Nothing,
             });
         }
-        if typed.trim_start() == "source" || typed.trim_start().starts_with("source ") {
+        if self.source_query(typed).is_some() {
             let Some(row) = self.selected.and_then(|i| self.suggestions.get(i)) else { return Ok(Taken::Invalid) };
             return Ok(Taken::Source(row.line.strip_prefix("source plugin ").map(str::to_owned)));
         }
@@ -1181,6 +1190,22 @@ mod tests {
         assert_eq!(item(&found[0], Vec::new()).arguments.as_ref(), "");
         let seek = suggestions("seek", &[]);
         assert!(item(&seek[0], Vec::new()).arguments.starts_with('<'), "{:?}", item(&seek[0], Vec::new()));
+    }
+
+    #[test]
+    fn abbreviated_source_filters_sources_when_it_ranks_first() {
+        let text = "sou ya";
+        let mut palette = palette_for(text);
+        let query = palette.source_query(text).unwrap();
+        assert_eq!(query, "ya");
+        let sources = std::collections::BTreeMap::from([("music".into(), "Yandex Music".into())]);
+        palette.list_sources(query, sources, None);
+        assert_eq!(palette.take(text), Taken::Source(Some("music".into())));
+        palette.list_sources("missing", Default::default(), None);
+        assert_eq!(palette.take("sou missing"), Taken::Invalid);
+        assert!(palette.message.is_none());
+        assert_eq!(palette_for("sou").source_query("sou"), None);
+        assert_eq!(palette_for("s ya").source_query("s ya"), None);
     }
 
     #[test]

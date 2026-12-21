@@ -285,6 +285,7 @@ pub struct MainWindow {
     welcome: Option<welcome::Welcome>,
     pending_package: Option<std::path::PathBuf>,
     source: source::Browser,
+    device_popup: crate::api::device::Popup,
     playlists: playlists::Board,
     settings: Option<settings::Settings>,
     about_shown: Tween,
@@ -604,6 +605,7 @@ impl MainWindow {
             pending_package: None,
             playlists: playlists::Board::new(window, grid_focus, cx),
             source: Default::default(),
+            device_popup: Default::default(),
             settings: None,
             about_shown: Tween::fixed(0.0),
             about_state: about::AboutState::default(),
@@ -3788,7 +3790,7 @@ impl Render for MainWindow {
             .when(self.playlists.dialog.is_some(), |content| content.child(self.render_playlist_dialog(window, cx)))
             .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
             .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)))
-            .children(crate::api::device::overlay(cx))
+            .children(self.device_popup.overlay(window, cx))
             .child(crate::profile::painted());
         if self.welcome.is_none()
             && !setup::loading(cx)
