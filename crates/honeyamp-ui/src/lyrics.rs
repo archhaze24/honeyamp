@@ -666,10 +666,16 @@ pub struct LyricsView {
     resting_gap: Option<f32>,
 }
 
+struct FadingLine {
+    index: usize,
+    position: f32,
+    gap_fill: f32,
+}
+
 struct LyricsFrame {
     paused: bool,
     // Positions of unfinished lines still shrinking after a line seek.
-    fading: Vec<(usize, f32)>,
+    fading: Vec<FadingLine>,
     seek_start: Option<f32>,
     emphasis: Vec<(usize, f32)>,
     scroll: f32,
@@ -684,9 +690,21 @@ impl LyricsFrame {
     fn seek(&mut self, target: f32) {
         self.seek_start = Some(target);
         for &(index, _) in &self.emphasis {
-            if !self.fading.iter().any(|&(i, _)| i == index) {
-                self.fading.push((index, self.position));
+            if !self.fading.iter().any(|line| line.index == index) {
+                self.fading.push(FadingLine { index, position: self.position, gap_fill: self.gap_fill(index) });
             }
+        }
+    }
+
+    // A seek skips the rest of the countdown. Shrink the dots with the
+    // fill that was on screen, even across several quick line jumps.
+    fn gap_fill(&self, index: usize) -> f32 {
+        if self.current == Some(index) {
+            self.gap_progress
+        } else if let Some(line) = self.fading.iter().find(|line| line.index == index) {
+            line.gap_fill
+        } else {
+            f32::from(self.current.is_some_and(|current| index < current))
         }
     }
 
@@ -694,7 +712,7 @@ impl LyricsFrame {
         if looks.gap.is_some() || line.words.is_empty() {
             return false;
         }
-        let frozen = self.fading.iter().find(|&&(i, _)| i == index);
+        let frozen = self.fading.iter().find(|line| line.index == index);
         if self.paused && frozen.is_none() {
             // At an exact seek there is no elapsed time to advance the fill.
             if self.current == Some(index) && (self.position - line.time).abs() <= 0.0005 {
@@ -706,7 +724,7 @@ impl LyricsFrame {
                 return false;
             }
         }
-        let position = frozen.map_or(self.position, |&(_, at)| at);
+        let position = frozen.map_or(self.position, |line| line.position);
         let Some(mut level) = line.intensity(position, self.reduced, emphasis) else { return false };
         looks.bright = looks.dim;
         if frozen.is_some() {
@@ -1375,11 +1393,7 @@ impl LyricsView {
                     bright: palette.text,
                     sweep: None,
                     opacity: placed.edge * (1.0 - gone),
-                    gap: is_gap(&old.lines[index]).then_some(gap_fill(
-                        index,
-                        old.frame.current,
-                        old.frame.gap_progress,
-                    )),
+                    gap: is_gap(&old.lines[index]).then(|| old.frame.gap_fill(index)),
                 };
                 old.frame.apply_words(index, &old.lines[index], placed.emphasis, &mut looks);
                 let shape = old.shapes.get(index).and_then(Option::as_ref);
@@ -1458,7 +1472,8 @@ impl LyricsView {
             false
         };
         let mut fading = self.drawn.as_mut().map(|frame| std::mem::take(&mut frame.fading)).unwrap_or_default();
-        fading.retain(|&(i, _)| {
+        fading.retain(|line| {
+            let i = line.index;
             Some(i) != self.current
                 && emphasized.iter().any(|&(index, _)| index == i)
                 && !(self.lines[i].time <= position && self.lines[i].end.is_some_and(|end| position < end))
@@ -1506,7 +1521,7 @@ impl LyricsView {
                 bright: palette.text,
                 sweep: None,
                 opacity: placed.edge * come,
-                gap: is_gap(&self.lines[index]).then_some(gap_fill(index, self.current, gap_progress)),
+                gap: is_gap(&self.lines[index]).then(|| drawn.gap_fill(index)),
             };
             animating |= drawn.apply_words(index, line, placed.emphasis, &mut looks);
             let visible = looks.opacity > 0.0;
@@ -1952,17 +1967,6 @@ fn text_look(placed: &Placed, style: LyricsStyle, color: Rgba, rows: usize) -> L
     }
 }
 
-/// How far the dots of the gap at `index` are filled: the current gap as far as it
-/// has counted down (`progress`), a gap that has passed fully, so that it shrinks
-/// back counted down, and a gap still to come not at all.
-fn gap_fill(index: usize, current: Option<usize>, progress: f32) -> f32 {
-    match current {
-        Some(current) if current == index => progress,
-        Some(current) if index < current => 1.0,
-        _ => 0.0,
-    }
-}
-
 /// Whether a line marks an instrumental stretch: it has no words.
 fn is_gap(line: &LyricLine) -> bool {
     line.text.trim().is_empty()
@@ -2355,6 +2359,35 @@ mod tests {
         assert_eq!(line.intensity(2.9, true, 0.0), Some(1.0));
         assert_eq!(estimate_position(1.75, 4.0, false), 1.75);
         assert_eq!(estimate_position(1.75, 4.0, true), 1.75 + POSITION_RUN_ON);
+    }
+
+    #[test]
+    fn seeking_out_of_a_gap_preserves_the_drawn_countdown_while_it_shrinks() {
+        let mut frame = LyricsFrame {
+            paused: true,
+            fading: Vec::new(),
+            seek_start: None,
+            emphasis: vec![(1, 1.0)],
+            scroll: 0.0,
+            current: Some(1),
+            gap_progress: 0.12,
+            position: 11.2,
+            reduced: false,
+            sung: gpui::rgb(0xffffff),
+        };
+        frame.seek(20.0);
+        frame.current = Some(2);
+        frame.gap_progress = 0.0;
+        assert_eq!(frame.gap_fill(1), 0.12);
+        frame.seek(0.0);
+        frame.current = Some(0);
+        assert_eq!(frame.gap_fill(1), 0.12);
+        frame.current = Some(1);
+        frame.gap_progress = 0.6;
+        assert_eq!(frame.gap_fill(1), 0.6);
+        frame.fading.clear();
+        frame.current = Some(2);
+        assert_eq!(frame.gap_fill(1), 1.0);
     }
 
     #[test]
