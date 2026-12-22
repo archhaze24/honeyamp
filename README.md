@@ -96,7 +96,6 @@ and Musepack are supported. See [The library](docs/library.md).
 
 ## Documentation
 
-- [Interactive journey maps](https://archhaze24.github.io/honeyamp/journeys/)
 - [Getting started](docs/getting-started.md)
 - [The library](docs/library.md)
 - [Browsing](docs/browsing.md) and [Search](docs/search.md)

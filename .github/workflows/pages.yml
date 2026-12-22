@@ -25,7 +25,6 @@ jobs:
       - run: python3 journeys/build.py --check
       - run: node --check journeys/web/viewer.js
       - run: python3 journeys/web/build.py _site/journeys
-      - run: cp journeys/web/redirect.html _site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
