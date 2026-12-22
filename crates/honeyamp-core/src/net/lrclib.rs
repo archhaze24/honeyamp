@@ -200,6 +200,10 @@ impl Lyricsfile {
         {
             return None;
         }
+        // A timed separator alone does not make the plain edition synced.
+        if self.lines.iter().all(|line| line.timing.text.trim().is_empty()) {
+            self.lines.clear();
+        }
         self.lines.sort_by_key(|line| line.timing.start_ms);
         Some(self)
     }
@@ -249,6 +253,13 @@ fn decode(reply: serde_json::Value) -> Result<Found, HttpError> {
         }
     }
     if let Some(file) = best {
+        if file.lines.is_empty()
+            && reply["kind"] == "synced"
+            && let Some(lrc) = reply["text"].as_str()
+            && honeyamp_library::lrc::parse(lrc).is_synced()
+        {
+            return Ok(Found::Synced(lrc.to_owned()));
+        }
         return Ok(Found::Lyricsfile(Box::new(file)));
     }
     let text = || {
@@ -410,6 +421,21 @@ mod tests {
         let words = format!("{timed}\n").replace("20}", "20, words: [{text: Sun, start_ms: 20}]}");
         let answer = decode(json!({"lyricsfile":"[", "alternatives":[file, timed, words]})).unwrap();
         assert!(matches!(answer, Found::Lyricsfile(f) if f.lines[0].words.len() == 1));
+    }
+
+    #[test]
+    fn synced_lrc_beats_an_untimed_lyricsfile_in_the_same_reply() {
+        let header = "version: '1.0'\nmetadata: {title: A, artist: B}";
+        let lrc = "[00:02] Old";
+        for suffix in ["\nplain: New", "\nplain: New\nlines: [{text: '', start_ms: 10}]", ""] {
+            let file = if suffix.is_empty() {
+                header.replace("artist: B", "artist: B, instrumental: true")
+            } else {
+                format!("{header}{suffix}")
+            };
+            let reply = json!({"kind":"synced", "text":lrc, "lyricsfile":file});
+            assert_eq!(decode(reply), Ok(Found::Synced(lrc.into())));
+        }
     }
 
     #[test]

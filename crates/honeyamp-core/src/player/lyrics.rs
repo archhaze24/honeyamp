@@ -180,7 +180,9 @@ impl CurrentLyrics {
     ) -> Option<Self> {
         let local = local_synced.is_some();
         match answer {
-            Found::Lyricsfile(file) => Some(Self::from_file(entry, track, file, offset, local)),
+            Found::Lyricsfile(file) if local_synced != Some(true) || answer.synced() => {
+                Some(Self::from_file(entry, track, file, offset, local))
+            }
             Found::Synced(text) if local_synced != Some(true) => {
                 let lrc = honeyamp_library::lrc::parse(text);
                 lrc.is_synced().then(|| Self::fetched(entry, track, &lrc, offset, local))
@@ -295,6 +297,20 @@ mod tests {
         assert_eq!(lyrics.line_at(Duration::from_millis(1_000)), Some(0));
         assert_eq!(lyrics.line_at(Duration::from_millis(2_500)), Some(2));
         assert_eq!(lyrics.line_at(Duration::from_secs(60)), Some(3));
+    }
+
+    #[test]
+    fn untimed_lyricsfile_never_hides_synced_local_lyrics() {
+        let key = "h:00000000000000000000000000000000".parse().unwrap();
+        let file = serde_json::from_value(serde_json::json!({
+            "version":"1.0","metadata":{"title":"A","artist":"B"},"plain":"Words"
+        }))
+        .unwrap();
+        let answer = Found::Lyricsfile(file);
+        let show = |local| CurrentLyrics::online(EntryId(1), key, &answer, 0, local);
+        assert!(show(Some(true)).is_none());
+        assert_eq!(show(Some(false)).unwrap().plain.as_deref(), Some("Words"));
+        assert_eq!(show(None).unwrap().plain.as_deref(), Some("Words"));
     }
 
     #[test]

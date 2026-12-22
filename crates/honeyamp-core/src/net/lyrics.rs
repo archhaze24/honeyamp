@@ -7,7 +7,7 @@
 //! `lyrics-lrclib/` in the cache folder, one small JSON file per track, named by its
 //! stable key:
 //!
-//! - Lyricsfile takes precedence over local lyrics. A legacy online LRC only
+//! - A synced Lyricsfile takes precedence over local lyrics. A legacy online LRC only
 //!   replaces plain local lyrics. `lyrics-fetch` asks again;
 //! - an answer without them is asked again after [`RETRY_AFTER`]: "not found" and plain
 //!   lyrics alone after a week, a track marked
@@ -138,10 +138,24 @@ impl LyricsCache {
         Some(Cached { found, checked_lyricsfile: stored.checked_lyricsfile, fetched_at: stored.fetched_at })
     }
 
-    /// Keeps an answer.
-    pub(crate) fn write(&self, track: &TrackKey, found: &Found, fetched_at: u64) -> std::io::Result<()> {
+    /// Keep a synced answer across misses, even on a manual refresh.
+    /// An automatic upgrade probe also preserves the original LRC.
+    fn update(&self, track: &TrackKey, found: &Found, fetched_at: u64, force: bool) -> std::io::Result<bool> {
         let _keep = KEEP.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.store(track, found, fetched_at)
+        if (!found.synced() || (!force && matches!(found, Found::Synced(_))))
+            && let Some(old) = self.read(track)
+            && old.found.synced()
+        {
+            self.store(track, &old.found, fetched_at)?;
+            return Ok(true);
+        }
+        self.store(track, found, fetched_at)?;
+        Ok(found.synced())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn write(&self, track: &TrackKey, found: &Found, fetched_at: u64) -> std::io::Result<()> {
+        self.update(track, found, fetched_at, true).map(|_| ())
     }
 
     /// Gives an on-demand answer that arrived during the build precedence.
@@ -275,17 +289,8 @@ fn fetch_loop(gate: &Gate, cache: &LyricsCache, receiver: &Receiver<Message>, do
             continue;
         }
         let synced = match lrclib::fetch(gate, &job.query) {
-            Ok(found) => {
-                // An upgrade probe must not erase the old LRC on a miss.
-                let found = if !job.force && !matches!(found, Found::Lyricsfile(_)) {
-                    cache.read(&job.track).filter(|old| old.found.synced()).map_or(found, |old| old.found)
-                } else {
-                    found
-                };
-                let synced = found.synced();
-                // A failed write must not trigger an immediate lookup loop.
-                cache.write(&job.track, &found, now).ok().map(|()| synced)
-            }
+            // A failed write must not trigger an immediate lookup loop.
+            Ok(found) => cache.update(&job.track, &found, now, job.force).ok(),
             Err(HttpError::Offline | HttpError::Transport(_)) => None,
         };
         done(LyricsDone { track: job.track, batch: job.batch, synced });
@@ -614,5 +619,19 @@ mod tests {
         let old = cache.read(&key(2)).unwrap();
         assert_eq!(old.found, Found::Synced("[00:01] Old".into()));
         assert!(!old.stands(2));
+        let plain = Found::Lyricsfile(
+            serde_json::from_value(serde_json::json!({
+                "version":"1.0","metadata":{"title":"A","artist":"B"},"plain":"Words"
+            }))
+            .unwrap(),
+        );
+        for (track, expected) in [(key(2), old.found), (key(1), answer)] {
+            for force in [false, true] {
+                assert!(cache.update(&track, &plain, 2000, force).unwrap());
+                let kept = cache.read(&track).unwrap();
+                assert_eq!(kept.found, expected);
+                assert!(kept.stands(u64::MAX));
+            }
+        }
     }
 }
