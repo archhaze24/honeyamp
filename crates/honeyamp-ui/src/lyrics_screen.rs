@@ -709,7 +709,7 @@ impl LyricsScreen {
         let second_changed = position.floor() != self.position.floor();
         self.position = position;
         if second_changed {
-            cx.notify();
+            crate::power::notify_playback(cx);
         }
     }
 

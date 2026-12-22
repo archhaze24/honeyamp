@@ -633,14 +633,19 @@ impl MainWindow {
 
     /// Follow the core's position events. Only a position that changes
     /// something visible will cause a draw.
-    pub fn follow_position(&mut self, position: f32, cx: &mut Context<Self>) {
+    pub fn follow_position(&mut self, position: f32, remaining: Option<SharedString>, cx: &mut Context<Self>) {
         honeyamp_ui::debug::frame_for_paced(
             self.window_handle.window_id(),
             cx,
             "playback position",
             Duration::from_millis(33),
         );
-        self.set_position(position, cx);
+        honeyamp_ui::power::playback_update(self.window_handle.window_id(), cx, |cx| {
+            self.set_position(position, cx);
+            if let Some(remaining) = remaining {
+                self.set_queue_remaining(remaining, cx);
+            }
+        });
     }
 
     /// Shows the volume, from 0 to 1.

@@ -1198,10 +1198,7 @@ fn show_position(shared: &Rc<RefCell<Shared>>, entry: EntryId, position: Duratio
         new_second.then(|| shared.queue_time.remaining(position))
     };
     with_window(shared, cx, |window, cx| {
-        window.follow_position(convert::seconds(position), cx);
-        if let Some(remaining) = remaining {
-            window.set_queue_remaining(remaining, cx);
-        }
+        window.follow_position(convert::seconds(position), remaining, cx);
     });
 }
 

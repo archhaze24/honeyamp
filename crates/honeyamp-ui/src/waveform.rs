@@ -319,7 +319,7 @@ impl Waveform {
         let changed = (self.progress * steps).floor() != (progress * steps).floor();
         self.progress = progress;
         if changed && self.drag.is_none() {
-            cx.notify();
+            crate::power::notify_playback(cx);
         }
         true
     }

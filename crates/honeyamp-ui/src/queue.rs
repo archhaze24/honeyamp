@@ -1309,7 +1309,7 @@ impl QueueView {
         let remaining = remaining.into();
         if self.remaining != remaining {
             self.remaining = remaining;
-            cx.notify();
+            crate::power::notify_playback(cx);
         }
     }
 

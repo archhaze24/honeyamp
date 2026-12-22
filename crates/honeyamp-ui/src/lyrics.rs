@@ -1046,7 +1046,7 @@ impl LyricsView {
             if current.is_some_and(|i| self.lines[i].sweep_end().is_some())
                 || self.resting_gap.is_some_and(|shown| self.in_gap() && self.gap(now).progress != shown)
             {
-                cx.notify();
+                crate::power::notify_playback(cx);
             }
             return;
         }

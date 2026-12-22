@@ -3640,10 +3640,11 @@ impl MainWindow {
         cx.notify();
     }
 
-    /// New numbers for the debug overlay: the frame they cost is its own.
+    /// Share a pending display frame when the overlay samples playback.
     pub(crate) fn debug_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        honeyamp_ui::debug::frame_for(window.window_handle().window_id(), cx, "debug overlay");
-        cx.notify();
+        let id = window.window_handle().window_id();
+        honeyamp_ui::debug::frame_for(id, cx, "debug overlay");
+        honeyamp_ui::power::playback_update(id, cx, honeyamp_ui::power::notify_playback);
     }
 
     /// The debug overlay while it shows or fades.

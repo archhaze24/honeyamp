@@ -16,12 +16,12 @@
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
-    rc::Rc,
+    rc::{Rc, Weak},
     sync::OnceLock,
     time::{Duration, Instant},
 };
 
-use gpui::{App, EntityId, Global, PowerMode, Window};
+use gpui::{App, Context, EntityId, Global, PowerMode, Window, WindowId};
 use honeyamp_i18n::tr;
 
 /// What the user chose: `appearance.power` and the `power` command.
@@ -336,6 +336,8 @@ pub struct Power {
     /// The earliest requested frame for each view.
     pending: Rc<RefCell<HashMap<EntityId, Instant>>>,
     timers: FrameTimers,
+    refreshes: RefCell<HashMap<WindowId, Weak<RefreshBatch>>>,
+    playback: RefCell<Option<Rc<RefreshBatch>>>,
 }
 
 impl Global for Power {}
@@ -467,6 +469,78 @@ pub fn rate(window: &Window, cx: &App, pace: Pace) -> Option<u32> {
     frame_pacing(window, cx, pace, &rates).0.map(|interval| (1.0 / interval.as_secs_f64()).round().max(1.0) as u32)
 }
 
+// The display callback owns this batch. The registry must not keep it alive
+// when GPUI drops the callback, for example when closing a window.
+struct RefreshBatch {
+    period: Duration,
+    started: Instant,
+    views: RefCell<Vec<EntityId>>,
+}
+
+impl RefreshBatch {
+    // Choose the closest display frame to the nominal tick. Waiting for
+    // the timer first can skip a tick when both clocks run at 60 Hz.
+    fn covers(&self, deadline: Instant) -> bool {
+        deadline + EARLY <= self.started + self.period + self.period / 2
+    }
+
+    fn add(&self, view: EntityId) {
+        let mut views = self.views.borrow_mut();
+        if !views.contains(&view) {
+            views.push(view);
+        }
+    }
+
+    fn flush(&self, cx: &mut App) {
+        for view in self.views.take() {
+            cx.notify(view);
+        }
+    }
+}
+
+impl Power {
+    fn upcoming(&self, id: WindowId, period: Duration, now: Instant) -> Option<Rc<RefreshBatch>> {
+        let batch = self.refreshes.borrow().get(&id)?.upgrade()?;
+        // A 119.88 Hz display reports a slightly longer period than 120 Hz.
+        (batch.period <= period + period / 200 && now.duration_since(batch.started) <= batch.period).then_some(batch)
+    }
+
+    // A view starting one refresh later must join the existing phase too.
+    // Otherwise two views running at half rate can draw every refresh.
+    fn begin_refresh(&self, id: WindowId, period: Duration, now: Instant, view: EntityId) -> Option<Rc<RefreshBatch>> {
+        if let Some(batch) = self.upcoming(id, period, now) {
+            batch.add(view);
+            return None;
+        }
+        let batch = Rc::new(RefreshBatch { period, started: now, views: RefCell::default() });
+        let mut refreshes = self.refreshes.borrow_mut();
+        refreshes.retain(|_, batch| batch.strong_count() > 0);
+        refreshes.insert(id, Rc::downgrade(&batch));
+        Some(batch)
+    }
+}
+
+/// Apply clock updates immediately. Only their repaint may wait for a frame
+/// already requested by this window, never input or a change of track.
+pub fn playback_update<T: 'static>(id: WindowId, cx: &mut Context<T>, update: impl FnOnce(&mut Context<T>)) {
+    let Some(power) = cx.try_global::<Power>() else { return update(cx) };
+    let batch = power.upcoming(id, interval(30), Instant::now());
+    let previous = power.playback.replace(batch);
+    update(cx);
+    cx.global::<Power>().playback.replace(previous);
+}
+
+/// Notify only once if several position updates fall in the same display frame.
+pub fn notify_playback<T: 'static>(cx: &mut Context<T>) {
+    if let Some(power) = cx.try_global::<Power>()
+        && let Some(batch) = power.playback.borrow().as_ref()
+    {
+        batch.add(cx.entity_id());
+        return;
+    }
+    cx.notify();
+}
+
 /// One wakeup per tick, even when several views requested that frame.
 #[derive(Clone, Default)]
 struct FrameTimers(Rc<RefCell<HashMap<Instant, Vec<FrameReminder>>>>);
@@ -487,6 +561,7 @@ impl FrameTimers {
 struct FrameReminder {
     view: EntityId,
     deadline: Instant,
+    timer: Option<(WindowId, Duration)>,
     pending: Rc<RefCell<HashMap<EntityId, Instant>>>,
 }
 
@@ -506,7 +581,7 @@ impl FrameReminder {
             return None;
         }
         requests.insert(view, deadline);
-        Some(Self { view, deadline, pending: pending.clone() })
+        Some(Self { view, deadline, pending: pending.clone(), timer: None })
     }
 
     fn is_current(&self) -> bool {
@@ -516,19 +591,29 @@ impl FrameReminder {
     fn notify(self, cx: &mut App) {
         if self.is_current() {
             let view = self.view;
+            let timer = self.timer;
             drop(self);
+            if let Some((id, period)) = timer
+                && let Some(batch) = cx.try_global::<Power>().and_then(|p| p.upcoming(id, period, Instant::now()))
+            {
+                batch.add(view);
+                return;
+            }
             cx.notify(view);
         }
     }
 
-    fn after_refreshes(self, window: &Window, count: u32) {
+    fn after_refreshes(self, window: &Window, count: u32, batch: Option<Rc<RefreshBatch>>) {
         window.on_next_frame(move |window, cx| {
-            if !self.is_current() {
-                return;
-            }
-            if count > 1 {
-                self.after_refreshes(window, count - 1);
+            // A busy compositor can deliver the first callback after both
+            // refreshes have elapsed. Do not skip another refresh then.
+            let wait = batch.as_ref().map_or_else(|| self.is_current(), |batch| batch.started.elapsed() < batch.period);
+            if count > 1 && wait {
+                self.after_refreshes(window, count - 1, batch);
             } else {
+                if let Some(batch) = batch {
+                    batch.flush(cx);
+                }
                 self.notify(cx);
             }
         });
@@ -550,10 +635,26 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
     let start = epoch();
     let now = Instant::now();
     let delay = if refreshes.is_some() { interval } else { until_tick_at(now.duration_since(start), interval) };
-    let Some(reminder) = FrameReminder::reserve(window.current_view(), now + delay, &power.pending) else { return };
+    let Some(mut reminder) = FrameReminder::reserve(window.current_view(), now + delay, &power.pending) else { return };
+    let id = window.window_handle().window_id();
     if let Some(count) = refreshes {
-        reminder.after_refreshes(window, count);
+        let batch = if count == 2 && window.is_window_active() && interval <= Duration::from_millis(17) {
+            let Some(batch) = power.begin_refresh(id, interval, now, reminder.view) else { return };
+            Some(batch)
+        } else {
+            None
+        };
+        reminder.after_refreshes(window, count, batch);
         return;
+    }
+    if pace != Pace::Motion {
+        if let Some(batch) = power.upcoming(id, interval, now)
+            && batch.covers(reminder.deadline)
+        {
+            batch.add(reminder.view);
+            return;
+        }
+        reminder.timer = Some((id, interval));
     }
     let timers = power.timers.clone();
     let deadline = reminder.deadline;
@@ -627,6 +728,55 @@ pub fn describe(cx: &App) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staggered_half_rate_views_share_one_display_callback() {
+        let power = Power::default();
+        let now = Instant::now();
+        let id = WindowId::from(1);
+        let period = interval(180) * 2;
+        let batch = power.begin_refresh(id, period, now, EntityId::from(1)).unwrap();
+        let odd = now + interval(180);
+        let second = EntityId::from(2);
+        assert!(power.begin_refresh(id, period, odd, second).is_none());
+        assert!(power.upcoming(id, interval(120), odd).is_none());
+        assert!(power.upcoming(WindowId::from(2), interval(30), odd).is_none());
+        for fps in [60, 30, 30, 3] {
+            let follower = power.upcoming(id, interval(fps), odd).unwrap();
+            follower.add(EntityId::from(fps as u64));
+        }
+        assert_eq!(*batch.views.borrow(), [second, EntityId::from(60), EntityId::from(30), EntityId::from(3)]);
+        assert!(power.upcoming(id, interval(30), now + period * 2).is_none());
+        drop(batch);
+        assert!(power.upcoming(id, interval(30), odd).is_none());
+    }
+
+    #[test]
+    fn mixed_playback_rates_fit_the_word_frames_at_every_timer_phase() {
+        let power = Power::default();
+        let start = Instant::now();
+        let window = WindowId::from(1);
+        for hz in [120, 144, 180, 240] {
+            let period = interval(hz) * 2;
+            for fps in [60, 30, 15] {
+                for phase in 0..34 {
+                    let mut elapsed = Duration::from_millis(phase);
+                    let mut updates = 0_u32;
+                    let mut timer = start + elapsed + until_tick_at(elapsed, interval(fps));
+                    for _ in 0..hz / 2 {
+                        let now = start + elapsed;
+                        let batch = power.begin_refresh(window, period, now, EntityId::from(1)).unwrap();
+                        elapsed += period;
+                        if batch.covers(timer) {
+                            updates += 1;
+                            timer = start + elapsed + until_tick_at(elapsed, interval(fps));
+                        }
+                    }
+                    assert!(updates.abs_diff(fps) <= 1, "{hz} Hz, {fps} fps, phase {phase}: {updates}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn fixed_rates_still_share_a_timer_after_a_day() {
