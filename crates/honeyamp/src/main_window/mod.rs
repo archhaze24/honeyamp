@@ -2967,7 +2967,12 @@ impl MainWindow {
             self.arrive(cx);
         } else {
             self.navigating = Some(view.clone());
-            dispatch::post(Action::Command(Command::View(view)), Origin::Window, cx);
+            // The player supplies the local grid as the window opens. Dispatching
+            // its saved tab to an active service would override that service's
+            // own position, even while its tab list is still loading.
+            if !self.source.active {
+                dispatch::post(Action::Command(Command::View(view)), Origin::Window, cx);
+            }
         }
     }
 
