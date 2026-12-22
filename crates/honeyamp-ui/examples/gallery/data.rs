@@ -343,11 +343,7 @@ pub fn lyrics() -> Vec<LyricLine> {
         "Slowly, slowly, harbour lights",
         "Slowly now",
     ];
-    LINES
-        .iter()
-        .enumerate()
-        .map(|(index, text)| LyricLine { time: 14.0 + index as f32 * 10.6, text: (*text).into() })
-        .collect()
+    LINES.iter().enumerate().map(|(index, text)| LyricLine::new(14.0 + index as f32 * 10.6, *text)).collect()
 }
 
 /// A made-up waveform: an intro, verses, louder choruses and a fade.

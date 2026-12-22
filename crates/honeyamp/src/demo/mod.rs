@@ -353,7 +353,7 @@ fn show_track(state: &Rc<RefCell<State>>, cx: &mut App) {
             let new_track = now.is_some();
             window.set_now_playing(now, cx);
             if new_track {
-                window.set_lyrics(lyrics, position, false, cx);
+                window.set_lyrics(lyrics, position, false, false, cx);
             }
             if let Some(peaks) = peaks {
                 window.set_peaks(peaks, cx);

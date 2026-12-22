@@ -29,7 +29,7 @@ crossfade) to get the rest right:
 - **Sound done properly.** Gapless playback, album or track gain from ReplayGain and Opus R128 tags, FLAC, Opus and
   MP3.
 - **Lyrics** from audio tags or neighbouring `.lrc` files. Read along in a side panel or full screen.
-  When local lyrics lack timestamps or are missing, honeyamp can find synced lyrics on [LRCLIB](https://lrclib.net).
+  [LRCLIB](https://lrclib.net) can highlight individual words and overlapping vocals in both views.
 - **A window that takes its colours from the cover** of the playing album, with a waveform seek bar.
 - **At home on the desktop.** Menu bar panel, media keys and Now Playing on macOS; tray icon, MPRIS media controls,
   Wayland and X11 on Linux.

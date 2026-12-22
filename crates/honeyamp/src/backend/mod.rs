@@ -1098,7 +1098,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             .filter(|waveform| changed && Some(waveform.entry) == entry)
             .map(|w| convert::peaks(w));
         let shown_lyrics = shared.lyrics.as_ref().filter(|lyrics| changed && Some(lyrics.entry) == entry);
-        let lyrics = shown_lyrics.map(|l| (convert::lyrics(l), lyrics_credit(Some(l)), !l.is_synced()));
+        let lyrics = shown_lyrics.map(|l| (convert::lyrics(l), lyrics_credit(Some(l)), !l.is_synced(), l.instrumental));
         let albums =
             if !language_changed && shared.shown_queue.as_ref().is_some_and(|queue| Arc::ptr_eq(queue, &state.queue)) {
                 None
@@ -1154,9 +1154,9 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             if let Some(peaks) = peaks {
                 window.set_peaks(peaks, cx);
             }
-            let (lines, credit, plain) = lyrics.unwrap_or_default();
+            let (lines, credit, plain, instrumental) = lyrics.unwrap_or_default();
             window.set_lyrics_credit(credit, cx);
-            window.set_lyrics(lines, position, plain, cx);
+            window.set_lyrics(lines, position, plain, instrumental, cx);
         }
         window.set_playing(state.playback == Playback::Playing, cx);
         window.set_ui_settings(state.ui, cx);
@@ -1206,7 +1206,7 @@ fn show_position(shared: &Rc<RefCell<Shared>>, entry: EntryId, position: Duratio
 }
 
 fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>, cx: &mut App) {
-    let (lines, credit, position, plain) = {
+    let (lines, credit, position, plain, instrumental) = {
         let mut shared = shared.borrow_mut();
         shared.lyrics = lyrics.clone();
         let shown = lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == shared.shown_entry);
@@ -1216,6 +1216,7 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
             lyrics_credit(shown.map(Arc::as_ref)),
             convert::seconds(shared.position),
             shown.is_some_and(|l| !l.is_synced()),
+            shown.is_some_and(|l| l.instrumental),
         )
     };
     // A changed lyric offset comes with the lyrics.
@@ -1225,7 +1226,7 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
     }
     with_window(shared, cx, |window, cx| {
         window.set_lyrics_credit(credit, cx);
-        window.set_lyrics(lines, position, plain, cx);
+        window.set_lyrics(lines, position, plain, instrumental, cx);
         if let Some(watched) = watched {
             window.set_watched(watched, cx);
         }
@@ -1237,7 +1238,15 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
 fn lyrics_credit(lyrics: Option<&CurrentLyrics>) -> Option<gpui::SharedString> {
     match lyrics?.source {
         LyricsSource::File | LyricsSource::Embedded => None,
-        LyricsSource::Lrclib => Some(honeyamp_i18n::tr("app-lrclib").into()),
+        LyricsSource::Lrclib => {
+            let credit = honeyamp_i18n::tr("app-lrclib");
+            match lyrics?.language.as_deref() {
+                Some(lang) if lang.len() == 2 && lang.bytes().all(|b| b.is_ascii_alphabetic()) => {
+                    Some(format!("{credit} · {}", lang.to_ascii_uppercase()).into())
+                }
+                _ => Some(credit.into()),
+            }
+        }
     }
 }
 

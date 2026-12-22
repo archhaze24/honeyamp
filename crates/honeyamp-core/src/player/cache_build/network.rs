@@ -10,7 +10,9 @@ use std::time::Duration;
 use honeyamp_library::TrackKey;
 
 use crate::command::CacheBuildAction;
-use crate::net::lrclib::{self, Found, Query};
+#[cfg(test)]
+use crate::net::lrclib::Found;
+use crate::net::lrclib::{self, Query};
 use crate::net::lyrics::LyricsCache;
 use crate::net::pictures::PictureCache;
 use crate::net::{ArtistWish, BULK_LYRICS_SPACING, Gate, HttpError, unix_now};
@@ -132,7 +134,7 @@ fn fetch_lyrics(gate: &Gate, cache: &LyricsCache, track: TrackKey, query: &Query
     }
     let written =
         cache.write_bulk(&track, &found, unix_now()).map_err(|error| HttpError::Transport(error.to_string()))?;
-    Ok(written && matches!(found, Found::Synced(_)))
+    Ok(written && found.synced())
 }
 
 pub(super) fn estimate_time(pictures: usize, lyrics: usize) -> Duration {

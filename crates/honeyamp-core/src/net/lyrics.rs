@@ -1,14 +1,14 @@
-//! Lyrics from LRCLIB for tracks without local synced lyrics: the cache that keeps the
+//! Lyrics from LRCLIB: the cache that keeps the
 //! answers and the thread that asks.
 //!
-//! The playing track is asked for as soon as it is shown without synced lyrics, the track that
+//! The playing track is asked for in automatic mode, the track that
 //! plays next right after, and the tracks of an album when `lyrics-fetch album` asks;
 //! a newer wish for the playing track goes before older ones. Every answer is kept in
 //! `lyrics-lrclib/` in the cache folder, one small JSON file per track, named by its
 //! stable key:
 //!
-//! - synced lyrics are kept for good. They take precedence over plain local lyrics,
-//!   while synced local lyrics always win. `lyrics-fetch` asks again;
+//! - Lyricsfile takes precedence over local lyrics. A legacy online LRC only
+//!   replaces plain local lyrics. `lyrics-fetch` asks again;
 //! - an answer without them is asked again after [`RETRY_AFTER`]: "not found" and plain
 //!   lyrics alone after a week, a track marked
 //!   instrumental (no lyrics to show) after three months;
@@ -26,10 +26,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use honeyamp_library::TrackKey;
-use honeyamp_library::lrc::{self, Lrc};
 use serde::{Deserialize, Serialize};
 
-use super::lrclib::{self, Found, Query};
+use super::lrclib::{self, Found, Lyricsfile, Query};
 use super::{Gate, HttpError, file_stem, unix_now, write_atomically};
 
 /// The folder of the cache, below the cache folder.
@@ -55,6 +54,7 @@ static KEEP: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Outcome {
+    Lyricsfile,
     Synced,
     Plain,
     Instrumental,
@@ -69,6 +69,10 @@ struct Stored {
     /// When it was fetched, in seconds since the Unix epoch.
     fetched_at: u64,
     outcome: Outcome,
+    #[serde(default)]
+    checked_lyricsfile: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lyricsfile: Option<Box<Lyricsfile>>,
     /// The LRC text, with synced lyrics.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     synced: Option<String>,
@@ -81,15 +85,19 @@ struct Stored {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Cached {
     pub(crate) found: Found,
+    checked_lyricsfile: bool,
     /// When it was fetched, in seconds since the Unix epoch.
     pub(crate) fetched_at: u64,
 }
 
 impl Cached {
-    /// Whether the answer still stands at `now`; synced lyrics always do.
+    /// An LRC cached by an older player gets one chance to upgrade to Lyricsfile.
     pub(crate) fn stands(&self, now: u64) -> bool {
         let keep = match self.found {
-            Found::Synced(_) => return true,
+            Found::Synced(_) => return self.checked_lyricsfile,
+            Found::Lyricsfile(ref file) if file.metadata.instrumental => RETRY_INSTRUMENTAL,
+            Found::Lyricsfile(ref file) if file.lines.is_empty() => RETRY_AFTER,
+            Found::Lyricsfile(_) => return true,
             Found::Instrumental => RETRY_INSTRUMENTAL,
             Found::Plain(_) | Found::Nothing => RETRY_AFTER,
         };
@@ -120,13 +128,14 @@ impl LyricsCache {
             return None;
         }
         let found = match (stored.outcome, stored.synced, stored.plain) {
+            (Outcome::Lyricsfile, _, _) => Found::Lyricsfile(Box::new(stored.lyricsfile?.validated()?)),
             (Outcome::Synced, Some(text), _) => Found::Synced(text),
             (Outcome::Plain, _, Some(text)) => Found::Plain(text),
             (Outcome::Instrumental, _, _) => Found::Instrumental,
             (Outcome::Nothing, _, _) => Found::Nothing,
             _ => return None,
         };
-        Some(Cached { found, fetched_at: stored.fetched_at })
+        Some(Cached { found, checked_lyricsfile: stored.checked_lyricsfile, fetched_at: stored.fetched_at })
     }
 
     /// Keeps an answer.
@@ -146,12 +155,26 @@ impl LyricsCache {
 
     fn store(&self, track: &TrackKey, found: &Found, fetched_at: u64) -> std::io::Result<()> {
         let (outcome, synced, plain) = match found {
+            Found::Lyricsfile(_) => (Outcome::Lyricsfile, None, None),
             Found::Synced(text) => (Outcome::Synced, Some(text.clone()), None),
             Found::Plain(text) => (Outcome::Plain, None, Some(text.clone())),
             Found::Instrumental => (Outcome::Instrumental, None, None),
             Found::Nothing => (Outcome::Nothing, None, None),
         };
-        let stored = Stored { version: VERSION, source: "lrclib".into(), fetched_at, outcome, synced, plain };
+        let lyricsfile = match found {
+            Found::Lyricsfile(file) => Some(file.clone()),
+            _ => None,
+        };
+        let stored = Stored {
+            version: VERSION,
+            source: "lrclib".into(),
+            fetched_at,
+            outcome,
+            synced,
+            plain,
+            checked_lyricsfile: true,
+            lyricsfile,
+        };
         let bytes = serde_json::to_vec_pretty(&stored).map_err(std::io::Error::other)?;
         write_atomically(&self.path(track), &bytes)
     }
@@ -248,19 +271,20 @@ fn fetch_loop(gate: &Gate, cache: &LyricsCache, receiver: &Receiver<Message>, do
             && let Some(cached) = cache.read(&job.track)
             && cached.stands(now)
         {
-            done(LyricsDone {
-                track: job.track,
-                batch: job.batch,
-                synced: Some(matches!(cached.found, Found::Synced(_))),
-            });
+            done(LyricsDone { track: job.track, batch: job.batch, synced: Some(cached.found.synced()) });
             continue;
         }
         let synced = match lrclib::fetch(gate, &job.query) {
             Ok(found) => {
-                let synced = matches!(found, Found::Synced(_));
-                // A cache that cannot be written still shows what was found this time.
-                let _ = cache.write(&job.track, &found, now);
-                Some(synced)
+                // An upgrade probe must not erase the old LRC on a miss.
+                let found = if !job.force && !matches!(found, Found::Lyricsfile(_)) {
+                    cache.read(&job.track).filter(|old| old.found.synced()).map_or(found, |old| old.found)
+                } else {
+                    found
+                };
+                let synced = found.synced();
+                // A failed write must not trigger an immediate lookup loop.
+                cache.write(&job.track, &found, now).ok().map(|()| synced)
             }
             Err(HttpError::Offline | HttpError::Transport(_)) => None,
         };
@@ -283,8 +307,8 @@ pub(crate) struct OnlineLyrics {
     cache: LyricsCache,
     fetcher: Fetcher,
     gate: Gate,
-    /// Synced lyrics read from the cache, and tracks known to have none, by track.
-    remembered: HashMap<TrackKey, Option<Arc<Lrc>>>,
+    /// Parsed answers and misses, invalidated on fetch or cache build.
+    remembered: HashMap<TrackKey, Option<Arc<Cached>>>,
     /// Tracks asked for and not answered yet.
     asked: HashMap<TrackKey, Urgency>,
     /// Tracks whose request got no answer, and when.
@@ -319,28 +343,16 @@ impl OnlineLyrics {
         })
     }
 
-    /// The synced lyrics fetched for a track, from the cache; `None` when there are none.
-    /// Reads the cache file the first time a track is asked for.
-    pub(crate) fn synced(&mut self, track: &TrackKey) -> Option<Arc<Lrc>> {
+    pub(crate) fn cached(&mut self, track: &TrackKey) -> Option<Arc<Cached>> {
         if let Some(known) = self.remembered.get(track) {
             return known.clone();
         }
-        let lyrics = match self.cache.read(track).map(|cached| cached.found) {
-            Some(Found::Synced(text)) => Some(Arc::new(lrc::parse(&text))).filter(|lyrics| lyrics.is_synced()),
-            _ => None,
-        };
+        let lyrics = self.cache.read(track).map(Arc::new);
         if self.remembered.len() >= REMEMBERED {
             self.remembered.clear();
         }
         self.remembered.insert(*track, lyrics.clone());
         lyrics
-    }
-
-    pub(crate) fn plain(&self, track: &TrackKey) -> Option<String> {
-        match self.cache.read(track)?.found {
-            Found::Plain(text) => Some(text),
-            _ => None,
-        }
     }
 
     /// Asks for a track's lyrics unless the cache holds an answer that stands, the track
@@ -350,7 +362,7 @@ impl OnlineLyrics {
         if !self.gate.lyrics_allowed()
             || self.asked.get(&track).is_some_and(|asked| *asked >= urgency)
             || self.failed.get(&track).is_some_and(|at| at.elapsed() < RETRY_FAILED)
-            || self.cache.read(&track).is_some_and(|cached| cached.stands(unix_now()))
+            || self.cached(&track).is_some_and(|cached| cached.stands(unix_now()))
         {
             return;
         }
@@ -383,7 +395,7 @@ impl OnlineLyrics {
         }
         let tracks: Vec<(TrackKey, Query)> = tracks
             .into_iter()
-            .filter(|(track, _)| !matches!(self.cache.read(track).map(|c| c.found), Some(Found::Synced(_))))
+            .filter(|(track, _)| !self.cache.read(track).is_some_and(|c| c.found.synced() && c.checked_lyricsfile))
             .collect();
         let total = tracks.len();
         if total == 0 {
@@ -505,7 +517,7 @@ mod tests {
             .with_permissions(crate::net::NetworkPermissions::new(false, true));
         let mut online = OnlineLyrics::start(gate, dir.path(), |_| {}).expect("started");
         online.cache.write(&key(1), &Found::Synced("[00:01.00] One".into()), unix_now()).expect("cached");
-        assert!(online.synced(&key(1)).is_some());
+        assert!(online.cached(&key(1)).is_some());
         online.want(key(2), || panic!("denied query"), Urgency::Now);
         assert!(!online.refetch(key(2), query("Unknown")));
         assert_eq!(online.fetch_album("Quiet Water".into(), vec![(key(2), query("Unknown"))]), None);
@@ -528,7 +540,7 @@ mod tests {
             let _ = sender.send(done);
         })
         .expect("started");
-        assert_eq!(online.synced(&key(1)), None);
+        assert_eq!(online.cached(&key(1)), None);
         online.want(key(1), || Some(query("Lanterns")), Urgency::Now);
         online.want(key(2), || Some(query("Unknown")), Urgency::Soon);
         let mut done: Vec<LyricsDone> =
@@ -539,8 +551,8 @@ mod tests {
         for d in &done {
             online.done(d);
         }
-        let lyrics = online.synced(&key(1)).expect("from the cache");
-        assert_eq!(lyrics.lines.len(), 2);
+        let lyrics = online.cached(&key(1)).expect("from the cache");
+        assert!(lyrics.found.synced());
         // Asked again: the cache answers, LRCLIB is not asked.
         let asked = fixtures.asked().len();
         online.want(key(1), || Some(query("Lanterns")), Urgency::Now);
@@ -577,5 +589,30 @@ mod tests {
             said = said.or(online.done(&done));
         }
         assert_eq!(said.as_deref(), Some("Lyrics from LRCLIB for 1 of 3 tracks of Quiet Water"));
+    }
+
+    #[test]
+    fn lyricsfile_round_trip_and_old_lrc_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = LyricsCache::new(dir.path());
+        let file = serde_json::from_value(serde_json::json!({
+            "version":"1.0","metadata":{"title":"A","artist":"B","language":"en"},
+            "plain":"[Verse]\n\nShift\n",
+            "lines":[{"text":"Shift","start_ms":1200,"words":[{"text":"Shift","start_ms":1200}]}]
+        }))
+        .unwrap();
+        let answer = Found::Lyricsfile(file);
+        cache.write(&key(1), &answer, 1000).unwrap();
+        let cached = cache.read(&key(1)).unwrap();
+        assert_eq!(cached.found, answer);
+        assert!(cached.stands(u64::MAX));
+        std::fs::write(
+            cache.path(&key(2)),
+            r#"{"version":1,"source":"lrclib","fetched_at":1,"outcome":"synced","synced":"[00:01] Old"}"#,
+        )
+        .unwrap();
+        let old = cache.read(&key(2)).unwrap();
+        assert_eq!(old.found, Found::Synced("[00:01] Old".into()));
+        assert!(!old.stands(2));
     }
 }

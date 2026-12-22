@@ -2808,7 +2808,7 @@ dependencies = [
 [[package]]
 name = "honeyamp-artist-pictures"
 version = "1.0.1"
-source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=ac5452b28446c1fcfffcf01de997b77c4750dd26#ac5452b28446c1fcfffcf01de997b77c4750dd26"
+source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a#eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a"
 dependencies = [
  "honeyamp-plugin-sdk",
  "provider-support",
@@ -2872,6 +2872,7 @@ dependencies = [
  "ureq",
  "wat",
  "windows-sys 0.61.2",
+ "yaml_serde",
  "zip",
 ]
 
@@ -2918,7 +2919,7 @@ dependencies = [
 [[package]]
 name = "honeyamp-lrclib"
 version = "1.0.1"
-source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=ac5452b28446c1fcfffcf01de997b77c4750dd26#ac5452b28446c1fcfffcf01de997b77c4750dd26"
+source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a#eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a"
 dependencies = [
  "honeyamp-lrc",
  "honeyamp-plugin-sdk",
@@ -3590,6 +3591,12 @@ dependencies = [
  "pkg-config",
  "vcpkg",
 ]
+
+[[package]]
+name = "libyaml-rs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e126dda6f34391ab7b444f9922055facc83c07a910da3eb16f1e4d9c45dc777"
 
 [[package]]
 name = "linebender_resource_handle"
@@ -5035,7 +5042,7 @@ dependencies = [
 [[package]]
 name = "provider-support"
 version = "0.1.0"
-source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=ac5452b28446c1fcfffcf01de997b77c4750dd26#ac5452b28446c1fcfffcf01de997b77c4750dd26"
+source = "git+https://github.com/archhaze24/honeyamp-plugins?rev=eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a#eaca05b5e5aa57ed15ae4da8c3a89559b5f35d0a"
 dependencies = [
  "percent-encoding",
  "serde_json",
@@ -8193,6 +8200,19 @@ name = "y4m"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a5a4b21e1a62b67a2970e6831bc091d7b87e119e7f9791aef9702e3bef04448"
+
+[[package]]
+name = "yaml_serde"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33b729a08a9a6be689bbad3e2bf8015926db54b6622cc89c3a5f7dc174b9e918"
+dependencies = [
+ "indexmap",
+ "itoa",
+ "libyaml-rs",
+ "ryu",
+ "serde",
+]
 
 [[package]]
 name = "yazi"

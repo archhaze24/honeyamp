@@ -123,7 +123,7 @@ pub(super) fn albums() -> Vec<Album> {
 /// Made-up lyrics for a track of `duration` seconds.
 pub(super) fn lyrics(duration: f32) -> Vec<LyricLine> {
     (0..(duration / LYRIC_STEP) as usize)
-        .map(|line| LyricLine { time: 6.0 + line as f32 * LYRIC_STEP, text: LYRICS[line % LYRICS.len()].into() })
+        .map(|line| LyricLine::new(6.0 + line as f32 * LYRIC_STEP, LYRICS[line % LYRICS.len()]))
         .collect()
 }
 

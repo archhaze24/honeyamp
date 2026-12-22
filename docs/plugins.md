@@ -720,6 +720,11 @@ Both providers implement interface version 1.0.0 and receive `interface.call` wi
 `null`). It returns LRC timestamps (minutes and seconds) in `{"kind":"synced","text":"[00:01.00]Rain"}`, plain text with
 `kind` set to `plain`, or just a `kind` of `instrumental` or `nothing`.
 
+The lyrics response can also include a `lyricsfile` field with a
+[Lyricsfile 1.0](https://github.com/tranxuanthang/lyricsfile/blob/main/SPECIFICATION.md) document as a YAML string.
+If several records match, put the remaining YAML strings in an `alternatives` array.
+Keep the original `kind` and `text` for older players and as a fallback for invalid documents.
+
 The photo provider (`honeyamp.artist-picture`) takes `name` and `mbid` (MusicBrainz
 artist ID or `null`). It returns `{"kind":"nothing"}` or a result like this one.
 

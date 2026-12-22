@@ -1,7 +1,8 @@
 //! Translate the library's track metadata to the public lyrics interface.
 
 use super::{Gate, HttpError};
-use serde_json::json;
+use serde::de::{DeserializeSeed, Error as _, MapAccess, SeqAccess, Visitor};
+use serde_json::{Value, json};
 
 /// The track to find.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,9 +56,159 @@ impl Query {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub(crate) struct Lyricsfile {
+    version: String,
+    pub metadata: Metadata,
+    #[serde(default)]
+    pub lines: Vec<Line>,
+    pub plain: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub(crate) struct Metadata {
+    title: String,
+    artist: String,
+    album: Option<String>,
+    duration_ms: Option<u32>,
+    offset_ms: Option<i64>,
+    pub language: Option<String>,
+    #[serde(default)]
+    pub instrumental: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub(crate) struct Line {
+    #[serde(flatten)]
+    pub timing: Segment,
+    #[serde(default)]
+    pub words: Vec<Segment>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub(crate) struct Segment {
+    pub text: String,
+    pub start_ms: u32,
+    pub end_ms: Option<u32>,
+}
+
+// Charge expanded values while reading, before YAML aliases can allocate
+// unbounded copies. Accept only the scalar types in Lyricsfile 1.0.
+#[derive(Clone, Copy)]
+struct Document<'a> {
+    remaining: &'a std::cell::Cell<usize>,
+    depth: usize,
+}
+
+impl Document<'_> {
+    fn charge<E: serde::de::Error>(&self, bytes: usize) -> Result<(), E> {
+        self.remaining.set(self.remaining.get().checked_sub(bytes).ok_or_else(|| E::custom("oversized Lyricsfile"))?);
+        Ok(())
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for Document<'_> {
+    type Value = Value;
+
+    fn deserialize<D: serde::Deserializer<'de>>(mut self, de: D) -> Result<Value, D::Error> {
+        if self.depth >= 10 {
+            return Err(D::Error::custom("nested Lyricsfile"));
+        }
+        self.charge(16)?;
+        self.depth += 1;
+        de.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Document<'_> {
+    type Value = Value;
+
+    fn expecting(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result {
+        out.write_str("a Lyricsfile value")
+    }
+
+    fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Value, E> {
+        self.charge(text.len())?;
+        Ok(Value::from(text))
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+        let mut items = Vec::new();
+        while let Some(item) = seq.next_element_seed(self)? {
+            items.push(item);
+        }
+        Ok(Value::Array(items))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+        let mut fields = serde_json::Map::new();
+        while let Some(key) = map.next_key_seed(self)? {
+            let Value::String(key) = key else { return Err(A::Error::custom("invalid Lyricsfile key")) };
+            if fields.insert(key, map.next_value_seed(self)?).is_some() {
+                return Err(A::Error::custom("duplicate Lyricsfile key"));
+            }
+        }
+        Ok(Value::Object(fields))
+    }
+}
+
+impl Lyricsfile {
+    fn parse(source: &str) -> Option<Self> {
+        if source.len() > 256 * 1024 {
+            return None;
+        }
+        let remaining = std::cell::Cell::new(1024 * 1024);
+        let document = Document { remaining: &remaining, depth: 0 };
+        let value = document.deserialize(yaml_serde::Deserializer::from_str(source)).ok()?;
+        serde_json::from_value::<Self>(value).ok()?.validated()
+    }
+
+    fn rank(&self) -> u8 {
+        if self.lines.iter().any(|line| !line.words.is_empty()) {
+            0
+        } else if !self.lines.is_empty() {
+            1
+        } else {
+            2
+        }
+    }
+
+    pub(crate) fn validated(mut self) -> Option<Self> {
+        let valid = |s: &Segment| s.end_ms.is_none_or(|end| end >= s.start_ms);
+        let text = self.plain.as_ref().is_some_and(|s| !s.trim().is_empty())
+            || self.lines.iter().any(|line| !line.timing.text.trim().is_empty());
+        if self.version != "1.0"
+            || self.metadata.instrumental == text
+            || (self.metadata.instrumental && !self.lines.is_empty())
+            || !self.lines.iter().all(|line| valid(&line.timing) && line.words.iter().all(valid))
+        {
+            return None;
+        }
+        self.lines.sort_by_key(|line| line.timing.start_ms);
+        Some(self)
+    }
+}
+
 /// What LRCLIB has for a track.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Found {
+    Lyricsfile(Box<Lyricsfile>),
     /// Synced lyrics, as LRC text.
     Synced(String),
     /// Lyrics without times only.
@@ -68,6 +219,12 @@ pub(crate) enum Found {
     Nothing,
 }
 
+impl Found {
+    pub(crate) fn synced(&self) -> bool {
+        matches!(self, Self::Synced(_)) || matches!(self, Self::Lyricsfile(file) if !file.lines.is_empty())
+    }
+}
+
 pub(crate) fn fetch(gate: &Gate, query: &Query) -> Result<Found, HttpError> {
     let reply = super::providers::lyrics(
         gate,
@@ -75,6 +232,25 @@ pub(crate) fn fetch(gate: &Gate, query: &Query) -> Result<Found, HttpError> {
             "artist":query.artist,"title":query.title,"album":query.album,"duration_s":query.duration_s
         }),
     )?;
+    decode(reply)
+}
+
+fn decode(reply: serde_json::Value) -> Result<Found, HttpError> {
+    let alternatives = reply["alternatives"].as_array().into_iter().flatten();
+    let mut best = None;
+    for file in
+        std::iter::once(&reply["lyricsfile"]).chain(alternatives).filter_map(|v| v.as_str().and_then(Lyricsfile::parse))
+    {
+        if file.rank() == 0 {
+            return Ok(Found::Lyricsfile(Box::new(file)));
+        }
+        if best.as_ref().is_none_or(|old: &Lyricsfile| old.rank() > file.rank()) {
+            best = Some(file);
+        }
+    }
+    if let Some(file) = best {
+        return Ok(Found::Lyricsfile(Box::new(file)));
+    }
     let text = || {
         reply["text"]
             .as_str()
@@ -209,5 +385,44 @@ mod tests {
         let fixtures = Fixtures::default();
         fixtures.answer("https://lrclib.net/api/get?", 503, "busy");
         assert!(matches!(fetch_with(fixtures).0, Err(HttpError::Transport(_))));
+    }
+
+    #[test]
+    fn lyricsfile_rejects_bad_yaml_and_preserves_a_separate_plain_edition() {
+        let file = "version: '1.0'\nmetadata: {title: A, artist: B, language: en}\nplain: |\n  [Verse]\n\n  Sing\n";
+        let parsed = Lyricsfile::parse(file).unwrap();
+        assert_eq!(parsed.plain.as_deref(), Some("[Verse]\n\nSing\n"));
+        assert!(parsed.lines.is_empty() && !parsed.metadata.instrumental);
+        for bad in [
+            file.replace("'1.0'", "1.0"),
+            file.replace("language: en", "instrumental: true"),
+            format!("{file}version: '1.0'"),
+            format!("{file}---\nextra: 'document'"),
+            format!("{file}extra: !tag value"),
+            format!("{file}extra: [[[[[[[[[[[]]]]]]]]]]]"),
+            format!("{file}extra: &a {}\nmore: [{}]", "x".repeat(4096), "*a, ".repeat(300)),
+        ] {
+            assert!(Lyricsfile::parse(&bad).is_none());
+        }
+        let instrumental = "version: '1.0'\nmetadata: {title: A, artist: B, instrumental: true}";
+        assert!(Lyricsfile::parse(instrumental).unwrap().metadata.instrumental);
+        let timed = "version: '1.0'\nmetadata: {title: A, artist: B}\nlines:\n  - {text: Sun, start_ms: 20}";
+        let words = format!("{timed}\n").replace("20}", "20, words: [{text: Sun, start_ms: 20}]}");
+        let answer = decode(json!({"lyricsfile":"[", "alternatives":[file, timed, words]})).unwrap();
+        assert!(matches!(answer, Found::Lyricsfile(f) if f.lines[0].words.len() == 1));
+    }
+
+    #[test]
+    fn lyricsfile_precedes_legacy_only_if_valid() {
+        let reply = |version: &str, end: i32| {
+            json!({
+                "kind":"synced", "text":"[00:02] Old",
+                "lyricsfile":format!("version: '{version}'\nmetadata: {{title: A, artist: B}}\nlines:\n  - {{text: New, start_ms: 500, end_ms: {end}}}")
+            })
+        };
+        assert!(matches!(decode(reply("1.0", 510)), Ok(Found::Lyricsfile(_))));
+        for invalid in [reply("1.0", 200), reply("2.0", 510), reply("1.0", -1)] {
+            assert_eq!(decode(invalid), Ok(Found::Synced("[00:02] Old".into())));
+        }
     }
 }

@@ -220,6 +220,40 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "set HONEYAMP_TEST_LRCLIB_WASM to the release plugin"]
+    fn installed_lrclib_decodes_a_song_with_word_timings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db_path = tmp.path().join("plugins.sqlite");
+        let mut db = Registry::open(&db_path).unwrap();
+        let manifest = Manifest::parse(honeyamp_lrclib::MANIFEST).unwrap();
+        let wasm = std::fs::read(std::env::var_os("HONEYAMP_TEST_LRCLIB_WASM").unwrap()).unwrap();
+        let package = Package::build(&manifest, &wasm).unwrap();
+        db.install(&package, "local").unwrap();
+        db.approve(&manifest.id, package.digest()).unwrap();
+        db.select("honeyamp.lyrics", Some(&manifest.id)).unwrap();
+        let fixtures = Arc::new(Fixtures::default());
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true)).with_registry(Some(db_path));
+        let mut yaml = String::from("version: '1.0'\nmetadata: {artist: Sky, title: Rain}\nlines:\n");
+        for i in 0..60 {
+            let start = i * 3000;
+            yaml.push_str(&format!(
+                "  - text: 'Slow rain'\n    start_ms: {start}\n    words:\n      - {{text: 'Slow ', start_ms: {start}}}\n      - {{text: rain, start_ms: {}}}\n",
+                start + 1200
+            ));
+        }
+        fixtures.answer("https://lrclib.net/api/get", 200, json!({"lyricsfile":yaml}).to_string());
+        let query = crate::net::lrclib::Query {
+            artist: "Sky".into(),
+            title: "Rain".into(),
+            album: "Air".into(),
+            duration_s: Some(180),
+        };
+        let found = crate::net::lrclib::fetch(&gate, &query).unwrap();
+        assert!(matches!(found, crate::net::lrclib::Found::Lyricsfile(file)
+            if file.lines.len() == 60 && file.lines[59].words[1].start_ms == 178200));
+    }
+
+    #[test]
     #[ignore = "build the Wasm examples first"]
     fn installed_metadata_packages_take_over_only_after_selection() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");

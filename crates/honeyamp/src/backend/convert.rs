@@ -20,7 +20,7 @@ use honeyamp_ui::album_grid::{
     AlbumDetails, AlbumKey, AlbumTrack, GridAlbum, GroupAlbum, GroupDetails, MetaPart, TrackMark, fallback_colors,
 };
 use honeyamp_ui::format;
-use honeyamp_ui::lyrics::LyricLine;
+use honeyamp_ui::lyrics::{LyricLine, LyricWord};
 use honeyamp_ui::queue::{CollectionArt, QueueAlbum, QueueTrack};
 use honeyamp_ui::search_popup::{SearchMeta, SearchRow, SearchSection};
 use honeyamp_ui::tint::{CoverColors, Rgb};
@@ -708,7 +708,20 @@ pub(crate) fn shuffle_mode(shuffle: Shuffle) -> &'static str {
 
 /// The lines of the lyrics view.
 pub(crate) fn lyrics(lyrics: &CurrentLyrics) -> Vec<LyricLine> {
-    lyrics.lines.iter().map(|line| LyricLine { time: seconds(line.time), text: line.text.clone().into() }).collect()
+    lyrics
+        .lines
+        .iter()
+        .map(|line| LyricLine {
+            time: seconds(line.time),
+            end: line.end.map(seconds),
+            text: line.text.clone().into(),
+            words: line
+                .words
+                .iter()
+                .map(|word| LyricWord { until: word.until, start: seconds(word.start), end: seconds(word.end) })
+                .collect(),
+        })
+        .collect()
 }
 
 /// The levels of the seek bar, 0 to 1 on a decibel scale fitted to the track: from the

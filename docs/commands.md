@@ -140,8 +140,8 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `filter-order [relevance\|view]` | | Sort filter matches by relevance or keep the view's order. Without an argument, switch between them |
 | `lyrics-offset <+SECS\|-SECS\|SECS>` | | Shift the lyrics of the current track: `+0.5` later, `-0.5` earlier, `0` to reset |
 | `output-delay <+MS\|-MS\|MS\|reset>` | | Correct the [output delay](playback.md#output-delay) of the output device in use, in milliseconds: `+20` shows lyrics and the spectrum later, `-20` earlier, `reset` back to what the system reports. Kept per device |
-| `lyrics-source <local\|auto>` | | Remember which [lyrics](playback.md#lyrics) to show for this track. Use `local` for the file or its tags and `auto` to allow synced lyrics from LRCLIB |
-| `lyrics-fetch [album]` | | Ask [LRCLIB](playback.md#lyrics-from-lrclib) again for the lyrics of the playing track, even if it found none before; with `album`, for every track of the selected album without local synced lyrics. Needs the network on |
+| `lyrics-source <local\|auto>` | | Remember which [lyrics](playback.md#lyrics) to show for this track. Use `local` for the file or its tags and `auto` to prefer a Lyricsfile from LRCLIB even over a synced `.lrc` |
+| `lyrics-fetch [album]` | | Ask [LRCLIB](playback.md#lyrics-from-lrclib) again for the lyrics of the playing track in automatic mode, even if it found none before; with `album`, for every track of the selected album without local synced lyrics. Needs the network on |
 
 ## App
 

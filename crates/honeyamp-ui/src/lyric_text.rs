@@ -29,6 +29,9 @@ struct Glyph {
     x: f32,
     y: f32,
     emoji: bool,
+    byte: usize,
+    bytes: usize,
+    advance: f32,
 }
 
 /// A line shaped in one face, cut into the rows of the heavy face.
@@ -72,6 +75,9 @@ impl Face {
                 x: (x - row_start) / size,
                 y: f32::from(glyph.position.y) / size,
                 emoji: glyph.is_emoji,
+                byte: glyph.index,
+                bytes: flat.get(at + 1).map_or(text.len(), |(_, g)| g.index).saturating_sub(glyph.index).max(1),
+                advance: advance / size,
             });
             offsets.push(glyph.index);
         }
@@ -276,11 +282,30 @@ impl LyricShape {
     }
 }
 
+pub(crate) struct Sweep {
+    /// Exclusive end and fill boundary of each segment in bytes.
+    pub words: Vec<(usize, f32)>,
+    pub level: f32,
+    pub lift: bool,
+}
+
+fn glyph_fill(words: &[(usize, f32)], glyph: &Glyph) -> (f32, f32) {
+    let index = words.partition_point(|(until, _)| *until <= glyph.byte);
+    words.get(index).map_or((0.0, 0.0), |(until, boundary)| {
+        let bytes = glyph.bytes.min(until - glyph.byte);
+        let start = if index == 0 { 0 } else { words[index - 1].0 };
+        let progress = ((boundary - start as f32) / (until - start) as f32).clamp(0.0, 1.0);
+        let fill = ((boundary - glyph.byte as f32) / bytes as f32).clamp(0.0, 1.0);
+        (fill, 4.0 * progress * (1.0 - progress))
+    })
+}
+
 /// An element filling its parent with `shape` drawn as `look` says: rows of
 /// `look.line_height` from `look.top`.
 pub(crate) fn lyric_text(
     shape: Rc<LyricShape>,
     look: LyricLook,
+    sweep: Option<Sweep>,
     opacity: impl Fn(usize) -> f32 + 'static,
 ) -> Canvas<()> {
     canvas(
@@ -341,11 +366,38 @@ pub(crate) fn lyric_text(
                             px(baseline + glyph.row as f32 * look.line_height + glyph.y * size),
                         );
                         // A glyph that cannot be drawn is left out; the rest of the line stays.
-                        let _ = if glyph.emoji {
-                            window.paint_emoji(origin, glyph.font, glyph.id, raster)
-                        } else {
-                            window.paint_glyph(origin, glyph.font, glyph.id, raster, color)
+                        if glyph.emoji {
+                            let _ = window.paint_emoji(origin, glyph.font, glyph.id, raster);
+                            continue;
+                        }
+                        let Some(sweep) = &sweep else {
+                            let _ = window.paint_glyph(origin, glyph.font, glyph.id, raster, color);
+                            continue;
                         };
+                        let (fill, pulse) = glyph_fill(&sweep.words, glyph);
+                        let pulse = if sweep.lift { pulse * sweep.level } else { 0.0 };
+                        let mut origin = origin;
+                        origin.y -= px(size * 0.055 * pulse);
+                        let paint = |window: &mut Window, tint| {
+                            let _ = window.paint_glyph(origin, glyph.font, glyph.id, raster, tint);
+                        };
+                        let accent = Hsla { l: color.l + (1.0 - color.l) * pulse, ..color };
+                        let color = Hsla { a: color.a * (1.0 - 0.56 * sweep.level), ..color };
+                        if fill <= 0.0 {
+                            paint(window, color);
+                        } else if fill >= 1.0 {
+                            paint(window, accent);
+                        } else {
+                            let edge = origin.x + px(fill * glyph.advance * size);
+                            let mut clip = window.content_mask();
+                            let right = clip.bounds.right();
+                            let edge = edge.clamp(clip.bounds.left(), right);
+                            clip.bounds.size.width = edge - clip.bounds.left();
+                            window.with_content_mask(Some(clip), |window| paint(window, accent));
+                            clip.bounds.origin.x = edge;
+                            clip.bounds.size.width = right - edge;
+                            window.with_content_mask(Some(clip), |window| paint(window, color));
+                        }
                     }
                 }
             }
@@ -427,7 +479,17 @@ mod tests {
 
     #[test]
     fn glyphs_of_a_growing_centred_line_move_one_way() {
-        let glyph = |x: f32| Glyph { font: FontId(0), id: GlyphId(0), row: 0, x, y: 0.0, emoji: false };
+        let glyph = |x: f32| Glyph {
+            font: FontId(0),
+            id: GlyphId(0),
+            row: 0,
+            x,
+            y: 0.0,
+            emoji: false,
+            byte: 0,
+            bytes: 1,
+            advance: 1.0,
+        };
         let face = |xs: &[f32], width: f32, (ascent, descent): (f32, f32)| Face {
             glyphs: xs.iter().map(|x| glyph(*x)).collect(),
             widths: vec![width],

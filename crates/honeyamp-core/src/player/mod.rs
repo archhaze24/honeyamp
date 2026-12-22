@@ -133,7 +133,7 @@ pub struct HistorySync {
 }
 pub use self::filter::{AlbumMatch, FieldMatch, TrackMatch, UnitMatch, ViewFilter};
 pub use self::library::ScanSummary;
-pub use self::lyrics::{CurrentLyrics, LyricLine, LyricsSource};
+pub use self::lyrics::{CurrentLyrics, LyricLine, LyricWord, LyricsSource};
 pub use self::search::{SearchHit, SearchResponse, SearchSection, SectionKind};
 pub use self::state::{
     GainInfo, NowPlaying, OutputDelayInfo, Playback, PlayerState, QueueAlbum, QueueTrack, QueueView, UiSettings,

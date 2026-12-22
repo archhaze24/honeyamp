@@ -101,10 +101,11 @@ HTTPS certificate for that name on port 443. Redirects and loopback addresses ar
 Music plugins need separate permission to send search terms, page requests and track IDs to their approved hosts.
 Check the domains in **Settings → Plugins**. The built-in lookup services receive the following data:
 
-- **LRCLIB** (`lrclib.net`) gets the artist, title, album and length of a track without local synced lyrics, when it
-  plays or is about to, unless you chose [local lyrics](playback.md#lyrics) for that track.
+- **LRCLIB** (`lrclib.net`) gets the artist, title, album and length of the current and next local track,
+  even with a synced `.lrc` file, unless you chose [local lyrics](playback.md#lyrics) for that track.
   For music from a streaming service, automatic lookups cover only the current track.
-  For local files, manual `lyrics-fetch` and [`build-caches`](commands.md#building-the-caches) requests can still send those details.
+  In local mode, `:lyrics-fetch` skips the current track. For local files, `:lyrics-fetch album` and
+  [`build-caches`](commands.md#building-the-caches) can still send those details.
 - **MusicBrainz** (`musicbrainz.org`) gets the name of an artist without a MusicBrainz ID when their tile or search
   result needs a picture, or when `build-caches` looks for missing pictures.
 - **Wikidata** (`wikidata.org`) gets the MusicBrainz ID of such an artist, and **Wikimedia Commons**

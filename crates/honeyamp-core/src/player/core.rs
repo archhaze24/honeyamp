@@ -278,7 +278,7 @@ struct Core {
     artist_pictures: NetworkSwitch,
     gate: Option<Gate>,
     media_cache: crate::media_cache::MediaCache,
-    /// Lyrics from LRCLIB for tracks without local synced lyrics.
+    /// Cached and pending lyrics from LRCLIB.
     online_lyrics: Option<OnlineLyrics>,
     /// The playlist tab follows the configured album views.
     view_index: usize,
@@ -1073,7 +1073,7 @@ impl Core {
         indexed.or_else(|| playing.filter(|(read, store)| *read == id && store.is_for(library)).map(|(_, store)| store))
     }
 
-    /// Prefer synced local lyrics, then LRCLIB. Show plain local lyrics while waiting.
+    /// Show local lyrics while looking for a richer Lyricsfile.
     fn current_lyrics(&mut self) -> Option<CurrentLyrics> {
         let index = self.shown_index()?;
         let entry = self.queue.entry_id(index)?;
@@ -1084,13 +1084,10 @@ impl Core {
             }
             let key = remote.key();
             let online = self.online_lyrics.as_mut()?;
-            if let Some(lines) = online.synced(&key) {
-                let offset = self.data.lyric_offset(&key.to_string());
-                return Some(CurrentLyrics::fetched(entry, key, &lines, offset, false));
-            }
             online.want(key, || LyricsQuery::for_stream(remote), Urgency::Now);
             self.state_dirty = true;
-            return online.plain(&key).map(|text| CurrentLyrics::plain_stream(entry, key, &text));
+            let offset = self.data.lyric_offset(&key.to_string());
+            return CurrentLyrics::online(entry, key, &online.cached(&key)?.found, offset, None);
         }
         let (id, track) = self.catalog.queued(queued)?;
         let key = track.key;
@@ -1114,24 +1111,26 @@ impl Core {
             }
             return None;
         };
-        if let Some(lyrics) = lyrics.filter(|lines| lines.is_synced()) {
-            let offset = self.data.lyric_offset(&key.to_string());
-            return Some(CurrentLyrics::new(entry, key, &lyrics, offset, self.lyrics_local_only));
-        }
+        let offset = self.data.lyric_offset(&key.to_string());
         if !self.lyrics_local_only
             && let Some(online) = self.online_lyrics.as_mut()
         {
-            if let Some(fetched) = online.synced(&key) {
-                let offset = self.data.lyric_offset(&key.to_string());
-                return Some(CurrentLyrics::fetched(entry, key, &fetched, offset, lyrics.is_some()));
-            }
-            online.want(key, || Some(LyricsQuery::for_track(self.catalog.library(), track)), Urgency::Now);
+            online.want(key, || Some(LyricsQuery::for_track(library, track)), Urgency::Now);
             self.state_dirty = true;
+            if let Some(answer) = online.cached(&key)
+                && let Some(display) =
+                    CurrentLyrics::online(entry, key, &answer.found, offset, lyrics.as_ref().map(|l| l.is_synced()))
+            {
+                return Some(display);
+            }
         }
-        lyrics.map(|lines| CurrentLyrics::new(entry, key, &lines, 0, self.lyrics_local_only))
+        lyrics.map(|lines| {
+            let offset = if lines.is_synced() { offset } else { 0 };
+            CurrentLyrics::new(entry, key, &lines, offset, self.lyrics_local_only)
+        })
     }
 
-    /// Asks LRCLIB ahead for the next track if it lacks synced lyrics.
+    /// Asks LRCLIB ahead for the next track in automatic mode.
     fn want_next_lyrics(&mut self) {
         let Some(index) = self.shown_index().and_then(|shown| {
             let current = self.queue.current_index()?;
@@ -1140,12 +1139,9 @@ impl Core {
             return;
         };
         let Some(queued) = self.queue.track(index) else { return };
-        let Some((id, track)) = self.catalog.queued(queued) else { return };
+        let Some((_, track)) = self.catalog.queued(queued) else { return };
         let key = track.key;
-        if self.lyrics.is_none()
-            || !needs_synced_lyrics(self.lyrics.as_ref(), self.catalog.library(), id)
-            || self.data.local_lyrics_only(&queued.key)
-        {
+        if self.lyrics.is_none() || self.data.local_lyrics_only(&queued.key) {
             return;
         }
         if let Some(online) = self.online_lyrics.as_mut() {
@@ -1174,8 +1170,8 @@ impl Core {
             (remote.key(), LyricsQuery::for_stream(remote))
         } else {
             let Some((id, track)) = self.catalog.queued(queued) else { return };
-            if !needs_synced_lyrics(self.lyrics.as_ref(), self.catalog.library(), id) {
-                self.notice(tr("player-lyrics-existing").into());
+            if self.lyrics_local_only {
+                self.notice(tr("player-lyrics-local").into());
                 return;
             }
             (track.key, self.lyrics_query(id))

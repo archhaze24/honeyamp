@@ -168,7 +168,7 @@ What honeyamp learns from the music folders is kept in its cache folder (`~/Libr
   window), made when the cover first shows; the colour of each cover goes into the index;
 - `waveforms/`: the waveform of each track for the seek bar, about 12 KB per track, made when the track first plays.
   It also tells the track's peak, which the [loudness](playback.md#loudness) of Opus files needs;
-- `lyrics-lrclib/`: what [LRCLIB](playback.md#lyrics-from-lrclib) answered for tracks without local synced lyrics, one
+- `lyrics-lrclib/`: what [LRCLIB](playback.md#lyrics-from-lrclib) returned, one
   small file per track, also when it had nothing;
 - `artist-pictures/`: the [artist pictures](browsing.md#artist-pictures), about 50 KB each, and a note for the
   artists without one.

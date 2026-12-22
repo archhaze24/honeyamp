@@ -320,6 +320,7 @@ pub struct MainWindow {
     lyrics_track: Option<(AlbumKey, usize, SharedString)>,
     /// Shows that the track has no lyrics after a moment; replaced by new lyrics.
     lyrics_note_timer: Option<Task<()>>,
+    lyrics_instrumental: bool,
     /// Whether local or online lyrics are still being looked up.
     lyrics_fetching: bool,
     /// Tells the player where the listener is a moment after the last change.
@@ -657,6 +658,7 @@ impl MainWindow {
             shown_track: None,
             lyrics_track: None,
             lyrics_note_timer: None,
+            lyrics_instrumental: false,
             lyrics_fetching: false,
             save_timer: None,
             _quit_flush: None,

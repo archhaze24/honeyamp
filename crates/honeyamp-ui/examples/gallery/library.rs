@@ -123,7 +123,7 @@ fn parse_lrc(text: &str) -> Vec<LyricLine> {
             rest = stamp.1;
         }
         for time in times {
-            lines.push(LyricLine { time, text: rest.trim().to_string().into() });
+            lines.push(LyricLine::new(time, rest.trim().to_string()));
         }
     }
     lines.sort_by(|a, b| a.time.total_cmp(&b.time));

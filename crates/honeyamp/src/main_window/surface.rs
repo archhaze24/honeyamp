@@ -660,7 +660,15 @@ impl MainWindow {
     /// seconds; the current line follows [`MainWindow::set_position`]. No lines hide
     /// the lyrics, and so do lines without words (an instrumental's `.lrc` that only
     /// says so).
-    pub fn set_lyrics(&mut self, lines: Vec<LyricLine>, position: f32, plain: bool, cx: &mut Context<Self>) {
+    pub fn set_lyrics(
+        &mut self,
+        lines: Vec<LyricLine>,
+        position: f32,
+        plain: bool,
+        instrumental: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.lyrics_instrumental = instrumental;
         let lines = if has_words(&lines) { lines } else { Vec::new() };
         let none = lines.is_empty();
         let changed = self.lyrics_track != self.shown_track;
@@ -719,9 +727,10 @@ impl MainWindow {
 
     /// Shows or hides the line that says the track has no lyrics.
     fn show_lyrics_note(&mut self, shown: bool, cx: &mut Context<Self>) {
-        let note = shown.then(|| SharedString::from(honeyamp_i18n::tr(NO_LYRICS)));
-        self.screen.update(cx, |screen, cx| screen.set_lyrics_note(note, cx));
-        self.now_playing.update(cx, |view, cx| view.set_no_lyrics(shown, cx));
+        let key = if self.lyrics_instrumental { "app-instrumental" } else { NO_LYRICS };
+        let note = shown.then(|| SharedString::from(honeyamp_i18n::tr(key)));
+        self.screen.update(cx, |screen, cx| screen.set_lyrics_note(note.clone(), cx));
+        self.now_playing.update(cx, |view, cx| view.set_no_lyrics(note, cx));
     }
 }
 

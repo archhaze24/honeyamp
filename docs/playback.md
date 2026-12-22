@@ -245,7 +245,7 @@ line to play from it. [Copy a line](keyboard.md#copying-titles-and-lyrics) with 
 If you have local words and the online ones are wrong, right-click the lyrics and choose **Use local lyrics**, or run
 `:lyrics-source local`. Honeyamp remembers the choice for this track, even after a restart.
 Choose **Use automatic lyrics** or run `:lyrics-source auto` to let it use synced lyrics from LRCLIB again.
-In local mode, playback skips online lookups for this track. A manual fetch or cache build can
+In local mode, playback skips online lookups for this track. An album fetch or cache build can
 still update the cache. Turning the network off alone leaves cached lyrics available.
 
 Lyrics early or late? In the grid, an open album or the lyrics, press `>` to show synced lyrics 0.1 seconds later
@@ -292,27 +292,32 @@ first. `f` also returns to the grid.
 
 ### Lyrics from LRCLIB
 
-For tracks without local synced lyrics, honeyamp asks [LRCLIB](https://lrclib.net), a free and open database of synced
+In automatic mode, honeyamp asks [LRCLIB](https://lrclib.net), a free and open database of synced
 lyrics, when the [network](configuration.md#network) is on and you have allowed LRCLIB in Settings → Plugins.
-For local files, honeyamp also looks up the next track in advance. For streaming services, it looks up only the
-current track, using its artist, title, album and duration. To prevent the first request, turn off LRCLIB in
-Settings → Plugins before playing the stream. During playback, `:lyrics-source local` hides LRCLIB lyrics and
-stops future lookups for the playing track. It cannot recall a request already sent. Use `:lyrics-source auto`
+For local files, it checks the current and next track even if you have a synced `.lrc` file. For streaming services, it looks up only the
+current track. Requests include the artist, title, album and duration. To prevent all requests, turn off LRCLIB
+in Settings → Plugins before starting playback. Cached lyrics remain available for local files.
+For a stream or a file with its own lyrics, `:lyrics-source local` hides LRCLIB lyrics and
+stops automatic lookups for the playing track. It cannot recall a request already sent. Use `:lyrics-source auto`
 to resume automatic lookups.
 
 Synced lyrics appear like those of a `.lrc` file, offset and the output delay included, with a faint "Lyrics from
 LRCLIB" in the corner of the left panel's lyrics. A track whose answer is still on its way waits a few seconds
 before it says it has no lyrics.
 
-- Local synced lyrics always win. For local files, honeyamp keeps plain local text until a synced version is available. For a stream, it can also show plain lyrics from LRCLIB if no synced version is available.
+- LRCLIB can send a Lyricsfile, a format that supports timing for each word. Honeyamp gives it priority over
+  local files and tags, even when it marks the track as instrumental. In both views, words or syllables light up
+  as they are sung. Overlapping voices stay highlighted together. Lines without word timings light up as a whole.
+- Without a usable Lyricsfile, synced local lyrics come first, then synced lyrics from LRCLIB, then local plain
+  text and finally plain text from LRCLIB.
 - A track matches when its title and artist agree with LRCLIB's, ignoring case, punctuation and different Unicode
   spellings of the same letter, and its length is within two seconds. For "A feat. B" (or "A & B") the first artist
-  is enough, and is searched for alone when the whole credit finds nothing. Of several matches the closest length
-  wins; the album only breaks a tie, so a single that appears on a compilation still finds its lyrics.
-- The answers are kept in honeyamp's cache ([The cache](library.md#the-cache)), never in the music folders. Lyrics
-  found are kept for good; "nothing found" and plain-only answers are asked again after a week, instrumental tracks
+  is enough, and is searched for alone when the whole credit finds nothing. Search prefers Lyricsfiles with word timings,
+  then other Lyricsfiles, then synced LRC. For equal formats, the closest length wins and the album breaks ties.
+- The answers stay in [the cache](library.md#the-cache), outside your music folders. Honeyamp keeps synced lyrics
+  and retries "nothing found" and plain-only answers after a week, instrumental tracks
   after three months, and a request that got no answer (no connection) after a quarter of an hour.
 - LRCLIB is asked at most once a second.
-- `:lyrics-fetch` asks again for the playing track, even when it found nothing before; `:lyrics-fetch album` asks
+- `:lyrics-fetch` asks again for the playing track in automatic mode, even when it found nothing before; `:lyrics-fetch album` asks
   for every track of the selected album without local synced lyrics, and a note says how many were found.
 - The search popup and filter use local lyrics only.

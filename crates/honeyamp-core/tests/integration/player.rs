@@ -967,6 +967,17 @@ struct FakeLrclib {
     queried: Condvar,
 }
 
+impl FakeLrclib {
+    fn wait_for(&self, title: &str) {
+        let asked = self.asked.lock().unwrap();
+        let (asked, _) = self
+            .queried
+            .wait_timeout_while(asked, common::patience(), |urls| !urls.iter().any(|url| url.contains(title)))
+            .unwrap();
+        assert!(asked.iter().any(|url| url.contains(title)), "{asked:?}");
+    }
+}
+
 impl Http for FakeLrclib {
     fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
         self.asked.lock().expect("lock").push(url.to_string());
@@ -1026,11 +1037,46 @@ fn plain_lyrics_are_searchable_without_a_seek_and_give_way_to_synced_lyrics() {
     h.wait("album already synced", |h| {
         h.events.iter().any(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("every track of Copper Lake")))
     });
-    assert!(!lrclib.asked.lock().expect("lock").iter().any(|url| url.contains("Charlie%202")));
+    lrclib.wait_for("Charlie%202");
     h.player.command(Command::Network(Switch::Off)).expect("a player command");
     h.player.send(Request::Play(Target::Album(h.album("Copper Lake"))));
     audio.advance(&mut h, 1);
     h.wait("cached synced lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::Lrclib));
+}
+
+#[test]
+fn cached_lyricsfile_beats_synced_sidecar_offline_until_local_is_selected() {
+    require_encoders!();
+    let fixture = Fixture::new(1_500);
+    let mut config = fixture.config();
+    config.network.enabled = false;
+    let (mut options, mut audio) = fixture.manual_options(config);
+    let http = Arc::new(FakeLrclib::default());
+    options.http = Some(http.clone());
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    let track = h.track("Bravo 1");
+    let dir = fixture.cache.join("lyrics-lrclib");
+    fs::create_dir_all(&dir).unwrap();
+    let stored = serde_json::json!({
+        "version":1,"source":"lrclib","fetched_at":1,"outcome":"lyricsfile",
+        "lyricsfile":{"version":"1.0","metadata":{"title":"Bravo 1","artist":"Tin Foxes"},
+            "lines":[{"text":"Richer","start_ms":100,"words":[{"text":"Richer","start_ms":100}]}]}
+    });
+    fs::write(dir.join(format!("{}.json", track.to_string().replacen(':', "-", 1))), stored.to_string()).unwrap();
+    h.player.send(Request::Play(Target::Track(track)));
+    audio.advance(&mut h, 1);
+    let rich = |h: &Harness| {
+        h.lyrics
+            .as_ref()
+            .is_some_and(|l| l.source == LyricsSource::Lrclib && l.has_local && l.lines[0].words.len() == 1)
+    };
+    h.wait("cached Lyricsfile", rich);
+    h.player.command(Command::LyricsSource(LyricsChoice::Local)).unwrap();
+    h.wait("local LRC", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::File && l.is_synced()));
+    h.player.command(Command::LyricsSource(LyricsChoice::Auto)).unwrap();
+    h.wait("cached Lyricsfile restored", rich);
+    assert!(http.asked.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -1069,7 +1115,7 @@ fn lyrics_source_survives_restart_and_can_restore_the_cached_version() {
     h.player.shutdown();
     let (mut h, _) = start();
     h.wait("restored auto", |h| h.lyrics.as_ref().is_some_and(|l| !l.local_only && l.source == LyricsSource::Lrclib));
-    assert_eq!(http.asked.lock().expect("lock").len(), 1);
+    assert_eq!(http.asked.lock().unwrap().iter().filter(|url| url.contains("Charlie%201")).count(), 1);
 }
 
 #[test]
@@ -1084,13 +1130,11 @@ fn lyrics_are_requested_for_the_next_song_queued_after_playback_starts() {
     h.player.send(Request::Selection(vec![Target::Track(h.track("Charlie 2"))], None));
     audio.advance(&mut h, 1);
     h.wait("playing with local lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.lines[0].text == "Evening"));
-    assert!(http.asked.lock().expect("lock").is_empty());
+    assert!(!http.asked.lock().unwrap().iter().any(|url| url.contains("Charlie%201")));
 
     h.player.send(Request::Enqueue(Target::Track(h.track("Charlie 1")), Placement::End));
     h.wait("new next song", |h| h.queue_titles().len() == 2);
-    let asked = http.asked.lock().expect("lock");
-    let (asked, _) = http.queried.wait_timeout_while(asked, common::patience(), |urls| urls.is_empty()).expect("wait");
-    assert!(asked.iter().any(|url| url.contains("Charlie%201")), "{asked:?}");
+    http.wait_for("Charlie%201");
     assert_eq!(h.now(), Some("Charlie 2"));
 }
 
@@ -1123,7 +1167,7 @@ fn local_lyrics_source_blocks_playback_and_preview_lookups_even_if_the_file_empt
     h.player.command(Command::Rescan).expect("rescan");
     h.wait("words gone", |h| h.lyrics.is_none() && h.state.lyrics_local_only);
     assert!(!h.state.lyrics_fetching);
-    assert!(http.asked.lock().expect("lock").is_empty());
+    assert!(!http.asked.lock().unwrap().iter().any(|url| url.contains("Charlie%202")));
     h.player.command(Command::LyricsSource(LyricsChoice::Auto)).expect("auto");
     h.wait("lookup enabled", |h| !h.state.lyrics_local_only && h.state.lyrics_fetching);
     h.player.command(Command::LyricsSource(LyricsChoice::Local)).expect("local");
@@ -1226,11 +1270,11 @@ fn tracks_without_an_lrc_get_their_lyrics_from_lrclib() {
     }
     assert!(cached >= 1);
 
-    // A track with an .lrc file keeps its own, and LRCLIB is not asked for it.
+    // A synced sidecar remains visible during an automatic Lyricsfile lookup.
     h.player.send(Request::Play(Target::Album(h.album("Blue Harbor"))));
     audio.advance(&mut h, 1);
     h.wait("the file's lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::File));
-    assert!(!lrclib.asked.lock().expect("lock").iter().any(|u| u.contains("Bravo%201")));
+    lrclib.wait_for("Bravo%201");
 
     // Off, nothing is asked.
     h.player.command(Command::Network(Switch::Off)).expect("a player command");

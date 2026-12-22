@@ -982,7 +982,7 @@ pub(crate) struct NowPlayingView {
     /// Whether the format chip is shown; hidden at first.
     format_shown: bool,
     /// Whether the track turned out to have no lyrics: a quiet line says so.
-    no_lyrics: bool,
+    no_lyrics: Option<SharedString>,
     /// Where the lyrics come from, when not from the track's own file.
     lyrics_credit: Option<SharedString>,
     focus: FocusHandle,
@@ -1008,7 +1008,7 @@ impl NowPlayingView {
             fades: PanelFades::new(&PanelTrack::plain(honeyamp_i18n::tr("ui-nothing-playing"), NOTHING_PLAYING)),
             lyrics,
             format_shown: false,
-            no_lyrics: false,
+            no_lyrics: None,
             lyrics_credit: None,
             focus: cx.focus_handle(),
             link_cursor: 0,
@@ -1026,10 +1026,10 @@ impl NowPlayingView {
 
     /// Says whether the playing track has no lyrics.
     pub(super) fn no_lyrics(&self) -> bool {
-        self.no_lyrics
+        self.no_lyrics.is_some()
     }
 
-    pub(crate) fn set_no_lyrics(&mut self, no_lyrics: bool, cx: &mut Context<Self>) {
+    pub(crate) fn set_no_lyrics(&mut self, no_lyrics: Option<SharedString>, cx: &mut Context<Self>) {
         if self.no_lyrics != no_lyrics {
             self.no_lyrics = no_lyrics;
             cx.notify();
@@ -1214,7 +1214,7 @@ impl Render for NowPlayingView {
             panel
                 .fades(fades)
                 .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
-                .note((self.no_lyrics && self.shown.is_some()).then(|| honeyamp_i18n::tr("app-no-lyrics").into()))
+                .note(self.no_lyrics.clone().filter(|_| self.shown.is_some()))
                 .credit(self.lyrics_credit.clone().filter(|_| has_lyrics))
                 .link_cursor(focused.then_some(self.link_cursor))
                 .web_links(web_links, |url, _, cx| cx.open_url(url))
