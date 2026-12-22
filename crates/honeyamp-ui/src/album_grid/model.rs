@@ -2559,8 +2559,8 @@ impl Model {
                 }
                 if !same {
                     panel.shown_at = now;
-                    // The panel stays under the row: only its notch moves to the new tile,
-                    // with the panel's own motion.
+                    // The new cover, notch and background start together.
+                    panel.tint.follow_panel(self.albums[album].colors, now, progress);
                     let from = panel.notch_column(now, before.cols);
                     panel.notch = clock.tween_at(now, from, (album % before.cols) as f32, Motion::PANEL);
                 }
@@ -3428,6 +3428,28 @@ mod tests {
         model.open(AlbumKey(3), details(3), &clock, Time(3.2));
         assert_eq!(model.panels.len(), 1);
         assert_eq!(model.take_events(), vec![GridEvent::Closed(AlbumKey(2))]);
+    }
+
+    #[test]
+    fn a_neighbour_tints_the_panel_immediately_and_reverses_from_the_drawn_colour() {
+        let (mut model, mut clock) = grid();
+        let red = CoverColors::single(Rgb::hex(0xdc3420));
+        let blue = CoverColors::single(Rgb::hex(0x3074d8));
+        model.set_colors(AlbumKey(1), red);
+        model.set_colors(AlbumKey(2), blue);
+        let tint = |model: &Model, now| model.open_panel().unwrap().tint.at(now);
+        model.open(AlbumKey(1), details(8), &clock, Time(1.0));
+        model.open(AlbumKey(2), details(8), &clock, Time(2.0));
+        model.prepare(Time(2.04), WIDTH, HEIGHT, 0.0, &clock);
+        let middle = tint(&model, Time(2.04));
+        assert_ne!(middle, red);
+        assert_ne!(middle, blue);
+        model.open(AlbumKey(1), details(8), &clock, Time(2.04));
+        assert_eq!(tint(&model, Time(2.04)), middle);
+        assert_eq!(tint(&model, Time(2.41)), red);
+        clock.set_reduce_motion(true);
+        model.open(AlbumKey(2), details(8), &clock, Time(3.0));
+        assert_eq!(tint(&model, Time(3.0)), blue);
     }
 
     #[test]

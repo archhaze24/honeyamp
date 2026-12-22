@@ -159,6 +159,15 @@ impl CoverGlide {
         self.to
     }
 
+    /// An explicit panel change follows the panel's own timeline, including
+    /// when a second selection interrupts the first transition.
+    pub(crate) fn follow_panel(&mut self, colors: CoverColors, now: Time, progress: Tween) {
+        let current = self.at(now);
+        self.from = current;
+        self.to = colors;
+        self.progress = if current == colors { Tween::fixed(1.0) } else { progress };
+    }
+
     /// Heads for `colors` from wherever the colours are at `now`, after the delay.
     pub fn head_for(&mut self, colors: CoverColors, clock: &Clock, now: Time) {
         if colors == self.to {
