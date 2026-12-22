@@ -462,7 +462,7 @@
       "trigger": "The user sets the animation rate in the palette.",
       "state": "Command palette.",
       "response": "The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects. Instrumental strings follow the visual rate, 60 fps by default.",
-      "check": "Over three seconds with lyric fill, each effect should request about 90 updates, or about 36 at 12 fps. Requests should stop after the pause fade.",
+      "check": "Over three seconds with lyric fill, each marker should request about 90 updates, or about 36 at 12 fps. On an instrumental track, :fps visual 15 should give the strings about 45 updates even while the player bar redraws faster. Requests should stop after the pause fade.",
       "keys": ":fps · :fps markers 15 · :fps marquee 30",
       "commands": [
         "fps"

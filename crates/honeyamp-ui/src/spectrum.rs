@@ -351,18 +351,22 @@ pub(crate) fn playing_levels(
     what: &'static str,
     tick: &crate::power::PlayingTick,
 ) -> Option<Levels> {
+    paced_levels(window, cx, what, Pace::Playing, tick.due(window, cx))
+}
+
+pub(crate) fn paced_levels(window: &Window, cx: &App, what: &'static str, pace: Pace, due: bool) -> Option<Levels> {
     if Clock::global(cx).reduce_motion() {
         return Some(Levels::REST);
     }
-    if tick.due(window, cx) {
-        return Some(levels(window, cx, what, Pace::Playing));
+    if due {
+        return Some(levels(window, cx, what, pace));
     }
     // A faster reminder can displace ours, or Play can wake a resting
     // meter in the same tick. Leave a settled, paused view asleep.
     if let Some(engine) = cx.try_global::<Engine>()
         && (engine.asked.get().is_none() || engine.meter.borrow().is_active())
     {
-        crate::power::request_frame(window, cx, Pace::Playing);
+        crate::power::request_frame(window, cx, pace);
     }
     None
 }

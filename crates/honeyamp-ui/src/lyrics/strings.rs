@@ -57,6 +57,8 @@ impl RenderOnce for Mark {
 
 #[derive(Default)]
 struct Strings {
+    tick: crate::power::PlayingTick,
+    live: f32,
     last: Time,
     previous: spectrum::Analysis,
     impulse: [f32; 3],
@@ -110,9 +112,18 @@ impl Strings {
 impl Render for Strings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::sample(window, cx);
-        let levels = spectrum::levels(window, cx, "instrumental strings", spectrum::Pace::Visual);
-        let live = levels.live;
-        self.advance(frame.now, levels);
+        let pace = spectrum::Pace::Visual;
+        // Other views can repaint the window faster than the requested visual rate.
+        // At native refresh, a second timer would drop frames on small timing jitter.
+        let native = window.refresh_interval(cx).is_some_and(|period| {
+            crate::power::rate(window, cx, pace).is_none_or(|fps| period.as_secs_f64() * f64::from(fps) >= 0.99)
+        });
+        let due = native || self.tick.due_at(window, cx, pace);
+        if let Some(levels) = spectrum::paced_levels(window, cx, "instrumental strings", pace, due) {
+            self.live = levels.live;
+            self.advance(frame.now, levels);
+        }
+        let live = self.live;
         let phase = self.phase;
         let energy = self.energy.map(|value| value * live);
         let ink = frame.palette.accent_soft;

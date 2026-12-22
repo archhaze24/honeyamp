@@ -385,7 +385,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Response** The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects. Instrumental strings follow the visual rate, 60 fps by default.
 
-**Check** Over three seconds with lyric fill, each effect should request about 90 updates, or about 36 at 12 fps. Requests should stop after the pause fade.
+**Check** Over three seconds with lyric fill, each marker should request about 90 updates, or about 36 at 12 fps. On an instrumental track, :fps visual 15 should give the strings about 45 updates even while the player bar redraws faster. Requests should stop after the pause fade.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2515) · [fps](commands.md#fps) · [Settings](settings.md)
 
