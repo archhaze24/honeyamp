@@ -191,7 +191,7 @@ Motion without a recording · Panel follows gesture
 
 **Response** Playback jumps to the line and lyrics resume following the music.
 
-**Check** On pause the selected line lights up, even at its first instant. Clicking an untimed line leaves playback unchanged.
+**Check** On pause the selected line grows without filling its words. Clicking an untimed line leaves playback unchanged.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L863)
 
@@ -209,7 +209,7 @@ Motion without a recording · Panel follows gesture
 
 **Response** The position indicator jumps to the line's start. Paused playback stays paused.
 
-**Check** On pause the selected line lights up and the previous line fades. Plain text cannot trigger seeking.
+**Check** On pause the selected line grows and the previous line fades. The word fill starts empty. Plain text cannot trigger seeking.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L853) · [activate](commands.md#activate) · [Playback and audio](playback.md) · [Route 06](routes.md#route-06)
 
@@ -511,7 +511,7 @@ Motion without a recording · Panel follows gesture
 
 **Response** After the last voice ends, three dots light up in sequence. The next line replaces them.
 
-**Check** After a stretched final word finishes filling, the line stays lit for two seconds before an inferred break. The dots count down to the next vocal or the end of the track. A blank line prevents a second countdown.
+**Check** After a stretched final word finishes filling, the line stays lit for one second before an inferred break. The dots count down to the next vocal or the end of the track. A blank line prevents a second countdown.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L323)
 
@@ -947,7 +947,7 @@ Motion without a recording · Track change
 
 **Response** The fill freezes. Seeking recalculates the fraction of each segment for both voices.
 
-**Check** At a line start only the selected line lights up unless voices overlap. Midword pauses keep the partial fill. Playback resumes from that position.
+**Check** At a line start the selected line is bold with no word fill. The previous line loses its tint unless it is still being sung. Midword pauses keep the partial fill.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1255)
 

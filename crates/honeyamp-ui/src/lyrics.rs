@@ -671,7 +671,7 @@ impl LyricsFrame {
         if self.paused && frozen.is_none() {
             // At an exact seek there is no elapsed time to advance the fill.
             if self.current == Some(index) && (self.position - line.time).abs() <= 0.0005 {
-                looks.bright = self.sung;
+                looks.bright = looks.dim;
                 return false;
             }
             if self.current != Some(index) && line.end.is_some_and(|end| end <= self.position + 0.0005) {
@@ -2571,7 +2571,7 @@ mod tests {
     }
 
     #[test]
-    fn paused_boundary_highlights_the_selected_line_and_never_the_previous_tail() {
+    fn paused_boundary_leaves_the_new_line_unfilled_and_clears_the_previous_tail() {
         let mut frame = LyricsFrame {
             paused: true,
             fading: Vec::new(),
@@ -2598,9 +2598,10 @@ mod tests {
             line.words.push(LyricWord { until: 2, start, end: start + 1.0 });
             for position in [1.9999, 2.0, 2.0001] {
                 frame.position = position;
+                looks.bright = gpui::rgb(0xffffff);
                 frame.apply_words(i, &line, f32::from(i == 1), &mut looks);
                 assert!(looks.sweep.is_none());
-                assert_eq!(looks.bright, if i == 1 { frame.sung } else { looks.dim });
+                assert_eq!(looks.bright, looks.dim);
             }
             if i == 1 {
                 frame.position = 2.5;

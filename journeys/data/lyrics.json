@@ -291,7 +291,7 @@
       "trigger": "The user presses Enter on a timestamped line.",
       "state": "Lyrics cursor.",
       "response": "The position indicator jumps to the line's start. Paused playback stays paused.",
-      "check": "On pause the selected line lights up and the previous line fades. Plain text cannot trigger seeking.",
+      "check": "On pause the selected line grows and the previous line fades. The word fill starts empty. Plain text cannot trigger seeking.",
       "keys": "Enter",
       "commands": [
         "activate"
@@ -450,7 +450,7 @@
       "trigger": "The user clicks a timestamped line.",
       "state": "Line under the pointer.",
       "response": "Playback jumps to the line and lyrics resume following the music.",
-      "check": "On pause the selected line lights up, even at its first instant. Clicking an untimed line leaves playback unchanged.",
+      "check": "On pause the selected line grows without filling its words. Clicking an untimed line leaves playback unchanged.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L863",
       "clips": [
@@ -773,7 +773,7 @@
       "trigger": "Lyrics contain a blank line, ♪ or a gap of at least five seconds between Lyricsfile parts.",
       "state": "Timed lyrics.",
       "response": "After the last voice ends, three dots light up in sequence. The next line replaces them.",
-      "check": "After a stretched final word finishes filling, the line stays lit for two seconds before an inferred break. The dots count down to the next vocal or the end of the track. A blank line prevents a second countdown.",
+      "check": "After a stretched final word finishes filling, the line stays lit for one second before an inferred break. The dots count down to the next vocal or the end of the track. A blank line prevents a second countdown.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L323",
       "clips": [
@@ -1039,7 +1039,7 @@
       "trigger": "The user pauses and selects a new time.",
       "state": "Automatic source selection.",
       "response": "The fill freezes. Seeking recalculates the fraction of each segment for both voices.",
-      "check": "At a line start only the selected line lights up unless voices overlap. Midword pauses keep the partial fill. Playback resumes from that position.",
+      "check": "At a line start the selected line is bold with no word fill. The previous line loses its tint unless it is still being sung. Midword pauses keep the partial fill.",
       "keys": "Space",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1255",

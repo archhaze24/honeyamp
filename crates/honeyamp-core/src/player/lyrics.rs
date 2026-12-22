@@ -327,7 +327,7 @@ fn restore_breaks(lines: &mut [LyricLine], file: &Lyricsfile) {
         let Some(end) = line.end else { continue };
         let Some(last) = line.words.iter().map(|word| word.end).max() else { continue };
         // Let the listener read the completed line before the dots take over.
-        let held = last.saturating_add(Duration::from_secs(2));
+        let held = last.saturating_add(Duration::from_secs(1));
         if end.saturating_sub(held) < Duration::from_secs(5)
             || after.first().is_some_and(|next| end > next.time)
             || source.words.last().is_some_and(|word| word.end_ms.is_some())
@@ -495,8 +495,9 @@ mod tests {
         let ms = Duration::from_millis;
         let lyrics = show(&file);
         assert_eq!(lyrics.lines[0].words[1].end, ms(3500));
-        assert_eq!(lyrics.line_at(ms(5499)), Some(0));
-        assert_eq!(lyrics.lines[0].end, Some(ms(5500)));
+        assert_eq!(lyrics.line_at(ms(4499)), Some(0));
+        assert_eq!(lyrics.lines[0].end, Some(ms(4500)));
+        assert_eq!(lyrics.line_at(ms(4500)), None);
         assert_eq!(lyrics.line_at(ms(61000)), None);
         assert_eq!(lyrics.lines[1].time, ms(79500));
         assert_eq!(lyrics.lines[1].words[0].start, ms(79500));
@@ -511,6 +512,6 @@ mod tests {
         assert_eq!(show(&file).lines[0].end, Some(ms(60500)));
         file.lines.truncate(1);
         file.lines[0].words[1].end_ms = None;
-        assert_eq!(show(&file).lines[0].end, Some(ms(5500)));
+        assert_eq!(show(&file).lines[0].end, Some(ms(4500)));
     }
 }
