@@ -138,17 +138,32 @@ pub(super) fn render(
         .gap_3()
         .child(div().text_size(px(text::TITLE.size)).child(form.title.clone()));
     for (i, (field, input)) in form.fields.iter().zip(&loc.native.fields).enumerate() {
-        let selected = loc.cursor == i || input.read(cx).focus_handle(cx).is_focused(window);
-        let focus = focus_fade(("source-field", i), selected, window, cx);
+        let focus = focus_fade(("source-field", i), loc.cursor == i, window, cx);
+        let owner = owner.clone();
+        let target = input.clone();
         body = body.child(div().text_color(p.text_2).child(field.label.clone())).child(
             div()
                 .h(px(36.))
+                .line_height(px(34.))
                 .w_full()
                 .flex_none()
                 .px_2()
                 .rounded_md()
                 .border_1()
                 .border_color(mix(p.white(0.1), p.accent, focus))
+                .cursor(CursorStyle::IBeam)
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    owner.update(cx, |main, cx| {
+                        if let Some(loc) = main.source.current.as_mut()
+                            && main.source.active
+                            && loc.native.fields.get(i) == Some(&target)
+                        {
+                            loc.cursor = i;
+                            window.focus(&target.read(cx).focus_handle(cx), cx);
+                            main.center.update(cx, |_, cx| cx.notify());
+                        }
+                    });
+                })
                 .child(input.clone()),
         );
     }

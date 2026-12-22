@@ -131,9 +131,16 @@ impl ScrollMotion {
     }
 }
 
+struct RowChange {
+    offset: f32,
+    /// Distance still to clear before a restored entry can appear, in row pitches.
+    reveal: f32,
+}
+
 /// An album's track list in a panel, with the keyboard's place in it.
 pub(super) struct AlbumBody {
-    row_offsets: HashMap<usize, f32>,
+    row_offsets: HashMap<usize, RowChange>,
+    height_offset: f32,
     pub row_motion: Tween,
     pub key: AlbumKey,
     pub details: AlbumDetails,
@@ -176,6 +183,7 @@ impl AlbumBody {
         let cursor = details.playing.unwrap_or(0).min(details.tracks.len().saturating_sub(1));
         Self {
             row_offsets: HashMap::new(),
+            height_offset: 0.0,
             row_motion: Tween::fixed(1.0),
             key,
             details,
@@ -191,13 +199,25 @@ impl AlbumBody {
     }
 
     pub fn row_offset(&self, row: usize, now: Time) -> f32 {
-        self.row_offsets.get(&row).copied().unwrap_or_default() * (1.0 - self.row_motion.value(now))
+        self.row_offsets.get(&row).map_or(0.0, |change| change.offset * (1.0 - self.row_motion.value(now)))
+    }
+
+    pub fn row_opacity(&self, row: usize, now: Time) -> f32 {
+        let Some(change) = self.row_offsets.get(&row) else { return 1.0 };
+        // The cover has seven pixels of padding on each side in a 50 px row.
+        // Fade in over the last six pixels, once the two covers are clear.
+        (1.0 - change.reveal * (1.0 - self.row_motion.value(now)) / 0.12).max(0.0)
+    }
+
+    fn extra_rows(&self, now: Time) -> f32 {
+        self.height_offset * (1.0 - self.row_motion.value(now))
     }
 
     fn reorder(&mut self, next: &AlbumDetails, clock: &Clock, now: Time) {
         let old = &self.details.tracks;
         if clock.reduce_motion() {
             self.row_offsets.clear();
+            self.height_offset = 0.0;
             self.row_motion = Tween::fixed(1.0);
             return;
         }
@@ -214,22 +234,42 @@ impl AlbumBody {
         let start = if moving { 0 } else { prefix };
         // Playlist IDs identify occurrences, even for two copies of one song.
         let origins: HashMap<_, _> = old.iter().enumerate().skip(start).map(|(i, track)| (track.id, i)).collect();
+        let mut inserted = Vec::new();
+        let remaining = 1.0 - self.row_motion.value(now);
+        let mut travel = 0.0_f32;
         self.row_offsets = next
             .tracks
             .iter()
             .enumerate()
             .skip(start)
             .filter_map(|(i, track)| {
-                let &from = origins.get(&track.id)?;
-                let remaining = if moving { self.row_offset(from, now) } else { 0.0 };
-                let mut offset = (from as f32 - i as f32) + remaining;
+                let Some(&from) = origins.get(&track.id) else {
+                    inserted.push(i);
+                    return None;
+                };
+                let mut offset = from as f32 - i as f32;
+                let mut reveal = 0.0;
+                if moving && let Some(previous) = self.row_offsets.get(&from) {
+                    offset += previous.offset * remaining;
+                    reveal = previous.reveal * remaining;
+                }
                 if old.len() != next.tracks.len() && !moving {
                     let margin = Self::EDIT_MARGIN as f32;
                     offset = offset.clamp(-margin, margin);
                 }
-                (offset.abs() > 0.001).then_some((i, offset))
+                travel = travel.max(offset.abs());
+                (offset.abs() > 0.001 || reveal > 0.0).then_some((i, RowChange { offset, reveal }))
             })
             .collect();
+        // Keep the bottom edge with the moving rows, including a quick undo.
+        let margin = Self::EDIT_MARGIN as f32;
+        self.height_offset =
+            (old.len() as f32 - next.tracks.len() as f32 + self.extra_rows(now)).clamp(-margin, margin);
+        if travel > 0.001 {
+            for i in inserted {
+                self.row_offsets.insert(i, RowChange { offset: 0.0, reveal: travel });
+            }
+        }
         self.row_motion = if self.row_offsets.is_empty() {
             Tween::fixed(1.0)
         } else {
@@ -432,10 +472,17 @@ impl Panel {
     pub fn heights(&self, now: Time, width: f32, row_gap: f32, viewport: f32) -> (f32, f32) {
         let rest = if self.closing { 0.0 } else { self.rest_height(width) + row_gap };
         let mut t = self.progress.value(now);
+        let mut current = rest;
         if self.content.is_playlist() {
             t = playlist_progress(t, rest - self.from_height, viewport);
+            if !self.closing
+                && let Content::Album(body) = &self.content
+                && !body.row_motion.done(now)
+            {
+                current += body.extra_rows(now) * body.geometry(width).pitch;
+            }
         }
-        (lerp(self.from_height, rest, t), rest)
+        (lerp(self.from_height, current, t), rest)
     }
 
     /// The album whose tracks the keyboard can walk: the album of the panel, or the
@@ -491,6 +538,17 @@ pub(super) struct Place {
 }
 
 impl Place {
+    pub const CAPTION_FADE: f32 = 12.0;
+
+    /// Keep a caption out of a neighbouring tile as covers change rows.
+    /// Fade it across the last few pixels of clear space on either side.
+    pub fn caption_clearance(self, other: Self, caption: f32) -> f32 {
+        let horizontal = (other.left - self.left - self.side).max(self.left - other.left - other.side);
+        let top = self.top + self.side;
+        let vertical = (other.top - top - caption).max(top - other.top - other.side - caption);
+        (horizontal.max(vertical) / Self::CAPTION_FADE).clamp(0.0, 1.0)
+    }
+
     /// The place `t` of the way from this one to `to`.
     fn towards(self, to: Place, t: f32) -> Place {
         Place { left: lerp(self.left, to.left, t), top: lerp(self.top, to.top, t), side: lerp(self.side, to.side, t) }
@@ -3411,6 +3469,22 @@ mod tests {
     }
 
     #[test]
+    fn a_wrapping_cover_only_hides_captions_in_its_path() {
+        let tile = Place { left: 20.0, top: 0.0, side: 140.0 };
+        let mut other = Place { left: 178.0, top: 80.0, side: 90.0 };
+        assert_eq!(tile.caption_clearance(other, 42.0), 1.0);
+        other.left = 166.0;
+        assert_eq!(tile.caption_clearance(other, 42.0), 0.5);
+        other.left = 120.0;
+        assert_eq!(tile.caption_clearance(other, 42.0), 0.0);
+        other.top = 188.0;
+        assert_eq!(tile.caption_clearance(other, 42.0), 0.5);
+        assert_eq!(other.caption_clearance(tile, 42.0), 1.0);
+        other.top = 202.0;
+        assert_eq!(tile.caption_clearance(other, 42.0), 1.0);
+    }
+
+    #[test]
     fn sidebar_preview_fills_the_live_width_and_reverses_without_reflow() {
         let (mut model, clock) = grid();
         for (frame, width) in [920.0, 1050.0, 914.5, WIDTH, 630.0, 507.0, WIDTH].into_iter().enumerate() {
@@ -3497,6 +3571,62 @@ mod tests {
         assert_eq!(body.row_offset(2, now), 0.0);
         assert!((body.row_offset(3, now) - (remaining - 1.0)).abs() < 0.001);
         assert_eq!(body.row_offset(3, Time(2.0)), 0.0);
+    }
+
+    #[test]
+    fn undo_waits_for_the_neighbour_to_clear_the_restored_entry() {
+        let clock = Clock::new();
+        let mut next = details(4);
+        next.layout = panel::PanelLayout::Playlist(Vec::new());
+        let mut body = AlbumBody::new(AlbumKey(1), next.clone(), Time(0.0));
+        let removed = next.tracks.remove(1);
+        body.reorder(&next, &clock, Time(1.0));
+        body.refresh(next.clone());
+        let now = Time(1.06);
+        let bottom = body.extra_rows(now);
+        assert!(bottom > 0.0 && bottom < 1.0);
+        assert_eq!(body.row_offset(2, now), bottom);
+        next.tracks.insert(1, removed);
+        body.reorder(&next, &clock, now);
+        body.refresh(next);
+        assert!((1.0 + body.extra_rows(now) - bottom).abs() < 0.001);
+        assert_eq!(body.row_opacity(1, now), 0.0);
+        assert_eq!(body.row_opacity(2, now), 1.0);
+        let mut fading = false;
+        for frame in 0..30 {
+            let now = Time(1.06 + frame as f64 * 0.01);
+            let opacity = body.row_opacity(1, now);
+            if body.row_offset(2, now) < -0.14 {
+                assert_eq!(opacity, 0.0);
+            }
+            fading |= opacity > 0.0 && opacity < 1.0;
+        }
+        assert!(fading);
+        assert_eq!(body.row_opacity(1, Time(2.0)), 1.0);
+        assert_eq!(body.extra_rows(Time(2.0)), 0.0);
+    }
+
+    #[test]
+    fn a_second_edit_keeps_the_fade_on_the_same_playlist_entry() {
+        let mut clock = Clock::new();
+        let mut next = details(4);
+        let mut old = next.clone();
+        old.tracks.remove(1);
+        let mut body = AlbumBody::new(AlbumKey(1), old, Time(0.0));
+        body.reorder(&next, &clock, Time(1.0));
+        body.refresh(next.clone());
+        let now = Time(1.14);
+        let alpha = body.row_opacity(1, now);
+        assert!(alpha > 0.0 && alpha < 1.0);
+        next.tracks.swap(1, 2);
+        body.reorder(&next, &clock, now);
+        body.refresh(next.clone());
+        assert_eq!(body.row_opacity(2, now), alpha);
+        assert_eq!(body.row_opacity(1, now), 1.0);
+        clock.set_reduce_motion(true);
+        body.reorder(&next, &clock, now);
+        assert_eq!(body.row_opacity(2, now), 1.0);
+        assert_eq!(body.extra_rows(now), 0.0);
     }
 
     #[test]

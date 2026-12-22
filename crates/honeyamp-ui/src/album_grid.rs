@@ -1834,12 +1834,30 @@ impl AlbumGrid {
         self.marquee_tiles = marquee_tiles;
         let settling: Vec<AlbumKey> = self.marquee_left.iter().map(|(key, _)| *key).collect();
 
+        let tile_place = |album: usize, top| {
+            let target = Place { left: layout.column_left(album % cols), top, side: layout.cover };
+            let (place, opacity) = self.model.reflow_place(album, target, now);
+            (Place { left: snap_x(place.left), top: snap_y(place.top), ..place }, opacity)
+        };
+        // Only a column change or a playlist insertion can wrap moving tiles
+        // across rows. The filter keeps each row separate.
+        let mut crossing = Vec::new();
+        let mut widest = 0.0_f32;
+        if !self.model.filtering_tiles && !self.model.reflow.done(now) {
+            for row in prepared.visible.clone() {
+                let top = layout.row_top(row, false) - scroll;
+                for album in layout.albums_in(row..row + 1) {
+                    let (place, _) = tile_place(album, top);
+                    widest = widest.max(place.side);
+                    crossing.push((album, place));
+                }
+            }
+            crossing.sort_unstable_by(|a, b| a.1.left.total_cmp(&b.1.left));
+        }
         for row in prepared.visible.clone() {
             let top = layout.row_top(row, false) - scroll;
             for album in layout.albums_in(row..row + 1) {
-                let target = Place { left: layout.column_left(album % cols), top, side: layout.cover };
-                let (place, opacity) = self.model.reflow_place(album, target, now);
-                let place = Place { left: snap_x(place.left), top: snap_y(place.top), side: place.side };
+                let (place, opacity) = tile_place(album, top);
                 if album == selected {
                     selected_place = Some(place);
                 }
@@ -1856,7 +1874,16 @@ impl AlbumGrid {
                 } else {
                     Title::Plain
                 };
-                let caption = (place.top + place.side < height || title != Title::Plain).then_some(title);
+                let caption = (place.top + place.side < height || title != Title::Plain).then(|| {
+                    let first = crossing.partition_point(|(_, p)| p.left + widest + Place::CAPTION_FADE <= place.left);
+                    let alpha = crossing[first..]
+                        .iter()
+                        .take_while(|(_, p)| p.left < place.left + place.side + Place::CAPTION_FADE)
+                        .filter(|(index, _)| *index != album)
+                        .map(|(_, p)| place.caption_clearance(*p, layout.metrics.caption))
+                        .fold(1.0_f32, f32::min);
+                    (title, alpha)
+                });
                 let mut opacity = opacity;
                 if let Some((start, fade)) = self.appended
                     && album >= start
@@ -2160,7 +2187,7 @@ impl AlbumGrid {
         index: usize,
         place: Place,
         opacity: f32,
-        caption: Option<Title>,
+        caption: Option<(Title, f32)>,
         layout: &GridLayout,
         frame: &Frame,
         window: &mut Window,
@@ -2267,7 +2294,7 @@ impl AlbumGrid {
             }))
             .children(self.visual.cover(Scope::Tiles, index, key, side, frame))
             .children(notes);
-        let Some(title) = caption else {
+        let Some((title, alpha)) = caption else {
             return (cell.into_any_element(), fading);
         };
         let title_color = self.model.title_color(key, palette.text, frame.now);
@@ -2275,6 +2302,7 @@ impl AlbumGrid {
             .child(
                 div()
                     .id(("cell-title", key.0))
+                    .opacity(alpha)
                     .mt(px(9.0))
                     .w(px(side))
                     .h(px(text::BODY.line))
@@ -2293,6 +2321,7 @@ impl AlbumGrid {
                 div()
                     .w(px(side))
                     .h(px(text::SMALL.line))
+                    .opacity(alpha)
                     .text_size(px(text::SMALL.size))
                     .line_height(px(text::SMALL.line))
                     .text_color(mix(palette.text_3, palette.text, hover * 0.48))
@@ -2786,7 +2815,13 @@ impl AlbumGrid {
             let first = geometry.column(column).start;
             for line_index in geometry.lines_in(column, rows.clone()) {
                 let row = line_index - first;
-                let Some(opacity) = opacity_at(row) else { continue };
+                let Some(mut opacity) = opacity_at(row) else { continue };
+                if moving {
+                    opacity *= body.row_opacity(row, frame.now);
+                    if opacity <= 0.0 {
+                        continue;
+                    }
+                }
                 let (line, hover) = match &body.lines[line_index] {
                     PanelLine::Disc(_) => (div().id(("disc", id_base + line_index)), 0.0),
                     PanelLine::Track(index) => hover_surface((track_id.clone(), *index), window, cx, |_, _, _| {}),

@@ -97,6 +97,10 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Album titles fade out of the way when covers cross rows as you resize the grid.
+- Undoing a playlist removal no longer draws two songs on top of each other or cuts off the last cover.
+- Click anywhere inside a music service form field to focus it. Only the selected field or button is highlighted.
+- Play and the seek bar no longer jump when the skip buttons disappear in a narrow window.
 - Clearing a filter with no matches restores your place even in tabs named in other alphabets, such as "Альбомы".
 - Installing or removing a plugin earlier in the list keeps the keyboard cursor on the same plugin or setting.
 - If a music service stops loading before your filter finds a match, press Enter in the empty results to retry. If there are matches, Enter still acts on the selected result.

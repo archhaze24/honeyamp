@@ -684,7 +684,7 @@ impl PlayerBar {
         let now_playing_width = metadata_width(width).max(78.0 + heart_room);
         let title_opacity = span(now_playing_width, 142.0, 194.0);
         let show_title = title_opacity > 0.0;
-        let show_skip = width >= 440.0 + heart_room;
+        let (skip_room, skip_alpha) = skip_layout(width - heart_room);
 
         let duration = self.track.as_ref().map_or(0.0, |track| track.duration);
         let pointer_at = self.waveform.read(cx).pointer_position();
@@ -821,14 +821,22 @@ impl PlayerBar {
         };
         let glyph = if self.playing { Icon::Pause } else { Icon::Play };
         let play = control("play-pause", glyph, PlayerBarEvent::PlayPause, window, cx);
-        let mut transport = div().flex().flex_none().items_center().gap(px(8.0)).mr(px(8.0));
-        if show_skip {
-            transport = transport.child(control("previous", Icon::Previous, PlayerBarEvent::Previous, window, cx));
-        }
-        transport = transport.child(play);
-        if show_skip {
-            transport = transport.child(control("next", Icon::Next, PlayerBarEvent::Next, window, cx));
-        }
+        let skip = |id, glyph, event, window: &mut Window, cx: &mut Context<Self>| {
+            div()
+                .w(px(skip_room))
+                .flex_none()
+                .flex()
+                .opacity(skip_alpha)
+                .when(skip_alpha > 0.0, |slot| slot.child(control(id, glyph, event, window, cx)))
+        };
+        let transport = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .mr(px(8.0))
+            .child(skip("previous", Icon::Previous, PlayerBarEvent::Previous, window, cx))
+            .child(play)
+            .child(skip("next", Icon::Next, PlayerBarEvent::Next, window, cx).justify_end());
         let room = self.task.room(now);
         let side = span(width, 740.0, 920.0);
         let below = room * (1.0 - span(width, 920.0, 1000.0));
@@ -1008,6 +1016,13 @@ fn metadata_width(width: f32) -> f32 {
     78.0 + 132.0 * span(width, 530.0, 700.0) + 62.0 * span(width, 1040.0, 1110.0)
 }
 
+/// Share each extra pixel equally between the two sides of Play. A skip
+/// button only enters the hit tree once its full 32 px target fits.
+fn skip_layout(width: f32) -> (f32, f32) {
+    let room = ((width - 360.0) * 0.5).clamp(0.0, 40.0);
+    (room, span(room, 32.0, 40.0))
+}
+
 fn speaker_icon(mute: f32, color: Rgba) -> impl IntoElement {
     // Reveal the slash from the top left. Clip both SVGs at the same edge
     // so the speaker stays visible and the gaps around the stroke follow it.
@@ -1133,6 +1148,19 @@ mod tests {
         assert_eq!(spectrum_opacity(1180.0, 0.0), None);
         assert_eq!(spectrum_opacity(1180.0, 0.5), Some(0.5));
         assert_eq!(spectrum_opacity(1180.0, 1.0), Some(1.0));
+    }
+
+    #[test]
+    fn skip_buttons_share_space_without_jumping_or_stealing_seek_width() {
+        assert_eq!(skip_layout(360.0), (0.0, 0.0));
+        assert_eq!(skip_layout(424.0), (32.0, 0.0));
+        assert_eq!(skip_layout(440.0), (40.0, 1.0));
+        for width in 320..500 {
+            let (room, alpha) = skip_layout(width as f32);
+            let (next, brighter) = skip_layout(width as f32 + 1.0);
+            assert!((0.0..=0.5).contains(&(next - room)));
+            assert!(alpha <= brighter && (room >= 32.0 || alpha == 0.0));
+        }
     }
 
     #[test]

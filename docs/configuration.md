@@ -63,16 +63,20 @@ into the file.
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `enabled` | boolean | `true` | Let honeyamp use the network for [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures). With `false`, honeyamp makes no network request at all. |
+| `enabled` | boolean | `true` | Allow streaming, [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures) when the corresponding plugins have permission. |
 | `audio_cache_gib` | integer, 0 to 65535 | `5` | Maximum GiB of streamed audio to keep on disk. Set it to `0` to clear the audio cache and stop storing audio. |
-| `stream_analysis` | boolean | `true` | When the music cache is on and the track fits the configured limit, load it in full to draw the waveform and scale the spectrum. Turn this off to save data if you often skip tracks. |
-| `data_saver` | boolean | `false` | Skip preloading album track lists, paused tracks and upcoming music. Suspend full track analysis and wait longer before searching a service as you type. |
+| `stream_analysis` | boolean | `true` | When `audio_cache_gib` is above zero and the track fits the limit, load it in full to draw the waveform and scale the spectrum. Turn this off to save data if you often skip tracks. |
+| `data_saver` | boolean | `false` | Skip preloading album track lists, paused tracks and upcoming music. Wait longer before searching a service as you type. The current track can still download in full for its waveform. To prevent that, set `stream_analysis` to `false`. |
 
 If a stream supports seeking, honeyamp can reuse audio when you replay the track or jump to another point.
 Even cached tracks need an internet connection to check access and the track version. Lowering the limit frees space in the background.
 Music plugins share a separate 512 MiB cache for covers and page previews, including search results.
-Honeyamp shows a preview while it checks for updates. Both caches discard the least recently used data first.
+Honeyamp shows a preview while it refreshes the page. Both caches discard the least recently used data first.
 Open Settings → Network to see how much space each cache uses or to clear it.
+
+In the main window, type `:network off` and press Enter to suspend streaming and block new network requests.
+Requests already sent may finish.
+This setting survives restarts. Cached lyrics and artist pictures still appear. Use `:network on` to reconnect.
 
 On first launch, choose whether to allow LRCLIB and Artist Pictures to go online. Each needs your
 permission on this device, even when `enabled` is `true`. Skipping setup leaves the network setting
@@ -93,7 +97,6 @@ edit the hostname in `plugin.json`, [rebuild Navidrome](https://github.com/archh
 and approve the new package. Every DNS answer must match
 the address you chose (private IPv4 or IPv6 in `fc00::/7`). The server needs a publicly trusted
 HTTPS certificate for that name on port 443. Redirects and loopback addresses are blocked.
-Run `:network off` to stop all online lookups. Cached lyrics and artist pictures still appear.
 
 Music plugins need separate permission to send search terms, page requests and track IDs to their approved hosts.
 Check the domains in **Settings → Plugins**. The built-in lookup services receive the following data:
