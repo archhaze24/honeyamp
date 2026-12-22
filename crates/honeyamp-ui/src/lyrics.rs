@@ -314,6 +314,17 @@ pub fn has_words(lines: &[LyricLine]) -> bool {
     })
 }
 
+pub(crate) mod strings;
+
+/// Keep the artwork and its localised label together through track changes.
+#[derive(Clone, PartialEq, Eq)]
+pub enum LyricsNote {
+    /// No lyrics were found.
+    Missing(SharedString),
+    /// The provider explicitly marked the track as instrumental.
+    Instrumental(SharedString),
+}
+
 /// A line in place of the lyrics, such as `No lyrics`, set like the current line of a
 /// lyrics view of `style` that is `width` wide, centred in the area it fills: give it
 /// the area of the view. `fonts` are the text and the heading family.

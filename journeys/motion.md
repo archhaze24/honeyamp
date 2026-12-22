@@ -209,7 +209,8 @@ The clips use sample data. Service demos can use a test provider. The examples m
 - [Before the fix, Aurora flashes as it turns off](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/visual-cancel-before.gif) · [T33 · Choose a background](lyrics.md#t33) · [T35 · Aurora background](lyrics.md#t35) · [T38 · Turn off the background](lyrics.md#t38)
 - No clip · Panel follows gesture · [T02 · Swipe from the edge](lyrics.md#t02)
 - No clip · Track change · [T31 · Swipe to change tracks](lyrics.md#t31)
-- No clip · Check crowded starts, a long final word, and a line too short for separate fills. With only start times, the player makes room for spans under 50 ms, holds the tint through long pauses and highlights very short lines as a whole. · [T52 · Highlight a word or syllable](lyrics.md#t52)
+- No clip · Check crowded starts, a long final word, and a line too short for separate fills. With only start times, the player makes room for spans under 50 ms, holds the tint through long pauses and highlights very short lines as a whole. After a gap of at least ten seconds inside a line, check that the remaining words follow the timing of at least two matching repeats. Conflicting repeats, explicit word ends and overlapping lines keep their timings. · [T52 · Highlight a word or syllable](lyrics.md#t52)
+- No clip · Three strings follow bass, mids and treble above Instrumental in the panel and beside it in full screen. They settle on pause and stay still with reduced motion. Check that No lyrics and the dots between lines have no strings. · [T55 · Handle untimed lyrics](lyrics.md#t55)
 
 ## Window and focus
 

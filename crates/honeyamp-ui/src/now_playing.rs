@@ -27,7 +27,7 @@ use crate::{
     fades::{self, CoverPicture, Layers, Swap, cover_layer},
     icon::{Icon, icon},
     images::ImageStore,
-    lyrics::{LyricsStyle, lyrics_note},
+    lyrics::{LyricsNote, LyricsStyle, lyrics_note},
     marquee::{marquee, marquee_when},
     motion::{Clock, Easing, Motion, Time, Tween},
     sized::sized,
@@ -371,7 +371,7 @@ pub struct NowPlaying {
     /// What the change of track shows of the old track and the new one.
     fades: Option<PanelFrame>,
     lyrics: Option<AnyView>,
-    note: Option<SharedString>,
+    note: Option<LyricsNote>,
     credit: Option<SharedString>,
     link_cursor: Option<usize>,
     on_link: Option<LinkHandler>,
@@ -432,7 +432,7 @@ impl NowPlaying {
     }
 
     /// A quiet line in place of the lyrics, such as `No lyrics`.
-    pub fn note(mut self, note: Option<SharedString>) -> Self {
+    pub fn note(mut self, note: Option<LyricsNote>) -> Self {
         self.note = note;
         self
     }
@@ -818,6 +818,14 @@ impl RenderOnce for NowPlaying {
                             )
                         })
                         .when_some(note.clone(), |area, (text, opacity)| {
+                            let text = match text {
+                                LyricsNote::Missing(text) => text,
+                                LyricsNote::Instrumental(label) => {
+                                    return area.child(
+                                        crate::lyrics::strings::panel(label, palette.accent_soft).opacity(opacity),
+                                    );
+                                }
+                            };
                             area.child(
                                 lyrics_note(
                                     text,

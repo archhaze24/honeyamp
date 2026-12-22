@@ -8,6 +8,8 @@ use honeyamp_library::{EmbeddedLyrics, Library, LyricsStore, TrackId, TrackKey, 
 use crate::net::lrclib::{Found, Lyricsfile};
 use crate::queue::EntryId;
 
+mod repeats;
+
 /// The lyrics of the playing track, ready to show.
 ///
 /// Line times have the file's `[offset:]` tag and the user's offset for the track applied:
@@ -206,6 +208,7 @@ impl CurrentLyrics {
         result.synced = true;
         result.offset_ms = offset;
         let shift = |ms| apply_user_offset(ms, offset);
+        let repeats = repeats::Repairs::new(file);
         result.lines = file
             .lines
             .iter()
@@ -221,7 +224,10 @@ impl CurrentLyrics {
                         line.words.iter().map(|w| w.end_ms.unwrap_or_else(|| w.start_ms.saturating_add(500))).max();
                     next.unwrap_or(limit).min(limit).max(last.unwrap_or(start))
                 });
-                let words = display_words(line, end, offset);
+                let words = match repeats.repair(index, line) {
+                    Some((repaired, stop)) => display_words(&repaired, stop, offset),
+                    None => display_words(line, end, offset),
+                };
                 LyricLine { time: shift(start), end: Some(shift(end)), text: line.timing.text.clone(), words }
             })
             .collect();

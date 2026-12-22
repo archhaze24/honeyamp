@@ -10,7 +10,7 @@ use honeyamp_core::command::LyricsVisual as CoreVisual;
 use honeyamp_core::player::UiSettings;
 use honeyamp_ui::album_grid::{AlbumKey, GridAlbum, GridMetrics, MetaPart};
 use honeyamp_ui::images::ImageStore;
-use honeyamp_ui::lyrics::{LyricLine, LyricsView, has_words};
+use honeyamp_ui::lyrics::{LyricLine, LyricsNote, LyricsView, has_words};
 use honeyamp_ui::lyrics_screen::{ScreenTrack, UpNextTrack};
 use honeyamp_ui::lyrics_visual::LyricsVisual;
 use honeyamp_ui::now_playing::WebLink;
@@ -736,8 +736,13 @@ impl MainWindow {
 
     /// Shows or hides the line that says the track has no lyrics.
     fn show_lyrics_note(&mut self, shown: bool, cx: &mut Context<Self>) {
-        let key = if self.lyrics_instrumental { "app-instrumental" } else { NO_LYRICS };
-        let note = shown.then(|| SharedString::from(honeyamp_i18n::tr(key)));
+        let note = shown.then(|| {
+            if self.lyrics_instrumental {
+                LyricsNote::Instrumental(honeyamp_i18n::tr("app-instrumental").into())
+            } else {
+                LyricsNote::Missing(honeyamp_i18n::tr(NO_LYRICS).into())
+            }
+        });
         self.screen.update(cx, |screen, cx| screen.set_lyrics_note(note.clone(), cx));
         self.now_playing.update(cx, |view, cx| view.set_no_lyrics(note, cx));
     }

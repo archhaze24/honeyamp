@@ -396,7 +396,7 @@ pub struct LyricsScreen {
     next_rows: Tween,
     next_visible: [Tween; UP_NEXT_ROWS],
     /// The quiet line shown under the track when it has no lyrics, such as `No lyrics`.
-    lyrics_note: Swap<Option<SharedString>>,
+    lyrics_note: Swap<Option<crate::lyrics::LyricsNote>>,
     /// A note at the top right, such as the lyrics offset.
     note: SharedString,
     note_label: ChangingLabel,
@@ -625,7 +625,7 @@ impl LyricsScreen {
     /// Says that the track has no lyrics, with a quiet line such as `No lyrics`, or that
     /// it has (`None`). Without lyrics the screen shows the cover in the middle, the
     /// track and the line under it; the cover glides there from beside the lyrics.
-    pub fn set_lyrics_note(&mut self, note: Option<SharedString>, cx: &mut Context<Self>) {
+    pub fn set_lyrics_note(&mut self, note: Option<crate::lyrics::LyricsNote>, cx: &mut Context<Self>) {
         if self.lyrics_note.current() != &note {
             self.lyrics_note.set(note, PartialEq::eq, Clock::global(cx));
             cx.notify();
@@ -1011,7 +1011,12 @@ impl LyricsScreen {
         if centered {
             let playing = self.track.is_some();
             block.w(px(width)).children(self.lyrics_note.frame(now).into_iter().filter_map(|note| {
-                let label = note.value.clone().filter(|_| playing)?;
+                let label = match note.value.clone().filter(|_| playing)? {
+                    crate::lyrics::LyricsNote::Missing(text) => text,
+                    crate::lyrics::LyricsNote::Instrumental(label) => {
+                        return Some(crate::lyrics::strings::inline(label, palette.accent_soft).opacity(note.opacity));
+                    }
+                };
                 Some(
                     div()
                         .opacity(note.opacity)

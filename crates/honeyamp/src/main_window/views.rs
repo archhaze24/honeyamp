@@ -16,7 +16,7 @@ use honeyamp_ui::controls::{Button, IconButton, Tabs, Tooltip};
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
-use honeyamp_ui::lyrics::LyricsView;
+use honeyamp_ui::lyrics::{LyricsNote, LyricsView};
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::now_playing::{LinkRows, NowPlaying, PanelFades, PanelTrack, WebLink, WebLinkRows};
 use honeyamp_ui::shell::drag_area;
@@ -982,7 +982,7 @@ pub(crate) struct NowPlayingView {
     /// Whether the format chip is shown; hidden at first.
     format_shown: bool,
     /// Whether the track turned out to have no lyrics: a quiet line says so.
-    no_lyrics: Option<SharedString>,
+    no_lyrics: Option<LyricsNote>,
     /// Where the lyrics come from, when not from the track's own file.
     lyrics_credit: Option<SharedString>,
     focus: FocusHandle,
@@ -1029,7 +1029,7 @@ impl NowPlayingView {
         self.no_lyrics.is_some()
     }
 
-    pub(crate) fn set_no_lyrics(&mut self, no_lyrics: Option<SharedString>, cx: &mut Context<Self>) {
+    pub(crate) fn set_no_lyrics(&mut self, no_lyrics: Option<LyricsNote>, cx: &mut Context<Self>) {
         if self.no_lyrics != no_lyrics {
             self.no_lyrics = no_lyrics;
             cx.notify();
