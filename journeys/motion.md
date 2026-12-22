@@ -146,7 +146,7 @@ The clips use sample data. Service demos can use a test provider. The examples m
 - [Before the fix, the waveform resizes with the time labels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time.gif) · [R03 · Change tracks](playback.md#r03) · [R07 · Seek with the pointer](playback.md#r07)
 - [The mini player opens for seeking on the waveform](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray-seek.gif) · [R07 · Seek with the pointer](playback.md#r07) · [W17 · Mini player](window.md#w17)
 - [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif) · [R03 · Change tracks](playback.md#r03) · [W17 · Mini player](window.md#w17)
-- No clip · After a quiet passage, look for a wider glow on the first loud notes. It fades more slowly than it rises and settles during sustained notes. · [R02 · Follow the music](playback.md#r02)
+- No clip · Start or resume during a steady note. The glow should build without a flash. After a quiet passage, look for a wider glow on the first loud notes. It fades more slowly than it rises. · [R02 · Follow the music](playback.md#r02)
 
 ## Lyrics and Now Playing
 
@@ -235,7 +235,7 @@ The clips use sample data. Service demos can use a test provider. The examples m
 - [Tab and Shift+Tab move between the grid, queue and lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif) · [W01 · Cycle focus](window.md#w01) · [W02 · Move focus by direction](window.md#w02)
 - [The mini player opens for seeking on the waveform](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray-seek.gif) · [R07 · Seek with the pointer](playback.md#r07) · [W17 · Mini player](window.md#w17)
 - [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif) · [R03 · Change tracks](playback.md#r03) · [W17 · Mini player](window.md#w17)
-- No clip · The light behind the logo expands on a loud entrance and fades gradually as the music quiets. Reduced motion keeps the card still. · [W11 · About the player](window.md#w11)
+- No clip · Open About and switch to Thanks and back during playback. The logo should appear without a flash. Its glow expands when the music gets louder and fades gradually. Reduced motion keeps the card still. · [W11 · About the player](window.md#w11)
 
 ## Settings
 

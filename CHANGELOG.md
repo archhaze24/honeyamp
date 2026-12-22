@@ -75,7 +75,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Tab and Shift+Tab move keyboard focus between the grid, queue and lyrics. The active sidebar has a brighter border.
 - In full-screen lyrics, pressing `b` fades the spectrum in or out. In a narrow window the track details slide to make room.
 - The cover in the player bar highlights on hover. Click it to open or close full-screen lyrics.
-- The glow around Play/Pause and the About logo grows brighter and wider when the music gets louder, then fades gradually. The time labels on either side of the waveform have translucent backgrounds tinted by the cover.
+- The glow around Play/Pause and the About logo builds gradually when playback starts or the card opens. It brightens and expands when the music gets louder, then fades slowly. The time labels on either side of the waveform have translucent backgrounds tinted by the cover.
 - Editing or closing a `:dig` query stops the previous album search and skips any remaining cover loads.
 - In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items.
 - When you filter local albums or playlists, covers slide into place without covering other titles or side panels. Press Enter and the full outline of the selected cover stays visible. Clearing the filter immediately highlights the right letter in the alphabet strip.

@@ -64,7 +64,7 @@
       "trigger": "The bass or overall loudness changes.",
       "state": "Track playing.",
       "response": "The glow around Play expands and brightens as the music gets louder. Even with lyric fill, updates stay within 30 per second.",
-      "motion": "After a quiet passage, look for a wider glow on the first loud notes. It fades more slowly than it rises and settles during sustained notes.",
+      "motion": "Start or resume during a steady note. The glow should build without a flash. After a quiet passage, look for a wider glow on the first loud notes. It fades more slowly than it rises.",
       "check": "Reduced motion and saver mode disable the pulse and keep the light steady during playback.",
       "commands": [
         "play-pause"

@@ -300,15 +300,41 @@ mod tests {
 
     #[test]
     fn play_glow_swells_gradually_and_falls_more_slowly_at_any_frame_rate() {
-        let loud = Bands { bass: 0.8, energy: 0.8, ..Bands::default() };
-        let rise = MusicLight::default().follow(loud, 1.0 / 30.0);
+        let loud = Bands { bass: 0.8, energy: 0.8, live: 1.0, ..Bands::default() };
+        let quiet = Bands { live: 1.0, ..Bands::default() };
+        let initial = (0..30).fold(MusicLight::default(), |light, _| light.follow(quiet, 1.0 / 30.0));
+        let rise = initial.follow(loud, 1.0 / 30.0);
         assert!(rise.level > 0.0 && rise.level < 0.4);
-        let half = MusicLight::default().follow(loud, 1.0 / 60.0);
+        let half = initial.follow(loud, 1.0 / 60.0);
         assert!((half.follow(loud, 1.0 / 60.0).level - rise.level).abs() < 0.00001);
         let peak = (0..12).fold(rise, |light, _| light.follow(loud, 1.0 / 30.0));
         let steady = (0..180).fold(peak, |light, _| light.follow(loud, 1.0 / 30.0));
         assert!(peak.level > 0.9 && steady.level < 0.5);
         assert!(peak.level - peak.follow(Bands::default(), 1.0 / 30.0).level < rise.level);
+    }
+
+    #[test]
+    fn opening_or_resuming_on_a_steady_note_never_overshoots() {
+        for fps in [30, 60] {
+            let dt = 1.0 / fps as f32;
+            let mut light = MusicLight::default();
+            for ramp in [false, true] {
+                for frame in 0..(fps * 4) {
+                    let live = if ramp { (frame as f32 * dt / 0.45).min(1.0) } else { 1.0 };
+                    let bands = Bands { bass: live, energy: live, live, ..Bands::default() };
+                    let next = light.follow(bands, dt);
+                    assert!(next.level <= 0.65);
+                    if live == 1.0 {
+                        assert!(next.level >= light.level);
+                    }
+                    light = next;
+                }
+                assert!(light.level > 0.64);
+                for _ in 0..(fps * 2) {
+                    light = light.follow(Bands::default(), dt);
+                }
+            }
+        }
     }
 
     #[test]

@@ -525,6 +525,7 @@ fn drift(scene: &Scene, alpha: f32, bounds: Bounds<Pixels>, window: &mut Window)
 #[derive(Clone, Copy, Default)]
 pub struct MusicLight {
     average: f32,
+    playing_for: f32,
     /// Current brightness and spread, from zero to one.
     pub level: f32,
 }
@@ -534,10 +535,18 @@ impl MusicLight {
     pub fn follow(mut self, bands: Bands, dt: f32) -> Self {
         // Leave headroom for a loud entrance, even in a track with little bass.
         let energy = 0.45 * bands.bass + 0.55 * bands.energy;
-        self.average += (energy - self.average) * (1.0 - (-dt / 1.2).exp());
+        // The meter fades in on Play. Learn the level of the passage before
+        // comparing it to its recent past, also when a view opens mid-song.
+        self.playing_for = if bands.live < 1.0 { 0.0 } else { self.playing_for + dt };
+        let starting = self.playing_for <= 0.25;
+        if starting {
+            self.average = energy;
+        } else {
+            self.average += (energy - self.average) * (1.0 - (-dt / 1.2).exp());
+        }
         let surge = (energy - self.average).max(0.0);
         let target = (0.65 * energy * energy + 1.8 * surge).min(1.0);
-        let seconds = if target > self.level { SWELL } else { EBB };
+        let seconds = if !starting && target > self.level { SWELL } else { EBB };
         self.level += (target - self.level) * (1.0 - (-dt / seconds).exp());
         self
     }

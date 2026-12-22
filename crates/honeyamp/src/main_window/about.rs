@@ -252,8 +252,6 @@ pub(super) struct AboutState {
     scroll: ScrollHandle,
     /// Where the list is going, while the keys move it.
     glide: Option<Spring>,
-    /// When the card opened (its first frame), for the flare of its glow.
-    opened: Option<Time>,
     /// How far the ambience (the glow's breath, the flight of the specks) has come, in
     /// seconds: it moves while the card is open, also with the window in the
     /// background, and stands still with reduced motion.
@@ -276,7 +274,6 @@ impl Default for AboutState {
             row_fades: Vec::new(),
             scroll: ScrollHandle::new(),
             glide: None,
-            opened: None,
             phase: 0.0,
             last_frame: None,
             light: MusicLight::default(),
@@ -307,17 +304,14 @@ struct Ambience {
     t: f32,
     /// The glow follows bass and overall loudness, especially after a quiet passage.
     beat: f32,
-    /// How much of the flare of opening is left, from 1 (just opened) to 0.
-    flare: f32,
 }
 
 impl Ambience {
-    /// How strongly the glow shows: a slow breath, lifted by the music and by the flare
-    /// of a card that has just opened.
+    /// The music gradually takes over from the slow resting glow.
     fn glow(self) -> f32 {
         let breath = 0.5 - 0.5 * (self.t * std::f32::consts::TAU / BREATH).cos();
         // A low resting glow leaves room for the music to lift it.
-        (0.25 + 0.12 * breath * (1.0 - self.beat) + 0.75 * self.beat + 0.55 * self.flare).min(1.0)
+        0.25 + 0.12 * breath * (1.0 - self.beat) + 0.75 * self.beat
     }
 
     /// How far the icon's shadow has lifted, from 0 (settled) to 1.
@@ -368,8 +362,6 @@ impl AboutState {
         self.from = self.page;
         self.page = page;
         self.change = clock.tween(0.0, 1.0, PAGE_SWAP);
-        // The new card's glow flares as it comes in, halfway through the change.
-        self.opened = Some(clock.now().after(PAGE_SWAP.seconds / 2.0));
         if page == Page::Thanks {
             self.row = None;
             self.row_fades.clear();
@@ -535,8 +527,7 @@ impl MainWindow {
         let reduce = Clock::global(cx).reduce_motion();
         // The ambience moves while the card is open, the window in front or not (in the
         // background at the power policy's rate for such windows), and never with
-        // reduced motion or in the saver tier: then the cards are a still image (the
-        // opening flare still plays in the saver tier: it is short).
+        // reduced motion or in the saver tier.
         let alive = self.about && !reduce && !honeyamp_ui::power::still(cx);
         let ambience = {
             let state = &mut self.about_state;
@@ -545,8 +536,6 @@ impl MainWindow {
             if alive {
                 state.phase += step;
             }
-            let opened = *state.opened.get_or_insert(now);
-            let flare = opening_flare(now.since(opened), reduce);
             let beat = if alive {
                 let levels = honeyamp_ui::spectrum::levels(window, cx, "about glow", honeyamp_ui::power::Pace::Visual);
                 state.light = state.light.follow(Bands::of(&levels), step);
@@ -555,14 +544,12 @@ impl MainWindow {
                 state.light = MusicLight::default();
                 0.0
             };
-            if flare.is_some() {
-                honeyamp_ui::debug::animate(window, cx, "about ambience");
-            } else if alive {
+            if alive {
                 // Endless and only for the look, like the visuals behind the lyrics: the
                 // power tier and a window in the background hold it to fewer frames.
                 honeyamp_ui::debug::animate_at(window, cx, "about ambience", honeyamp_ui::power::Pace::Visual);
             }
-            Ambience { t: state.phase, beat, flare: flare.unwrap_or_default() }
+            Ambience { t: state.phase, beat }
         };
         // The list of the Thanks card gliding to the row chosen.
         if let Some(glide) = &mut self.about_state.glide {
@@ -1153,7 +1140,7 @@ mod tests {
 
     #[test]
     fn the_glow_yields_to_the_music_at_a_peak() {
-        let still = Ambience { t: 0.0, beat: 0.0, flare: 0.0 };
+        let still = Ambience { t: 0.0, beat: 0.0 };
         assert!(still.glow() < 0.4, "a low resting glow: {}", still.glow());
         let breath = Ambience { t: BREATH / 2.0, ..still };
         assert!(breath.glow() < 0.4);
