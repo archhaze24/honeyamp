@@ -43,14 +43,16 @@ on the issue. Write comments, docs, and commit messages in English. A short subj
 Give the change a spin on the platform you use. If you changed the interface, go through the interaction with the
 keyboard and mouse, and update the docs if the steps changed.
 
+Check the [journey maps](journeys/README.md) for every patch. They show how the player responds to
+actions and events. Update all affected maps in the same patch, including links to code or docs you moved.
+If you edited a map, [rebuild it](journeys/README.md#updating-a-journey). For every patch, run
+`python3 journeys/build.py --check` from the repository root.
+
 Open your pull request against `main`. Tell me what changed, how you checked it, and which OS you tried it on.
+List the IDs on the event cards you updated, such as [L03](journeys/playlists.md#l03), or explain why the maps still apply.
 If a screenshot or a short recording helps show the change, add one you can share. Link the issue and use
 `Closes #123` with the actual issue number if the patch resolves it.
 [Linking pull requests to issues](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
-
-If your patch changes what happens in the player, update the [journey maps](journeys/README.md)
-alongside the code. A shortcut can mean different things in the queue and the library.
-Check both before changing a shared action.
 
 ## Build and check
 

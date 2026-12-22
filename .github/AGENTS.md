@@ -11,11 +11,13 @@ mouse support. Keep music folders read-only.
 - Prefer having the contributor write issue posts, pull request descriptions, and review replies in their own words.
   Post to GitHub, open a pull request, or push commits only at the contributor's explicit request.
 
-## Player behavior
+## Journey maps
 
-For changes to an action, shortcut, animation or player event, follow the
-[user-journeys skill](../.agents/skills/user-journeys/SKILL.md). Look up the affected events before editing
-and include the updated paths in the same patch. Keep recordings in honeyamp-media.
+For every patch, follow the [user-journeys skill](../.agents/skills/user-journeys/SKILL.md).
+Check the [maps](../journeys/README.md) before editing and update all affected events, routes and links
+in the same patch. Even a refactor can move a linked source line. Keep recordings in honeyamp-media.
+Rebuild changed maps and run `python3 journeys/build.py --check` before handoff. Report the event IDs
+you updated or explain why the maps still apply.
 
 ## Where to look
 
