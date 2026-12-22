@@ -1,0 +1,43 @@
+name: Journey maps
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - journeys/**
+      - .github/workflows/pages.yml
+      - packaging/linux/icons/hicolor/96x96/apps/io.github.archhaze24.honeyamp.png
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 journeys/build.py --check
+      - run: node --check journeys/web/viewer.js
+      - run: python3 journeys/web/build.py _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -190,17 +190,14 @@
     {
       "id": "Y10",
       "box": [3840, 567, 452, 358],
-      "title": "Register a client",
-      "trigger": "The user enters the Client ID and confirms the endpoint.",
-      "state": "App registration.",
-      "response": "The player saves the registration in system storage. A code card fades in.",
-      "check": "The user provides a secret only if Yandex requires one. Replacing the registration ends the current session.",
+      "title": "Enter the Yandex Client ID",
+      "trigger": "In the OAuth client dialog, the user checks https://oauth.yandex.ru/token, pastes the Yandex app's Client ID into client_id and selects Apply.",
+      "state": "Without a saved Client ID, sign-in opens the OAuth client dialog automatically.",
+      "response": "The player saves the app details in system storage and requests a sign-in code from Yandex.",
+      "check": "The user leaves client_secret blank unless Yandex requires it. Esc cancels sign-in. A save error keeps the form open.",
       "keys": "Enter on Apply",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
-      "clips": [
-        "account-device.gif"
-      ],
-      "demo": true
+      "motion": "Sign-in opens the form automatically. It fades in with focus on client_id."
     },
     {
       "id": "Y11",
@@ -215,8 +212,7 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background/device.rs#L138",
       "clips": [
-        "account-device.gif",
-        "account-tab.gif"
+        "account-device.gif"
       ],
       "demo": true
     },
@@ -255,8 +251,7 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background/device.rs#L346",
       "clips": [
-        "account-tab.gif",
-        "account-device.gif"
+        "account-tab.gif"
       ],
       "demo": true
     },

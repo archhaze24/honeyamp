@@ -178,7 +178,7 @@
       "y": 567,
       "width": 452,
       "height": 358,
-      "text": "### Register a client\n\n`Enter on Apply`\n\nThe user enters the Client ID and confirms the endpoint.\n\n**Response** The player saves the registration in system storage. A code card fades in.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [[yandex#Y10|Y10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in)"
+      "text": "### Enter the Yandex Client ID\n\n`Enter on Apply`\n\nIn the OAuth client dialog, the user checks https://oauth.yandex.ru/token, pastes the Yandex app's Client ID into client_id and selects Apply.\n\n**Response** The player saves the app details in system storage and requests a sign-in code from Yandex.\n\n◌ Sign-in opens the form automatically. It fades in with focus on client_id. · [[yandex#Y10|Y10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in)"
     },
     {
       "id": "Y11",

@@ -11,7 +11,8 @@ inspect the code or watch a recording.
 
 ## Maps
 
-GitHub displays the event lists below. To follow arrows, open this folder as an Obsidian vault and start with
+[Open the interactive maps in your browser](https://archhaze24.github.io/honeyamp/).
+To explore them in Obsidian, open this folder as a vault and start with
 [00-honeyamp.canvas](00-honeyamp.canvas). [Routes](routes.canvas) shows the main path and an alternate path
 for each task. [All events](all.canvas) combines the topic maps. The maps use JSON Canvas.
 Embedded GIFs load from GitHub when the viewer allows remote images.

@@ -5467,7 +5467,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Register an OAuth app\n\n`Enter`\n\nThe user chooses OAuth app for an enabled plugin without a `client_id`.\n\n**Response** A form showing the token endpoint appears over 180 ms with the cursor in the ID field.\n\n[[plugins#P51|P51]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)"
+      "text": "### Connect an existing OAuth app\n\n`Enter`\n\nThe user chooses OAuth client for an enabled plugin without a `client_id`.\n\n**Response** A form showing the token endpoint appears over 180 ms with the cursor in the ID field.\n\n[[plugins#P51|P51]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)"
     },
     {
       "id": "P52",
@@ -6778,7 +6778,7 @@
       "y": 11891,
       "width": 452,
       "height": 358,
-      "text": "### Register a client\n\n`Enter on Apply`\n\nThe user enters the Client ID and confirms the endpoint.\n\n**Response** The player saves the registration in system storage. A code card fades in.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [[yandex#Y10|Y10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in)"
+      "text": "### Enter the Yandex Client ID\n\n`Enter on Apply`\n\nIn the OAuth client dialog, the user checks https://oauth.yandex.ru/token, pastes the Yandex app's Client ID into client_id and selects Apply.\n\n**Response** The player saves the app details in system storage and requests a sign-in code from Yandex.\n\n◌ Sign-in opens the form automatically. It fades in with focus on client_id. · [[yandex#Y10|Y10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in)"
     },
     {
       "id": "Y11",

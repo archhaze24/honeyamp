@@ -874,17 +874,17 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 ### P51
 
-**Register an OAuth app**
+**Connect an existing OAuth app**
 
 `Enter`
 
 **Start** Plugin settings.
 
-**Event** The user chooses OAuth app for an enabled plugin without a `client_id`.
+**Event** The user chooses OAuth client for an enabled plugin without a `client_id`.
 
 **Response** A form showing the token endpoint appears over 180 ms with the cursor in the ID field.
 
-**Check** Is the form available for an enabled plugin without its own `client_id`? Esc closes the form.
+**Check** Esc closes the form without saving changes.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)
 

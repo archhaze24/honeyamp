@@ -276,7 +276,7 @@
 
 ### [plugins / account sign in](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in)
 
-[P51 · Register an OAuth app](plugins.md#p51) · [P52 · Enter app details](plugins.md#p52) · [P53 · Save registration](plugins.md#p53) · [P54 · Sign in to a plugin](plugins.md#p54) · [P55 · Sign out of a plugin](plugins.md#p55) · [Y09 · Start sign-in](yandex.md#y09) · [Y10 · Register a client](yandex.md#y10)
+[P51 · Connect an existing OAuth app](plugins.md#p51) · [P52 · Enter app details](plugins.md#p52) · [P53 · Save registration](plugins.md#p53) · [P54 · Sign in to a plugin](plugins.md#p54) · [P55 · Sign out of a plugin](plugins.md#p55) · [Y09 · Start sign-in](yandex.md#y09) · [Y10 · Enter the Yandex Client ID](yandex.md#y10)
 
 ### [plugins / actions and shortcuts](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts)
 

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>honeyamp · Journey explorer</title>
+  <link rel="icon" href="ICON_URL">
+  <style>/* STYLES */</style>
+</head>
+<body>
+<main>
+  <header>
+    <button id="home" aria-label="honeyamp journey index (i)" title="Journey index (i)"><img id="logo" src="ICON_URL" alt=""><strong>honeyamp</strong></button>
+    <button id="indexBtn">All journeys <kbd>i</kbd></button>
+    <select id="topic" aria-label="Journey map" title="Choose a section (s)"></select>
+    <kbd id="topicKey">s</kbd>
+    <div id="searchbox">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg>
+      <input id="query" placeholder="Search events, keys…" aria-label="Find an event" autocomplete="off" role="combobox" aria-controls="hits" aria-expanded="false">
+      <kbd>/</kbd>
+    </div>
+    <nav aria-label="View">
+      <button id="mapBtn" title="Explore the map (m)">Map <kbd>m</kbd></button>
+      <button id="focusBtn" title="Focus on one step (m)">Focus <kbd>m</kbd></button>
+    </nav>
+  </header>
+  <div id="hits" role="listbox" aria-label="Results"></div>
+  <div id="stage" tabindex="-1" aria-label="Journey explorer"></div>
+  <footer>
+    <button id="back" title="Previous view (Esc)">← Back <kbd>Esc</kbd></button>
+    <span id="scope">Plugin</span><span id="count"></span>
+    <span id="hint"></span>
+    <span id="searchKeys"><kbd>↑ ↓</kbd> Select &nbsp; <kbd>Enter</kbd> Open &nbsp; <kbd>Esc</kbd> Cancel</span>
+    <div id="zoom">
+      <button id="overview" aria-pressed="false" title="Toggle minimap (n)">Minimap <kbd>n</kbd></button>
+      <button id="minus" aria-label="Zoom out">−</button>
+      <button id="fit" title="Fit map (0)">Fit</button>
+      <button id="plus" aria-label="Zoom in">+</button>
+    </div>
+    <a id="download" href="./index.html" download="honeyamp-journeys.html" aria-label="Download HTML" title="Download standalone HTML. Recordings load online.">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>
+      <span>Download HTML</span>
+    </a>
+    <button id="help" title="Keyboard shortcuts (?)">Keys <kbd>?</kbd></button>
+  </footer>
+  <dialog id="guide" aria-label="Keyboard shortcuts">
+    <form method="dialog"><button>Close</button></form>
+    <h2>Keyboard shortcuts</h2>
+  </dialog>
+  <dialog id="media" aria-label="Recording">
+    <form method="dialog"><button>Close</button></form>
+    <img alt=""><p></p>
+  </dialog>
+</main>
+<script type="application/json" id="journeys">/* DATA */</script>
+<script>/* SCRIPT */</script>
+</body>
+</html>

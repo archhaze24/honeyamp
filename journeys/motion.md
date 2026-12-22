@@ -264,7 +264,7 @@ The clips use sample data. Service demos can use a test provider. The examples m
 
 ## Plugins
 
-- [A sample device code is copied and Open lights up before cancellation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [P54 · Sign in to a plugin](plugins.md#p54) · [Y10 · Register a client](yandex.md#y10) · [Y11 · Copy the code](yandex.md#y11) · [Y14 · Cancel sign-in](yandex.md#y14)
+- [A sample device code is copied and Open lights up before cancellation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [P54 · Sign in to a plugin](plugins.md#p54) · [Y11 · Copy the code](yandex.md#y11)
 - [After keyboard input, a drop from GTK opens a confirmation prompt](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-drop.gif) · [P22 · Drop a package](plugins.md#p22)
 - [Esc returns from the selected package's file check](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-package.gif) · [P21 · Open a local package](plugins.md#p21) · [P28 · Cancel installation](plugins.md#p28)
 - [The shortcut hint for a follows the selected plugin author](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-author.gif) · [P10 · Open an author's profile](plugins.md#p10)
@@ -347,8 +347,8 @@ The clips use sample data. Service demos can use a test provider. The examples m
 
 ## Yandex Music
 
-- [A sample device code is copied and Open lights up before cancellation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [P54 · Sign in to a plugin](plugins.md#p54) · [Y10 · Register a client](yandex.md#y10) · [Y11 · Copy the code](yandex.md#y11) · [Y14 · Cancel sign-in](yandex.md#y14)
-- [Tab and Shift+Tab move between buttons in a simulated login and Esc cancels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-tab.gif) · [Y11 · Copy the code](yandex.md#y11) · [Y14 · Cancel sign-in](yandex.md#y14)
+- [A sample device code is copied and Open lights up before cancellation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [P54 · Sign in to a plugin](plugins.md#p54) · [Y11 · Copy the code](yandex.md#y11)
+- [Tab and Shift+Tab move between buttons in a simulated login and Esc cancels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-tab.gif) · [Y14 · Cancel sign-in](yandex.md#y14)
 - [Playback advances to the next track and then another album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [Y45 · Advance to another track](yandex.md#y45)
 - [The Replay test service reports an unavailable stream](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/relay-denied.gif) · [Y50 · Handle an unavailable stream](yandex.md#y50)
 - [A manual retry follows a simulated rate limit in Replay](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/relay-limit.gif) · [Y52 · Handle rate limits](yandex.md#y52)
@@ -372,5 +372,6 @@ The clips use sample data. Service demos can use a test provider. The examples m
 - [A local track drives the station background and icon in a test build](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-station-light.gif) · [Y43 · Start My Wave](yandex.md#y43) · [Y44 · Pause My Wave](yandex.md#y44)
 - [The list returns and the third track reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track.gif) · [U17 · Open a track page](service.md#u17) · [U25 · Return to an item](service.md#u25) · [Y35 · View a track](yandex.md#y35)
 - No clip · Label changes · [Y02 · Connect a plugin catalog](yandex.md#y02)
+- No clip · Sign-in opens the form automatically. It fades in with focus on client_id. · [Y10 · Enter the Yandex Client ID](yandex.md#y10)
 - No clip · Sections appear · [Y17 · Open Home](yandex.md#y17)
 - No clip · Heart fills · [Y41 · Like the playing track](yandex.md#y41)

@@ -152,21 +152,21 @@ Motion without a recording · Label changes
 
 ### Y10
 
-**Register a client**
+**Enter the Yandex Client ID**
 
 `Enter on Apply`
 
-**Start** App registration.
+**Start** Without a saved Client ID, sign-in opens the OAuth client dialog automatically.
 
-**Event** The user enters the Client ID and confirms the endpoint.
+**Event** In the OAuth client dialog, the user checks https://oauth.yandex.ru/token, pastes the Yandex app's Client ID into client_id and selects Apply.
 
-**Response** The player saves the registration in system storage. A code card fades in.
+**Response** The player saves the app details in system storage and requests a sign-in code from Yandex.
 
-**Check** The user provides a secret only if Yandex requires one. Replacing the registration ends the current session.
+**Check** The user leaves client_secret blank unless Yandex requires it. Esc cancels sign-in. A save error keeps the form open.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in)
 
-- Demo · [A sample device code is copied and Open lights up before cancellation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif)
+Motion without a recording · Sign-in opens the form automatically. It fades in with focus on client_id.
 
 ### Y11
 
@@ -185,7 +185,6 @@ Motion without a recording · Label changes
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background/device.rs#L138) · [Route 11](routes.md#route-11)
 
 - Demo · [A sample device code is copied and Open lights up before cancellation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif)
-- Demo · [Tab and Shift+Tab move between buttons in a simulated login and Esc cancels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-tab.gif)
 
 ### Y12
 
@@ -234,7 +233,6 @@ Motion without a recording · Label changes
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background/device.rs#L346) · [Route 11](routes.md#route-11)
 
 - Demo · [Tab and Shift+Tab move between buttons in a simulated login and Esc cancels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-tab.gif)
-- Demo · [A sample device code is copied and Open lights up before cancellation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif)
 
 ### Y15
 
