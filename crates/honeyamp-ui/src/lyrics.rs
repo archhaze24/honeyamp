@@ -55,8 +55,14 @@ impl LyricLine {
         Self { time, text: text.into(), end: None, words: Vec::new() }
     }
 
+    // Line ends still delimit instrumental gaps. Only word timings drive
+    // independent voices. All other lines follow the usual LRC emphasis.
+    fn sweep_end(&self) -> Option<f32> {
+        self.end.filter(|_| !self.words.is_empty())
+    }
+
     fn intensity(&self, position: f32, reduced: bool) -> Option<f32> {
-        let end = self.end?;
+        let end = self.sweep_end()?;
         if position < self.time || position >= end {
             return Some(0.0);
         }
@@ -83,11 +89,14 @@ impl LyricLine {
                 // Walk Unicode scalars, keeping a fractional byte position for
                 // the one glyph through which the colour boundary passes.
                 let text = self.text.get(start..word.until).unwrap_or_default();
-                let at = progress * text.trim_end().chars().count() as f32;
-                let boundary =
-                    text.trim_end().char_indices().nth(at as usize).map_or(word.until as f32, |(byte, ch)| {
-                        (start + byte) as f32 + at.fract() * ch.len_utf8() as f32
-                    });
+                // Providers can attach the space to either adjacent word.
+                let first = start + text.len() - text.trim_start().len();
+                let visible = text.trim();
+                let at = progress * visible.chars().count() as f32;
+                let boundary = visible
+                    .char_indices()
+                    .nth(at as usize)
+                    .map_or(word.until as f32, |(byte, ch)| (first + byte) as f32 + at.fract() * ch.len_utf8() as f32);
                 start = word.until;
                 (word.until, boundary)
             })
@@ -498,10 +507,10 @@ impl Timing {
 /// trailing echo can finish without scrolling the whole page for a beat.
 fn singing_anchor(lines: &[LyricLine], position: f32) -> Option<usize> {
     let latest = line_at(lines, position)?;
-    let Some(tail) = lines[latest].end else { return Some(latest) };
+    let Some(tail) = lines[latest].sweep_end() else { return Some(latest) };
     let mut anchor = latest;
     for index in (latest.saturating_sub(2)..latest).rev() {
-        let Some(end) = lines[index].end else { break };
+        let Some(end) = lines[index].sweep_end() else { break };
         if end <= lines[latest].time || (end <= position && tail > end + 0.5) {
             break;
         }
@@ -700,7 +709,7 @@ impl LyricsView {
         if self.playing != playing {
             self.playing = playing;
             self.position.1 = Clock::global(cx).now();
-            if self.in_gap() || self.lines.iter().any(|line| line.end.is_some()) {
+            if self.in_gap() || self.lines.iter().any(|line| line.sweep_end().is_some()) {
                 cx.notify();
             }
         }
@@ -966,7 +975,7 @@ impl LyricsView {
         }
         let current = self.timing.current(&self.lines, position);
         if current == self.current {
-            if current.is_some_and(|i| self.lines[i].end.is_some())
+            if current.is_some_and(|i| self.lines[i].sweep_end().is_some())
                 || self.resting_gap.is_some_and(|shown| self.in_gap() && self.gap(now).progress != shown)
             {
                 cx.notify();
@@ -1328,7 +1337,7 @@ impl LyricsView {
                 .find(|(i, _)| *i == index)
                 .map_or_else(|| f32::from(self.hovered == Some(index)), |(_, t)| t.value(now));
             let line = &self.lines[index];
-            let mut dim = mix(dim, palette.text_2, hover);
+            let dim = mix(dim, palette.text_2, hover);
             let mut bright = palette.text;
             let mut sweep = None;
             if !is_gap(line)
@@ -1336,17 +1345,12 @@ impl LyricsView {
             {
                 // Scroll follows a single anchor. Colour follows every voice independently.
                 if position >= line.time && line.end.is_some_and(|end| position < end) {
-                    animating |= !line.words.is_empty() || level < 1.0;
-                    if line.words.is_empty() {
-                        dim = mix(dim, palette.text, level);
-                    } else {
-                        let sung = mix(palette.accent_soft, palette.text, 0.38);
-                        sweep = Some(crate::lyric_text::Sweep {
-                            words: line.fills(position, reduced),
-                            ink: mix(dim, sung, level),
-                            lift: if reduced { 0.0 } else { level },
-                        });
-                    }
+                    animating = true;
+                    let sung = mix(palette.accent_soft, palette.text, 0.38);
+                    sweep = Some(crate::lyric_text::Sweep {
+                        words: line.fills(position, reduced),
+                        ink: mix(dim, sung, level),
+                    });
                 }
                 bright = dim;
             }
@@ -2028,6 +2032,9 @@ mod tests {
     #[test]
     fn a_brief_echo_does_not_take_over_the_leading_line() {
         let mut lines = lines(&[1.0, 2.0, 4.0]);
+        for line in &mut lines {
+            line.words.push(LyricWord { until: 2, start: line.time, end: line.time + 0.8 });
+        }
         lines[0].end = Some(3.0);
         lines[1].end = Some(3.3);
         lines[2].end = Some(5.0);
@@ -2037,8 +2044,35 @@ mod tests {
         lines[1].end = Some(3.9);
         assert_eq!(singing_anchor(&lines, 3.2), Some(1));
         assert_eq!(singing_anchor(&lines, 1.5), Some(0));
-        lines[1].end = None;
+        lines[1].words.clear();
         assert_eq!(singing_anchor(&lines, 2.5), Some(1));
+    }
+
+    #[test]
+    fn line_only_lyricsfile_follows_lrc_across_overlaps_and_silence() {
+        let lrc = lines(&[1.0, 2.0, 4.0]);
+        let mut timed = lrc.clone();
+        for (line, end) in timed.iter_mut().zip([2.4, 3.0, 5.0]) {
+            line.end = Some(end);
+        }
+        for position in [0.0, 1.0, 2.1, 3.5, 4.0, 6.0] {
+            assert_eq!(singing_anchor(&timed, position), singing_anchor(&lrc, position));
+            for line in &timed {
+                assert_eq!(line.intensity(position, false), None);
+                assert_eq!(line.intensity(position, true), None);
+            }
+        }
+    }
+
+    #[test]
+    fn spaces_on_either_side_do_not_delay_the_sweep_over_short_words() {
+        let mut line = LyricLine::new(0.0, "for the");
+        for split in [3, 4] {
+            line.words =
+                vec![LyricWord { until: split, start: 0.0, end: 0.2 }, LyricWord { until: 7, start: 0.2, end: 0.4 }];
+            assert_eq!(line.fills(0.1, false)[0].1, 1.5);
+            assert_eq!(line.fills(0.3, false)[1].1, 5.5);
+        }
     }
 
     #[test]
@@ -2046,7 +2080,8 @@ mod tests {
         let mut line = LyricLine::new(1.0, "光る");
         line.end = Some(3.0);
         line.words = vec![LyricWord { until: 3, start: 1.0, end: 2.0 }, LyricWord { until: 6, start: 1.5, end: 2.5 }];
-        let echo = LyricLine { end: Some(2.0), ..LyricLine::new(1.5, "Echo") };
+        let mut echo = LyricLine { end: Some(2.0), ..LyricLine::new(1.5, "Echo") };
+        echo.words.push(LyricWord { until: 4, start: 1.5, end: 2.0 });
         assert_eq!(line.intensity(1.6, false), Some(1.0));
         let entering = echo.intensity(1.6, false).unwrap();
         assert!(entering > 0.0 && entering < 1.0);
@@ -2243,7 +2278,8 @@ mod tests {
 
     #[test]
     fn timed_lines_fade_in_without_saturating_on_the_first_frame() {
-        let line = LyricLine { end: Some(12.0), ..LyricLine::new(8.0, "Stay") };
+        let mut line = LyricLine { end: Some(12.0), ..LyricLine::new(8.0, "Stay") };
+        line.words.push(LyricWord { until: 4, start: 8.0, end: 12.0 });
         assert_eq!(line.intensity(8.0, false), Some(0.0));
         assert!((line.intensity(8.07, false).unwrap() - 0.5).abs() < 0.001);
         assert_eq!(line.intensity(8.2, false), Some(1.0));

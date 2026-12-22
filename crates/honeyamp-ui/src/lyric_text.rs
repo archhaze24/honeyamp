@@ -286,17 +286,13 @@ pub(crate) struct Sweep {
     /// Exclusive end and fill boundary of each segment in bytes.
     pub words: Vec<(usize, f32)>,
     pub ink: Rgba,
-    pub lift: f32,
 }
 
-fn glyph_fill(words: &[(usize, f32)], glyph: &Glyph) -> (f32, f32) {
+fn glyph_fill(words: &[(usize, f32)], glyph: &Glyph) -> f32 {
     let index = words.partition_point(|(until, _)| *until <= glyph.byte);
-    words.get(index).map_or((0.0, 0.0), |(until, boundary)| {
+    words.get(index).map_or(0.0, |(until, boundary)| {
         let bytes = glyph.bytes.min(until - glyph.byte);
-        let start = if index == 0 { 0 } else { words[index - 1].0 };
-        let progress = ((boundary - start as f32) / (until - start) as f32).clamp(0.0, 1.0);
-        let fill = ((boundary - glyph.byte as f32) / bytes as f32).clamp(0.0, 1.0);
-        (fill, 4.0 * progress * (1.0 - progress))
+        ((boundary - glyph.byte as f32) / bytes as f32).clamp(0.0, 1.0)
     })
 }
 
@@ -390,11 +386,7 @@ pub(crate) fn lyric_text(
                             let _ = window.paint_glyph(origin, glyph.font, glyph.id, raster, color);
                             continue;
                         };
-                        let (fill, pulse) = glyph_fill(&sweep.words, glyph);
-                        let pulse = pulse * sweep.lift;
-                        let mut origin = origin;
-                        origin.y -= px(size * 0.055 * pulse);
-                        let accent = Hsla { l: accent.l + (1.0 - accent.l) * pulse, ..accent };
+                        let fill = glyph_fill(&sweep.words, glyph);
                         let paint = |window: &mut Window, tint| {
                             let _ = window.paint_glyph(origin, glyph.font, glyph.id, raster, tint);
                         };
