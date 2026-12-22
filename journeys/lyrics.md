@@ -476,7 +476,7 @@ Motion without a recording · Panel follows gesture
 
 **Response** The ) key advances. The ( key restarts the line or goes back within its first 1.5 seconds. The fill fades where it stopped.
 
-**Check** Intros and breaks count as lines. Backward seeking stops at the song's start.
+**Check** Intros and breaks count as lines. After an inferred break, the next step lands on the returning vocal. Backward seeking stops at the song's start.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1031) · [seek-line](commands.md#seek-line) · [Route 06](routes.md#route-06) · [Route 09](routes.md#route-09)
 
@@ -511,9 +511,9 @@ Motion without a recording · Panel follows gesture
 
 **Response** After the last voice ends, three dots light up in sequence. The next line replaces them.
 
-**Check** How does the countdown respond to seeking during a 30 second break? An explicit blank line must prevent a second countdown.
+**Check** When a long pause spans the last word and the next line's first word, the dots cover both parts. Seeking updates the countdown. A blank line must prevent a second countdown.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1929)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L323)
 
 - GIF · [Three dots track the gap between voices through a seek](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-gap.gif)
 - GIF · [Dots fill one by one during a break in the vocals](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-gap.gif)
@@ -965,7 +965,7 @@ Motion without a recording · Track change
 
 **Check** Neither normal nor forced fetches may replace a timed cache entry with untimed data. When both arrive together, timed LRC wins over untimed Lyricsfile.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L349) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L383) · [Route 07](routes.md#route-07)
 
 - GIF · [Local LRC lyrics stay visible when the response lacks timestamps](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-fallback.gif)
 - GIF · [Instrumental and the source credit switch as tracks change and switch back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-instrumental.gif)

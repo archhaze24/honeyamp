@@ -225,6 +225,7 @@ impl CurrentLyrics {
                 LyricLine { time: shift(start), end: Some(shift(end)), text: line.timing.text.clone(), words }
             })
             .collect();
+        restore_breaks(&mut result.lines, file);
         result
     }
 
@@ -314,6 +315,39 @@ fn display_words(line: &crate::net::lrclib::Line, end: u32, offset: i64) -> Vec<
         words.push(LyricWord { until, start: shift(start), end: shift(stop) });
     }
     if until == text.len() { words } else { Vec::new() }
+}
+
+// A provider can assign an entire interlude to the last word, or split it
+// between that word and the next line's first word. Only infer a return
+// when consecutive voices do not overlap and both word ends are missing.
+fn restore_breaks(lines: &mut [LyricLine], file: &Lyricsfile) {
+    for (i, pair) in file.lines.windows(2).enumerate() {
+        let (before, after) = lines.split_at_mut(i + 1);
+        let line = &mut before[i];
+        let Some(end) = line.end else { continue };
+        let Some(last) = line.words.iter().map(|word| word.end).max() else { continue };
+        if end.saturating_sub(last) < Duration::from_secs(5)
+            || end > after[0].time
+            || pair[0].words.last().is_some_and(|word| word.end_ms.is_some())
+        {
+            continue;
+        }
+        line.end = Some(last);
+        let next_start = after.get(1).map(|line| line.time);
+        let next = &mut after[0];
+        if end == next.time
+            && let [first, second, ..] = &mut next.words[..]
+            && first.start == next.time
+            && pair[1].words[0].end_ms.is_none()
+            && second.start.saturating_sub(first.start) >= Duration::from_secs(10)
+            && next_start.is_none_or(|start| second.start <= start)
+        {
+            // Give the returning word one second before the next reliable onset.
+            first.start = second.start - Duration::from_secs(1);
+            first.end = second.start;
+            next.time = first.start;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -440,5 +474,36 @@ mod tests {
         assert_eq!(words[0].end, Duration::from_millis(4500));
         assert_eq!(words[1].end, Duration::from_millis(29500));
         assert_eq!(words[2].end, Duration::from_millis(31500));
+    }
+
+    #[test]
+    fn interlude_can_straddle_two_inferred_words() {
+        let mut file: Lyricsfile = serde_json::from_value(serde_json::json!({
+            "version":"1.0","metadata":{"title":"A","artist":"B"},
+            "lines":[
+                {"text":"ab","start_ms":1000,"end_ms":61000,
+                 "words":[{"text":"a","start_ms":1000},{"text":"b","start_ms":2000}]},
+                {"text":"cd","start_ms":61000,"end_ms":82000,
+                 "words":[{"text":"c","start_ms":61000},{"text":"d","start_ms":81000}]}
+            ]
+        }))
+        .unwrap();
+        let key = "h:00000000000000000000000000000000".parse().unwrap();
+        let show = |f: &Lyricsfile| CurrentLyrics::from_file(EntryId(1), key, f, -500, false);
+        let ms = Duration::from_millis;
+        let lyrics = show(&file);
+        assert_eq!(lyrics.lines[0].end, Some(ms(3500)));
+        assert_eq!(lyrics.line_at(ms(61000)), None);
+        assert_eq!(lyrics.lines[1].time, ms(79500));
+        assert_eq!(lyrics.lines[1].words[0].start, ms(79500));
+        assert_eq!(lyrics.lines[1].words[0].end, ms(80500));
+        assert_eq!(lyrics.line_at(ms(79500)), Some(1));
+        file.lines[1].words[0].end_ms = Some(62000);
+        assert_eq!(show(&file).lines[1].time, ms(60500));
+        file.lines[0].timing.end_ms = Some(65000);
+        assert_eq!(show(&file).lines[0].end, Some(ms(64500)));
+        file.lines[0].timing.end_ms = Some(61000);
+        file.lines[0].words[1].end_ms = Some(61000);
+        assert_eq!(show(&file).lines[0].end, Some(ms(60500)));
     }
 }

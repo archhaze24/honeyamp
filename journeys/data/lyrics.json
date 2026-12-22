@@ -735,7 +735,7 @@
       "trigger": "The user presses ( or ). Full screen also accepts k and j.",
       "state": "Timed lyrics in the pane or full screen.",
       "response": "The ) key advances. The ( key restarts the line or goes back within its first 1.5 seconds. The fill fades where it stopped.",
-      "check": "Intros and breaks count as lines. Backward seeking stops at the song's start.",
+      "check": "Intros and breaks count as lines. After an inferred break, the next step lands on the returning vocal. Backward seeking stops at the song's start.",
       "keys": "j · k · ( · )",
       "commands": [
         "seek-line"
@@ -773,9 +773,9 @@
       "trigger": "Lyrics contain a blank line, ♪ or a gap of at least five seconds between Lyricsfile parts.",
       "state": "Timed lyrics.",
       "response": "After the last voice ends, three dots light up in sequence. The next line replaces them.",
-      "check": "How does the countdown respond to seeking during a 30 second break? An explicit blank line must prevent a second countdown.",
+      "check": "When a long pause spans the last word and the next line's first word, the dots cover both parts. Seeking updates the countdown. A blank line must prevent a second countdown.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1929",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L323",
       "clips": [
         "lyricsfile-gap.gif",
         "focus-full-gap.gif"
@@ -1057,7 +1057,7 @@
       "response": "Timed lyrics stay available. Otherwise plain text appears or Instrumental fades in. The LRCLIB label fades out.",
       "check": "Neither normal nor forced fetches may replace a timed cache entry with untimed data. When both arrive together, timed LRC wins over untimed Lyricsfile.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L349",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L383",
       "clips": [
         "lyricsfile-fallback.gif",
         "replay-instrumental.gif"
