@@ -217,6 +217,10 @@ impl View<'_> {
                     })
                     .to_owned(),
                 );
+                effects.push(tr("plugins-remove-data").to_owned());
+                if manifest.id == "example.rules" {
+                    effects.push(tr("plugins-remove-rules").to_owned());
+                }
             }
             if let Some(account) =
                 installed.filter(|entry| entry.enabled).and_then(|entry| entry.manifest.account.as_ref())

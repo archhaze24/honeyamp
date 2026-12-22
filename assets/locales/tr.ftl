@@ -637,6 +637,8 @@ plugins-build-required = Eklentinin { $platform } sürümünü geliştiricisinde
 plugins-busy = İşleniyor…
 plugins-removed = Bu eklenti ve önceki sürümü kaldırılsın mı?
 plugins-remove-single = Bu eklenti kaldırılsın mı?
+plugins-remove-data = Eklentinin ayarları ve verileri kalıcı olarak silinecek. honeyamp çalma listelerinizi ve dinleme geçmişinizi koruyacak.
+plugins-remove-rules = Parçalar listelerde kalır. Yalnızca Playlist Rules 1.2.0 veya daha yeni bir sürümle kaydedilen kurallar korunur. İptal edin, eklentiyi kaldırmadan güncelleyin, etkinleştirin ve her akıllı çalma listesini kaydedin.
 plugins-countdown = Kalan süre
 plugins-seconds = sn
 

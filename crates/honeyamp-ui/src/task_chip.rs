@@ -10,7 +10,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, FontWeight, Pixels, Rgba, SharedString, Window, canvas, div, fill, prelude::*, px,
+    AnyElement, App, Bounds, FontWeight, Pixels, Rgba, SharedString, Window, canvas, div, fill, linear_color_stop,
+    linear_gradient, prelude::*, px,
 };
 
 use crate::{
@@ -129,10 +130,19 @@ impl ChipSlot {
     }
 }
 
+/// The task and time chips pick up the same light from the cover.
+pub(crate) fn chip_surface(palette: &Palette) -> gpui::Div {
+    div().border_1().border_color(palette.white(0.11)).bg(linear_gradient(
+        180.0,
+        linear_color_stop(Rgba { a: 0.15, ..palette.accent_soft }, 0.0),
+        linear_color_stop(palette.white(0.035), 1.0),
+    ))
+}
+
 /// The chip itself at `opacity`.
 fn chip_element(slot: &ChipSlot, chip: &TaskChip, now: Time, opacity: f32, palette: &Palette) -> AnyElement {
     let fraction = slot.progress.value(now);
-    let (track, filled) = (palette.white(0.12), palette.accent_soft);
+    let (track, filled) = (palette.white(0.16), palette.accent_soft);
     let line = canvas(
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, _, window: &mut Window, _| {
@@ -149,7 +159,6 @@ fn chip_element(slot: &ChipSlot, chip: &TaskChip, now: Time, opacity: f32, palet
     .right(px(10.0))
     .bottom(px(4.0))
     .h(px(2.0));
-    let hover: Rgba = palette.black(0.46);
     let mut element = div()
         .id(("task-chip", chip.key))
         .relative()
@@ -158,10 +167,10 @@ fn chip_element(slot: &ChipSlot, chip: &TaskChip, now: Time, opacity: f32, palet
         .px(px(10.0))
         .pt(px(5.0))
         .rounded(px(10.0))
-        .bg(palette.black(0.3))
         .opacity(opacity)
         .flex()
         .flex_col()
+        .child(chip_surface(palette).absolute().inset_0().rounded(px(10.0)))
         .child(
             div()
                 .truncate()
@@ -169,7 +178,7 @@ fn chip_element(slot: &ChipSlot, chip: &TaskChip, now: Time, opacity: f32, palet
                 .line_height(px(text::SMALL.line - 2.0))
                 .font_features(tabular())
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(palette.text_2)
+                .text_color(palette.text)
                 .child(slot.label.element(now)),
         )
         .child(
@@ -178,7 +187,7 @@ fn chip_element(slot: &ChipSlot, chip: &TaskChip, now: Time, opacity: f32, palet
                 .text_size(px(10.5))
                 .line_height(px(14.0))
                 .font_features(tabular())
-                .text_color(palette.text_3)
+                .text_color(palette.text_2)
                 .child(slot.detail.element(now)),
         )
         .child(line);
@@ -192,7 +201,7 @@ fn chip_element(slot: &ChipSlot, chip: &TaskChip, now: Time, opacity: f32, palet
             .cursor_pointer()
             .active(|style| style.opacity(0.8))
             .on_click(move |_, window, cx| action(window, cx));
-        return crate::controls::HoverTint::new(button, palette.black(0.3), hover).into_any_element();
+        return crate::controls::HoverTint::new(button, palette.white(0.0), palette.white(0.08)).into_any_element();
     }
     element.into_any_element()
 }

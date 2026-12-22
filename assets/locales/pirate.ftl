@@ -637,6 +637,8 @@ plugins-build-required = Fetch the { $platform } build from the plugin's captain
 plugins-busy = All hands on deck…
 plugins-removed = Uninstall this plugin and its previous version?
 plugins-remove-single = Throw this mate overboard?
+plugins-remove-data = This plugin's settings and data will be lost at sea for good. Yer playlists and listening history stay aboard honeyamp.
+plugins-remove-rules = Yer tracks stay aboard each playlist. Only rules saved with Playlist Rules 1.2.0 or later stay aboard. Cancel, update the plugin without uninstalling it, enable it and save each smart playlist.
 plugins-countdown = Ready in
 plugins-seconds = s
 

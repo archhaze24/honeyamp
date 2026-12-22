@@ -634,6 +634,8 @@ plugins-build-required = Minta versi untuk { $platform } dari pembuat plugin.
 plugins-busy = Memproses…
 plugins-removed = Copot pemasangan plugin ini beserta versi sebelumnya?
 plugins-remove-single = Copot pemasangan plugin ini?
+plugins-remove-data = Pengaturan dan data plugin akan dihapus permanen. Playlist dan riwayat putar di honeyamp tetap ada.
+plugins-remove-rules = Lagu tetap ada di playlist. Hanya aturan yang disimpan dengan Playlist Rules 1.2.0 atau lebih baru yang tetap ada. Batalkan, perbarui plugin tanpa mencopotnya, aktifkan lalu simpan setiap playlist pintar.
 plugins-countdown = Tersedia dalam
 plugins-seconds = dtk
 

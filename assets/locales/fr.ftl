@@ -640,6 +640,8 @@ plugins-build-required = Demandez à l’auteur de l’extension la version pour
 plugins-busy = Veuillez patienter…
 plugins-removed = Désinstaller cette extension et sa version précédente ?
 plugins-remove-single = Désinstaller cette extension ?
+plugins-remove-data = Les réglages et données de cette extension seront définitivement supprimés. Vos playlists et votre historique d’écoute resteront dans honeyamp.
+plugins-remove-rules = Les titres resteront dans les playlists. Seules les règles enregistrées avec Playlist Rules 1.2.0 ou ultérieur seront conservées. Annulez, mettez à jour l’extension sans la désinstaller, activez-la et enregistrez chaque playlist intelligente.
 plugins-countdown = Disponible dans
 plugins-seconds = s
 

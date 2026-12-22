@@ -634,6 +634,8 @@ plugins-build-required = 플러그인 제작자에게 { $platform }용 버전을
 plugins-busy = 처리 중…
 plugins-removed = 이 플러그인과 이전 버전을 제거할까요?
 plugins-remove-single = 이 플러그인을 제거할까요?
+plugins-remove-data = 플러그인 설정과 데이터가 영구 삭제됩니다. honeyamp의 재생목록과 재생 기록은 유지됩니다.
+plugins-remove-rules = 재생목록의 곡은 그대로 남습니다. 제거 후에는 Playlist Rules 1.2.0 이상에서 저장한 규칙만 유지됩니다. 제거를 취소하고 플러그인을 업데이트한 뒤 활성화하고 각 스마트 재생목록을 저장하세요.
 plugins-countdown = 사용까지 남은 시간
 plugins-seconds = 초
 

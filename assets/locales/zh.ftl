@@ -634,6 +634,8 @@ plugins-build-required = 请向插件作者获取适用于 { $platform } 的版�
 plugins-busy = 处理中…
 plugins-removed = 卸载此插件及其上一版本？
 plugins-remove-single = 卸载此插件？
+plugins-remove-data = 插件设置和数据将被永久删除。honeyamp 会保留你的播放列表和收听历史。
+plugins-remove-rules = 播放列表中的歌曲会保留。卸载后仅保留使用 Playlist Rules 1.2.0 或更高版本保存的规则。请取消卸载，直接更新并启用插件，然后保存每个智能播放列表。
 plugins-countdown = 距离可用还剩
 plugins-seconds = 秒
 

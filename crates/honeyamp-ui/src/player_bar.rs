@@ -14,7 +14,7 @@ use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FontWeight, Pixels, RenderImage, Rgba, SharedString,
-    StyleRefinement, Window, canvas, div, fill, linear_color_stop, linear_gradient, prelude::*, px,
+    StyleRefinement, Window, canvas, div, fill, prelude::*, px,
 };
 use honeyamp_i18n::tr;
 
@@ -32,7 +32,7 @@ use crate::{
     shell::{CoverFlight, Obscured},
     sized::sized,
     spectrum::Spectrum,
-    task_chip::{CHIP_WIDTH, ChipSlot, TaskChip},
+    task_chip::{CHIP_WIDTH, ChipSlot, TaskChip, chip_surface},
     theme::{self, Frame, Theme, radius, tabular, text},
     tint::{CoverColors, Palette},
     waveform::{Waveform, WaveformEvent},
@@ -728,7 +728,7 @@ impl PlayerBar {
             } else {
                 1.0
             };
-            let chip = div()
+            let chip = chip_surface(&palette)
                 .h(px(22.0))
                 .w(chip_width)
                 .justify_center()
@@ -737,13 +737,6 @@ impl PlayerBar {
                 .flex_none()
                 .items_center()
                 .rounded_full()
-                .border_1()
-                .border_color(palette.white(0.11))
-                .bg(linear_gradient(
-                    180.0,
-                    linear_color_stop(Rgba { a: 0.15, ..palette.accent_soft }, 0.0),
-                    linear_color_stop(palette.white(0.035), 1.0),
-                ))
                 .text_size(px(time_size))
                 .line_height(px(text::SMALL.line))
                 .font_weight(FontWeight::SEMIBOLD)

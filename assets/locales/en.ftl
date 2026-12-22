@@ -637,6 +637,8 @@ plugins-build-required = Get the { $platform } build from the plugin author.
 plugins-busy = Working…
 plugins-removed = Uninstall this plugin and its previous version?
 plugins-remove-single = Uninstall this plugin?
+plugins-remove-data = This permanently deletes the plugin's settings and data. honeyamp keeps your playlists and listening history.
+plugins-remove-rules = Tracks stay in each playlist. Only rules saved with Playlist Rules 1.2.0 or later survive uninstall. Cancel, update in place, enable the plugin and save each smart playlist.
 plugins-countdown = Available in
 plugins-seconds = s
 

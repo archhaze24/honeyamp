@@ -640,6 +640,8 @@ plugins-build-required = Pide al autor del complemento la versión para { $platf
 plugins-busy = Procesando…
 plugins-removed = ¿Desinstalar este complemento y su versión anterior?
 plugins-remove-single = ¿Desinstalar este complemento?
+plugins-remove-data = Los ajustes y datos del complemento se eliminarán para siempre. honeyamp conservará tus listas y tu historial de reproducción.
+plugins-remove-rules = Las canciones seguirán en las listas. Solo se conservarán las reglas guardadas con Playlist Rules 1.2.0 o posterior. Cancela, actualiza el complemento sin desinstalarlo, actívalo y guarda cada lista inteligente.
 plugins-countdown = Disponible en
 plugins-seconds = s
 

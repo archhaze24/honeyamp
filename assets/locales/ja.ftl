@@ -634,6 +634,8 @@ plugins-build-required = プラグインの作者から { $platform } 用のバ�
 plugins-busy = 処理中…
 plugins-removed = このプラグインと前のバージョンをアンインストールしますか？
 plugins-remove-single = このプラグインをアンインストールしますか？
+plugins-remove-data = プラグインの設定とデータは完全に削除されます。honeyamp のプレイリストと再生履歴は残ります。
+plugins-remove-rules = 曲はプレイリストに残ります。削除後も残るのは Playlist Rules 1.2.0 以降で保存したルールだけです。削除をキャンセルし、プラグインをそのまま更新して有効にし、各スマートプレイリストを保存してください。
 plugins-countdown = 利用可能になるまであと
 plugins-seconds = 秒
 
