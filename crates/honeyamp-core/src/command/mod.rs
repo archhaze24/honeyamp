@@ -112,6 +112,37 @@ pub enum Area {
     Lyrics,
 }
 
+/// How to highlight lyrics when word timings are available.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LyricsSync {
+    /// Follow each word.
+    #[default]
+    Words,
+    /// Highlight whole lines.
+    Lines,
+}
+
+impl LyricsSync {
+    /// The command argument and stored value.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Words => "words",
+            Self::Lines => "lines",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        [Self::Words, Self::Lines].into_iter().find(|mode| mode.name().eq_ignore_ascii_case(name))
+    }
+
+    pub(crate) fn toggled(self) -> Self {
+        match self {
+            Self::Words => Self::Lines,
+            Self::Lines => Self::Words,
+        }
+    }
+}
+
 /// Animation shown in place of lyrics on instrumental tracks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Instrumental {
@@ -120,6 +151,8 @@ pub enum Instrumental {
     Pulse,
     /// Vibrating strings.
     Strings,
+    /// Show only the instrumental label.
+    None,
 }
 
 impl Instrumental {
@@ -128,17 +161,18 @@ impl Instrumental {
         match self {
             Self::Pulse => "pulse",
             Self::Strings => "strings",
+            Self::None => "none",
         }
     }
 
     pub(crate) fn from_name(name: &str) -> Option<Self> {
-        [Self::Pulse, Self::Strings].into_iter().find(|mode| mode.name().eq_ignore_ascii_case(name))
+        [Self::Pulse, Self::Strings, Self::None].into_iter().find(|mode| mode.name().eq_ignore_ascii_case(name))
     }
 
     pub(crate) fn toggled(self) -> Self {
         match self {
             Self::Pulse => Self::Strings,
-            Self::Strings => Self::Pulse,
+            Self::Strings | Self::None => Self::Pulse,
         }
     }
 }
@@ -697,6 +731,8 @@ pub enum Command {
     /// Set the visualization behind the full-screen lyrics, or go to the next one when
     /// `None`.
     LyricsVisual(Option<LyricsVisual>),
+    /// Choose word or line highlighting, or toggle it when `None`.
+    LyricsSync(Option<LyricsSync>),
     /// Choose an animation for instrumental tracks, or toggle it when `None`.
     Instrumental(Option<Instrumental>),
     /// Show or hide the waveform in the seek bar.
@@ -896,6 +932,7 @@ impl Command {
             Command::TagNotes => "tag-warnings",
             Command::ToggleLyricsFullscreen => "toggle-lyrics-fullscreen",
             Command::LyricsVisual(_) => "lyrics-visual",
+            Command::LyricsSync(_) => "lyrics-sync",
             Command::Instrumental(_) => "instrumental",
             Command::ToggleWaveform => "toggle-waveform",
             Command::ToggleSpectrum => "toggle-spectrum",
@@ -1084,6 +1121,7 @@ impl fmt::Display for Command {
             Command::LyricsVisual(visual) => write!(f, " {}", visual.map_or(args::NEXT, LyricsVisual::name)),
             Command::Power(setting) => write!(f, " {}", setting.map_or(args::NEXT, PowerSetting::name)),
             Command::Fps(Some((animation, rate))) => write!(f, " {} {}", animation.name(), rate.name()),
+            Command::LyricsSync(Some(mode)) => write!(f, " {}", mode.name()),
             Command::Instrumental(Some(mode)) => write!(f, " {}", mode.name()),
             Command::FilterOrder(Some(order)) => write!(f, " {}", order.name()),
             Command::GotoPlayingIn(facet) | Command::GotoCursor(facet) | Command::ShowInWindow(Some(facet)) => {

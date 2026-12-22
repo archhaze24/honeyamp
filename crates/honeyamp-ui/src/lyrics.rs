@@ -113,8 +113,9 @@ impl LyricLine {
                 };
                 // Use time, not the byte boundary. Ease to rest at both ends
                 // and attenuate short syllables so they cannot flick up in one frame.
-                let arc = 4.0 * progress * (1.0 - progress);
-                let lift = arc * arc * smoothstep(0.08, 0.4, word.end - word.start);
+                let rise = smoothstep(0.0, 0.4, progress);
+                let fall = 1.0 - smoothstep(0.5, 1.0, progress);
+                let lift = rise * fall * smoothstep(0.08, 0.4, word.end - word.start);
                 WordFill { until: word.until, boundary, shine, lift }
             })
             .collect()
@@ -337,7 +338,7 @@ pub enum LyricsNote {
     /// No lyrics were found.
     Missing(SharedString),
     /// The provider explicitly marked the track as instrumental.
-    Instrumental(SharedString, InstrumentalStyle),
+    Instrumental(SharedString, Option<InstrumentalStyle>),
 }
 
 /// A line in place of the lyrics, such as `No lyrics`, set like the current line of a
@@ -2314,6 +2315,7 @@ mod tests {
         line.words.push(LyricWord { until: 3, start: 0.0, end: 0.5 });
         let lift = |at| line.fills(at, false)[0].lift;
         assert_eq!((lift(0.0), lift(0.25), lift(0.5)), (0.0, 1.0, 0.0));
+        assert_eq!(lift(0.2), 1.0);
         assert!(lift(0.01) < 0.01 && lift(0.49) < 0.01);
         assert_eq!(line.fills(0.25, true)[0].lift, 0.0);
         line.words[0].end = 0.05;

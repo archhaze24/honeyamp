@@ -121,7 +121,7 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `ui-scale <75-150>` | | Set the interface size in percent. Use `ui-scale 100` to reset it. |
 | `lyrics-bars [on\|off\|toggle\|12-48]` | | Toggle the spectrum in full-screen lyrics. A number shows that many bars and saves the count. The default is 36. |
 | `lyrics-visual [next\|off\|glow\|aurora\|halo\|drift]` | | Choose the full-screen lyrics visual, or switch it off. Without an argument or with `next`, go to the next animation. [Lyrics](playback.md#lyrics) |
-| `instrumental [pulse\|strings]` | | Choose bars (default) or strings for [instrumental tracks](playback.md#lyrics). Omit the argument to switch between them. Honeyamp remembers your choice |
+| `instrumental [pulse\|strings\|none]` | | Choose bars (default), strings or just the label (`none`) for [instrumental tracks](playback.md#lyrics). Omit the argument to switch between animations. Honeyamp remembers your choice |
 | `toggle-waveform` | `waveform` | Show or hide the waveform in the seek bar |
 | `toggle-spectrum` | `spectrum` | Show or hide the spectrum in the player bar |
 | `power-mode [next\|auto\|full\|saver]` | `power` | `auto` follows the power source, `full` uses the chosen animation rates without power-saving limits, and `saver` limits motion and hides the spectrum. Without an argument or with `next`, cycle modes. [Frame rates and battery](playback.md#frame-rates-and-battery) |
@@ -142,7 +142,8 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `filter-order [relevance\|view]` | | Sort filter matches by relevance or keep the view's order. Without an argument, switch between them |
 | `lyrics-offset <+SECS\|-SECS\|SECS>` | | Shift the lyrics of the current track: `+0.5` later, `-0.5` earlier, `0` to reset |
 | `output-delay <+MS\|-MS\|MS\|reset>` | | Correct the [output delay](playback.md#output-delay) of the output device in use, in milliseconds: `+20` shows lyrics and the spectrum later, `-20` earlier, `reset` back to what the system reports. Kept per device |
-| `lyrics-source <local\|auto>` | | Remember which [lyrics](playback.md#lyrics) to show for this track. Use `local` for the file or its tags and `auto` to prefer a synced Lyricsfile from LRCLIB over a local `.lrc` |
+| `lyrics-source <local\|auto>` | | Remember which [lyrics](playback.md#lyrics) to show for this track. Use `local` for the file or its tags and `auto` to allow LRCLIB again |
+| `lyrics-sync [words\|lines]` | | Choose [word highlighting or whole lines](playback.md#lyrics) for all tracks. The default is `words`. Without an argument, switch between the two |
 | `lyrics-fetch [album]` | | Ask [LRCLIB](playback.md#lyrics-from-lrclib) again for the lyrics of the playing track in automatic mode, even if it found none before; with `album`, for every track of the selected album without local synced lyrics. Needs the network on |
 
 ## App

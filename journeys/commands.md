@@ -184,6 +184,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [T46 · Use local lyrics](lyrics.md#t46) · [T47 · Choose lyrics automatically](lyrics.md#t47)
 
+### lyrics-sync
+
+[T51 · Select a lyrics version](lyrics.md#t51)
+
 ### lyrics-visual
 
 [T33 · Choose a background](lyrics.md#t33) · [T34 · Glow background](lyrics.md#t34) · [T35 · Aurora background](lyrics.md#t35) · [T36 · Halo background](lyrics.md#t36) · [T37 · Drift background](lyrics.md#t37) · [T38 · Turn off the background](lyrics.md#t38)

@@ -63,6 +63,15 @@ pub(crate) struct Lyricsfile {
     #[serde(default)]
     pub lines: Vec<Line>,
     pub plain: Option<String>,
+    // Supplied by the provider alongside this file, never by its YAML.
+    #[serde(skip)]
+    pub line_edition: Option<LineEdition>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub(crate) enum LineEdition {
+    File(Box<Lyricsfile>),
+    Lrc(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
@@ -241,22 +250,33 @@ pub(crate) fn fetch(gate: &Gate, query: &Query) -> Result<Found, HttpError> {
 
 fn decode(reply: serde_json::Value) -> Result<Found, HttpError> {
     let alternatives = reply["alternatives"].as_array().into_iter().flatten();
-    let mut best = None;
+    let mut words = None;
+    let mut lines = None;
+    let mut untimed = None;
     for file in
         std::iter::once(&reply["lyricsfile"]).chain(alternatives).filter_map(|v| v.as_str().and_then(Lyricsfile::parse))
     {
-        if file.rank() == 0 {
-            return Ok(Found::Lyricsfile(Box::new(file)));
-        }
-        if best.as_ref().is_none_or(|old: &Lyricsfile| old.rank() > file.rank()) {
-            best = Some(file);
+        let slot = match file.rank() {
+            0 => &mut words,
+            1 => &mut lines,
+            _ => &mut untimed,
+        };
+        slot.get_or_insert(file);
+        if words.is_some() && lines.is_some() {
+            break;
         }
     }
-    if let Some(file) = best {
+    let synced = || {
+        reply["text"].as_str().filter(|lrc| reply["kind"] == "synced" && honeyamp_library::lrc::parse(lrc).is_synced())
+    };
+    if let Some(mut file) = words {
+        file.line_edition =
+            lines.map(|f| LineEdition::File(Box::new(f))).or_else(|| synced().map(|s| LineEdition::Lrc(s.to_owned())));
+        return Ok(Found::Lyricsfile(Box::new(file)));
+    }
+    if let Some(file) = lines.or(untimed) {
         if file.lines.is_empty()
-            && reply["kind"] == "synced"
-            && let Some(lrc) = reply["text"].as_str()
-            && honeyamp_library::lrc::parse(lrc).is_synced()
+            && let Some(lrc) = synced()
         {
             return Ok(Found::Synced(lrc.to_owned()));
         }
@@ -420,7 +440,9 @@ mod tests {
         let timed = "version: '1.0'\nmetadata: {title: A, artist: B}\nlines:\n  - {text: Sun, start_ms: 20}";
         let words = format!("{timed}\n").replace("20}", "20, words: [{text: Sun, start_ms: 20}]}");
         let answer = decode(json!({"lyricsfile":"[", "alternatives":[file, timed, words]})).unwrap();
-        assert!(matches!(answer, Found::Lyricsfile(f) if f.lines[0].words.len() == 1));
+        assert!(
+            matches!(answer, Found::Lyricsfile(f) if f.lines[0].words.len() == 1 && matches!(f.line_edition, Some(LineEdition::File(_))))
+        );
     }
 
     #[test]

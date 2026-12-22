@@ -399,7 +399,7 @@ pub(crate) fn lyric_text(
                         let accent = Hsla { l: accent.l + (1.0 - accent.l) * shine * 0.9, ..accent };
                         // GPUI snaps glyphs to whole device rows. Blend adjacent
                         // rows only for the moving word, on both sides of the fill.
-                        let shift = lift * (size * 0.055).min(2.5) * scale;
+                        let shift = lift * (size * 0.07).min(3.0) * scale;
                         let paint = |window: &mut Window, tint: Hsla| {
                             let mut at = origin;
                             if shift > 0.0 {

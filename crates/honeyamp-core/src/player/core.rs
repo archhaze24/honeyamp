@@ -25,7 +25,7 @@ use crate::command::CommandUsage;
 use crate::command::usage::COMMAND_USAGE_SETTING;
 use crate::command::{
     Animation, Change, Command, FilterOrder, FrameRate, FrameRates, Instrumental, LyricsChoice, LyricsFetchScope,
-    LyricsVisual, PowerSetting, Zoom,
+    LyricsSync, LyricsVisual, PowerSetting, Zoom,
 };
 use crate::config::{Config, OutputDelaySetting, RootChange, change_library_roots, default_views};
 use crate::gain::GainMode;
@@ -92,6 +92,7 @@ const LYRICS_BARS_SETTING: &str = "ui.lyrics_bars";
 const LYRICS_BAR_COUNT_SETTING: &str = "ui.lyrics_bar_count";
 const ZOOM_SETTING: &str = "ui.zoom";
 const LYRICS_VISUAL_SETTING: &str = "ui.lyrics_visual";
+const LYRICS_SYNC_SETTING: &str = "ui.lyrics_sync";
 const INSTRUMENTAL_SETTING: &str = "ui.instrumental";
 const FILTER_ORDER_SETTING: &str = "ui.filter_order";
 const POWER_SETTING: &str = "ui.power";
@@ -1088,7 +1089,7 @@ impl Core {
             online.want(key, || LyricsQuery::for_stream(remote), Urgency::Now);
             self.state_dirty = true;
             let offset = self.data.lyric_offset(&key.to_string());
-            return CurrentLyrics::online(entry, key, &online.cached(&key)?.found, offset, None);
+            return CurrentLyrics::online(entry, key, &online.cached(&key)?.found, offset, None, self.ui.lyrics_sync);
         }
         let (id, track) = self.catalog.queued(queued)?;
         let key = track.key;
@@ -1119,8 +1120,14 @@ impl Core {
             online.want(key, || Some(LyricsQuery::for_track(library, track)), Urgency::Now);
             self.state_dirty = true;
             if let Some(answer) = online.cached(&key)
-                && let Some(display) =
-                    CurrentLyrics::online(entry, key, &answer.found, offset, lyrics.as_ref().map(|l| l.is_synced()))
+                && let Some(display) = CurrentLyrics::online(
+                    entry,
+                    key,
+                    &answer.found,
+                    offset,
+                    lyrics.as_ref().map(|l| l.is_synced()),
+                    self.ui.lyrics_sync,
+                )
             {
                 return Some(display);
             }
@@ -2490,6 +2497,14 @@ impl Core {
                 self.ui.lyrics_visual = visual.unwrap_or_else(|| self.ui.lyrics_visual.next());
                 self.save_setting(LYRICS_VISUAL_SETTING, self.ui.lyrics_visual.name().to_string());
             }
+            Command::LyricsSync(mode) => {
+                let mode = mode.unwrap_or_else(|| self.ui.lyrics_sync.toggled());
+                if self.ui.lyrics_sync != mode {
+                    self.ui.lyrics_sync = mode;
+                    self.save_setting(LYRICS_SYNC_SETTING, mode.name().to_string());
+                    self.publish_lyrics();
+                }
+            }
             Command::Instrumental(mode) => {
                 self.ui.instrumental = mode.unwrap_or_else(|| self.ui.instrumental.toggled());
                 self.save_setting(INSTRUMENTAL_SETTING, self.ui.instrumental.name().to_string());
@@ -3708,6 +3723,7 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         spectrum,
         zoom,
         lyrics_visual,
+        lyrics_sync: data.setting(LYRICS_SYNC_SETTING).as_deref().and_then(LyricsSync::from_name).unwrap_or_default(),
         instrumental: data
             .setting(INSTRUMENTAL_SETTING)
             .as_deref()

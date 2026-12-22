@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use super::args::{self, Choices};
 use super::{
     Animation, CacheBuildAction, Command, DebugAction, Facet, FilterOrder, FrameRate, Instrumental, LyricsChoice,
-    LyricsFetchScope, PowerSetting, Switch,
+    LyricsFetchScope, LyricsSync, PowerSetting, Switch,
 };
 use crate::queue::{Repeat, Shuffle};
 
@@ -267,7 +267,8 @@ const DIRECTION_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "left|do
 const VERTICAL_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "up|down", optional: false }];
 const AREA_ARG: &[ArgSpec] = &[ArgSpec { name: "area", forms: "grid|queue|lyrics|left|right", optional: false }];
 const ORDER_ARG: &[ArgSpec] = &[ArgSpec { name: "order", forms: "relevance|view", optional: true }];
-const INSTRUMENTAL_ARG: &[ArgSpec] = &[ArgSpec { name: "animation", forms: "pulse|strings", optional: true }];
+const LYRICS_SYNC_ARG: &[ArgSpec] = &[ArgSpec { name: "mode", forms: "words|lines", optional: true }];
+const INSTRUMENTAL_ARG: &[ArgSpec] = &[ArgSpec { name: "animation", forms: "pulse|strings|none", optional: true }];
 const VISUAL_ARG: &[ArgSpec] =
     &[ArgSpec { name: "visualization", forms: "next|off|glow|aurora|halo|drift", optional: true }];
 const POWER_ARG: &[ArgSpec] = &[ArgSpec { name: "setting", forms: "next|auto|full|saver", optional: true }];
@@ -559,6 +560,9 @@ static COMMANDS: &[CommandSpec] = &[
             }
         })?
         .unwrap_or(Command::LyricsVisual(None)))
+    }),
+    spec("lyrics-sync", &[], Layout, LYRICS_SYNC_ARG, "Highlight lyrics by word or by line", |a| {
+        a.optional(LyricsSync::from_name).map(Command::LyricsSync)
     }),
     spec("instrumental", &[], Layout, INSTRUMENTAL_ARG, "Choose the animation for instrumental tracks", |a| {
         a.optional(Instrumental::from_name).map(Command::Instrumental)
@@ -935,11 +939,22 @@ mod tests {
     use crate::command::{Area, Change, Direction, FilterOrder, LyricsVisual, Panel, Switch, Vertical};
 
     #[test]
+    fn lyrics_sync() {
+        assert_eq!(complete("lyrics-sy"), ["lyrics-sync"]);
+        assert_eq!(ok("lyrics-sync"), Command::LyricsSync(None));
+        assert_eq!(ok("lyrics-sync Words"), Command::LyricsSync(Some(LyricsSync::Words)));
+        assert_eq!(ok("lyrics-sync lines"), Command::LyricsSync(Some(LyricsSync::Lines)));
+        assert!(matches!(parse("lyrics-sync auto"), Err(ParseError::InvalidArgument { .. })));
+    }
+
+    #[test]
     fn instrumental_animation() {
         assert_eq!(complete("instru"), ["instrumental"]);
         assert_eq!(ok("instrumental"), Command::Instrumental(None));
         assert_eq!(ok("instrumental Pulse"), Command::Instrumental(Some(Instrumental::Pulse)));
         assert_eq!(ok("instrumental strings"), Command::Instrumental(Some(Instrumental::Strings)));
+        assert_eq!(ok("instrumental none"), Command::Instrumental(Some(Instrumental::None)));
+        assert_eq!(Instrumental::None.toggled(), Instrumental::Pulse);
         assert!(matches!(parse("instrumental glow"), Err(ParseError::InvalidArgument { .. })));
     }
 
@@ -1193,6 +1208,8 @@ mod tests {
             Command::RevealCursor,
             Command::PlayFromLine,
             Command::LyricsVisual(None),
+            Command::LyricsSync(None),
+            Command::LyricsSync(Some(LyricsSync::Lines)),
             Command::Instrumental(None),
             Command::Instrumental(Some(Instrumental::Strings)),
             Command::LyricsVisual(Some(LyricsVisual::Off)),

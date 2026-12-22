@@ -787,6 +787,7 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState, 
             Command::Shuffle(Some(mode)) => live?.shuffle == mode,
             Command::Repeat(Some(mode)) => live?.repeat == mode,
             Command::LyricsVisual(Some(visual)) => live?.ui.lyrics_visual == visual,
+            Command::LyricsSync(Some(sync)) => live?.ui.lyrics_sync == sync,
             Command::Instrumental(Some(style)) => live?.ui.instrumental == style,
             Command::FilterOrder(Some(order)) => live?.ui.filter_order == order,
             Command::Power(Some(setting)) => live?.ui.power == setting,
@@ -835,6 +836,7 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState, 
         "toggle-spectrum" => on_off(live.ui.spectrum),
         "toggle-format-info" => on_off(live.ui.format_info),
         "lyrics-visual" => feedback::lyrics_visual_label(live.ui.lyrics_visual).to_string(),
+        "lyrics-sync" => feedback::lyrics_sync_label(live.ui.lyrics_sync).to_string(),
         "instrumental" => live.ui.instrumental.name().to_owned(),
         "filter-order" => feedback::filter_order_label(live.ui.filter_order).to_string(),
         "power-mode" => feedback::power_label(live.ui.power).to_string(),
@@ -1501,18 +1503,22 @@ mod tests {
 
     #[test]
     fn commands_that_change_a_state_show_its_value() {
-        use honeyamp_core::command::LyricsVisual;
+        use honeyamp_core::command::{LyricsSync, LyricsVisual};
         use honeyamp_core::queue::Shuffle;
         let mut live = Watched { volume: 45, shuffle: Shuffle::Albums, lyrics_offset: Some(200), ..Watched::default() };
         live.ui.zoom = 110;
         live.ui.waveform = true;
         live.ui.lyrics_visual = LyricsVisual::Glow;
+        live.ui.lyrics_sync = LyricsSync::Lines;
         assert_eq!(state_shown("volume", "volume", &live).as_deref(), Some("45%"));
         assert_eq!(state_shown("shuffle", "shuffle", &live).as_deref(), Some("albums"));
         assert_eq!(state_shown("lyrics-offset", "lyrics-offset", &live).as_deref(), Some("+0.2 s · Track"));
         assert_eq!(state_shown("zoom", "zoom", &live).as_deref(), Some("110%"));
         assert_eq!(state_shown("toggle-waveform", "toggle-waveform", &live).as_deref(), Some("on"));
         assert_eq!(state_shown("lyrics-visual", "lyrics-visual", &live).as_deref(), Some("glow"));
+        assert_eq!(state_shown("lyrics-sync", "lyrics-sync", &live).as_deref(), Some("by line"));
+        assert_eq!(state_shown("lyrics-sync ", "lines", &live).as_deref(), Some("✓"));
+        assert_eq!(state_shown("lyrics-sync ", "words", &live), None);
         assert_eq!(state_shown("launch-at-login", "launch-at-login", &live).as_deref(), Some("off"));
         assert_eq!(state_shown("data-saver", "data-saver", &live).as_deref(), Some("off"));
         assert_eq!(state_shown("data-saver ", "off", &live).as_deref(), Some("✓"));

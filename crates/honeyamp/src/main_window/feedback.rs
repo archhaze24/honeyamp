@@ -14,7 +14,7 @@
 use std::time::{Duration, Instant};
 
 use gpui::{Context, Task};
-use honeyamp_core::command::{Command, FilterOrder, LyricsVisual, PowerSetting};
+use honeyamp_core::command::{Command, FilterOrder, LyricsSync, LyricsVisual, PowerSetting};
 use honeyamp_core::config::OutputDelaySetting;
 use honeyamp_core::player::{OutputDelayInfo, UiSettings};
 use honeyamp_core::queue::{Placement, Repeat, Shuffle};
@@ -46,6 +46,13 @@ pub(crate) fn lyrics_visual_label(value: LyricsVisual) -> &'static str {
         LyricsVisual::Aurora => tr("card-aurora"),
         LyricsVisual::Halo => tr("card-halo"),
         LyricsVisual::Drift => tr("card-drift"),
+    }
+}
+
+pub(crate) fn lyrics_sync_label(value: LyricsSync) -> &'static str {
+    match value {
+        LyricsSync::Words => tr("card-lyrics-words"),
+        LyricsSync::Lines => tr("card-lyrics-lines"),
     }
 }
 
@@ -139,6 +146,7 @@ pub(crate) enum Topic {
     Mute,
     /// `lyrics-visual`: the glow is subtle, and off over a quiet passage.
     LyricsVisual,
+    LyricsSync,
     Instrumental,
     LyricsBars,
     UiScale,
@@ -186,6 +194,7 @@ impl Topic {
             Command::LyricsBars(_) | Command::LyricsBarCount(_) => Topic::LyricsBars,
             Command::UiScale(_) => Topic::UiScale,
             Command::LyricsVisual(_) => Topic::LyricsVisual,
+            Command::LyricsSync(_) => Topic::LyricsSync,
             Command::Instrumental(_) => Topic::Instrumental,
             Command::ToggleWaveform => Topic::Waveform,
             Command::ToggleSpectrum => Topic::Spectrum,
@@ -223,6 +232,7 @@ impl Topic {
             }
             Topic::UiScale => old.ui.ui_scale != new.ui.ui_scale,
             Topic::LyricsVisual => old.ui.lyrics_visual != new.ui.lyrics_visual,
+            Topic::LyricsSync => old.ui.lyrics_sync != new.ui.lyrics_sync,
             Topic::Instrumental => old.ui.instrumental != new.ui.instrumental,
             Topic::Waveform => old.ui.waveform != new.ui.waveform,
             Topic::Spectrum => old.ui.spectrum != new.ui.spectrum,
@@ -268,6 +278,7 @@ impl Topic {
                 value(tr("card-scale"), honeyamp_i18n::format("card-percent", &[("value", state.ui.ui_scale.into())]))
             }
             Topic::LyricsVisual => value(tr("card-visual"), lyrics_visual_label(state.ui.lyrics_visual)),
+            Topic::LyricsSync => value(tr("app-lyrics"), lyrics_sync_label(state.ui.lyrics_sync)),
             Topic::Instrumental => value(tr("app-instrumental"), state.ui.instrumental.name()),
             Topic::Waveform => value(tr("card-waveform"), on_off(state.ui.waveform)),
             Topic::Spectrum => value(tr("card-spectrum"), on_off(state.ui.spectrum)),

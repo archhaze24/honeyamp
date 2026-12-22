@@ -3,7 +3,7 @@ use gpui::{App, Div, FontWeight, Rgba, SharedString, Window, div, prelude::*, px
 use super::InstrumentalStyle;
 use crate::spectrum;
 
-pub(crate) fn panel(label: SharedString, color: Rgba, style: InstrumentalStyle) -> Div {
+pub(crate) fn panel(label: SharedString, color: Rgba, style: Option<InstrumentalStyle>) -> Div {
     div()
         .absolute()
         .inset_0()
@@ -18,17 +18,17 @@ pub(crate) fn panel(label: SharedString, color: Rgba, style: InstrumentalStyle) 
         .text_size(px(16.0))
         .line_height(px(20.0))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(
+        .children(style.map(|style| {
             div()
                 .w(px(if style == InstrumentalStyle::Pulse { 108.0 } else { 120.0 }))
                 .h(px(if style == InstrumentalStyle::Pulse { 50.0 } else { 54.0 }))
                 .min_h_0()
-                .child(Mark(style)),
-        )
+                .child(Mark(style))
+        }))
         .child(label)
 }
 
-pub(crate) fn inline(label: SharedString, color: Rgba, style: InstrumentalStyle) -> Div {
+pub(crate) fn inline(label: SharedString, color: Rgba, style: Option<InstrumentalStyle>) -> Div {
     div()
         .flex()
         .items_center()
@@ -40,7 +40,7 @@ pub(crate) fn inline(label: SharedString, color: Rgba, style: InstrumentalStyle)
         .text_size(px(13.0))
         .line_height(px(16.0))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(div().w(px(48.0)).h(px(22.0)).flex_none().child(Mark(style)))
+        .children(style.map(|style| div().w(px(48.0)).h(px(22.0)).flex_none().child(Mark(style))))
         .child(label)
 }
 

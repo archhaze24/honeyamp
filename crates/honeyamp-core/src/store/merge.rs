@@ -44,6 +44,7 @@ fn portable_setting(key: &str) -> bool {
             | "ui.waveform"
             | "ui.spectrum"
             | "ui.lyrics_visual"
+            | "ui.lyrics_sync"
             | "ui.instrumental"
             | "ui.filter_order"
             | "ui.musicbrainz_warnings"

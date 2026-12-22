@@ -246,6 +246,12 @@ the music again, the current line stands out. From then on, `j` and `k` seek eve
 In the left panel, `gl` and ↑ or ↓ move the cursor without seeking. Press Enter there or click a synced
 line to play from it. [Copy a line](keyboard.md#copying-titles-and-lyrics) with ⌘C or Ctrl+C in the panel.
 
+Use `:lyrics-sync lines` to highlight whole lines across your library and streams. This takes effect immediately.
+Honeyamp prefers synced local lyrics, then a separate line version from LRCLIB. If only word timings are
+available, it highlights each line as a whole. Use `:lyrics-sync words` to prefer individual words again
+(the default). Type `:lyrics-sync` to switch between the two. Honeyamp remembers the choice after a restart.
+A track set to local lyrics only stays local in either mode.
+
 If you have local words and the online ones are wrong, right-click the lyrics and choose **Use local lyrics**, or run
 `:lyrics-source local`. Honeyamp remembers the choice for this track, even after a restart.
 Choose **Use automatic lyrics** or run `:lyrics-source auto` to let it use synced lyrics from LRCLIB again.
@@ -257,9 +263,10 @@ or `<` to show them 0.1 seconds earlier. For a larger change, `:lyrics-offset +0
 Honeyamp saves the adjustment per track. Backspace in the lyrics clears it. The file’s `[offset:]` tag still applies.
 
 On tracks LRCLIB marks **Instrumental**, both views show a small spectrum called Pulse by default.
-Type `:instrumental strings` for three waves that change speed with the music.
-Use `:instrumental pulse` to return to the bars, or `:instrumental` to switch between the two.
-Your choice applies to all instrumental tracks. Both animations stop on pause and stay still with reduced motion or Power saver.
+Type `:instrumental strings` for three waves that widen as they speed up with the music.
+Use `:instrumental pulse` for bars or `:instrumental none` for the label alone.
+`:instrumental` switches between bars and strings. From `none`, it turns the bars back on.
+Your choice applies to all instrumental tracks. Both animations stop on pause. With reduced motion or Power saver, they remain visible and still.
 
 During an instrumental gap three dots stand in for a line and light up one by one until the next line. A gap is a
 timed line with no words, or one that only marks the music, such as `♪` or `(instrumental)`.
@@ -314,10 +321,10 @@ Synced lyrics appear like those of a `.lrc` file, offset and the output delay in
 LRCLIB" in the corner of the left panel's lyrics. A track whose answer is still on its way waits a few seconds
 before it says it has no lyrics.
 
-- LRCLIB supplies two synced formats. A Lyricsfile with line or word timings takes priority over synced local lyrics.
+- LRCLIB supplies two synced formats. By default, a Lyricsfile with line or word timings takes priority over synced local lyrics.
   An ordinary LRC from LRCLIB only wins if the local lyrics have no timings or are missing.
   Untimed lyrics and instrumental labels never replace synced lyrics on disk or in the cache.
-- A Lyricsfile can time individual words or syllables. The side panel and full-screen view highlight them as they are sung, even when
+- A Lyricsfile can time individual words or syllables. In word mode, the side panel and full-screen view highlight them as they are sung, even when
   voices overlap. The active word rises slightly and settles back. If the last word falls far into the outro,
   honeyamp estimates its timing from repeats or the preceding words. If the timing is unclear, the final line lights up as a whole. Lines without word timings use the same transitions as a local `.lrc` file.
 - If no synced lyrics are available, honeyamp prefers a Lyricsfile, then local plain text, then plain text from LRCLIB.

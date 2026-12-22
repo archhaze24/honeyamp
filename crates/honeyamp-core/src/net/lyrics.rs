@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use honeyamp_library::TrackKey;
 use serde::{Deserialize, Serialize};
 
-use super::lrclib::{self, Found, Lyricsfile, Query};
+use super::lrclib::{self, Found, LineEdition, Lyricsfile, Query};
 use super::{Gate, HttpError, file_stem, unix_now, write_atomically};
 
 /// The folder of the cache, below the cache folder.
@@ -73,6 +73,8 @@ struct Stored {
     checked_lyricsfile: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     lyricsfile: Option<Box<Lyricsfile>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    line_edition: Option<LineEdition>,
     /// The LRC text, with synced lyrics.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     synced: Option<String>,
@@ -138,7 +140,17 @@ impl LyricsCache {
             return None;
         }
         let found = match (stored.outcome, stored.synced, stored.plain) {
-            (Outcome::Lyricsfile, _, _) => Found::Lyricsfile(Box::new(stored.lyricsfile?.validated()?)),
+            (Outcome::Lyricsfile, _, _) => {
+                let mut file = stored.lyricsfile?.validated()?;
+                file.line_edition = match stored.line_edition {
+                    Some(LineEdition::File(other)) => other
+                        .validated()
+                        .filter(|f| !f.lines.is_empty() && f.lines.iter().all(|l| l.words.is_empty()))
+                        .map(|f| LineEdition::File(Box::new(f))),
+                    other => other,
+                };
+                Found::Lyricsfile(Box::new(file))
+            }
             (Outcome::Synced, Some(text), _) => Found::Synced(text),
             (Outcome::Plain, _, Some(text)) => Found::Plain(text),
             (Outcome::Instrumental, _, _) => Found::Instrumental,
@@ -194,7 +206,7 @@ impl LyricsCache {
             Found::Instrumental => (Outcome::Instrumental, None, None),
             Found::Nothing => (Outcome::Nothing, None, None),
         };
-        let lyricsfile = match found {
+        let mut lyricsfile = match found {
             Found::Lyricsfile(file) => Some(file.clone()),
             _ => None,
         };
@@ -206,6 +218,7 @@ impl LyricsCache {
             synced,
             plain,
             checked_lyricsfile: true,
+            line_edition: lyricsfile.as_mut().and_then(|f| f.line_edition.take()),
             lyricsfile,
         };
         let bytes = serde_json::to_vec_pretty(&stored).map_err(std::io::Error::other)?;
@@ -653,6 +666,11 @@ mod tests {
         let cached = cache.read(&key(1)).unwrap();
         assert_eq!(cached.found, answer);
         assert!(cached.stands(u64::MAX));
+        let Found::Lyricsfile(mut both) = answer.clone() else { unreachable!() };
+        both.line_edition = Some(LineEdition::Lrc("[00:01] Line".into()));
+        let both = Found::Lyricsfile(both);
+        cache.write(&key(3), &both, 1000).unwrap();
+        assert_eq!(cache.read(&key(3)).unwrap().found, both);
         std::fs::write(
             cache.path(&key(2)),
             r#"{"version":1,"source":"lrclib","fetched_at":1,"outcome":"synced","synced":"[00:01] Old"}"#,

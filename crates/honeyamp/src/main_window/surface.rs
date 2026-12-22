@@ -747,8 +747,9 @@ impl MainWindow {
                 use honeyamp_core::command::Instrumental;
                 use honeyamp_ui::lyrics::InstrumentalStyle;
                 let style = match self.instrumental {
-                    Instrumental::Pulse => InstrumentalStyle::Pulse,
-                    Instrumental::Strings => InstrumentalStyle::Strings,
+                    Instrumental::Pulse => Some(InstrumentalStyle::Pulse),
+                    Instrumental::Strings => Some(InstrumentalStyle::Strings),
+                    Instrumental::None => None,
                 };
                 LyricsNote::Instrumental(honeyamp_i18n::tr("app-instrumental").into(), style)
             } else {
