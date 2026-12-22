@@ -582,6 +582,15 @@ const LINE_FADE: f32 = 0.2;
 /// marks others.
 const UNMARKED: f32 = 0.45;
 
+// GPUI still hit-tests transparent elements. Leave a control out of the
+// tree until its fade starts, including when a panel replaces another.
+fn panel_opacity(age: f32, delay: f32, reduce: bool) -> Option<f32> {
+    if reduce {
+        return Some(1.0);
+    }
+    (age > delay).then(|| ((age - delay) / LINE_FADE).min(1.0))
+}
+
 type InitialCovers = Box<dyn FnOnce(&[AlbumKey], &mut App) -> Vec<(AlbumKey, Arc<RenderImage>)>>;
 
 /// Editing requests from the open playlist.
@@ -2429,7 +2438,7 @@ impl AlbumGrid {
         let album_menu = GridMenuTarget::Album(key);
         let age = frame.now.since(body.shown_at);
         // How far the content has appeared: the header first, then line after line.
-        let appear = |delay: f32| if reduce { 1.0 } else { ((age - delay) / LINE_FADE).clamp(0.0, 1.0) };
+        let appear = |delay| panel_opacity(age, delay, reduce);
         let stagger = LINES_STAGGER.min(0.3 / geometry.rows.max(1) as f32);
         let mut settling = !reduce && age < LINES_DELAY + geometry.rows as f32 * stagger + LINE_FADE;
         let in_meta = place.focus == Some(GridFocus::Meta);
@@ -2444,7 +2453,9 @@ impl AlbumGrid {
         let track_id: SharedString = format!("track-{}-{}", panel_key.0, key.0).into();
 
         let pin = geometry.pinned_header(at.screen_top);
-        if geometry.cover > 0.0 {
+        if geometry.cover > 0.0
+            && let Some(opacity) = appear(0.0)
+        {
             let tile = &self.model.albums[panel.album];
             let side = geometry.cover;
             let cover = if geometry.playlist {
@@ -2461,6 +2472,7 @@ impl AlbumGrid {
             };
             children.push(
                 cover
+                    .opacity(opacity)
                     .absolute()
                     .left(px(at.left + panel::PAD))
                     .top(px(at.top + panel::PAD + pin))
@@ -2670,9 +2682,10 @@ impl AlbumGrid {
             .left(px(text_left))
             .w(px((at.width - geometry.text_left() - panel::PAD).max(0.0)))
             .top(px(at.top + panel::PAD + pin))
-            .opacity(appear(0.0))
             .flex()
             .on_mouse_down(MouseButton::Right, right_click_menu(album_menu, cx));
+        // A press on an outgoing button must not follow its slot to the next playlist.
+        let actions = actions.id(meta_id);
         let header = if geometry.playlist {
             header
                 .items_center()
@@ -2685,8 +2698,9 @@ impl AlbumGrid {
                 .child(div().flex().items_start().gap(px(12.0)).child(heading.flex_1()).child(actions))
                 .child(meta)
         };
-        children.push(
+        children.extend(appear(0.0).map(|opacity| {
             header
+                .opacity(opacity)
                 .when(geometry.reasons, |header| {
                     header.child(
                         div()
@@ -2698,8 +2712,8 @@ impl AlbumGrid {
                             .children(body.details.reasons.iter().map(|reason| reason_chip(reason.clone(), palette))),
                     )
                 })
-                .into_any_element(),
-        );
+                .into_any_element()
+        }));
 
         // Only the lines on screen are built, whatever the length of the album.
         let rows = geometry.visible_rows(at.screen_top + at.top + shift, at.shown - at.top - shift, at.viewport);
@@ -2728,7 +2742,7 @@ impl AlbumGrid {
                 + geometry.list_top()
                 + shift
                 + (row as f32 + offset) * geometry.pitch
-                + (1.0 - opacity_at(row)) * 6.0
+                + (1.0 - opacity_at(row).unwrap_or_default()) * 6.0
         };
         // Keep the destination while scrolling virtualizes the row, clipped to
         // the part of the panel that has unfolded.
@@ -2753,6 +2767,7 @@ impl AlbumGrid {
             let first = geometry.column(column).start;
             for line_index in geometry.lines_in(column, rows.clone()) {
                 let row = line_index - first;
+                let Some(opacity) = opacity_at(row) else { continue };
                 let (line, hover) = match &body.lines[line_index] {
                     PanelLine::Disc(_) => (div().id(("disc", id_base + line_index)), 0.0),
                     PanelLine::Track(index) => hover_surface((track_id.clone(), *index), window, cx, |_, _, _| {}),
@@ -2771,7 +2786,7 @@ impl AlbumGrid {
                     .top(px(line_top(row)))
                     .w(px(column_width + 16.0))
                     .h(px(geometry.pitch))
-                    .opacity(opacity_at(row))
+                    .opacity(opacity)
                     .px(px(9.0))
                     .flex()
                     .items_center()
@@ -3491,7 +3506,17 @@ pub fn fallback_colors(index: usize) -> CoverColors {
 
 #[cfg(test)]
 mod tests {
-    use super::{AlbumKey, PlaylistDrag, PlaylistPress, playlist_drag_offset};
+    use super::{AlbumKey, LINES_DELAY, PlaylistDrag, PlaylistPress, panel_opacity, playlist_drag_offset};
+
+    #[test]
+    fn panel_controls_enter_the_hit_tree_on_the_first_visible_frame() {
+        for delay in [0.0, LINES_DELAY] {
+            assert_eq!(panel_opacity(0.0, delay, false), None);
+            assert_eq!(panel_opacity(delay, delay, false), None);
+            assert!(panel_opacity(delay + 0.001, delay, false).is_some_and(|alpha| alpha > 0.0));
+            assert_eq!(panel_opacity(0.0, delay, true), Some(1.0));
+        }
+    }
 
     #[test]
     fn cancelled_playlist_press_cannot_drop_or_activate_a_replacement_row() {

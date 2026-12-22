@@ -72,19 +72,21 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - The cover in the player bar highlights on hover. Click it to open or close full-screen lyrics.
 - Editing or closing a `:dig` query stops the previous album search and skips any remaining cover loads.
 - In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items.
-- When you filter local albums or playlists, nearby covers slide into place as you type. The alphabet strip fades out when the results fit under one letter. In a music service's list, new matches fade in as more results arrive.
+- When you filter local albums or playlists, nearby covers slide into place without covering other titles. The alphabet strip fades out when the results fit under one letter. In a music service's list, new matches fade in as more results arrive.
+- When you open another album in the same row, its cover and title fade in together.
+- Plugin catalog buttons keep their width while the catalog updates.
 - In open playlists, tracks slide into place when you add or remove a song.
 - The keyboard highlight moves between lyric lines, track links and rows in the list of marked tracks and albums. In music services, artist links and search tabs change color gradually on hover.
 - On a music service's track page, the keyboard highlight moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the queue.
-- When you sign in with a code, the waveform stays in place. The background of **Open in browser** fades to yellow when selected.
-- New profiles use Aurora, an animated background behind full-screen lyrics. Existing profiles keep their background. On battery, Auto runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
+- When you sign in with a code, the waveform stays in place. The Enter hint moves to **Open in browser** as soon as you copy the code, and the button fades to yellow.
+- New profiles use Aurora, an animated background behind full-screen lyrics. Existing profiles keep their background. On battery, Auto power mode runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
 - Searching lyrics is faster in large libraries. The lyrics index uses more memory, while the index for track, album and artist names uses less.
 - The player spends less time extracting colours from large covers and calculating waveforms.
 - Global search shows the same cover collage as the grid. If your collection loads after you select a catalog result, the selected result stays in the catalog section.
 - Settings scroll smoothly with the keyboard and mouse wheel. Press Esc to return from search to the setting you left. Clicking a switch keeps keyboard focus on the section list.
-- When you replace a plugin from the catalog or a file, honeyamp highlights new permissions and disables the plugin by default. Enable it to grant permissions and sign in again if it uses an account. Updating honeyamp alone does not replace these packages.
+- When you update a plugin, honeyamp highlights new permissions. By default, the update disables the plugin and removes access to its saved sign-in. After installing a new version from the catalog, enable the plugin and sign in again if it uses an account. Updating honeyamp alone does not replace these packages.
 - Only [compatible updates from a local file](docs/plugins.md#updating-a-plugin-with-a-saved-account) can keep your saved sign-in. Check the box below the permissions and choose **Update** to grant all listed permissions and enable the plugin immediately.
 - Album and playlist backgrounds use softer gradients based on the cover colours.
 - The [built-in providers for lyrics (LRCLIB) and artist photos](docs/plugins.md#build-the-bundled-providers) update with honeyamp. They need no separate package or sign-in. Your cached lyrics and photos stay in place.
@@ -93,12 +95,12 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
-- Clearing a filter with no matches restores your place in tabs with names such as "Альбомы".
+- Clearing a filter with no matches restores your place even in tabs named in other alphabets, such as "Альбомы".
 - Installing or removing a plugin earlier in the list keeps the keyboard cursor on the same plugin or setting.
 - If a music service stops loading before your filter finds a match, press Enter in the empty results to retry. If there are matches, Enter still acts on the selected result.
 - If you start searching Settings or move to another row while a plugin update finishes, the keyboard cursor stays where you moved it.
 - When you clear the media cache in Settings, honeyamp waits up to five seconds for other changes to the cache to finish. If the cache stays busy, try again.
-- Closing an album or playlist disables its buttons immediately. The player ignores clicks from a previous playlist instead of playing the same row in the new one.
+- Closing an album or playlist disables its buttons immediately. When you switch playlists, the new tracks accept clicks only once they start to appear.
 - The heart beside the current track stays aligned when you narrow the window until the title disappears.
 - When a plugin controls playback on another device, two quick presses of Play/Pause toggle playback twice. Repeated skips forward or back by a few seconds add up.
 - Returning to a music service's listening history shows recent plays and keeps the selected track in view. Reopening history with `gh` no longer adds an extra Back step. Likes changed in history survive a restart.

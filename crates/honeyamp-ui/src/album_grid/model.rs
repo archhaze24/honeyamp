@@ -993,8 +993,10 @@ impl Model {
         }
         self.filter_generation = filtered.then_some(generation);
         self.set_view_albums(view, albums, now);
-        if !filtered && let Some(saved) = self.before_filter.take() {
-            self.restore_covers(saved.covers);
+        // Backspace can bring an album back before the filter is empty.
+        if let Some(saved) = self.before_filter.take() {
+            self.restore_covers(&saved.covers);
+            self.before_filter = filtered.then_some(saved);
         }
     }
 
@@ -1121,7 +1123,7 @@ impl Model {
             self.jump_to_first(now);
             return;
         };
-        self.restore_covers(saved.covers);
+        self.restore_covers(&saved.covers);
         let previous = self.selected_key();
         let found = saved.selected.and_then(|key| self.index_of(key));
         self.selected = found.unwrap_or(saved.index.min(last));
@@ -1154,10 +1156,10 @@ impl Model {
         }
     }
 
-    fn restore_covers(&mut self, covers: Vec<(AlbumKey, Arc<RenderImage>)>) {
-        for (key, image) in covers {
+    fn restore_covers(&mut self, covers: &[(AlbumKey, Arc<RenderImage>)]) {
+        for &(key, ref image) in covers {
             if self.wants_cover(key) {
-                self.covers.entry(key).or_insert(Cover { image, since: None });
+                self.covers.entry(key).or_insert_with(|| Cover { image: image.clone(), since: None });
             }
         }
     }
@@ -2671,6 +2673,48 @@ impl Model {
         for (key, place) in origins {
             if let Some(i) = self.index_of(key) {
                 self.reflow_from.insert(i, place);
+            }
+        }
+        if filtering {
+            self.separate_filter_tiles(now);
+        }
+    }
+
+    // A new match can already occupy the old position of a moving cover.
+    // Keep each row in order, leaving room for captions even on a reversal.
+    fn separate_filter_tiles(&mut self, now: Time) {
+        let Some(layout) = self.layout(now) else { return };
+        let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
+        let margin = self.metrics.row_gap / 3.0;
+        for row in layout.visible_rows(scroll) {
+            let top = layout.row_top(row, false) - scroll;
+            let cells = layout.albums_in(row..row + 1);
+            let left = |i| layout.column_left(i % layout.cols);
+            // When a row slides together, bring new matches in from the edge
+            // with it. This also keeps a reversal at the current position.
+            let mut shift: Option<f32> = None;
+            for i in cells.clone() {
+                let Some(from) = self.reflow_from.get_mut(&i) else { continue };
+                let dx = from.left - left(i);
+                if dx.hypot(from.top - top) > layout.cover * 1.5 {
+                    self.reflow_from.remove(&i);
+                    continue;
+                }
+                from.top = from.top.clamp(top - margin, top + margin);
+                shift = Some(match shift {
+                    None => dx,
+                    Some(previous) if (previous - dx).abs() < 0.5 => previous,
+                    _ => 0.0,
+                });
+            }
+            // Covers travelling in opposite directions must not cross.
+            let gap = self.metrics.column_gap / 3.0;
+            for i in cells {
+                if let Some(dx) = shift.filter(|dx| dx.abs() >= 0.5) {
+                    self.reflow_from.entry(i).or_insert(Place { left: left(i) + dx, top, side: layout.cover });
+                } else if let Some(from) = self.reflow_from.get_mut(&i) {
+                    from.left = from.left.clamp(left(i) - gap, left(i) + gap);
+                }
             }
         }
     }
@@ -4862,6 +4906,8 @@ mod tests {
         assert_eq!(model.reflow_place(0, first, now).0.left, current);
         model.update_tiles("Albums", albums(0..50), 1, false, &clock, now);
         assert_eq!(model.reflow_place(1, second, now).0.left, current);
+        let returning = model.reflow_place(0, first, now).0;
+        assert!(returning.left + returning.side < current);
         assert_eq!(model.reflow_place(1, second, Time(2.0)).0.left, second.left);
     }
 
@@ -4872,9 +4918,27 @@ mod tests {
         let now = Time(2.0);
         let old = model.visible_places(now);
         model.update_tiles("Albums", albums([2, 1]), 1, true, &clock, now);
-        assert_eq!(model.reflow_place(0, old[0].1, now).0.left, old[1].1.left);
+        let first = model.reflow_place(0, old[0].1, now).0;
+        let second = model.reflow_place(1, old[1].1, now).0;
+        assert!(first.left > old[0].1.left && second.left < old[1].1.left);
+        assert!(first.left + first.side < second.left);
         model.update_tiles("Other", albums([2, 1]), 1, false, &clock, now);
         assert!(model.reflow.done(now));
+    }
+
+    #[test]
+    fn new_filter_matches_leave_room_for_moving_captions_on_every_frame() {
+        let (mut model, clock) = albums_view();
+        model.update_tiles("Albums", albums([1, 2, 3]), 1, true, &clock, Time(1.0));
+        model.update_tiles("Albums", albums([4, 5, 6, 7, 8, 1, 2, 3]), 1, true, &clock, Time(2.0));
+        for frame in 0..=18 {
+            let places = model.visible_places(Time(2.0 + frame as f64 / 120.0));
+            for col in 0..3 {
+                let above = places[col].1;
+                let below = places[col + 5].1;
+                assert!(above.top + above.side + model.metrics.caption < below.top);
+            }
+        }
     }
 
     #[test]
@@ -5083,6 +5147,9 @@ mod tests {
 
         model.set_filtered_view_albums("Albums", albums(10..13), 1, true, Time(2.0));
         assert!(!model.covers.contains_key(&nearby));
+        model.set_filtered_view_albums("Albums", albums(3..13), 1, true, Time(2.5));
+        assert!(Arc::ptr_eq(&model.covers[&nearby].image, &cover));
+        assert_eq!(model.covers[&nearby].opacity(Time(2.5)), 1.0);
         model.set_filtered_view_albums("Albums", Vec::new(), 1, true, Time(3.0));
         model.set_filtered_view_albums("Albums", albums(0..50), 1, false, Time(4.0));
 

@@ -205,6 +205,16 @@ fn render(code: &Card, now: Time) -> Div {
     let chip = code.chip;
     let [copy_focus, open, copied] = code.controls.map(|control| control.value(now));
     let (fill, ink) = open_colors(open);
+    // Show the shortcut that works now. Crossfading centred labels draws
+    // two copies of the same words at different positions.
+    let (hint, amount) = if code.focus == Choice::Copy {
+        (format!("{} · Enter", tr("platform-copy")), copy_focus)
+    } else if code.controls[2].target() == 1. {
+        (tr("card-clipboard").to_owned(), copied)
+    } else {
+        (format!("{} · C", tr("platform-copy")), 1. - copy_focus)
+    };
+    let browser_focused = code.focus == Choice::Open;
     let copy = div()
         .id("device-copy")
         .w_full()
@@ -229,20 +239,7 @@ fn render(code: &Card, now: Time) -> Div {
                 .font_weight(FontWeight::BOLD)
                 .child(code.value.clone()),
         )
-        .child(
-            div()
-                .relative()
-                .w_full()
-                .child(div().opacity(copy_focus).child(format!("{} · Enter", tr("platform-copy"))))
-                .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .opacity((1. - copy_focus - copied).max(0.))
-                        .child(format!("{} · C", tr("platform-copy"))),
-                )
-                .child(div().absolute().inset_0().opacity(copied).child(tr("card-clipboard"))),
-        );
+        .child(div().w_full().opacity(0.7 + 0.3 * amount).child(hint));
     div()
         .absolute()
         .inset_0()
@@ -296,18 +293,24 @@ fn render(code: &Card, now: Time) -> Div {
                         .hover(|el| el.opacity(0.85))
                         .on_click(move |_, _, cx| act(chip, Choice::Open, cx))
                         .relative()
-                        .when(code.focus == Choice::Open, |el| el.child(code.motion.marker_with_radius(px(8.))))
-                        .child(div().opacity(open).child(format!("{} · Enter", tr("plugins-device-open"))))
+                        .when(browser_focused, |el| el.child(code.motion.marker_with_radius(px(8.))))
+                        // Keep the button at its full width with or without the shortcut.
                         .child(
                             div()
-                                .absolute()
-                                .inset_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .opacity(1. - open)
-                                .child(tr("plugins-device-open")),
-                        ),
+                                .opacity(f32::from(browser_focused))
+                                .child(format!("{} · Enter", tr("plugins-device-open"))),
+                        )
+                        .when(!browser_focused, |el| {
+                            el.child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(tr("plugins-device-open")),
+                            )
+                        }),
                 )
                 .child(
                     div()

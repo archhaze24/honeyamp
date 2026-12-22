@@ -505,12 +505,22 @@ impl View<'_> {
         .map(str::to_owned)
     }
 
+    fn plugin_action(&self, action: &'static str) -> Div {
+        let busy = self.effects.value("plugin-busy", self.state.working);
+        let action = tr(action);
+        let working = tr("plugins-busy");
+        // Reserve both widths so the focus ring and the adjacent title stay put.
+        // A fast operation can finish before the label needs to change.
+        let width = self.label_width(action.into()).max(self.label_width(working.into()));
+        let label = if busy < 0.5 { action } else { working };
+        div().w(px(width)).text_center().opacity(0.65 + 0.35 * (2.0 * busy - 1.0).abs()).child(label)
+    }
+
     fn setting(&self, index: usize, item: Item) -> Div {
         let state = self.state;
         let focused = self.focused(Focus::Row) && state.index == index;
         let Some(field) = state.rows.get(item) else {
             let label = match item {
-                Item::Official if state.working => "plugins-busy",
                 Item::Official => "plugins-official",
                 Item::AddSource => "plugins-source-add",
                 Item::RemoveSource(_) => "plugins-source-remove",
@@ -562,14 +572,9 @@ impl View<'_> {
                                     .child(bold().truncate().child(name))
                                     .child(small().truncate().child(details)),
                             )
-                            .child(small().text_color(self.palette.accent_soft).child(tr(if state.working {
-                                "plugins-busy"
-                            } else {
-                                action
-                            }))),
+                            .child(small().text_color(self.palette.accent_soft).child(self.plugin_action(action))),
                     );
                 }
-                Item::AddPlugin if state.working => "plugins-busy",
                 Item::AddPlugin => "plugins-add",
                 Item::Plugin(i) => {
                     let entry = &state.rows.installed[i];
@@ -618,10 +623,12 @@ impl View<'_> {
                 Item::Setup => "settings-reopen",
                 _ => "settings-reset-all",
             };
-            return row()
-                .py(px(12.0))
-                .when(item == Item::ResetAll, |line| line.justify_end())
-                .child(self.button("settings-action", index, Event::Activate(index), focused).child(tr(label)));
+            let button = self.button("settings-action", index, Event::Activate(index), focused);
+            let button = match item {
+                Item::Official | Item::AddPlugin => button.child(self.plugin_action(label)),
+                _ => button.child(tr(label)),
+            };
+            return row().py(px(12.0)).when(item == Item::ResetAll, |line| line.justify_end()).child(button);
         };
         let heading = self.group_heading(item);
         let same_group = |other: &Item| state.rows.get(*other).is_some() && self.group_heading(*other) == heading;
