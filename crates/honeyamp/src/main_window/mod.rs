@@ -543,8 +543,8 @@ impl MainWindow {
                         }
                     }
                 }
-                LyricsEvent::LineActivated { time, .. } => {
-                    this.line_seek = None;
+                LyricsEvent::LineActivated { index, time } => {
+                    this.line_seek = Some((index, time, Instant::now()));
                     let position = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
                     dispatch::post(Action::Command(position), Origin::Window, cx);
                 }

@@ -675,7 +675,10 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) {
         self.lyrics_instrumental = instrumental;
-        let lines = if has_words(&lines) { lines } else { Vec::new() };
+        let mut lines = if has_words(&lines) { lines } else { Vec::new() };
+        if !plain && let Some(track) = self.player_bar.read(cx).track() {
+            honeyamp_ui::lyrics::add_outro(&mut lines, track.duration);
+        }
         let none = lines.is_empty();
         let changed = self.lyrics_track != self.shown_track;
         let update = |lyrics: &mut LyricsView, lines, cx: &mut Context<LyricsView>| {

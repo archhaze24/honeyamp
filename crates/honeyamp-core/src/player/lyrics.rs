@@ -321,24 +321,26 @@ fn display_words(line: &crate::net::lrclib::Line, end: u32, offset: i64) -> Vec<
 // between that word and the next line's first word. Only infer a return
 // when consecutive voices do not overlap and both word ends are missing.
 fn restore_breaks(lines: &mut [LyricLine], file: &Lyricsfile) {
-    for (i, pair) in file.lines.windows(2).enumerate() {
+    for (i, source) in file.lines.iter().enumerate() {
         let (before, after) = lines.split_at_mut(i + 1);
         let line = &mut before[i];
         let Some(end) = line.end else { continue };
         let Some(last) = line.words.iter().map(|word| word.end).max() else { continue };
-        if end.saturating_sub(last) < Duration::from_secs(5)
-            || end > after[0].time
-            || pair[0].words.last().is_some_and(|word| word.end_ms.is_some())
+        // Let the listener read the completed line before the dots take over.
+        let held = last.saturating_add(Duration::from_secs(2));
+        if end.saturating_sub(held) < Duration::from_secs(5)
+            || after.first().is_some_and(|next| end > next.time)
+            || source.words.last().is_some_and(|word| word.end_ms.is_some())
         {
             continue;
         }
-        line.end = Some(last);
+        line.end = Some(held);
         let next_start = after.get(1).map(|line| line.time);
-        let next = &mut after[0];
+        let Some(next) = after.first_mut() else { break };
         if end == next.time
             && let [first, second, ..] = &mut next.words[..]
             && first.start == next.time
-            && pair[1].words[0].end_ms.is_none()
+            && file.lines[i + 1].words[0].end_ms.is_none()
             && second.start.saturating_sub(first.start) >= Duration::from_secs(10)
             && next_start.is_none_or(|start| second.start <= start)
         {
@@ -492,7 +494,9 @@ mod tests {
         let show = |f: &Lyricsfile| CurrentLyrics::from_file(EntryId(1), key, f, -500, false);
         let ms = Duration::from_millis;
         let lyrics = show(&file);
-        assert_eq!(lyrics.lines[0].end, Some(ms(3500)));
+        assert_eq!(lyrics.lines[0].words[1].end, ms(3500));
+        assert_eq!(lyrics.line_at(ms(5499)), Some(0));
+        assert_eq!(lyrics.lines[0].end, Some(ms(5500)));
         assert_eq!(lyrics.line_at(ms(61000)), None);
         assert_eq!(lyrics.lines[1].time, ms(79500));
         assert_eq!(lyrics.lines[1].words[0].start, ms(79500));
@@ -505,5 +509,8 @@ mod tests {
         file.lines[0].timing.end_ms = Some(61000);
         file.lines[0].words[1].end_ms = Some(61000);
         assert_eq!(show(&file).lines[0].end, Some(ms(60500)));
+        file.lines.truncate(1);
+        file.lines[0].words[1].end_ms = None;
+        assert_eq!(show(&file).lines[0].end, Some(ms(5500)));
     }
 }

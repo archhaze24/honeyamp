@@ -640,6 +640,7 @@ pub struct LyricsView {
 }
 
 struct LyricsFrame {
+    paused: bool,
     // Positions of unfinished lines still shrinking after a line seek.
     fading: Vec<(usize, f32)>,
     seek_start: Option<f32>,
@@ -667,6 +668,17 @@ impl LyricsFrame {
             return false;
         }
         let frozen = self.fading.iter().find(|&&(i, _)| i == index);
+        if self.paused && frozen.is_none() {
+            // At an exact seek there is no elapsed time to advance the fill.
+            if self.current == Some(index) && (self.position - line.time).abs() <= 0.0005 {
+                looks.bright = self.sung;
+                return false;
+            }
+            if self.current != Some(index) && line.end.is_some_and(|end| end <= self.position + 0.0005) {
+                looks.bright = looks.dim;
+                return false;
+            }
+        }
         let position = frozen.map_or(self.position, |&(_, at)| at);
         let Some(mut level) = line.intensity(position, self.reduced, emphasis) else { return false };
         looks.bright = looks.dim;
@@ -990,7 +1002,8 @@ impl LyricsView {
     fn gap(&self, now: Time) -> Gap {
         let Some(current) = self.current.filter(|current| *current < self.lines.len()) else { return Gap::default() };
         let start = self.lines[current].time;
-        let end = self.lines.get(current + 1).map_or(start + LAST_GAP, |next| next.time);
+        let end =
+            self.lines.get(current + 1).map(|next| next.time).or(self.lines[current].end).unwrap_or(start + LAST_GAP);
         let (position, at) = self.position;
         Gap::at(start, end, position, now.since(at), self.playing)
     }
@@ -1422,6 +1435,7 @@ impl LyricsView {
                 && !(self.lines[i].time <= position && self.lines[i].end.is_some_and(|end| position < end))
         });
         let drawn = LyricsFrame {
+            paused: !self.playing,
             fading,
             seek_start: self
                 .drawn
@@ -1925,6 +1939,18 @@ fn is_gap(line: &LyricLine) -> bool {
     line.text.trim().is_empty()
 }
 
+/// Count down a long outro to the end of the recording after all voices finish.
+pub fn add_outro(lines: &mut Vec<LyricLine>, duration: f32) {
+    let Some(last) = lines.last() else { return };
+    if !duration.is_finite() || is_gap(last) || last.words.is_empty() || last.end.is_none() {
+        return;
+    }
+    let end = lines.iter().filter_map(|line| line.end).fold(0.0, f32::max);
+    if duration - end >= INTERLUDE && end > last.time {
+        lines.push(LyricLine { end: Some(duration), ..LyricLine::new(end, SharedString::default()) });
+    }
+}
+
 /// A Lyricsfile may leave instrumental passages implicit. Keep the end of
 /// the longest singing voice, even if a shorter harmony started after it.
 /// A blank line already counts down to the next lyric. LRC has no end times.
@@ -2267,6 +2293,7 @@ mod tests {
         let mut line = LyricLine { end: Some(3.0), ..LyricLine::new(1.0, "Stay") };
         line.words.push(LyricWord { until: 4, start: 1.0, end: 3.0 });
         let mut frame = LyricsFrame {
+            paused: false,
             fading: Vec::new(),
             seek_start: None,
             emphasis: vec![(0, 1.0)],
@@ -2302,6 +2329,7 @@ mod tests {
         let mut line = LyricLine { end: Some(3.0), ..LyricLine::new(1.0, "Stay") };
         line.words.push(LyricWord { until: 4, start: 1.0, end: 3.0 });
         let frame = LyricsFrame {
+            paused: false,
             fading: Vec::new(),
             seek_start: None,
             emphasis: vec![(0, 1.0)],
@@ -2519,6 +2547,68 @@ mod tests {
         assert_eq!(singing_anchor(&expanded, 37.0), Some(4));
         assert_eq!(with_gaps(expanded.clone()), expanded);
         assert_eq!(with_gaps(lines(&[0.0, 37.0])).len(), 2);
+    }
+
+    #[test]
+    fn outro_waits_for_the_longest_voice_and_uses_the_track_duration() {
+        let mut song = lines(&[1.0, 3.0]);
+        add_outro(&mut song, 90.0);
+        assert_eq!(song.len(), 2);
+        for (line, end) in song.iter_mut().zip([10.0, 7.0]) {
+            line.end = Some(end);
+            line.words.push(LyricWord { until: 2, start: line.time, end });
+        }
+        for duration in [0.0, 14.9, f32::NAN] {
+            add_outro(&mut song, duration);
+            assert_eq!(song.len(), 2);
+        }
+        add_outro(&mut song, 90.0);
+        add_outro(&mut song, 90.0);
+        let song = with_gaps(song);
+        assert_eq!(song.len(), 3);
+        assert!(is_gap(&song[2]));
+        assert_eq!((song[2].time, song[2].end), (10.0, Some(90.0)));
+    }
+
+    #[test]
+    fn paused_boundary_highlights_the_selected_line_and_never_the_previous_tail() {
+        let mut frame = LyricsFrame {
+            paused: true,
+            fading: Vec::new(),
+            seek_start: None,
+            emphasis: vec![(1, 1.0)],
+            scroll: 0.0,
+            current: Some(1),
+            gap_progress: 0.0,
+            position: 2.0,
+            reduced: false,
+            sung: gpui::rgb(0xffcc88),
+        };
+        let mut looks = LineLooks {
+            text: "la".into(),
+            dim: gpui::rgb(0x777777),
+            bright: gpui::rgb(0xffffff),
+            sweep: None,
+            opacity: 1.0,
+            gap: None,
+        };
+        for (i, start) in [1.0, 2.0].into_iter().enumerate() {
+            let mut line = LyricLine::new(start, "la");
+            line.end = Some(start + 1.0);
+            line.words.push(LyricWord { until: 2, start, end: start + 1.0 });
+            for position in [1.9999, 2.0, 2.0001] {
+                frame.position = position;
+                frame.apply_words(i, &line, f32::from(i == 1), &mut looks);
+                assert!(looks.sweep.is_none());
+                assert_eq!(looks.bright, if i == 1 { frame.sung } else { looks.dim });
+            }
+            if i == 1 {
+                frame.position = 2.5;
+                frame.apply_words(i, &line, 1.0, &mut looks);
+                assert_eq!(looks.sweep.unwrap().words[0].1, 1.0);
+                break;
+            }
+        }
     }
 
     #[test]
