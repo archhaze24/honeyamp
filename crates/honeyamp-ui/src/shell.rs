@@ -1243,7 +1243,7 @@ impl Render for Shell {
             outline(width)
                 .bg(palette.glass)
                 .border_1()
-                .border_color(if lit { Rgba { a: 0.55, ..palette.accent_soft } } else { palette.line })
+                .border_color(if lit { Rgba { a: 0.95, ..palette.accent_soft } } else { palette.line })
                 .overflow_hidden()
                 .child(view.clone().cached(StyleRefinement::default().size_full()))
                 .children(panel_overlay(side))
@@ -1252,7 +1252,7 @@ impl Render for Shell {
         // clipped there, it ended in a hard edge a gap away from the panel.
         let glow = |width: f32, side: ShellSide| {
             (focused == Some(side))
-                .then(|| outline(width).shadow(theme::glow(Rgba { a: 0.16, ..palette.accent_soft }, 18.0, 0.0)))
+                .then(|| outline(width).shadow(theme::glow(Rgba { a: 0.24, ..palette.accent_soft }, 18.0, 0.0)))
         };
         let panel_room = |side: ShellSide, exposure: f32, swiping: bool, shown: f32| {
             let (view, panel_width, room_width) = match side {
