@@ -1186,6 +1186,12 @@ impl MainWindow {
         cx.notify();
     }
 
+    pub(super) fn finish_settings_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.as_ref().is_some_and(|state| state.closing.is_some()) {
+            self.settings_dispatch(Some(Action::Close), window, cx);
+        }
+    }
+
     pub(super) fn settings_key(
         &mut self,
         stroke: KeyStroke,

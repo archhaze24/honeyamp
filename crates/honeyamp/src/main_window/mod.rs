@@ -2445,6 +2445,16 @@ impl MainWindow {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // A dismissed modal must not consume just the prefix of a new command.
+        // Losing the g in ga would append the selection instead of opening Albums.
+        if !event.is_held {
+            self.finish_playlist_close(window, cx);
+            self.finish_settings_close(window, cx);
+            if self.welcome.as_ref().is_some_and(|state| state.closing.is_some()) {
+                self.welcome = None;
+                cx.notify();
+            }
+        }
         if self.playlists.dialog.is_some() {
             self.playlist_dialog_key(&event.keystroke, event.is_held, window, cx);
             return;

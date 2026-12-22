@@ -16,7 +16,7 @@ use honeyamp_ui::{
 };
 
 use super::{
-    Action, Dialog, Event, Focus, MainWindow, Menu, Prompt, Settings,
+    Dialog, Event, Focus, MainWindow, Menu, Prompt, Settings,
     rows::{Field, Item, PLUGINS, PluginTab, section_title},
 };
 
@@ -1314,13 +1314,7 @@ impl MainWindow {
         });
         if closing <= 0.0 {
             let entity = cx.entity();
-            window.defer(cx, move |window, cx| {
-                entity.update(cx, |this, cx| {
-                    if this.settings.as_ref().is_some_and(|state| state.closing.is_some()) {
-                        this.settings_dispatch(Some(Action::Close), window, cx);
-                    }
-                })
-            });
+            window.defer(cx, move |window, cx| entity.update(cx, |this, cx| this.finish_settings_close(window, cx)));
         } else if amount < 1.0 || closing < 1.0 || offset != 0.0 || state.closing.is_some() {
             honeyamp_ui::debug::animate(window, cx, "settings");
         }

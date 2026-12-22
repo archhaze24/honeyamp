@@ -287,6 +287,17 @@ impl MainWindow {
         cx.stop_propagation();
     }
 
+    pub(in crate::main_window) fn finish_playlist_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.playlists.dialog.as_ref().is_some_and(|dialog| dialog.closing) {
+            if let Some(prior) = self.playlists.dialog.take().and_then(|dialog| dialog.prior) {
+                window.focus(&prior, cx);
+            } else {
+                self.restore_focus(window, cx);
+            }
+            cx.notify();
+        }
+    }
+
     pub(in crate::main_window) fn render_playlist_dialog(
         &self,
         window: &mut Window,
@@ -301,16 +312,7 @@ impl MainWindow {
         } else if dialog.closing {
             let entity = cx.entity();
             window.defer(cx, move |window, cx| {
-                entity.update(cx, |this, cx| {
-                    if this.playlists.dialog.as_ref().is_some_and(|dialog| dialog.closing) {
-                        if let Some(prior) = this.playlists.dialog.take().and_then(|dialog| dialog.prior) {
-                            window.focus(&prior, cx);
-                        } else {
-                            this.restore_focus(window, cx);
-                        }
-                        cx.notify();
-                    }
-                });
+                entity.update(cx, |this, cx| this.finish_playlist_close(window, cx));
             });
         }
         let motion = &dialog.motion;
