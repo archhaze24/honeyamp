@@ -214,7 +214,9 @@ fn fresh_install_grants_account_access_only_if_activation_succeeds() {
 
 #[test]
 fn only_the_reviewed_build_can_keep_the_current_grant() {
-    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut db = Registry::open(&path).unwrap();
     let old = music(manifest());
     install(&mut db, &old);
     let original = db.account_key("music", old.digest()).unwrap();
@@ -229,12 +231,23 @@ fn only_the_reviewed_build_can_keep_the_current_grant() {
     assert!(db.install_with_account(&music(m), review.clone()).is_err());
     assert!(db.account_key("music", old.digest()).unwrap() == original);
     db.install_with_account(&new, review.clone()).unwrap();
+    drop(db);
+
+    let mut db = Registry::open(&path).unwrap();
     assert!(db.account_key("music", old.digest()).is_err());
     assert!(db.account_key("music", new.digest()).unwrap() == original);
     assert!(db.retired_accounts().unwrap().is_empty());
     assert!(db.install_with_account(&new, review).is_err());
     db.rollback("music", old.digest()).unwrap();
+    drop(db);
+
+    let mut db = Registry::open(&path).unwrap();
+    assert!(!db.get("music").unwrap().enabled);
+    assert!(db.account_key("music", old.digest()).is_err());
+    assert!(db.account_key("music", new.digest()).is_err());
     assert!(db.retired_accounts().unwrap().contains(&original));
+    db.approve("music", old.digest()).unwrap();
+    assert!(db.account_key("music", old.digest()).unwrap() != original);
 }
 
 #[test]
