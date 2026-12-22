@@ -992,11 +992,12 @@ fn track_text(
         .text_color(palette.text);
     for text in &fades.titles {
         // Size the link to the title, leaving the marquee the full line only on overflow.
+        let link_height = px(title.line + 4.0);
         let title = div()
             .absolute()
             .left_0()
             .top(px(-2.0))
-            .h(px(title.line + 4.0))
+            .h(link_height)
             .px(px(LINK_PAD))
             .py(px(2.0))
             .max_w_full()
@@ -1009,8 +1010,11 @@ fn track_text(
                     .absolute()
                     .left(px(LINK_PAD))
                     .right(px(LINK_PAD))
-                    .top(px(2.0))
-                    .bottom(px(2.0))
+                    // Let the marquee use the link's vertical padding for descenders.
+                    // Centering the line in the taller mask keeps its baseline in place.
+                    .top_0()
+                    .bottom_0()
+                    .line_height(link_height)
                     .child(marquee(("title", text.key), text.value.clone())),
             );
         titles = if let Some(handler) = on_title.clone().filter(|_| text.current) {
