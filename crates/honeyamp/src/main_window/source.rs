@@ -153,6 +153,7 @@ pub(super) struct Browser {
     pending_detail: Option<(String, Option<String>)>,
     // The restored page is a Back destination, not the target of this jump.
     opening_destination: bool,
+    opening_detail: bool,
     return_source: Option<SourceReturn>,
     pending_view: Option<Command>,
     tab: usize,
@@ -355,6 +356,15 @@ impl Browser {
         }
     }
 
+    fn cancel_detail(&mut self) -> bool {
+        if !self.opening_detail {
+            return false;
+        }
+        self.cancel_requests();
+        self.position = None;
+        true
+    }
+
     fn cancel_requests(&mut self) {
         self.catalog_pending = false;
         self.prefetch_page = None;
@@ -364,6 +374,7 @@ impl Browser {
         }
         self.pending_detail = None;
         self.opening_destination = false;
+        self.opening_detail = false;
         self.pending_view = None;
         self.preview = None;
         self.generation += 1;
@@ -815,6 +826,10 @@ impl MainWindow {
         self.source.resolving = false;
         self.source.generation += 1;
         self.source.catalog_pending = matches!(req, Request::Search { cursor: None, .. });
+        self.source.opening_detail = matches!(req, Request::Detail { cursor: None, .. })
+            && action.is_none()
+            && self.source.current.is_some()
+            && !self.source.reloading;
         if let Some(loc) = &mut self.source.current
             && loc.native.after_load.is_some()
             && loc.more_tracks().as_ref() != Some(&req)
@@ -873,6 +888,7 @@ impl MainWindow {
             let _ = tx.try_send((result, position, history.and_then(|rx| rx.recv().ok())));
         }) {
             self.source.busy = false;
+            self.source.opening_detail = false;
             self.source.catalog_pending = false;
             self.source.prefetch_page = None;
             self.source.prefetch = false;
@@ -885,6 +901,7 @@ impl MainWindow {
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.source.busy = false;
+                    this.source.opening_detail = false;
                     this.source.catalog_pending = false;
                     this.source.prefetch = false;
                     this.source.prefetch_page = None;
@@ -1294,6 +1311,11 @@ impl MainWindow {
 
     pub(super) fn source_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.source.catalog_search = false;
+        if self.source.cancel_detail() {
+            self.source.show_loading(None, false, cx);
+            self.center.update(cx, |_, cx| cx.notify());
+            return;
+        }
         if self.source.matches().is_some() {
             self.restore_list(cx);
             self.source.refresh_history();
@@ -2509,6 +2531,21 @@ mod tests {
             cursor,
             native: Default::default(),
         }
+    }
+
+    #[test]
+    fn back_during_detail_keeps_the_current_page_and_invalidates_the_reply() {
+        let mut b = browser();
+        b.current = Some(location(2));
+        b.busy = true;
+        assert!(!b.cancel_detail());
+        b.opening_detail = true;
+        let generation = b.generation;
+        assert!(b.cancel_detail());
+        assert_ne!(b.generation, generation);
+        assert_eq!(b.current.as_ref().unwrap().cursor, 2);
+        assert!(b.busy);
+        assert!(!b.cancel_detail());
     }
 
     #[test]
