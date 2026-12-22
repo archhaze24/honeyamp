@@ -1064,7 +1064,7 @@
       "commands": [
         "instrumental"
       ],
-      "motion": "Pulse bars follow the spectrum by default. Switch to Strings and back during playback in either view. With none, only the label remains and neither animation requests frames. Toggle to restore Pulse. Check that the waves widen as they speed up without jumping, the choice survives restart, and both animations settle on pause and stay still with reduced motion.",
+      "motion": "Pulse bars follow the spectrum by default. Switch to Strings and back during playback in either view. With none, only the label remains and neither animation requests frames. Toggle to restore Pulse. Play a drum hit over a sustained chord. The waves speed up and widen together, then ease back without skipping ahead. Opening on a loud chord should not cause a sudden jump. Check persistence after restart, pause and reduced motion.",
       "check": "Neither normal nor forced fetches may replace a timed cache entry with untimed data. When both arrive together, timed LRC wins over untimed Lyricsfile.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L461",

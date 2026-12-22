@@ -11,7 +11,11 @@ pub(super) struct Strings {
     tick: crate::power::PlayingTick,
     live: f32,
     last: Time,
-    speed: f32,
+    average: spectrum::Analysis,
+    body_average: f32,
+    variation: f32,
+    drive: f32,
+    velocity: f32,
     phase: f32,
 }
 
@@ -19,22 +23,59 @@ impl Strings {
     fn advance(&mut self, now: Time, levels: spectrum::Levels) {
         let elapsed = now.since(self.last);
         self.last = now;
+        let starting = self.live == 0.0 || elapsed > 0.5 || levels.live < 0.7;
         self.live = levels.live;
         if levels.live == 0.0 {
-            self.speed = 0.0;
+            self.drive = 0.0;
+            self.velocity = 0.0;
             return;
         }
         let dt = elapsed.min(0.06);
-        let power = levels.bands.iter().map(|x| x * x).sum::<f32>() / spectrum::BANDS as f32;
-        let target = 1.0 + 5.0 * power.sqrt();
-        let old = self.speed;
-        self.speed += (target - self.speed) * (1.0 - (-dt / 0.34).exp());
-        self.phase = (self.phase + dt * (old + self.speed) * 0.5 * levels.live).rem_euclid(TAU);
+        // Compare each band to its own recent level so a sustained chord
+        // cannot hide a drum hit. Give less weight to high frequency chatter.
+        if starting {
+            self.average = levels.bands;
+        }
+        let follow = 1.0 - (-dt / 0.45).exp();
+        let mut accent = 0.0_f32;
+        let mut power = 0.0;
+        for (i, (&level, average)) in levels.bands.iter().zip(&mut self.average).enumerate() {
+            let weight = 1.0 - 0.4 * i as f32 / (spectrum::BANDS - 1) as f32;
+            accent = accent.max(weight * level * (level - *average));
+            *average += (level - *average) * follow;
+            power += level * level;
+        }
+        let body = (power / spectrum::BANDS as f32).sqrt();
+        // In a dense passage even a small change across the whole spectrum
+        // can mark the beat. Scale it by recent variation, with a noise floor.
+        if starting {
+            self.body_average = body;
+            self.variation = 0.05;
+        }
+        let change = body - self.body_average;
+        self.body_average += change * follow;
+        self.variation += (change.abs() - self.variation) * (1.0 - (-dt / 1.2).exp());
+        let contrast = (change / self.variation.max(0.035)).clamp(0.0, 1.35);
+        let target = (0.50 * body + 0.60 * accent + 0.34 * contrast).clamp(0.0, 1.0);
+
+        // A critically damped response keeps both speed and width continuous.
+        // Integrate the phase rather than shifting it when an accent arrives.
+        let old = self.speed();
+        let rate = 21.0;
+        let decay = (-rate * dt).exp();
+        let offset = self.drive - target;
+        let step = (self.velocity + rate * offset) * dt;
+        self.drive = target + (offset + step) * decay;
+        self.velocity = (self.velocity - rate * step) * decay;
+        self.phase = (self.phase + dt * (old + self.speed()) * 0.5 * self.live).rem_euclid(TAU);
+    }
+
+    fn speed(&self) -> f32 {
+        0.6 + 10.5 * self.drive
     }
 
     fn amplitude(&self) -> f32 {
-        // Use travelling speed for both motion and size, including the pause fade.
-        0.21 + 0.26 * (self.speed * self.live / 6.0).clamp(0.0, 1.0)
+        0.21 + self.live * (0.35 * self.drive - 0.09)
     }
 }
 
@@ -87,25 +128,61 @@ mod tests {
     use super::*;
 
     #[test]
-    fn amplitude_follows_speed_through_attacks_and_pause() {
+    fn a_beat_over_a_chord_accelerates_and_widens_without_a_jump() {
         let mut strings = Strings::default();
-        let rest = strings.amplitude();
-        let loud = spectrum::Levels { live: 1.0, bands: [1.0; spectrum::BANDS] };
-        let quiet = spectrum::Levels { live: 1.0, ..spectrum::Levels::REST };
-        strings.advance(Time(0.016), loud);
-        let first = strings.amplitude();
-        assert!(strings.phase > 0.0 && strings.phase < 0.1);
-        assert!(first > rest && first - rest < 0.015);
-        for i in 2..100 {
-            strings.advance(Time(i as f64 * 0.016), loud);
+        let chord = spectrum::Levels { live: 1.0, bands: [0.55; spectrum::BANDS] };
+        let mut hit = chord;
+        hit.bands[0] = 1.0;
+        for i in 1..=60 {
+            strings.advance(Time(i as f64 / 60.0), chord);
         }
-        let peak = strings.amplitude();
-        assert!(peak > 0.46 && peak <= 0.47);
-        strings.advance(Time(1.6), quiet);
-        assert!(strings.amplitude() < peak && peak - strings.amplitude() < 0.015);
+        let before = strings.amplitude();
+        let speed = strings.speed();
+        strings.advance(Time(61.0 / 60.0), hit);
+        assert!(strings.amplitude() > before && strings.amplitude() - before < 0.015);
+        for i in 62..=66 {
+            strings.advance(Time(i as f64 / 60.0), hit);
+        }
+        assert!(strings.amplitude() > before + 0.08 && strings.speed() > speed + 2.0);
+        for i in 67..=90 {
+            strings.advance(Time(i as f64 / 60.0), chord);
+        }
+        assert!((strings.amplitude() - before).abs() < 0.005);
         let phase = strings.phase;
         strings.advance(Time(2.0), spectrum::Levels::REST);
         assert_eq!(strings.phase, phase);
-        assert_eq!(strings.amplitude(), rest);
+        assert_eq!(strings.amplitude(), 0.21);
+    }
+
+    #[test]
+    fn a_small_swell_in_dense_music_tracks_time_at_different_frame_rates() {
+        let response = |fps| {
+            let mut strings = Strings::default();
+            let chord = spectrum::Levels { live: 1.0, bands: [0.72; spectrum::BANDS] };
+            let swell = spectrum::Levels { live: 1.0, bands: [0.77; spectrum::BANDS] };
+            for i in 1..=fps {
+                strings.advance(Time(f64::from(i) / f64::from(fps)), chord);
+            }
+            let before = strings.amplitude();
+            for i in 1..=fps / 10 {
+                strings.advance(Time(1.0 + f64::from(i) / f64::from(fps)), swell);
+            }
+            strings.amplitude() - before
+        };
+        let rise = response(60);
+        assert!(rise > 0.08);
+        for fps in [30, 90, 120] {
+            assert!((response(fps) - rise).abs() < 0.005);
+        }
+    }
+
+    #[test]
+    fn opening_on_a_loud_chord_does_not_invent_an_attack() {
+        let mut strings = Strings::default();
+        let loud = spectrum::Levels { live: 1.0, bands: [1.0; spectrum::BANDS] };
+        for i in 1..=60 {
+            strings.advance(Time(i as f64 / 60.0), loud);
+            assert!(strings.drive <= 0.501);
+        }
     }
 }
