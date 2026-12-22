@@ -1288,12 +1288,7 @@ impl LyricsView {
 
         let scrolling = self.scroll.settle(now);
         let manual = self.manual.settle(now);
-        if self.emphasis.iter().any(|(_, tween)| !tween.done(now)) {
-            crate::debug::animate(window, cx, "lyrics line");
-        }
-        if scrolling || manual {
-            crate::debug::animate(window, cx, "lyrics scroll");
-        }
+        let emphasizing = self.emphasis.iter().any(|(_, tween)| !tween.done(now));
         if !self.change.done(now) {
             crate::debug::animate(window, cx, "lyrics track change");
         }
@@ -1502,7 +1497,21 @@ impl LyricsView {
             content.push(line.into_any_element());
         }
         self.drawn = Some(drawn);
-        if animating && advancing && elapsed < POSITION_RUN_ON {
+        let filling = animating && advancing && elapsed < POSITION_RUN_ON;
+        // A full-rate line change would wake the window between word ticks.
+        // Manual scrolling and keyboard navigation keep their own cadence.
+        let transition = if (emphasizing || scrolling) && filling && !manual && self.cursor.is_none() {
+            crate::power::lyric_transition(window, cx)
+        } else {
+            crate::power::Pace::Motion
+        };
+        if emphasizing {
+            crate::debug::animate_at(window, cx, "lyrics line", transition);
+        }
+        if scrolling || manual {
+            crate::debug::animate_at(window, cx, "lyrics scroll", transition);
+        }
+        if filling {
             self.word_tick.get_or_insert_default();
             if held {
                 // Another animation may have consumed the pending wakeup.

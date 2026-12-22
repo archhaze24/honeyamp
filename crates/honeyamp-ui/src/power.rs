@@ -463,6 +463,16 @@ fn frame_pacing(window: &Window, cx: &App, pace: Pace, rates: &Rates) -> (Option
     (cap, None)
 }
 
+/// A transition that accompanies word fill can share its high-refresh callback.
+/// Keep regular motion on other displays and when a power cap uses a slower timer.
+pub(crate) fn lyric_transition(window: &Window, cx: &App) -> Pace {
+    let rates = cx.try_global::<Power>().map_or_default(|power| power.rates);
+    match frame_pacing(window, cx, Pace::LyricsWords, &rates).1 {
+        Some(2) => Pace::LyricsWords,
+        _ => Pace::Motion,
+    }
+}
+
 /// The most frames a second `pace` may draw in `window` now; `None` is every refresh.
 pub fn rate(window: &Window, cx: &App, pace: Pace) -> Option<u32> {
     let rates = cx.try_global::<Power>().map_or_default(|power| power.rates);
