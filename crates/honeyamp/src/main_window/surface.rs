@@ -607,9 +607,10 @@ impl MainWindow {
     pub fn set_position(&mut self, position: f32, cx: &mut Context<Self>) {
         // Once playback reaches the requested line, a subsequent scrub,
         // remote seek or naturally advancing line must win over the old key.
-        if self.line_seek.is_some_and(|(_, time, at)| {
+        let line_seek = self.line_seek.is_some_and(|(_, time, at)| {
             position + 0.0005 >= time && position <= time + at.elapsed().as_secs_f32() + 0.05
-        }) {
+        });
+        if line_seek {
             self.line_seek = None;
         }
         self.position = position;
@@ -619,13 +620,13 @@ impl MainWindow {
             return;
         }
         self.player_bar.update(cx, |bar, cx| bar.set_position(position, cx));
-        self.lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
+        self.lyrics.update(cx, |lyrics, cx| lyrics.follow_position(position, line_seek, cx));
         let screen_preview =
             self.panel_swipe_preview == Some((super::ShellSide::Left, true)) && !self.shell.read(cx).left_fits();
         if self.screen_shown || screen_preview {
             self.screen.update(cx, |screen, cx| screen.set_position(position, cx));
             for lyrics in &self.screen_lyrics {
-                lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
+                lyrics.update(cx, |lyrics, cx| lyrics.follow_position(position, line_seek, cx));
             }
         }
     }
