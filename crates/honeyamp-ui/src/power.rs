@@ -114,6 +114,8 @@ pub enum Pace {
     Spectrum,
     /// Spectrum shown with full-screen lyrics.
     LyricsBars,
+    /// Word fill follows the display independently of the spectrum setting.
+    LyricsWords,
     /// The small markers that move with the music: the playing track's bars in the
     /// grid and the queue, the popup's equalizer, the menu bar panel's spectrum.
     Marker,
@@ -164,6 +166,7 @@ impl Rates {
     pub fn of(&self, pace: Pace) -> Rate {
         match pace {
             Pace::Motion => Rate::Vsync,
+            Pace::LyricsWords => Rate::Default,
             Pace::Spectrum | Pace::LyricsBars => self.spectrum,
             Pace::Visual | Pace::Aurora => self.visual,
             Pace::Marquee => self.marquee,
@@ -212,7 +215,7 @@ const EARLY: Duration = Duration::from_millis(4);
 pub fn default_fps(pace: Pace) -> Option<u32> {
     match pace {
         Pace::Motion => None,
-        Pace::Marquee => Some(60),
+        Pace::Marquee | Pace::LyricsWords => Some(60),
         Pace::Spectrum | Pace::LyricsBars | Pace::Visual | Pace::Aurora => Some(AMBIENT_FPS),
         Pace::Marker | Pace::Playing => Some(MARKER_FPS),
         Pace::Gap => Some(GAP_FPS),
@@ -296,8 +299,11 @@ impl PlayingTick {
     }
 
     pub(crate) fn due(&self, window: &Window, cx: &App) -> bool {
-        let fps = rate(window, cx, Pace::Playing).unwrap_or(MARKER_FPS);
-        self.advance(epoch().elapsed(), fps)
+        self.due_at(window, cx, Pace::Playing)
+    }
+
+    pub(crate) fn due_at(&self, window: &Window, cx: &App, pace: Pace) -> bool {
+        rate(window, cx, pace).is_none_or(|fps| self.advance(epoch().elapsed(), fps))
     }
 }
 
@@ -417,15 +423,18 @@ pub fn background_rate(cx: &App) -> Option<u32> {
     background_fps(rate, tier(cx))
 }
 
+fn lyrics_divisor(period: Duration) -> u32 {
+    if period <= Duration::from_secs_f64(1.0 / 119.5) { 2 } else { 1 }
+}
+
 fn frame_pacing(window: &Window, cx: &App, pace: Pace, rates: &Rates) -> (Option<Duration>, Option<u32>) {
     let tier = tier(cx);
     let active = window.is_window_active();
     let refresh = window.refresh_interval(cx).filter(|refresh| !refresh.is_zero());
     let divisor = match rates.of(pace) {
         Rate::VsyncDivided(n) => Some(n.max(1)),
-        Rate::Default if pace == Pace::LyricsBars && active && tier == Tier::Full => {
-            refresh.map(|period| if period <= Duration::from_secs_f64(1.0 / 119.5) { 2 } else { 1 })
-        }
+        Rate::Default if pace == Pace::LyricsBars && active && tier == Tier::Full => refresh.map(lyrics_divisor),
+        Rate::Default if pace == Pace::LyricsWords && active && tier != Tier::Saver => refresh.map(lyrics_divisor),
         Rate::Default
             if pace == Pace::Marquee
                 && active
@@ -560,6 +569,7 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
                 let batch = timers.take(deadline);
                 let source = match pace {
                     Pace::Motion => "Pace: motion",
+                    Pace::LyricsWords => "Pace: lyrics words",
                     Pace::Spectrum | Pace::LyricsBars => "Pace: spectrum",
                     Pace::Visual | Pace::Aurora => "Pace: visual",
                     Pace::Marquee => "Pace: marquee",
@@ -717,6 +727,23 @@ mod tests {
             let point = at(1003.0, fps) + early;
             let sixtieths = point / (1000.0 / 60.0);
             assert!((sixtieths - sixtieths.round()).abs() < 1e-6, "{fps}: {point}");
+        }
+    }
+
+    #[test]
+    fn word_fill_follows_the_display_even_during_faster_repaints() {
+        let rates = Rates { markers: Rate::Fps(12), spectrum: Rate::Vsync, ..Rates::default() };
+        assert_eq!(rates.of(Pace::LyricsWords), Rate::Default);
+        assert_eq!(max_fps(Tier::Full, Pace::LyricsWords, &rates), Some(60));
+        assert_eq!(max_fps(Tier::Saver, Pace::LyricsWords, &rates), Some(30));
+        for (hz, expected) in [(60, 60), (90, 90), (120, 60), (144, 72), (180, 90), (240, 120)] {
+            let fps = hz / lyrics_divisor(interval(hz));
+            let tick = PlayingTick::default();
+            assert!(tick.advance(Duration::ZERO, fps));
+            let draws =
+                (1..=hz).filter(|i| tick.advance(Duration::from_secs_f64(f64::from(*i) / f64::from(hz)), fps)).count();
+            assert_eq!(fps, expected);
+            assert_eq!(draws, expected as usize);
         }
     }
 

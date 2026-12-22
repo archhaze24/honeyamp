@@ -778,56 +778,58 @@ impl RenderOnce for NowPlaying {
             let scale = window.scale_factor();
             let focus = LinkFocus::frame("playing-links", self.link_cursor, now, window, cx);
             let links = (&focus, self.on_link.clone());
-            // The current texts' opacity: a note in place of the lyrics goes with them.
-            let change = fades.titles.iter().find(|text| text.current).map_or(0.0, |text| text.opacity);
-
-            // A note in place of the lyrics fades in softly from when it first shows.
-            let note_shown = self.note.as_ref().map(|_| {
-                let state = window.use_keyed_state("now-playing-note", cx, |_, _| now);
-                let since = *state.read(cx);
-                let shown = (now.since(since) / Motion::NOTE.seconds).min(1.0);
-                if shown < 1.0 {
-                    crate::debug::animate(window, cx, "left panel note");
+            // The outgoing lyrics view stays mounted after its last line fades.
+            // Draw the note in the same area so neither fade waits for unmount.
+            let state = window.use_keyed_state("now-playing-note", cx, |_, _| Swap::new(None));
+            let note = state.update(cx, |swap, cx| {
+                swap.set(self.note.clone(), PartialEq::eq, Clock::global(cx));
+                if !swap.is_animating(now) {
+                    return swap.current().clone().map(|text| (text, 1.0));
                 }
-                Motion::NOTE.easing.apply(shown)
+                crate::debug::animate(window, cx, "left panel note");
+                swap.frame(now).into_iter().find_map(|part| part.value.clone().map(|text| (text, part.opacity)))
             });
-            let lyrics = |area: Div| match (self.lyrics.clone(), self.note.clone()) {
-                (Some(lyrics), _) => {
-                    let view = lyrics.cached(StyleRefinement::default().size_full());
-                    // The view measures its own scrolling and edge fades. Keep
-                    // the credit outside that viewport, even on a wrapped line.
-                    Some(
-                        area.flex()
-                            .flex_col()
-                            .overflow_hidden()
-                            .child(div().flex_1().min_h_0().overflow_hidden().child(view))
-                            .when_some(credit.clone(), |area, (credit, alpha, space)| {
-                                area.child(
-                                    div()
-                                        .flex_none()
-                                        .h(px(22.0 * space))
-                                        .overflow_hidden()
-                                        .px(px(12.0))
-                                        .pt(px(4.0 * space))
-                                        .text_right()
-                                        .truncate()
-                                        .text_size(px(10.0))
-                                        .line_height(px(14.0))
-                                        .text_color(palette.white(0.3 * alpha))
-                                        .child(credit),
-                                )
-                            }),
-                    )
+            let lyrics = |area: Div| {
+                if self.lyrics.is_none() && note.is_none() && credit.is_none() {
+                    return None;
                 }
-                // Set like the current line of the lyrics it stands for, in the middle
-                // of their place.
-                (None, Some(note)) => Some(
-                    area.relative().child(
-                        lyrics_note(note, LyricsStyle::panel(), width, palette.text, (font.clone(), display.clone()))
-                            .opacity(change * note_shown.unwrap_or(1.0)),
-                    ),
-                ),
-                (None, None) => None,
+                let view = self.lyrics.clone().map(|view| view.cached(StyleRefinement::default().size_full()));
+                // Keep the footer outside the scrolling viewport, even on a wrapped line.
+                Some(
+                    area.relative()
+                        .flex()
+                        .flex_col()
+                        .overflow_hidden()
+                        .child(div().flex_1().min_h_0().overflow_hidden().children(view))
+                        .when_some(credit.clone(), |area, (credit, alpha, space)| {
+                            area.child(
+                                div()
+                                    .flex_none()
+                                    .h(px(22.0 * space))
+                                    .overflow_hidden()
+                                    .px(px(12.0))
+                                    .pt(px(4.0 * space))
+                                    .text_right()
+                                    .truncate()
+                                    .text_size(px(10.0))
+                                    .line_height(px(14.0))
+                                    .text_color(palette.white(0.3 * alpha))
+                                    .child(credit),
+                            )
+                        })
+                        .when_some(note.clone(), |area, (text, opacity)| {
+                            area.child(
+                                lyrics_note(
+                                    text,
+                                    LyricsStyle::panel(),
+                                    width,
+                                    palette.text,
+                                    (font.clone(), display.clone()),
+                                )
+                                .opacity(opacity),
+                            )
+                        }),
+                )
             };
             let format = |width: Option<f32>| {
                 self.track.format.clone().map(|format| {

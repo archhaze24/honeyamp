@@ -709,20 +709,26 @@ impl PlayerBar {
         // Restore spacing gradually after the title reappears.
         let room = ((width - 620.0) / 80.0).clamp(0.0, 1.0);
         let time_pad = px(6.0 + 3.0 * room);
-        let seek_gap = px(8.0 + 4.0 * room);
-        // Both chips follow the total, so a seek or a new minute cannot move the waveform.
-        let target = f32::from(time_text_width(&total, &frame.font, time_size, FontWeight::SEMIBOLD, window));
+        // Changing the waveform width resamples its bars and interrupts their height
+        // animation. Let each chip grow inside a fixed slot instead.
+        let measure =
+            |label: &SharedString| time_text_width(label, &frame.font, time_size, FontWeight::SEMIBOLD, window);
+        let slot = measure(&"1:00:00".into()) + time_pad * 2.0 + px(2.0 + 10.0 * room);
+        let target = f32::from(measure(&total));
         let time_width = self.time_width.get_or_insert_with(|| Tween::fixed(target));
         resize_time(time_width, target, clock, now);
         if !time_width.done(now) {
             crate::debug::animate(window, cx, "player bar time");
         }
-        let chip_width = px(time_width.value(now)) + time_pad * 2.0;
+        let chip_width = (px(time_width.value(now)) + time_pad * 2.0).min(slot);
         let time_chip = |label: SharedString, color: Rgba| {
             // A jump straight from minutes to hours may need more than the old padding.
-            let opacity =
-                if label.len() == total.len() { span(f32::from(chip_width) - target, 4.0, 12.0) } else { 1.0 };
-            div()
+            let opacity = if label.len() == total.len() && !time_width.done(now) {
+                span(f32::from(chip_width) - target, 4.0, 12.0)
+            } else {
+                1.0
+            };
+            let chip = div()
                 .h(px(22.0))
                 .w(chip_width)
                 .justify_center()
@@ -743,7 +749,8 @@ impl PlayerBar {
                 .font_weight(FontWeight::SEMIBOLD)
                 .font_features(tabular())
                 .text_color(color)
-                .child(div().flex_none().opacity(opacity).child(label))
+                .child(div().flex_none().opacity(opacity).child(label));
+            div().w(slot).flex_none().flex().justify_center().child(chip)
         };
 
         // ---- what plays --------------------------------------------------------
@@ -867,7 +874,6 @@ impl PlayerBar {
         let waveform = div()
             .flex_1()
             .min_w(px(40.0))
-            .mx(seek_gap)
             .h(px(56.0 - 24.0 * below))
             .child(self.waveform.clone().cached(StyleRefinement::default().size_full()));
 
@@ -887,9 +893,9 @@ impl PlayerBar {
                 .top(px(10.0 * (1.0 - below)))
                 .flex()
                 .items_center()
-                .child(time_chip(elapsed.into(), elapsed_color).ml(seek_gap))
+                .child(time_chip(elapsed.into(), elapsed_color))
                 .child(waveform)
-                .child(time_chip(total.clone(), palette.text_2).mr(px(8.0))),
+                .child(time_chip(total.clone(), palette.text_2)),
         );
         if let Some(chip) = self.task.element(now, &palette) {
             let align = (1.0 + side) * 0.5;

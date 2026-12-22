@@ -1215,7 +1215,8 @@ impl Render for NowPlayingView {
                 .fades(fades)
                 .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
                 .note(self.no_lyrics.clone().filter(|_| self.shown.is_some()))
-                .credit(self.lyrics_credit.clone().filter(|_| has_lyrics))
+                // An outgoing view may still be fading, but its replacement has no words.
+                .credit(self.lyrics_credit.clone().filter(|_| !self.lyrics.read(cx).is_empty()))
                 .link_cursor(focused.then_some(self.link_cursor))
                 .web_links(web_links, |url, _, cx| cx.open_url(url))
                 .web_link_rows(self.web_rows.clone())

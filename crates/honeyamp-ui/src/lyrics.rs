@@ -627,6 +627,7 @@ pub struct LyricsView {
     outgoing: Option<Outgoing>,
     /// What was actually painted before a seek or track change reset the clock.
     drawn: Option<LyricsFrame>,
+    word_tick: Option<crate::power::PlayingTick>,
     /// How far the change of track has come: the old lines fade out and drift up,
     /// then the new ones fade in from a little below.
     change: Tween,
@@ -751,6 +752,7 @@ impl LyricsView {
             cursor: None,
             outgoing: None,
             drawn: None,
+            word_tick: None,
             change: Tween::fixed(1.0),
             position: (0.0, Time(0.0)),
             playing: false,
@@ -1038,6 +1040,7 @@ impl LyricsView {
         let current = self.timing.current(&self.lines, position);
         if line_seek && let Some(frame) = &mut self.drawn {
             frame.seek(position);
+            self.word_tick = None;
         }
         if current == self.current {
             if current.is_some_and(|i| self.lines[i].sweep_end().is_some())
@@ -1391,7 +1394,22 @@ impl LyricsView {
         let reduced = Clock::global(cx).reduce_motion() || crate::power::still(cx);
         let elapsed = now.since(self.position.1);
         let advancing = self.playing && !reduced;
-        let position = estimate_position(self.position.0, elapsed, advancing);
+        let mut position = estimate_position(self.position.0, elapsed, advancing);
+        let pace = crate::power::Pace::LyricsWords;
+        // A hover, scroll or spectrum update can repaint between word ticks.
+        // Hold only normal playback. Seeks, new lines and pauses take effect immediately.
+        let held = if advancing
+            && let Some(tick) = &self.word_tick
+            && let Some(previous) = &self.drawn
+            && previous.current == self.current
+            && (position - previous.position).abs() < 0.05
+            && !tick.due_at(window, cx, pace)
+        {
+            position = previous.position;
+            true
+        } else {
+            false
+        };
         let mut fading = self.drawn.as_mut().map(|frame| std::mem::take(&mut frame.fading)).unwrap_or_default();
         fading.retain(|&(i, _)| {
             Some(i) != self.current
@@ -1485,7 +1503,15 @@ impl LyricsView {
         }
         self.drawn = Some(drawn);
         if animating && advancing && elapsed < POSITION_RUN_ON {
-            crate::debug::animate(window, cx, "lyrics words");
+            self.word_tick.get_or_insert_default();
+            if held {
+                // Another animation may have consumed the pending wakeup.
+                crate::power::request_frame(window, cx, pace);
+            } else {
+                crate::debug::animate_at(window, cx, "lyrics words", pace);
+            }
+        } else {
+            self.word_tick = None;
         }
 
         div()
