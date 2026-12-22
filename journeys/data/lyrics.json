@@ -1003,8 +1003,8 @@
       "title": "Highlight a word or syllable",
       "trigger": "Playback reaches the start of a segment.",
       "state": "Automatic source selection.",
-      "response": "The next word-timed line starts moving into place up to 160 ms early. Its fill waits for the vocal. At 120 Hz and above, scrolling and active fill share every other frame.",
-      "motion": "Check crowded starts, a long final word, and a line too short for separate fills. The player spaces out crowded starts, holds the tint through long pauses and highlights very short lines as a whole.",
+      "response": "The next word-timed line starts moving into place up to 80 ms early. Its fill waits for the vocal. At 120 Hz and above, scrolling and active fill share every other frame.",
+      "motion": "Check crowded starts, a long final word, and a line too short for separate fills. With only start times, the player makes room for spans under 50 ms, holds the tint through long pauses and highlights very short lines as a whole.",
       "check": "Short syllables have a weaker white gleam. Sung text retains the cover tint until the line changes. Surrounding spaces consume no fill time. Reduced motion changes color immediately without the bright accent. The expected rates are 60, 60 and 90 updates per second at 60, 120 and 180 Hz respectively. Unknown rates cap at 60. In an active window at 180 Hz with steady fill and default rates, spectrum, glow and position share fill frames. Automatic line changes match the active fill rate. Input, manual scrolling, notifications or transitions without fill may add frames.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2049",
@@ -1057,7 +1057,7 @@
       "response": "Timed lyrics stay available. Otherwise plain text appears or Instrumental fades in. The LRCLIB label fades out.",
       "check": "Neither normal nor forced fetches may replace a timed cache entry with untimed data. When both arrive together, timed LRC wins over untimed Lyricsfile.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L343",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L349",
       "clips": [
         "lyricsfile-fallback.gif",
         "replay-instrumental.gif"

@@ -974,7 +974,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Highlight a word or syllable\n\nPlayback reaches the start of a segment.\n\n**Response** The next word-timed line starts moving into place up to 160 ms early. Its fill waits for the vocal. At 120 Hz and above, scrolling and active fill share every other frame.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-panel.gif) · [[lyrics#T52|T52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2049) · [[routes#Route 07|↗07]]"
+      "text": "### Highlight a word or syllable\n\nPlayback reaches the start of a segment.\n\n**Response** The next word-timed line starts moving into place up to 80 ms early. Its fill waits for the vocal. At 120 Hz and above, scrolling and active fill share every other frame.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-panel.gif) · [[lyrics#T52|T52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2049) · [[routes#Route 07|↗07]]"
     },
     {
       "id": "r07-a-6-T21",
@@ -1004,7 +1004,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Handle untimed lyrics\n\nLyricsfile contains only plain text or an instrumental flag.\n\n**Response** Timed lyrics stay available. Otherwise plain text appears or Instrumental fades in. The LRCLIB label fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-fallback.gif) · [[lyrics#T55|T55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L343) · [[routes#Route 07|↗07]]"
+      "text": "### Handle untimed lyrics\n\nLyricsfile contains only plain text or an instrumental flag.\n\n**Response** Timed lyrics stay available. Otherwise plain text appears or Instrumental fades in. The LRCLIB label fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-fallback.gif) · [[lyrics#T55|T55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L349) · [[routes#Route 07|↗07]]"
     },
     {
       "id": "r07-b-1-T44",

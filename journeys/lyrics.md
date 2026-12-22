@@ -907,7 +907,7 @@ Motion without a recording · Track change
 
 **Event** Playback reaches the start of a segment.
 
-**Response** The next word-timed line starts moving into place up to 160 ms early. Its fill waits for the vocal. At 120 Hz and above, scrolling and active fill share every other frame.
+**Response** The next word-timed line starts moving into place up to 80 ms early. Its fill waits for the vocal. At 120 Hz and above, scrolling and active fill share every other frame.
 
 **Check** Short syllables have a weaker white gleam. Sung text retains the cover tint until the line changes. Surrounding spaces consume no fill time. Reduced motion changes color immediately without the bright accent. The expected rates are 60, 60 and 90 updates per second at 60, 120 and 180 Hz respectively. Unknown rates cap at 60. In an active window at 180 Hz with steady fill and default rates, spectrum, glow and position share fill frames. Automatic line changes match the active fill rate. Input, manual scrolling, notifications or transitions without fill may add frames.
 
@@ -965,7 +965,7 @@ Motion without a recording · Track change
 
 **Check** Neither normal nor forced fetches may replace a timed cache entry with untimed data. When both arrive together, timed LRC wins over untimed Lyricsfile.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L343) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L349) · [Route 07](routes.md#route-07)
 
 - GIF · [Local LRC lyrics stay visible when the response lacks timestamps](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-fallback.gif)
 - GIF · [Instrumental and the source credit switch as tracks change and switch back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-instrumental.gif)

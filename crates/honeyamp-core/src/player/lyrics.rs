@@ -269,15 +269,21 @@ fn display_words(line: &crate::net::lrclib::Line, end: u32, offset: i64) -> Vec<
         if room < 50 {
             return Vec::new();
         }
-        let step = room.min(100) as u32;
+        // Keep deliberate fast syllables. Only collapsed spans need extra time.
+        let step = |i: usize| {
+            let next = line.words.get(i + 1).map_or(end, |w| w.start_ms);
+            let span = next - line.words[i].start_ms;
+            let target = room.min(100) as u32;
+            if span < 50 { target } else { span.min(target) }
+        };
         let mut earliest = first.start_ms;
-        for start in &mut starts {
+        for (i, start) in starts.iter_mut().enumerate() {
             *start = (*start).max(earliest);
-            earliest = start.saturating_add(step);
+            earliest = start.saturating_add(step(i));
         }
         let mut latest = end;
-        for start in starts.iter_mut().rev() {
-            latest -= step;
+        for (i, start) in starts.iter_mut().enumerate().rev() {
+            latest -= step(i);
             *start = (*start).min(latest);
             latest = *start;
         }
@@ -408,6 +414,8 @@ mod tests {
         );
         assert_eq!(sweep(&[0, 0, 0], 240), [(0, 80), (80, 160), (160, 240)]);
         assert_eq!(sweep(&[0, 125, 250], 400), [(0, 125), (125, 250), (250, 400)]);
+        assert_eq!(sweep(&[0, 60, 110], 500), [(0, 60), (60, 110), (110, 500)]);
+        assert_eq!(sweep(&[0, 60, 400, 400], 800), [(0, 60), (60, 400), (400, 500), (500, 800)]);
         assert!(sweep(&[0, 40, 53], 60).is_empty());
         assert!(sweep(&[0, 500, 300], 900).is_empty());
         assert!(sweep(&[0, 500, 950], 900).is_empty());

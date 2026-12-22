@@ -2044,7 +2044,7 @@ fn balanced(text: &SharedString, font: &Font, size: f32, max_width: f32, window:
     (rows, (high + 1.0).min(max_width))
 }
 
-// Start the size change and scroll together, half a glide before the next
+// Start the size change and scroll together, a quarter glide before the next
 // vocal. Keep the actual playback clock for ink, gaps and line seeks.
 fn playback_anchor(lines: &[LyricLine], position: f32) -> Option<usize> {
     let anchor = singing_anchor(lines, position)?;
@@ -2052,7 +2052,7 @@ fn playback_anchor(lines: &[LyricLine], position: f32) -> Option<usize> {
     if let Some(next) = lines.get(anchor + 1)
         && line.sweep_end().is_some_and(|end| end <= next.time)
         && next.sweep_end().is_some()
-        && position >= next.time - (Motion::LYRIC.seconds * 0.5).min((next.time - line.time) * 0.25)
+        && position >= next.time - (Motion::LYRIC.seconds * 0.25).min((next.time - line.time) * 0.125)
     {
         return Some(anchor + 1);
     }
@@ -2179,12 +2179,12 @@ mod tests {
             line.end = Some(line.time + 0.4);
             line.words.push(LyricWord { until: 2, start: line.time, end: line.time + 0.4 });
         }
-        assert_eq!(playback_anchor(&lines, 2.83), Some(0));
-        assert_eq!(playback_anchor(&lines, 2.86), Some(1));
-        assert_eq!(lines[1].intensity(2.86, false, 1.0), Some(0.0));
-        assert_eq!(line_at(&lines, 2.86), Some(0));
-        assert_eq!(playback_anchor(&lines, 3.25), Some(1));
-        assert_eq!(playback_anchor(&lines, 3.32), Some(2));
+        assert_eq!(playback_anchor(&lines, 2.91), Some(0));
+        assert_eq!(playback_anchor(&lines, 2.93), Some(1));
+        assert_eq!(lines[1].intensity(2.93, false, 1.0), Some(0.0));
+        assert_eq!(line_at(&lines, 2.93), Some(0));
+        assert_eq!(playback_anchor(&lines, 3.34), Some(1));
+        assert_eq!(playback_anchor(&lines, 3.36), Some(2));
         lines[0].end = Some(3.2);
         assert_eq!(playback_anchor(&lines, 2.95), Some(0));
         lines[0].end = Some(2.8);
