@@ -545,7 +545,11 @@ impl MusicLight {
             self.average += (energy - self.average) * (1.0 - (-dt / 1.2).exp());
         }
         let surge = (energy - self.average).max(0.0);
-        let target = (0.65 * energy * energy + 1.8 * surge).min(1.0);
+        // Keep the track-relative level even after the rolling average
+        // catches up. Accents only use the remaining headroom.
+        let sustained = 0.86 * smoothstep(0.06, 0.91, energy);
+        let accent = 0.48 * smoothstep(0.0, 0.65, surge);
+        let target = sustained + (1.0 - sustained) * accent;
         let seconds = if !starting && target > self.level { SWELL } else { EBB };
         self.level += (target - self.level) * (1.0 - (-dt / seconds).exp());
         self

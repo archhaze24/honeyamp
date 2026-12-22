@@ -14,6 +14,7 @@ pub(super) struct Strings {
     average: spectrum::Analysis,
     body_average: f32,
     variation: f32,
+    envelope: f32,
     drive: f32,
     velocity: f32,
     phase: f32,
@@ -26,6 +27,7 @@ impl Strings {
         let starting = self.live == 0.0 || elapsed > 0.5 || levels.live < 0.7;
         self.live = levels.live;
         if levels.live == 0.0 {
+            self.envelope = 0.0;
             self.drive = 0.0;
             self.velocity = 0.0;
             return;
@@ -56,7 +58,15 @@ impl Strings {
         self.body_average += change * follow;
         self.variation += (change.abs() - self.variation) * (1.0 - (-dt / 1.2).exp());
         let contrast = (change / self.variation.max(0.035)).clamp(0.0, 1.35);
-        let target = (0.50 * body + 0.60 * accent + 0.34 * contrast).clamp(0.0, 1.0);
+        // The spectrum already uses the track's RMS reference. Keep that
+        // level as the floor when a loud section stops being a new accent.
+        let sustained = (0.85 * body + 0.26 * super::smoothstep(0.24, 0.62, body)).min(0.86);
+        let push = (0.52 * accent + 0.29 * contrast).min(1.0);
+        let peak = sustained + (1.0 - sustained) * push;
+        // Let quiet hits separate, but carry a loud passage through brief dips.
+        let release = 0.06 + 0.26 * super::smoothstep(0.20, 0.65, self.body_average);
+        self.envelope = peak + (self.envelope - peak).max(0.0) * (-dt / release).exp();
+        let target = self.envelope;
 
         // A critically damped response keeps both speed and width continuous.
         // Integrate the phase rather than shifting it when an accent arrives.
@@ -143,13 +153,13 @@ mod tests {
         for i in 62..=66 {
             strings.advance(Time(i as f64 / 60.0), hit);
         }
-        assert!(strings.amplitude() > before + 0.08 && strings.speed() > speed + 2.0);
-        for i in 67..=90 {
+        assert!(strings.amplitude() > before + 0.025 && strings.speed() > speed + 0.75);
+        for i in 67..=120 {
             strings.advance(Time(i as f64 / 60.0), chord);
         }
         assert!((strings.amplitude() - before).abs() < 0.005);
         let phase = strings.phase;
-        strings.advance(Time(2.0), spectrum::Levels::REST);
+        strings.advance(Time(2.1), spectrum::Levels::REST);
         assert_eq!(strings.phase, phase);
         assert_eq!(strings.amplitude(), 0.21);
     }
@@ -170,10 +180,35 @@ mod tests {
             strings.amplitude() - before
         };
         let rise = response(60);
-        assert!(rise > 0.08);
+        assert!((0.008..0.03).contains(&rise));
         for fps in [30, 90, 120] {
             assert!((response(fps) - rise).abs() < 0.005);
         }
+    }
+
+    #[test]
+    fn a_drop_keeps_moving_after_the_accent_and_coasts_through_dips() {
+        let mut strings = Strings::default();
+        let quiet = spectrum::Levels { live: 1.0, bands: [0.15; spectrum::BANDS] };
+        let loud = spectrum::Levels { live: 1.0, bands: [0.65; spectrum::BANDS] };
+        for i in 1..=60 {
+            strings.advance(Time(i as f64 / 60.0), quiet);
+        }
+        let mut peak = 0.0_f32;
+        for i in 61..=420 {
+            strings.advance(Time(i as f64 / 60.0), loud);
+            peak = peak.max(strings.speed());
+        }
+        assert!(strings.speed() > 0.88 * peak);
+        let before = strings.speed();
+        for i in 421..=427 {
+            strings.advance(Time(i as f64 / 60.0), quiet);
+        }
+        assert!(strings.speed() > before * 0.85);
+        for i in 428..=480 {
+            strings.advance(Time(i as f64 / 60.0), quiet);
+        }
+        assert!(strings.speed() < before * 0.25);
     }
 
     #[test]
@@ -182,7 +217,7 @@ mod tests {
         let loud = spectrum::Levels { live: 1.0, bands: [1.0; spectrum::BANDS] };
         for i in 1..=60 {
             strings.advance(Time(i as f64 / 60.0), loud);
-            assert!(strings.drive <= 0.501);
+            assert!(strings.drive <= 0.861);
         }
     }
 }

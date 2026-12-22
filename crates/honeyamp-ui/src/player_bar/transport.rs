@@ -309,7 +309,12 @@ mod tests {
         assert!((half.follow(loud, 1.0 / 60.0).level - rise.level).abs() < 0.00001);
         let peak = (0..12).fold(rise, |light, _| light.follow(loud, 1.0 / 30.0));
         let steady = (0..180).fold(peak, |light, _| light.follow(loud, 1.0 / 30.0));
-        assert!(peak.level > 0.9 && steady.level < 0.5);
+        assert!(peak.level > 0.85 && steady.level > peak.level * 0.88);
+        assert!(steady.level < peak.level);
+        let dip = (0..3).fold(steady, |light, _| light.follow(quiet, 1.0 / 30.0));
+        assert!(dip.level > steady.level * 0.8);
+        let faded = (0..60).fold(dip, |light, _| light.follow(quiet, 1.0 / 30.0));
+        assert!(faded.level < 0.02);
         assert!(peak.level - peak.follow(Bands::default(), 1.0 / 30.0).level < rise.level);
     }
 
@@ -323,13 +328,13 @@ mod tests {
                     let live = if ramp { (frame as f32 * dt / 0.45).min(1.0) } else { 1.0 };
                     let bands = Bands { bass: live, energy: live, live, ..Bands::default() };
                     let next = light.follow(bands, dt);
-                    assert!(next.level <= 0.65);
+                    assert!(next.level <= 0.86);
                     if live == 1.0 {
                         assert!(next.level >= light.level);
                     }
                     light = next;
                 }
-                assert!(light.level > 0.64);
+                assert!(light.level > 0.85);
                 for _ in 0..(fps * 2) {
                     light = light.follow(Bands::default(), dt);
                 }
