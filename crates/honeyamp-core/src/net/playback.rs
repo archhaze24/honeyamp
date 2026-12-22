@@ -839,11 +839,11 @@ mod tests {
                     Update::Waveform(_) => waveform = true,
                     _ => {}
                 }
-                if matches!(update, Update::Event(PlayerEvent::Error(_) | PlayerEvent::TrackFailed { .. })) {
-                    panic!("{update:?}");
-                }
                 if ready(&update) {
                     return;
+                }
+                if matches!(update, Update::Event(PlayerEvent::Error(_) | PlayerEvent::TrackFailed { .. })) {
+                    panic!("{update:?}");
                 }
             }
         }
@@ -925,6 +925,15 @@ mod tests {
         wait(&updates, |u| {
             let Update::State(state) = u else { return false };
             state.playback == State::Paused && state.queue.track_count == 2 && state.position > saved.position
+        });
+        player.send(Request::ResumeLibrary(Some("music".into())));
+        wait(&updates, |update| {
+            if let Update::State(state) = update {
+                assert_eq!(state.playback, State::Paused);
+                assert_eq!(state.queue.track_count, 2);
+            }
+            matches!(update, Update::Event(PlayerEvent::Error(message))
+                if message == honeyamp_i18n::tr("plugins-stream-unavailable"))
         });
         player.shutdown();
     }
