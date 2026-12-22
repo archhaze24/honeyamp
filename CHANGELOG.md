@@ -70,6 +70,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 ### Changed
 
 - The cover in the player bar highlights on hover. Click it to open or close full-screen lyrics.
+- In the player bar, the glow around Play/Pause brightens slightly with the bass and fades out on pause. The time labels on either side of the waveform have translucent backgrounds tinted by the cover.
 - Editing or closing a `:dig` query stops the previous album search and skips any remaining cover loads.
 - In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items.
 - When you filter local albums or playlists, covers slide into place without covering other titles or side panels. Press Enter and the full outline of the selected cover stays visible. Clearing the filter immediately highlights the right letter in the alphabet strip.

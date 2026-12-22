@@ -14,7 +14,7 @@ use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FontWeight, Pixels, RenderImage, Rgba, SharedString,
-    StyleRefinement, Window, canvas, div, fill, prelude::*, px,
+    StyleRefinement, Window, canvas, div, fill, linear_color_stop, linear_gradient, prelude::*, px,
 };
 use honeyamp_i18n::tr;
 
@@ -136,6 +136,7 @@ pub struct PlayerBar {
     muted: Tween,
     waveform: Entity<Waveform>,
     spectrum: Entity<Spectrum>,
+    play_glow: Rc<transport::PlayGlow>,
     meter_bounds: Option<Rc<Cell<Option<Bounds<Pixels>>>>>,
     spectrum_enabled: bool,
     /// Whether the last frame had room for the spectrum.
@@ -301,6 +302,7 @@ impl PlayerBar {
             muted: Tween::fixed(0.0),
             waveform,
             spectrum: cx.new(|cx| Spectrum::new(SPECTRUM_BARS, cx)),
+            play_glow: Rc::default(),
             meter_bounds: None,
             spectrum_enabled: true,
             spectrum_shown: false,
@@ -509,6 +511,12 @@ impl PlayerBar {
         }
     }
 
+    /// Paint the bass response beneath the cached controls.
+    pub fn play_glow(&self) -> impl Fn() -> AnyElement + use<> {
+        let glow = self.play_glow.clone();
+        move || glow.layer().into_any_element()
+    }
+
     /// Mount the meter beside the cached bar so a spectrum tick doesn't
     /// invalidate the title, buttons, volume and seek layout.
     pub fn spectrum_overlay(&mut self) -> impl Fn() -> AnyElement + use<> {
@@ -694,12 +702,18 @@ impl PlayerBar {
         let time_chip = |label: SharedString, color: Rgba| {
             div()
                 .h(px(22.0))
-                .px(time_pad)
+                .px(time_pad - px(1.0))
                 .flex()
                 .flex_none()
                 .items_center()
                 .rounded_full()
-                .bg(palette.black(0.36))
+                .border_1()
+                .border_color(palette.white(0.11))
+                .bg(linear_gradient(
+                    180.0,
+                    linear_color_stop(Rgba { a: 0.15, ..palette.accent_soft }, 0.0),
+                    linear_color_stop(palette.white(0.035), 1.0),
+                ))
                 .text_size(px(time_size))
                 .line_height(px(text::SMALL.line))
                 .font_weight(FontWeight::SEMIBOLD)
@@ -802,7 +816,7 @@ impl PlayerBar {
         // ---- transport and seek bar --------------------------------------------
         let control = |id, glyph, event, window: &mut Window, cx: &mut Context<Self>| {
             let enabled = self.available.allows(glyph);
-            transport::button(id, glyph, false, enabled, &palette, window, cx)
+            transport::button(id, glyph, Some(&self.play_glow), enabled, &palette, window, cx)
                 .when(enabled, |button| button.on_click(cx.listener(move |_, _, _, cx| cx.emit(event))))
         };
         let glyph = if self.playing { Icon::Pause } else { Icon::Play };

@@ -575,6 +575,7 @@ impl CoverFlight {
 pub struct Shell {
     slots: ShellSlots,
     right_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
+    bottom_underlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     bottom_overlay: Option<Box<dyn Fn() -> gpui::AnyElement>>,
     action_height: f32,
     notch: Option<Notch>,
@@ -644,6 +645,7 @@ impl Shell {
             slots,
             right_overlay: None,
             bottom_overlay: None,
+            bottom_underlay: None,
             notch: None,
             native_buttons: false,
             left: Side::new(true),
@@ -759,6 +761,11 @@ impl Shell {
     /// the panel's layout on each animation tick.
     pub fn set_right_overlay(&mut self, overlay: impl Fn() -> gpui::AnyElement + 'static) {
         self.right_overlay = Some(Box::new(overlay));
+    }
+
+    /// Paint a moving light behind the cached player bar.
+    pub fn set_bottom_underlay(&mut self, underlay: impl Fn() -> gpui::AnyElement + 'static) {
+        self.bottom_underlay = Some(Box::new(underlay));
     }
 
     /// Paint the player bar's spectrum independently of its controls.
@@ -1380,6 +1387,7 @@ impl Render for Shell {
                 .bg(palette.glass_dense)
                 .border_1()
                 .border_color(palette.line)
+                .children(self.bottom_underlay.as_ref().map(|build| build()))
                 .child(bottom)
                 .children(self.bottom_overlay.as_ref().map(|build| build())),
         );

@@ -1,6 +1,6 @@
 //! Pointer feedback and play/pause transitions shared by both transport sizes.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{App, Div, Entity, MouseButton, PathBuilder, Rgba, Stateful, Window, canvas, div, point, prelude::*, px};
 
@@ -8,7 +8,7 @@ use super::PlayerBarEvent;
 use crate::{
     icon::{Icon, icon},
     motion::{Clock, Easing, Motion, Time, Tween},
-    theme,
+    power, spectrum, theme,
     tint::{Palette, mix},
 };
 
@@ -50,7 +50,7 @@ impl RenderOnce for Compact {
         let mut control = |id, glyph, event| {
             let on_event = self.on_event.clone();
             let enabled = self.available.allows(glyph);
-            button(id, glyph, true, enabled, &self.palette, window, cx)
+            button(id, glyph, None, enabled, &self.palette, window, cx)
                 .when(enabled, |button| button.on_click(move |_, window, cx| on_event(event, window, cx)))
         };
         let toggle = if self.playing { Icon::Pause } else { Icon::Play };
@@ -172,10 +172,53 @@ fn pointer(state: &Entity<Feedback>, event: Pointer, cx: &mut App) {
     });
 }
 
+/// The button records its position during layout. Paint the moving light
+/// behind the cached player bar without rebuilding the controls on each beat.
+#[derive(Default)]
+pub(super) struct PlayGlow {
+    disc: Cell<Option<(gpui::Bounds<gpui::Pixels>, Rgba)>>,
+    last: Cell<Option<Time>>,
+    level: Cell<f32>,
+}
+
+fn follow_bass(level: f32, bass: f32, dt: f32) -> f32 {
+    let seconds = if bass > level { 0.08 } else { 0.24 };
+    level + (bass - level) * (1.0 - (-dt / seconds).exp())
+}
+
+impl PlayGlow {
+    pub(super) fn layer(self: &Rc<Self>) -> impl IntoElement + use<> {
+        let glow = self.clone();
+        canvas(
+            |_, _, _| (),
+            move |_, _, window, cx| {
+                let clock = Clock::global(cx);
+                let Some((bounds, mut tint)) = glow.disc.get().filter(|_| !clock.reduce_motion() && !power::still(cx))
+                else {
+                    glow.last.set(None);
+                    glow.level.set(0.0);
+                    return;
+                };
+                let now = clock.now();
+                let dt = glow.last.replace(Some(now)).map_or(0.0, |last| now.since(last).min(0.1));
+                let levels = spectrum::levels(window, cx, "play glow", power::Pace::Marker);
+                let bass = levels.bands[..3].iter().sum::<f32>() / 3.0 * levels.live;
+                let level = follow_bass(glow.level.get(), bass * bass, dt);
+                glow.level.set(level);
+                tint.a *= 0.20 * level;
+                let radius = gpui::Corners::all(bounds.size.width / 2.0);
+                window.paint_drop_shadows(bounds, radius, &theme::glow(tint, 30.0, -2.0));
+            },
+        )
+        .absolute()
+        .size_full()
+    }
+}
+
 pub(super) fn button(
     id: &'static str,
     glyph: Icon,
-    compact: bool,
+    glow: Option<&Rc<PlayGlow>>,
     enabled: bool,
     palette: &Palette,
     window: &mut Window,
@@ -196,6 +239,7 @@ pub(super) fn button(
         crate::debug::animate(window, cx, "transport");
     }
     let play = matches!(glyph, Icon::Play | Icon::Pause);
+    let compact = glow.is_none();
     let active = feedback.enabled.value(now);
     let pressed = feedback.press.value(now);
     let hover = feedback.hover.value(now).max(pressed);
@@ -225,8 +269,17 @@ pub(super) fn button(
         .justify_center()
         .rounded_full()
         .bg(background)
-        .when(play && !compact, |button| {
-            button.shadow(theme::glow(Rgba { a: 0.55 * active, ..palette.accent }, 30.0, -2.0))
+        .when_some(glow.filter(|_| play), |button, glow| {
+            let strength = progress * active;
+            if strength == 0.0 {
+                glow.disc.set(None);
+                return button;
+            }
+            let glow = glow.clone();
+            let tint = palette.accent_wash(strength);
+            button.shadow(theme::glow(palette.accent_wash(0.55 * strength), 30.0, -2.0)).child(
+                canvas(move |bounds, _, _| glow.disc.set(Some((bounds, tint))), |_, _, _, _| {}).absolute().inset_0(),
+            )
         })
         .opacity(1.0 - 0.15 * pressed)
         .child(if play {
@@ -247,6 +300,15 @@ pub(super) fn button(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn play_glow_swells_gradually_and_falls_more_slowly_at_any_frame_rate() {
+        let rise = follow_bass(0.0, 1.0, 1.0 / 30.0);
+        assert!(rise > 0.0 && rise < 0.4);
+        assert!(1.0 - follow_bass(1.0, 0.0, 1.0 / 30.0) < rise);
+        let half = follow_bass(0.0, 1.0, 1.0 / 60.0);
+        assert!((follow_bass(half, 1.0, 1.0 / 60.0) - rise).abs() < 0.00001);
+    }
 
     #[test]
     fn disabled_transport_releases_a_pressed_button_and_can_reverse_in_place() {
