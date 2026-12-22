@@ -147,9 +147,9 @@ impl LyricsSync {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Instrumental {
     /// Pulse with the music.
-    #[default]
     Pulse,
     /// Vibrating strings.
+    #[default]
     Strings,
     /// Show only the instrumental label.
     None,

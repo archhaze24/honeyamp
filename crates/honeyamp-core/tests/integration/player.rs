@@ -1305,6 +1305,7 @@ fn interface_settings_survive_a_restart() {
     h.wait_ready();
     assert_eq!(h.state.ui, UiSettings::default());
     assert_eq!(h.state.ui.lyrics_sync, LyricsSync::Words);
+    assert_eq!(h.state.ui.instrumental, Instrumental::Strings);
     for command in [
         Command::ToggleFormatInfo,
         Command::ToggleSpectrum,
@@ -1317,7 +1318,7 @@ fn interface_settings_survive_a_restart() {
         Command::Zoom(Zoom::In),
         Command::LyricsVisual(Some(LyricsVisual::Off)),
         Command::LyricsSync(Some(LyricsSync::Lines)),
-        Command::Instrumental(Some(Instrumental::Strings)),
+        Command::Instrumental(Some(Instrumental::Pulse)),
         Command::FilterOrder(None),
         Command::Power(None),
         Command::Network(Switch::Toggle),
@@ -1336,7 +1337,7 @@ fn interface_settings_survive_a_restart() {
         lyrics_bar_count: 31,
         lyrics_visual: LyricsVisual::Off,
         lyrics_sync: LyricsSync::Lines,
-        instrumental: Instrumental::Strings,
+        instrumental: Instrumental::Pulse,
         filter_order: FilterOrder::View,
         power: PowerSetting::Full,
         network: false,
@@ -1386,7 +1387,7 @@ fn interface_settings_survive_a_restart() {
     h.player.command(Command::LyricsSync(None)).expect("a player command");
     h.wait("switch back to words", |h| h.state.ui.lyrics_sync == LyricsSync::Words);
     h.player.command(Command::Instrumental(None)).expect("a player command");
-    h.wait("switch back to pulse", |h| h.state.ui.instrumental == Instrumental::Pulse);
+    h.wait("switch back to strings", |h| h.state.ui.instrumental == Instrumental::Strings);
     h.player.shutdown();
 
     // A value set by command wins over the config's starting value.

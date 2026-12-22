@@ -262,9 +262,9 @@ Lyrics early or late? In the grid, an open album or the lyrics, press `>` to sho
 or `<` to show them 0.1 seconds earlier. For a larger change, `:lyrics-offset +0.5` adds half a second to the current delay.
 Honeyamp saves the adjustment per track. Backspace in the lyrics clears it. The file’s `[offset:]` tag still applies.
 
-On tracks LRCLIB marks **Instrumental**, both views show a small spectrum called Pulse by default.
-Type `:instrumental strings` for three waves that widen as they speed up with the music.
-Use `:instrumental pulse` for bars or `:instrumental none` for the label alone.
+On tracks LRCLIB marks **Instrumental**, both views show three moving strings by default.
+The strings widen as they speed up with the music.
+Use `:instrumental pulse` for bars, `:instrumental none` for the label alone or `:instrumental strings` to restore the default.
 `:instrumental` switches between bars and strings. From `none`, it turns the bars back on.
 Your choice applies to all instrumental tracks. Both animations stop on pause. With reduced motion or Power saver, they remain visible and still.
 
@@ -294,7 +294,7 @@ Press `v` in full-screen lyrics to cycle through these visuals. The name appears
 - `off`: the lyrics alone.
 
 The visuals settle when playback pauses. The `reduce_motion` setting keeps them still.
-Power saver hides both the background and the spectrum bars until you leave saver mode.
+Power saver hides the background and the spectrum bars under the cover. The Instrumental label and its still animation remain visible.
 Use `:lyrics-visual aurora` to pick a background directly. The choice is kept.
 
 Press `b` to toggle spectrum bars below the album details, even with the background off. In a narrow window the bars
