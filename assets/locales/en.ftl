@@ -64,6 +64,7 @@ command-ui-scale = Set the interface size in percent
 command-language = Choose the interface language
 command-lyrics-bars = Show, hide or set the number of spectrum bars in full-screen lyrics
 command-lyrics-visual = Choose or cycle the full-screen lyrics visual
+command-instrumental = Choose the animation for instrumental tracks
 command-toggle-waveform = Show or hide the waveform in the seek bar
 command-toggle-spectrum = Show or hide the spectrum visualiser
 command-power-mode = Choose or cycle power modes for animations and battery life

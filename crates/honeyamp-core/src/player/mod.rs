@@ -548,6 +548,7 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::LyricsBarCount(_)
             | Command::Zoom(_)
             | Command::LyricsVisual(_)
+            | Command::Instrumental(_)
             | Command::FilterOrder(_)
             | Command::Power(_)
             | Command::Fps(_)

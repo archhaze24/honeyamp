@@ -728,7 +728,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Restore Home\n\n`⌘/Ctrl+W · Show window`\n\nThe user closes the window on Home and reopens it from the Dock.\n\n**Response** The player restores Home. The local Albums tab leaves the service selection intact.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif) · [[yandex#Y53|Y53]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2963) · [[window.canvas|Window and focus]] · [[routes#Route 14|↗14]]"
+      "text": "### Restore Home\n\n`⌘/Ctrl+W · Show window`\n\nThe user closes the window on Home and reopens it from the Dock.\n\n**Response** The player restores Home. The local Albums tab leaves the service selection intact.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif) · [[yandex#Y53|Y53]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2965) · [[window.canvas|Window and focus]] · [[routes#Route 14|↗14]]"
     },
     {
       "id": "yandex-motion",

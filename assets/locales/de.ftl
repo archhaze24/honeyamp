@@ -64,6 +64,7 @@ command-ui-scale = Größe der Oberfläche in Prozent einstellen
 command-language = Sprache der Oberfläche wählen
 command-lyrics-bars = Spektrumbalken im Liedtext-Vollbild ein- oder ausblenden oder ihre Anzahl ändern
 command-lyrics-visual = Visualisierung im Liedtext-Vollbild wählen oder wechseln
+command-instrumental = Animation für Instrumentalstücke auswählen
 command-toggle-waveform = Wellenform in der Zeitleiste ein- oder ausblenden
 command-toggle-spectrum = Spektrum ein- oder ausblenden
 command-power-mode = Energiemodus für Animationen und Akkulaufzeit wählen oder wechseln

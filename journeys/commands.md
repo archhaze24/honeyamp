@@ -140,6 +140,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [D17 · Shared history folder](files.md#d17) · [D18 · Sync listening history](files.md#d18) · [D19 · Check sync status](files.md#d19) · [D20 · Pause history sync](files.md#d20)
 
+### instrumental
+
+[T55 · Handle untimed lyrics](lyrics.md#t55)
+
 ### language
 
 [A02 · Choose a language](start.md#a02) · [S15 · Change language](settings.md#s15)

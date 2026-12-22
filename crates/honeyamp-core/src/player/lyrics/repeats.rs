@@ -12,6 +12,7 @@ fn internal_gap(line: &Line) -> Option<usize> {
 // Compare the raw timings before offsets, intro handling or crowded word fixes.
 #[derive(Default)]
 pub(super) struct Repairs<'a> {
+    line_count: usize,
     gaps: HashMap<usize, usize>,
     patterns: HashMap<&'a str, (&'a Line, Vec<u32>)>,
     ending: HashMap<usize, (Line, u32)>,
@@ -55,7 +56,7 @@ impl<'a> Repairs<'a> {
         if let Some(lines) = alternating_ending(&file.lines[eligible_from..]) {
             ending.extend((file.lines.len() - 3..).zip(lines));
         }
-        Self { gaps, patterns, ending }
+        Self { line_count: file.lines.len(), gaps, patterns, ending }
     }
 
     pub(super) fn repair(&mut self, index: usize, line: &Line) -> Option<(Line, u32)> {
@@ -63,6 +64,39 @@ impl<'a> Repairs<'a> {
             return Some(repair);
         }
         let &from = self.gaps.get(&index)?;
+        if let Some(repair) = self.match_pattern(line, from) {
+            return Some(repair);
+        }
+
+        let start = line.timing.start_ms;
+        let last = line.words[from - 1].start_ms;
+        // Keep ambiguous pauses within the song intact.
+        if index + 1 != self.line_count || line.words[from].start_ms - last < 20_000 {
+            return None;
+        }
+        // A single late onset at the end of the song can include the entire
+        // outro. Continue the preceding cadence for one word only.
+        if from + 1 == line.words.len()
+            && from >= 3
+            && line.words[..from].windows(2).all(|w| (50..3000).contains(&(w[1].start_ms - w[0].start_ms)))
+        {
+            let beat = ((last - start) / (from - 1) as u32).clamp(200, 1500);
+            let mut fixed = line.clone();
+            fixed.words[from].start_ms = last + beat;
+            let tail = (line.timing.end_ms? - line.words[from].start_ms).clamp(beat, super::LONG_SWEEP_MS);
+            return Some((fixed, last + beat + tail));
+        }
+
+        // Without reliable repeats, show the phrase as a whole. Leave time to
+        // read the missing tail after the last plausible onset, then show dots.
+        let stop = start.saturating_add(4000).max(last.saturating_add(2500)).min(line.timing.end_ms?);
+        let mut whole = line.clone();
+        whole.words.clear();
+        whole.timing.end_ms = Some(stop);
+        Some((whole, stop))
+    }
+
+    fn match_pattern(&self, line: &Line, from: usize) -> Option<(Line, u32)> {
         let (reference, offsets) = self.patterns.get(line.timing.text.as_str())?;
         let start = line.timing.start_ms;
         if !same_words(reference, line)
@@ -237,7 +271,7 @@ mod tests {
         assert_eq!(last.end, Some(ms(265386)));
 
         source.lines.remove(0);
-        assert_eq!(show(&source, 0).lines[2].words[2].start, ms(293832));
+        assert!(show(&source, 0).lines[2].words.is_empty());
     }
 
     #[test]
@@ -318,14 +352,45 @@ mod tests {
     }
 
     #[test]
-    fn preserve_explicit_overlapping_and_disputed_timings() {
+    fn only_the_last_onset_moves_before_a_long_outro() {
+        let mut source = file(vec![line(112580, &[0, 320, 520, 1980, 99720], 102360)]);
+        let lyrics = show(&source, 0);
+        let ms = Duration::from_millis;
+        let last = &lyrics.lines[0];
+        let starts: Vec<_> = last.words.iter().map(|w| w.start).collect();
+        assert_eq!(starts, [112580, 112900, 113100, 114560, 115220].map(ms));
+        assert_eq!(last.words[4].end, ms(117220));
+        assert_eq!(last.end, Some(ms(118220)));
+        assert_eq!(lyrics.line_at(ms(212300)), None);
+        assert_eq!(source.lines[0].words[4].start_ms, 212300);
+
+        source.lines.push(line(215000, &[0, 300, 600], 900));
+        assert_eq!(show(&source, 0).lines[0].words[4].start, ms(212300));
+    }
+
+    #[test]
+    fn an_isolated_broken_tail_falls_back_to_one_line_before_the_outro() {
+        let source = file(vec![line(112580, &[0, 420, 890, 1980, 99720, 99900], 100000)]);
+        let lyrics = show(&source, -500);
+        let ms = Duration::from_millis;
+        assert_eq!(lyrics.lines[0].time, ms(112080));
+        assert_eq!(lyrics.lines[0].text, "aaaaaa");
+        assert!(lyrics.lines[0].words.is_empty());
+        assert_eq!(lyrics.line_at(ms(116559)), Some(0));
+        assert_eq!(lyrics.line_at(ms(116560)), None);
+        assert_eq!(lyrics.line_at(ms(212000)), None);
+        assert_eq!(source.lines[0].words.len(), 6);
+    }
+
+    #[test]
+    fn preserve_explicit_and_overlapping_timings_but_skip_disputed_words() {
         let mut source = file(vec![
             line(0, &[0, 400, 900], 1200),
             line(2000, &[0, 400, 1900], 2300),
             line(5000, &[0, 400, 20400], 21000),
         ]);
         let third = |f: &Lyricsfile| show(f, 0).lines[2].words[2].start.as_millis();
-        assert_eq!(third(&source), 25400);
+        assert!(show(&source, 0).lines[2].words.is_empty());
         source.lines[1] = line(2000, &[0, 400, 900], 1200);
         assert_eq!(third(&source), 5900);
         source.lines[2].words[1].end_ms = Some(6200);

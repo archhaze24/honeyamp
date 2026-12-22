@@ -24,8 +24,8 @@ use crate::catalog::Catalog;
 use crate::command::CommandUsage;
 use crate::command::usage::COMMAND_USAGE_SETTING;
 use crate::command::{
-    Animation, Change, Command, FilterOrder, FrameRate, FrameRates, LyricsChoice, LyricsFetchScope, LyricsVisual,
-    PowerSetting, Zoom,
+    Animation, Change, Command, FilterOrder, FrameRate, FrameRates, Instrumental, LyricsChoice, LyricsFetchScope,
+    LyricsVisual, PowerSetting, Zoom,
 };
 use crate::config::{Config, OutputDelaySetting, RootChange, change_library_roots, default_views};
 use crate::gain::GainMode;
@@ -92,6 +92,7 @@ const LYRICS_BARS_SETTING: &str = "ui.lyrics_bars";
 const LYRICS_BAR_COUNT_SETTING: &str = "ui.lyrics_bar_count";
 const ZOOM_SETTING: &str = "ui.zoom";
 const LYRICS_VISUAL_SETTING: &str = "ui.lyrics_visual";
+const INSTRUMENTAL_SETTING: &str = "ui.instrumental";
 const FILTER_ORDER_SETTING: &str = "ui.filter_order";
 const POWER_SETTING: &str = "ui.power";
 const NETWORK_SETTING: &str = "network";
@@ -2489,6 +2490,10 @@ impl Core {
                 self.ui.lyrics_visual = visual.unwrap_or_else(|| self.ui.lyrics_visual.next());
                 self.save_setting(LYRICS_VISUAL_SETTING, self.ui.lyrics_visual.name().to_string());
             }
+            Command::Instrumental(mode) => {
+                self.ui.instrumental = mode.unwrap_or_else(|| self.ui.instrumental.toggled());
+                self.save_setting(INSTRUMENTAL_SETTING, self.ui.instrumental.name().to_string());
+            }
             Command::FilterOrder(order) => {
                 self.ui.filter_order = order.unwrap_or_else(|| self.ui.filter_order.toggled());
                 self.save_setting(FILTER_ORDER_SETTING, self.ui.filter_order.name().to_string());
@@ -3703,6 +3708,11 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         spectrum,
         zoom,
         lyrics_visual,
+        instrumental: data
+            .setting(INSTRUMENTAL_SETTING)
+            .as_deref()
+            .and_then(Instrumental::from_name)
+            .unwrap_or_default(),
         lyrics_bars,
         lyrics_bar_count: data
             .setting(LYRICS_BAR_COUNT_SETTING)

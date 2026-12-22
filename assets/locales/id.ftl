@@ -64,6 +64,7 @@ command-ui-scale = Atur ukuran antarmuka dalam persen
 command-language = Pilih bahasa antarmuka
 command-lyrics-bars = Tampilkan atau sembunyikan spektrum di lirik layar penuh atau atur jumlah batang
 command-lyrics-visual = Pilih atau ganti efek visual lirik layar penuh
+command-instrumental = Pilih animasi untuk lagu instrumental
 command-toggle-waveform = Tampilkan atau sembunyikan bentuk gelombang di bilah progres
 command-toggle-spectrum = Tampilkan atau sembunyikan spektrum
 command-power-mode = Pilih atau ganti mode daya untuk animasi dan daya tahan baterai

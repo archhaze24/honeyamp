@@ -64,6 +64,7 @@ command-ui-scale = Ajustar el tamaño de la interfaz en porcentaje
 command-language = Elegir el idioma de la interfaz
 command-lyrics-bars = Mostrar u ocultar el espectro en la letra a pantalla completa o ajustar el número de barras
 command-lyrics-visual = Elegir o alternar la visualización de la letra a pantalla completa
+command-instrumental = Elegir la animación para temas instrumentales
 command-toggle-waveform = Mostrar u ocultar la forma de onda en la barra de progreso
 command-toggle-spectrum = Mostrar u ocultar el analizador de espectro
 command-power-mode = Elegir o alternar el modo de energía para ajustar las animaciones y el consumo

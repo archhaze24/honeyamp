@@ -275,6 +275,12 @@ impl MainWindow {
     /// Follows the settings of the window the player keeps: the format info, the
     /// waveform, the spectrum and the size of the covers.
     pub fn set_ui_settings(&mut self, ui: UiSettings, cx: &mut Context<Self>) {
+        if self.instrumental != ui.instrumental {
+            self.instrumental = ui.instrumental;
+            if self.lyrics_instrumental && self.now_playing.read(cx).no_lyrics() {
+                self.show_lyrics_note(true, cx);
+            }
+        }
         self.player_bar.update(cx, |bar, cx| {
             bar.set_format_shown(ui.format_info, cx);
             bar.set_waveform_enabled(ui.waveform, cx);
@@ -738,7 +744,13 @@ impl MainWindow {
     fn show_lyrics_note(&mut self, shown: bool, cx: &mut Context<Self>) {
         let note = shown.then(|| {
             if self.lyrics_instrumental {
-                LyricsNote::Instrumental(honeyamp_i18n::tr("app-instrumental").into())
+                use honeyamp_core::command::Instrumental;
+                use honeyamp_ui::lyrics::InstrumentalStyle;
+                let style = match self.instrumental {
+                    Instrumental::Pulse => InstrumentalStyle::Pulse,
+                    Instrumental::Strings => InstrumentalStyle::Strings,
+                };
+                LyricsNote::Instrumental(honeyamp_i18n::tr("app-instrumental").into(), style)
             } else {
                 LyricsNote::Missing(honeyamp_i18n::tr(NO_LYRICS).into())
             }

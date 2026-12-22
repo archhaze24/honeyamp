@@ -8,7 +8,7 @@ use std::time::Duration;
 use honeyamp_library::{AlbumKey, CoverKey, Rgb, TrackKey};
 
 use crate::catalog::Catalog;
-use crate::command::{FilterOrder, FrameRates, LyricsVisual, PowerSetting};
+use crate::command::{FilterOrder, FrameRates, Instrumental, LyricsVisual, PowerSetting};
 use crate::config::OutputDelaySetting;
 use crate::gain::GainMode;
 use crate::queue::{EntryId, Queue, Repeat, Shuffle};
@@ -94,12 +94,14 @@ pub struct PlayerState {
 
 /// Settings of the interface that the player keeps in the user data, changed by the
 /// commands `toggle-format-info`, `toggle-waveform`, `toggle-spectrum`, `zoom`,
-/// `lyrics-visual`, `filter-order`, `power`, `fps`, `network`, `musicbrainz-warnings` and
+/// `lyrics-visual`, `instrumental`, `filter-order`, `power`, `fps`, `network`, `musicbrainz-warnings` and
 /// `artist-pictures`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiSettings {
     /// The visualization behind the full-screen lyrics.
     pub lyrics_visual: LyricsVisual,
+    /// Animation for instrumental tracks in both lyrics views.
+    pub instrumental: Instrumental,
     /// The order of the units the live filter keeps ([`ViewFilter::order`]). Until
     /// `filter-order` changes it, the config's `appearance.filter_order`.
     ///
@@ -167,6 +169,7 @@ impl Default for UiSettings {
             lyrics_bars: false,
             lyrics_bar_count: 36,
             lyrics_visual: LyricsVisual::default(),
+            instrumental: Instrumental::default(),
             filter_order: FilterOrder::default(),
             power: PowerSetting::default(),
             network: true,

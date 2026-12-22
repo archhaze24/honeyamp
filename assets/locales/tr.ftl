@@ -64,6 +64,7 @@ command-ui-scale = Arayüz boyutunu yüzde olarak ayarla
 command-language = Arayüz dilini seç
 command-lyrics-bars = Tam ekran şarkı sözlerinde spektrumu göster, gizle veya çubuk sayısını ayarla
 command-lyrics-visual = Tam ekran şarkı sözlerindeki görsel efekti seç veya değiştir
+command-instrumental = Enstrümantal parçalar için animasyonu seç
 command-toggle-waveform = İlerleme çubuğunda dalga biçimini göster veya gizle
 command-toggle-spectrum = Spektrumu göster veya gizle
 command-power-mode = Animasyonlar ve pil ömrü için güç modunu seç veya değiştir

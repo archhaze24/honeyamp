@@ -18,7 +18,7 @@ use gpui::{
 
 use crate::{
     album_grid::layout::device_scroll,
-    lyric_text::{LyricLook, LyricShape, lyric_text},
+    lyric_text::{LyricLook, LyricShape, WordFill, lyric_text},
     motion::{Clock, Motion, Spring, Time, Tween},
     sized::sized,
     theme::{Frame, TextSize, Theme, text},
@@ -78,7 +78,7 @@ impl LyricLine {
         Some(smoothstep(0.0, ((end - self.time) * 0.25).min(0.14), position - self.time))
     }
 
-    fn fills(&self, position: f32, reduced: bool) -> Vec<(usize, f32, f32)> {
+    fn fills(&self, position: f32, reduced: bool) -> Vec<WordFill> {
         let mut start = 0;
         self.words
             .iter()
@@ -111,7 +111,11 @@ impl LyricLine {
                     let strength = ((word.end - word.start) / 0.4).clamp(0.0, 1.0);
                     strength * smoothstep(0.0, 0.35, progress) * smoothstep(0.0, 0.4, 1.0 - progress)
                 };
-                (word.until, boundary, shine)
+                // Use time, not the byte boundary. Ease to rest at both ends
+                // and attenuate short syllables so they cannot flick up in one frame.
+                let arc = 4.0 * progress * (1.0 - progress);
+                let lift = arc * arc * smoothstep(0.08, 0.4, word.end - word.start);
+                WordFill { until: word.until, boundary, shine, lift }
             })
             .collect()
     }
@@ -314,7 +318,18 @@ pub fn has_words(lines: &[LyricLine]) -> bool {
     })
 }
 
-pub(crate) mod strings;
+pub(crate) mod instrumental;
+mod pulse;
+mod strings;
+
+/// Animation shown with the instrumental label.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum InstrumentalStyle {
+    /// Centred spectrum bars.
+    Pulse,
+    /// Three travelling waves.
+    Strings,
+}
 
 /// Keep the artwork and its localised label together through track changes.
 #[derive(Clone, PartialEq, Eq)]
@@ -322,7 +337,7 @@ pub enum LyricsNote {
     /// No lyrics were found.
     Missing(SharedString),
     /// The provider explicitly marked the track as instrumental.
-    Instrumental(SharedString),
+    Instrumental(SharedString, InstrumentalStyle),
 }
 
 /// A line in place of the lyrics, such as `No lyrics`, set like the current line of a
@@ -2289,14 +2304,30 @@ mod tests {
         }
     }
 
+    fn fill(until: usize, boundary: f32) -> WordFill {
+        WordFill { until, boundary, shine: 0.0, lift: 0.0 }
+    }
+
+    #[test]
+    fn word_lift_eases_at_both_ends_and_skips_tiny_syllables() {
+        let mut line = LyricLine::new(0.0, "光");
+        line.words.push(LyricWord { until: 3, start: 0.0, end: 0.5 });
+        let lift = |at| line.fills(at, false)[0].lift;
+        assert_eq!((lift(0.0), lift(0.25), lift(0.5)), (0.0, 1.0, 0.0));
+        assert!(lift(0.01) < 0.01 && lift(0.49) < 0.01);
+        assert_eq!(line.fills(0.25, true)[0].lift, 0.0);
+        line.words[0].end = 0.05;
+        assert_eq!(line.fills(0.025, false)[0].lift, 0.0);
+    }
+
     #[test]
     fn spaces_on_either_side_do_not_delay_the_sweep_over_short_words() {
         let mut line = LyricLine::new(0.0, "for the");
         for split in [3, 4] {
             line.words =
                 vec![LyricWord { until: split, start: 0.0, end: 0.2 }, LyricWord { until: 7, start: 0.2, end: 0.4 }];
-            assert_eq!(line.fills(0.1, false)[0].1, 1.5);
-            assert_eq!(line.fills(0.3, false)[1].1, 5.5);
+            assert_eq!(line.fills(0.1, false)[0].boundary, 1.5);
+            assert_eq!(line.fills(0.3, false)[1].boundary, 5.5);
         }
     }
 
@@ -2312,11 +2343,11 @@ mod tests {
         assert!(entering > 0.0 && entering < 1.0);
         assert_eq!(echo.intensity(1.7, false, 0.0), Some(1.0));
         let both = line.fills(1.75, false);
-        assert_eq!((both[0].1, both[1].1), (2.25, 3.75));
-        assert!(both[0].2 > 0.0 && both[1].2 > 0.0);
-        assert_eq!(line.fills(1.75, true), [(3, 3.0, 0.0), (6, 6.0, 0.0)]);
-        assert_eq!(line.fills(1.25, false)[0].1, 0.75);
-        assert_eq!(line.fills(1.25, false)[1], (6, 3.0, 0.0));
+        assert_eq!((both[0].boundary, both[1].boundary), (2.25, 3.75));
+        assert!(both[0].shine > 0.0 && both[1].shine > 0.0);
+        assert_eq!(line.fills(1.75, true), [fill(3, 3.0), fill(6, 6.0)]);
+        assert_eq!(line.fills(1.25, false)[0].boundary, 0.75);
+        assert_eq!(line.fills(1.25, false)[1], fill(6, 3.0));
         assert_eq!(line.intensity(3.2, false, 0.0), Some(0.0));
         assert_eq!(line.intensity(2.9, false, 0.0), Some(1.0));
         assert_eq!(line.intensity(2.9, true, 0.0), Some(1.0));
@@ -2353,7 +2384,10 @@ mod tests {
             frame.position = target;
             for step in (1..=12).rev() {
                 assert!(!frame.apply_words(0, &line, step as f32 / 12.0, &mut looks));
-                assert_eq!(looks.sweep.take().unwrap().words, [(4, 2.0, 1.0)]);
+                assert_eq!(
+                    looks.sweep.take().unwrap().words,
+                    [WordFill { until: 4, boundary: 2.0, shine: 1.0, lift: 1.0 }]
+                );
             }
             frame.apply_words(1, &line, 0.0, &mut looks);
             assert!(looks.sweep.is_none());
@@ -2387,7 +2421,7 @@ mod tests {
             };
             frame.apply_words(0, &line, 1.0, &mut looks);
             assert_eq!(looks.bright, looks.dim);
-            assert_eq!(looks.sweep.unwrap().words, [(4, 2.0, 1.0)]);
+            assert_eq!(looks.sweep.unwrap().words, [WordFill { until: 4, boundary: 2.0, shine: 1.0, lift: 1.0 }]);
         }
     }
 
@@ -2398,7 +2432,7 @@ mod tests {
         for reduced in [false, true] {
             for position in [3.0, 3.5, 15.0] {
                 assert_eq!(line.intensity(position, reduced, 1.0), Some(1.0));
-                assert_eq!(line.fills(position, reduced), [(4, 4.0, 0.0)]);
+                assert_eq!(line.fills(position, reduced), [fill(4, 4.0)]);
             }
             assert_eq!(line.intensity(4.0, reduced, 0.4), Some(0.4));
             assert_eq!(line.intensity(4.0, reduced, 0.0), Some(0.0));
@@ -2614,7 +2648,7 @@ mod tests {
         let next = LyricLine::new(54.66, "Blue");
         let song = with_gaps(vec![line.clone(), next.clone()]);
         assert_eq!(song[2].time, 49.497);
-        assert_eq!(song[1].fills(48.6, false)[0].1, 3.0);
+        assert_eq!(song[1].fills(48.6, false)[0].boundary, 3.0);
         assert_eq!(playback_anchor(&song, 49.49), Some(1));
         assert_eq!(playback_anchor(&song, 49.5), Some(2));
         assert_eq!(playback_anchor(&song, 54.66), Some(3));
@@ -2666,7 +2700,7 @@ mod tests {
             if i == 1 {
                 frame.position = 2.5;
                 frame.apply_words(i, &line, 1.0, &mut looks);
-                assert_eq!(looks.sweep.unwrap().words[0].1, 1.0);
+                assert_eq!(looks.sweep.unwrap().words[0].boundary, 1.0);
                 break;
             }
         }

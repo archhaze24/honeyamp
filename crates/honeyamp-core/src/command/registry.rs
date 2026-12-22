@@ -4,8 +4,8 @@ use std::fmt::Write as _;
 
 use super::args::{self, Choices};
 use super::{
-    Animation, CacheBuildAction, Command, DebugAction, Facet, FilterOrder, FrameRate, LyricsChoice, LyricsFetchScope,
-    PowerSetting, Switch,
+    Animation, CacheBuildAction, Command, DebugAction, Facet, FilterOrder, FrameRate, Instrumental, LyricsChoice,
+    LyricsFetchScope, PowerSetting, Switch,
 };
 use crate::queue::{Repeat, Shuffle};
 
@@ -267,6 +267,7 @@ const DIRECTION_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "left|do
 const VERTICAL_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "up|down", optional: false }];
 const AREA_ARG: &[ArgSpec] = &[ArgSpec { name: "area", forms: "grid|queue|lyrics|left|right", optional: false }];
 const ORDER_ARG: &[ArgSpec] = &[ArgSpec { name: "order", forms: "relevance|view", optional: true }];
+const INSTRUMENTAL_ARG: &[ArgSpec] = &[ArgSpec { name: "animation", forms: "pulse|strings", optional: true }];
 const VISUAL_ARG: &[ArgSpec] =
     &[ArgSpec { name: "visualization", forms: "next|off|glow|aurora|halo|drift", optional: true }];
 const POWER_ARG: &[ArgSpec] = &[ArgSpec { name: "setting", forms: "next|auto|full|saver", optional: true }];
@@ -558,6 +559,9 @@ static COMMANDS: &[CommandSpec] = &[
             }
         })?
         .unwrap_or(Command::LyricsVisual(None)))
+    }),
+    spec("instrumental", &[], Layout, INSTRUMENTAL_ARG, "Choose the animation for instrumental tracks", |a| {
+        a.optional(Instrumental::from_name).map(Command::Instrumental)
     }),
     spec("toggle-waveform", &["waveform"], Layout, NO_ARGS, "Show or hide the waveform in the seek bar", |_| {
         Ok(Command::ToggleWaveform)
@@ -931,6 +935,15 @@ mod tests {
     use crate::command::{Area, Change, Direction, FilterOrder, LyricsVisual, Panel, Switch, Vertical};
 
     #[test]
+    fn instrumental_animation() {
+        assert_eq!(complete("instru"), ["instrumental"]);
+        assert_eq!(ok("instrumental"), Command::Instrumental(None));
+        assert_eq!(ok("instrumental Pulse"), Command::Instrumental(Some(Instrumental::Pulse)));
+        assert_eq!(ok("instrumental strings"), Command::Instrumental(Some(Instrumental::Strings)));
+        assert!(matches!(parse("instrumental glow"), Err(ParseError::InvalidArgument { .. })));
+    }
+
+    #[test]
     fn lyrics_visuals_go_round() {
         let mut visual = LyricsVisual::default();
         let mut seen = Vec::new();
@@ -1180,6 +1193,8 @@ mod tests {
             Command::RevealCursor,
             Command::PlayFromLine,
             Command::LyricsVisual(None),
+            Command::Instrumental(None),
+            Command::Instrumental(Some(Instrumental::Strings)),
             Command::LyricsVisual(Some(LyricsVisual::Off)),
             Command::Power(None),
             Command::Power(Some(PowerSetting::Saver)),

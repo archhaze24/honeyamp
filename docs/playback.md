@@ -154,7 +154,7 @@ Frame rates and divisors in `vsync/N` accept whole numbers from 1 to 240.
 | Name | What it is | Default |
 |---|---|---|
 | `spectrum` | The spectrum in the player bar | 60 |
-| `visual` | The animated strings on instrumental tracks and the background behind full-screen lyrics | 60, or 30 for the Aurora background on battery in Auto mode |
+| `visual` | Pulse or Strings on instrumental tracks and the background behind full-screen lyrics | 60, or 30 for the Aurora background on battery in Auto mode |
 | `marquee` | A long title scrolling while hovered or under the keyboard cursor | 60 fps, or every other refresh on a display at 144 Hz or higher |
 | `markers` | The playing track's bars, the glow around Play, the search popup's equalizer and the menu bar or tray panel's spectrum | 30 |
 | `gap` | The dots of an instrumental gap in the lyrics | 15 |
@@ -256,6 +256,11 @@ Lyrics early or late? In the grid, an open album or the lyrics, press `>` to sho
 or `<` to show them 0.1 seconds earlier. For a larger change, `:lyrics-offset +0.5` adds half a second to the current delay.
 Honeyamp saves the adjustment per track. Backspace in the lyrics clears it. The file’s `[offset:]` tag still applies.
 
+On tracks LRCLIB marks **Instrumental**, both views show a small spectrum called Pulse by default.
+Type `:instrumental strings` for three waves that change speed with the music.
+Use `:instrumental pulse` to return to the bars, or `:instrumental` to switch between the two.
+Your choice applies to all instrumental tracks. Both animations stop on pause and stay still with reduced motion or Power saver.
+
 During an instrumental gap three dots stand in for a line and light up one by one until the next line. A gap is a
 timed line with no words, or one that only marks the music, such as `♪` or `(instrumental)`.
 
@@ -313,7 +318,8 @@ before it says it has no lyrics.
   An ordinary LRC from LRCLIB only wins if the local lyrics have no timings or are missing.
   Untimed lyrics and instrumental labels never replace synced lyrics on disk or in the cache.
 - A Lyricsfile can time individual words or syllables. The side panel and full-screen view highlight them as they are sung, even when
-  voices overlap. Lines without word timings use the same transitions as a local `.lrc` file.
+  voices overlap. The active word rises slightly and settles back. If the last word falls far into the outro,
+  honeyamp estimates its timing from repeats or the preceding words. If the timing is unclear, the final line lights up as a whole. Lines without word timings use the same transitions as a local `.lrc` file.
 - If no synced lyrics are available, honeyamp prefers a Lyricsfile, then local plain text, then plain text from LRCLIB.
 - A track matches when its title and artist agree with LRCLIB's, ignoring case, punctuation and different Unicode
   spellings of the same letter, and its length is within two seconds. For "A feat. B" (or "A & B") the first artist

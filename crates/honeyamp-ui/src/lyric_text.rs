@@ -282,17 +282,25 @@ impl LyricShape {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct WordFill {
+    pub until: usize,
+    pub boundary: f32,
+    pub shine: f32,
+    pub lift: f32,
+}
+
 pub(crate) struct Sweep {
-    /// Exclusive byte end, fractional byte boundary and highlight strength.
-    pub words: Vec<(usize, f32, f32)>,
+    pub words: Vec<WordFill>,
     pub ink: Rgba,
 }
 
-fn glyph_fill(words: &[(usize, f32, f32)], glyph: &Glyph) -> (f32, f32) {
-    let index = words.partition_point(|(until, ..)| *until <= glyph.byte);
-    words.get(index).map_or((0.0, 0.0), |(until, boundary, shine)| {
-        let bytes = glyph.bytes.min(until - glyph.byte);
-        (((boundary - glyph.byte as f32) / bytes as f32).clamp(0.0, 1.0), *shine)
+fn glyph_fill(words: &[WordFill], glyph: &Glyph) -> (f32, f32, f32) {
+    let index = words.partition_point(|word| word.until <= glyph.byte);
+    words.get(index).map_or((0.0, 0.0, 0.0), |word| {
+        let bytes = glyph.bytes.min(word.until - glyph.byte);
+        let fill = ((word.boundary - glyph.byte as f32) / bytes as f32).clamp(0.0, 1.0);
+        (fill, word.shine, word.lift)
     })
 }
 
@@ -308,6 +316,7 @@ pub(crate) fn lyric_text(
         |_, _, _| (),
         move |bounds, _, window, _| {
             let size = look.size.max(1.0);
+            let scale = window.scale_factor();
             let (low, high, share) = raster_sizes(size, look.rest);
             let weight = look.weight.clamp(0.0, 1.0);
             let (light, heavy) = (&shape.light, shape.heavy());
@@ -386,10 +395,25 @@ pub(crate) fn lyric_text(
                             let _ = window.paint_glyph(origin, glyph.font, glyph.id, raster, color);
                             continue;
                         };
-                        let (fill, shine) = glyph_fill(&sweep.words, glyph);
+                        let (fill, shine, lift) = glyph_fill(&sweep.words, glyph);
                         let accent = Hsla { l: accent.l + (1.0 - accent.l) * shine * 0.9, ..accent };
-                        let paint = |window: &mut Window, tint| {
-                            let _ = window.paint_glyph(origin, glyph.font, glyph.id, raster, tint);
+                        // GPUI snaps glyphs to whole device rows. Blend adjacent
+                        // rows only for the moving word, on both sides of the fill.
+                        let shift = lift * (size * 0.055).min(2.5) * scale;
+                        let paint = |window: &mut Window, tint: Hsla| {
+                            let mut at = origin;
+                            if shift > 0.0 {
+                                at.y -= px(shift.floor() / scale);
+                            }
+                            let part = shift.fract();
+                            let (under, over) = lift_alphas(tint.a, part);
+                            if under > 0.0 {
+                                let _ = window.paint_glyph(at, glyph.font, glyph.id, raster, Hsla { a: under, ..tint });
+                            }
+                            if over > 0.0 {
+                                at.y -= px(1.0 / scale);
+                                let _ = window.paint_glyph(at, glyph.font, glyph.id, raster, Hsla { a: over, ..tint });
+                            }
                         };
                         if fill <= 0.0 {
                             paint(window, color);
@@ -413,6 +437,13 @@ pub(crate) fn lyric_text(
     )
     .absolute()
     .inset_0()
+}
+
+// Symmetric weights keep the lower row from sticking until the last frame
+// at full opacity. Compensate for coverage shared by the two glyph images.
+fn lift_alphas(alpha: f32, part: f32) -> (f32, f32) {
+    let overlap = alpha * alpha * part * (1.0 - part) * 0.85;
+    (alpha * (1.0 - part) + overlap, alpha * part + overlap)
 }
 
 #[cfg(test)]

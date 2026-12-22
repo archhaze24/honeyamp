@@ -139,6 +139,7 @@ pub(crate) enum Topic {
     Mute,
     /// `lyrics-visual`: the glow is subtle, and off over a quiet passage.
     LyricsVisual,
+    Instrumental,
     LyricsBars,
     UiScale,
     /// `toggle-waveform`.
@@ -185,6 +186,7 @@ impl Topic {
             Command::LyricsBars(_) | Command::LyricsBarCount(_) => Topic::LyricsBars,
             Command::UiScale(_) => Topic::UiScale,
             Command::LyricsVisual(_) => Topic::LyricsVisual,
+            Command::Instrumental(_) => Topic::Instrumental,
             Command::ToggleWaveform => Topic::Waveform,
             Command::ToggleSpectrum => Topic::Spectrum,
             Command::ToggleFormatInfo => Topic::FormatInfo,
@@ -221,6 +223,7 @@ impl Topic {
             }
             Topic::UiScale => old.ui.ui_scale != new.ui.ui_scale,
             Topic::LyricsVisual => old.ui.lyrics_visual != new.ui.lyrics_visual,
+            Topic::Instrumental => old.ui.instrumental != new.ui.instrumental,
             Topic::Waveform => old.ui.waveform != new.ui.waveform,
             Topic::Spectrum => old.ui.spectrum != new.ui.spectrum,
             Topic::FormatInfo => old.ui.format_info != new.ui.format_info,
@@ -265,6 +268,7 @@ impl Topic {
                 value(tr("card-scale"), honeyamp_i18n::format("card-percent", &[("value", state.ui.ui_scale.into())]))
             }
             Topic::LyricsVisual => value(tr("card-visual"), lyrics_visual_label(state.ui.lyrics_visual)),
+            Topic::Instrumental => value(tr("app-instrumental"), state.ui.instrumental.name()),
             Topic::Waveform => value(tr("card-waveform"), on_off(state.ui.waveform)),
             Topic::Spectrum => value(tr("card-spectrum"), on_off(state.ui.spectrum)),
             Topic::FormatInfo => value(tr("card-format"), on_off(state.ui.format_info)),

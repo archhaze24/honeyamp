@@ -15,8 +15,8 @@ use honeyamp_audio::output::{FileSink, NullSink};
 use honeyamp_audio::{WavFormat, waveform_peaks};
 use honeyamp_core::browse::{GroupKey, UnitKey};
 use honeyamp_core::command::{
-    CacheBuildAction, Change, Command, FilterOrder, LyricsChoice, LyricsFetchScope, LyricsVisual, PowerSetting, Switch,
-    Zoom,
+    CacheBuildAction, Change, Command, FilterOrder, Instrumental, LyricsChoice, LyricsFetchScope, LyricsVisual,
+    PowerSetting, Switch, Zoom,
 };
 use honeyamp_core::config::{Config, OutputDelaySetting};
 use honeyamp_core::gain::{GainMode, GainSetting};
@@ -1309,6 +1309,7 @@ fn interface_settings_survive_a_restart() {
         Command::LyricsBars(Switch::On),
         Command::Zoom(Zoom::In),
         Command::LyricsVisual(Some(LyricsVisual::Off)),
+        Command::Instrumental(Some(Instrumental::Strings)),
         Command::FilterOrder(None),
         Command::Power(None),
         Command::Network(Switch::Toggle),
@@ -1326,6 +1327,7 @@ fn interface_settings_survive_a_restart() {
         lyrics_bars: true,
         lyrics_bar_count: 31,
         lyrics_visual: LyricsVisual::Off,
+        instrumental: Instrumental::Strings,
         filter_order: FilterOrder::View,
         power: PowerSetting::Full,
         network: false,
@@ -1372,6 +1374,8 @@ fn interface_settings_survive_a_restart() {
     assert_eq!(h.state.ui.ui_scale, 125);
     h.player.command(Command::LyricsVisual(None)).expect("a player command");
     h.wait("round to the first", |h| h.state.ui.lyrics_visual == LyricsVisual::Glow);
+    h.player.command(Command::Instrumental(None)).expect("a player command");
+    h.wait("switch back to pulse", |h| h.state.ui.instrumental == Instrumental::Pulse);
     h.player.shutdown();
 
     // A value set by command wins over the config's starting value.

@@ -201,6 +201,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:lyrics-fetch album`   [T49 · Fetch album lyrics](lyrics.md#t49)
 - `Hover`   [T50 · Scroll a long title](lyrics.md#t50)
 - `Space`   [T54 · Pause and seek](lyrics.md#t54)
+- `:instrumental · :instrumental pulse · :instrumental strings`   [T55 · Handle untimed lyrics](lyrics.md#t55)
 
 ## Window and focus
 

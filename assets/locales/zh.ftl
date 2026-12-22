@@ -64,6 +64,7 @@ command-ui-scale = 按百分比设置界面缩放比例
 command-language = 选择界面语言
 command-lyrics-bars = 在全屏歌词中显示或隐藏频谱，或设置频谱柱数量
 command-lyrics-visual = 选择或循环切换全屏歌词的视觉效果
+command-instrumental = 选择纯音乐曲目的动画
 command-toggle-waveform = 在进度条中显示或隐藏波形
 command-toggle-spectrum = 显示或隐藏频谱
 command-power-mode = 选择或循环切换电源模式，平衡动画效果和续航
