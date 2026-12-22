@@ -205,7 +205,7 @@ impl PlayGlow {
                 let bass = levels.bands[..3].iter().sum::<f32>() / 3.0 * levels.live;
                 let level = follow_bass(glow.level.get(), bass * bass, dt);
                 glow.level.set(level);
-                tint.a *= 0.20 * level;
+                tint.a *= 0.30 * level;
                 let radius = gpui::Corners::all(bounds.size.width / 2.0);
                 window.paint_drop_shadows(bounds, radius, &theme::glow(tint, 30.0, -2.0));
             },
