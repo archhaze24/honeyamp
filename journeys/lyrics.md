@@ -54,7 +54,7 @@ Motion without a recording · Panel follows gesture
 
 **Response** The fill freezes midword and lyrics fade. Shared artwork stays visible. A message appears if lyrics are missing.
 
-**Check** On Instrumental, the selected animation appears as the LRCLIB label fades without reappearing. Switching back quickly removes the animation and restores the lyrics and label.
+**Check** With No lyrics or Instrumental, the selected animation appears as the LRCLIB label fades without reappearing. Switching back quickly removes the animation and restores the lyrics and label.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2433) · [next](commands.md#next) · [previous](commands.md#previous) · [Route 06](routes.md#route-06)
 

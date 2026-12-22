@@ -154,7 +154,7 @@ Frame rates and divisors in `vsync/N` accept whole numbers from 1 to 240.
 | Name | What it is | Default |
 |---|---|---|
 | `spectrum` | The spectrum in the player bar | 60 |
-| `visual` | Pulse or Strings on instrumental tracks and the background behind full-screen lyrics | 60, or 30 for the Aurora background on battery in Auto mode |
+| `visual` | Pulse or Strings when there are no lyrics and the background behind full-screen lyrics | 60, or 30 for the Aurora background on battery in Auto mode |
 | `marquee` | A long title scrolling while hovered or under the keyboard cursor | 60 fps, or every other refresh on a display at 144 Hz or higher |
 | `markers` | The playing track's bars, the glow around Play, the search popup's equalizer and the menu bar or tray panel's spectrum | 30 |
 | `gap` | The dots of an instrumental gap in the lyrics | 15 |
@@ -262,11 +262,12 @@ Lyrics early or late? In the grid, an open album or the lyrics, press `>` to sho
 or `<` to show them 0.1 seconds earlier. For a larger change, `:lyrics-offset +0.5` adds half a second to the current delay.
 Honeyamp saves the adjustment per track. Backspace in the lyrics clears it. The file’s `[offset:]` tag still applies.
 
-On tracks LRCLIB marks **Instrumental**, both views show three moving strings by default.
+Both views show three moving strings by default with **No lyrics** or **Instrumental**.
+**Instrumental** means LRCLIB marked the track as instrumental. **No lyrics** means honeyamp found no text.
 The strings widen as they speed up with the music.
 Use `:instrumental pulse` for bars, `:instrumental none` for the label alone or `:instrumental strings` to restore the default.
 `:instrumental` switches between bars and strings. From `none`, it turns the bars back on.
-Your choice applies to all instrumental tracks. Both animations stop on pause. With reduced motion or Power saver, they remain visible and still.
+Your choice applies to both labels. Both animations stop on pause. With reduced motion or Power saver, they remain visible and still.
 
 During an instrumental gap three dots stand in for a line and light up one by one until the next line. A gap is a
 timed line with no words, or one that only marks the music, such as `♪` or `(instrumental)`.
@@ -291,7 +292,7 @@ Press `v` in full-screen lyrics to cycle through these visuals. The name appears
 - `halo`: the cover casts its colours around itself, and a ring of short bars stands out from its edges, the bass
   at the top and the treble down the sides; around the smaller cover of a narrow window it is smaller too.
 - `drift`: specks of light rising slowly, faster and brighter as the music gets busier.
-- `off`: the lyrics alone.
+- `off` hides the background animation. Use `:instrumental none` to hide the strings or bars too.
 
 The visuals settle when playback pauses. The `reduce_motion` setting keeps them still.
 Power saver hides the background and the spectrum bars under the cover. The Instrumental label and its still animation remain visible.

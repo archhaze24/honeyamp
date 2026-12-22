@@ -820,7 +820,7 @@ impl RenderOnce for NowPlaying {
                         .when_some(note.clone(), |area, (text, opacity)| {
                             let text = match text {
                                 LyricsNote::Missing(text) => text,
-                                LyricsNote::Instrumental(label, style) => {
+                                LyricsNote::Illustrated(label, style) => {
                                     return area.child(
                                         crate::lyrics::instrumental::panel(label, palette.accent_soft, style)
                                             .opacity(opacity),

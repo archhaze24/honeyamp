@@ -277,7 +277,7 @@ impl MainWindow {
     pub fn set_ui_settings(&mut self, ui: UiSettings, cx: &mut Context<Self>) {
         if self.instrumental != ui.instrumental {
             self.instrumental = ui.instrumental;
-            if self.lyrics_instrumental && self.now_playing.read(cx).no_lyrics() {
+            if self.now_playing.read(cx).no_lyrics() {
                 self.show_lyrics_note(true, cx);
             }
         }
@@ -743,17 +743,19 @@ impl MainWindow {
     /// Shows or hides the line that says the track has no lyrics.
     fn show_lyrics_note(&mut self, shown: bool, cx: &mut Context<Self>) {
         let note = shown.then(|| {
-            if self.lyrics_instrumental {
-                use honeyamp_core::command::Instrumental;
-                use honeyamp_ui::lyrics::InstrumentalStyle;
-                let style = match self.instrumental {
-                    Instrumental::Pulse => Some(InstrumentalStyle::Pulse),
-                    Instrumental::Strings => Some(InstrumentalStyle::Strings),
-                    Instrumental::None => None,
-                };
-                LyricsNote::Instrumental(honeyamp_i18n::tr("app-instrumental").into(), style)
+            use honeyamp_core::command::Instrumental;
+            use honeyamp_ui::lyrics::InstrumentalStyle;
+            let style = match self.instrumental {
+                Instrumental::Pulse => Some(InstrumentalStyle::Pulse),
+                Instrumental::Strings => Some(InstrumentalStyle::Strings),
+                Instrumental::None => None,
+            };
+            let key = if self.lyrics_instrumental { "app-instrumental" } else { NO_LYRICS };
+            let label = honeyamp_i18n::tr(key).into();
+            if self.lyrics_instrumental || style.is_some() {
+                LyricsNote::Illustrated(label, style)
             } else {
-                LyricsNote::Missing(honeyamp_i18n::tr(NO_LYRICS).into())
+                LyricsNote::Missing(label)
             }
         });
         self.screen.update(cx, |screen, cx| screen.set_lyrics_note(note.clone(), cx));

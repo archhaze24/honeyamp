@@ -1013,7 +1013,7 @@ impl LyricsScreen {
             block.w(px(width)).children(self.lyrics_note.frame(now).into_iter().filter_map(|note| {
                 let label = match note.value.clone().filter(|_| playing)? {
                     crate::lyrics::LyricsNote::Missing(text) => text,
-                    crate::lyrics::LyricsNote::Instrumental(label, style) => {
+                    crate::lyrics::LyricsNote::Illustrated(label, style) => {
                         return Some(
                             crate::lyrics::instrumental::inline(label, palette.accent_soft, style)
                                 .opacity(note.opacity),

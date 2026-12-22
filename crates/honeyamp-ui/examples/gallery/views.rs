@@ -13,7 +13,7 @@ use honeyamp_ui::{
     command_palette::{self, CommandPalette, PaletteCard, PaletteContent},
     controls::Tabs,
     letter_index::LetterIndex,
-    lyrics::{LyricsNote, LyricsView},
+    lyrics::{InstrumentalStyle, LyricsNote, LyricsView},
     motion::{Clock, Motion, Tween},
     now_playing::{NowPlaying, PanelTrack},
     search_popup::{self, SearchPopup},
@@ -249,7 +249,10 @@ impl Render for LeftView {
         };
         NowPlaying::new(track)
             .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
-            .note((!has_lyrics && !self.title.is_empty()).then(|| LyricsNote::Missing("No lyrics".into())))
+            .note(
+                (!has_lyrics && !self.title.is_empty())
+                    .then(|| LyricsNote::Illustrated("No lyrics".into(), Some(InstrumentalStyle::Strings))),
+            )
             .on_link(|_, _, _| {})
     }
 }

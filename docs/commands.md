@@ -121,7 +121,7 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `ui-scale <75-150>` | | Set the interface size in percent. Use `ui-scale 100` to reset it. |
 | `lyrics-bars [on\|off\|toggle\|12-48]` | | Toggle the spectrum in full-screen lyrics. A number shows that many bars and saves the count. The default is 36. |
 | `lyrics-visual [next\|off\|glow\|aurora\|halo\|drift]` | | Choose the full-screen lyrics visual, or switch it off. Without an argument or with `next`, go to the next animation. [Lyrics](playback.md#lyrics) |
-| `instrumental [pulse\|strings\|none]` | | Choose bars (`pulse`), strings (default) or just the label (`none`) for [instrumental tracks](playback.md#lyrics). Omit the argument to switch between animations. Honeyamp remembers your choice |
+| `instrumental [pulse\|strings\|none]` | | Choose bars (`pulse`), strings (default) or just the label (`none`) for [No lyrics and Instrumental](playback.md#lyrics). Omit the argument to switch between animations. Honeyamp remembers your choice |
 | `toggle-waveform` | `waveform` | Show or hide the waveform in the seek bar |
 | `toggle-spectrum` | `spectrum` | Show or hide the spectrum in the player bar |
 | `power-mode [next\|auto\|full\|saver]` | `power` | `auto` follows the power source, `full` uses the chosen animation rates without power-saving limits, and `saver` limits motion and hides the spectrum. Without an argument or with `next`, cycle modes. [Frame rates and battery](playback.md#frame-rates-and-battery) |

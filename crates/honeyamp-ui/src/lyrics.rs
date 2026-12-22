@@ -337,8 +337,8 @@ pub enum InstrumentalStyle {
 pub enum LyricsNote {
     /// No lyrics were found.
     Missing(SharedString),
-    /// The provider explicitly marked the track as instrumental.
-    Instrumental(SharedString, Option<InstrumentalStyle>),
+    /// The instrumental or missing lyrics label with the selected artwork.
+    Illustrated(SharedString, Option<InstrumentalStyle>),
 }
 
 /// A line in place of the lyrics, such as `No lyrics`, set like the current line of a
