@@ -88,9 +88,9 @@
 
 **Sign in to Yandex**. With the client ID saved, the user confirms in the browser or starts over.
 
-[P54 · Sign in to a plugin](plugins.md#p54) → [Y09 · Start sign-in](yandex.md#y09) → [Y11 · Copy the code](yandex.md#y11) → [Y12 · Open the browser](yandex.md#y12) → [Y13 · Authorize the app](yandex.md#y13) → [Y15 · Check the account](yandex.md#y15) → [Y17 · Open Home](yandex.md#y17) → [Y21 · Browse liked tracks](yandex.md#y21)
+[P54 · Sign in to a plugin](plugins.md#p54) → [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09) → [Y11 · Copy the code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y11) → [Y12 · Open the browser](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y12) → [Y13 · Authorize the app](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y13) → [Y15 · Check the account](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y15) → [Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17) → [Y21 · Browse liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y21)
 
-**Cancel and retry** · [Y09 · Start sign-in](yandex.md#y09) → [Y14 · Cancel sign-in](yandex.md#y14) → [P54 · Sign in to a plugin](plugins.md#p54) → [Y09 · Start sign-in](yandex.md#y09) → [Y11 · Copy the code](yandex.md#y11) → [Y12 · Open the browser](yandex.md#y12) → [Y13 · Authorize the app](yandex.md#y13) → [Y15 · Check the account](yandex.md#y15)
+**Cancel and retry** · [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09) → [Y14 · Cancel sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y14) → [P54 · Sign in to a plugin](plugins.md#p54) → [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09) → [Y11 · Copy the code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y11) → [Y12 · Open the browser](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y12) → [Y13 · Authorize the app](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y13) → [Y15 · Check the account](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y15)
 
 ## Route 12
 
@@ -104,17 +104,17 @@
 
 **My Wave**. The player requests recommendations with two tracks left. The user can pause and resume the station.
 
-[Y17 · Open Home](yandex.md#y17) → [Y43 · Start My Wave](yandex.md#y43) → [Y45 · Advance to another track](yandex.md#y45) → [Y46 · Extend the queue](yandex.md#y46) → [Y47 · Retry recommendations](yandex.md#y47) → [Y46 · Extend the queue](yandex.md#y46) → [Y45 · Advance to another track](yandex.md#y45) → [R01 · Play or pause](playback.md#r01)
+[Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17) → [Y43 · Start My Wave](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y43) → [Y45 · Advance to another track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y45) → [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46) → [Y47 · Retry recommendations](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y47) → [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46) → [Y45 · Advance to another track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y45) → [R01 · Play or pause](playback.md#r01)
 
-**Pause the station** · [Y46 · Extend the queue](yandex.md#y46) → [Y44 · Pause My Wave](yandex.md#y44) → [R01 · Play or pause](playback.md#r01) → [Y46 · Extend the queue](yandex.md#y46)
+**Pause the station** · [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46) → [Y44 · Pause My Wave](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y44) → [R01 · Play or pause](playback.md#r01) → [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46)
 
 ## Route 14
 
 **Switch sources**. Local and service queues stay separate. Closing the window on Home preserves the tab.
 
-[Y40 · Play an album track](yandex.md#y40) → [P42 · Open the provider menu](plugins.md#p42) → [P44 · Reset a provider](plugins.md#p44) → [U07 · Resume a library queue](service.md#u07) → [B01 · Switch tabs](library.md#b01) → [B11 · Play an album](library.md#b11) → [W22 · Quit and restore playback](window.md#w22) → [Q19 · Restore the queue](queue.md#q19)
+[Y40 · Play an album track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y40) → [P42 · Open the provider menu](plugins.md#p42) → [P44 · Reset a provider](plugins.md#p44) → [U07 · Resume a library queue](service.md#u07) → [B01 · Switch tabs](library.md#b01) → [B11 · Play an album](library.md#b11) → [W22 · Quit and restore playback](window.md#w22) → [Q19 · Restore the queue](queue.md#q19)
 
-**Return from the background** · [Y40 · Play an album track](yandex.md#y40) → [Y53 · Restore Home](yandex.md#y53) → [W23 · Return from the background](window.md#w23) → [U05 · Find the playing album](service.md#u05) → [U06 · Find the playing track](service.md#u06) → [P42 · Open the provider menu](plugins.md#p42) → [P44 · Reset a provider](plugins.md#p44) → [B11 · Play an album](library.md#b11)
+**Return from the background** · [Y40 · Play an album track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y40) → [Y53 · Restore Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y53) → [W23 · Return from the background](window.md#w23) → [U05 · Find the playing album](service.md#u05) → [U06 · Find the playing track](service.md#u06) → [P42 · Open the provider menu](plugins.md#p42) → [P44 · Reset a provider](plugins.md#p44) → [B11 · Play an album](library.md#b11)
 
 ## Route 15
 

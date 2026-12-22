@@ -1546,7 +1546,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Start sign-in\n\n`:plugin honeyamp.yandex-music login`\n\nThe user runs login in the palette.\n\n**Response** First use opens the client form. A saved ID brings up a code. Unavailable storage triggers an error.\n\n[[yandex#Y09|Y09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [[routes#Route 11|↗11]]"
+      "text": "### [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09)"
     },
     {
       "id": "r11-a-2-Y11",
@@ -1556,7 +1556,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Copy the code\n\n`Enter · Copy`\n\nThe user presses Enter on Copy.\n\n**Response** The code goes to the clipboard. The outline moves to Open, the background turns yellow and the hint changes immediately.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [[yandex#Y11|Y11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background/device.rs#L138) · [[routes#Route 11|↗11]]"
+      "text": "### [Y11 · Copy the code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y11)"
     },
     {
       "id": "r11-a-3-Y12",
@@ -1566,7 +1566,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open the browser\n\n`Enter · Open`\n\nThe user presses Enter again.\n\n**Response** The default browser opens the Yandex confirmation page. The player waits for a response.\n\n[[yandex#Y12|Y12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in) · [[routes#Route 11|↗11]]"
+      "text": "### [Y12 · Open the browser](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y12)"
     },
     {
       "id": "r11-a-4-Y13",
@@ -1576,7 +1576,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Authorize the app\n\nThe user enters the code in the browser and grants access.\n\n**Response** The player shows Signed in when the service confirms access.\n\n[[yandex#Y13|Y13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in) · [[routes#Route 11|↗11]]"
+      "text": "### [Y13 · Authorize the app](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y13)"
     },
     {
       "id": "r11-a-5-Y15",
@@ -1586,7 +1586,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Check the account\n\n`:plugin honeyamp.yandex-music check`\n\nThe user runs check.\n\n**Response** The player reports account status without requesting a stream. A previous page error may persist until the user switches tabs.\n\n[[yandex#Y15|Y15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in) · [Code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/main.rs#L517) · [[routes#Route 11|↗11]]"
+      "text": "### [Y15 · Check the account](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y15)"
     },
     {
       "id": "r11-a-6-Y17",
@@ -1596,7 +1596,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open Home\n\n`go`\n\nThe user types go.\n\n**Response** My Wave, recommendations and available collection sections fade in.\n\n◌ Sections appear · [[yandex#Y17|Y17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L291) · [[routes#Route 11|↗11]] · [[routes#Route 13|↗13]]"
+      "text": "### [Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17)"
     },
     {
       "id": "r11-a-7-Y21",
@@ -1606,7 +1606,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Browse liked tracks\n\n`gf`\n\nThe user types gf.\n\n**Response** The list opens. The first queue batch contains up to 24 items.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-rows.gif) · [[yandex#Y21|Y21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L204) · [[routes#Route 11|↗11]]"
+      "text": "### [Y21 · Browse liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y21)"
     },
     {
       "id": "r11-b-0-Y14",
@@ -1616,7 +1616,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Cancel sign-in\n\n`Esc`\n\nThe user presses Esc before sign-in completes.\n\n**Response** The card fades out and focus returns to the service page.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-tab.gif) · [[yandex#Y14|Y14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background/device.rs#L346) · [[routes#Route 11|↗11]]"
+      "text": "### [Y14 · Cancel sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y14)"
     },
     {
       "id": "r11-b-1-P54",
@@ -1636,7 +1636,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Start sign-in\n\n`:plugin honeyamp.yandex-music login`\n\nThe user runs login in the palette.\n\n**Response** First use opens the client form. A saved ID brings up a code. Unavailable storage triggers an error.\n\n[[yandex#Y09|Y09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [[routes#Route 11|↗11]]"
+      "text": "### [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09)"
     },
     {
       "id": "r11-b-3-Y11",
@@ -1646,7 +1646,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Copy the code\n\n`Enter · Copy`\n\nThe user presses Enter on Copy.\n\n**Response** The code goes to the clipboard. The outline moves to Open, the background turns yellow and the hint changes immediately.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [[yandex#Y11|Y11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background/device.rs#L138) · [[routes#Route 11|↗11]]"
+      "text": "### [Y11 · Copy the code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y11)"
     },
     {
       "id": "r11-b-4-Y12",
@@ -1656,7 +1656,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Open the browser\n\n`Enter · Open`\n\nThe user presses Enter again.\n\n**Response** The default browser opens the Yandex confirmation page. The player waits for a response.\n\n[[yandex#Y12|Y12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in) · [[routes#Route 11|↗11]]"
+      "text": "### [Y12 · Open the browser](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y12)"
     },
     {
       "id": "area-12",
@@ -1822,7 +1822,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open Home\n\n`go`\n\nThe user types go.\n\n**Response** My Wave, recommendations and available collection sections fade in.\n\n◌ Sections appear · [[yandex#Y17|Y17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L291) · [[routes#Route 11|↗11]] · [[routes#Route 13|↗13]]"
+      "text": "### [Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17)"
     },
     {
       "id": "r13-a-1-Y43",
@@ -1832,7 +1832,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Start My Wave\n\n`Enter · Play`\n\nThe user presses Enter on the station.\n\n**Response** The player requests the first track. The background moves and Play changes to Pause.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-station-light.gif) · [[yandex#Y43|Y43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues) · [Code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/wave.rs#L153) · [[playback.canvas|Playback and audio]] · [[routes#Route 13|↗13]]"
+      "text": "### [Y43 · Start My Wave](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y43)"
     },
     {
       "id": "r13-a-2-Y45",
@@ -1842,7 +1842,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Advance to another track\n\n`]`\n\nA song ends or the user skips it.\n\n**Response** The player changes tracks. The service receives listening, skip and completion events.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[yandex#Y45|Y45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues) · [Code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/wave.rs#L153) · [[routes#Route 13|↗13]]"
+      "text": "### [Y45 · Advance to another track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y45)"
     },
     {
       "id": "r13-a-3-Y46",
@@ -1852,7 +1852,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Extend the queue\n\nMy Wave reaches either of the last two tracks.\n\n**Response** The player requests another batch of recommendations and appends it to the queue.\n\n[[yandex#Y46|Y46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio.rs#L148) · [[queue.canvas|Queue]] · [[routes#Route 13|↗13]]"
+      "text": "### [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46)"
     },
     {
       "id": "r13-a-4-Y47",
@@ -1862,7 +1862,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Retry recommendations\n\nA recommendation request fails temporarily.\n\n**Response** The player retries up to three times after 2, 5 and 15 seconds, honoring longer server delays.\n\n[[yandex#Y47|Y47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio.rs#L252) · [[routes#Route 13|↗13]]"
+      "text": "### [Y47 · Retry recommendations](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y47)"
     },
     {
       "id": "r13-a-5-Y46",
@@ -1872,7 +1872,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Extend the queue\n\nMy Wave reaches either of the last two tracks.\n\n**Response** The player requests another batch of recommendations and appends it to the queue.\n\n[[yandex#Y46|Y46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio.rs#L148) · [[queue.canvas|Queue]] · [[routes#Route 13|↗13]]"
+      "text": "### [Y46 · Extend the queue](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y46)"
     },
     {
       "id": "r13-a-6-Y45",
@@ -1882,7 +1882,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Advance to another track\n\n`]`\n\nA song ends or the user skips it.\n\n**Response** The player changes tracks. The service receives listening, skip and completion events.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [[yandex#Y45|Y45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues) · [Code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/wave.rs#L153) · [[routes#Route 13|↗13]]"
+      "text": "### [Y45 · Advance to another track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y45)"
     },
     {
       "id": "r13-a-7-R01",
@@ -1902,7 +1902,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Pause My Wave\n\n`Space`\n\nThe user presses Space during playback.\n\n**Response** The icon changes smoothly. The background freezes on the current frame and resumes moving on playback.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-station-light.gif) · [[yandex#Y44|Y44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/station.rs#L456) · [[routes#Route 13|↗13]]"
+      "text": "### [Y44 · Pause My Wave](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y44)"
     },
     {
       "id": "r13-b-1-R01",
@@ -1950,7 +1950,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Play an album track\n\n`Enter`\n\nThe user selects an album row and presses Enter.\n\n**Response** The player fetches the specific release and starts playback.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-album-play.gif) · [[yandex#Y40|Y40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/playback.rs#L170) · [[playback.canvas|Playback and audio]] · [[routes#Route 14|↗14]]"
+      "text": "### [Y40 · Play an album track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y40)"
     },
     {
       "id": "r14-a-1-P42",
@@ -2030,7 +2030,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Restore Home\n\n`⌘/Ctrl+W · Show window`\n\nThe user closes the window on Home and reopens it from the Dock.\n\n**Response** The player restores Home. The local Albums tab leaves the service selection intact.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif) · [[yandex#Y53|Y53]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2965) · [[window.canvas|Window and focus]] · [[routes#Route 14|↗14]]"
+      "text": "### [Y53 · Restore Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y53)"
     },
     {
       "id": "r14-b-1-W23",
@@ -2040,7 +2040,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The player restores the active service tab independently of the local grid.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2965) · [[yandex.canvas|Yandex Music]] · [[routes#Route 14|↗14]]"
+      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The player restores the active service tab independently of the local grid.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2965) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
     },
     {
       "id": "r14-b-2-U05",
@@ -2060,7 +2060,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Find the playing track\n\n`gP`\n\nThe user presses gP while browsing another library during service playback.\n\n**Response** The previous page disappears and the track fades in.\n\n[[service#U06|U06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2681) · [[routes#Route 14|↗14]]"
+      "text": "### Find the playing track\n\n`gP`\n\nThe user presses gP while browsing another library during service playback.\n\n**Response** The previous page disappears and the track fades in.\n\n[[service#U06|U06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2684) · [[routes#Route 14|↗14]]"
     },
     {
       "id": "r14-b-4-P42",

@@ -295,7 +295,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Esc cancels. Navigation skips unavailable actions.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L511) · [context-menu](commands.md#context-menu) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L528) · [context-menu](commands.md#context-menu) · [Queue](queue.md)
 
 - GIF · [The album menu opens for action selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-menu.gif)
 

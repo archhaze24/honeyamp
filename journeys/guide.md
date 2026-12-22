@@ -172,7 +172,7 @@
 
 ### [keyboard / going places g](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g)
 
-[U02 · Switch tabs](service.md#u02) · [U03 · Jump to a tab](service.md#u03) · [U04 · Swipe on Mac](service.md#u04) · [U05 · Find the playing album](service.md#u05) · [U06 · Find the playing track](service.md#u06) · [U07 · Resume a library queue](service.md#u07) · [Y17 · Open Home](yandex.md#y17) · [Y18 · Expand a section](yandex.md#y18) · [Y19 · Browse liked albums](yandex.md#y19) · [Y20 · Browse liked artists](yandex.md#y20) · [Y21 · Browse liked tracks](yandex.md#y21) · [Y22 · Filter liked tracks](yandex.md#y22) · [Y23 · Browse personal playlists](yandex.md#y23) · [Y24 · View listening history](yandex.md#y24)
+[U02 · Switch tabs](service.md#u02) · [U03 · Jump to a tab](service.md#u03) · [U04 · Swipe on Mac](service.md#u04) · [U05 · Find the playing album](service.md#u05) · [U06 · Find the playing track](service.md#u06) · [U07 · Resume a library queue](service.md#u07)
 
 ### [keyboard / keyboard](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard)
 
@@ -180,7 +180,7 @@
 
 ### [keyboard / moving](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving)
 
-[U57 · Like a list item](service.md#u57) · [U58 · Like an album](service.md#u58) · [U59 · Like the header track](service.md#u59) · [U60 · Play the header track](service.md#u60) · [U61 · Pause after starting](service.md#u61) · [U62 · Find a local album](service.md#u62) · [U63 · Focus a station](service.md#u63) · [U64 · Play an artist's songs](service.md#u64) · [U65 · Open the artist menu](service.md#u65) · [Y36 · Like a result](yandex.md#y36) · [Y37 · Remove a like](yandex.md#y37) · [Y38 · Unlike a playlist](yandex.md#y38) · [Y39 · Like a history item](yandex.md#y39) · [Y40 · Play an album track](yandex.md#y40) · [Y41 · Like the playing track](yandex.md#y41) · [Y42 · Load a long playlist](yandex.md#y42)
+[U57 · Like a list item](service.md#u57) · [U58 · Like an album](service.md#u58) · [U59 · Like the header track](service.md#u59) · [U60 · Play the header track](service.md#u60) · [U61 · Pause after starting](service.md#u61) · [U62 · Find a local album](service.md#u62) · [U63 · Focus a station](service.md#u63) · [U64 · Play an artist's songs](service.md#u64) · [U65 · Open the artist menu](service.md#u65)
 
 ### [keyboard / the command line](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line)
 
@@ -200,7 +200,7 @@
 
 ### [keyboard / the window](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window)
 
-[W14 · Full screen](window.md#w14) · [W16 · Close the window](window.md#w16) · [W22 · Quit and restore playback](window.md#w22) · [W23 · Return from the background](window.md#w23) · [Y53 · Restore Home](yandex.md#y53)
+[W14 · Full screen](window.md#w14) · [W16 · Close the window](window.md#w16) · [W22 · Quit and restore playback](window.md#w22) · [W23 · Return from the background](window.md#w23)
 
 ### [library / files](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files)
 
@@ -276,19 +276,15 @@
 
 ### [plugins / account sign in](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in)
 
-[P51 · Connect an existing OAuth app](plugins.md#p51) · [P52 · Enter app details](plugins.md#p52) · [P53 · Save registration](plugins.md#p53) · [P54 · Sign in to a plugin](plugins.md#p54) · [P55 · Sign out of a plugin](plugins.md#p55) · [Y09 · Start sign-in](yandex.md#y09) · [Y10 · Enter the Yandex Client ID](yandex.md#y10)
+[P51 · Connect an existing OAuth app](plugins.md#p51) · [P52 · Enter app details](plugins.md#p52) · [P53 · Save registration](plugins.md#p53) · [P54 · Sign in to a plugin](plugins.md#p54) · [P55 · Sign out of a plugin](plugins.md#p55)
 
 ### [plugins / actions and shortcuts](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts)
 
 [P56 · Find a plugin command](plugins.md#p56) · [P57 · Run a plugin command](plugins.md#p57) · [P58 · Act on music](plugins.md#p58) · [P59 · Run a service action](plugins.md#p59)
 
-### [plugins / configuring a plugin for device sign in](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in)
-
-[Y11 · Copy the code](yandex.md#y11) · [Y12 · Open the browser](yandex.md#y12) · [Y13 · Authorize the app](yandex.md#y13) · [Y14 · Cancel sign-in](yandex.md#y14) · [Y15 · Check the account](yandex.md#y15) · [Y16 · Sign out](yandex.md#y16)
-
 ### [plugins / connect a plugin catalog](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog)
 
-[P11 · Connect the official catalog](plugins.md#p11) · [P12 · Add a source](plugins.md#p12) · [P13 · Enter a catalog URL](plugins.md#p13) · [P14 · Enter a catalog key](plugins.md#p14) · [P15 · Check a source for updates](plugins.md#p15) · [P16 · Review disconnection](plugins.md#p16) · [P17 · Disconnect a source](plugins.md#p17) · [P18 · Download a package](plugins.md#p18) · [P19 · Search during download](plugins.md#p19) · [Y01 · Allow network access](yandex.md#y01) · [Y02 · Connect a plugin catalog](yandex.md#y02) · [Y03 · Review Yandex Music](yandex.md#y03) · [Y04 · Install Yandex Music](yandex.md#y04)
+[P11 · Connect the official catalog](plugins.md#p11) · [P12 · Add a source](plugins.md#p12) · [P13 · Enter a catalog URL](plugins.md#p13) · [P14 · Enter a catalog key](plugins.md#p14) · [P15 · Check a source for updates](plugins.md#p15) · [P16 · Review disconnection](plugins.md#p16) · [P17 · Disconnect a source](plugins.md#p17) · [P18 · Download a package](plugins.md#p18) · [P19 · Search during download](plugins.md#p19)
 
 ### [plugins / interactive panels](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels)
 
@@ -300,7 +296,7 @@
 
 ### [plugins / music sources](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources)
 
-[U01 · Choose a source](service.md#u01) · [U47 · Focus a form field](service.md#u47) · [U48 · Edit a field](service.md#u48) · [U49 · Move between fields](service.md#u49) · [U50 · Focus the submit button](service.md#u50) · [U51 · Submit a form](service.md#u51) · [Y07 · Select Yandex Music](yandex.md#y07) · [Y08 · Choose the start screen](yandex.md#y08) · [Y48 · Refresh an expired link](yandex.md#y48) · [Y49 · Handle an expired session](yandex.md#y49) · [Y50 · Handle an unavailable stream](yandex.md#y50) · [Y51 · Handle an oversized response](yandex.md#y51) · [Y52 · Handle rate limits](yandex.md#y52)
+[U01 · Choose a source](service.md#u01) · [U47 · Focus a form field](service.md#u47) · [U48 · Edit a field](service.md#u48) · [U49 · Move between fields](service.md#u49) · [U50 · Focus the submit button](service.md#u50) · [U51 · Submit a form](service.md#u51)
 
 ### [plugins / package format and approval](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval)
 
@@ -310,17 +306,13 @@
 
 [P01 · Open Plugins](plugins.md#p01) · [P02 · Open the catalog](plugins.md#p02) · [P03 · View catalog sources](plugins.md#p03) · [P04 · Return to installed plugins](plugins.md#p04) · [P05 · Search plugins](plugins.md#p05) · [P42 · Open the provider menu](plugins.md#p42) · [P43 · Choose a provider](plugins.md#p43) · [P44 · Reset a provider](plugins.md#p44) · [P45 · Open plugin settings](plugins.md#p45) · [P46 · Toggle a setting](plugins.md#p46) · [P47 · Choose a setting value](plugins.md#p47) · [P48 · Edit a number](plugins.md#p48) · [P49 · Edit text](plugins.md#p49) · [P50 · Choose a file or folder](plugins.md#p50)
 
-### [plugins / radio queues](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues)
-
-[Y43 · Start My Wave](yandex.md#y43) · [Y44 · Pause My Wave](yandex.md#y44) · [Y45 · Advance to another track](yandex.md#y45) · [Y46 · Extend the queue](yandex.md#y46) · [Y47 · Retry recommendations](yandex.md#y47)
-
 ### [plugins / smart playlists](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists)
 
 [L23 · Open the rule editor](playlists.md#l23) · [L24 · Preview rules](playlists.md#l24) · [L25 · Save a smart playlist](playlists.md#l25)
 
 ### [plugins / updating a plugin with a saved account](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account)
 
-[P37 · Transfer an account](plugins.md#p37) · [P38 · Update a package](plugins.md#p38) · [P39 · Review a rollback](plugins.md#p39) · [P40 · Restore a previous version](plugins.md#p40) · [P41 · Keep focus during updates](plugins.md#p41) · [Y05 · Update from a file](yandex.md#y05) · [Y06 · Keep the account signed in](yandex.md#y06)
+[P37 · Transfer an account](plugins.md#p37) · [P38 · Update a package](plugins.md#p38) · [P39 · Review a rollback](plugins.md#p39) · [P40 · Restore a previous version](plugins.md#p40) · [P41 · Keep focus during updates](plugins.md#p41)
 
 ### [search / commands in the popup](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup)
 
@@ -340,7 +332,7 @@
 
 ### [search / the popup](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup)
 
-[U37 · Search in the player](service.md#u37) · [U38 · Open a search window](service.md#u38) · [U39 · Group search results](service.md#u39) · [U40 · Page through results](service.md#u40) · [U41 · Select by number](service.md#u41) · [U42 · Play a search result](service.md#u42) · [U43 · Open a result page](service.md#u43) · [U44 · Follow a result link](service.md#u44) · [U45 · Queue a search result](service.md#u45) · [U46 · Save data](service.md#u46) · [Y25 · Browse public playlists](yandex.md#y25) · [Y26 · View a saved copy](yandex.md#y26) · [Y27 · Search from the desktop](yandex.md#y27) · [Y28 · Search the catalog](yandex.md#y28) · [Y29 · Expand a category](yandex.md#y29) · [Y30 · Limit the result type](yandex.md#y30) · [Y31 · Open a direct link](yandex.md#y31) · [Y32 · Find a user's playlists](yandex.md#y32) · [Y33 · Open an artist profile](yandex.md#y33) · [Y34 · View popular tracks](yandex.md#y34) · [Y35 · View a track](yandex.md#y35)
+[U37 · Search in the player](service.md#u37) · [U38 · Open a search window](service.md#u38) · [U39 · Group search results](service.md#u39) · [U40 · Page through results](service.md#u40) · [U41 · Select by number](service.md#u41) · [U42 · Play a search result](service.md#u42) · [U43 · Open a result page](service.md#u43) · [U44 · Follow a result link](service.md#u44) · [U45 · Queue a search result](service.md#u45) · [U46 · Save data](service.md#u46)
 
 ### [windows / global hotkeys and media keys](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#global-hotkeys-and-media-keys)
 

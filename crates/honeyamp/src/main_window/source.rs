@@ -1577,6 +1577,9 @@ impl MainWindow {
             }
             add("ui-open", Command::Open);
         }
+        if item.kind == Kind::Track && item.play {
+            items.extend(crate::file_share::yandex::actions(&source, &item.id, cx));
+        }
         let section = loc.scroll_index();
         if loc.section_link(section).is_some() {
             let owner = cx.weak_entity();

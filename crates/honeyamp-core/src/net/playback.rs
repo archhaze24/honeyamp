@@ -529,8 +529,117 @@ impl Source {
         if !online() || cancelled.load(Ordering::Acquire) {
             return Err(denied());
         }
-        let db = Registry::open(&path).map_err(|_| denied())?;
-        let item = self.item.clone();
+        let request = StreamRequest {
+            provider: self.item.provider.clone(),
+            digest: self.item.digest,
+            id: self.item.id.clone(),
+            media_cache,
+            server,
+        };
+        let (stream, allowed, targets) = request.resolve(&path, online, cancelled, end)?;
+        if stream.extension != self.item.extension || stream.sequential != self.item.sequential {
+            return Err(io::Error::other("stream format changed"));
+        }
+        if let Ok(mut live) = self.live.lock() {
+            live.metadata = Some(stream.as_ref().into());
+        }
+        Ok((stream.url, allowed, targets))
+    }
+}
+
+/// A user-requested MP3 transfer. The same account checks, range cache and
+/// redirect permissions apply as for playback. No signed URL leaves this module.
+pub struct Mp3Transfer {
+    reader: StreamReader,
+    active: Access,
+    cover: Option<Vec<u8>>,
+    track: Remote,
+}
+
+impl Mp3Transfer {
+    /// Resolve once on a worker, without touching the playing queue.
+    pub fn open(
+        source: (String, [u8; 32]),
+        id: String,
+        cache: Option<crate::media_cache::MediaCache>,
+        online: impl Fn() -> bool + Send + Sync + 'static,
+        cancelled: Arc<AtomicBool>,
+    ) -> io::Result<Self> {
+        let (provider, digest) = source;
+        let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
+        if !online() || cancelled.load(Ordering::Acquire) {
+            return Err(denied());
+        }
+        let path = crate::paths::data_dir().ok_or_else(denied)?.join("plugins.sqlite");
+        let request =
+            StreamRequest { provider: provider.clone(), digest, id: id.clone(), media_cache: cache, server: None };
+        let (stream, allowed, targets) =
+            request.resolve(&path, online, &cancelled, Instant::now() + Duration::from_secs(10))?;
+        if stream.extension != "mp3" || stream.sequential || !allowed() {
+            return Err(denied());
+        }
+        let track = Remote::new(provider, digest, id, &stream);
+        let stop = cancelled.clone();
+        let active: Access = Arc::new(move || !stop.load(Ordering::Acquire) && allowed());
+        let reader = StreamReader::open_granted(stream.url, active.clone(), cancelled, targets)?;
+        let cover = track.artwork.as_ref().and_then(|art| {
+            let registry = Registry::open(&path).ok()?;
+            let host = plugin_http::domain(art.as_str()).ok()?;
+            if !active() || !registry.stream_allowed(&track.provider, digest, &host) {
+                return None;
+            }
+            let cache = crate::media_cache::SourceCache::for_profile(&registry, &track.provider, digest)?;
+            const MAX: usize = 8 * 1024 * 1024;
+            cache.cover(art, MAX).or_else(|| plugin_http::fetch(art.as_str(), &host, MAX, || active()).ok())
+        });
+        Ok(Self { reader, active, cover, track })
+    }
+
+    /// The display metadata of this particular release.
+    pub fn track(&self) -> &Remote {
+        &self.track
+    }
+
+    /// Write only into a disposable file. A failed transfer must be discarded.
+    pub fn write(&mut self, output: &mut impl io::Write) -> io::Result<()> {
+        let t = &self.track;
+        let mut fields = vec![(b"TIT2", t.title.clone()), (b"TPE1", t.artist.clone()), (b"TALB", t.album.clone())];
+        fields.retain(|(_, s)| !s.is_empty());
+        for (frame, value) in [(b"TRCK", t.number), (b"TPOS", t.disc), (b"TDRC", t.year)] {
+            if let Some(n) = value {
+                fields.push((frame, n.to_string()));
+            }
+        }
+        let mut input = io::BufReader::with_capacity(256 * 1024, &mut self.reader);
+        if !honeyamp_library::export::write_mp3(&mut input, output, self.cover.as_deref(), &fields)? || !(self.active)()
+        {
+            return Err(io::Error::other("incomplete MP3 transfer"));
+        }
+        Ok(())
+    }
+}
+
+struct StreamRequest {
+    provider: String,
+    digest: [u8; 32],
+    id: String,
+    media_cache: Option<crate::media_cache::MediaCache>,
+    server: Option<plugin_http::PrivateServer>,
+}
+
+impl StreamRequest {
+    fn resolve(
+        self,
+        path: &std::path::Path,
+        online: impl Fn() -> bool + Send + Sync + 'static,
+        cancelled: &AtomicBool,
+        end: Instant,
+    ) -> io::Result<(Box<Stream>, Access, super::stream::Targets)> {
+        let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
+        let db = Registry::open(path).map_err(|_| denied())?;
+        let item = self;
+        let server = item.server;
+        let media_cache = item.media_cache;
         let installed = db.get(&item.provider).map_err(|_| denied())?;
         let session = db.session_epoch(&item.provider, item.digest).ok();
         let account = installed
@@ -552,12 +661,6 @@ impl Source {
         else {
             return Err(denied());
         };
-        if stream.extension != item.extension || stream.sequential != item.sequential {
-            return Err(io::Error::other("stream format changed"));
-        }
-        if let Ok(mut live) = self.live.lock() {
-            live.metadata = Some(stream.as_ref().into());
-        }
         let domain = plugin_http::domain(&stream.url).map_err(|_| denied())?;
         // The live check below pins the entire manifest, including all redirect hosts.
         let hosts = installed
@@ -602,7 +705,7 @@ impl Source {
                         })
                 })
         });
-        Ok((stream.url, allowed, targets))
+        Ok((stream, allowed, targets))
     }
 }
 

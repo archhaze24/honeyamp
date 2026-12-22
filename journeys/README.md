@@ -1,6 +1,6 @@
 # honeyamp user journeys
 
-Each numbered card is an event node in the graph. It describes the starting state, what a user or the player does, what changes on screen and what to check.
+Each numbered card describes the starting state, what a user or the player does, what changes on screen and what to check.
 For example, Enter with tracks marked [closes an album](playlists.md#l03) but
 [plays a selection in a playlist](playlists.md#l34). Follow the links on each card to compare shortcuts,
 inspect the code or watch a recording.
@@ -31,8 +31,11 @@ Embedded GIFs load from GitHub when the viewer allows remote images.
 | [Settings](settings.md) | [Canvas](settings.canvas) | Navigation, edits, validation, resets and their effect on the player. |
 | [Plugins](plugins.md) | [Canvas](plugins.canvas) | Catalogs, permissions, installation, updates, rollback and plugin actions. |
 | [Music services](service.md) | [Canvas](service.canvas) | Source switching, browsing, searching, streaming and recovering from failures. |
-| [Yandex Music](yandex.md) | [Canvas](yandex.canvas) | Sign-in, Home, library sync, likes and My Wave. |
+| [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) | [Canvas](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.canvas) | Sign-in, Home, library sync, likes, My Wave and saving tracks. |
 | [CLI and API](automation.md) | [Canvas](automation.canvas) | Starting the app, sending commands and editing playlists from another program. |
+
+The Yandex Music map lives in honeyamp-plugins. With both repositories side by side, run
+`python3 journeys/build.py --plugin ../honeyamp-plugins/plugins/yandex-music/journeys` to rebuild it.
 
 ## Finding a behavior
 

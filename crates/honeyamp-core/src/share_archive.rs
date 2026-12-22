@@ -454,7 +454,8 @@ fn is_device_name(name: &str) -> bool {
         })
 }
 
-fn portable_component(name: &str, limit: usize, fallback: &str) -> String {
+/// Make a portable filename component from a display label.
+pub fn portable_component(name: &str, limit: usize, fallback: &str) -> String {
     let cleaned: String =
         name.nfc().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
     let shortened = &cleaned[..cleaned.floor_char_boundary(limit)];

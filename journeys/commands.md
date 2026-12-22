@@ -10,7 +10,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### activate
 
-[B10 · Start at a track](library.md#b10) · [B17 · Follow a label](library.md#b17) · [B20 · Open an external link](library.md#b20) · [F10 · Play a collection](search.md#f10) · [F11 · Play a song or line](search.md#f11) · [F19 · Run a command](search.md#f19) · [L34 · Play a playlist row](playlists.md#l34) · [Q05 · Leave an empty queue](queue.md#q05) · [Q06 · Resize a block](queue.md#q06) · [Q07 · Jump to a track](queue.md#q07) · [Q11 · Play the first marked track](queue.md#q11) · [T12 · Seek with Enter](lyrics.md#t12) · [T18 · Follow a library link](lyrics.md#t18) · [T19 · Follow an external link](lyrics.md#t19) · [T25 · Focus track links](lyrics.md#t25) · [U11 · Play from a track](service.md#u11) · [U20 · Open an artist profile](service.md#u20) · [U30 · Play a filtered track](service.md#u30) · [U42 · Play a search result](service.md#u42) · [U51 · Submit a form](service.md#u51) · [U52 · Handle a page failure](service.md#u52) · [U55 · Retry an empty result](service.md#u55) · [U60 · Play the header track](service.md#u60) · [U61 · Pause after starting](service.md#u61) · [U64 · Play an artist's songs](service.md#u64) · [Y33 · Open an artist profile](yandex.md#y33) · [Y40 · Play an album track](yandex.md#y40) · [Y43 · Start My Wave](yandex.md#y43) · [Y48 · Refresh an expired link](yandex.md#y48) · [Y50 · Handle an unavailable stream](yandex.md#y50)
+[B10 · Start at a track](library.md#b10) · [B17 · Follow a label](library.md#b17) · [B20 · Open an external link](library.md#b20) · [F10 · Play a collection](search.md#f10) · [F11 · Play a song or line](search.md#f11) · [F19 · Run a command](search.md#f19) · [L34 · Play a playlist row](playlists.md#l34) · [Q05 · Leave an empty queue](queue.md#q05) · [Q06 · Resize a block](queue.md#q06) · [Q07 · Jump to a track](queue.md#q07) · [Q11 · Play the first marked track](queue.md#q11) · [T12 · Seek with Enter](lyrics.md#t12) · [T18 · Follow a library link](lyrics.md#t18) · [T19 · Follow an external link](lyrics.md#t19) · [T25 · Focus track links](lyrics.md#t25) · [U11 · Play from a track](service.md#u11) · [U20 · Open an artist profile](service.md#u20) · [U30 · Play a filtered track](service.md#u30) · [U42 · Play a search result](service.md#u42) · [U51 · Submit a form](service.md#u51) · [U52 · Handle a page failure](service.md#u52) · [U55 · Retry an empty result](service.md#u55) · [U60 · Play the header track](service.md#u60) · [U61 · Pause after starting](service.md#u61) · [U64 · Play an artist's songs](service.md#u64) · [Y33 · Open an artist profile](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y33) · [Y40 · Play an album track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y40) · [Y43 · Start My Wave](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y43) · [Y48 · Refresh an expired link](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y48) · [Y50 · Handle an unavailable stream](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y50)
 
 ### add-to-playlist
 
@@ -38,7 +38,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### close-window
 
-[W16 · Close the window](window.md#w16) · [Y53 · Restore Home](yandex.md#y53)
+[W16 · Close the window](window.md#w16) · [Y53 · Restore Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y53)
 
 ### command-palette
 
@@ -70,7 +70,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### filter
 
-[B21 · Filter a tab](library.md#b21) · [L07 · Change grids](playlists.md#l07) · [L30 · Filter playlists](playlists.md#l30) · [T32 · Return to the grid](lyrics.md#t32) · [U26 · Filter a list](service.md#u26) · [Y22 · Filter liked tracks](yandex.md#y22)
+[B21 · Filter a tab](library.md#b21) · [L07 · Change grids](playlists.md#l07) · [L30 · Filter playlists](playlists.md#l30) · [T32 · Return to the grid](lyrics.md#t32) · [U26 · Filter a list](service.md#u26) · [Y22 · Filter liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y22)
 
 ### filter-clear
 
@@ -162,11 +162,11 @@ These links show where each command matters. A click can have the same effect wi
 
 ### like
 
-[U57 · Like a list item](service.md#u57) · [U58 · Like an album](service.md#u58) · [U59 · Like the header track](service.md#u59) · [Y36 · Like a result](yandex.md#y36) · [Y37 · Remove a like](yandex.md#y37) · [Y38 · Unlike a playlist](yandex.md#y38) · [Y39 · Like a history item](yandex.md#y39)
+[U57 · Like a list item](service.md#u57) · [U58 · Like an album](service.md#u58) · [U59 · Like the header track](service.md#u59) · [Y36 · Like a result](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y36) · [Y37 · Remove a like](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y37) · [Y38 · Unlike a playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y38) · [Y39 · Like a history item](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y39)
 
 ### like-playing
 
-[Y41 · Like the playing track](yandex.md#y41)
+[Y41 · Like the playing track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y41)
 
 ### lyrics-bars
 
@@ -202,7 +202,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### move
 
-[B03 · Move the grid cursor](library.md#b03) · [F07 · Select a result](search.md#f07) · [L05 · Mark a range](playlists.md#l05) · [L11 · Navigate the selection](playlists.md#l11) · [L28 · Select the first track](playlists.md#l28) · [L29 · Switch playlist covers](playlists.md#l29) · [Q06 · Resize a block](queue.md#q06) · [T07 · Navigate lines](lyrics.md#t07) · [T16 · Navigate links above lyrics](lyrics.md#t16) · [T25 · Focus track links](lyrics.md#t25) · [U08 · Move between sections](service.md#u08) · [U13 · Select a row](service.md#u13) · [U17 · Open a track page](service.md#u17) · [U18 · Focus track controls](service.md#u18) · [U19 · Highlight an artist](service.md#u19) · [U50 · Focus the submit button](service.md#u50) · [U63 · Focus a station](service.md#u63) · [W10 · Command count](window.md#w10) · [Y35 · View a track](yandex.md#y35)
+[B03 · Move the grid cursor](library.md#b03) · [F07 · Select a result](search.md#f07) · [L05 · Mark a range](playlists.md#l05) · [L11 · Navigate the selection](playlists.md#l11) · [L28 · Select the first track](playlists.md#l28) · [L29 · Switch playlist covers](playlists.md#l29) · [Q06 · Resize a block](queue.md#q06) · [T07 · Navigate lines](lyrics.md#t07) · [T16 · Navigate links above lyrics](lyrics.md#t16) · [T25 · Focus track links](lyrics.md#t25) · [U08 · Move between sections](service.md#u08) · [U13 · Select a row](service.md#u13) · [U17 · Open a track page](service.md#u17) · [U18 · Focus track controls](service.md#u18) · [U19 · Highlight an artist](service.md#u19) · [U50 · Focus the submit button](service.md#u50) · [U63 · Focus a station](service.md#u63) · [W10 · Command count](window.md#w10) · [Y35 · View a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y35)
 
 ### musicbrainz-warnings
 
@@ -214,7 +214,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### network
 
-[S47 · Network access](settings.md#s47) · [Y01 · Allow network access](yandex.md#y01)
+[S47 · Network access](settings.md#s47) · [Y01 · Allow network access](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y01)
 
 ### new-playlist
 
@@ -222,7 +222,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### next
 
-[R03 · Change tracks](playback.md#r03) · [T03 · Change tracks](lyrics.md#t03) · [T23 · Show upcoming tracks](lyrics.md#t23) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T31 · Swipe to change tracks](lyrics.md#t31) · [W21 · System media controls](window.md#w21) · [X02 · Playback controls](automation.md#x02) · [Y45 · Advance to another track](yandex.md#y45)
+[R03 · Change tracks](playback.md#r03) · [T03 · Change tracks](lyrics.md#t03) · [T23 · Show upcoming tracks](lyrics.md#t23) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T31 · Swipe to change tracks](lyrics.md#t31) · [W21 · System media controls](window.md#w21) · [X02 · Playback controls](automation.md#x02) · [Y45 · Advance to another track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y45)
 
 ### next-album
 
@@ -234,7 +234,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### open
 
-[B08 · Open an album](library.md#b08) · [B09 · Switch albums](library.md#b09) · [B12 · Expand a group](library.md#b12) · [L03 · Open another album](playlists.md#l03) · [L27 · Expand a playlist](playlists.md#l27) · [L29 · Switch playlist covers](playlists.md#l29) · [U10 · Expand an album](service.md#u10) · [U11 · Play from a track](service.md#u11) · [U17 · Open a track page](service.md#u17) · [U20 · Open an artist profile](service.md#u20) · [U30 · Play a filtered track](service.md#u30) · [U50 · Focus the submit button](service.md#u50) · [U51 · Submit a form](service.md#u51) · [U52 · Handle a page failure](service.md#u52) · [U55 · Retry an empty result](service.md#u55) · [U60 · Play the header track](service.md#u60) · [U64 · Play an artist's songs](service.md#u64) · [Y33 · Open an artist profile](yandex.md#y33) · [Y35 · View a track](yandex.md#y35) · [Y40 · Play an album track](yandex.md#y40) · [Y42 · Load a long playlist](yandex.md#y42)
+[B08 · Open an album](library.md#b08) · [B09 · Switch albums](library.md#b09) · [B12 · Expand a group](library.md#b12) · [L03 · Open another album](playlists.md#l03) · [L27 · Expand a playlist](playlists.md#l27) · [L29 · Switch playlist covers](playlists.md#l29) · [U10 · Expand an album](service.md#u10) · [U11 · Play from a track](service.md#u11) · [U17 · Open a track page](service.md#u17) · [U20 · Open an artist profile](service.md#u20) · [U30 · Play a filtered track](service.md#u30) · [U50 · Focus the submit button](service.md#u50) · [U51 · Submit a form](service.md#u51) · [U52 · Handle a page failure](service.md#u52) · [U55 · Retry an empty result](service.md#u55) · [U60 · Play the header track](service.md#u60) · [U64 · Play an artist's songs](service.md#u64) · [Y33 · Open an artist profile](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y33) · [Y35 · View a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y35) · [Y40 · Play an album track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y40) · [Y42 · Load a long playlist](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y42)
 
 ### open-config
 
@@ -282,7 +282,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### play-pause
 
-[R01 · Play or pause](playback.md#r01) · [R02 · Follow the music](playback.md#r02) · [T40 · Pause with lyrics open](lyrics.md#t40) · [U61 · Pause after starting](service.md#u61) · [W18 · Icon menu](window.md#w18) · [W21 · System media controls](window.md#w21) · [X02 · Playback controls](automation.md#x02) · [Y44 · Pause My Wave](yandex.md#y44)
+[R01 · Play or pause](playback.md#r01) · [R02 · Follow the music](playback.md#r02) · [T40 · Pause with lyrics open](lyrics.md#t40) · [U61 · Pause after starting](service.md#u61) · [W18 · Icon menu](window.md#w18) · [W21 · System media controls](window.md#w21) · [X02 · Playback controls](automation.md#x02) · [Y44 · Pause My Wave](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y44)
 
 ### play-selection
 
@@ -290,7 +290,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### plugin
 
-[P54 · Sign in to a plugin](plugins.md#p54) · [P55 · Sign out of a plugin](plugins.md#p55) · [P56 · Find a plugin command](plugins.md#p56) · [P57 · Run a plugin command](plugins.md#p57) · [P58 · Act on music](plugins.md#p58) · [P59 · Run a service action](plugins.md#p59) · [P60 · Start a background task](plugins.md#p60) · [P61 · Stop a task](plugins.md#p61) · [X14 · Plugin actions](automation.md#x14) · [Y09 · Start sign-in](yandex.md#y09) · [Y15 · Check the account](yandex.md#y15) · [Y16 · Sign out](yandex.md#y16) · [Y49 · Handle an expired session](yandex.md#y49)
+[P54 · Sign in to a plugin](plugins.md#p54) · [P55 · Sign out of a plugin](plugins.md#p55) · [P56 · Find a plugin command](plugins.md#p56) · [P57 · Run a plugin command](plugins.md#p57) · [P58 · Act on music](plugins.md#p58) · [P59 · Run a service action](plugins.md#p59) · [P60 · Start a background task](plugins.md#p60) · [P61 · Stop a task](plugins.md#p61) · [X14 · Plugin actions](automation.md#x14) · [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09) · [Y15 · Check the account](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y15) · [Y16 · Sign out](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y16) · [Y49 · Handle an expired session](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y49)
 
 ### power-mode
 
@@ -358,11 +358,11 @@ These links show where each command matters. A click can have the same effect wi
 
 ### search
 
-[F01 · Open search](search.md#f01) · [U34 · Open catalog search](service.md#u34) · [Y28 · Search the catalog](yandex.md#y28) · [Y30 · Limit the result type](yandex.md#y30) · [Y31 · Open a direct link](yandex.md#y31) · [Y32 · Find a user's playlists](yandex.md#y32)
+[F01 · Open search](search.md#f01) · [U34 · Open catalog search](service.md#u34) · [Y28 · Search the catalog](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y28) · [Y30 · Limit the result type](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y30) · [Y31 · Open a direct link](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y31) · [Y32 · Find a user's playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y32)
 
 ### search-popup
 
-[F02 · Search over the player](search.md#f02) · [F03 · Search from the desktop](search.md#f03) · [S54 · Global search shortcut](settings.md#s54) · [U37 · Search in the player](service.md#u37) · [U38 · Open a search window](service.md#u38) · [X05 · System shortcut](automation.md#x05) · [Y27 · Search from the desktop](yandex.md#y27)
+[F02 · Search over the player](search.md#f02) · [F03 · Search from the desktop](search.md#f03) · [S54 · Global search shortcut](settings.md#s54) · [U37 · Search in the player](service.md#u37) · [U38 · Open a search window](service.md#u38) · [X05 · System shortcut](automation.md#x05) · [Y27 · Search from the desktop](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y27)
 
 ### seek
 
@@ -386,7 +386,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### show-window
 
-[W16 · Close the window](window.md#w16) · [W23 · Return from the background](window.md#w23) · [X01 · Show the window](automation.md#x01) · [Y53 · Restore Home](yandex.md#y53)
+[W16 · Close the window](window.md#w16) · [W23 · Return from the background](window.md#w23) · [X01 · Show the window](automation.md#x01) · [Y53 · Restore Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y53)
 
 ### shuffle
 
@@ -442,7 +442,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### view
 
-[B01 · Switch tabs](library.md#b01) · [B02 · Jump to a view](library.md#b02) · [L07 · Change grids](playlists.md#l07) · [L26 · Browse playlists](playlists.md#l26) · [T32 · Return to the grid](lyrics.md#t32) · [U02 · Switch tabs](service.md#u02) · [U03 · Jump to a tab](service.md#u03) · [U56 · Reach hidden tabs](service.md#u56) · [W06 · Hidden tabs](window.md#w06) · [Y17 · Open Home](yandex.md#y17) · [Y19 · Browse liked albums](yandex.md#y19) · [Y20 · Browse liked artists](yandex.md#y20) · [Y21 · Browse liked tracks](yandex.md#y21) · [Y23 · Browse personal playlists](yandex.md#y23) · [Y24 · View listening history](yandex.md#y24) · [Y25 · Browse public playlists](yandex.md#y25) · [Y26 · View a saved copy](yandex.md#y26) · [Y51 · Handle an oversized response](yandex.md#y51)
+[B01 · Switch tabs](library.md#b01) · [B02 · Jump to a view](library.md#b02) · [L07 · Change grids](playlists.md#l07) · [L26 · Browse playlists](playlists.md#l26) · [T32 · Return to the grid](lyrics.md#t32) · [U02 · Switch tabs](service.md#u02) · [U03 · Jump to a tab](service.md#u03) · [U56 · Reach hidden tabs](service.md#u56) · [W06 · Hidden tabs](window.md#w06) · [Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17) · [Y19 · Browse liked albums](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y19) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20) · [Y21 · Browse liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y21) · [Y23 · Browse personal playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y23) · [Y24 · View listening history](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y24) · [Y25 · Browse public playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y25) · [Y26 · View a saved copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y26) · [Y51 · Handle an oversized response](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y51)
 
 ### visual
 

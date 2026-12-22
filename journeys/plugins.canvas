@@ -808,7 +808,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Device code\n\nThe user presses `Enter` twice in the code dialog.\n\n**Response**　The first press copies the code. The second opens the browser. `Esc` cancels the request.\n\n[[yandex.canvas|Yandex Music]]"
+      "text": "### Device code\n\nThe user presses `Enter` twice in the code dialog.\n\n**Response**　The first press copies the code. The second opens the browser. `Esc` cancels the request.\n\n[Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)"
     },
     {
       "id": "plugins-motion",

@@ -48,6 +48,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("words", nargs="*", help="Words or IDs, matched together on a card")
     parser.add_argument("--key", help="Case-sensitive shortcut or key from a card")
+    parser.add_argument("--plugin", type=Path, default=ROOT.parent.parent / "honeyamp-plugins/plugins/yandex-music/journeys")
     parser.add_argument("--topic", choices=read("all")["offsets"])
     parser.add_argument("--command", help="Exact player command")
     parser.add_argument("--route", choices=read("routes")["routes"])
@@ -59,7 +60,15 @@ def main():
     for topic in read("all")["offsets"]:
         if args.topic and topic != args.topic:
             continue
-        board = read(topic)
+        if topic == "yandex":
+            path = args.plugin / "yandex.json"
+            if not path.exists():
+                if args.topic == topic:
+                    parser.error("Use --plugin to specify the Yandex Music journey folder")
+                continue
+            board = json.loads(path.read_text(encoding="utf-8"))
+        else:
+            board = read(topic)
         for step in board["nodes"]:
             if "trigger" not in step or not matches(step, args):
                 continue

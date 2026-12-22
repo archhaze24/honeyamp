@@ -494,6 +494,23 @@ impl MainWindow {
                         );
                     }
                 }
+                if let QueueMenuTarget::Track { entry, track } = target
+                    && let Some(snapshot) = player::with(cx, |p, _| p.snapshot())
+                    && let Some(remote) = snapshot
+                        .state
+                        .queue
+                        .albums
+                        .iter()
+                        .find(|block| block.id.0 == entry)
+                        .and_then(|block| block.tracks.get(track))
+                        .and_then(|track| track.remote.as_deref())
+                {
+                    items.extend(crate::file_share::yandex::actions(
+                        &(remote.provider.clone(), remote.digest),
+                        &remote.id,
+                        cx,
+                    ));
+                }
                 items.extend(copy_file_menu_items(pick, KeyContext::Queue, cx));
                 items.extend([MenuItem::separator(), remove.destructive()]);
                 (items, Some(pick))

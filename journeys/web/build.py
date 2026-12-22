@@ -40,12 +40,20 @@ def graph(title, nodes, edges, group):
     ])
 
 
-def payload():
+def payload(plugin=None):
     media = json.loads((ROOT / "media.json").read_text(encoding="utf-8"))
     boards = {}
     events = {}
     for key in read("all")["offsets"]:
-        board = read(key)
+        if key == "yandex":
+            path = plugin / "yandex.json" if plugin else ROOT / "plugin-index.json"
+            board = json.loads(path.read_text(encoding="utf-8"))
+            if "refs" in board:
+                board["nodes"] += [dict(n, box=[0, i*500, 452, 358], trigger="See the plugin map.",
+                    guide="https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#" + n["id"].lower())
+                    for i, n in enumerate(board["refs"])]
+        else:
+            board = read(key)
         nodes = [card(n, board, media) for n in board["nodes"] if "group" not in n]
         for n in nodes:
             if "trigger" in n:
@@ -70,11 +78,11 @@ def payload():
     return dict(boards=boards, clips=clips)
 
 
-def build():
+def build(plugin=None):
     def source(name):
         return (HERE / name).read_text(encoding="utf-8")
 
-    data = json.dumps(payload(), ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
+    data = json.dumps(payload(plugin), ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     icon = "data:image/png;base64," + base64.b64encode(ICON.read_bytes()).decode()
     return (source("index.template.html").replace("ICON_URL", icon)
             .replace("/* STYLES */", source("viewer.css"))
@@ -84,7 +92,8 @@ def build():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Directory for index.html")
+    parser.add_argument("--plugin", type=Path, help="Yandex Music journey folder")
     args = parser.parse_args()
-    html = build()
+    html = build(args.plugin)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "index.html").write_text(html, encoding="utf-8")

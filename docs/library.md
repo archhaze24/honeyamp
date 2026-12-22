@@ -158,6 +158,20 @@ When you tag such an album with MusicBrainz later, the next scan notices that it
 plays, lyric offsets and search history from the names to the IDs by itself, also when the tagger renamed the files
 on the way (as long as the album title, disc, number and title still match one track that went).
 
+## Yandex Music
+
+Right-click a playable Yandex Music track in the catalog or queue. Choose **Copy to clipboard** to paste
+an MP3 into another app. If a **Copy** button appears, click it when the file is ready.
+
+If you skipped folder setup, switch to **Local library**, open **⋯ → Add music folder…**, then return to Yandex Music.
+Choose **Save to local library**. If you have several music folders,
+choose the entry for the folder you want. Honeyamp creates a `Yandex Music` subfolder, saves the MP3
+and rescans. Look for the artist and album at the start of the filename and the track ID at the end.
+Existing files stay intact. Press Esc to cancel while the file is being prepared.
+
+Both actions need network access and a full MP3 stream. Honeyamp uses cached audio when available
+and adds track tags and cover art when the service supplies them. Only save music you have permission to copy.
+
 ## The cache
 
 What honeyamp learns from the music folders is kept in its cache folder (`~/Library/Caches/honeyamp` on macOS,

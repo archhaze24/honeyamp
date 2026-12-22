@@ -3,6 +3,26 @@
 
 mod flac;
 mod mp3;
+
+/// Write a tagged MP3, ignoring an unavailable or unsupported cover.
+pub fn write_mp3(
+    input: &mut impl Read,
+    output: &mut impl Write,
+    cover: Option<&[u8]>,
+    fields: &[(&[u8; 4], String)],
+) -> io::Result<bool> {
+    let picture = cover.and_then(|bytes| {
+        let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
+        let mime = match reader.format() {
+            Some(ImageFormat::Jpeg) => "image/jpeg",
+            Some(ImageFormat::Png) => "image/png",
+            _ => return None,
+        };
+        reader.into_dimensions().ok()?;
+        Some((mime, bytes))
+    });
+    mp3::write_fields(input, output, None, picture, fields)
+}
 mod ogg;
 
 use crate::model::Codec;

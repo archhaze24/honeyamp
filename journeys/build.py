@@ -110,6 +110,17 @@ def check_links(step):
         require(number.isdecimal() and 0 < int(number) <= len(lines(path)), f"{key}: invalid line {source}")
 
 
+PLUGIN = "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/"
+
+
+def plugin_index(board):
+    """Keep only index entries, never a second copy of the plugin's paths."""
+    fields = ("id", "title", "keys", "commands", "clips")
+    return dict(title=board["title"], summary=board["summary"],
+                nodes=[n for n in board["nodes"] if "header" in n], edges=[],
+                refs=[{k: n[k] for k in fields if k in n} for n in board["nodes"] if "title" in n])
+
+
 def index(boards, media):
     events = {}
     topics = {}
@@ -119,15 +130,16 @@ def index(boards, media):
     for topic, board in boards.items():
         if "title" not in board:
             continue
-        for n in board["nodes"]:
+        for n in board.get("refs", board["nodes"]):
             if "title" not in n:
                 continue
             key = n["id"]
             require(re.fullmatch("[A-Z][0-9]{2,}", key) and key not in events, f"Invalid ID {key}")
-            check_links(n)
+            if "refs" not in board:
+                check_links(n)
             events[key] = n
             topics[key] = topic
-            for field in ("title", "state", "trigger", "response", "check", "guide"):
+            for field in (() if "refs" in board else ("title", "state", "trigger", "response", "check", "guide")):
                 require(n[field].strip(), f"{key}: empty {field}")
             for cmd in n.get("commands", []):
                 require(re.fullmatch("[a-z][a-z0-9-]*", cmd), f"{key}: invalid command {cmd}")
@@ -137,7 +149,8 @@ def index(boards, media):
                 recordings[name].append(key)
             for other in n.get("see", []):
                 require(other in boards and "title" in boards[other], f"{key}: unknown topic {other}")
-            guides[n["guide"]].append(key)
+            if "guide" in n:
+                guides[n["guide"]].append(key)
     for name, item in media.items():
         if "before" in item:
             require(name not in recordings, f"{name}: previous behavior on a current card")
@@ -227,7 +240,8 @@ def pages(boards, media, binary):
         return RAW + media[clip]["revision"] + "/clips/" + clip
 
     def link(step):
-        return f"[{step} · {events[step]['title']}]({topics[step]}.md#{step.lower()})"
+        prefix = PLUGIN if "refs" in boards[topics[step]] else ""
+        return f"[{step} · {events[step]['title']}]({prefix}{topics[step]}.md#{step.lower()})"
 
     def refs(ids):
         return SEPARATOR.join(link(i) for i in sorted(ids))
@@ -260,6 +274,11 @@ def pages(boards, media, binary):
         rows = []
         for key in sorted(k for k in events if topics[k] == topic):
             n = events[key]
+            if "refs" in board:
+                cards[key] = "### " + link(key)
+                if n.get("keys"):
+                    rows.append(f"- `{n['keys']}`   {link(key)}")
+                continue
             cards[key] = card(n, topic, boards, memberships[key], url)
             doc += [f"### {key}", f"**{n['title']}**"]
             if n.get("keys"):
@@ -279,7 +298,8 @@ def pages(boards, media, binary):
                 doc.append("\n".join(f"- {label} · [{media[c]['caption']}]({url(c)})" for c in n["clips"]))
             elif n.get("motion"):
                 doc.append("Motion without a recording · " + n["motion"])
-        yield topic + ".md", "\n\n".join(doc)
+        if "refs" not in board:
+            yield topic + ".md", "\n\n".join(doc)
         if rows:
             keys += ["## " + board["title"], "\n".join(rows)]
     keys.append("\n".join(table(commands)))
@@ -313,7 +333,8 @@ def pages(boards, media, binary):
             motion += ["## " + boards[topic]["title"], "\n".join(lines)]
     yield "motion.md", "\n\n".join(motion)
     for name in boards:
-        yield name + ".canvas", canvas(name, boards, media, cards, url)
+        if "refs" not in boards[name]:
+            yield name + ".canvas", canvas(name, boards, media, cards, url)
 
 
 def main():
@@ -321,11 +342,42 @@ def main():
     parser.add_argument("--check", action="store_true", help="Report stale files without writing")
     parser.add_argument("--media", type=Path, help="Local honeyamp-media Git checkout to verify")
     parser.add_argument("--binary", type=Path, help="Player executable for checking the command list")
+    parser.add_argument("--plugin", type=Path, help="Rebuild the Yandex Music map in this plugin journey folder")
     args = parser.parse_args()
     boards = {p.stem: read(p) for p in sorted((ROOT / "data").glob("*.json"))}
     media = read(ROOT / "media.json")
     check_media(media, args.media)
+    plugin_outputs = {}
+    if args.plugin:
+        board = read(args.plugin / "yandex.json")
+        boards["yandex"] = board
+        for name, body in pages(boards, media, None):
+            if name == "yandex.md":
+                body = re.sub(r"\]\((?!yandex\.)([\w-]+\.md)", r"](" + REPO + r"journeys/\1", body)
+            elif name == "yandex.canvas":
+                def external(match):
+                    dest, label = match.groups()
+                    page, _, anchor = dest.partition("#")
+                    if page == "yandex":
+                        return match.group()
+                    path = page if page.endswith(".canvas") else page + ".md"
+                    if anchor:
+                        path += "#" + anchor.lower().replace(" ", "-")
+                    return f"[{label}]({REPO}journeys/{path})"
+                body = re.sub(r"\[\[([^|]+)\|([^\]]+)\]\]", external, body)
+            else:
+                continue
+            plugin_outputs[args.plugin.resolve() / name] = body
+        refs = plugin_index(board)
+    else:
+        refs = read(ROOT / "plugin-index.json")
+    boards["yandex"] = refs
     outputs = dict(pages(boards, media, args.binary))
+    outputs["plugin-index.json"] = json.dumps(refs, ensure_ascii=False, indent=2)
+    for name in outputs:
+        outputs[name] = re.sub(r"\[\[yandex(?:\.canvas)?\|([^\]]+)\]\]",
+                               r"[\1](" + PLUGIN + "yandex.md)", outputs[name])
+        outputs[name] = outputs[name].replace("](yandex.md)", "](" + PLUGIN + "yandex.md)")
     # Wiki links in Canvas are relative to the vault containing the journey folder.
     for name, content in outputs.items():
         if not name.endswith(".canvas"):
@@ -333,6 +385,7 @@ def main():
         for target in re.findall(r"\[\[([^|#\]]+)", content):
             file = target if target.endswith(".canvas") else target + ".md"
             require(file == "README.md" or file in outputs, f"{name}: unknown board or note {target}")
+    outputs.update(plugin_outputs)
     stale = []
     for name, content in outputs.items():
         path = ROOT / name
@@ -340,7 +393,7 @@ def main():
         if path.exists() and path.read_text(encoding="utf-8") == content:
             continue
         if args.check:
-            stale.append(name)
+            stale.append(str(name))
         else:
             path.write_bytes(content.encode("utf-8"))
     require(not stale, "Rebuild with python3 journeys/build.py: " + ", ".join(stale))

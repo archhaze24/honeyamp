@@ -120,6 +120,17 @@ pub(super) fn write(
     lyrics: Option<&str>,
     picture: Option<(&str, &[u8])>,
 ) -> io::Result<bool> {
+    write_fields(input, output, lyrics, picture, &[])
+}
+
+/// Write service metadata without re-encoding audio or duplicating existing ID3 frames.
+pub fn write_fields(
+    input: &mut impl Read,
+    output: &mut impl Write,
+    lyrics: Option<&str>,
+    picture: Option<(&str, &[u8])>,
+    fields: &[(&[u8; 4], String)],
+) -> io::Result<bool> {
     let mut prefix = [0; 10];
     input.read_exact(&mut prefix)?;
     let mut tag = Vec::new();
@@ -147,6 +158,31 @@ pub(super) fn write(
     }
     let (has_lyrics, has_picture) = scan(&mut tag, version)?;
     let before = tag.len();
+    if !fields.is_empty() {
+        let mut rest = tag.as_slice();
+        let mut kept = Vec::new();
+        // scan has already checked each frame boundary and removed padding.
+        while !rest.is_empty() {
+            let len = 10 + size(&rest[4..8], version)?;
+            if !fields.iter().any(|(id, _)| rest[..4] == id[..] || (*id == b"TDRC" && &rest[..4] == b"TYER")) {
+                kept.extend_from_slice(&rest[..len]);
+            }
+            rest = &rest[len..];
+        }
+        tag = kept;
+        for (id, value) in fields {
+            if value.contains('\0') {
+                return Err(invalid());
+            }
+            if version == 3 {
+                let bytes: Vec<_> = value.encode_utf16().flat_map(u16::to_le_bytes).collect();
+                let id = if *id == b"TDRC" { b"TYER" } else { *id };
+                append(&mut tag, version, id, &[b"\x01\xff\xfe", &bytes])?;
+            } else {
+                append(&mut tag, version, id, &[b"\x03", value.as_bytes()])?;
+            }
+        }
+    }
     if let Some(text) = lyrics.filter(|_| !has_lyrics) {
         if text.len() > MAX_TAG / 2 || text.contains('\0') {
             return Err(invalid());
@@ -161,7 +197,7 @@ pub(super) fn write(
     if let Some((mime, data)) = picture.filter(|_| !has_picture) {
         append(&mut tag, version, b"APIC", &[b"\0", mime.as_bytes(), b"\0\x03\0", data])?;
     }
-    if tag.len() == before {
+    if fields.is_empty() && tag.len() == before {
         return Ok(false);
     }
     output.write_all(&[b'I', b'D', b'3', version, 0, 0])?;
@@ -177,6 +213,19 @@ mod tests {
     use super::*;
 
     const AUDIO: &[u8] = b"\xff\xfb\x90\x64synthetic audio";
+
+    #[test]
+    fn service_fields_replace_old_values_and_keep_the_audio() {
+        let mut first = Vec::new();
+        write_fields(&mut &AUDIO[..], &mut first, None, None, &[(b"TIT2", "Old".into())]).unwrap();
+        let mut tagged = Vec::new();
+        let fields = [(b"TIT2", "Ночь".into()), (b"TRCK", "3".into()), (b"TDRC", "2020".into())];
+        write_fields(&mut &first[..], &mut tagged, None, None, &fields).unwrap();
+        assert_eq!(tagged.windows(4).filter(|v| *v == b"TIT2").count(), 1);
+        assert!(!tagged.windows(3).any(|v| v == b"Old"));
+        assert!(tagged.windows(8).any(|v| v == "Ночь".as_bytes()));
+        assert!(tagged.ends_with(AUDIO));
+    }
 
     #[test]
     fn untagged_gets_utf8_and_front_cover_once() {

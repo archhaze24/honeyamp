@@ -1,5 +1,7 @@
 //! File clipboard actions and background preparation of audio copies and ZIPs.
 
+pub(crate) mod yandex;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

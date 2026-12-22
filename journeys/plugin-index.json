@@ -1,0 +1,469 @@
+{
+  "title": "Yandex Music",
+  "summary": "Sign-in, Home, library sync, likes, My Wave and saving tracks.",
+  "nodes": [
+    {
+      "id": "yandex",
+      "box": [
+        -238,
+        -767,
+        900,
+        270
+      ],
+      "color": "6",
+      "header": "yandex"
+    }
+  ],
+  "edges": [],
+  "refs": [
+    {
+      "id": "Y01",
+      "title": "Allow network access",
+      "keys": ":network on",
+      "commands": [
+        "network"
+      ]
+    },
+    {
+      "id": "Y02",
+      "title": "Connect a plugin catalog"
+    },
+    {
+      "id": "Y03",
+      "title": "Review Yandex Music",
+      "clips": [
+        "settings-package.gif"
+      ]
+    },
+    {
+      "id": "Y04",
+      "title": "Install Yandex Music",
+      "keys": "l → Enter",
+      "clips": [
+        "settings-install.gif"
+      ]
+    },
+    {
+      "id": "Y05",
+      "title": "Update from a file",
+      "clips": [
+        "settings-update.gif"
+      ]
+    },
+    {
+      "id": "Y06",
+      "title": "Keep the account signed in",
+      "keys": "Space · Enter"
+    },
+    {
+      "id": "Y07",
+      "title": "Select Yandex Music",
+      "clips": [
+        "svc-source-select.gif"
+      ]
+    },
+    {
+      "id": "Y08",
+      "title": "Choose the start screen"
+    },
+    {
+      "id": "Y09",
+      "title": "Start sign-in",
+      "keys": ":plugin honeyamp.yandex-music login",
+      "commands": [
+        "plugin"
+      ]
+    },
+    {
+      "id": "Y10",
+      "title": "Enter the Yandex Client ID",
+      "keys": "Enter on Apply"
+    },
+    {
+      "id": "Y11",
+      "title": "Copy the code",
+      "keys": "Enter · Copy",
+      "clips": [
+        "account-device.gif"
+      ]
+    },
+    {
+      "id": "Y12",
+      "title": "Open the browser",
+      "keys": "Enter · Open"
+    },
+    {
+      "id": "Y13",
+      "title": "Authorize the app"
+    },
+    {
+      "id": "Y14",
+      "title": "Cancel sign-in",
+      "keys": "Esc",
+      "clips": [
+        "account-tab.gif"
+      ]
+    },
+    {
+      "id": "Y15",
+      "title": "Check the account",
+      "keys": ":plugin honeyamp.yandex-music check",
+      "commands": [
+        "plugin"
+      ]
+    },
+    {
+      "id": "Y16",
+      "title": "Sign out",
+      "keys": ":plugin honeyamp.yandex-music logout",
+      "commands": [
+        "plugin"
+      ]
+    },
+    {
+      "id": "Y49",
+      "title": "Handle an expired session",
+      "keys": "Enter",
+      "commands": [
+        "plugin"
+      ],
+      "clips": [
+        "relay-signin.gif"
+      ]
+    },
+    {
+      "id": "Y52",
+      "title": "Handle rate limits",
+      "clips": [
+        "relay-limit.gif"
+      ]
+    },
+    {
+      "id": "Y27",
+      "title": "Search from the desktop",
+      "keys": "⌥+Space / Ctrl+Alt+Space",
+      "commands": [
+        "search-popup"
+      ],
+      "clips": [
+        "svc-external-popup.gif"
+      ]
+    },
+    {
+      "id": "Y25",
+      "title": "Browse public playlists",
+      "keys": "gu",
+      "commands": [
+        "view"
+      ]
+    },
+    {
+      "id": "Y26",
+      "title": "View a saved copy",
+      "commands": [
+        "view"
+      ]
+    },
+    {
+      "id": "Y28",
+      "title": "Search the catalog",
+      "keys": "⌘/Alt+Shift+F → Enter",
+      "commands": [
+        "search"
+      ],
+      "clips": [
+        "svc-catalog.gif"
+      ]
+    },
+    {
+      "id": "Y29",
+      "title": "Expand a category",
+      "keys": "Shift+A",
+      "clips": [
+        "svc-categories.gif"
+      ]
+    },
+    {
+      "id": "Y30",
+      "title": "Limit the result type",
+      "keys": "track: · artist: · album: · playlist:",
+      "commands": [
+        "search"
+      ]
+    },
+    {
+      "id": "Y31",
+      "title": "Open a direct link",
+      "keys": "track:ID",
+      "commands": [
+        "search"
+      ]
+    },
+    {
+      "id": "Y32",
+      "title": "Find a user's playlists",
+      "keys": "playlists:ID → Enter",
+      "commands": [
+        "search"
+      ]
+    },
+    {
+      "id": "Y36",
+      "title": "Like a result",
+      "keys": "Right click → Like",
+      "commands": [
+        "like"
+      ],
+      "clips": [
+        "svc-like.gif"
+      ]
+    },
+    {
+      "id": "Y37",
+      "title": "Remove a like",
+      "keys": "L",
+      "commands": [
+        "like"
+      ],
+      "clips": [
+        "svc-like.gif"
+      ]
+    },
+    {
+      "id": "Y17",
+      "title": "Open Home",
+      "keys": "go",
+      "commands": [
+        "view"
+      ]
+    },
+    {
+      "id": "Y18",
+      "title": "Expand a section",
+      "keys": "Shift+A · Esc",
+      "clips": [
+        "svc-show-all.gif"
+      ]
+    },
+    {
+      "id": "Y43",
+      "title": "Start My Wave",
+      "keys": "Enter · Play",
+      "commands": [
+        "activate"
+      ],
+      "clips": [
+        "svc-station-light.gif"
+      ]
+    },
+    {
+      "id": "Y44",
+      "title": "Pause My Wave",
+      "keys": "Space",
+      "commands": [
+        "play-pause"
+      ],
+      "clips": [
+        "svc-station-light.gif"
+      ]
+    },
+    {
+      "id": "Y45",
+      "title": "Advance to another track",
+      "keys": "]",
+      "commands": [
+        "next"
+      ],
+      "clips": [
+        "bar-change.gif"
+      ]
+    },
+    {
+      "id": "Y46",
+      "title": "Extend the queue"
+    },
+    {
+      "id": "Y47",
+      "title": "Retry recommendations"
+    },
+    {
+      "id": "Y19",
+      "title": "Browse liked albums",
+      "keys": "ga",
+      "commands": [
+        "view"
+      ],
+      "clips": [
+        "svc-grid-focus.gif"
+      ]
+    },
+    {
+      "id": "Y20",
+      "title": "Browse liked artists",
+      "keys": "gr",
+      "commands": [
+        "view"
+      ]
+    },
+    {
+      "id": "Y21",
+      "title": "Browse liked tracks",
+      "keys": "gf",
+      "commands": [
+        "view"
+      ],
+      "clips": [
+        "svc-rows.gif"
+      ]
+    },
+    {
+      "id": "Y22",
+      "title": "Filter liked tracks",
+      "keys": "/ · ↑ ↓ · Enter · Tab · Esc",
+      "commands": [
+        "filter"
+      ],
+      "clips": [
+        "svc-filter.gif"
+      ]
+    },
+    {
+      "id": "Y23",
+      "title": "Browse personal playlists",
+      "keys": "gs",
+      "commands": [
+        "view"
+      ]
+    },
+    {
+      "id": "Y24",
+      "title": "View listening history",
+      "keys": "gh",
+      "commands": [
+        "view"
+      ]
+    },
+    {
+      "id": "Y33",
+      "title": "Open an artist profile",
+      "keys": "Enter",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "clips": [
+        "svc-artist.gif"
+      ]
+    },
+    {
+      "id": "Y34",
+      "title": "View popular tracks"
+    },
+    {
+      "id": "Y35",
+      "title": "View a track",
+      "keys": "l · Right click",
+      "commands": [
+        "move",
+        "open"
+      ],
+      "clips": [
+        "svc-track.gif"
+      ]
+    },
+    {
+      "id": "Y38",
+      "title": "Unlike a playlist",
+      "keys": "Right click",
+      "commands": [
+        "like"
+      ]
+    },
+    {
+      "id": "Y39",
+      "title": "Like a history item",
+      "keys": "L",
+      "commands": [
+        "like"
+      ],
+      "clips": [
+        "svc-like.gif"
+      ]
+    },
+    {
+      "id": "Y42",
+      "title": "Load a long playlist",
+      "commands": [
+        "open"
+      ],
+      "clips": [
+        "svc-pagination.gif"
+      ]
+    },
+    {
+      "id": "Y40",
+      "title": "Play an album track",
+      "keys": "Enter",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "clips": [
+        "svc-album-play.gif"
+      ]
+    },
+    {
+      "id": "Y41",
+      "title": "Like the playing track",
+      "keys": "⌘/Alt+Shift+L",
+      "commands": [
+        "like-playing"
+      ]
+    },
+    {
+      "id": "Y54",
+      "title": "Copy a track"
+    },
+    {
+      "id": "Y55",
+      "title": "Save to local library"
+    },
+    {
+      "id": "Y48",
+      "title": "Refresh an expired link",
+      "keys": "Enter",
+      "commands": [
+        "activate"
+      ]
+    },
+    {
+      "id": "Y50",
+      "title": "Handle an unavailable stream",
+      "commands": [
+        "activate"
+      ],
+      "clips": [
+        "relay-denied.gif"
+      ]
+    },
+    {
+      "id": "Y51",
+      "title": "Handle an oversized response",
+      "commands": [
+        "view"
+      ]
+    },
+    {
+      "id": "Y53",
+      "title": "Restore Home",
+      "keys": "⌘/Ctrl+W · Show window",
+      "commands": [
+        "close-window",
+        "show-window"
+      ],
+      "clips": [
+        "svc-reopen.gif"
+      ]
+    }
+  ]
+}

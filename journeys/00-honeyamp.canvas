@@ -178,7 +178,7 @@
       "width": 380,
       "height": 205,
       "color": "5",
-      "text": "### [[yandex.canvas|Yandex Music]]\n\nGuests can browse recommendations. Sign-in adds the personal library."
+      "text": "### [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)\n\nGuests can browse recommendations. Sign-in adds the personal library."
     },
     {
       "id": "map-wave",
@@ -188,7 +188,7 @@
       "width": 380,
       "height": 205,
       "color": "4",
-      "text": "### [[yandex.canvas|My Wave]]\n\ngo opens Home. Enter on the station starts recommendations."
+      "text": "### [My Wave](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)\n\ngo opens Home. Enter on the station starts recommendations."
     },
     {
       "id": "map-back",
@@ -218,7 +218,7 @@
       "width": 380,
       "height": 205,
       "color": "6",
-      "text": "### [[yandex.canvas|Sign in with a code]]\n\nEnter copies the code. A second Enter opens the browser. Esc cancels sign-in."
+      "text": "### [Sign in with a code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)\n\nEnter copies the code. A second Enter opens the browser. Esc cancels sign-in."
     },
     {
       "id": "map-liked",
@@ -228,7 +228,7 @@
       "width": 380,
       "height": 205,
       "color": "4",
-      "text": "### [[yandex.canvas|My collection]]\n\ngf opens liked tracks. / filters the list. Enter on a track starts playback."
+      "text": "### [My collection](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)\n\ngf opens liked tracks. / filters the list. Enter on a track starts playback."
     }
   ],
   "edges": [

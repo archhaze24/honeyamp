@@ -24,7 +24,13 @@ jobs:
           persist-credentials: false
       - run: python3 journeys/build.py --check
       - run: node --check journeys/web/viewer.js
-      - run: python3 journeys/web/build.py _site/journeys
+      - uses: actions/checkout@v6
+        with:
+          repository: archhaze24/honeyamp-plugins
+          path: plugin-source
+          sparse-checkout: plugins/yandex-music/journeys
+          persist-credentials: false
+      - run: python3 journeys/web/build.py _site/journeys --plugin plugin-source/plugins/yandex-music/journeys
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
