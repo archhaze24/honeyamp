@@ -36,7 +36,8 @@ playlists = true
 musicbrainz_warnings = true
 
 [network]
-# Fetch synced lyrics from LRCLIB when local lyrics lack timestamps or are missing.
+# Look up lyrics for the current track and the next local track on LRCLIB, even with a synced .lrc.
+# Disable LRCLIB in Settings → Plugins or use :lyrics-source local to skip automatic lookups for one track.
 # Fetch artist pictures from MusicBrainz, Wikidata and Wikimedia Commons.
 # Each provider also needs permission on this device. The :network command updates this setting.
 # Use :network off to disable all online lookups.

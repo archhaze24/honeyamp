@@ -27,7 +27,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - In the queue, the **Liked tracks** list has a heart on its cover and **Recently played** has a clock. The active list's cover follows the player's accent color.
 - With the music cache on, honeyamp prepares the selected track even on pause and loads up to three more ahead. Turn on **Data Saver** in Settings → Network to reduce background downloads.
 - Select a radio station in a music source and press Enter to start a queue of recommended tracks. Its card shows the current track. Press Enter again to pause or resume.
-- If you allow [LRCLIB](docs/playback.md#lyrics-from-lrclib) in Settings → Plugins, honeyamp automatically looks up lyrics for streamed tracks. Use `:lyrics-source local` to skip automatic lookups for one track.
+- When [LRCLIB](docs/playback.md#lyrics-from-lrclib) supplies word timings, both lyrics views highlight individual words and overlapping voices. Automatic mode prefers this format, Lyricsfile, over local files and tags.
 - Each radio session or playlist you start from a music source stays together in the queue. The player shows cover art, artist and album links, and bitrate when the source supplies them.
 - In Settings → Network, check how much music, cover art and metadata honeyamp has cached. The music limit defaults to 5 GiB. Set it to 0 to clear and disable the music cache. Streaming still requires an internet connection.
 - Press `:` and type `dig 40 genre:shoegaze` to see up to three shoegaze albums, each at most 40 minutes long. Change the minutes, combine [search filters](docs/search.md#field-filters) or leave them out. With plain text, closer matches come first. Among equal matches, unplayed albums come first, then those you heard longest ago. Press Enter to play the selected album.
@@ -69,6 +69,9 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Changed
 
+- With network access and LRCLIB enabled, honeyamp looks up the current track and the next local track even if you have synced lyrics. For streams it checks only the current track. Use `:lyrics-source local` to stop automatic lookups for the current track and keep its own lyrics or hide online lyrics for a stream. Honeyamp remembers this choice after restart.
+- Tab and Shift+Tab move keyboard focus between the grid, queue and lyrics. The active sidebar has a brighter border.
+- In full-screen lyrics, pressing `b` fades the spectrum in or out. In a narrow window the track details slide to make room.
 - The cover in the player bar highlights on hover. Click it to open or close full-screen lyrics.
 - In the player bar, the glow around Play/Pause brightens slightly with the bass and fades out on pause. The time labels on either side of the waveform have translucent backgrounds tinted by the cover.
 - Editing or closing a `:dig` query stops the previous album search and skips any remaining cover loads.
@@ -97,6 +100,8 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Reopening the window restores the music service tab you were browsing.
+- The left panel shows the bottoms of letters such as g and y in long track titles, even while the title scrolls.
 - Album titles fade out of the way when covers cross rows as you resize the grid.
 - Undoing a playlist removal no longer draws two songs on top of each other or cuts off the last cover.
 - Click anywhere inside a music service form field to focus it. Only the selected field or button is highlighted.

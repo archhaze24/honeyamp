@@ -1,8 +1,8 @@
 //! What honeyamp fetches from the network and how access is controlled.
 //!
-//! Two things are fetched, both in the background and only for what the library lacks:
+//! Two kinds of background lookup:
 //!
-//! - [synced lyrics](lyrics) from [LRCLIB](https://lrclib.net) for tracks without local synced lyrics;
+//! - [lyrics](lyrics) from [LRCLIB](https://lrclib.net) for tracks in automatic mode;
 //! - [artist pictures](pictures) for the tiles of the artists view, found through
 //!   MusicBrainz and Wikidata and loaded from Wikimedia Commons.
 //!
