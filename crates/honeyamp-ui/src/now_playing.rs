@@ -736,23 +736,31 @@ impl RenderOnce for NowPlaying {
                 }
                 Motion::NOTE.easing.apply(shown)
             });
-            let credit = self.credit.clone();
             let lyrics = |area: Div| match (self.lyrics.clone(), self.note.clone()) {
                 (Some(lyrics), _) => {
-                    Some(area.relative().child(lyrics.cached(StyleRefinement::default().size_full())).when_some(
-                        credit.clone(),
-                        |area, credit| {
-                            area.child(
-                                div()
-                                    .absolute()
-                                    .right(px(12.0))
-                                    .bottom(px(4.0))
-                                    .text_size(px(10.0))
-                                    .text_color(palette.white(0.3))
-                                    .child(credit),
-                            )
-                        },
-                    ))
+                    let view = lyrics.cached(StyleRefinement::default().size_full());
+                    // The view measures its own scrolling and edge fades. Keep
+                    // the credit outside that viewport, even on a wrapped line.
+                    Some(
+                        area.flex()
+                            .flex_col()
+                            .overflow_hidden()
+                            .child(div().flex_1().min_h_0().overflow_hidden().child(view))
+                            .when_some(self.credit.clone(), |area, credit| {
+                                area.child(
+                                    div()
+                                        .flex_none()
+                                        .px(px(12.0))
+                                        .py(px(4.0))
+                                        .text_right()
+                                        .truncate()
+                                        .text_size(px(10.0))
+                                        .line_height(px(14.0))
+                                        .text_color(palette.white(0.3))
+                                        .child(credit),
+                                )
+                            }),
+                    )
                 }
                 // Set like the current line of the lyrics it stands for, in the middle
                 // of their place.

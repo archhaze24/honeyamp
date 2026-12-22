@@ -285,8 +285,8 @@ impl LyricShape {
 pub(crate) struct Sweep {
     /// Exclusive end and fill boundary of each segment in bytes.
     pub words: Vec<(usize, f32)>,
-    pub level: f32,
-    pub lift: bool,
+    pub ink: Rgba,
+    pub lift: f32,
 }
 
 fn glyph_fill(words: &[(usize, f32)], glyph: &Glyph) -> (f32, f32) {
@@ -318,14 +318,24 @@ pub(crate) fn lyric_text(
             // Each face is drawn with its opacity at places taken that far between the
             // light (0) and the heavy (1) face. Paired faces share the places of the
             // moment; otherwise the line changes face halfway and each keeps its own.
-            let faces: [(&Face, f32, f32); 2] = if shape.paired {
-                let (light_alpha, heavy_alpha) = face_alphas(look.color.a, weight);
-                [(light, light_alpha, weight), (heavy, heavy_alpha, weight)]
-            } else if weight < 0.5 {
-                [(light, look.color.a, 0.0), (heavy, 0.0, 1.0)]
-            } else {
-                [(light, 0.0, 0.0), (heavy, look.color.a, 1.0)]
+            // Split the two inks independently. Dimming the raster layers after
+            // compositing makes an unsung word flash as its font size changes.
+            let alphas = |a| {
+                if shape.paired {
+                    face_alphas(a, weight)
+                } else if weight < 0.5 {
+                    (a, 0.0)
+                } else {
+                    (0.0, a)
+                }
             };
+            let base = alphas(look.color.a);
+            let ink = sweep.as_ref().map_or(look.color, |s| s.ink);
+            let sung = alphas(ink.a);
+            let faces = [
+                (light, base.0, sung.0, if shape.paired { weight } else { 0.0 }),
+                (heavy, base.1, sung.1, if shape.paired { weight } else { 1.0 }),
+            ];
             let left = f32::from(bounds.origin.x);
             let top = f32::from(bounds.origin.y);
             let box_width = f32::from(bounds.size.width);
@@ -335,8 +345,8 @@ pub(crate) fn lyric_text(
             let (shown_top, shown_bottom) = (f32::from(mask.top()), f32::from(mask.bottom()));
             let row_top = |row: usize| top + look.top + row as f32 * look.line_height;
             let baseline = top + shape.baseline(&look, 0);
-            for (face, alpha, between) in faces {
-                if alpha <= 0.002 {
+            for (face, alpha, sung_alpha, between) in faces {
+                if alpha.max(sung_alpha) <= 0.002 {
                     continue;
                 }
                 // Face::new emits rows in order. Skip the hidden prefix of long paragraphs.
@@ -346,19 +356,25 @@ pub(crate) fn lyric_text(
                 // larger over the smaller. Emoji take no opacity: they come from the
                 // nearer size alone.
                 let (under, over) = layered(alpha, share);
-                for (raster, alpha, emoji) in [(low, under, share < 0.5), (high, over, share >= 0.5)] {
-                    if alpha <= 0.002 {
+                let (first, second) = layered(sung_alpha, share);
+                for (raster, alpha, lit, emoji) in
+                    [(low, under, first, share < 0.5), (high, over, second, share >= 0.5)]
+                {
+                    if alpha.max(lit) <= 0.002 {
                         continue;
                     }
                     let raster = px(raster);
                     let mut row = None;
                     let mut color = Hsla::default();
+                    let mut accent = Hsla::default();
                     for (offset, glyph) in visible.clone().enumerate() {
                         if row != Some(glyph.row) {
                             row = Some(glyph.row);
-                            color = Rgba { a: alpha * opacity(glyph.row), ..look.color }.into();
+                            let fade = opacity(glyph.row);
+                            color = Rgba { a: alpha * fade, ..look.color }.into();
+                            accent = Rgba { a: lit * fade, ..ink }.into();
                         }
-                        if color.a <= 0.002 || (glyph.emoji && !emoji) {
+                        if color.a.max(accent.a) <= 0.002 || (glyph.emoji && !emoji) {
                             continue;
                         }
                         let origin = point(
@@ -375,14 +391,13 @@ pub(crate) fn lyric_text(
                             continue;
                         };
                         let (fill, pulse) = glyph_fill(&sweep.words, glyph);
-                        let pulse = if sweep.lift { pulse * sweep.level } else { 0.0 };
+                        let pulse = pulse * sweep.lift;
                         let mut origin = origin;
                         origin.y -= px(size * 0.055 * pulse);
+                        let accent = Hsla { l: accent.l + (1.0 - accent.l) * pulse, ..accent };
                         let paint = |window: &mut Window, tint| {
                             let _ = window.paint_glyph(origin, glyph.font, glyph.id, raster, tint);
                         };
-                        let accent = Hsla { l: color.l + (1.0 - color.l) * pulse, ..color };
-                        let color = Hsla { a: color.a * (1.0 - 0.56 * sweep.level), ..color };
                         if fill <= 0.0 {
                             paint(window, color);
                         } else if fill >= 1.0 {

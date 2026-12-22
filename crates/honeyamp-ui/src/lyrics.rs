@@ -61,7 +61,11 @@ impl LyricLine {
             return Some(0.0);
         }
         let fade = ((end - self.time) * 0.25).min(0.26);
-        Some(if reduced { 1.0 } else { smoothstep(0.0, fade, end - position) })
+        if reduced {
+            return Some(1.0);
+        }
+        let onset = smoothstep(0.0, fade.min(0.14), position - self.time);
+        Some(onset * smoothstep(0.0, fade, end - position))
     }
 
     fn fills(&self, position: f32, reduced: bool) -> Vec<(usize, f32)> {
@@ -813,7 +817,7 @@ impl LyricsView {
     /// in; the same lines again change nothing, and the same lines at other times (a
     /// new lyrics offset) only move the current line on.
     pub fn set_lines(&mut self, lines: Vec<LyricLine>, position: f32, cx: &mut Context<Self>) {
-        self.replace_lines(with_intro(lines), Some(position), cx);
+        self.replace_lines(with_gaps(lines), Some(position), cx);
     }
 
     fn replace_lines(&mut self, lines: Vec<LyricLine>, position: Option<f32>, cx: &mut Context<Self>) {
@@ -1331,17 +1335,16 @@ impl LyricsView {
                 && let Some(level) = line.intensity(position, reduced)
             {
                 // Scroll follows a single anchor. Colour follows every voice independently.
-                if level > 0.0 {
+                if position >= line.time && line.end.is_some_and(|end| position < end) {
                     animating |= !line.words.is_empty() || level < 1.0;
                     if line.words.is_empty() {
                         dim = mix(dim, palette.text, level);
                     } else {
                         let sung = mix(palette.accent_soft, palette.text, 0.38);
-                        dim = mix(dim, sung, level);
                         sweep = Some(crate::lyric_text::Sweep {
                             words: line.fills(position, reduced),
-                            level,
-                            lift: !reduced,
+                            ink: mix(dim, sung, level),
+                            lift: if reduced { 0.0 } else { level },
                         });
                     }
                 }
@@ -1748,7 +1751,11 @@ fn line_element(
     let look = text_look(placed, style, color, rows);
     let fade = placed.fade;
     let first = placed.top + look.top - style.pad_top + look.line_height / 2.0;
-    line.child(lyric_text(shape.clone(), look, looks.sweep, move |row| {
+    let sweep = looks.sweep.map(|mut sweep| {
+        sweep.ink.a *= looks.opacity;
+        sweep
+    });
+    line.child(lyric_text(shape.clone(), look, sweep, move |row| {
         if rows > 1 { fade.at(first + row as f32 * look.line_height) } else { 1.0 }
     }))
 }
@@ -1787,6 +1794,31 @@ fn is_gap(line: &LyricLine) -> bool {
     line.text.trim().is_empty()
 }
 
+/// A Lyricsfile may leave instrumental passages implicit. Keep the end of
+/// the longest singing voice, even if a shorter harmony started after it.
+/// A blank line already counts down to the next lyric. LRC has no end times.
+fn with_gaps(lines: Vec<LyricLine>) -> Vec<LyricLine> {
+    if !lines.iter().any(|line| line.end.is_some()) {
+        return with_intro(lines);
+    }
+    let mut result = Vec::with_capacity(lines.len());
+    let mut until = Some(0.0_f32);
+    for line in lines {
+        if is_gap(&line) {
+            until = None;
+        } else {
+            if let Some(end) = until
+                && (result.is_empty() && line.time > INTRO || line.time - end >= INTERLUDE)
+            {
+                result.push(LyricLine::new(end, SharedString::default()));
+            }
+            until = line.end.map(|end| end.max(until.unwrap_or_default()));
+        }
+        result.push(line);
+    }
+    result
+}
+
 /// The lines with a gap before the first one when the song takes a while to start
 /// singing: the intro counts down too.
 fn with_intro(mut lines: Vec<LyricLine>) -> Vec<LyricLine> {
@@ -1800,6 +1832,7 @@ fn with_intro(mut lines: Vec<LyricLine>) -> Vec<LyricLine> {
 /// that is the last line counts down over this long; how far the position may run on
 /// with the clock between two feeds.
 const INTRO: f32 = 2.0;
+const INTERLUDE: f32 = 5.0;
 const LAST_GAP: f32 = 8.0;
 const POSITION_RUN_ON: f32 = 0.3;
 
@@ -2015,7 +2048,9 @@ mod tests {
         line.words = vec![LyricWord { until: 3, start: 1.0, end: 2.0 }, LyricWord { until: 6, start: 1.5, end: 2.5 }];
         let echo = LyricLine { end: Some(2.0), ..LyricLine::new(1.5, "Echo") };
         assert_eq!(line.intensity(1.6, false), Some(1.0));
-        assert_eq!(echo.intensity(1.6, false), Some(1.0));
+        let entering = echo.intensity(1.6, false).unwrap();
+        assert!(entering > 0.0 && entering < 1.0);
+        assert_eq!(echo.intensity(1.7, false), Some(1.0));
         assert_eq!(line.fills(1.75, false), [(3, 2.25), (6, 3.75)]);
         assert_eq!(line.fills(1.75, true), [(3, 3.0), (6, 6.0)]);
         assert_eq!(line.fills(1.25, false), [(3, 0.75), (6, 3.0)]);
@@ -2188,6 +2223,31 @@ mod tests {
             let (gone, come) = swap_halves(step as f32 / 100.0);
             assert!(gone >= 1.0 || come <= 0.0, "old lines still there as new ones come at {step}: {gone} {come}");
         }
+    }
+
+    #[test]
+    fn interlude_starts_after_all_voices_and_never_duplicates_a_gap() {
+        let mut song = lines(&[1.0, 3.0, 5.0, 37.0, 41.0]);
+        for (line, end) in song.iter_mut().zip([7.0, 4.0, 6.0, 38.0, 42.0]) {
+            line.end = Some(end);
+        }
+        let expanded = with_gaps(song);
+        assert_eq!(expanded.len(), 6);
+        assert!(is_gap(&expanded[3]));
+        assert_eq!(expanded[3].time, 7.0);
+        assert_eq!(singing_anchor(&expanded, 22.0), Some(3));
+        assert_eq!(singing_anchor(&expanded, 37.0), Some(4));
+        assert_eq!(with_gaps(expanded.clone()), expanded);
+        assert_eq!(with_gaps(lines(&[0.0, 37.0])).len(), 2);
+    }
+
+    #[test]
+    fn timed_lines_fade_in_without_saturating_on_the_first_frame() {
+        let line = LyricLine { end: Some(12.0), ..LyricLine::new(8.0, "Stay") };
+        assert_eq!(line.intensity(8.0, false), Some(0.0));
+        assert!((line.intensity(8.07, false).unwrap() - 0.5).abs() < 0.001);
+        assert_eq!(line.intensity(8.2, false), Some(1.0));
+        assert_eq!(line.intensity(8.0, true), Some(1.0));
     }
 
     #[test]
