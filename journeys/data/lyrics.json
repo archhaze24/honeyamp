@@ -990,7 +990,7 @@
         "lyrics-sync"
       ],
       "state": "Automatic source selection.",
-      "response": "Words is the default. Lines prefers synced local text, then a separate line edition, then whole lines from word timings. The source and language label fades in over two stages totalling 320 ms.",
+      "response": "Lines is the default. Lines prefers synced local text, then a separate line edition, then whole lines from word timings. The source and language label fades in over two stages totalling 320 ms.",
       "check": "Switch while paused in both views. The position stays put. Restart and change tracks to check persistence. Local only still wins. Older LRC cache entries remain readable.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L177",

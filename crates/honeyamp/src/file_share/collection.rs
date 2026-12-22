@@ -1,0 +1,465 @@
+//! Ordered ZIP copies and local imports. Only one track is in flight at a time.
+use super::*;
+use crate::{
+    api,
+    main_window::{setup, source::apply_row},
+};
+use gpui::AsyncApp;
+use honeyamp_core::{
+    command::Command,
+    net::playback::Mp3Transfer,
+    share_archive::{CollectionZip, portable_component},
+    store::{Playlist, PlaylistTrack},
+};
+use honeyamp_plugins::source::{Item, Kind, Reply, Request};
+use honeyamp_ui::context_menu::MenuItem;
+use std::collections::{HashMap, HashSet};
+
+const YANDEX: &str = "honeyamp.yandex-music";
+
+#[derive(Clone)]
+enum Selection {
+    Catalog(api::SourceId, String),
+    Playlist(Arc<Playlist>),
+}
+
+#[derive(Clone)]
+struct Batch {
+    title: String,
+    playlist: bool,
+    selection: Selection,
+}
+
+enum Row {
+    Local(Box<TrackPlan>),
+    Remote(String, Option<Box<Item>>),
+}
+
+pub(crate) fn catalog(source: &api::SourceId, item: &Item, cx: &App) -> Vec<MenuItem> {
+    if source.0 != YANDEX || !api::approved_source(source, cx) {
+        return vec![];
+    }
+    Batch {
+        title: item.title.clone(),
+        playlist: item.kind == Kind::Playlist,
+        selection: Selection::Catalog(source.clone(), item.id.clone()),
+    }
+    .actions(true, cx)
+}
+
+pub(crate) fn playlist(list: &Playlist, cx: &App) -> Vec<MenuItem> {
+    let mut remote = false;
+    for entry in &list.entries {
+        match &entry.track {
+            PlaylistTrack::Local(_) => {}
+            PlaylistTrack::Provider { provider, .. } if provider == YANDEX => remote = true,
+            PlaylistTrack::Stream(t) if t.provider == YANDEX => remote = true,
+            _ => return vec![],
+        }
+    }
+    if remote && api::selected_source(cx).is_none_or(|s| s.0 != YANDEX || !api::approved_source(&s, cx)) {
+        return vec![];
+    }
+    Batch { title: list.summary.name.clone(), playlist: true, selection: Selection::Playlist(Arc::new(list.clone())) }
+        .actions(remote, cx)
+}
+
+fn failed() -> io::Error {
+    io::Error::other("collection export failed")
+}
+
+impl Batch {
+    fn actions(self, remote: bool, cx: &App) -> Vec<MenuItem> {
+        let copy = if self.playlist { "playlist-zip" } else { "app-album-zip" };
+        if remote {
+            yandex::menu(copy, move |root, w, cx| self.clone().start(root, w, cx), cx)
+        } else {
+            vec![MenuItem::new(tr(copy), None, move |w, cx| self.clone().start(None, w, cx))]
+        }
+    }
+
+    fn start(self, root: Option<PathBuf>, w: &Window, cx: &mut App) {
+        let owner = w.window_handle();
+        let cancel = Arc::new(AtomicBool::new(false));
+        cx.global_mut::<FileShare>().item = None;
+        let id = replace(owner, Feedback::Working { label: tr("collection-preparing"), cancelled: cancel.clone() }, cx);
+        #[cfg(not(target_os = "linux"))]
+        let generation = clipboard::generation();
+        let online = setup::plugin_network(cx);
+        let source = match &self.selection {
+            Selection::Catalog(source, _) => Some(source.clone()),
+            Selection::Playlist(_) => api::selected_source(cx),
+        };
+        let mut job = Job { id, cancel, root, source, online, changed: false, skipped: 0 };
+        cx.spawn(async move |cx| {
+            let result = job.run(self, cx).await;
+            cx.update(|cx| {
+                let summary = |label: &str| {
+                    if job.skipped == 0 {
+                        label.to_owned()
+                    } else {
+                        format!("{label} · {} {}", tr("collection-skipped"), job.skipped)
+                    }
+                };
+                if job.changed {
+                    rescan(cx);
+                }
+                if !is_working(id, cx) {
+                    return;
+                }
+                let recipient = cx.global::<FileShare>().owner.unwrap_or(owner);
+                match result {
+                    Ok(None) => notice(recipient, ToastText::Note(summary(tr("yandex-saved")).into()), cx),
+                    Ok(Some(file)) => {
+                        #[cfg(not(target_os = "linux"))]
+                        let mut file = file;
+                        #[cfg(not(target_os = "linux"))]
+                        if generation.is_some()
+                            && owner
+                                .update(cx, |_, window, _| file.publish(window, generation))
+                                .is_ok_and(|r| r.is_ok())
+                        {
+                            return notice(recipient, ToastText::Note(summary(&file.copied()).into()), cx);
+                        }
+                        replace(recipient, Feedback::Ready { file, failed: false }, cx);
+                        if let Some(Message::Ready { label, .. }) = &mut cx.global_mut::<FileShare>().message {
+                            *label = summary(label).into();
+                        }
+                    }
+                    Err(_) => notice(recipient, ToastText::Error(summary(tr("collection-failed")).into()), cx),
+                }
+            });
+        })
+        .detach();
+    }
+}
+
+struct Job {
+    id: u64,
+    cancel: Arc<AtomicBool>,
+    root: Option<PathBuf>,
+    source: Option<api::SourceId>,
+    online: setup::Online,
+    changed: bool,
+    skipped: usize,
+}
+
+fn rescan(cx: &mut App) -> bool {
+    let scan = player::PlayerCommand::new(Command::Rescan).expect("player command");
+    player::with(cx, |p, cx| p.run(scan, cx)).is_ok()
+}
+
+impl Job {
+    fn check(&self, cx: &App) -> io::Result<()> {
+        if self.cancel.load(Ordering::Acquire)
+            || !is_working(self.id, cx)
+            || self.root.as_ref().is_some_and(|p| !app::state(cx).config.library.roots.contains(p))
+        {
+            return Err(failed());
+        }
+        Ok(())
+    }
+
+    async fn rows(&mut self, selection: Selection, cx: &mut AsyncApp) -> io::Result<Vec<Row>> {
+        let mut rows = Vec::new();
+        match selection {
+            Selection::Catalog(source, id) => {
+                let mut seen = HashSet::new();
+                let mut cursor = None;
+                loop {
+                    let request = Request::Detail { id: id.clone(), cursor };
+                    let fetch = cx.update(|cx| {
+                        self.check(cx)?;
+                        if !self.online.allowed() || !api::approved_source(&source, cx) {
+                            return Err(failed());
+                        }
+                        let task = api::source_job(source.clone(), request, None, cx);
+                        Ok(cx.background_spawn(async move { task() }))
+                    })?;
+                    let Reply::Page(page) = fetch.await.map_err(|_| failed())? else { return Err(failed()) };
+                    for row in page.items.into_iter().filter(|row| row.kind == Kind::Track) {
+                        if row.play {
+                            rows.push(Row::Remote(row.id.clone(), Some(Box::new(row))));
+                        } else {
+                            self.skipped += 1;
+                        }
+                    }
+                    let Some(next) = page.next_cursor else { break };
+                    if !seen.insert(next.clone()) || seen.len() > 10_000 {
+                        return Err(failed());
+                    }
+                    cursor = Some(next);
+                }
+            }
+            Selection::Playlist(list) => {
+                let catalog =
+                    cx.update(|cx| player::with(cx, |p, _| p.snapshot()).map(|s| s.catalog)).ok_or_else(failed)?;
+                for e in &list.entries {
+                    rows.push(match &e.track {
+                        PlaylistTrack::Local(k) => Row::Local(Box::new(
+                            catalog
+                                .track(*k)
+                                .and_then(|id| TrackPlan::new(catalog.library(), id))
+                                .ok_or_else(failed)?,
+                        )),
+                        PlaylistTrack::Provider { id, .. } => Row::Remote(id.clone(), None),
+                        PlaylistTrack::Stream(t) => Row::Remote(t.id.clone(), None),
+                    });
+                }
+            }
+        }
+        if rows.is_empty() {
+            return Err(failed());
+        }
+        Ok(rows)
+    }
+
+    async fn run(&mut self, batch: Batch, cx: &mut AsyncApp) -> io::Result<Option<FileToShare>> {
+        let rows = self.rows(batch.selection, cx).await?;
+        let cache = cx.update(|cx| player::with(cx, |p, _| p.media_cache()));
+        let mut saved = Vec::new();
+        let mut known = HashMap::<String, PathBuf>::new();
+        let root = self.root.clone();
+        let title = batch.title.clone();
+        let mut output = cx.background_spawn(async move { Output::new(root, &title, batch.playlist) }).await?;
+        let total = rows.len();
+        for (index, row) in rows.into_iter().enumerate() {
+            cx.update(|cx| {
+                self.check(cx)?;
+                if matches!(row, Row::Remote(..))
+                    && (!self.online.allowed()
+                        || self.source.as_ref().is_none_or(|s| s.0 != YANDEX || !api::approved_source(s, cx)))
+                {
+                    return Err(failed());
+                }
+                cx.global_mut::<FileShare>().message =
+                    Some(Message::Working(format!("{}  {} / {total}", tr("collection-preparing"), index + 1).into()));
+                Ok(())
+            })?;
+            if self.root.is_some()
+                && let Row::Remote(id, _) = &row
+                && let Some(path) = known.get(id)
+            {
+                saved.push(path.clone());
+                continue;
+            }
+            let source = self.source.clone();
+            let online = self.online.clone();
+            let cancel = self.cancel.clone();
+            let cache = cache.clone();
+            let (next, path, skipped) = cx
+                .background_spawn(async move {
+                    let stopped = || cancel.load(Ordering::Acquire);
+                    if stopped() {
+                        return Err(failed());
+                    }
+                    let path = match row {
+                        Row::Local(plan) => {
+                            if let Output::Zip { archive, .. } = &mut output {
+                                let name = plan.path().file_name().ok_or_else(failed)?.to_string_lossy();
+                                archive.add(&name, |out| plan.archive(out, stopped))?;
+                            }
+                            Some((None, plan.path().to_owned()))
+                        }
+                        Row::Remote(id, row) => {
+                            let mut transfer = match Mp3Transfer::open(
+                                source.ok_or_else(failed)?,
+                                id.clone(),
+                                cache,
+                                move || online.allowed(),
+                                cancel.clone(),
+                                |track| {
+                                    if let Some(row) = row {
+                                        apply_row(track, *row);
+                                    }
+                                },
+                            ) {
+                                Ok(t) => t,
+                                Err(e) if e.kind() == io::ErrorKind::Unsupported => return Ok((output, None, true)),
+                                Err(e) => return Err(e),
+                            };
+                            let t = transfer.track();
+                            let name = yandex::filename(&t.artist, &t.album, &t.title, t.number, t.disc, &t.id);
+                            match &mut output {
+                                Output::Library(base) => {
+                                    if !base.symlink_metadata()?.is_dir() || base.canonicalize()? != *base {
+                                        return Err(failed());
+                                    }
+                                    let target = base.join(&name);
+                                    match target.symlink_metadata() {
+                                        Ok(meta) if meta.is_file() && meta.len() > 0 => {}
+                                        Ok(_) => return Err(failed()),
+                                        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                                            yandex::save(base, &name, |out| transfer.write(out), &cancel)?
+                                        }
+                                        Err(e) => return Err(e),
+                                    }
+                                    Some((Some(id), target))
+                                }
+                                Output::Zip { archive, .. } => {
+                                    archive.add(&name, |out| transfer.write(out))?;
+                                    None
+                                }
+                            }
+                        }
+                    };
+                    Ok::<_, io::Error>((output, path, false))
+                })
+                .await?;
+            output = next;
+            if skipped {
+                self.skipped += 1;
+                // Unavailable tracks have no download to space out requests.
+                cx.background_executor().timer(Duration::from_millis(250)).await;
+                continue;
+            }
+            if let Some((id, path)) = path {
+                if let Some(id) = id {
+                    self.changed = true;
+                    known.insert(id, path.clone());
+                }
+                saved.push(path);
+            }
+        }
+        cx.update(|cx| self.check(cx))?;
+        match output {
+            Output::Zip { archive, path, dir } => {
+                cx.background_spawn(async move {
+                    archive.finish(batch.playlist)?;
+                    let kind = if batch.playlist { SharedFile::PlaylistZip } else { SharedFile::AlbumZip };
+                    FileToShare::temporary(path, kind, dir).map(Some)
+                })
+                .await
+            }
+            Output::Library(_) => {
+                if saved.is_empty() || !cx.update(rescan) {
+                    return Err(failed());
+                }
+                self.changed = false;
+                if batch.playlist {
+                    self.import(batch.title, saved, cx).await?;
+                }
+                Ok(None)
+            }
+        }
+    }
+}
+
+enum Output {
+    Library(PathBuf),
+    Zip { archive: Box<CollectionZip>, path: PathBuf, dir: TempDir },
+}
+impl Output {
+    fn new(root: Option<PathBuf>, title: &str, playlist: bool) -> io::Result<Self> {
+        if let Some(root) = root {
+            return yandex::library_folder(&root).map(Self::Library);
+        }
+        let base = archive_dir().ok_or_else(failed)?;
+        fs::create_dir_all(&base)?;
+        let dir = private_directory(&base, ALBUM_ARCHIVE_PREFIX)?;
+        let path = dir
+            .path()
+            .join(format!("{}.zip", portable_component(title, 150, if playlist { "Playlist" } else { "Album" })));
+        let archive = Box::new(CollectionZip::new(&path)?);
+        Ok(Self::Zip { archive, path, dir })
+    }
+}
+
+impl Job {
+    async fn import(&self, title: String, paths: Vec<PathBuf>, cx: &mut AsyncApp) -> io::Result<()> {
+        let mut previous = None;
+        let paths = Arc::new(paths);
+        for _ in 0..300 {
+            let library = cx.update(|cx| {
+                self.check(cx)?;
+                if !app::state(cx).config.library.playlists {
+                    return Err(failed());
+                }
+                player::with(cx, |p, _| p.snapshot()).map(|s| s.catalog.library().clone()).ok_or_else(failed)
+            })?;
+            if previous.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &library)) {
+                previous = Some(library.clone());
+                let paths = paths.clone();
+                let tracks = cx
+                    .background_spawn(async move {
+                        let wanted = paths.iter().collect::<HashSet<_>>();
+                        let mut keys = HashMap::new();
+                        for id in library.albums.iter().flat_map(|a| a.track_ids()) {
+                            if let Some(path) = library.track_path(id)
+                                && wanted.contains(&path)
+                            {
+                                keys.insert(path, library.track(id)?.key);
+                            }
+                        }
+                        paths.iter().map(|p| keys.get(p).copied().map(PlaylistTrack::Local)).collect::<Option<Vec<_>>>()
+                    })
+                    .await;
+                if let Some(tracks) = tracks {
+                    cx.update(|cx| self.check(cx))?;
+                    let cancel = self.cancel.clone();
+                    cx.background_spawn(async move {
+                        let mut store = honeyamp_core::store::UserStore::open_with_patience(
+                            &paths::user_store_file().ok_or_else(failed)?,
+                            Duration::from_millis(500),
+                        )
+                        .map_err(|_| failed())?;
+                        save_playlist(&mut store, &title, &tracks, &cancel)
+                    })
+                    .await?;
+                    cx.update(|cx| {
+                        api::playlists_changed(cx);
+                        player::with(cx, |p, _| p.playlists_changed());
+                    });
+                    return Ok(());
+                }
+            }
+            cx.background_executor().timer(Duration::from_millis(200)).await;
+        }
+        Err(failed())
+    }
+}
+
+fn save_playlist(
+    store: &mut honeyamp_core::store::UserStore,
+    title: &str,
+    tracks: &[PlaylistTrack],
+    cancel: &AtomicBool,
+) -> io::Result<()> {
+    let mut lists = store.playlists(true);
+    for summary in lists.list().map_err(|_| failed())? {
+        if summary.name == title
+            && summary.entry_count == tracks.len()
+            && lists.get(summary.id).map_err(|_| failed())?.entries.iter().map(|e| &e.track).eq(tracks)
+        {
+            return Ok(());
+        }
+    }
+    if cancel.load(Ordering::Acquire) || tracks.is_empty() {
+        return Err(failed());
+    }
+    lists.create_with_tracks(title, tracks).map_err(|_| failed())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn playlist_import_keeps_repeats_and_never_replaces_an_existing_list() {
+        let mut store = honeyamp_core::store::UserStore::open(":memory:").unwrap();
+        let other = store.playlists(true).create("Mix").unwrap();
+        let key = |s| PlaylistTrack::Local(honeyamp_core::library::TrackKey::from_names("Band", "Album", 1, None, s));
+        let tracks = [key("A"), key("B"), key("A")];
+        assert!(save_playlist(&mut store, "Mix", &tracks, &AtomicBool::new(true)).is_err());
+        assert_eq!(store.playlists(true).list().unwrap().len(), 1);
+        for _ in 0..2 {
+            save_playlist(&mut store, "Mix", &tracks, &AtomicBool::new(false)).unwrap();
+        }
+        let mut lists = store.playlists(true);
+        assert_eq!(lists.get(other.summary.id).unwrap(), other);
+        let all = lists.list().unwrap();
+        assert_eq!(all.len(), 2);
+        let copy = all.iter().find(|p| p.id != other.summary.id).unwrap();
+        assert!(lists.get(copy.id).unwrap().entries.iter().map(|e| &e.track).eq(&tracks));
+    }
+}

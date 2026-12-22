@@ -246,10 +246,10 @@ the music again, the current line stands out. From then on, `j` and `k` seek eve
 In the left panel, `gl` and ↑ or ↓ move the cursor without seeking. Press Enter there or click a synced
 line to play from it. [Copy a line](keyboard.md#copying-titles-and-lyrics) with ⌘C or Ctrl+C in the panel.
 
-Use `:lyrics-sync lines` to highlight whole lines across your library and streams. This takes effect immediately.
-Honeyamp prefers synced local lyrics, then a separate line version from LRCLIB. If only word timings are
-available, it highlights each line as a whole. Use `:lyrics-sync words` to prefer individual words again
-(the default). Type `:lyrics-sync` to switch between the two. Honeyamp remembers the choice after a restart.
+Honeyamp highlights whole lines by default across your library and streams.
+In line mode, honeyamp prefers synced local lyrics, then a separate line version from LRCLIB. If only word timings are
+available, it highlights each line as a whole. Use `:lyrics-sync words` for individual words
+or `:lyrics-sync lines` to return to whole lines. Type `:lyrics-sync` to switch between the two. Honeyamp remembers the choice after a restart.
 A track set to local lyrics only stays local in either mode.
 
 If you have local words and the online ones are wrong, right-click the lyrics and choose **Use local lyrics**, or run
@@ -322,7 +322,7 @@ Synced lyrics appear like those of a `.lrc` file, offset and the output delay in
 LRCLIB" in the corner of the left panel's lyrics. A track whose answer is still on its way waits a few seconds
 before it says it has no lyrics.
 
-- LRCLIB supplies two synced formats. By default, a Lyricsfile with line or word timings takes priority over synced local lyrics.
+- LRCLIB supplies two synced formats. In word mode, a Lyricsfile with line or word timings takes priority over synced local lyrics.
   An ordinary LRC from LRCLIB only wins if the local lyrics have no timings or are missing.
   Untimed lyrics and instrumental labels never replace synced lyrics on disk or in the cache.
 - A Lyricsfile can time individual words or syllables. In word mode, the side panel and full-screen view highlight them as they are sung, even when

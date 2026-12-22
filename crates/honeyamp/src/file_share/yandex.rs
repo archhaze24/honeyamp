@@ -8,13 +8,22 @@ pub(crate) fn actions(source: &api::SourceId, track: &str, cx: &App) -> Vec<Menu
     if source.0 != "honeyamp.yandex-music" || !api::approved_source(source, cx) {
         return Vec::new();
     }
+    let source = source.clone();
+    let track = track.to_owned();
+    menu("yandex-copy", move |root, w, cx| start(source.clone(), track.clone(), root, w, cx), cx)
+}
+
+pub(super) fn menu(
+    copy: &'static str,
+    run: impl Fn(Option<PathBuf>, &Window, &mut App) + Clone + 'static,
+    cx: &App,
+) -> Vec<MenuItem> {
     let action = |label: String, root: Option<PathBuf>| {
-        let source = source.clone();
-        let track = track.to_owned();
-        MenuItem::new(label, None, move |w, cx| start(source.clone(), track.clone(), root.clone(), w, cx))
+        let run = run.clone();
+        MenuItem::new(label, None, move |w, cx| run(root.clone(), w, cx))
     };
     let roots = &app::state(cx).config.library.roots;
-    let mut items = vec![action(tr("yandex-copy").into(), None)];
+    let mut items = vec![action(tr(copy).into(), None)];
     if roots.is_empty() {
         items.push(MenuItem::new(tr("yandex-save"), None, |w, cx| {
             notice(w.window_handle(), ToastText::Error(tr("yandex-folder").into()), cx)
@@ -47,7 +56,8 @@ fn start(source: api::SourceId, track: String, root: Option<PathBuf>, window: &W
     #[cfg(not(target_os = "linux"))]
     let generation = clipboard::generation();
     let job = cx.background_spawn(async move {
-        let mut transfer = Mp3Transfer::open(source, track, cache, move || online.allowed(), cancelled.clone())?;
+        let mut transfer =
+            Mp3Transfer::open(source, track, cache, move || online.allowed(), cancelled.clone(), |_| {})?;
         let t = transfer.track();
         let name = filename(&t.artist, &t.album, &t.title, t.number, t.disc, &t.id);
         let base = match &root {
@@ -113,7 +123,7 @@ fn start(source: api::SourceId, track: String, root: Option<PathBuf>, window: &W
     .detach();
 }
 
-fn save(
+pub(super) fn save(
     base: &Path,
     name: &str,
     write: impl FnOnce(&mut fs::File) -> io::Result<()>,
@@ -129,7 +139,7 @@ fn save(
     Ok(())
 }
 
-fn library_folder(root: &Path) -> io::Result<PathBuf> {
+pub(super) fn library_folder(root: &Path) -> io::Result<PathBuf> {
     let dir = root.canonicalize()?.join("Yandex Music");
     if let Err(e) = fs::create_dir(&dir)
         && e.kind() != io::ErrorKind::AlreadyExists
@@ -142,7 +152,14 @@ fn library_folder(root: &Path) -> io::Result<PathBuf> {
     Ok(dir)
 }
 
-fn filename(artist: &str, album: &str, title: &str, number: Option<u16>, disc: Option<u16>, id: &str) -> String {
+pub(super) fn filename(
+    artist: &str,
+    album: &str,
+    title: &str,
+    number: Option<u16>,
+    disc: Option<u16>,
+    id: &str,
+) -> String {
     let position = number.map(|n| format!("{}-{n:02}. ", disc.unwrap_or(1))).unwrap_or_default();
     let label = portable_component(&format!("{artist} - {album} - {position}{title}"), 160, "Track");
     let id = portable_component(id, 56, "track");

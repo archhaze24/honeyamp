@@ -1,5 +1,6 @@
 //! File clipboard actions and background preparation of audio copies and ZIPs.
 
+pub(crate) mod collection;
 pub(crate) mod yandex;
 
 use std::path::{Path, PathBuf};
@@ -44,6 +45,7 @@ enum SharedFile {
     Audio,
     OriginalFallback,
     AlbumZip,
+    PlaylistZip,
     ArtistZip { skipped: Vec<String> },
 }
 
@@ -71,7 +73,7 @@ impl FileToShare {
     }
 
     fn is_zip(&self) -> bool {
-        matches!(self.kind, SharedFile::AlbumZip | SharedFile::ArtistZip { .. })
+        matches!(self.kind, SharedFile::PlaylistZip | SharedFile::AlbumZip | SharedFile::ArtistZip { .. })
     }
 
     // A ready button can outlive the file it refers to. In particular,
@@ -123,6 +125,7 @@ impl FileToShare {
             SharedFile::Audio => tr("card-copied"),
             SharedFile::OriginalFallback => tr("card-copied-original"),
             SharedFile::AlbumZip => tr("card-copied-album"),
+            SharedFile::PlaylistZip => tr("card-clipboard"),
             SharedFile::ArtistZip { .. } => tr("card-copied-artist"),
         })
     }
@@ -329,6 +332,7 @@ fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
     let label = match file.kind {
         SharedFile::Audio | SharedFile::OriginalFallback => tr("card-copying"),
         SharedFile::AlbumZip => tr("card-copying-album"),
+        SharedFile::PlaylistZip => tr("card-copying"),
         SharedFile::ArtistZip { .. } => tr("card-copying-artist"),
     };
     let id = replace(owner, Feedback::Working { label, cancelled: cancelled.clone() }, cx);
@@ -588,7 +592,7 @@ impl FeedbackElement {
 #[derive(Clone, PartialEq)]
 enum Message {
     Notice(ToastText),
-    Working(&'static str),
+    Working(SharedString),
     Ready { name: SharedString, label: SharedString, zip: bool },
 }
 
@@ -596,11 +600,12 @@ impl Feedback {
     fn message(&self, item: Option<&ShareItem>) -> Message {
         match self {
             Self::Notice(text) => Message::Notice(text.clone()),
-            Self::Working { label, .. } => Message::Working(label),
+            Self::Working { label, .. } => Message::Working((*label).into()),
             Self::Ready { file, failed } => {
                 let label = match (&file.kind, failed) {
                     (SharedFile::Audio, false) => tr("card-audio-ready"),
                     (SharedFile::OriginalFallback, false) => tr("card-original-ready"),
+                    (SharedFile::PlaylistZip, false) => tr("playlist-zip-ready"),
                     (SharedFile::AlbumZip, false) => tr("card-album-ready"),
                     (SharedFile::ArtistZip { .. }, false) => tr("card-artist-ready"),
                     _ if file.is_zip() => tr("card-zip-failed"),
@@ -630,7 +635,11 @@ impl Presentation {
     fn update(&mut self, next: Option<Message>, now: Time, clock: &Clock) {
         // Toast already animates changes between two notices. For buttons,
         // finish fading the old row before mounting the latest replacement.
-        let notices = matches!((&self.message, &next), (Some(Message::Notice(_)), Some(Message::Notice(_))));
+        let notices = matches!(
+            (&self.message, &next),
+            (Some(Message::Notice(_)), Some(Message::Notice(_)))
+                | (Some(Message::Working(_)), Some(Message::Working(_)))
+        );
         let shown = self.shown.value(now);
         if shown == 0.0 || notices || (clock.reduce_motion() && next.is_some()) {
             self.message = next.clone();
@@ -669,7 +678,7 @@ pub(crate) fn feedback(controls: bool, window: &mut Window, cx: &mut App) -> Opt
         }
         Message::Working(label) => (
             None,
-            SharedString::from(label),
+            label,
             div().child(
                 Button::new("cancel-file-share", tr("card-cancel"))
                     .when(active, |button| button.on_click(move |_, _, cx| dismiss(id, cx))),
@@ -781,7 +790,7 @@ mod tests {
     fn interrupted_share_shows_only_the_latest_result() {
         let clock = Clock::new();
         let mut state = Presentation::new();
-        let working = Some(Message::Working("Preparing"));
+        let working = Some(Message::Working("Preparing".into()));
         let done = Some(Message::Notice(ToastText::Note("Copied".into())));
         state.update(working.clone(), Time(0.0), &clock);
         let now = Time(0.06);
@@ -807,7 +816,7 @@ mod tests {
         let mut clock = Clock::new();
         clock.set_reduce_motion(true);
         let mut state = Presentation::new();
-        state.update(Some(Message::Working("Preparing")), Time(0.0), &clock);
+        state.update(Some(Message::Working("Preparing".into())), Time(0.0), &clock);
         let ready = Some(Message::Ready { name: "test.zip".into(), label: "Ready".into(), zip: true });
         state.update(ready.clone(), Time(1.0), &clock);
         assert!(state.message == ready);

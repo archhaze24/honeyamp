@@ -654,7 +654,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L581",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L584",
       "see": [
         "playback"
       ],
@@ -698,7 +698,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L581",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L584",
       "see": [
         "queue"
       ]
@@ -844,7 +844,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L640"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L643"
     },
     {
       "id": "L44",
@@ -913,9 +913,29 @@
       "id": "playlists-clip-focus-playlist-open",
       "box": [1920, 1080, 452, 358],
       "clip": "focus-playlist-open.gif"
+    },
+    {
+      "id": "L46",
+      "box": [1920, 2160, 452, 358],
+      "color": "4",
+      "title": "Copy a playlist as ZIP",
+      "state": "A nonempty local playlist with reachable tracks.",
+      "trigger": "Open the cover menu with M or right-click and choose Copy playlist as ZIP.",
+      "response": "The ZIP contains numbered audio files and Playlist.m3u8 in playlist order.",
+      "check": "Paste and extract the ZIP. Repeats play in order. Escape cancels the copy.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L50"
     }
   ],
   "edges": [
+    {
+      "id": "e-L35-L46",
+      "fromNode": "L35",
+      "fromSide": "bottom",
+      "toNode": "L46",
+      "toSide": "top",
+      "label": "Copy instead"
+    },
     {
       "id": "playlists-enter",
       "fromNode": "playlists",

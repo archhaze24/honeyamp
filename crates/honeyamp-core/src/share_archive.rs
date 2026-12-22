@@ -1,6 +1,8 @@
 //! Share a track or a ZIP containing indexed source files.
 
+mod collection;
 mod track;
+pub use collection::CollectionZip;
 pub use track::TrackPlan;
 
 use std::collections::{BTreeMap, HashMap, HashSet};

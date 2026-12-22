@@ -890,7 +890,7 @@ Motion without a recording · Track change
 
 **Event** The user switches sync mode or the player loads lyrics.
 
-**Response** Words is the default. Lines prefers synced local text, then a separate line edition, then whole lines from word timings. The source and language label fades in over two stages totalling 320 ms.
+**Response** Lines is the default. Lines prefers synced local text, then a separate line edition, then whole lines from word timings. The source and language label fades in over two stages totalling 320 ms.
 
 **Check** Switch while paused in both views. The position stays put. Restart and change tracks to check persistence. Local only still wins. Older LRC cache entries remain readable.
 

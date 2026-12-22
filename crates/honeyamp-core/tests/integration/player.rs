@@ -1071,13 +1071,12 @@ fn cached_lyricsfile_beats_synced_sidecar_offline_until_local_is_selected() {
             .as_ref()
             .is_some_and(|l| l.source == LyricsSource::Lrclib && l.has_local && l.lines[0].words.len() == 1)
     };
-    h.wait("cached Lyricsfile", rich);
-    h.player.command(Command::LyricsSync(Some(LyricsSync::Lines))).unwrap();
+
     h.wait("prefer synced sidecar", |h| {
         h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::File && !l.local_only)
     });
     h.player.command(Command::LyricsSync(None)).unwrap();
-    h.wait("word edition restored", rich);
+    h.wait("word edition selected", rich);
     h.player.command(Command::LyricsSource(LyricsChoice::Local)).unwrap();
     h.wait("local LRC", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::File && l.is_synced()));
     h.player.command(Command::LyricsSource(LyricsChoice::Auto)).unwrap();
@@ -1304,7 +1303,7 @@ fn interface_settings_survive_a_restart() {
     let mut h = Harness::start(fixture.options(fixture.config()));
     h.wait_ready();
     assert_eq!(h.state.ui, UiSettings::default());
-    assert_eq!(h.state.ui.lyrics_sync, LyricsSync::Words);
+    assert_eq!(h.state.ui.lyrics_sync, LyricsSync::Lines);
     assert_eq!(h.state.ui.instrumental, Instrumental::Strings);
     for command in [
         Command::ToggleFormatInfo,
@@ -1317,7 +1316,7 @@ fn interface_settings_survive_a_restart() {
         Command::LyricsBars(Switch::On),
         Command::Zoom(Zoom::In),
         Command::LyricsVisual(Some(LyricsVisual::Off)),
-        Command::LyricsSync(Some(LyricsSync::Lines)),
+        Command::LyricsSync(Some(LyricsSync::Words)),
         Command::Instrumental(Some(Instrumental::Pulse)),
         Command::FilterOrder(None),
         Command::Power(None),
@@ -1336,7 +1335,7 @@ fn interface_settings_survive_a_restart() {
         lyrics_bars: true,
         lyrics_bar_count: 31,
         lyrics_visual: LyricsVisual::Off,
-        lyrics_sync: LyricsSync::Lines,
+        lyrics_sync: LyricsSync::Words,
         instrumental: Instrumental::Pulse,
         filter_order: FilterOrder::View,
         power: PowerSetting::Full,
@@ -1385,7 +1384,7 @@ fn interface_settings_survive_a_restart() {
     h.player.command(Command::LyricsVisual(None)).expect("a player command");
     h.wait("round to the first", |h| h.state.ui.lyrics_visual == LyricsVisual::Glow);
     h.player.command(Command::LyricsSync(None)).expect("a player command");
-    h.wait("switch back to words", |h| h.state.ui.lyrics_sync == LyricsSync::Words);
+    h.wait("switch back to lines", |h| h.state.ui.lyrics_sync == LyricsSync::Lines);
     h.player.command(Command::Instrumental(None)).expect("a player command");
     h.wait("switch back to strings", |h| h.state.ui.instrumental == Instrumental::Strings);
     h.player.shutdown();

@@ -160,16 +160,20 @@ on the way (as long as the album title, disc, number and title still match one t
 
 ## Yandex Music
 
-Right-click a playable Yandex Music track in the catalog or queue. Choose **Copy to clipboard** to paste
-an MP3 into another app. If a **Copy** button appears, click it when the file is ready.
+Right-click a track in the catalog or queue and choose **Copy to clipboard** for an MP3.
+Right-click an album or playlist cover and choose **Copy album as ZIP** or **Copy playlist as ZIP**.
+If a **Copy** button appears, click it when the file is ready. Paste the file into a folder.
 
 If you skipped folder setup, switch to **Local library**, open **⋯ → Add music folder…**, then return to Yandex Music.
-Choose **Save to local library**. If you have several music folders,
-choose the entry for the folder you want. Honeyamp creates a `Yandex Music` subfolder, saves the MP3
-and rescans. Look for the artist and album at the start of the filename and the track ID at the end.
-Existing files stay intact. Press Esc to cancel while the file is being prepared.
+Choose **Save to local library** on a track, album or playlist. If you have several music folders,
+choose the entry for the folder you want. Honeyamp saves tagged MP3s in the `Yandex Music` subfolder
+and rescans. It reuses existing files without overwriting them. For playlists it also creates a
+[local playlist](browsing.md#playlists) in the original order, including repeats.
 
-Both actions need network access and a full MP3 stream. Honeyamp uses cached audio when available
+Honeyamp skips tracks marked unavailable. Press Esc to cancel. Cancelling a save keeps completed MP3s.
+Cancelling a copy discards the temporary ZIP. Copying never adds tracks to your library.
+
+Both actions need network access and permission to play the full track in MP3 format. Honeyamp uses cached audio when available
 and adds track tags and cover art when the service supplies them. Only save music you have permission to copy.
 
 ## The cache

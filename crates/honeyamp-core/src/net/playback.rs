@@ -564,6 +564,7 @@ impl Mp3Transfer {
         cache: Option<crate::media_cache::MediaCache>,
         online: impl Fn() -> bool + Send + Sync + 'static,
         cancelled: Arc<AtomicBool>,
+        select: impl FnOnce(&mut Remote),
     ) -> io::Result<Self> {
         let (provider, digest) = source;
         let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
@@ -578,7 +579,8 @@ impl Mp3Transfer {
         if stream.extension != "mp3" || stream.sequential || !allowed() {
             return Err(denied());
         }
-        let track = Remote::new(provider, digest, id, &stream);
+        let mut track = Remote::new(provider, digest, id, &stream);
+        select(&mut track);
         let stop = cancelled.clone();
         let active: Access = Arc::new(move || !stop.load(Ordering::Acquire) && allowed());
         let reader = StreamReader::open_granted(stream.url, active.clone(), cancelled, targets)?;
@@ -657,7 +659,20 @@ impl StreamRequest {
         let Playback::Remote { stream } = db
             .resolve_queued(&item.provider, item.digest, &item.id, &mut host)
             // Only report a limit observed during this lookup. Never forward a plugin's raw error.
-            .map_err(|_| host.throttled.unwrap_or_else(|| io::Error::other("stream unavailable")))?
+            .map_err(|message| {
+                host.throttled.unwrap_or_else(|| {
+                    // Older providers report unplayable catalog entries as plain text.
+                    // A network or permission failure must still stop the entire transfer.
+                    if matches!(
+                        message.as_str(),
+                        "Track unavailable" | "No supported full track is available for this account."
+                    ) {
+                        io::Error::from(io::ErrorKind::Unsupported)
+                    } else {
+                        io::Error::other("stream unavailable")
+                    }
+                })
+            })?
         else {
             return Err(denied());
         };

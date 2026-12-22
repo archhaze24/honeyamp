@@ -603,7 +603,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Select a lyrics version\n\n`:lyrics-sync · :lyrics-sync lines · :lyrics-sync words`\n\nThe user switches sync mode or the player loads lyrics.\n\n**Response** Words is the default. Lines prefers synced local text, then a separate line edition, then whole lines from word timings. The source and language label fades in over two stages totalling 320 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif) · [[lyrics#T51|T51]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L177) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+      "text": "### Select a lyrics version\n\n`:lyrics-sync · :lyrics-sync lines · :lyrics-sync words`\n\nThe user switches sync mode or the player loads lyrics.\n\n**Response** Lines is the default. Lines prefers synced local text, then a separate line edition, then whole lines from word timings. The source and language label fades in over two stages totalling 320 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif) · [[lyrics#T51|T51]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L177) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T52",

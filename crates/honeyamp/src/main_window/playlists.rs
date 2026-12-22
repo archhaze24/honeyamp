@@ -573,6 +573,9 @@ impl MainWindow {
                 item("playlist-rules", "", Action::Rules);
             }
             item("playlist-delete", "D", Action::Delete);
+            if !list.entries.is_empty() {
+                items.extend(crate::file_share::collection::playlist(list, cx));
+            }
         }
         self.context_menu = Some(ContextMenu::new(position, items));
         cx.notify();

@@ -464,6 +464,14 @@
       "clips": [
         "svc-reopen.gif"
       ]
+    },
+    {
+      "id": "Y56",
+      "title": "Copy an album or playlist"
+    },
+    {
+      "id": "Y57",
+      "title": "Save an album or playlist"
     }
   ]
 }

@@ -156,6 +156,10 @@ Press `j` or ↓ to move to the first track. The playlist name stays visible as 
 Press Esc to close the playlist. Browsing leaves the queue alone.
 Press `gp` to select the playing playlist's cover without changing whether it's open.
 
+To share a local playlist, right-click its cover and choose **Copy playlist as ZIP**. Click **Copy ZIP**
+if prompted, then paste into a folder. Extract the ZIP and open `Playlist.m3u8` to play the included
+audio files in order, including repeated tracks. If a file is missing, reconnect its drive and try again.
+
 With the cursor on the cover, press `M` or right-click it, then select **Choose cover…**.
 Pick a JPEG or PNG up to 8 MiB and 4096 pixels per side. The player saves a copy.
 **Remove custom cover** restores the latest image supplied by a plugin or, if there’s none, the album collage.

@@ -1579,6 +1579,8 @@ impl MainWindow {
         }
         if item.kind == Kind::Track && item.play {
             items.extend(crate::file_share::yandex::actions(&source, &item.id, cx));
+        } else if item.open && matches!(item.kind, Kind::Album | Kind::Playlist) {
+            items.extend(crate::file_share::collection::catalog(&source, item, cx));
         }
         let section = loc.scroll_index();
         if loc.section_link(section).is_some() {

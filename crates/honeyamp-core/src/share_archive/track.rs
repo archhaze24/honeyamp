@@ -63,6 +63,20 @@ impl TrackPlan {
     /// Writes only to a new file in the caller's private temporary directory.
     /// Discard the directory unless this returns Ok(true).
     pub fn write(&self, destination: &Path, cancelled: impl Fn() -> bool) -> io::Result<bool> {
+        self.write_to(|| File::create_new(destination).map(BufWriter::new), cancelled, false)
+    }
+
+    /// Stream an indexed original directly into a playlist archive.
+    pub fn archive(&self, output: &mut impl Write, cancelled: impl Fn() -> bool) -> io::Result<()> {
+        self.write_to(|| Ok(output), cancelled, true).map(|_| ())
+    }
+
+    fn write_to<W: Write>(
+        &self,
+        output: impl FnOnce() -> io::Result<W>,
+        cancelled: impl Fn() -> bool,
+        original: bool,
+    ) -> io::Result<bool> {
         let check = || if cancelled() { Err(io::Error::other("copy cancelled")) } else { Ok(()) };
         check()?;
         let invalid = || io::Error::other("invalid track path");
@@ -87,6 +101,13 @@ impl TrackPlan {
         };
         let file = open(&self.path, self.stamp)?;
         let version = SourceVersion::read(&file, &file.metadata()?)?;
+        if original {
+            io::copy(&mut Cancellable { file: &file, check: &check }, &mut output()?)?;
+            let current = open(&self.path, self.stamp)?;
+            version.check(&current, &current.metadata()?)?;
+            check()?;
+            return Ok(false);
+        }
         let lyrics =
             self.lyrics.as_ref().map(|(path, stamp)| read_limited(open(path, *stamp)?, 4 << 20)).transpose()?;
         check()?;
@@ -104,7 +125,7 @@ impl TrackPlan {
             })
             .transpose()?;
         check()?;
-        let mut output = BufWriter::new(File::create_new(destination)?);
+        let mut output = output()?;
         let mut input = BufReader::new(Cancellable { file: &file, check: &check });
         let changed = export::write(self.codec, &mut input, &mut output, lyrics.as_deref(), cover.as_deref())?;
         output.flush()?;

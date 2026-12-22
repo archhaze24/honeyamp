@@ -116,9 +116,9 @@ pub enum Area {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum LyricsSync {
     /// Follow each word.
-    #[default]
     Words,
     /// Highlight whole lines.
+    #[default]
     Lines,
 }
 
