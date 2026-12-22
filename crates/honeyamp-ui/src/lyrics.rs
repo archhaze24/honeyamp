@@ -1037,7 +1037,17 @@ impl LyricsView {
         if position.is_finite() {
             self.position = (position, now);
         }
-        let current = self.timing.current(&self.lines, position);
+        let current = if self.playing
+            && !line_seek
+            && !clock.reduce_motion()
+            && !crate::power::still(cx)
+            && self.cursor.is_none()
+            && self.timing == Timing::Synced
+        {
+            playback_anchor(&self.lines, position)
+        } else {
+            self.timing.current(&self.lines, position)
+        };
         if line_seek && let Some(frame) = &mut self.drawn {
             frame.seek(position);
             self.word_tick = None;
@@ -2034,6 +2044,21 @@ fn balanced(text: &SharedString, font: &Font, size: f32, max_width: f32, window:
     (rows, (high + 1.0).min(max_width))
 }
 
+// Start the size change and scroll together, half a glide before the next
+// vocal. Keep the actual playback clock for ink, gaps and line seeks.
+fn playback_anchor(lines: &[LyricLine], position: f32) -> Option<usize> {
+    let anchor = singing_anchor(lines, position)?;
+    let line = &lines[anchor];
+    if let Some(next) = lines.get(anchor + 1)
+        && line.sweep_end().is_some_and(|end| end <= next.time)
+        && next.sweep_end().is_some()
+        && position >= next.time - (Motion::LYRIC.seconds * 0.5).min((next.time - line.time) * 0.25)
+    {
+        return Some(anchor + 1);
+    }
+    Some(anchor)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
@@ -2145,6 +2170,26 @@ mod tests {
         assert_eq!(geometry.reading_scroll(2, 60.0, 0.5), 45.0);
         assert_eq!(geometry.reading_scroll(4, 60.0, 0.5), 90.0);
         assert_eq!(geometry.reading_line(50.0, 60.0, 0.5), Some(2));
+    }
+
+    #[test]
+    fn only_the_scroll_leads_the_next_word_timed_line() {
+        let mut lines = lines(&[1.0, 3.0, 3.4]);
+        for line in &mut lines {
+            line.end = Some(line.time + 0.4);
+            line.words.push(LyricWord { until: 2, start: line.time, end: line.time + 0.4 });
+        }
+        assert_eq!(playback_anchor(&lines, 2.83), Some(0));
+        assert_eq!(playback_anchor(&lines, 2.86), Some(1));
+        assert_eq!(lines[1].intensity(2.86, false, 1.0), Some(0.0));
+        assert_eq!(line_at(&lines, 2.86), Some(0));
+        assert_eq!(playback_anchor(&lines, 3.25), Some(1));
+        assert_eq!(playback_anchor(&lines, 3.32), Some(2));
+        lines[0].end = Some(3.2);
+        assert_eq!(playback_anchor(&lines, 2.95), Some(0));
+        lines[0].end = Some(2.8);
+        lines[1].words.clear();
+        assert_eq!(playback_anchor(&lines, 2.95), Some(0));
     }
 
     #[test]

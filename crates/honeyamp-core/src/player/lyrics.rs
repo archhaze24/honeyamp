@@ -221,24 +221,8 @@ impl CurrentLyrics {
                         line.words.iter().map(|w| w.end_ms.unwrap_or_else(|| w.start_ms.saturating_add(500))).max();
                     next.unwrap_or(limit).min(limit).max(last.unwrap_or(start))
                 });
-                let text = &line.timing.text;
-                let mut until = 0;
-                let mut words = Vec::new();
-                for (i, word) in line.words.iter().enumerate() {
-                    if !text[until..].starts_with(&word.text) {
-                        words.clear();
-                        break;
-                    }
-                    until += word.text.len();
-                    let stop = word.end_ms.unwrap_or_else(|| {
-                        line.words.get(i + 1).map_or(end, |next| next.start_ms).min(end).max(word.start_ms)
-                    });
-                    words.push(LyricWord { until, start: shift(word.start_ms), end: shift(stop) });
-                }
-                if until != text.len() {
-                    words.clear();
-                }
-                LyricLine { time: shift(start), end: Some(shift(end)), text: text.clone(), words }
+                let words = display_words(line, end, offset);
+                LyricLine { time: shift(start), end: Some(shift(end)), text: line.timing.text.clone(), words }
             })
             .collect();
         result
@@ -268,6 +252,62 @@ pub(super) fn needs_synced_lyrics(store: Option<&LyricsStore>, library: &Library
 pub(crate) fn apply_user_offset(time_ms: u32, offset_ms: i64) -> Duration {
     let shifted = i64::from(time_ms).saturating_add(offset_ms).max(0);
     Duration::from_millis(u64::try_from(shifted).unwrap_or(0))
+}
+
+fn display_words(line: &crate::net::lrclib::Line, end: u32, offset: i64) -> Vec<LyricWord> {
+    let Some(first) = line.words.first() else { return Vec::new() };
+    let text = &line.timing.text;
+    let mut starts: Vec<_> = line.words.iter().map(|w| w.start_ms).collect();
+    // In start-only files the next onset doubles as the previous word's end.
+    // Make room for crowded starts, then work back from the fixed line end.
+    // Explicit spans can represent independent, overlapping voices.
+    if line.words.iter().all(|w| w.end_ms.is_none()) {
+        if first.start_ms < line.timing.start_ms || !starts.is_sorted() || starts.last().is_some_and(|&s| s > end) {
+            return Vec::new();
+        }
+        let room = (end - first.start_ms) as usize / starts.len();
+        if room < 50 {
+            return Vec::new();
+        }
+        let step = room.min(100) as u32;
+        let mut earliest = first.start_ms;
+        for start in &mut starts {
+            *start = (*start).max(earliest);
+            earliest = start.saturating_add(step);
+        }
+        let mut latest = end;
+        for start in starts.iter_mut().rev() {
+            latest -= step;
+            *start = (*start).min(latest);
+            latest = *start;
+        }
+    }
+    let shift = |ms| apply_user_offset(ms, offset);
+    let mut until = 0;
+    let mut words = Vec::with_capacity(starts.len());
+    for (i, word) in line.words.iter().enumerate() {
+        if !text[until..].starts_with(&word.text) {
+            return Vec::new();
+        }
+        until += word.text.len();
+        let start = starts[i];
+        let next = starts.get(i + 1).copied().unwrap_or(end).min(end).max(start);
+        let mut stop = word.end_ms.unwrap_or(next);
+        // The first and last words often inherit an intro or a break.
+        // Hold the tint after the sweep, keeping the line and seek times.
+        let edge = i == 0 || i + 1 == starts.len();
+        let limit = match (word.end_ms, edge) {
+            (None, true) => 3000,
+            (None, false) => 5000,
+            (Some(_), true) => 10000,
+            (Some(_), false) => u32::MAX,
+        };
+        if stop.saturating_sub(start) >= limit {
+            stop = start.saturating_add(2000);
+        }
+        words.push(LyricWord { until, start: shift(start), end: shift(stop) });
+    }
+    if until == text.len() { words } else { Vec::new() }
 }
 
 #[cfg(test)]
@@ -349,5 +389,48 @@ mod tests {
         assert!(lyrics.lines[2].words.is_empty());
         assert_eq!(lyrics.lines[2].end, Some(ms(9900)));
         assert_eq!(file.lines[2].timing.end_ms, None);
+    }
+
+    fn sweep(starts: &[u32], end: u32) -> Vec<(u128, u128)> {
+        let line = serde_json::from_value(serde_json::json!({
+            "text":"a".repeat(starts.len()), "start_ms":0, "end_ms":end,
+            "words":starts.iter().map(|s| serde_json::json!({"text":"a","start_ms":s})).collect::<Vec<_>>()
+        }))
+        .unwrap();
+        display_words(&line, end, 0).iter().map(|w| (w.start.as_millis(), w.end.as_millis())).collect()
+    }
+
+    #[test]
+    fn crowded_words_borrow_only_the_time_they_need() {
+        assert_eq!(
+            sweep(&[0, 150, 168, 187, 800, 990, 1000], 1000),
+            [(0, 150), (150, 250), (250, 350), (350, 700), (700, 800), (800, 900), (900, 1000)]
+        );
+        assert_eq!(sweep(&[0, 0, 0], 240), [(0, 80), (80, 160), (160, 240)]);
+        assert_eq!(sweep(&[0, 125, 250], 400), [(0, 125), (125, 250), (250, 400)]);
+        assert!(sweep(&[0, 40, 53], 60).is_empty());
+        assert!(sweep(&[0, 500, 300], 900).is_empty());
+        assert!(sweep(&[0, 500, 950], 900).is_empty());
+    }
+
+    #[test]
+    fn inferred_words_do_not_sweep_through_long_breaks() {
+        assert_eq!(sweep(&[0, 10000, 10400], 40400), [(0, 2000), (10000, 10400), (10400, 12400)]);
+        assert_eq!(sweep(&[u32::MAX - 200, u32::MAX], u32::MAX).last().unwrap().1, u128::from(u32::MAX));
+    }
+
+    #[test]
+    fn only_extreme_explicit_edge_times_are_shortened() {
+        let line = serde_json::from_value(serde_json::json!({
+            "text":"abc", "start_ms":0, "end_ms":60000,
+            "words":[{"text":"a","start_ms":0,"end_ms":5000},
+                     {"text":"b","start_ms":4000,"end_ms":30000},
+                     {"text":"c","start_ms":30000,"end_ms":60000}]
+        }))
+        .unwrap();
+        let words = display_words(&line, 60000, -500);
+        assert_eq!(words[0].end, Duration::from_millis(4500));
+        assert_eq!(words[1].end, Duration::from_millis(29500));
+        assert_eq!(words[2].end, Duration::from_millis(31500));
     }
 }

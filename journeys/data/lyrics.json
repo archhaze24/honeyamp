@@ -101,7 +101,7 @@
         "previous"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2170",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2301",
       "clips": [
         "lyricsfile-swap.gif",
         "focus-lyric-change.gif",
@@ -436,7 +436,7 @@
       "response": "The line gradually brightens and dims when the pointer leaves.",
       "check": "Hovering preserves playback position.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1232",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1242",
       "clips": [
         "focus-lyric-hover.gif",
         "focus-full-hover.gif"
@@ -721,7 +721,7 @@
         "seek-line"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1066",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1076",
       "clips": [
         "focus-full-plain.gif",
         "focus-full-next.gif"
@@ -761,7 +761,7 @@
         "page"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1093",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1103",
       "clips": [
         "focus-full-page.gif"
       ]
@@ -775,7 +775,7 @@
       "response": "After the last voice ends, three dots light up in sequence. The next line replaces them.",
       "check": "How does the countdown respond to seeking during a 30 second break? An explicit blank line must prevent a second countdown.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1836",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1929",
       "clips": [
         "lyricsfile-gap.gif",
         "focus-full-gap.gif"
@@ -1003,10 +1003,11 @@
       "title": "Highlight a word or syllable",
       "trigger": "Playback reaches the start of a segment.",
       "state": "Automatic source selection.",
-      "response": "A fill and gleam move across words. At 120 Hz and above, automatic scrolling and active fill share every other frame.",
+      "response": "The next word-timed line starts moving into place up to 160 ms early. Its fill waits for the vocal. At 120 Hz and above, scrolling and active fill share every other frame.",
+      "motion": "Check crowded starts, a long final word, and a line too short for separate fills. The player spaces out crowded starts, holds the tint through long pauses and highlights very short lines as a whole.",
       "check": "Short syllables have a weaker white gleam. Sung text retains the cover tint until the line changes. Surrounding spaces consume no fill time. Reduced motion changes color immediately without the bright accent. The expected rates are 60, 60 and 90 updates per second at 60, 120 and 180 Hz respectively. Unknown rates cap at 60. In an active window at 180 Hz with steady fill and default rates, spectrum, glow and position share fill frames. Automatic line changes match the active fill rate. Input, manual scrolling, notifications or transitions without fill may add frames.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2197",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2049",
       "clips": [
         "lyricsfile-panel.gif",
         "lyricsfile-lines.gif",
@@ -1024,7 +1025,7 @@
       "response": "Both parts light up independently. A short echo leaves the main line in place.",
       "check": "The fill fades at line end even during a long instrumental break.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L496",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L521",
       "clips": [
         "lyricsfile-duet.gif",
         "lyricsfile-gap.gif"
@@ -1041,7 +1042,7 @@
       "check": "After playback resumes, highlighting continues from the new position.",
       "keys": "Space",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1232",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1242",
       "clips": [
         "lyricsfile-seek.gif"
       ]
@@ -1056,7 +1057,7 @@
       "response": "Timed lyrics stay available. Otherwise plain text appears or Instrumental fades in. The LRCLIB label fades out.",
       "check": "Neither normal nor forced fetches may replace a timed cache entry with untimed data. When both arrive together, timed LRC wins over untimed Lyricsfile.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L303",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L343",
       "clips": [
         "lyricsfile-fallback.gif",
         "replay-instrumental.gif"
