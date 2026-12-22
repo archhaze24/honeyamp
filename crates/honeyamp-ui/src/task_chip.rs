@@ -1,7 +1,7 @@
 //! The status of long-running work (a rescan, building the caches): a small chip that
 //! says what runs and how far it is, with a thin progress line along its bottom.
 //!
-//! The chip lives in the player bar, beside or below the seek bar. It opens its
+//! The chip lives beside the seek bar and folds down to a percentage. It opens its
 //! room and fades in when work starts, and closes and fades out when the work is over:
 //! nothing in the bar jumps aside. With reduced motion the room opens at once and only
 //! the fade remains. A chip whose work can be stopped stops it on a click; its tooltip
@@ -22,7 +22,7 @@ use crate::{
     tint::Palette,
 };
 
-/// The width of the chip when shown: fixed, so that changing numbers never move it.
+/// The full width of the chip, independent of the changing numbers.
 pub const CHIP_WIDTH: f32 = 156.0;
 const PROGRESS: Motion = Motion { moves: true, ..Motion::FADE };
 
@@ -114,19 +114,19 @@ impl ChipSlot {
             || self.detail.is_animating(now)
     }
 
-    /// Room to reserve beside or below the seek bar.
+    /// Room to reserve beside the seek bar.
     pub(crate) fn room(&self, now: Time) -> f32 {
         self.reveal.room(now)
     }
 
     /// The bar reserves the room before the chip fades in.
-    pub fn element(&mut self, now: Time, palette: &Palette) -> Option<AnyElement> {
+    pub fn element(&mut self, now: Time, palette: &Palette, width: f32) -> Option<AnyElement> {
         if self.chip.is_some() && self.reveal.is_closed(now) {
             *self = Self::default();
         }
         let chip = self.chip.as_ref()?;
         let opacity = self.reveal.opacity(now);
-        (opacity > 0.0).then(|| chip_element(self, chip, now, opacity, palette))
+        (opacity > 0.0).then(|| chip_element(self, chip, now, opacity, palette, width))
     }
 }
 
@@ -140,8 +140,18 @@ pub(crate) fn chip_surface(palette: &Palette) -> gpui::Div {
 }
 
 /// The chip itself at `opacity`.
-fn chip_element(slot: &ChipSlot, chip: &TaskChip, now: Time, opacity: f32, palette: &Palette) -> AnyElement {
+fn chip_element(
+    slot: &ChipSlot,
+    chip: &TaskChip,
+    now: Time,
+    opacity: f32,
+    palette: &Palette,
+    width: f32,
+) -> AnyElement {
     let fraction = slot.progress.value(now);
+    // Resizing can stop at any width. Keep exactly one readable label at rest.
+    let compact = width < 124.0;
+    let expansion = ((width - 60.0) / 64.0).clamp(0.0, 1.0);
     let (track, filled) = (palette.white(0.16), palette.accent_soft);
     let line = canvas(
         |_, _, _| (),
@@ -162,8 +172,8 @@ fn chip_element(slot: &ChipSlot, chip: &TaskChip, now: Time, opacity: f32, palet
     let mut element = div()
         .id(("task-chip", chip.key))
         .relative()
-        .w(px(CHIP_WIDTH))
-        .h(px(40.0))
+        .w(px(width))
+        .h(px(32.0 + 8.0 * expansion))
         .px(px(10.0))
         .pt(px(5.0))
         .rounded(px(10.0))
@@ -171,25 +181,48 @@ fn chip_element(slot: &ChipSlot, chip: &TaskChip, now: Time, opacity: f32, palet
         .flex()
         .flex_col()
         .child(chip_surface(palette).absolute().inset_0().rounded(px(10.0)))
-        .child(
-            div()
-                .truncate()
-                .text_size(px(11.0))
-                .line_height(px(text::SMALL.line - 2.0))
-                .font_features(tabular())
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(palette.text)
-                .child(slot.label.element(now)),
-        )
-        .child(
-            div()
-                .truncate()
-                .text_size(px(10.5))
-                .line_height(px(14.0))
-                .font_features(tabular())
-                .text_color(palette.text_2)
-                .child(slot.detail.element(now)),
-        )
+        .when(compact, |chip_box| {
+            let percent = match chip.fraction {
+                Some(value) if value.is_finite() => format!("{}%", (value.clamp(0.0, 1.0) * 100.0) as u8),
+                _ => "…".into(),
+            };
+            chip_box.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .pb(px(4.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .font_features(tabular())
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(11.0))
+                    .text_color(palette.accent_soft)
+                    .child(percent),
+            )
+        })
+        .when(!compact, |chip_box| {
+            chip_box
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(11.0))
+                        .line_height(px(text::SMALL.line - 2.0))
+                        .font_features(tabular())
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(palette.text)
+                        .child(slot.label.element(now)),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(10.5))
+                        .line_height(px(14.0))
+                        .font_features(tabular())
+                        .text_color(palette.text_2)
+                        .child(slot.detail.element(now)),
+                )
+        })
         .child(line);
     if !slot.reveal.wanted() || opacity <= 0.0 {
         return element.into_any_element();

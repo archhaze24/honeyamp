@@ -707,7 +707,8 @@ impl PlayerBar {
         let total = SharedString::from(format::duration(duration));
         let time_size = 11.5;
         // Restore spacing gradually after the title reappears.
-        let room = ((width - 620.0) / 80.0).clamp(0.0, 1.0);
+        let task_room = self.task.room(now);
+        let room = span(width, 620.0, 700.0) * (1.0 - task_room * (1.0 - span(width, 800.0, 950.0)));
         let time_pad = px(6.0 + 3.0 * room);
         // Changing the waveform width resamples its bars and interrupts their height
         // animation. Let each chip grow inside a fixed slot instead.
@@ -861,13 +862,12 @@ impl PlayerBar {
             .child(skip("previous", Icon::Previous, PlayerBarEvent::Previous, window, cx))
             .child(play)
             .child(skip("next", Icon::Next, PlayerBarEvent::Next, window, cx).justify_end());
-        let room = self.task.room(now);
-        let side = span(width, 740.0, 920.0);
-        let below = room * (1.0 - span(width, 920.0, 1000.0));
+        let task_width = 44.0 + (CHIP_WIDTH - 44.0) * span(width, 840.0, 1000.0);
+        let reserved = task_room * (task_width + 4.0 + (AUX_GAP - 4.0) * span(width, 760.0, 960.0));
         let waveform = div()
             .flex_1()
             .min_w(px(40.0))
-            .h(px(56.0 - 24.0 * below))
+            .h(px(56.0))
             .child(self.waveform.clone().cached(StyleRefinement::default().size_full()));
 
         // ---- work in the background, spectrum, format, volume --------------------
@@ -875,31 +875,21 @@ impl PlayerBar {
         if self.task.is_animating(now) {
             crate::debug::animate(window, cx, "task chip");
         }
-        // Keep the command to stop a build accessible at the minimum width.
-        // On resize, first slide the chip sideways below the seek bar, then
-        // lift it into the space reserved on the right.
-        let mut seek = div().flex_1().min_w(px(CHIP_WIDTH)).relative().h(px(76.0)).child(
+        // Let metadata give way before either time or the task button overlaps the waveform.
+        let mut seek = div().flex_1().min_w(slot * 2.0 + px(40.0 + reserved)).relative().h(px(76.0)).child(
             div()
                 .absolute()
                 .left_0()
-                .right(px(room * side * (CHIP_WIDTH + AUX_GAP)))
-                .top(px(10.0 * (1.0 - below)))
+                .right(px(reserved))
+                .top(px(10.0))
                 .flex()
                 .items_center()
                 .child(time_chip(elapsed.into(), elapsed_color))
                 .child(waveform)
                 .child(time_chip(total.clone(), palette.text_2)),
         );
-        if let Some(chip) = self.task.element(now, &palette) {
-            let align = (1.0 + side) * 0.5;
-            seek = seek.child(
-                div()
-                    .absolute()
-                    .left(gpui::relative(align))
-                    .ml(px(-align * CHIP_WIDTH))
-                    .top(px(18.0 + 18.0 * below))
-                    .child(chip),
-            );
+        if let Some(chip) = self.task.element(now, &palette, task_width) {
+            seek = seek.child(div().absolute().right_0().top_0().bottom_0().flex().items_center().child(chip));
         }
         if let Some(slot) = &self.meter_bounds {
             slot.set(None);
