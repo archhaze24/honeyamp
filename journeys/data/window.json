@@ -1,0 +1,781 @@
+{
+  "title": "Window and focus",
+  "summary": "Panels, focus, shortcuts, window size and background playback.",
+  "nodes": [
+    {
+      "id": "window-area-1",
+      "box": [-1955, -28, 1802, 2034],
+      "group": "1   Panels and focus"
+    },
+    {
+      "id": "window-area-2",
+      "box": [-35, -28, 1162, 2034],
+      "group": "2   Window and hints"
+    },
+    {
+      "id": "window-area-3",
+      "box": [1245, -28, 1802, 954],
+      "group": "3   System"
+    },
+    {
+      "id": "window-area-4",
+      "box": [1245, 1052, 1162, 1494],
+      "group": "4   Background operation"
+    },
+    {
+      "id": "window",
+      "box": [-238, -767, 900, 270],
+      "color": "2",
+      "header": "window"
+    },
+    {
+      "id": "window-main",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "text": "### Main window\n\nThe user presses `Esc` in the side panel to return to the grid.\n\n**Response**　The library regains focus. Navigation commands move through the grid again.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "W01",
+      "box": [-640, 0, 452, 358],
+      "title": "Cycle focus",
+      "trigger": "The user presses Tab or Shift+Tab.",
+      "state": "Grid, queue or left panel.",
+      "response": "Focus cycles through the grid, queue and left panel. The active panel has a brighter border.",
+      "check": "Changing panes clears marks. Esc from a panel returns to the grid.",
+      "keys": "Tab · Shift+Tab",
+      "commands": [
+        "focus-next",
+        "focus-previous"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
+      "clips": [
+        "window-tab.gif",
+        "window-focus.gif"
+      ]
+    },
+    {
+      "id": "W02",
+      "box": [-1280, 0, 452, 358],
+      "title": "Move focus by direction",
+      "trigger": "The user holds Ctrl and presses H, L, J or K.",
+      "state": "Main window.",
+      "response": "The focus ring appears in the left panel, queue or center of the window.",
+      "check": "The `gq` and `gl` shortcuts also locate the current song and lyric line respectively.",
+      "keys": "Ctrl+H/L · Ctrl+J/K",
+      "commands": [
+        "focus",
+        "goto-lyrics",
+        "goto-queue"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
+      "clips": [
+        "window-tab.gif",
+        "window-focus.gif"
+      ]
+    },
+    {
+      "id": "W03",
+      "box": [-1280, 540, 452, 358],
+      "color": "5",
+      "title": "Toggle a side panel",
+      "trigger": "The user toggles a side panel in a wide window.",
+      "state": "Wide window.",
+      "response": "The panel slides and the grid changes width.",
+      "check": "Toggling again reverses the motion and keeps the selected tab.",
+      "keys": ",h · ,l",
+      "commands": [
+        "toggle-panel"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
+      "clips": [
+        "window-panel.gif",
+        "window-right.gif"
+      ]
+    },
+    {
+      "id": "W04",
+      "box": [-1280, 1080, 452, 358],
+      "color": "6",
+      "title": "Panels in narrow windows",
+      "trigger": "The user opens the queue or lyrics in a narrow window.",
+      "state": "Narrow window.",
+      "response": "The panel covers the grid and takes focus. Esc clears marks first, then returns to the grid.",
+      "check": "Search and tab changes also bring the grid back.",
+      "keys": "Esc",
+      "commands": [
+        "close",
+        "toggle-panel"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
+      "see": [
+        "queue"
+      ],
+      "clips": [
+        "window-narrow.gif",
+        "replay-pointer-resize.gif",
+        "replay-pointer-resize-reduced.gif"
+      ]
+    },
+    {
+      "id": "W05",
+      "box": [-1920, 540, 452, 358],
+      "color": "4",
+      "title": "Switch layouts",
+      "trigger": "The user resizes the window with the left panel open.",
+      "state": "Wide window with music and the left panel open.",
+      "response": "Lyrics fill the screen. The old controls fade out before the new ones appear.",
+      "check": "Widening the window restores keyboard focus to the previous pane.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
+      "see": [
+        "lyrics"
+      ],
+      "clips": [
+        "bar-compact.gif",
+        "replay-pointer-resize.gif",
+        "replay-pointer-resize-reduced.gif",
+        "window-expand.gif"
+      ]
+    },
+    {
+      "id": "W06",
+      "box": [-640, 1080, 452, 358],
+      "color": "4",
+      "title": "Hidden tabs",
+      "trigger": "The user opens More and chooses a hidden tab.",
+      "state": "Tabs overflow the window.",
+      "response": "The highlight moves to the selected item. The grid updates on selection.",
+      "check": "Esc cancels. The `gt` and `gT` shortcuts cycle through all tabs.",
+      "keys": "More → Enter",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
+      "clips": [
+        "window-more.gif"
+      ]
+    },
+    {
+      "id": "W07",
+      "box": [0, 540, 452, 358],
+      "color": "5",
+      "title": "Window menu",
+      "trigger": "The user clicks ⋯ to the right of the tabs.",
+      "state": "Main window.",
+      "response": "The menu offers search, settings, files and help.",
+      "check": "Home and End highlight the first and last items. Esc closes the menu.",
+      "keys": "⋯ · Home · End",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus",
+      "clips": [
+        "window-menu.gif"
+      ]
+    },
+    {
+      "id": "W08",
+      "box": [-640, 540, 452, 358],
+      "color": "6",
+      "title": "Context menu",
+      "trigger": "The user presses Shift+F10 on a tile, row or heading.",
+      "state": "Row, tile or heading.",
+      "response": "The menu highlight follows the pointer or keyboard. Enter runs the command and Esc closes the menu.",
+      "check": "Shift+F10 also opens the menu in search results.",
+      "keys": "Shift+F10 → j k → Enter",
+      "commands": [
+        "context-menu"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus",
+      "clips": [
+        "grid-menu.gif"
+      ]
+    },
+    {
+      "id": "W09",
+      "box": [0, 1080, 452, 358],
+      "color": "5",
+      "title": "Shortcut hints",
+      "trigger": "The user presses `g` or a comma and pauses.",
+      "state": "Keyboard navigation.",
+      "response": "A list of possible second keys fades in at the bottom.",
+      "check": "The second key completes the sequence. Esc cancels it.",
+      "keys": "g · ,",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences",
+      "clips": [
+        "window-prefix.gif"
+      ]
+    },
+    {
+      "id": "W10",
+      "box": [-640, 1620, 452, 358],
+      "color": "4",
+      "title": "Command count",
+      "trigger": "The user types `5j`.",
+      "state": "Before a command.",
+      "response": "The cursor moves down five rows. Esc before `j` clears the count.",
+      "check": "Esc cancels incomplete sequences. Non-Latin layouts use the physical key position.",
+      "keys": "5j",
+      "commands": [
+        "move"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences"
+    },
+    {
+      "id": "W11",
+      "box": [640, 540, 452, 358],
+      "color": "4",
+      "title": "About the player",
+      "trigger": "The user opens About from the window menu or enters `:about`.",
+      "state": "⋯ menu or command palette.",
+      "response": "A version card appears with a glowing logo.",
+      "check": "Esc returns to the window.",
+      "keys": ":about · Esc",
+      "commands": [
+        "about"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app",
+      "clips": [
+        "window-about.gif"
+      ]
+    },
+    {
+      "id": "W12",
+      "box": [0, 1620, 452, 358],
+      "color": "4",
+      "title": "Diagnostics",
+      "trigger": "The user enters `:debug`.",
+      "state": "Main window.",
+      "response": "The panel updates frame time, CPU usage and memory usage four times per second.",
+      "check": "Repeating `:debug` hides the panel.",
+      "keys": ",D · :debug",
+      "commands": [
+        "debug"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay",
+      "clips": [
+        "window-debug.gif"
+      ]
+    },
+    {
+      "id": "W13",
+      "box": [640, 0, 452, 358],
+      "title": "Window size and position",
+      "trigger": "The user drags the title bar or window edge or double clicks the title bar.",
+      "state": "Desktop.",
+      "response": "The system moves or resizes the window and the grid reflows. The desktop determines whether a double click maximizes the window.",
+      "check": "On Wayland the compositor controls placement. Windows offers snap layouts.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11"
+    },
+    {
+      "id": "W14",
+      "box": [1280, 0, 452, 358],
+      "color": "4",
+      "title": "Full screen",
+      "trigger": "The user switches the app to full screen.",
+      "state": "App window.",
+      "response": "The system expands the window and the grid resizes.",
+      "check": "Repeating the shortcut restores windowed mode. The `f` key opens lyrics separately.",
+      "keys": "Ctrl+⌘+F / F11",
+      "commands": [
+        "toggle-fullscreen"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window"
+    },
+    {
+      "id": "window-mac",
+      "box": [1920, 0, 452, 358],
+      "color": "5",
+      "text": "### macOS menu bar\n\nThe user opens the honeyamp menu in the macOS menu bar.\n\n**Response**　The system lists application commands and shortcuts."
+    },
+    {
+      "id": "W15",
+      "box": [1920, 540, 452, 358],
+      "color": "2",
+      "title": "Hide on macOS",
+      "trigger": "The user presses Cmd+M or Cmd+H.",
+      "state": "macOS.",
+      "response": "macOS minimizes the window or hides the app.",
+      "check": "The user brings the app back through the Dock or window switcher.",
+      "keys": "⌘+M · ⌘+H",
+      "commands": [
+        "hide",
+        "minimize"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts"
+    },
+    {
+      "id": "W16",
+      "box": [1280, 540, 452, 358],
+      "color": "5",
+      "title": "Close the window",
+      "trigger": "The user closes the window with the mouse or keyboard.",
+      "state": "Main window.",
+      "response": "The window disappears. The player runs in the background. On macOS the menu bar icon stays visible.",
+      "check": "The icon menu or another run of `honeyamp` restores the window.",
+      "keys": "⌘/Ctrl+W",
+      "commands": [
+        "close-window",
+        "show-window"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window"
+    },
+    {
+      "id": "W17",
+      "box": [1280, 1080, 452, 358],
+      "title": "Mini player",
+      "trigger": "The user clicks the tray or menu bar icon.",
+      "state": "macOS menu bar or system tray.",
+      "response": "Space toggles playback and the arrow keys change tracks. Esc cancels a seek while dragging or closes the panel otherwise.",
+      "check": "With the mouse button held down, Esc cancels the seek and leaves the panel open. After the user releases the button, a second Esc closes the panel.",
+      "keys": "Click · Space · ← → · Esc",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon",
+      "clips": [
+        "window-tray.gif",
+        "tray-cancel.gif",
+        "window-tray-seek.gif"
+      ]
+    },
+    {
+      "id": "W18",
+      "box": [1280, 1620, 452, 358],
+      "color": "5",
+      "title": "Icon menu",
+      "trigger": "The user clicks the app icon with the right or middle mouse button.",
+      "state": "App icon.",
+      "response": "The right button opens the system menu. The middle button toggles playback and updates the playback icon.",
+      "check": "Some desktops lack this menu. Ctrl+click also works on macOS.",
+      "keys": "Right or middle mouse button",
+      "commands": [
+        "play-pause"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-icon"
+    },
+    {
+      "id": "W19",
+      "box": [1280, 2160, 452, 358],
+      "color": "4",
+      "title": "Launch at login",
+      "trigger": "The user enables launch at login in the menu or enters `:launch-at-login on`.",
+      "state": "System menu or command palette.",
+      "response": "A check mark appears. At the next login the player starts in the background and the icon appears.",
+      "check": "The command `:launch-at-login off` disables automatic startup.",
+      "keys": ":launch-at-login on",
+      "commands": [
+        "launch-at-login"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app"
+    },
+    {
+      "id": "W20",
+      "box": [2560, 0, 452, 358],
+      "color": "6",
+      "title": "macOS menu commands",
+      "trigger": "The user chooses an item in File, Edit, View, Controls, Window or Help.",
+      "state": "macOS.",
+      "response": "A service hides folder actions and the random album command. Search, filter and Play Next stay available.",
+      "check": "Does the menu change when the user switches sources? After `reload-config`, do the new shortcuts appear and does the selected command run once?",
+      "commands": [
+        "reload-config"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts"
+    },
+    {
+      "id": "W21",
+      "box": [1920, 1080, 452, 358],
+      "color": "4",
+      "title": "System media controls",
+      "trigger": "The user presses a media key or selects a command in the system panel.",
+      "state": "System media controls.",
+      "response": "The player changes the track, playback state or position. The system updates its playback indicators.",
+      "check": "Another app can intercept a media key it already uses.",
+      "keys": "Media key",
+      "commands": [
+        "next",
+        "play-pause",
+        "previous"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#global-hotkeys-and-media-keys",
+      "see": [
+        "playback"
+      ]
+    },
+    {
+      "id": "W22",
+      "box": [1920, 1620, 452, 358],
+      "color": "2",
+      "title": "Quit and restore playback",
+      "trigger": "The user chooses Quit or runs `honeyamp quit`.",
+      "state": "Window, app icon or terminal.",
+      "response": "Audio stops. The window and icon disappear. On restart the current track returns paused. If the drive is offline and the library cache has the track, Play keeps its position.",
+      "check": "After the user reconnects the drive and rescans, Play resumes at the saved position. If the library lacks more than half the queued tracks, restoration waits for the next scan. Restarting clears undo history.",
+      "keys": "⌘/Ctrl+Q",
+      "commands": [
+        "quit"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window"
+    },
+    {
+      "id": "window-show",
+      "box": [640, 1620, 452, 358],
+      "color": "4",
+      "text": "### Restore the window\n\nThe user selects the show command in the icon menu or runs `honeyamp show`.\n\n**Response**　The player running in the background shows its main window again.\n\n[[automation.canvas|Command line and API]]"
+    },
+    {
+      "id": "W23",
+      "box": [640, 1080, 452, 358],
+      "color": "4",
+      "title": "Return from the background",
+      "trigger": "The user shows the player from the Dock or tray or runs `honeyamp show`.",
+      "state": "Main window closed.",
+      "response": "The player restores the active service tab independently of the local grid.",
+      "check": "An explicit tab in the command takes precedence. The `view` command numbers tabs starting at 1.",
+      "keys": "honeyamp show",
+      "commands": [
+        "show-window"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2963",
+      "see": [
+        "yandex"
+      ],
+      "clips": [
+        "svc-reopen.gif"
+      ]
+    },
+    {
+      "id": "window-motion",
+      "box": [878, -713, 520, 270],
+      "color": "6",
+      "text": "### Motion · W23\n\nThe user closes and reopens Home in the Orbit service.\n\n[Watch](media:svc-reopen.gif)"
+    },
+    {
+      "id": "window-preview",
+      "box": [1570, -735, 600, 314],
+      "clip": "svc-reopen.gif"
+    },
+    {
+      "id": "window-clip-bar-compact",
+      "box": [-1920, 1080, 452, 358],
+      "clip": "bar-compact.gif"
+    },
+    {
+      "id": "window-clip-window-tab",
+      "box": [-1920, 0, 452, 358],
+      "clip": "window-tab.gif"
+    }
+  ],
+  "edges": [
+    {
+      "id": "window-enter",
+      "fromNode": "window",
+      "toNode": "window-main",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "2"
+    },
+    {
+      "id": "e-window-main-W01",
+      "fromNode": "window-main",
+      "toNode": "W01",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Tab"
+    },
+    {
+      "id": "e-W01-W02",
+      "fromNode": "W01",
+      "toNode": "W02",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Ctrl+H/L"
+    },
+    {
+      "id": "e-W02-W03",
+      "fromNode": "W02",
+      "toNode": "W03",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": ",h"
+    },
+    {
+      "id": "e-W03-W05",
+      "fromNode": "W03",
+      "toNode": "W05",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Width"
+    },
+    {
+      "id": "e-W03-W04",
+      "fromNode": "W03",
+      "toNode": "W04",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Esc"
+    },
+    {
+      "id": "e-W04-W06",
+      "fromNode": "W04",
+      "toNode": "W06",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Esc",
+      "color": "4"
+    },
+    {
+      "id": "e-W06-W08",
+      "fromNode": "W06",
+      "toNode": "W08",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "6",
+      "label": "Shift+F10"
+    },
+    {
+      "id": "e-W08-W01",
+      "fromNode": "W08",
+      "toNode": "W01",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-window-main-W07",
+      "fromNode": "window-main",
+      "toNode": "W07",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "⋯"
+    },
+    {
+      "id": "e-W07-W11",
+      "fromNode": "W07",
+      "toNode": "W11",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": ":about"
+    },
+    {
+      "id": "e-W07-W09",
+      "fromNode": "W07",
+      "toNode": "W09",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-W09-W10",
+      "fromNode": "W09",
+      "toNode": "W10",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Count",
+      "color": "4"
+    },
+    {
+      "id": "e-W09-W12",
+      "fromNode": "W09",
+      "toNode": "W12",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Comma",
+      "color": "4"
+    },
+    {
+      "id": "e-W10-W06",
+      "fromNode": "W10",
+      "toNode": "W06",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Tabs",
+      "color": "4"
+    },
+    {
+      "id": "e-window-main-W13",
+      "fromNode": "window-main",
+      "toNode": "W13",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Drag"
+    },
+    {
+      "id": "e-W13-W14",
+      "fromNode": "W13",
+      "toNode": "W14",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "⌃⌘F / F11"
+    },
+    {
+      "id": "e-W14-window-mac",
+      "fromNode": "W14",
+      "toNode": "window-mac",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "macOS",
+      "color": "5"
+    },
+    {
+      "id": "e-window-mac-W20",
+      "fromNode": "window-mac",
+      "toNode": "W20",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Menu item"
+    },
+    {
+      "id": "e-window-mac-W15",
+      "fromNode": "window-mac",
+      "toNode": "W15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "⌘+M"
+    },
+    {
+      "id": "e-W15-W16",
+      "fromNode": "W15",
+      "toNode": "W16",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Dock",
+      "color": "5"
+    },
+    {
+      "id": "e-W14-W16",
+      "fromNode": "W14",
+      "toNode": "W16",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "In window",
+      "color": "5"
+    },
+    {
+      "id": "e-W16-W17",
+      "fromNode": "W16",
+      "toNode": "W17",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Icon"
+    },
+    {
+      "id": "e-W17-W18",
+      "fromNode": "W17",
+      "toNode": "W18",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Esc",
+      "color": "5"
+    },
+    {
+      "id": "e-W17-W21",
+      "fromNode": "W17",
+      "toNode": "W21",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Media key"
+    },
+    {
+      "id": "e-W18-W19",
+      "fromNode": "W18",
+      "toNode": "W19",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Autostart"
+    },
+    {
+      "id": "e-W18-W22",
+      "fromNode": "W18",
+      "toNode": "W22",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Quit",
+      "color": "2"
+    },
+    {
+      "id": "e-W18-window-show",
+      "fromNode": "W18",
+      "toNode": "window-show",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Show"
+    },
+    {
+      "id": "e-W23-W11",
+      "fromNode": "W23",
+      "toNode": "W11",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": ":about",
+      "color": "4"
+    },
+    {
+      "id": "e-W16-W23",
+      "fromNode": "W16",
+      "toNode": "W23",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Display",
+      "color": "4"
+    },
+    {
+      "id": "e-window-show-W23",
+      "fromNode": "window-show",
+      "toNode": "W23",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Display"
+    },
+    {
+      "id": "window-motion-go",
+      "fromNode": "window",
+      "fromSide": "right",
+      "toNode": "window-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "window-motion-see",
+      "fromNode": "window-motion",
+      "fromSide": "right",
+      "toNode": "window-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "window-clip-bar-compact-link",
+      "fromNode": "W05",
+      "fromSide": "bottom",
+      "toNode": "window-clip-bar-compact",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "window-clip-window-tab-link",
+      "fromNode": "W02",
+      "fromSide": "left",
+      "toNode": "window-clip-window-tab",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

@@ -1,0 +1,479 @@
+# Library
+
+[Journeys](README.md) · [Routes](routes.md) · [Keys](keys.md) · [Commands](commands.md) · [Motion](motion.md) · [Guide](guide.md)
+
+Grid navigation, albums, groups, filters and links between views.
+
+[Open the map](library.canvas)
+
+### B01
+
+**Switch tabs**
+
+`gt · gT · ⌘/Alt + number`
+
+**Start** Library grid.
+
+**Event** The user clicks a tab or selects it by number.
+
+**Response** The header marker moves to the selected tab and its grid appears.
+
+**Check** Settings control tab order. 3gt selects the third tab.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/views.rs#L196) · [next-view](commands.md#next-view) · [previous-view](commands.md#previous-view) · [view](commands.md#view) · [Route 09](routes.md#route-09) · [Route 14](routes.md#route-14)
+
+- GIF · [The grid switches between albums, artists and years](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-tabs.gif)
+
+### B02
+
+**Jump to a view**
+
+`ga · gr · gy · gn · gs · gd · gh`
+
+**Start** Any pane.
+
+**Event** The user presses g and a view letter.
+
+**Response** The player opens albums, artists, years, genres, playlists, new releases or history.
+
+**Check** The g key shows available destinations. Services have different destinations.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/views.rs#L196) · [view](commands.md#view)
+
+- GIF · [The grid switches between albums, artists and years](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-tabs.gif)
+
+### B03
+
+**Move the grid cursor**
+
+`← ↑ ↓ → · h j k l`
+
+**Start** Library grid.
+
+**Event** The user presses a direction key, optionally after a count.
+
+**Response** The outline moves one tile or the specified distance. The grid scrolls with it.
+
+**Check** Other panes have their own bindings. Ctrl+J returns to the grid.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2019) · [move](commands.md#move) · [Route 04](routes.md#route-04) · [Route 05](routes.md#route-05)
+
+- GIF · [The cursor moves and the grid scrolls half a page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif)
+- GIF · [Hovering over a tile highlights its title](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-hover.gif)
+
+### B04
+
+**Scroll the grid**
+
+`gg / Home · G / End · PgUp/Dn · Ctrl+U/D · zz`
+
+**Start** Library grid.
+
+**Event** The user jumps to either end or moves by a page or half a page.
+
+**Response** The cursor and grid move together.
+
+**Check** After manual scrolling, zz brings the cursor back into view.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063) · [bottom](commands.md#bottom) · [half-page](commands.md#half-page) · [page](commands.md#page) · [scroll-to-cursor](commands.md#scroll-to-cursor) · [top](commands.md#top)
+
+- GIF · [The grid scrolls to the end and back to the start](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-jump.gif)
+- GIF · [The cursor moves and the grid scrolls half a page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif)
+
+### B05
+
+**Jump by letter**
+
+`Click a letter`
+
+**Start** Items sorted by name.
+
+**Event** The user clicks a letter in the index.
+
+**Response** The grid jumps to the section start. The index marker follows scrolling.
+
+**Check** Filtering hides the index. Clearing the filter highlights the correct letter immediately.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L804)
+
+- GIF · [Letters in the index light up under the pointer](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-index.gif)
+- GIF · [Backspace restores the covers and alphabet index](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-clear.gif)
+- GIF · [The alphabet index on the right jumps to a letter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-letter.gif)
+
+### B06
+
+**Reveal the cursor**
+
+`Enter · p · a · i · v`
+
+**Start** No marked tiles.
+
+**Event** The user invokes a tile action with the cursor out of view.
+
+**Response** The first press reveals the target. A second press performs the action.
+
+**Check** The user releases the key between presses. Both v and V reveal the cursor even with marks.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1577) · [scroll-to-cursor](commands.md#scroll-to-cursor)
+
+- GIF · [The zz and p shortcuts bring the selected cover back into view](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-cursor.gif)
+
+### B07
+
+**Resize covers**
+
+`⌘/Ctrl + = · − · 0`
+
+**Start** Cover grid.
+
+**Event** The user changes cover size or resets it to 100%.
+
+**Response** Covers may overlap as the column count changes. Reversing starts from the current positions.
+
+**Check** Do tiles return to their places if the user reverses midway? The :ui-scale command scales the entire interface.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2820) · [zoom](commands.md#zoom)
+
+- GIF · [The grid adjusts its columns as covers resize](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-zoom.gif)
+- GIF · [The zoom reverses as the grid reaches two columns](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/zoom-reversal.gif)
+
+### B08
+
+**Open an album**
+
+`Enter · Esc`
+
+**Start** Collapsed album.
+
+**Event** The user clicks a closed cover or presses Enter.
+
+**Response** The grid opens below the row. The cover, heading and track rows fade in.
+
+**Check** Esc collapses the album. Enter opens it even with marks.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2870) · [open](commands.md#open) · [Route 01](routes.md#route-01) · [Route 02](routes.md#route-02) · [Route 09](routes.md#route-09)
+
+- GIF · [The album panel expands and collapses](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-open.gif)
+- GIF · [A click switches albums and another switches back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums.gif)
+- GIF · [The album changes with reduced motion enabled](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums-reduced.gif)
+- GIF · [The open album disappears when the filter excludes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-exclude.gif)
+
+### B09
+
+**Switch albums**
+
+`Click a cover`
+
+**Start** Open album.
+
+**Event** The user selects a neighboring cover in the same row.
+
+**Response** The panel color changes as the pointer moves. Reversing starts from the visible color. A delay remains inside groups.
+
+**Check** Height and contents follow the album. Hidden rows ignore clicks. Clicking again closes the panel.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3434) · [close](commands.md#close) · [open](commands.md#open)
+
+- GIF · [The album panel switches covers in the same row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-other.gif)
+- GIF · [A click switches albums and another switches back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums.gif)
+- GIF · [The album changes with reduced motion enabled](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums-reduced.gif)
+
+### B10
+
+**Start at a track**
+
+`Enter`
+
+**Start** Open album without marks.
+
+**Event** The user selects a track and presses Enter or clicks its row.
+
+**Response** The player queues the album and starts at that track.
+
+**Check** The u key restores the previous queue. With marks, Enter closes the album. Clicking plays the track and clears marks.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2820) · [activate](commands.md#activate) · [Playback and audio](playback.md) · [Route 02](routes.md#route-02) · [Route 09](routes.md#route-09)
+
+- GIF · [The cursor moves from the cover through the track rows](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-tracks.gif)
+
+### B11
+
+**Play an album**
+
+`p · Shift+Enter`
+
+**Start** Album cover.
+
+**Event** The user double-clicks a cover or presses p.
+
+**Response** The album replaces the queue. Track shuffle starts with a random song. Other modes start with the first.
+
+**Check** With marks, p and Shift+Enter play the marked items. The u key restores the previous queue.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2820) · [play-album](commands.md#play-album) · [play-selection](commands.md#play-selection) · [Playback and audio](playback.md) · [Route 01](routes.md#route-01) · [Route 14](routes.md#route-14)
+
+- GIF · [Playing the next album replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-replace.gif)
+
+### B12
+
+**Expand a group**
+
+`Enter`
+
+**Start** Group tile.
+
+**Event** The user presses Enter on an artist, year or genre.
+
+**Response** Album covers appear inside the group. Opening an album adds its track panel.
+
+**Check** Esc closes one level at a time.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2870) · [close](commands.md#close) · [open](commands.md#open)
+
+- GIF · [A group expands into a row of covers](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-group.gif)
+- GIF · [An album opens inside a group and each level closes in turn](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-nested.gif)
+
+### B13
+
+**Play a group**
+
+`Shift+Enter`
+
+**Start** Group without marks.
+
+**Event** The user presses Shift+Enter on a group.
+
+**Response** The group's albums replace the queue and playback starts.
+
+**Check** The u key restores previous playback.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063) · [play-selection](commands.md#play-selection) · [Queue](queue.md)
+
+### B14
+
+**Show artist photos**
+
+**Start** Artists view.
+
+**Event** The user enables artist photos in settings.
+
+**Response** Each photo replaces the cover collage on its tile once it loads.
+
+**Check** Tiles keep their covers if no photo exists. Cached photos work offline.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2328) · [artist-pictures](commands.md#artist-pictures) · [Settings](settings.md)
+
+### B15
+
+**Inspect tag issues**
+
+`!`
+
+**Start** Cover with a warning.
+
+**Event** The user presses ! or clicks the warning icon.
+
+**Response** A list of tag issues appears above the tile.
+
+**Check** Esc or ! closes the list. The user refreshes the library after fixing files.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1453) · [tag-warnings](commands.md#tag-warnings) · [Files and history](files.md)
+
+- GIF · [Tag warnings appear above the album tile](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-warning.gif)
+
+### B16
+
+**Open the context menu**
+
+`Shift+F10 · Right-click`
+
+**Start** Tile or track.
+
+**Event** The user opens the menu for a cover or track.
+
+**Response** The menu lists actions for the item or marked selection.
+
+**Check** Esc cancels. Navigation skips unavailable actions.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L511) · [context-menu](commands.md#context-menu) · [Queue](queue.md)
+
+- GIF · [The album menu opens for action selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-menu.gif)
+
+### B17
+
+**Follow a label**
+
+`Enter`
+
+**Start** Open album or left pane.
+
+**Event** The user selects an artist, year or genre in the panel.
+
+**Response** The player opens the corresponding library group.
+
+**Check** A guest artist opens an artist: filter. Either gb or Esc returns to the previous view.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2883) · [activate](commands.md#activate) · [back](commands.md#back)
+
+- GIF · [The artist link opens the artist view and Back restores the album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-link.gif)
+- GIF · [The collapsed genre list responds to hover and click](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-meta.gif)
+
+### B18
+
+**Explore a selected track**
+
+`gca · gcr · gcy · gcn`
+
+**Start** Selected row.
+
+**Event** The user enters a jump command on a track row.
+
+**Response** The player finds that recording's album, artist, year or genre.
+
+**Check** The gb shortcut returns to the original position.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1894) · [goto-cursor](commands.md#goto-cursor)
+
+### B19
+
+**Find the playing source**
+
+`gp · gP · gA · gR · gY · gN`
+
+**Start** Music playing.
+
+**Event** The user presses gp or gP during playback.
+
+**Response** The player locates the source or track. Near the header, the outline glows inward.
+
+**Check** For playlists, gp finds the playlist cover. Esc returns after a source change.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063) · [goto-playing](commands.md#goto-playing) · [goto-playing-track](commands.md#goto-playing-track) · [Route 06](routes.md#route-06)
+
+- GIF · [The grid locates the playing album and selects the current track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-playing.gif)
+
+### B20
+
+**Open an external link**
+
+**Start** Left pane.
+
+**Event** The user clicks the link button on the left.
+
+**Response** The system browser opens the address.
+
+**Check** Missing required tags hide the button. The user switches back to the player afterward.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1166) · [activate](commands.md#activate)
+
+### B21
+
+**Filter a tab**
+
+`/ · ⌘/Ctrl+F`
+
+**Start** Library tab.
+
+**Event** The user types in the filter field.
+
+**Response** Unmatched covers slide behind the side panes. The index disappears and the remaining tiles shift.
+
+**Check** If nothing matches, the user shortens the query. The magnifying glass opens a separate search.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3182) · [filter](commands.md#filter) · [Route 02](routes.md#route-02)
+
+- GIF · [The cover outline pulses when Enter confirms the filter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-filter.gif)
+- GIF · [The open album disappears when the filter excludes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-exclude.gif)
+- GIF · [The collection returns after a filter finds no matches](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-nohit.gif)
+- GIF · [Enter opens the track list for a filtered album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-result.gif)
+
+### B22
+
+**Select a match**
+
+`↑ ↓ · Ctrl+N · Ctrl+P`
+
+**Start** Filter field.
+
+**Event** The user moves the selection while editing the filter.
+
+**Response** The cursor moves between matches. The field keeps keyboard focus.
+
+**Check** Outside the field, :filter-next and :filter-previous move between matches.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1788) · [filter-next](commands.md#filter-next) · [filter-previous](commands.md#filter-previous) · [Route 02](routes.md#route-02)
+
+- GIF · [Arrow keys move between matches before the filter clears](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-match.gif)
+
+### B23
+
+**Apply the filter**
+
+`Enter`
+
+**Start** Filter with matches.
+
+**Event** The user presses Enter in the filter field.
+
+**Response** Focus returns to the grid and the query stays active. The outline pulses below the header.
+
+**Check** Another Enter opens the album. Esc in the grid clears the query.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3155) · [focus](commands.md#focus) · [Route 02](routes.md#route-02)
+
+- GIF · [Enter opens the track list for a filtered album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-result.gif)
+- GIF · [The cover outline pulses when Enter confirms the filter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-filter.gif)
+
+### B24
+
+**Order matches**
+
+`:filter-order view`
+
+**Start** Filtered grid.
+
+**Event** The user chooses the view order.
+
+**Response** Matches follow the tab's sort order instead of relevance.
+
+**Check** The :filter-order command switches orders. The player remembers the choice.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L305) · [filter-order](commands.md#filter-order)
+
+### B25
+
+**Inspect a match**
+
+`Enter`
+
+**Start** Tag or lyrics match.
+
+**Event** The user expands a matching album.
+
+**Response** The reason appears below the title and the player highlights matching tracks.
+
+**Check** For lyrics matches, Cmd+Enter on Mac or Alt+Enter on PC starts at the matching line.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L458) · [play-from-line](commands.md#play-from-line)
+
+- GIF · [Enter opens the track list for a filtered album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-result.gif)
+
+### B26
+
+**Clear the filter**
+
+`× · :filter-clear`
+
+**Start** Filter field or results.
+
+**Event** The user erases the query or clicks ×.
+
+**Response** Covers slide back from behind the panes. The index highlights the correct letter without flashing #.
+
+**Check** Esc closes the album first, then clears the filter.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3168) · [close](commands.md#close) · [filter-clear](commands.md#filter-clear) · [Route 02](routes.md#route-02)
+
+- GIF · [Backspace restores the covers and alphabet index](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-clear.gif)
+- GIF · [The open album disappears when the filter excludes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-exclude.gif)
+- GIF · [The collection returns after a filter finds no matches](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-nohit.gif)

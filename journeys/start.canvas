@@ -1,0 +1,611 @@
+{
+  "nodes": [
+    {
+      "id": "start-area-1",
+      "type": "group",
+      "x": -35,
+      "y": -28,
+      "width": 1802,
+      "height": 1494,
+      "label": "1   Installation and introduction"
+    },
+    {
+      "id": "start-area-2",
+      "type": "group",
+      "x": 1885,
+      "y": 512,
+      "width": 1802,
+      "height": 954,
+      "label": "2   Setup"
+    },
+    {
+      "id": "start-area-3",
+      "type": "group",
+      "x": 1885,
+      "y": 1592,
+      "width": 1802,
+      "height": 954,
+      "label": "3   First song"
+    },
+    {
+      "id": "start",
+      "type": "text",
+      "x": -238,
+      "y": -767,
+      "width": 900,
+      "height": 270,
+      "color": "5",
+      "text": "# First launch\n\nInstallation, setup, permissions and the first track.\n\n▶ opens a recording. ◌ marks motion without a recording.\n\n[[00-honeyamp.canvas|Overview]] · [[start|Events]] · [[keys|Keys]] · [[motion|Motion]]"
+    },
+    {
+      "id": "start-begin",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Install or update\n\nThe user selects a build for their operating system.\n\n**Response**　The installer or archive provides the app. The profile lives separately."
+    },
+    {
+      "id": "A08",
+      "type": "text",
+      "x": 640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Install on macOS\n\nThe user installs the player with Homebrew or copies it from a DMG.\n\n**Response** The player is ready to launch. The build depends on the processor.\n\n[[start#A08|A08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#macos)"
+    },
+    {
+      "id": "A09",
+      "type": "text",
+      "x": 640,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "text": "### Install on Linux\n\nThe user installs the Flatpak or extracts the archive.\n\n**Response** The player starts from the application menu or terminal.\n\n[[start#A09|A09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux)"
+    },
+    {
+      "id": "A10",
+      "type": "text",
+      "x": 640,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "text": "### Install on Windows\n\nThe user extracts the build and opens `honeyamp.exe`.\n\n**Response** Windows starts the player from the selected folder.\n\n[[start#A10|A10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#windows)"
+    },
+    {
+      "id": "A01",
+      "type": "text",
+      "x": 1280,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### First launch\n\nThe user starts the player for the first time without a configured profile.\n\n**Response** The welcome screen appears. A glow builds behind the icon and the setup wizard opens.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-open.gif) · [[start#A01|A01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L629) · [[routes#Route 01|↗01]]"
+    },
+    {
+      "id": "A02",
+      "type": "text",
+      "x": 1920,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Choose a language\n\n`g → / → ↑ ↓ → Enter`\n\nThe user filters languages by code or name and confirms a choice.\n\n**Response** The language changes immediately. With no matches, the arrow keys, Enter and Tab keep focus in the search field.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-language.gif) · [[start#A02|A02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L343) · [[routes#Route 01|↗01]]"
+    },
+    {
+      "id": "A03",
+      "type": "text",
+      "x": 2560,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Music folders\n\nThe user selects folders in the system dialog.\n\n**Response** The player saves the paths and starts reading files in the background. The folder list updates.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-library.gif) · [[start#A03|A03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L172) · [[files.canvas|Files and history]] · [[routes#Route 01|↗01]]"
+    },
+    {
+      "id": "A04",
+      "type": "text",
+      "x": 3200,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Network permissions\n\nThe user changes permissions for network access, lyrics and photos.\n\n**Response** The switches update. Network access alone does not enable every request.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-network.gif) · [[start#A04|A04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L301) · [[settings.canvas|Settings]] · [[routes#Route 01|↗01]]"
+    },
+    {
+      "id": "A05",
+      "type": "text",
+      "x": 3200,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Enter the library\n\nThe user confirms the final setup step.\n\n**Response** The wizard closes. Covers appear in the grid as the player reads files.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-ready.gif) · [[start#A05|A05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [[routes#Route 01|↗01]]"
+    },
+    {
+      "id": "A06",
+      "type": "text",
+      "x": 1920,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Skip setup\n\nThe user skips the remaining steps.\n\n**Response** The library opens with the selected folders and no new permissions. Typing `gs` immediately opens playlists.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-skip.gif) · [[start#A06|A06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [[routes#Route 01|↗01]]"
+    },
+    {
+      "id": "A07",
+      "type": "text",
+      "x": 2560,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Empty library\n\n`:library-add`\n\nThe user adds a folder from the window menu or with a command.\n\n**Response** A scan starts. The grid fills as the player finds supported files.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-first-albums.gif) · [[start#A07|A07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [[files.canvas|Files and history]] · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+    },
+    {
+      "id": "A11",
+      "type": "text",
+      "x": 0,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Upgrade the app\n\nThe user quits the player, backs up configuration and data, then updates the app.\n\n**Response** On first launch, settings saved in the player override matching values in `config.toml`. The database format changes.\n\n[[start#A11|A11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files)"
+    },
+    {
+      "id": "A12",
+      "type": "text",
+      "x": 640,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Upgrade an existing profile\n\nThe user answers the permission prompt if it appears.\n\n**Response** The player shows network permissions without asking for the folder again. Skipping keeps the queue and volume.\n\n[[start#A12|A12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L555) · [[queue.canvas|Queue]]"
+    },
+    {
+      "id": "A13",
+      "type": "text",
+      "x": 1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Demo mode\n\n`honeyamp --demo`\n\nThe user runs `honeyamp --demo`.\n\n**Response** The player shows a sample library without connecting music folders.\n\n[[start#A13|A13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [[library.canvas|Library]]"
+    },
+    {
+      "id": "start-check",
+      "type": "text",
+      "x": 1920,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Collection state\n\nThe wizard closes or the previous profile loads.\n\n**Response**　When loading finishes, the player shows albums or an empty view."
+    },
+    {
+      "id": "start-grid",
+      "type": "text",
+      "x": 3200,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Track list\n\nThe user expands a cover in the grid.\n\n**Response**　The track list opens below the row. Nearby rows shift.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "start-missing",
+      "type": "text",
+      "x": 1920,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "1",
+      "text": "### Folder unavailable\n\nA scan cannot find a previously added folder.\n\n**Response**　The user can check the path in settings and rescan after reconnecting the drive.\n\n[[settings.canvas|Settings]]"
+    },
+    {
+      "id": "start-listen",
+      "type": "text",
+      "x": 3200,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### First song\n\nThe user presses `Enter` on a track row.\n\n**Response**　The player queues the album and starts at the selected song.\n\n[[playback.canvas|Playback and audio]]"
+    },
+    {
+      "id": "start-motion",
+      "type": "text",
+      "x": 878,
+      "y": -713,
+      "width": 520,
+      "height": 270,
+      "color": "6",
+      "text": "### Motion · A04\n\nThe main button changes width and label on the last step and on return.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-ready.gif)"
+    },
+    {
+      "id": "start-preview",
+      "type": "text",
+      "x": 1570,
+      "y": -735,
+      "width": 600,
+      "height": 314,
+      "text": "![The main button changes text and width on the last step and back|216](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-ready.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-ready.gif)"
+    },
+    {
+      "id": "start-clip-settings-intro-language",
+      "type": "text",
+      "x": 1920,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "![The language menu resizes as a search by code narrows the list|228](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-language.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-language.gif)"
+    },
+    {
+      "id": "start-clip-settings-intro-open",
+      "type": "text",
+      "x": 1280,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "text": "![The setup wizard opens and the logo starts to glow|294](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-open.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-open.gif)"
+    },
+    {
+      "id": "start-clip-settings-first-albums",
+      "type": "text",
+      "x": 2560,
+      "y": 2700,
+      "width": 454,
+      "height": 362,
+      "text": "![Running library-add fills the empty library with six sample albums|366](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-first-albums.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-first-albums.gif)"
+    },
+    {
+      "id": "start-clip-settings-intro-finish",
+      "type": "text",
+      "x": 2560,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "text": "![Setup finishes and the library opens|306](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-finish.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-finish.gif)"
+    },
+    {
+      "id": "start-restore",
+      "type": "text",
+      "x": 0,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Return to 0.4.0\n\nThe user quits the new version and restores both backups.\n\nThe old version opens the queue. The next update runs the migration again."
+    },
+    {
+      "id": "start-rules",
+      "type": "text",
+      "x": 640,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Keep playlist rules\n\nThe user updates Playlist Rules in place and enables 1.2.0.\n\nRemoving the previous package can discard selection rules.\n\n[Upgrade](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists)"
+    },
+    {
+      "id": "start-save",
+      "type": "text",
+      "x": 1280,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### New rule version\n\nThe user opens the editor and saves each smart playlist once.\n\nThe player applies the saved rules to the library. L23 covers the editor.\n\n[[playlists.canvas|Playlists]]"
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-enter",
+      "fromNode": "start",
+      "toNode": "start-begin",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "5"
+    },
+    {
+      "id": "e-start-begin-A08",
+      "fromNode": "start-begin",
+      "toNode": "A08",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "macOS"
+    },
+    {
+      "id": "e-A08-A01",
+      "fromNode": "A08",
+      "toNode": "A01",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Start"
+    },
+    {
+      "id": "e-start-begin-A09",
+      "fromNode": "start-begin",
+      "toNode": "A09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Linux"
+    },
+    {
+      "id": "e-A09-A01",
+      "fromNode": "A09",
+      "toNode": "A01",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Start"
+    },
+    {
+      "id": "e-start-begin-A10",
+      "fromNode": "start-begin",
+      "toNode": "A10",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "color": "5",
+      "label": "Windows"
+    },
+    {
+      "id": "e-A10-A01",
+      "fromNode": "A10",
+      "toNode": "A01",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Start"
+    },
+    {
+      "id": "e-start-begin-A11",
+      "fromNode": "start-begin",
+      "toNode": "A11",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Update"
+    },
+    {
+      "id": "e-A11-A12",
+      "fromNode": "A11",
+      "toNode": "A12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Profile"
+    },
+    {
+      "id": "e-A12-start-check",
+      "fromNode": "A12",
+      "toNode": "start-check",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Profile"
+    },
+    {
+      "id": "e-A01-A02",
+      "fromNode": "A01",
+      "toNode": "A02",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "g"
+    },
+    {
+      "id": "e-A02-A03",
+      "fromNode": "A02",
+      "toNode": "A03",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Next"
+    },
+    {
+      "id": "e-A03-A04",
+      "fromNode": "A03",
+      "toNode": "A04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Next"
+    },
+    {
+      "id": "e-A04-A05",
+      "fromNode": "A04",
+      "toNode": "A05",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Done"
+    },
+    {
+      "id": "e-A05-start-grid",
+      "fromNode": "A05",
+      "toNode": "start-grid",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Album found"
+    },
+    {
+      "id": "e-A01-A13",
+      "fromNode": "A01",
+      "toNode": "A13",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Demo",
+      "color": "4"
+    },
+    {
+      "id": "e-A02-A06",
+      "fromNode": "A02",
+      "toNode": "A06",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Skip"
+    },
+    {
+      "id": "e-A06-start-check",
+      "fromNode": "A06",
+      "toNode": "start-check",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Skip"
+    },
+    {
+      "id": "e-A03-A06",
+      "fromNode": "A03",
+      "toNode": "A06",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Skip",
+      "color": "2"
+    },
+    {
+      "id": "e-start-check-A07",
+      "fromNode": "start-check",
+      "toNode": "A07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "No folders"
+    },
+    {
+      "id": "e-A07-start-grid",
+      "fromNode": "A07",
+      "toNode": "start-grid",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Album found"
+    },
+    {
+      "id": "e-start-check-start-missing",
+      "fromNode": "start-check",
+      "toNode": "start-missing",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "1",
+      "label": "No folder"
+    },
+    {
+      "id": "e-start-missing-A07",
+      "fromNode": "start-missing",
+      "toNode": "A07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "No folders"
+    },
+    {
+      "id": "e-start-check-start-grid",
+      "fromNode": "start-check",
+      "toNode": "start-grid",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Has music",
+      "color": "4"
+    },
+    {
+      "id": "e-start-grid-start-listen",
+      "fromNode": "start-grid",
+      "toNode": "start-listen",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "start-motion-go",
+      "fromNode": "start",
+      "fromSide": "right",
+      "toNode": "start-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "start-motion-see",
+      "fromNode": "start-motion",
+      "fromSide": "right",
+      "toNode": "start-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "start-clip-settings-intro-language-link",
+      "fromNode": "A02",
+      "fromSide": "top",
+      "toNode": "start-clip-settings-intro-language",
+      "toSide": "bottom",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "start-clip-settings-intro-open-link",
+      "fromNode": "A01",
+      "fromSide": "bottom",
+      "toNode": "start-clip-settings-intro-open",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "start-clip-settings-first-albums-link",
+      "fromNode": "A07",
+      "fromSide": "bottom",
+      "toNode": "start-clip-settings-first-albums",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "start-clip-settings-intro-finish-link",
+      "fromNode": "A05",
+      "fromSide": "left",
+      "toNode": "start-clip-settings-intro-finish",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-A11-start-restore",
+      "fromNode": "A11",
+      "toNode": "start-restore",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Rollback",
+      "color": "2"
+    },
+    {
+      "id": "e-A12-start-rules",
+      "fromNode": "A12",
+      "toNode": "start-rules",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Has rules",
+      "color": "2"
+    },
+    {
+      "id": "e-start-rules-start-save",
+      "fromNode": "start-rules",
+      "toNode": "start-save",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Editor",
+      "color": "2"
+    }
+  ]
+}

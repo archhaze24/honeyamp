@@ -1,0 +1,1813 @@
+{
+  "account-device.gif": {
+    "caption": "A sample device code is copied and Open lights up before cancellation",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "6bb858c784ba6d1f7159df997574d39e5e9cddf95d9d36d59a3fdf78d6767c7c",
+    "size": [468, 368]
+  },
+  "account-tab.gif": {
+    "caption": "Tab and Shift+Tab move between buttons in a simulated login and Esc cancels",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "abb643835d1d525cb79ee51bd4ff4502de38637f200e9aa29e80a0adda00e863",
+    "size": [465, 366]
+  },
+  "bar-bass.gif": {
+    "caption": "The Play button glows with the bass and fades on pause",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "64fb7d328d1a601bae6c3513ad28fc689cb3a9a9d1f147bf3ecf290943cfa54c",
+    "size": [265, 90]
+  },
+  "bar-change.gif": {
+    "caption": "Playback advances to the next track and then another album",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "70cbf6a880019fbabeb8080ffc94a0f1e5402e5c1f717b81e32aecca92956f6e",
+    "size": [616, 110]
+  },
+  "bar-compact.gif": {
+    "caption": "Player buttons hide and return smoothly as the window resizes",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "612c250dfaf694064b5a56cdf182791bbb3aaf52fac628e1afb022666b02f95f",
+    "size": [674, 160]
+  },
+  "bar-cover.gif": {
+    "caption": "The cover lights up and a lyrics tooltip appears",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e12e3b2fcdc9e5af599a6ba1449c652c20525b4af2b65dd4a7c232a697e4be7b",
+    "size": [345, 120]
+  },
+  "bar-hover.gif": {
+    "caption": "Player buttons light up under the pointer",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b1ea2c76c666bed40fd07d6c8724c79f942498798233399620dd68c128549f2f",
+    "size": [206, 118]
+  },
+  "bar-info.gif": {
+    "caption": "A popover shows the file format and full title",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "95fc3a3fbf4beb94e85bafe22a6c7c0f29a0e996a849b760ab8cdca1e5d28171",
+    "size": [500, 190]
+  },
+  "bar-modes.gif": {
+    "caption": "The shuffle and repeat buttons cycle through modes",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "229e9e87f8bd1e697465b1572919440cffe431901196cdcc91f831bc8a1762d4",
+    "size": [267, 96]
+  },
+  "bar-seek.gif": {
+    "caption": "A drag seeks along the waveform before a step back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "8716f3b3e2f49c82d38bf7f1f24361389794387bd51703dc53d482a267ff53ef",
+    "size": [822, 74]
+  },
+  "bar-slider.gif": {
+    "caption": "The volume slider moves to a new level",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "eaa9e6b3b5782ae865466ac9dc4383e174cfc8c4c7114af245d0a11db1116e99",
+    "size": [263, 108]
+  },
+  "bar-spectrum.gif": {
+    "caption": "The spectrum hides, returns and stops on pause",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "157b86976f95866d853f4148759395790985164e2392e9388597e28adc641661",
+    "size": [362, 106]
+  },
+  "bar-toast.gif": {
+    "caption": "The volume notification fades after an adjustment",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "34ef09565e32a90da65ed1e4429bb210a1d9c75c6d225d4d4c5d713c4a4709e6",
+    "size": [390, 132]
+  },
+  "bar-volume.gif": {
+    "caption": "The volume level changes and the speaker switches off and back on",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "9d8a7ba035262923273299c762e3bb97da26c30a4e02de8da77afc25955d46a0",
+    "size": [190, 88]
+  },
+  "bar-wave.gif": {
+    "caption": "The waveform switches to dots and back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "48c603a5ec94ed1607482dbe35cdc3f9881641284ee85d2c6f0cf5668f3e5b8d",
+    "size": [815, 74]
+  },
+  "compact-cache.gif": {
+    "caption": "A cache build starts and stops in a narrow window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "bdf9eff8ca68133df8271abe65ce8d0de8759ab33cbd7ebc69ef07fc5cdc6e08",
+    "size": [500, 78]
+  },
+  "files-cache.gif": {
+    "caption": "A cache size estimate appears before cancellation",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "5d2ca93815669712c1c4885f8807641aa5a44ce44bf5b8510b20d0deaf97e0fc",
+    "size": [557, 310]
+  },
+  "files-copy.gif": {
+    "caption": "Copy ZIP and Show ZIP appear when the album archive is ready",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e50cf5ca9b53e28f4de02c3a63096c880fb02dcc5feda609d4e9cee2daa0a1b7",
+    "size": [540, 188]
+  },
+  "files-history.gif": {
+    "caption": "The shared folder prompt closes with history sharing still off",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a03acf737289ba393d3d256159faf69bb68d46a59e8721ad8d11eebfb90bb414",
+    "size": [560, 294]
+  },
+  "files-progress.gif": {
+    "caption": "A click cancels the cache build and the waveform expands into the space",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "307ffbae431d19a895f822bcd40539cae55d5eb474bce838b70c7158c4819b19",
+    "size": [870, 78]
+  },
+  "focus-full-aurora.gif": {
+    "caption": "Aurora starts and stops moving",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f302e725cf69d4fb2498f69c6bdc8e5085cf57ec6a4be535912876c2975fa422",
+    "size": [474, 296]
+  },
+  "focus-full-back.gif": {
+    "caption": "Full screen lyrics close in a narrow window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "5f1c198115a8606d6e88c16f73845fd030d91d50bbc0b5dc800ea148ebdb01b3",
+    "size": [414, 460]
+  },
+  "focus-full-bars.gif": {
+    "caption": "The spectrum below the cover stops on pause",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "df09d70e42a5213cc98d664ff61b4e54d3ce267eb11e3fcc0bdedd7c5d9ce8f4",
+    "size": [425, 252]
+  },
+  "focus-full-control.gif": {
+    "caption": "The waveform responds to hover and seeking",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "47c02ec360a67d9f6456fa116c1a5b2d4fa9337bf4efcacc12fd4b30a03ee847",
+    "size": [728, 82]
+  },
+  "focus-full-drift.gif": {
+    "caption": "Bright dots move across the Drift background",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "4c9eed84846d87797015d1277cfc9ff72f1cd47ae525b174ee05efe0272232ba",
+    "size": [475, 296]
+  },
+  "focus-full-gap.gif": {
+    "caption": "Dots fill one by one during a break in the vocals",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d8ee28b36238f9c196a486c3286ade6beab97ff0db54061a8942238de000291a",
+    "size": [327, 176]
+  },
+  "focus-full-glow.gif": {
+    "caption": "Glow changes during playback and on pause",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "56ab421a5abff6e74ca3d25848a816092345a0f525a33fc9eb84284dd08ad35b",
+    "size": [475, 296]
+  },
+  "focus-full-halo.gif": {
+    "caption": "Halo bands move around the cover",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ba46878c13b623c5ee13465c38efe88a903672a516c6f9d0e45e4474e79d80df",
+    "size": [475, 296]
+  },
+  "focus-full-hover.gif": {
+    "caption": "Large lyric lines respond to hover in full screen",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "82d703548982a1058b7a2aac354c8b0a770cd459765c4ad02ae0aef52d53d9bd",
+    "size": [458, 378]
+  },
+  "focus-full-link-hover.gif": {
+    "caption": "Links above the lyrics light up in a narrow window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "4632d3a7a28b84fc7714fb36de9c99e250522ec21ea89d3218d3f36a8429a4e1",
+    "size": [363, 183]
+  },
+  "focus-full-links.gif": {
+    "caption": "Focus moves between rows of links in a narrow window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "fb1c229138329dcc3658160f954f06bcbe41bc6f838148bb2e05f72935aa4f28",
+    "size": [363, 183]
+  },
+  "focus-full-narrow.gif": {
+    "caption": "The spectrum moves beside the cover in a narrow window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "11a08418f165ae7dac318bc2ad2df68f78c92e18966c5dfe8b80019fb99b3c60",
+    "size": [398, 442]
+  },
+  "focus-full-next.gif": {
+    "caption": "Synced lyrics replace plain text",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b8ec27692337978179dee45d7be4d94ec6990ebe2dc91e48cc6bf636485d5cb0",
+    "size": [412, 458]
+  },
+  "focus-full-none-link.gif": {
+    "caption": "Focus moves between links beneath the large cover",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ceeb26c094e551767a65283137a4aa2c3d8e4eff532a53cca6c5fd70208872e5",
+    "size": [420, 164]
+  },
+  "focus-full-none.gif": {
+    "caption": "The cover moves to the center when no lyrics are available",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f44eb2f18a324767b368244ffaaa5e623c5bca164def233fc41e32d9fb12d1d6",
+    "size": [390, 434]
+  },
+  "focus-full-off.gif": {
+    "caption": "The animated background switches off",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a8c36e37dac5670618bff2e76695220c57be3fd6743094070943966066de6484",
+    "size": [475, 296]
+  },
+  "focus-full-page.gif": {
+    "caption": "The lyrics scroll by a page and return to the current words",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "da825e2c70f86ece3a5b6090a72f28fe7659d9e0b8479fe608bbed1a61e57a0d",
+    "size": [395, 380]
+  },
+  "focus-full-plain.gif": {
+    "caption": "Plain lyrics scroll without seeking",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "140b64ab4eaf47ec28c93ea2059bb3a3da3014cfa3b4bab458e1379e518a4210",
+    "size": [410, 316]
+  },
+  "focus-full-seek.gif": {
+    "caption": "Selecting lines seeks forward and back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7790857586e64a932c5657bf9e7c4bb9d7b24bae1c614e252951ba26e6ced5af",
+    "size": [395, 380]
+  },
+  "focus-full-upnext.gif": {
+    "caption": "Up Next updates on the right when the song changes",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a9658705aa166f2c840bb76d2026b04402169166cbccba2ebe0dafa9fb44e0a9",
+    "size": [242, 464]
+  },
+  "focus-full-wide.gif": {
+    "caption": "The grid replaces full screen lyrics and Up Next in a wide window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "6d2dd29ff162f6a0ca0f053a282fdeb125cde715031ac27febc6f4e4a57db77d",
+    "size": [622, 340]
+  },
+  "focus-lyric-art.gif": {
+    "caption": "The cover changes between albums",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "551151f978b061eb2a1d7e52e3d3ed01e3010dff59e9d7104f82a320f2d2b967",
+    "size": [284, 604]
+  },
+  "focus-lyric-change.gif": {
+    "caption": "A track with lyrics replaces one without lyrics",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "de26980918e5ff97902e6d598ac4b92e02e9cb307102faaeebaeede203e62232",
+    "size": [289, 447]
+  },
+  "focus-lyric-click.gif": {
+    "caption": "Clicking a line seeks to its timestamp",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "3ba0263cc6b5656b3ff03a88bd479041be78a265f682fa4807f4790c7bebf6be",
+    "size": [288, 295]
+  },
+  "focus-lyric-context.gif": {
+    "caption": "The line menu opens the lyrics timing controls",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "94b2dfdf7ca4c324af7d05caa9143eeb9ff6a201708ffaa556dda1524d2226e7",
+    "size": [513, 384]
+  },
+  "focus-lyric-copy.gif": {
+    "caption": "A confirmation appears after copying with the keyboard",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ae8d0730c0cb6159cc2c90b85460b1f46050f51b28aea7d1852a347676d5ef19",
+    "size": [545, 226]
+  },
+  "focus-lyric-cover.gif": {
+    "caption": "A tooltip appears over the thumbnail in the player bar",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "62b196db62bff4048200c5464a4c459e3881372b7d857f993fe810e1631e3ace",
+    "size": [320, 226]
+  },
+  "focus-lyric-enter.gif": {
+    "caption": "Enter seeks to the selected line",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "05bba740f9da0c2b1a418d45a3cdfa1088e342085b8b04b485a558599e55a80e",
+    "size": [288, 295]
+  },
+  "focus-lyric-follow.gif": {
+    "caption": "The next line lights up in time with playback",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "1818bb4a3c588e2879555f4f0548e98e4f08d21bd3f37c0e5fc961fac55d1192",
+    "size": [284, 290]
+  },
+  "focus-lyric-full.gif": {
+    "caption": "Clicking the cover opens lyrics in full screen",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d57334312ccdaa9e9e37c7b8c1d0539d7d17db245e6168c61d50527acfa04ed2",
+    "size": [576, 360]
+  },
+  "focus-lyric-hover.gif": {
+    "caption": "A line brightens on hover and dims as the pointer leaves",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b83a2cb4fd18c413e66e62d0f81ce215de232f5929f2acd4abc8d8277f0796e7",
+    "size": [304, 288]
+  },
+  "focus-lyric-jump.gif": {
+    "caption": "The artist view opens and gb returns to the lyrics",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "5af449398f3580ab63c5921e0743448e5422f0f7280ad84ecd7669098325a283",
+    "size": [534, 396]
+  },
+  "focus-lyric-link-hover.gif": {
+    "caption": "Labels and external links respond to hover",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "0b0f2ec2452df7b717a4029a6799bd8fa58b11258b5ae24ff4bffea3cae3ca1c",
+    "size": [277, 133]
+  },
+  "focus-lyric-link.gif": {
+    "caption": "The focus outline moves between links and buttons",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "184c00a813b4fce4a0aabea32246128689a7b249813e09beabe9d708de4fd7d2",
+    "size": [285, 175]
+  },
+  "focus-lyric-offset.gif": {
+    "caption": "The lyrics offset changes and resets to zero",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "dcd8f7b60959f275710798d043b499bab627b3aaffa3d9313e9b1254a211ce7f",
+    "size": [271, 120]
+  },
+  "focus-lyric-panel.gif": {
+    "caption": "The left panel hides and returns",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "1ec269a3e8e22d035a38e58448a9779ac7d23f5a4dac7fb0d390215a3ea628e2",
+    "size": [493, 362]
+  },
+  "focus-lyric-wheel.gif": {
+    "caption": "Lyrics resume following playback after wheel scrolling",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "abfb4398bbb9a8b45f94b6f8377560751a67ddc37c5ddcf3b11598c657b24b87",
+    "size": [288, 296]
+  },
+  "focus-lyric-wrap.gif": {
+    "caption": "The highlight resizes as it moves between lines of different heights",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7f6c79e236a92ad7e5d6894453700741ec62e2a3fcca47f8e3e9bbadefebfdfe",
+    "size": [294, 510]
+  },
+  "focus-mark-albums.gif": {
+    "caption": "Two albums receive numbers in the order marked",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "c58bced41a3d6599ace52b5ce20ebd24803342b12bf7a8d7fccd3acca459b50f",
+    "size": [462, 462]
+  },
+  "focus-mark-clear.gif": {
+    "caption": "The first Esc closes the album with marks intact. A second Esc clears them",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a8d05c55a9d27efa739eddc6680048dce7a07057558bf9ab1c1e6e1547c7f873",
+    "size": [475, 474]
+  },
+  "focus-mark-range.gif": {
+    "caption": "The marked range expands before the marks become fixed",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "664cc02b639618e6201664ceb4303197f03d2451b89ad3f37d943384ac7edd69",
+    "size": [506, 506]
+  },
+  "focus-mark-single.gif": {
+    "caption": "Two tracks receive marks in the open album",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "23810a39ff081649d74793f85bb8b6ac2ae8ba49bb5605f0d3447c5e84c1320b",
+    "size": [475, 474]
+  },
+  "focus-order-close.gif": {
+    "caption": "The list collapses and keeps the marks",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "af7765fef7be564191efdc9fe6228e41cb66e1bb88a7cb14b5cea4d1ecece988",
+    "size": [640, 247]
+  },
+  "focus-order-drag.gif": {
+    "caption": "Dragging moves the first marked item to third place",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "4d6c6c257124da6bff9e77d26880cc6fead0b00daaa584775adbdbbc1ecfaf41",
+    "size": [640, 247]
+  },
+  "focus-order-hover.gif": {
+    "caption": "The hover highlight moves between adjacent rows",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "705a3c87a3d32f7ccda7ef723ff8cb0e8e0a11b50316e042371f3f6e8fc8b1f9",
+    "size": [640, 247]
+  },
+  "focus-order-move.gif": {
+    "caption": "The keyboard moves the selection and reorders the list",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "5ff8b9e9a81bf317307dab99aa25a882194b1847df60a7555c36af116476e7f1",
+    "size": [640, 247]
+  },
+  "focus-order-open.gif": {
+    "caption": "The selection order list opens",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7f0db6985ce3f592364a14791224b2ba6bf95b2a3fb7b8df30b4d1db5e827f5e",
+    "size": [640, 247]
+  },
+  "focus-order-x.gif": {
+    "caption": "Removing one mark shortens the list",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "3b8f13a90a7f7351d44b046b8d3dce32c82457e8e8056517fdabf9f16f6bbb81",
+    "size": [640, 247]
+  },
+  "focus-playlist-add.gif": {
+    "caption": "A second copy of a track joins the open playlist",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "03a2b0c53a7f4be9ea0d8946099e880ad97d44ea4355768c2c103274e1cda174",
+    "size": [655, 360]
+  },
+  "focus-playlist-block.gif": {
+    "caption": "Undo restores both marked copies after removal",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f82b1f9fdbf7cf2def1be41767c1f18733529b341b83c66e8f1624466c28e64a",
+    "size": [570, 398]
+  },
+  "focus-playlist-cancel.gif": {
+    "caption": "A drag cancels before the mouse button is released",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "0c97ac1c92634e00c1818afa74eac1a3dfb7a71cf06c566fab27bfbe29a638f1",
+    "size": [655, 360]
+  },
+  "focus-playlist-close.gif": {
+    "caption": "The playlist collapses under its cover",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "0fa85cdc167f7bb71e45f7e9261618a4aef52fe56e174f04839cd1a703ea34a6",
+    "size": [658, 570]
+  },
+  "focus-playlist-context.gif": {
+    "caption": "An album opens from a playlist and Back restores the playlist",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "dc8d65db51247c5d1531de11dc1de7567dbfa6a4684aba8512946539d4d3c52c",
+    "size": [456, 442]
+  },
+  "focus-playlist-cover-menu.gif": {
+    "caption": "The playlist cover menu closes without a selection",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "15041bb750e9af8445c534fbdc4376aa9d1345b13238a5bfacd4da885a9faff9",
+    "size": [518, 458]
+  },
+  "focus-playlist-create.gif": {
+    "caption": "The marked tracks become a new named playlist",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "dbf38742422b8e87f8d15e463bee169c486f94af14cd2d34213c450eec47ad57",
+    "size": [540, 340]
+  },
+  "focus-playlist-delete.gif": {
+    "caption": "Focus moves from Cancel to the delete confirmation",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a502e3423e446e58d48f8b3e530ef6d6f3b689d38d31c95195fceaedb48e7a37",
+    "size": [488, 408]
+  },
+  "focus-playlist-drag.gif": {
+    "caption": "Neighboring rows shift during a drag",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "bdf5dced9375f7df5daa83540edd67763ec629d86f4c6ac76b89a9aaca5ad076",
+    "size": [655, 360]
+  },
+  "focus-playlist-empty.gif": {
+    "caption": "Clearing a filter with no matches restores the playlist tiles",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "1fb7ffd683036782a37a0a42f79d5673c9000abfbee98b10ff38d759cd761d17",
+    "size": [655, 326]
+  },
+  "focus-playlist-filter.gif": {
+    "caption": "The open playlist stays visible as the filter changes",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "9792371b66fd6668e87137c146df046ab3fb57e9f457535bdaeb5cb9558c8976",
+    "size": [655, 326]
+  },
+  "focus-playlist-menu.gif": {
+    "caption": "A playlist row opens its actions menu",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f32650e6b4d505d3880aa87d48e9cd7da5d9ab835b4d0cae30427315fe3203d8",
+    "size": [655, 466]
+  },
+  "focus-playlist-middle.gif": {
+    "caption": "A track slides back into the middle of the playlist after removal",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "5e42401ed55477aa767f66ce16a0911f01cc20cbe5d860dbaa7bc2645d061823",
+    "size": [655, 360]
+  },
+  "focus-playlist-new.gif": {
+    "caption": "A new empty playlist appears",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "40a073ac7137374bbcd1cb8a6f5e65d06e1779edc8ee3c4f51c3ee03f7716b1f",
+    "size": [510, 442]
+  },
+  "focus-playlist-open.gif": {
+    "caption": "The playlist expands and focus moves from the cover to the first row",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ab091ecb6d4471be0092d0fb8087ff7202fef66131a1d9385d362af31d37157a",
+    "size": [658, 570]
+  },
+  "focus-playlist-play.gif": {
+    "caption": "Playback starts at the second copy and queues the remaining tracks",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a0e2fb8f89d92cf72bfd73628d647792cbc327d26454693d7f1bf37dc55a8a13",
+    "size": [581, 386]
+  },
+  "focus-playlist-range.gif": {
+    "caption": "Two adjacent tracks move together after selection",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "4011a70269dfe968c92c01eff95777f38c01f81ba32ec3d6b0b42b8516147fe3",
+    "size": [655, 360]
+  },
+  "focus-playlist-rename.gif": {
+    "caption": "An empty playlist gets a new name",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "6669d552f9813ee0cc1e8c5f64b4a2a3dfc3812e8b830145e9a58ab05c400194",
+    "size": [455, 416]
+  },
+  "focus-playlist-reorder.gif": {
+    "caption": "A playlist row moves and Undo restores its position",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "5a6b48c92e43908f39ca98f90be77d5288a749ff8dfe86d4e64d80f2f3e6a7a2",
+    "size": [655, 360]
+  },
+  "focus-playlist-reverse.gif": {
+    "caption": "Undo reverses the row shift before it finishes",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "9c3e478fefbd84f2d0d6e58ce55d623b5b9e3f649d85a81b573ed213717a1ceb",
+    "size": [655, 360]
+  },
+  "focus-playlist-switch.gif": {
+    "caption": "The panel switches quickly between two playlists",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "8594c4e8f62d81ca5bdb7631dbca960404c0913ce701916b30e654655ddf1ef2",
+    "size": [510, 442]
+  },
+  "focus-playlist-undo.gif": {
+    "caption": "Undo restores the first copy without overlapping the headers",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f9c7cccce2c552ed8a4a2759242a971e48335d96eea7d8ed42470d7a5466c40e",
+    "size": [655, 360]
+  },
+  "grid-art.gif": {
+    "caption": "Rescanning updates the cover in the grid and album panel",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "461447ba2fe2a0aee67622d628e2d944eaaaf871470beec536edeac78abb5a49",
+    "size": [519, 410]
+  },
+  "grid-clear.gif": {
+    "caption": "Backspace restores the covers and alphabet index",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "204698a7bc9dc24d1a7edef12cf983720b669767c5aacf3a5f4b4085c14011db",
+    "size": [510, 534]
+  },
+  "grid-exclude.gif": {
+    "caption": "The open album disappears when the filter excludes it",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "50e6ceda196d04cb751b546cc2206f3f4b9279740ea8008bda762fa6a9f53a4d",
+    "size": [460, 482]
+  },
+  "grid-filter.gif": {
+    "caption": "The cover outline pulses when Enter confirms the filter",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "63941dd94bf5e82c35fbaccef593f3eabe858d9ae1116e5f38a2592b3d2e23c7",
+    "size": [530, 554]
+  },
+  "grid-group.gif": {
+    "caption": "A group expands into a row of covers",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a3461acc07ada565ce3e977e3e184504ea792b19d02e36bc1744670904d40bfa",
+    "size": [438, 494]
+  },
+  "grid-hover.gif": {
+    "caption": "Hovering over a tile highlights its title",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f288d9b5db0e35a15ef86691462a41c427019a96563390b6afddd5ada6a4d3d4",
+    "size": [343, 236]
+  },
+  "grid-index.gif": {
+    "caption": "Letters in the index light up under the pointer",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "4f9d53f884cc110e1aa3ce92072618554c1278850d82dfc3efd5aaa332b42071",
+    "size": [235, 574]
+  },
+  "grid-jump.gif": {
+    "caption": "The grid scrolls to the end and back to the start",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "5a6fd2894cf1796e27f9d9c24b18fd6fa19c52f3f8654ad5257eb78bbcf7d0ec",
+    "size": [420, 440]
+  },
+  "grid-letter.gif": {
+    "caption": "The alphabet index on the right jumps to a letter",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "3e68bbc8f74f1056f172ce6273d82a762a2f57c275cf69c82b43c339509de5dc",
+    "size": [400, 452]
+  },
+  "grid-link.gif": {
+    "caption": "The artist link opens the artist view and Back restores the album",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "64ac755271fd4aba6bf201f9ef4866a0c9775e6b33be3f3a7da3e818118c4658",
+    "size": [435, 456]
+  },
+  "grid-match.gif": {
+    "caption": "Arrow keys move between matches before the filter clears",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7f1e53b7fe83080c1c4fed53b2670209d2eb07a169523cb7f604ced55a296856",
+    "size": [436, 456]
+  },
+  "grid-menu.gif": {
+    "caption": "The album menu opens for action selection",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "33f45bdf37a5a3dd4f88d9baabe57251bf062f79ea7babd30510eb778362e5de",
+    "size": [440, 496]
+  },
+  "grid-meta.gif": {
+    "caption": "The collapsed genre list responds to hover and click",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b9ee0a1922a0868d8a770cbf876b5da9192c45535dad7ab63a16dcc5bcd5d11c",
+    "size": [449, 506]
+  },
+  "grid-move.gif": {
+    "caption": "The cursor moves and the grid scrolls half a page",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "bc7bcc81f711de9d52fc2e1df0679a804239f3b5c67256cf9cedeb943066767c",
+    "size": [380, 428]
+  },
+  "grid-nested.gif": {
+    "caption": "An album opens inside a group and each level closes in turn",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "43b3d3401f3e508b2971dd510ce8f7bcab6c4a1b33b873dfc00d0d6a64e0d745",
+    "size": [465, 524]
+  },
+  "grid-nohit.gif": {
+    "caption": "The collection returns after a filter finds no matches",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ed25917dc0749531c4b4198ae8eda8a0b4d11043177b9106ea6e86fc5945f95c",
+    "size": [495, 376]
+  },
+  "grid-open.gif": {
+    "caption": "The album panel expands and collapses",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "34dcf7f07f26690edb62ea788f03033aaf3cc5a03e416ccc8bf8677e697c0a87",
+    "size": [468, 528]
+  },
+  "grid-other.gif": {
+    "caption": "The album panel switches covers in the same row",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "132f49feef36ed3cc86da9d99dbfe601b87b8a52be451000d6e4f56e57780a9f",
+    "size": [682, 304]
+  },
+  "grid-playing.gif": {
+    "caption": "The grid locates the playing album and selects the current track",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "5d31b24e05b5fefb9e2debaf38fab76c1a4945349fe57e8772c84001fbe4c3af",
+    "size": [442, 498]
+  },
+  "grid-result.gif": {
+    "caption": "Enter opens the track list for a filtered album",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "3c018c591c8812cac341e8c32e699fd96cddbd46d73dee29606a0712b88e81bb",
+    "size": [480, 502]
+  },
+  "grid-tabs.gif": {
+    "caption": "The grid switches between albums, artists and years",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d2be9a9591f032a3e7e6a4cd444753dd355f89eb5caada414ccb3cb1b2142c5e",
+    "size": [455, 476]
+  },
+  "grid-tracks.gif": {
+    "caption": "The cursor moves from the cover through the track rows",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "62d267588d9bfb9730b12e7423f5e31f35ef2cea5c073ba3149572735b74f10b",
+    "size": [460, 518]
+  },
+  "grid-warning.gif": {
+    "caption": "Tag warnings appear above the album tile",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "707b08d8e38ad9739f1b04eb3d94fbd105eec1f092f74d8b12a0bff297b7754b",
+    "size": [475, 534]
+  },
+  "grid-zoom.gif": {
+    "caption": "The grid adjusts its columns as covers resize",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "0f745e7298b0aa3a5c9deff63da666df1f133fc62038a94e55161cf06c1220ad",
+    "size": [422, 476]
+  },
+  "interrupt-cursor.gif": {
+    "caption": "The zz and p shortcuts bring the selected cover back into view",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "c6eeec6182d289ae8e04916a5f7dca1697a45aaa78c11685709c59402e69a789",
+    "size": [504, 516]
+  },
+  "interrupt-drop.gif": {
+    "caption": "After keyboard input, a drop from GTK opens a confirmation prompt",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "c92bccdbedbdb426e187678fba0448d6e8d1e191bee96d9799657deca7471126",
+    "size": [980, 620]
+  },
+  "interrupt-package.gif": {
+    "caption": "Esc returns from the selected package's file check",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "cd14059812cec2e9fbc25392a5aaa54d5c90a00b110a65dd9eb0e4d31e858104",
+    "size": [724, 620]
+  },
+  "interrupt-replace.gif": {
+    "caption": "Playing the next album replaces the queue",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "4b779289e12ec52484b69e93152733f83f4eb80aac50b65ddd28fa2870abd7cc",
+    "size": [817, 490]
+  },
+  "interrupt-reveal.gif": {
+    "caption": "The first x reveals the row, the second removes it and u restores it",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "01bf3969f80ec993ded4a33e625ab9bf8974538bd58aa268b943cdc0345af910",
+    "size": [302, 560]
+  },
+  "lyrics-bars-toggle.gif": {
+    "caption": "Pressing b shifts the labels and reveals the spectrum in 240 ms",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "673c31e94530adc47c115aa8aa86aa0ed858d9442e097a39600e2f1e056c77db",
+    "size": [600, 218]
+  },
+  "lyrics-credit-fade.gif": {
+    "caption": "The LRCLIB credit fades and returns before a track change",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "1074661b4134bc0b3cd34083c1cbce05048ba87a65fc960d7848223d570f2e01",
+    "size": [280, 240]
+  },
+  "lyrics-word-seek.gif": {
+    "caption": "The word fill fades when playback jumps between lines",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f982c674e1d765461af99c526d4072a7a2dd8724323c50683154d76e9fc78f03",
+    "size": [264, 210]
+  },
+  "lyricsfile-choice.gif": {
+    "caption": "The lyrics picker offers a local .lrc file and Lyricsfile",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "82b1d5c09c17aff3ec17ddc3c570fbdc93133a44df38a89d320f36a5c835ceb7",
+    "size": [420, 452]
+  },
+  "lyricsfile-credit.gif": {
+    "caption": "The source credit sits below wrapped lyrics in a short window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "0e0c5732ec8c5caf8db3a4db2a5dee083b42f51a745a43cd688aa754de6c11e3",
+    "size": [284, 144]
+  },
+  "lyricsfile-duet.gif": {
+    "caption": "Two vocal parts appear together in full screen",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "1e8ddddb03f198b17932fec30439477f9153c4bd8197c1fe82bdbd993e116c41",
+    "size": [486, 472]
+  },
+  "lyricsfile-fallback.gif": {
+    "caption": "Local LRC lyrics stay visible when the response lacks timestamps",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d31acc1105f534827cd819a66c5aceb6231a6658b11fa44a7ba3c1bd9842b832",
+    "size": [284, 264]
+  },
+  "lyricsfile-gap.gif": {
+    "caption": "Three dots track the gap between voices through a seek",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "cc8c35006a4d36d100cbf83fd0726620e65ae7d9570f4549c93c7774f977bbb1",
+    "size": [420, 394]
+  },
+  "lyricsfile-lines.gif": {
+    "caption": "Lyricsfile highlights one line at a time like LRC",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "45ce9e83b7330ff87cea6522749e8be2ba4f00fc33dce3b83937a3d65f48f873",
+    "size": [420, 452]
+  },
+  "lyricsfile-panel.gif": {
+    "caption": "Words fill in the lyrics panel",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e815084bef31443c4e19fbfd0ce4818be81063e234ef0f6c02aade78d65aac73",
+    "size": [284, 286]
+  },
+  "lyricsfile-reduce.gif": {
+    "caption": "Reduced motion changes word color without movement",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "95cc5d6580157f46bd18d6dd8063cb69ed3d3e9e07511c764d0340899231bb65",
+    "size": [420, 452]
+  },
+  "lyricsfile-seek.gif": {
+    "caption": "Both vocal parts follow pauses and seeking",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "dc59233130d5740aa9ff47814083054093e5ac5a9441be2267800e0bef4c92be",
+    "size": [420, 452]
+  },
+  "lyricsfile-short.gif": {
+    "caption": "Short words fill in time with the vocals",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "30aeb75242189ff05df017e6a6b1ac2302b4fe273ab7294876dbfad2a58ffff9",
+    "size": [420, 176]
+  },
+  "lyricsfile-swap.gif": {
+    "caption": "The track changes while a word is filling",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "adcb5c589e9e0038191d91aebfa6372e4a8876330fbf688ebafad76dc6a4a5ea",
+    "size": [284, 286]
+  },
+  "marked-album.gif": {
+    "caption": "An album responds to Enter and a click with tracks marked",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b38a3a56afa3ee2b57f93315f08d86815c48d1bfe067aeef926d3e3f5e282fab",
+    "size": [1340, 566]
+  },
+  "marked-playlist.gif": {
+    "caption": "A playlist responds to Enter and a click with tracks marked",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d803422757567a61ccc440e0d532d512ce678b1427a243e7c2744bbdb27faf54",
+    "size": [1340, 566]
+  },
+  "menu-line-key.gif": {
+    "caption": "Ctrl+C copies a lyric line from its menu",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b67c0ade4364cd2e77b03bb8d473143dfa9e383e1f8507c6b21c6932d5d97382",
+    "size": [420, 398]
+  },
+  "menu-line-title.gif": {
+    "caption": "Clicking the menu title copies a line in full screen",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "02c61af8d355de8c4b321ad013273ed63322256ebb8ed68effcaf69d178f7add",
+    "size": [615, 558]
+  },
+  "queue-append.gif": {
+    "caption": "Tracks join the queue at the end and after the current song",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f745bbc5f5320357e774530a426b6022344209c81de308c5f3ead999b41c67e8",
+    "size": [310, 572]
+  },
+  "queue-clear.gif": {
+    "caption": "The queue clears and u restores it",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b3a7b225300c3ec2d30e2c9332f17e51ca43996187df7618f190fd302571c6a7",
+    "size": [310, 572]
+  },
+  "queue-drag.gif": {
+    "caption": "A track moves to the insertion line and Undo moves it back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a79baedc9ed82798e6777dde9f25c224ef3d6d15710c103fa9a502ce4ab1619c",
+    "size": [310, 572]
+  },
+  "queue-fold.gif": {
+    "caption": "The cursor moves to a song and its queue block folds and unfolds",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "678ad5a9a1aa7741c99c240b9952d69e7638bd4d556df8c421585c6a15bb1f1c",
+    "size": [310, 572]
+  },
+  "queue-marks.gif": {
+    "caption": "Undo restores a range of tracks after removal",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7b7a87add50645dc58eec3876a5c87782bbbebaa51d31f0ddf8bb39ab9dca5a6",
+    "size": [310, 572]
+  },
+  "queue-move.gif": {
+    "caption": "A queue block moves and then disappears on removal",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "5584422da350953a5414c363e6cf117d72c8a808994c01ba1c02198b6267cbaf",
+    "size": [310, 572]
+  },
+  "queue-playing.gif": {
+    "caption": "The playback indicator moves to the next playing row",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "16b977d0c21efb74b94739bc7b8dd4342aecf23a81ac85aebeac81eb99077853",
+    "size": [283, 594]
+  },
+  "queue-random.gif": {
+    "caption": "Undo removes a randomly added album",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a48ad9dfd713c48480ab8e0f2abc5434e5c951bce53d514a2c1c233e8d10de19",
+    "size": [310, 572]
+  },
+  "queue-single.gif": {
+    "caption": "Undo restores a single song to the queue",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "79e898b861458217e42baeabcdcc5f4bbee440a4968d352e6b518b7e1deccd31",
+    "size": [310, 572]
+  },
+  "relay-denied.gif": {
+    "caption": "The Replay test service reports an unavailable stream",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7f069505b6d3b3b71b32301eb8e6e4731ad1af6f48b15e79024e44f318a47932",
+    "size": [784, 490]
+  },
+  "relay-limit.gif": {
+    "caption": "A manual retry follows a simulated rate limit in Replay",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e5cf4490da6143b508f0ae70c1adc707bf5377570d37f048b572317325d2163b",
+    "size": [784, 490]
+  },
+  "relay-resume.gif": {
+    "caption": "Local playback resumes after the Replay test service denies a stream",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "90b5ea36eb641e4819e54f53e852fecfa7870bc4c8ec07092e0fd64110e26931",
+    "size": [784, 490]
+  },
+  "relay-signin.gif": {
+    "caption": "The Replay test service asks the listener to sign in",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "2a6bbfa82196c4bc7ff8c773b87ad989f2ec7f2c4eedc6317f4ae1fc6f91648c",
+    "size": [784, 490]
+  },
+  "replay-files-history.gif": {
+    "caption": "A retry follows an error opening the history folder",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7faf655fa2e0a13a5a983bbe2e9a0c0d98f85298521e52de45d9e7a8ec3a444f",
+    "size": [570, 303]
+  },
+  "replay-instrumental.gif": {
+    "caption": "Instrumental and the source credit switch as tracks change and switch back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "38fad7f4e687a065c43d76881ca31f75a0bf79c55dc5d272f44764a647e1b3eb",
+    "size": [288, 254]
+  },
+  "replay-pointer-albums-reduced.gif": {
+    "caption": "The album changes with reduced motion enabled",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d05685e032f923d8df6845c97d8dfa3828ef362f00d33747d8e1960ded6f7e7e",
+    "size": [505, 470]
+  },
+  "replay-pointer-albums.gif": {
+    "caption": "A click switches albums and another switches back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "c707b4e1c32b68a6e89b8f386156a50baa997e3ab5005899935956b9a096660f",
+    "size": [505, 470]
+  },
+  "replay-pointer-resize-reduced.gif": {
+    "caption": "The layout resizes with reduced motion enabled",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "6d1b024761317a5ea775154a693a7d7df3066ed15383f4248cb54c90ef63a950",
+    "size": [720, 463]
+  },
+  "replay-pointer-resize.gif": {
+    "caption": "The layout switches modes as the window width changes",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f40be663e9f743d5f0a75fad32bff94e6c9f7249b93a699e2ef4b4d17921685f",
+    "size": [720, 463]
+  },
+  "replay-queue-cancel.gif": {
+    "caption": "A queue drag cancels while the insertion line is visible",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7a7c3ae56eb4fd517fc9d08a83d77b26074837e588423d5f96930da38357db03",
+    "size": [300, 343]
+  },
+  "replay-queue-playlist.gif": {
+    "caption": "Undo restores a playlist entry 60 ms after removal",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7310b33be5ecc60c060acd3fd5e36164b8e9984572e9f071db71e94c001ede91",
+    "size": [960, 600]
+  },
+  "replay-queue-range-after.gif": {
+    "caption": "Undo restores two tracks without overlapping rows",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b61b8e617213cde4f97c49a26b70663d4cb5cb9071e612f6e075437f9f1e7db9",
+    "size": [960, 600]
+  },
+  "replay-queue-range.gif": {
+    "caption": "Before the fix, queue rows overlap during Undo",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "8e619cd207dae35b2dadc94df1f2773c78e1e92cce380b951164388f1495729e",
+    "before": [
+      "Q18"
+    ],
+    "size": [960, 600]
+  },
+  "replay-settings-selection-after.gif": {
+    "caption": "Typing replaces the selected number",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b5ceab0486593bd8cde508d97af172993d1a16a4d7e964ec2c7e6a0e58f26e1d",
+    "size": [676, 238]
+  },
+  "replay-settings-selection.gif": {
+    "caption": "Before the fix, typing 7 changes a selected 3 to 37",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "34592ea27c9d51f91117c90b5ccbf342d05d03f535ab79dec76d9216cfb87588",
+    "before": [
+      "S11"
+    ],
+    "size": [676, 238]
+  },
+  "replay-time-stable.gif": {
+    "caption": "The waveform stays in place as the track changes",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d6c9f83d2d40696017a9ce0cefb1aac8dfbd53b4b7906336cd46f5d3709b7fa0",
+    "size": [510, 46]
+  },
+  "replay-time.gif": {
+    "caption": "Before the fix, the waveform resizes with the time labels",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "74aacace04e8ac24d94f7498a33dca2c2f222bf7366407c6096a66d769be4020",
+    "size": [510, 46]
+  },
+  "search-command.gif": {
+    "caption": "Shift+Enter sets the volume and keeps the command palette open",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "707353c3915dabc6d62753aa0b0fb7cf33c01a930e7ff29dedd9621b7fac7aa1",
+    "size": [546, 408]
+  },
+  "search-dig.gif": {
+    "caption": "A duration limit narrows the choice to three albums",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ae0228ff663d1f23bedf6bb55aba03c1bc4af7b65322b741263c19d99fd4d2e1",
+    "size": [540, 404]
+  },
+  "search-help.gif": {
+    "caption": "A search for gp in shortcut help closes in two steps",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "518ca90056e6fc839b8933511fa8253621da3c672ddd01f9d64f15d346d56123",
+    "size": [546, 408]
+  },
+  "search-menu.gif": {
+    "caption": "The keyboard opens a search result's menu",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "21ef34dbf584dd286c79c68f09a466ee148f4c4f2531e5881e08cbfcd638f38e",
+    "size": [570, 394]
+  },
+  "search-open.gif": {
+    "caption": "The selection moves through results after a search",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "daddc9b86320c51af1088a8c3dbcb89e842477c2e1ad67da582c77d0888e2ec6",
+    "size": [548, 380]
+  },
+  "search-page.gif": {
+    "caption": "Visible row numbers change as the results scroll by page",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e7eeb0f9cf479373b8c76b1e58f347d4ffa572b56456b15d018f8f83ff053fc1",
+    "size": [590, 408]
+  },
+  "search-switch.gif": {
+    "caption": "Search switches to help and back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "02766656fa6dbc95a6b0276c85e943977222d683b98a6bcc8348174ac1ace26e",
+    "size": [526, 364]
+  },
+  "settings-author.gif": {
+    "caption": "The shortcut hint for a follows the selected plugin author",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "8dadfe4f1b91b07882946a71a46639af8d0b3b32e8ab2a176e1539ed6c6d7ef9",
+    "size": [678, 463]
+  },
+  "settings-builtin.gif": {
+    "caption": "An offline profile grants LRCLIB access and r revokes it",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f3906f8125d305818b127e982b7941c2fdd1f223136412959f8ad6c6da6cf52a",
+    "size": [775, 442]
+  },
+  "settings-catalog-error.gif": {
+    "caption": "An offline catalog request fails and the list returns",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e40df54b1d3d8df7d6b9d7a378d3994594c6a8cb2712207db246ec69ad60fc77",
+    "size": [685, 566]
+  },
+  "settings-choice.gif": {
+    "caption": "The button resizes when the filter order changes and resets",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "9d70c0d66a9de97ffdb4a282213c2687e0620d33a14720a5560c7b495cd296f2",
+    "size": [338, 208]
+  },
+  "settings-cursor.gif": {
+    "caption": "The focus outline resizes as it moves from sections to settings",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "c9a5854b6c6394bd66d4e9fbf74dc5f10c6861ad8ecc673acf7bad6231f556d8",
+    "size": [850, 238]
+  },
+  "settings-disable.gif": {
+    "caption": "The provider list changes as Echo switches on and off",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "35b1ec9196209734c354da112550cb8260da0a16903b73a2986a90bf9569b929",
+    "size": [806, 544]
+  },
+  "settings-enable.gif": {
+    "caption": "Confirming Echo activation reveals the provider picker",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b5e28a4fa084b903bc5d0005eddcf23c53722f0f6981be03e6230451c559d4c9",
+    "size": [798, 480]
+  },
+  "settings-first-albums.gif": {
+    "caption": "Running library-add fills the empty library with six sample albums",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "337d4e861f790a3a3ce7b8f85ec83b1cc75a46c08325fde6923d53e646c58986",
+    "size": [635, 447]
+  },
+  "settings-folder-edit.gif": {
+    "caption": "A pending folder removal is canceled before the reset prompt opens",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "790ea1fabf6430b648ef3297f4357576a6abbcec7903b74d9baf50d7095c449f",
+    "size": [675, 475]
+  },
+  "settings-folder-reset.gif": {
+    "caption": "Confirming a reset of all folders triggers a library recount",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "630eb9653c973f62ba58318f06581ca015deea21710713b5379136a3aa454ae5",
+    "size": [685, 412]
+  },
+  "settings-folder-save.gif": {
+    "caption": "Saving the list without the last folder starts the scan indicator",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7bce4ec83b734dad6a28e27dba3a57e333be7d25f28579f9cb2546883f0fc9fa",
+    "size": [677, 463]
+  },
+  "settings-folders.gif": {
+    "caption": "The folder list opens and the focus outline moves between buttons",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e89463adf4016c45b1c20e47c086b8359f2fd9c7bcbefed9c4d692dec476f734",
+    "size": [686, 536]
+  },
+  "settings-hover.gif": {
+    "caption": "The pointer takes over button highlighting after keyboard navigation",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "12c1a237b1b4b4c85b3f6f97502388cbbaf12f410dab5d47d1e1f0b2fa4c0770",
+    "size": [671, 342]
+  },
+  "settings-install.gif": {
+    "caption": "Echo installs without permissions and its technical details expand",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ed049b42b7fc1082784fb5b65ae8649ce561ae704d2aceeaf2db2e4fc09977cc",
+    "size": [794, 519]
+  },
+  "settings-intro-added.gif": {
+    "caption": "Setup detects a folder added with library-add and shows scan progress",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d06fad017ee9d6df5e12d6df4a60eeb59b80135c0552bf6279b200d216a8104b",
+    "size": [628, 610]
+  },
+  "settings-intro-drop.gif": {
+    "caption": "Clicking the X removes a folder from the setup list",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "4282f1bad308d710ff54dde9e67575d00f8ddc46289150ca8c6cdd7acaf3c379",
+    "size": [628, 610]
+  },
+  "settings-intro-finish.gif": {
+    "caption": "Setup finishes and the library opens",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "849803778422a18d4aa6d326f97bde59b8200c89144c2426758f6a498e9787e4",
+    "size": [760, 630]
+  },
+  "settings-intro-glow.gif": {
+    "caption": "The logo brightens and dims over eight seconds",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "46de91f86c60e11d63dc84813b168f6fbc990361eb5f249c17509e3811ca2eb0",
+    "size": [380, 215]
+  },
+  "settings-intro-grants.gif": {
+    "caption": "The network switch enables or disables two permission controls",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "2ebd199e122ec41c135acb464580a1e7f9502b1051348a51bc9d71a3ff7cceb5",
+    "size": [591, 333]
+  },
+  "settings-intro-language.gif": {
+    "caption": "The language menu resizes as a search by code narrows the list",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e2d416fe682fec0c8e5b182dc33355cfd4019bbba2f92106266a8d7d85c4d01e",
+    "size": [308, 342]
+  },
+  "settings-intro-library.gif": {
+    "caption": "Setup advances to music folders and returns to the welcome screen",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "bf3627b791a181ea7aac97d2232c0c831f20a9b2de4c18a2dbdfc4c2fdd29a04",
+    "size": [628, 610]
+  },
+  "settings-intro-network.gif": {
+    "caption": "Focus moves to Continue and the step indicator advances",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "440a4870896b7a8223593e66055b25a8a9569f3f9884144bd7cd7b7d8bc16995",
+    "size": [628, 610]
+  },
+  "settings-intro-open.gif": {
+    "caption": "The setup wizard opens and the logo starts to glow",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "4dad3b37400d8962a70db6e4fa1aa3eedf758a3527741f5d413ba5b5b8eb1797",
+    "size": [720, 620]
+  },
+  "settings-intro-preview.gif": {
+    "caption": "The welcome message changes language without a restart",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a72ae3f5cc3536e02a2f69263d739cc3fbe1a58f3fce8a770c5aec183ca975d4",
+    "size": [648, 645]
+  },
+  "settings-intro-ready.gif": {
+    "caption": "The main button changes text and width on the last step and back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d17c889dd9016b76587c19f70e2ed854f9d36ab918e319a9b85ba396414c5482",
+    "size": [628, 610]
+  },
+  "settings-intro-skip.gif": {
+    "caption": "Focus moves to Skip and setup closes without granting permissions",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "eae70a4df856b351c3642a09e90a41746d8e60ab5da14ea5d19326a6907d4d6b",
+    "size": [680, 630]
+  },
+  "settings-language.gif": {
+    "caption": "Backspace restores the language list for another selection",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "db2843d58fffa113c1b0277c88b038d304b43ba8cc75433a1eca6efa6bfff315",
+    "size": [319, 475]
+  },
+  "settings-link.gif": {
+    "caption": "Two fields define a new sample link",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "41e78c6ba8155d8651ae01162dfd8bcf5051b719c20611f4e2222c6d3d6be783",
+    "size": [677, 468]
+  },
+  "settings-modified.gif": {
+    "caption": "Cancel closes the reset prompt and preserves all settings",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d10c4a0b04ed752aeaaf6eb04199eea91e7948cdc3aec2e0959175540f812034",
+    "size": [856, 538]
+  },
+  "settings-narrow.gif": {
+    "caption": "The section selection changes in a narrow window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b766770319af3dd4aaf13559cebb69291d371277fe95e87cadb8a2e6179f5f61",
+    "size": [560, 548]
+  },
+  "settings-number.gif": {
+    "caption": "A number field shows an error, accepts a correction and resets",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "303e692b0311543e85ac6d6b4d60fb49d0407510b4ccc1c1831c24381a0b93f0",
+    "size": [680, 510]
+  },
+  "settings-open.gif": {
+    "caption": "Settings opens, closes and opens again",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "1d663038a7d9f406cacdcca98a0ed6e6442e76a8bda8ba6f89dbc7bf53101858",
+    "size": [920, 700]
+  },
+  "settings-package.gif": {
+    "caption": "The Echo package checkbox clears before the countdown ends",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "6c43b512e06f92562e8f8ab845961e382137745d4e5a0114db11f6608c942d73",
+    "size": [704, 507]
+  },
+  "settings-panel.gif": {
+    "caption": "Settings switches sections in both directions",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d21ea90439db70e2035f7e5da6d20ff7ac74732a081f466a2b0dc9bbdbfef8bf",
+    "size": [854, 510]
+  },
+  "settings-permission.gif": {
+    "caption": "LRCLIB and Artist Pictures permissions open without granting access",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7fe3e0a87ab3e6fb545929417dc633ac1ee8cd1053ee3fc71b716fa6bf355cf2",
+    "size": [767, 424]
+  },
+  "settings-plugin-action.gif": {
+    "caption": "The command palette finds an Echo action and a notification shows its response",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a7846c908fd753d6b0a36230e1e09797a98dfbbda8fd1e4d7519564361f069fb",
+    "size": [859, 560]
+  },
+  "settings-plugin-field.gif": {
+    "caption": "A custom Echo setting changes and resets",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "dbdfb6e45c32830473700d45dc1f6a6b2bc8914809bb636529d5fe9e03d059ce",
+    "size": [848, 548]
+  },
+  "settings-plugin-search.gif": {
+    "caption": "Searching for Echo finds the sample package and its setting",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "da81222d67847bd202e2db6ee77c5d2d2bbc27afcf13f1b4dfc7148ab092bbfe",
+    "size": [846, 505]
+  },
+  "settings-provider.gif": {
+    "caption": "Next and Previous switch to Echo and back to the default provider",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "4132498fc0cd3e0ef48ba418d1cb731e92d06f17116825ec81784f79490c463e",
+    "size": [680, 481]
+  },
+  "settings-quick.gif": {
+    "caption": "Sections switch before the previous transition finishes",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f09f72ae7facccb42a9f628c055450af5e3d5b0c67e60e2decfa69f256234f2c",
+    "size": [857, 538]
+  },
+  "settings-reduced.gif": {
+    "caption": "The selection moves between rows with reduced motion on and off",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e2e2e2f59ff5b0b7ef30582e0d989017406e7cca3dad3822dddc819ae0d8a0fc",
+    "size": [560, 535]
+  },
+  "settings-remove.gif": {
+    "caption": "Canceling removal returns to the installed package",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "37792ffee5c63b7e36e3ef8ce11b9bb2a9c66aabb2d1891517cfb5c98f5842b9",
+    "size": [745, 563]
+  },
+  "settings-repeat.gif": {
+    "caption": "The setup wizard reopens from Settings",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "c593c85e4f523d0ef5c90b7cb2869282301f7cff5b6a06ec9413625e6279e8c1",
+    "size": [892, 666]
+  },
+  "settings-reset-one.gif": {
+    "caption": "Resetting one setting removes its row from the modified list",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "9c95d8a694839f13f465ad16fc2926e6e17edffb1c91bff47ea8095df6c93cef",
+    "size": [861, 568]
+  },
+  "settings-rollback.gif": {
+    "caption": "The rollback prompt shows the version, closes and reopens for confirmation",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "4805ffe8c677793ee0a43e087852ac1f9c8075ace9d30ba21f75cc5cda9fe034",
+    "size": [745, 563]
+  },
+  "settings-scroll.gif": {
+    "caption": "The list scrolls with keyboard focus and Home returns to the top",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "64a86b2547f453d225e32b4d2225fea0aa830f51f9d4e169d848d9a3d97a07eb",
+    "size": [678, 511]
+  },
+  "settings-search.gif": {
+    "caption": "A search for filter jumps to a matching setting and back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "615b90fd7528cb8962b3d81c1936aed9a0e0666ab7f313a281820eacc6a52263",
+    "size": [861, 394]
+  },
+  "settings-shortcut.gif": {
+    "caption": "The shortcut fields expand and close without changes",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ba86add4bafd8476513bedfc34051f2c06759e4b5f03de2914f8c86b3e441dcc",
+    "size": [680, 484]
+  },
+  "settings-source.gif": {
+    "caption": "Focus moves between source fields and an empty key triggers an error",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "21637bc2282cc0aea35b0da7bf2560c761b12c5e7a3189695ba3f8f5f96cb0de",
+    "size": [646, 454]
+  },
+  "settings-switch.gif": {
+    "caption": "A change marker appears when warnings switch and clears on reset",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "37ab0a7ba8366b35c9898180f0159f2fab465791ee23dcd1f24787c1feecd060",
+    "size": [674, 252]
+  },
+  "settings-tabs.gif": {
+    "caption": "The selection wraps around the plugin tabs",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "aafb7e9defb1cabeb504b376f016ac1c5d3d8458610a6462c9acdc2544bb8ef6",
+    "size": [674, 412]
+  },
+  "settings-technical.gif": {
+    "caption": "The outline follows the expanding details and moves to the author",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "9d66b61d516c330437cbb715b2923f68c58fa0456b6d698dedc037f0b6779cdb",
+    "size": [745, 563]
+  },
+  "settings-tip.gif": {
+    "caption": "A tooltip reveals the full value of a truncated setting",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "5f75c0b713a9aa52818e460c679563c0c1b0e895bc7d132beff117c5034e2b63",
+    "size": [338, 215]
+  },
+  "settings-unlink.gif": {
+    "caption": "A sample link disappears after confirmation",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ba6295eb176d2c44aab6a77f9b6440e5a4771a62be204607970ede00353a83d9",
+    "size": [686, 436]
+  },
+  "settings-update.gif": {
+    "caption": "Echo updates from a file after a countdown of five seconds",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "16f40496b5d39062435b8474af8e299e202227626be5c1fa19783fd50949b539",
+    "size": [790, 546]
+  },
+  "svc-album-play.gif": {
+    "caption": "Playback starts in an expanded album panel in a narrow window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f228c23dcba47dbdf0c95028c169ecd7cede33914e7f3ddc8847919bc52a10a7",
+    "size": [650, 550]
+  },
+  "svc-album.gif": {
+    "caption": "An album opens for track navigation and closes",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "6183f5ef304bbf8f62230e09b1014e14343e9accc903b5bb9abbb5128e558ddd",
+    "size": [664, 471]
+  },
+  "svc-artist-hover.gif": {
+    "caption": "The artist name and adjacent button respond to hover",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "242e1f2d64f7ede9c4af2624ffaded9923e90fb6c8880ea6d9d7a5c1d80f4066",
+    "size": [383, 120]
+  },
+  "svc-artist-menu.gif": {
+    "caption": "A right click opens the artist menu in the header and Esc closes it",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "8c9c67461aa33c80e4264fa1d8ceb15ff72d04d6e76806f36bddbacf0935940b",
+    "size": [666, 411]
+  },
+  "svc-artist.gif": {
+    "caption": "The artist link opens the artist page and Back restores the track",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7b337456df848504fa30b0796a56130a2508b597390b98535162e465b4d0d85a",
+    "size": [666, 367]
+  },
+  "svc-catalog.gif": {
+    "caption": "The search icon opens catalog results grouped by section",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "642fa9f14a80d23d5d51fdf7141a077b6d5c48050ef969d662eeb2ba8b414766",
+    "size": [830, 455]
+  },
+  "svc-categories.gif": {
+    "caption": "The same query switches between track and album results",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a4fecf423b5cf5f7da4e2329507d6cf0c446be53f2d037a410ae8d3b9dece5c9",
+    "size": [792, 362]
+  },
+  "svc-data-saver.gif": {
+    "caption": "The command palette turns on data saver",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d900e6b92dd23bebba6d31ec2125b62c09408c6cd8c834c9815edd399c4fa080",
+    "size": [770, 568]
+  },
+  "svc-empty-retry.gif": {
+    "caption": "Enter retries a failed search when no matches appear",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "11093b6b63ff6d81478d8eed72fc718285224f765733ab0e3c5256d9f9df3928",
+    "size": [792, 430]
+  },
+  "svc-external-popup.gif": {
+    "caption": "Esc closes search in a separate window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e38c64f6b493738bfe2d5f61fee569842241ce304defc4f981a90dd7f2cdeb76",
+    "size": [770, 530]
+  },
+  "svc-filter.gif": {
+    "caption": "New matches fade in as they load and Esc clears the filter",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "d96bc5b636dc60b912f0dc0b3c77a26a3266fdfb020064e7c677ffae0457db20",
+    "size": [792, 403]
+  },
+  "svc-form.gif": {
+    "caption": "A click near the field's bottom starts text entry before focus moves to the next field and button",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "c254cc2c19a027d282575c988fd6be429ce5a2fc6f9bef82720a80712df3b2fb",
+    "size": [540, 260]
+  },
+  "svc-grid-focus.gif": {
+    "caption": "The album mark stays visible as focus moves to another cover",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "5c935b55d96578eff9d415e902b5a9034ffe294caebaea64ad6ec458a4867ba0",
+    "size": [664, 445]
+  },
+  "svc-like.gif": {
+    "caption": "A click removes a like and L restores it",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a26024fdb02e11ee7e61b2407e69cae516e6043a5a4fd00120943136aad624a8",
+    "size": [263, 112]
+  },
+  "svc-menu.gif": {
+    "caption": "The item menu opens and the selection moves before cancellation",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f2afb32ba2d03ee7e4f6ca792614c0bdd4e00055dff70646a38cf437e668aeb6",
+    "size": [660, 460]
+  },
+  "svc-missing.gif": {
+    "caption": "The queue stays unchanged when the sample album lacks a track",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "894c0a2a96848ccd55a967d585e0bd770e7e48cc41d534f15cd63aa5a526d3fb",
+    "size": [975, 648]
+  },
+  "svc-more.gif": {
+    "caption": "Home and End jump to opposite ends of More in a narrow window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "1261be52287215759e02b6fb6b5d3ac981e41fc3b828d499e531a4a531ecb233",
+    "size": [465, 395]
+  },
+  "svc-narrow-like.gif": {
+    "caption": "A track gets a like in a window 650 pixels wide",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "bb61b39d87e5ed3d35d85af9cfa3847df479426b3d138cd52b7ee82b88be787e",
+    "size": [650, 309]
+  },
+  "svc-page-error.gif": {
+    "caption": "A failed page load prompts a retry before another tab opens",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "c5111c26d802b8f7604c3e1f473b272e29b17e833950a14e23173699cbf498fb",
+    "size": [668, 485]
+  },
+  "svc-page.gif": {
+    "caption": "Page Down and Page Up scroll the track list",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "f16f22baac1f0f45e2d42a0e1115755df696ac809e76a4a61de84a5e01b987fd",
+    "size": [664, 649]
+  },
+  "svc-pagination.gif": {
+    "caption": "End loads the next page at the bottom of the list",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e3078d7fa09c7833fdf4899c60aa5eee0d905534e86990d6ef57077b43e355ac",
+    "size": [664, 332]
+  },
+  "svc-partial-retry.gif": {
+    "caption": "The retry button requests missing results and Enter selects an original track",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "9e7963f010d45ebdf4128510cb7e02d71a72d3eed3489c511333fb923d08a3e8",
+    "size": [667, 315]
+  },
+  "svc-play-album.gif": {
+    "caption": "Pressing p starts an album in the grid",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "bcb8644b7f858e0fcbcc60d6021fb0775563e36031762e1d91a476e677e817b8",
+    "size": [977, 645]
+  },
+  "svc-playback.gif": {
+    "caption": "A sample track starts, pauses and resumes in the player bar",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "7a5ba7535fcad8fb07d920959c4930cbb7ed7eb0c49a3bfa03ddea150639067a",
+    "size": [1254, 95]
+  },
+  "svc-playlist-picker.gif": {
+    "caption": "P opens the playlist picker for a track and Esc cancels the addition",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a313d3745aee8fa4e32a6cd3a4783af214ca0a589b57047cce9f4ed18543ad5a",
+    "size": [724, 522]
+  },
+  "svc-popup-alt.gif": {
+    "caption": "Alt+Enter opens the third track's page from search",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "97f032b0df9bff1fdb2df882d4c3c9e45fb39afb4c09c414e56d3ead049ddf8d",
+    "size": [760, 606]
+  },
+  "svc-popup-groups.gif": {
+    "caption": "The selection moves between groups and Ctrl+1 picks a result",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b82635074e77ea7978d205eec2926dc7d53e52c6fbcf82eb40c5248ca4df205e",
+    "size": [760, 511]
+  },
+  "svc-popup-link.gif": {
+    "caption": "Alt+2 opens the artist page for a search result",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "16550d410fd86d675ac4d64b7f411f4c0feb2a54dd817e704b600d9d294a0b9f",
+    "size": [766, 600]
+  },
+  "svc-popup-next.gif": {
+    "caption": "Ctrl+Enter queues the selected track next",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "13a5b5850f5b72002dd356d5ce924bc68e104434e08ec8593ed3f49349eca81e",
+    "size": [1014, 606]
+  },
+  "svc-popup-page.gif": {
+    "caption": "Paging through results updates the number key hints",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "029e52cad42d4b196a1d2a3a33a88edc4affe6c0de4a3ffed9cc8ac79a15e0a4",
+    "size": [760, 512]
+  },
+  "svc-popup-play.gif": {
+    "caption": "Enter starts the selected track and replaces the queue",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "9a3ca600970ea680ebeeca2b726a79f4835bf16048fe9a778cd76a498fdd3488",
+    "size": [1017, 514]
+  },
+  "svc-popup-queue.gif": {
+    "caption": "Shift+Enter appends the track to the queue",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "924fd019d18f2c4ee4ba5b6939bd4685dc535e660289b4e88196ee4481faf1ad",
+    "size": [1016, 605]
+  },
+  "svc-popup.gif": {
+    "caption": "The selection moves through search results inside the player",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "dcc4a927b3ac121dc50f028df0292d3cc2b62f016e4e28fa3212e0499f2449ee",
+    "size": [768, 530]
+  },
+  "svc-related.gif": {
+    "caption": "The gcr shortcut opens the selected item's artist and Esc returns to the list",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "805ee13f00733abc6f2d182e3bc7e5857d9097217a21a1c0ad7a80b342e27807",
+    "size": [665, 402]
+  },
+  "svc-reopen.gif": {
+    "caption": "The Orbit demo service returns to Home when the window reopens",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ad169b645d9deec8ae1204a267f5e2ca5f93b2f95c60c39b7d0475156cfd2a63",
+    "size": [680, 194]
+  },
+  "svc-resume.gif": {
+    "caption": "The :resume-library command resumes the selected source's queue",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "cd6d36863fd824e7392508a0e412ed9815b3b7083e5deae7474676692e3345d4",
+    "size": [1022, 664]
+  },
+  "svc-row-error.gif": {
+    "caption": "The list stays in place after a row fails to open and F5 retries",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "02f64a5af18d3226d3cd08c8c9468e95c7749ed70676523ff76818c5de996172",
+    "size": [666, 304]
+  },
+  "svc-rows.gif": {
+    "caption": "The outline moves along the rows and reverses direction",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "c5f410be34ea24e2223d0b1386efc4bd18c51be1f610635afc23576d7d21a9fa",
+    "size": [665, 330]
+  },
+  "svc-scope.gif": {
+    "caption": "The filter opens and its scope switches between the list and the catalog",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "3643988a718a19388a89235d5dc1535c049f9b23a99d90aef96712baa5c8c8e3",
+    "size": [650, 218]
+  },
+  "svc-sections.gif": {
+    "caption": "The outline moves from the artist portrait to the list and back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e02a211beffaede41f61e208bab84fae172595218077bdfa83f88bc492062613",
+    "size": [665, 647]
+  },
+  "svc-shortcut.gif": {
+    "caption": "Pressing g shows shortcut hints and pressing a opens Albums",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "dce2e57a1448f203196fe66c8aa90116cb845824acb02691fc373101ae61d2e9",
+    "size": [863, 690]
+  },
+  "svc-show-all.gif": {
+    "caption": "Shift+A shows every track in a section and Esc restores the results",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "064ee68c192a6df5833b934218fd83168c2d4c75c29ec167009fe6d0fa998ad4",
+    "size": [665, 411]
+  },
+  "svc-shuffle.gif": {
+    "caption": "Shuffle on the artist page changes the queue order",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ae455c64ecb38239f329e3e4b9ca405990930743632deb40617a0b15012e81ea",
+    "size": [970, 474]
+  },
+  "svc-source-select.gif": {
+    "caption": "The sample service becomes the selected music source in Settings",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "2bb49519b110e8441a6e2b40f9f97fac4e9f0ca733408ee351173d6edee31f7e",
+    "size": [684, 155]
+  },
+  "svc-station-home.gif": {
+    "caption": "Focus moves from the station card to the playlist and back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "99cc88b5b150e3ab85899759c66413720c8a003f53d04aaa533ad5bd83fbe0ea",
+    "size": [665, 450]
+  },
+  "svc-station-light.gif": {
+    "caption": "A local track drives the station background and icon in a test build",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "6aecd8e7a72b2f111543c3137c32935013280c472a192a142e746f06e0f0f037",
+    "size": [504, 154]
+  },
+  "svc-submit.gif": {
+    "caption": "Esc restores the completed form after submission",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "091fe9972d5ba5f7f936c8adcfa274d6d6226283c4ea08aa35418aa14422058e",
+    "size": [550, 292]
+  },
+  "svc-switch.gif": {
+    "caption": "The gp shortcut opens a local album and gb returns to the service",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "a8dfb233a215ec5b994503e369e9348c95a05beb57bd5ac408e56507bf6c00aa",
+    "size": [877, 398]
+  },
+  "svc-sync.gif": {
+    "caption": "The :sync command refreshes the current service's collection",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "429ba617cb5cd1d5b7eba8d8a7d864fee3880ebec51194753371c3ae217bb12c",
+    "size": [777, 620]
+  },
+  "svc-tabs.gif": {
+    "caption": "The highlight follows the selected service tab",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "62c1ecae071432f7fb3a78aec18af5a490be1f0f98a804eed08b2dc44d335410",
+    "size": [866, 252]
+  },
+  "svc-title-like.gif": {
+    "caption": "The header heart responds to the mouse and keyboard",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "9862c5b7e49267fd3cecfedbb87b4fe39cfd25d052ec0fc9ae1cc8a2e23ce0dc",
+    "size": [663, 284]
+  },
+  "svc-title-play.gif": {
+    "caption": "Play in the header starts the third track while the first row is selected",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "46ee4b6d593dd838436205457658952a5db75790de4a913b128ac3b2c2e08e1c",
+    "size": [965, 262]
+  },
+  "svc-title-queue.gif": {
+    "caption": "With header focus, i and a queue the third track even when another track comes first",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "b126eed6c8d0a73236805a6242a70a7a5975d9d7fe1cecd97e779b3e9988302c",
+    "size": [970, 360]
+  },
+  "svc-track-focus.gif": {
+    "caption": "Focus moves from the first row to the buttons, the artist and back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "60f65ceab48ce11331dae9f20ce80947e52689275bb086cb48d562f71eeb2575",
+    "size": [667, 240]
+  },
+  "svc-track.gif": {
+    "caption": "The list returns and the third track reopens",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "88c3bc1e705d2decf78eb61f61ebd3b6de03e28da6f2c699a5109c86c36f3699",
+    "size": [666, 360]
+  },
+  "svc-wheel.gif": {
+    "caption": "Enter brings the focus outline back into view after scrolling",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "342faa1cb61c3b44409b9ce892f01ae4e59919da3b7ff88a84c374b96603cb9f",
+    "size": [665, 506]
+  },
+  "title-scroll.gif": {
+    "caption": "A long title scrolls at 2× scale and returns to an ellipsis",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "acc05c3349e41d94eba76c8da98a3d93fc56edec2fc4e834e0c352300da03dae",
+    "size": [520, 160]
+  },
+  "tray-cancel.gif": {
+    "caption": "Esc cancels a seek in the mini player",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "ca95316a4374d47d559d057bd268798adf840c237cfe45626b8cd083c6c2a269",
+    "size": [360, 298]
+  },
+  "visual-cancel-after.gif": {
+    "caption": "Aurora reverses early and then completes a full transition",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "91b2491de9c55a7f23fcc6276836c1a0106551a17ec87a4b237ebf52f202b151",
+    "size": [474, 550]
+  },
+  "visual-cancel-before.gif": {
+    "caption": "Before the fix, Aurora flashes as it turns off",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "43baef7b5f69f35d4eaf5f15228481ea90e6477b7fc8a8f2ecc7f12fd4f7561d",
+    "before": [
+      "T33",
+      "T35",
+      "T38"
+    ],
+    "size": [474, 550]
+  },
+  "window-about.gif": {
+    "caption": "The version card opens and the logo glows",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "4c59bc61a611072b48c28a547e0f3a4c4035f63e5d3e28dc5ca6052110e1b1df",
+    "size": [521, 448]
+  },
+  "window-debug.gif": {
+    "caption": "The diagnostics panel opens and updates",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "3d534a91640ec55c568d6cb9adcf3bd900f3cf0f67cf02c591e4ec247a8c2f3b",
+    "size": [420, 396]
+  },
+  "window-expand.gif": {
+    "caption": "The layout changes as the window widens and narrows",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "0199847a9002eafbe750d7ced4bd334c9706876d324f12d96f8bbaae99daadc9",
+    "size": [590, 350]
+  },
+  "window-focus.gif": {
+    "caption": "Tab moves focus between panels and back",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "585825c91f5ded9701fb0056a080ccdefc54045f75ed2c9964141b81a1f7720f",
+    "size": [680, 438]
+  },
+  "window-menu.gif": {
+    "caption": "The header menu opens and the selection moves between items",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "2acaef271b6c9197c05b126472fb6b1fc15c7b1e06eaaecd37a46b8191dd56b5",
+    "size": [450, 528]
+  },
+  "window-more.gif": {
+    "caption": "More opens a hidden tab",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "66823def1a5192b5702966f10c7ab2c7e2bdc3682297b31d7d9d5d071fbe1ffa",
+    "size": [486, 372]
+  },
+  "window-narrow.gif": {
+    "caption": "The queue and lyrics appear in a narrow window",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "36c8b0abf98e2fe5583d05e2a8984a320e1fc2723530e8b751e2cb757776a625",
+    "size": [458, 454]
+  },
+  "window-panel.gif": {
+    "caption": "The left panel hides and reopens",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "72987e58b0f4317880e393662093c8b688782010fb48f6136647ab629360baba",
+    "size": [645, 414]
+  },
+  "window-prefix.gif": {
+    "caption": "Shortcut hints appear after g and the comma key",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "befe3f60dccdb7a9cd3441f4fc3050a901ce39c9fd8e487f417c82ee771c9413",
+    "size": [790, 246]
+  },
+  "window-right.gif": {
+    "caption": "The queue hides and reopens",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "9c56f032f69ca190e4e81e9fc36fb1756940c1692fa30ab94f1161162d42ac21",
+    "size": [645, 414]
+  },
+  "window-tab.gif": {
+    "caption": "Tab and Shift+Tab move between the grid, queue and lyrics",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "fb4e6c423b9375df802b0b867ebd3e89940f8666f27a799a5a3607f215ee4a84",
+    "size": [1044, 298]
+  },
+  "window-tray-seek.gif": {
+    "caption": "The mini player opens for seeking on the waveform",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "e9c7349e34ec0c5432abb5974929c2f17067feff101c96e24d74a1aaa517f497",
+    "size": [352, 282]
+  },
+  "window-tray.gif": {
+    "caption": "The mini player pauses playback and changes tracks",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "c12f930582a78615a4de814b50a0fbdc042a30a086e96ccf3af065141db1f7bf",
+    "size": [352, 282]
+  },
+  "zoom-reversal.gif": {
+    "caption": "The zoom reverses as the grid reaches two columns",
+    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
+    "sha256": "062aeab0ded972ae55345714e2962a0c6d9b38493267c680012fe6cb19191d39",
+    "size": [542, 553]
+  }
+}

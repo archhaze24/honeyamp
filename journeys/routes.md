@@ -1,0 +1,133 @@
+# End-to-end routes
+
+[Journeys](README.md) · [Routes](routes.md) · [Keys](keys.md) · [Commands](commands.md) · [Motion](motion.md) · [Guide](guide.md)
+
+[Open the graph](routes.canvas) · Each branch starts at a decision or an alternate entry point.
+
+## Route 01
+
+**First album**. The user starts with a new profile and selects a folder.
+
+[A01 · First launch](start.md#a01) → [A02 · Choose a language](start.md#a02) → [A03 · Music folders](start.md#a03) → [A04 · Network permissions](start.md#a04) → [A05 · Enter the library](start.md#a05) → [B08 · Open an album](library.md#b08) → [B11 · Play an album](library.md#b11) → [R01 · Play or pause](playback.md#r01)
+
+**Skip setup** · [A02 · Choose a language](start.md#a02) → [A06 · Skip setup](start.md#a06) → [A07 · Empty library](start.md#a07) → [D01 · Add a library folder](files.md#d01) → [D03 · Rescan the library](files.md#d03) → [B08 · Open an album](library.md#b08)
+
+## Route 02
+
+**From filtering to the queue**. The user finds an album and changes the playback order.
+
+[B21 · Filter a tab](library.md#b21) → [B22 · Select a match](library.md#b22) → [B23 · Apply the filter](library.md#b23) → [B08 · Open an album](library.md#b08) → [B10 · Start at a track](library.md#b10) → [Q04 · Focus the queue](queue.md#q04) → [Q07 · Jump to a track](queue.md#q07) → [R03 · Change tracks](playback.md#r03)
+
+**Search over the player** · [B23 · Apply the filter](library.md#b23) → [B26 · Clear the filter](library.md#b26) → [F02 · Search over the player](search.md#f02) → [F05 · Search by text](search.md#f05) → [F11 · Play a song or line](search.md#f11) → [Q04 · Focus the queue](queue.md#q04)
+
+## Route 03
+
+**Search results**. The user can queue a result or play it immediately.
+
+[F01 · Open search](search.md#f01) → [F05 · Search by text](search.md#f05) → [F06 · Combine search fields](search.md#f06) → [F07 · Select a result](search.md#f07) → [F12 · Queue a result](search.md#f12) → [Q04 · Focus the queue](queue.md#q04) → [Q15 · Remove queue items](queue.md#q15) → [Q18 · Undo a queue change](queue.md#q18)
+
+**Play now** · [F07 · Select a result](search.md#f07) → [F11 · Play a song or line](search.md#f11) → [R01 · Play or pause](playback.md#r01) → [R08 · Seek by steps](playback.md#r08) → [Q04 · Focus the queue](queue.md#q04) → [Q15 · Remove queue items](queue.md#q15)
+
+## Route 04
+
+**Recover the queue**. The user removes a range or clears the queue, then undoes the change before quitting.
+
+[R01 · Play or pause](playback.md#r01) → [Q04 · Focus the queue](queue.md#q04) → [Q09 · Mark a queue item](queue.md#q09) → [Q10 · Mark a queue range](queue.md#q10) → [Q15 · Remove queue items](queue.md#q15) → [Q18 · Undo a queue change](queue.md#q18) → [W22 · Quit and restore playback](window.md#w22) → [Q19 · Restore the queue](queue.md#q19)
+
+**Clear everything** · [Q04 · Focus the queue](queue.md#q04) → [Q17 · Clear the queue](queue.md#q17) → [Q05 · Leave an empty queue](queue.md#q05) → [B03 · Move the grid cursor](library.md#b03) → [Q04 · Focus the queue](queue.md#q04) → [Q18 · Undo a queue change](queue.md#q18)
+
+## Route 05
+
+**From selection to playlist**. The user saves marked tracks, edits the playlist and plays the saved copy.
+
+[B03 · Move the grid cursor](library.md#b03) → [L01 · Mark an album](playlists.md#l01) → [L19 · Choose a playlist](playlists.md#l19) → [L21 · Create a playlist from marks](playlists.md#l21) → [L26 · Browse playlists](playlists.md#l26) → [L27 · Expand a playlist](playlists.md#l27) → [L35 · Play a playlist](playlists.md#l35) → [Q04 · Focus the queue](queue.md#q04)
+
+**Edit the list** · [L26 · Browse playlists](playlists.md#l26) → [L44 · Rename a playlist](playlists.md#l44) → [L27 · Expand a playlist](playlists.md#l27) → [L40 · Remove playlist tracks](playlists.md#l40) → [L41 · Undo a playlist edit](playlists.md#l41) → [Q04 · Focus the queue](queue.md#q04)
+
+## Route 06
+
+**Lyrics and navigation**. The user goes from the queue to a timed word and returns to the library.
+
+[Q07 · Jump to a track](queue.md#q07) → [T03 · Change tracks](lyrics.md#t03) → [T05 · Focus the lyrics pane](lyrics.md#t05) → [T06 · Show the lyrics cursor](lyrics.md#t06) → [T12 · Seek with Enter](lyrics.md#t12) → [T21 · Open full screen lyrics](lyrics.md#t21) → [T32 · Return to the grid](lyrics.md#t32) → [B19 · Find the playing source](library.md#b19)
+
+**Switch sources** · [T03 · Change tracks](lyrics.md#t03) → [T44 · Read local lyrics](lyrics.md#t44) → [T47 · Choose lyrics automatically](lyrics.md#t47) → [T51 · Select a lyrics version](lyrics.md#t51) → [T27 · Seek by line](lyrics.md#t27) → [T21 · Open full screen lyrics](lyrics.md#t21)
+
+## Route 07
+
+**Lyrics sources**. The player compares local lyrics and a provider reply that may lack timing data.
+
+[S47 · Network access](settings.md#s47) → [P06 · Review LRCLIB access](plugins.md#p06) → [P07 · Change LRCLIB access](plugins.md#p07) → [T45 · Look up lyrics in LRCLIB](lyrics.md#t45) → [T51 · Select a lyrics version](lyrics.md#t51) → [T52 · Highlight a word or syllable](lyrics.md#t52) → [T21 · Open full screen lyrics](lyrics.md#t21) → [T32 · Return to the grid](lyrics.md#t32)
+
+**No timestamps** · [T45 · Look up lyrics in LRCLIB](lyrics.md#t45) → [T55 · Handle untimed lyrics](lyrics.md#t55) → [T44 · Read local lyrics](lyrics.md#t44) → [T46 · Use local lyrics](lyrics.md#t46) → [T47 · Choose lyrics automatically](lyrics.md#t47) → [T21 · Open full screen lyrics](lyrics.md#t21)
+
+## Route 08
+
+**Test a setting**. The user changes when Previous restarts a track, tests the change and goes back.
+
+[W07 · Window menu](window.md#w07) → [S01 · Open settings](settings.md#s01) → [S07 · Search settings](settings.md#s07) → [S08 · Focus results](settings.md#s08) → [S11 · Edit a value](settings.md#s11) → [S12 · Save a value](settings.md#s12) → [S36 · Previous track threshold](settings.md#s36) → [R03 · Change tracks](playback.md#r03)
+
+**Reset the threshold** · [S07 · Search settings](settings.md#s07) → [S09 · Leave search](settings.md#s09) → [S02 · Switch sections](settings.md#s02) → [S66 · Changed settings](settings.md#s66) → [S67 · Reset one setting](settings.md#s67) → [S36 · Previous track threshold](settings.md#s36)
+
+## Route 09
+
+**Narrow window**. The user narrows the window during playback and presses Esc.
+
+[B08 · Open an album](library.md#b08) → [B10 · Start at a track](library.md#b10) → [W03 · Toggle a side panel](window.md#w03) → [W05 · Switch layouts](window.md#w05) → [T22 · Narrow the window](lyrics.md#t22) → [T27 · Seek by line](lyrics.md#t27) → [T32 · Return to the grid](lyrics.md#t32) → [B01 · Switch tabs](library.md#b01)
+
+**Return to the queue** · [W05 · Switch layouts](window.md#w05) → [W04 · Panels in narrow windows](window.md#w04) → [Q09 · Mark a queue item](queue.md#q09) → [W04 · Panels in narrow windows](window.md#w04) → [B01 · Switch tabs](library.md#b01)
+
+## Route 10
+
+**Install a service**. The user reviews permissions, cancels and opens the package again.
+
+[S01 · Open settings](settings.md#s01) → [P01 · Open Plugins](plugins.md#p01) → [P02 · Open the catalog](plugins.md#p02) → [P18 · Download a package](plugins.md#p18) → [P24 · Read package permissions](plugins.md#p24) → [P27 · Install a package](plugins.md#p27) → [P43 · Choose a provider](plugins.md#p43) → [U01 · Choose a source](service.md#u01)
+
+**Deny access** · [P18 · Download a package](plugins.md#p18) → [P28 · Cancel installation](plugins.md#p28) → [P20 · Install from a file](plugins.md#p20) → [P21 · Open a local package](plugins.md#p21) → [P26 · Install without access](plugins.md#p26) → [P27 · Install a package](plugins.md#p27) → [P31 · Review permissions before enabling](plugins.md#p31) → [P32 · Enable a plugin](plugins.md#p32) → [P43 · Choose a provider](plugins.md#p43) → [U01 · Choose a source](service.md#u01)
+
+## Route 11
+
+**Sign in to Yandex**. With the client ID saved, the user confirms in the browser or starts over.
+
+[P54 · Sign in to a plugin](plugins.md#p54) → [Y09 · Start sign-in](yandex.md#y09) → [Y11 · Copy the code](yandex.md#y11) → [Y12 · Open the browser](yandex.md#y12) → [Y13 · Authorize the app](yandex.md#y13) → [Y15 · Check the account](yandex.md#y15) → [Y17 · Open Home](yandex.md#y17) → [Y21 · Browse liked tracks](yandex.md#y21)
+
+**Cancel and retry** · [Y09 · Start sign-in](yandex.md#y09) → [Y14 · Cancel sign-in](yandex.md#y14) → [P54 · Sign in to a plugin](plugins.md#p54) → [Y09 · Start sign-in](yandex.md#y09) → [Y11 · Copy the code](yandex.md#y11) → [Y12 · Open the browser](yandex.md#y12) → [Y13 · Authorize the app](yandex.md#y13) → [Y15 · Check the account](yandex.md#y15)
+
+## Route 12
+
+**Filter a service list**. The player fetches more matches while the user changes focus or retries the request.
+
+[P43 · Choose a provider](plugins.md#p43) → [U01 · Choose a source](service.md#u01) → [U02 · Switch tabs](service.md#u02) → [U26 · Filter a list](service.md#u26) → [U27 · Find initial matches](service.md#u27) → [U28 · Show more matches](service.md#u28) → [U29 · Move focus to results](service.md#u29) → [U30 · Play a filtered track](service.md#u30)
+
+**Next page fails** · [U27 · Find initial matches](service.md#u27) → [U54 · Retry the next page](service.md#u54) → [U28 · Show more matches](service.md#u28) → [U29 · Move focus to results](service.md#u29)
+
+## Route 13
+
+**My Wave**. The player requests recommendations with two tracks left. The user can pause and resume the station.
+
+[Y17 · Open Home](yandex.md#y17) → [Y43 · Start My Wave](yandex.md#y43) → [Y45 · Advance to another track](yandex.md#y45) → [Y46 · Extend the queue](yandex.md#y46) → [Y47 · Retry recommendations](yandex.md#y47) → [Y46 · Extend the queue](yandex.md#y46) → [Y45 · Advance to another track](yandex.md#y45) → [R01 · Play or pause](playback.md#r01)
+
+**Pause the station** · [Y46 · Extend the queue](yandex.md#y46) → [Y44 · Pause My Wave](yandex.md#y44) → [R01 · Play or pause](playback.md#r01) → [Y46 · Extend the queue](yandex.md#y46)
+
+## Route 14
+
+**Switch sources**. Local and service queues stay separate. Closing the window on Home preserves the tab.
+
+[Y40 · Play an album track](yandex.md#y40) → [P42 · Open the provider menu](plugins.md#p42) → [P44 · Reset a provider](plugins.md#p44) → [U07 · Resume a library queue](service.md#u07) → [B01 · Switch tabs](library.md#b01) → [B11 · Play an album](library.md#b11) → [W22 · Quit and restore playback](window.md#w22) → [Q19 · Restore the queue](queue.md#q19)
+
+**Return from the background** · [Y40 · Play an album track](yandex.md#y40) → [Y53 · Restore Home](yandex.md#y53) → [W23 · Return from the background](window.md#w23) → [U05 · Find the playing album](service.md#u05) → [U06 · Find the playing track](service.md#u06) → [P42 · Open the provider menu](plugins.md#p42) → [P44 · Reset a provider](plugins.md#p44) → [B11 · Play an album](library.md#b11)
+
+## Route 15
+
+**Playlist client**. A client reads the playlist version, resolves a conflict and starts playback.
+
+[X01 · Show the window](automation.md#x01) → [X07 · Discover the API](automation.md#x07) → [X08 · Read library entries](automation.md#x08) → [X11 · Playlist snapshot](automation.md#x11) → [X12 · Write a playlist](automation.md#x12) → [X13 · Play a playlist](automation.md#x13) → [X10 · Read events](automation.md#x10) → [R01 · Play or pause](playback.md#r01)
+
+**Version conflict** · [X12 · Write a playlist](automation.md#x12) → [X16 · API errors](automation.md#x16) → [X11 · Playlist snapshot](automation.md#x11) → [X12 · Write a playlist](automation.md#x12) → [X13 · Play a playlist](automation.md#x13) → [X10 · Read events](automation.md#x10)
+
+## Route 16
+
+**Reconnect a drive**. The player restores the position after a restart. The folder becomes unavailable and returns while paused.
+
+[R08 · Seek by steps](playback.md#r08) → [R01 · Play or pause](playback.md#r01) → [X06 · Quit from the terminal](automation.md#x06) → [X01 · Show the window](automation.md#x01) → [Q19 · Restore the queue](queue.md#q19) → [D03 · Rescan the library](files.md#d03) → [R01 · Play or pause](playback.md#r01) → [X10 · Read events](automation.md#x10)
+
+**No cache** · [X01 · Show the window](automation.md#x01) → [A07 · Empty library](start.md#a07) → [D01 · Add a library folder](files.md#d01) → [D03 · Rescan the library](files.md#d03) → [Q19 · Restore the queue](queue.md#q19) → [R01 · Play or pause](playback.md#r01)

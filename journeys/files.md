@@ -1,0 +1,354 @@
+# Files and history
+
+[Journeys](README.md) · [Routes](routes.md) · [Keys](keys.md) · [Commands](commands.md) · [Motion](motion.md) · [Guide](guide.md)
+
+Library scans, tags, archives, caches and listening history.
+
+[Open the map](files.canvas)
+
+### D01
+
+**Add a library folder**
+
+`:library-add`
+
+**Start** Main window.
+
+**Event** The user adds a folder from the window menu or runs `:library-add`.
+
+**Response** An indicator appears at the bottom during long scans. The grid shows new albums after the scan.
+
+**Check** For missing albums, does the player support the file formats and have access to the drive?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [library-add](commands.md#library-add) · [Library](library.md) · [Route 01](routes.md#route-01) · [Route 16](routes.md#route-16)
+
+### D02
+
+**Exclude a folder**
+
+`:library-remove`
+
+**Start** Folder in the list.
+
+**Event** The user removes a folder in settings or supplies a path to `:library-remove`.
+
+**Response** The player removes the path from settings and refreshes the grid. Music files stay on disk.
+
+**Check** Adding the folder again restores the music to the library.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [library-remove](commands.md#library-remove)
+
+### D03
+
+**Rescan the library**
+
+`,R`
+
+**Start** Music files changed on disk.
+
+**Event** The user waits about two seconds after files change or types `,R`.
+
+**Response** The player refreshes the grid in the background. It retains previous data for inaccessible folders.
+
+**Check** The scan skips files it cannot read and preserves data for unavailable folders.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [rescan-library](commands.md#rescan-library) · [Route 01](routes.md#route-01) · [Route 16](routes.md#route-16)
+
+### D04
+
+**Duplicate releases**
+
+**Start** Two copies of a release.
+
+**Event** The user puts the preferred folder first in `roots` and reloads settings.
+
+**Response** One tile remains in the grid. If the drive disconnects, playback continues from the same position in the other copy.
+
+**Check** Does playback keep its position when the user disconnects the preferred drive while the second copy is available?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders) · [reload-config](commands.md#reload-config) · [Settings](settings.md)
+
+### D05
+
+**Album art**
+
+**Start** New album.
+
+**Event** The user places `cover.jpg` in the album folder or embeds an image in a tag.
+
+**Response** After the scan the cover changes on the tile and in the panel. The player prefers `cover.jpg` over embedded art.
+
+**Check** An external image with a recognized name takes precedence after a scan.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files) · [rescan-library](commands.md#rescan-library)
+
+- GIF · [Rescanning updates the cover in the grid and album panel](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-art.gif)
+
+### D06
+
+**Tag warnings**
+
+`! · ,R`
+
+**Start** Tag warning present.
+
+**Event** The user presses `!`, fixes tags in an external editor and types `,R`.
+
+**Response** The player shows a warning card, then refreshes the grid after the rescan.
+
+**Check** MusicBrainz checks have their own settings.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings) · [musicbrainz-warnings](commands.md#musicbrainz-warnings) · [tag-warnings](commands.md#tag-warnings)
+
+- GIF · [Tag warnings appear above the album tile](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-warning.gif)
+
+### D07
+
+**Show the containing folder**
+
+`o`
+
+**Start** Album, track or queue.
+
+**Event** The user clears marks and presses `o` on a track or album.
+
+**Response** The system opens the folder in the file manager and gives it focus.
+
+**Check** With marks cleared and the cursor in view, does the folder belong to the selected item?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid) · [open-folder](commands.md#open-folder)
+
+### D08
+
+**Copy text**
+
+`⌘/Ctrl+C`
+
+**Start** Track, album, lyric line or result.
+
+**Event** The user clicks a menu heading or copies a lyric line.
+
+**Response** The clipboard receives the title and artist or a lyric line without a timestamp. The list stays in place.
+
+**Check** The context menu determines the target. Outside the menu, selected search text takes precedence.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics) · [copy-selection](commands.md#copy-selection) · [Lyrics and Now Playing](lyrics.md)
+
+### D09
+
+**Copy an audio file**
+
+`⌘/Ctrl+Shift+C`
+
+**Start** Local track or lyrics match.
+
+**Event** The user copies a local track as a file.
+
+**Response** The player shows progress and adds missing art and lyrics when possible.
+
+**Check** If preparation fails, the player copies the original.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [copy-file](commands.md#copy-file)
+
+### D10
+
+**Copy the original file**
+
+`⌘+Shift+Ctrl+C / Ctrl+Shift+Alt+C`
+
+**Start** Track with missing tags.
+
+**Event** The user chooses to copy the original track with incomplete tags.
+
+**Response** The player puts the original file on the clipboard without adding lyrics or artwork.
+
+**Check** How does the file compare with a regular copy? The original keeps its exact contents.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [copy-original](commands.md#copy-original)
+
+### D11
+
+**Create a ZIP archive**
+
+`Esc to cancel`
+
+**Start** Album or artist.
+
+**Event** The user chooses ZIP in an album or artist menu.
+
+**Response** A progress message gives way to confirmation that the archive of original files is ready.
+
+**Check** Esc cancels preparation. What happens when a release is unavailable? How does the player handle symbolic links?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [copy-file](commands.md#copy-file)
+
+- GIF · [Copy ZIP and Show ZIP appear when the album archive is ready](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/files-copy.gif)
+
+### D12
+
+**Copy an attachment**
+
+**Start** File or ZIP ready.
+
+**Event** The user clicks the copy button at the bottom on Linux or after the clipboard changes.
+
+**Response** The confirmation closes. The file or archive can now be pasted as an attachment.
+
+**Check** If the clipboard is unavailable, the user reveals the file in its folder. At startup the player removes temporary copies older than a day.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [copy-file](commands.md#copy-file)
+
+- GIF · [Copy ZIP and Show ZIP appear when the album archive is ready](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/files-copy.gif)
+
+### D13
+
+**Estimate cache size**
+
+`:build-caches`
+
+**Start** Command palette.
+
+**Event** The user runs `:build-caches`.
+
+**Response** The player counts missing waveforms, covers, photos and Lyricsfile requests. A local `.lrc` file does not exclude a track.
+
+**Check** Esc cancels the build. The cache keeps the initial sample results.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [build-caches](commands.md#build-caches)
+
+- GIF · [A cache size estimate appears before cancellation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/files-cache.gif)
+
+### D14
+
+**Build caches in the background**
+
+`Enter`
+
+**Start** Estimate ready.
+
+**Event** The user confirms the estimate with Enter.
+
+**Response** A percentage and bar appear to the right of the time. Wide windows also show the task name. The indicator brightens on hover. Clicking stops the build.
+
+**Check** At 740 px the waveform keeps its height. At 1120 px two lines appear. At 680 px in compact mode the palette remains.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [build-caches](commands.md#build-caches)
+
+- GIF · [A click cancels the cache build and the waveform expands into the space](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/files-progress.gif)
+- GIF · [A cache build starts and stops in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/compact-cache.gif)
+
+### D15
+
+**Stop a cache build**
+
+`:build-caches stop`
+
+**Start** Cache build running.
+
+**Event** The user clicks the indicator or runs `:build-caches stop`.
+
+**Response** The build stops and the indicator disappears.
+
+**Check** Does the player skip completed files when the build restarts?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [build-caches](commands.md#build-caches)
+
+- GIF · [A cache build starts and stops in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/compact-cache.gif)
+
+### D16
+
+**Cache photos or lyrics**
+
+`:build-caches pictures / lyrics`
+
+**Start** Only photos or lyrics needed.
+
+**Event** The user runs `:build-caches pictures` or `:build-caches lyrics`.
+
+**Response** Both require network access and permission. Photos require image downloads. Only Lyricsfile results enter the lyrics cache.
+
+**Check** Can the player access LRCLIB? Does it skip existing Lyricsfile entries? Untimed results must preserve synced lyrics. Caching leaves local `.lrc` files intact.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [build-caches](commands.md#build-caches)
+
+### D17
+
+**Shared history folder**
+
+`:history-sync`
+
+**Start** Shared music folder available.
+
+**Event** The user runs `:history-sync` and chooses a path with the arrow keys.
+
+**Response** The card shows the `.honeyamp/history` path and warns about access to listening history.
+
+**Check** Esc closes the card. People with access to the folder can see listens and add entries.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history) · [history-sync](commands.md#history-sync)
+
+- GIF · [The shared folder prompt closes with history sharing still off](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/files-history.gif)
+
+### D18
+
+**Sync listening history**
+
+**Start** Verified path.
+
+**Event** The user confirms the same shared folder on each computer.
+
+**Response** The player sends new entries and reads shared ones. The status changes and the player checks once a minute.
+
+**Check** The user merges older local entries separately. The running player's database stays outside the shared history folder.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history) · [history-sync](commands.md#history-sync)
+
+### D19
+
+**Check sync status**
+
+`:history-sync`
+
+**Start** History sync configured.
+
+**Event** The user opens `:history-sync` again.
+
+**Response** The card shows the status and latest error. Entries stay local while the drive is unavailable.
+
+**Check** An external sync tool handles file delivery between computers.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history) · [history-sync](commands.md#history-sync)
+
+- GIF · [A retry follows an error opening the history folder](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-files-history.gif)
+
+### D20
+
+**Pause history sync**
+
+`:history-sync off`
+
+**Start** History sync active.
+
+**Event** The user pauses sync in the card or runs `:history-sync off`.
+
+**Response** The status changes on this computer. New listens stay local.
+
+**Check** Listens recorded during the pause stay local. The user enables the same path again to sync pending entries.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history) · [history-sync](commands.md#history-sync)
+
+### D21
+
+**Merge history**
+
+`:merge-data`
+
+**Start** Data from another computer.
+
+**Event** The user passes the path to a database copy to `:merge-data`.
+
+**Response** The player reports the history merge and updates to lyrics settings.
+
+**Check** The player rejects incompatible formats and newer versions. Merging the same copy again creates no duplicates.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [merge-data](commands.md#merge-data)

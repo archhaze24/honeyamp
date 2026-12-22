@@ -78,6 +78,11 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --no-fail-fast --locked
       - run: cargo test --workspace --doc --locked
+      - name: Check journey maps and command coverage
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked -p honeyamp --bin honeyamp
+          python3 journeys/build.py --check --binary target/debug/honeyamp
       - name: Test native and Wasm plugin examples
         if: runner.os == 'Linux'
         run: |

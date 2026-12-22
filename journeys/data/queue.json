@@ -1,0 +1,916 @@
+{
+  "title": "Queue",
+  "summary": "Playing next, reordering, removing tracks and undoing changes.",
+  "nodes": [
+    {
+      "id": "queue-area-1",
+      "box": [-35, -28, 1162, 1494],
+      "group": "1   Adding items"
+    },
+    {
+      "id": "queue-area-2",
+      "box": [1245, -28, 2442, 954],
+      "group": "2   Navigation"
+    },
+    {
+      "id": "queue-area-3",
+      "box": [1885, 1052, 1802, 954],
+      "group": "3   Selection"
+    },
+    {
+      "id": "queue-area-4",
+      "box": [605, 2132, 3082, 414],
+      "group": "4   Edits and undo"
+    },
+    {
+      "id": "queue",
+      "box": [-238, -767, 900, 270],
+      "color": "4",
+      "header": "queue"
+    },
+    {
+      "id": "queue-root",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "text": "### Queue source\n\nThe user selects a cover, track or playlist.\n\n**Response**　The player can queue the selection next or append it to the end.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "Q01",
+      "box": [640, 0, 452, 358],
+      "color": "6",
+      "title": "Append to the queue",
+      "trigger": "The user presses a on the selected item.",
+      "state": "Grid, album or marked selection.",
+      "response": "A new block appears at the end of the queue. The current song keeps playing.",
+      "check": "Track shuffle may change the order of additions. The u key undoes the addition.",
+      "keys": "a",
+      "commands": [
+        "queue-add"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3116",
+      "clips": [
+        "queue-append.gif"
+      ]
+    },
+    {
+      "id": "Q02",
+      "box": [640, 540, 452, 358],
+      "color": "6",
+      "title": "Insert after the current track",
+      "trigger": "The user presses i on a cover, row or marked selection.",
+      "state": "Cover, track or marks.",
+      "response": "The selection follows the current song.",
+      "check": "The player preserves selection order. The u key undoes the insertion.",
+      "keys": "i",
+      "commands": [
+        "play-next"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063",
+      "clips": [
+        "queue-append.gif"
+      ]
+    },
+    {
+      "id": "Q03",
+      "box": [640, 1080, 452, 358],
+      "color": "6",
+      "title": "Add a random album",
+      "trigger": "The user presses r or selects the action in the background menu.",
+      "state": "Library or queue background.",
+      "response": "A random local album joins the end of the queue.",
+      "check": "On the Playlists tab, r renames a playlist. The u key undoes the addition.",
+      "keys": "r",
+      "commands": [
+        "queue-random-album"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2017",
+      "clips": [
+        "queue-random.gif"
+      ]
+    },
+    {
+      "id": "Q04",
+      "box": [1280, 540, 452, 358],
+      "color": "5",
+      "title": "Focus the queue",
+      "trigger": "The user presses gq or Ctrl+L.",
+      "state": "Main window.",
+      "response": "gq locates the playing row. Ctrl+L moves focus to the queue.",
+      "check": "Esc clears marks first, then returns to the grid.",
+      "keys": "gq · Ctrl+L",
+      "commands": [
+        "focus",
+        "goto-queue"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967",
+      "clips": [
+        "queue-fold.gif"
+      ]
+    },
+    {
+      "id": "Q05",
+      "box": [1280, 0, 452, 358],
+      "color": "2",
+      "title": "Leave an empty queue",
+      "trigger": "The user presses Enter in an empty queue.",
+      "state": "Empty queue.",
+      "response": "Focus returns to the library grid.",
+      "check": "With an album selected, p creates a queue and starts playback.",
+      "keys": "Enter",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1143",
+      "see": [
+        "library"
+      ]
+    },
+    {
+      "id": "Q06",
+      "box": [1920, 540, 452, 358],
+      "color": "6",
+      "title": "Resize a block",
+      "trigger": "The user presses Enter on a header, clicks the arrow or presses h on a track.",
+      "state": "Unmarked header or row inside a block.",
+      "response": "With no marks, Enter toggles the block height and surrounding rows shift.",
+      "check": "Both h and ← collapse the block if it contains no marked tracks.",
+      "keys": "Enter · h · ←",
+      "commands": [
+        "activate",
+        "move"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1162",
+      "clips": [
+        "queue-fold.gif"
+      ]
+    },
+    {
+      "id": "Q07",
+      "box": [2560, 540, 452, 358],
+      "color": "4",
+      "title": "Jump to a track",
+      "trigger": "The user clicks a track with or without marks, or presses Enter without marks.",
+      "state": "Expanded block.",
+      "response": "The bars move to the selected track and change height up to 30 times per second. The rest of the queue stays intact.",
+      "check": "A plain click clears the marks and plays the clicked track. The u key restores the previously playing track. Automatic track changes leave the keyboard cursor in place.",
+      "keys": "Enter · Click",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1143",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "queue-playing.gif"
+      ]
+    },
+    {
+      "id": "Q08",
+      "box": [1920, 0, 452, 358],
+      "color": "4",
+      "title": "Follow a queue link",
+      "trigger": "The user clicks a cover or header label.",
+      "state": "Queue header.",
+      "response": "The library opens the linked album, artist, year or current track.",
+      "check": "The gb shortcut returns to the previous position.",
+      "keys": "Click a label",
+      "commands": [
+        "back",
+        "goto-playing-track"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1344",
+      "see": [
+        "library"
+      ]
+    },
+    {
+      "id": "Q09",
+      "box": [1920, 1050, 452, 358],
+      "color": "6",
+      "title": "Mark a queue item",
+      "trigger": "The user marks a song or header.",
+      "state": "Row or header.",
+      "response": "The highlight covers one entry or an entire queue block.",
+      "check": "The v key clears one mark. Esc clears all marks.",
+      "keys": "v · ⌘/Ctrl + click",
+      "commands": [
+        "visual"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L434"
+    },
+    {
+      "id": "Q10",
+      "box": [2560, 1110, 452, 358],
+      "title": "Mark a queue range",
+      "trigger": "The user extends the selection with arrows or clicks with Shift held.",
+      "state": "Range start.",
+      "response": "Marks span the rows or blocks through the current position.",
+      "check": "The V key finishes the range. Esc clears marks.",
+      "keys": "V → ↑ ↓ · Shift + click",
+      "commands": [
+        "visual-range"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L445",
+      "clips": [
+        "queue-marks.gif"
+      ]
+    },
+    {
+      "id": "Q11",
+      "box": [3200, 1080, 452, 358],
+      "color": "4",
+      "title": "Play the first marked track",
+      "trigger": "The user presses Enter with marks active.",
+      "state": "Marked items.",
+      "response": "The topmost marked song starts playing and the marks clear.",
+      "check": "The rest of the queue stays intact, including unmarked tracks. The u key restores the previously playing track.",
+      "keys": "Enter",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1660",
+      "see": [
+        "playback"
+      ]
+    },
+    {
+      "id": "Q12",
+      "box": [1920, 2160, 452, 358],
+      "color": "6",
+      "title": "Move with the keyboard",
+      "trigger": "The user moves a row or block.",
+      "state": "Shuffle off.",
+      "response": "Neighboring rows shift. The current song keeps its playback position.",
+      "check": "Multiple marks must form a contiguous block. The u key undoes the move.",
+      "keys": "Shift+↑ · Shift+↓",
+      "commands": [
+        "queue-move-down",
+        "queue-move-up"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L189",
+      "clips": [
+        "queue-move.gif"
+      ]
+    },
+    {
+      "id": "Q13",
+      "box": [1280, 2160, 452, 358],
+      "color": "6",
+      "title": "Drag a queue item",
+      "trigger": "The user drags a row or block.",
+      "state": "Shuffle off and no marks.",
+      "response": "A line shows the insertion point. Esc removes it immediately. Dropping outside the queue also cancels the move.",
+      "check": "Dropping inside an album requires expanding it first. Playback keeps its position. After a move, u restores the order.",
+      "keys": "Drag",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L235",
+      "clips": [
+        "queue-drag.gif",
+        "replay-queue-cancel.gif"
+      ]
+    },
+    {
+      "id": "Q14",
+      "box": [1920, 1650, 452, 358],
+      "title": "Open a selection menu",
+      "trigger": "The user right-clicks with several marks active.",
+      "state": "Multiple marks.",
+      "response": "On a mark, the menu controls the selection. Elsewhere it controls one row.",
+      "check": "Esc closes the menu. Clearing marks enables dragging.",
+      "keys": "Right-click",
+      "commands": [
+        "context-menu"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L283"
+    },
+    {
+      "id": "Q15",
+      "box": [2560, 1590, 452, 358],
+      "color": "2",
+      "title": "Remove queue items",
+      "trigger": "The user removes a row, header or marked selection.",
+      "state": "Row, header or marks.",
+      "response": "Removed rows disappear, neighbors shift and the outline follows the new target.",
+      "check": "Removing the playing song starts the next song or stops playback. The u key undoes the removal.",
+      "keys": "x · dd · Delete",
+      "commands": [
+        "queue-remove"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3152",
+      "clips": [
+        "queue-single.gif",
+        "queue-marks.gif",
+        "queue-move.gif"
+      ]
+    },
+    {
+      "id": "Q16",
+      "box": [1280, 1080, 452, 358],
+      "color": "2",
+      "title": "Reveal a hidden row",
+      "trigger": "The user acts on a row outside the visible queue.",
+      "state": "Without marks, this covers play, remove, move, copy, like and open folder. Actions on a marked set run immediately.",
+      "response": "The first press reveals the cursor. Another x removes the row and another Enter plays it. Even with marks, v and the menu require a second press.",
+      "check": "Holding the key cannot repeat removal. The user releases it before using x, dd, Enter or Shift+F10.",
+      "keys": "Enter · x · dd · v · V · Shift+F10",
+      "commands": [
+        "scroll-to-cursor"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1128",
+      "clips": [
+        "interrupt-reveal.gif"
+      ]
+    },
+    {
+      "id": "Q17",
+      "box": [640, 1620, 452, 358],
+      "color": "2",
+      "title": "Clear the queue",
+      "trigger": "The user chooses Clear in the background menu or types ,c.",
+      "state": "Queue with tracks.",
+      "response": "The empty queue view replaces the blocks.",
+      "check": "The u key restores the queue before another edit or exit.",
+      "keys": ",c",
+      "commands": [
+        "queue-clear"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350",
+      "clips": [
+        "queue-clear.gif"
+      ]
+    },
+    {
+      "id": "Q18",
+      "box": [2560, 2160, 452, 358],
+      "color": "4",
+      "title": "Undo a queue change",
+      "trigger": "The user undoes the last change outside a text field.",
+      "state": "Queue edit or track selection.",
+      "response": "Undoing a clear restores the queue, position and play or pause state. Undoing removal leaves marks cleared.",
+      "check": "Removing neighbors and undoing preserves play_id. Clearing and pressing Ctrl+Z 60 ms later changes the ID but preserves position.",
+      "keys": "u · ⌘/Ctrl+Z",
+      "commands": [
+        "undo"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2253",
+      "clips": [
+        "replay-queue-range-after.gif",
+        "queue-clear.gif",
+        "queue-marks.gif",
+        "queue-single.gif"
+      ]
+    },
+    {
+      "id": "Q19",
+      "box": [3200, 0, 452, 358],
+      "color": "5",
+      "title": "Restore the queue",
+      "trigger": "The user launches the player with a saved queue.",
+      "state": "App restart.",
+      "response": "The queue returns paused at its saved position. Undo history resets. The player waits for a disconnected drive.",
+      "check": "Cached tracks remain visible offline. Without a cache, if most tracks are missing, the queue waits for a scan. Reconnecting the drive requires manual playback.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3490",
+      "see": [
+        "start"
+      ]
+    },
+    {
+      "id": "queue-move",
+      "box": [1280, 1620, 452, 358],
+      "color": "5",
+      "text": "### Manual order\n\nThe user turns off shuffle.\n\n**Response**　The player allows manual moves of tracks and blocks.\n\n[[playback.canvas|Playback and audio]]"
+    },
+    {
+      "id": "queue-empty",
+      "box": [640, 2160, 452, 358],
+      "color": "2",
+      "text": "### After clearing\n\nThe user stays in the empty queue.\n\n**Response**　The user can return to the grid or press `u` to undo the last change.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "queue-restore",
+      "box": [3200, 2160, 452, 358],
+      "color": "4",
+      "text": "### After undo\n\nThe player finishes restoring the queue.\n\n**Response**　Undoing a range deletion restores the tracks without marks. A second undo is unavailable."
+    },
+    {
+      "id": "queue-motion",
+      "box": [878, -713, 520, 270],
+      "color": "6",
+      "text": "### Motion · Q04\n\nThe user jumps to a song, collapses its block and expands it again.\n\n[Watch](media:queue-fold.gif)"
+    },
+    {
+      "id": "queue-preview",
+      "box": [1570, -735, 600, 314],
+      "clip": "queue-fold.gif"
+    },
+    {
+      "id": "queue-clip-queue-clear",
+      "box": [0, 1620, 452, 358],
+      "clip": "queue-clear.gif"
+    },
+    {
+      "id": "queue-clip-queue-drag",
+      "box": [1280, 2980, 452, 232],
+      "clip": "queue-drag.gif"
+    },
+    {
+      "id": "queue-clip-queue-marks",
+      "box": [3200, 2700, 452, 358],
+      "clip": "replay-queue-range-after.gif"
+    },
+    {
+      "id": "queue-clip-queue-playing",
+      "box": [2560, 0, 452, 358],
+      "clip": "queue-playing.gif"
+    },
+    {
+      "id": "queue-clip-queue-single",
+      "box": [3840, 1620, 450, 358],
+      "clip": "queue-single.gif"
+    },
+    {
+      "id": "queue-undo-scope",
+      "box": [0, 3240, 452, 246],
+      "color": "2",
+      "text": "### Empty queue\n\nThe session stays open and the input field is closed.\n\nQuitting clears undo history.\n\n[[window.canvas|Quit · W22]]"
+    },
+    {
+      "id": "queue-undo-keeps",
+      "box": [2560, 3240, 452, 246],
+      "color": "4",
+      "text": "### Restore blocks\n\nThe user presses `u` or `⌘/Ctrl+Z`.\n\nThe player restores the queue as it was before clearing.\n\n[Watch](media:queue-clear.gif)"
+    },
+    {
+      "id": "queue-line",
+      "box": [1280, 2700, 452, 184],
+      "color": "6",
+      "text": "### Insertion line\n\nThe order stays unchanged while the user holds the mouse button down."
+    },
+    {
+      "id": "queue-cancel",
+      "box": [640, 2700, 452, 280],
+      "color": "2",
+      "text": "### Move canceled\n\n`Esc` hides the line immediately. Releasing outside the queue also preserves the original order.\n\n[Watch](media:replay-queue-cancel.gif)"
+    },
+    {
+      "id": "queue-drop",
+      "box": [1920, 2700, 452, 280],
+      "color": "4",
+      "text": "### New order\n\nWhen the user releases the mouse button inside the queue, the row moves to the line. Playback continues without interruption."
+    }
+  ],
+  "edges": [
+    {
+      "id": "queue-enter",
+      "fromNode": "queue",
+      "toNode": "queue-root",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "4"
+    },
+    {
+      "id": "e-queue-root-Q01",
+      "fromNode": "queue-root",
+      "toNode": "Q01",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "a"
+    },
+    {
+      "id": "e-Q01-Q04",
+      "fromNode": "Q01",
+      "toNode": "Q04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "gq"
+    },
+    {
+      "id": "e-queue-root-Q02",
+      "fromNode": "queue-root",
+      "toNode": "Q02",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "i"
+    },
+    {
+      "id": "e-Q02-Q04",
+      "fromNode": "Q02",
+      "toNode": "Q04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "gq"
+    },
+    {
+      "id": "e-queue-root-Q03",
+      "fromNode": "queue-root",
+      "toNode": "Q03",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "color": "6",
+      "label": "r"
+    },
+    {
+      "id": "e-Q03-Q04",
+      "fromNode": "Q03",
+      "toNode": "Q04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "gq"
+    },
+    {
+      "id": "e-Q04-Q05",
+      "fromNode": "Q04",
+      "toNode": "Q05",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "2",
+      "label": "Empty"
+    },
+    {
+      "id": "e-Q04-Q06",
+      "fromNode": "Q04",
+      "toNode": "Q06",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Title"
+    },
+    {
+      "id": "e-Q06-Q07",
+      "fromNode": "Q06",
+      "toNode": "Q07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Q07-Q19",
+      "fromNode": "Q07",
+      "toNode": "Q19",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Restart"
+    },
+    {
+      "id": "e-Q06-Q08",
+      "fromNode": "Q06",
+      "toNode": "Q08",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Click"
+    },
+    {
+      "id": "e-Q06-Q09",
+      "fromNode": "Q06",
+      "toNode": "Q09",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "v"
+    },
+    {
+      "id": "e-Q09-Q10",
+      "fromNode": "Q09",
+      "toNode": "Q10",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "V and ↑↓"
+    },
+    {
+      "id": "e-Q10-Q11",
+      "fromNode": "Q10",
+      "toNode": "Q11",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Q06-Q16",
+      "fromNode": "Q06",
+      "toNode": "Q16",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Offscreen",
+      "color": "2"
+    },
+    {
+      "id": "e-Q04-Q16",
+      "fromNode": "Q04",
+      "toNode": "Q16",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Offscreen"
+    },
+    {
+      "id": "e-Q16-queue-move",
+      "fromNode": "Q16",
+      "toNode": "queue-move",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "⇧↑↓ again"
+    },
+    {
+      "id": "e-Q16-Q09",
+      "fromNode": "Q16",
+      "toNode": "Q09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "v again"
+    },
+    {
+      "id": "e-queue-move-Q12",
+      "fromNode": "queue-move",
+      "toNode": "Q12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Shift+↑↓"
+    },
+    {
+      "id": "e-Q12-Q18",
+      "fromNode": "Q12",
+      "toNode": "Q18",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "u"
+    },
+    {
+      "id": "e-queue-move-Q13",
+      "fromNode": "queue-move",
+      "toNode": "Q13",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Mouse"
+    },
+    {
+      "id": "e-queue-move-Q17",
+      "fromNode": "queue-move",
+      "toNode": "Q17",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": ",c"
+    },
+    {
+      "id": "e-Q17-queue-empty",
+      "fromNode": "Q17",
+      "toNode": "queue-empty",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Empty"
+    },
+    {
+      "id": "e-Q09-queue-move",
+      "fromNode": "Q09",
+      "toNode": "queue-move",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Order",
+      "color": "5"
+    },
+    {
+      "id": "e-Q09-Q14",
+      "fromNode": "Q09",
+      "toNode": "Q14",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Right click"
+    },
+    {
+      "id": "e-Q14-Q15",
+      "fromNode": "Q14",
+      "toNode": "Q15",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Delete"
+    },
+    {
+      "id": "e-Q15-Q18",
+      "fromNode": "Q15",
+      "toNode": "Q18",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "u"
+    },
+    {
+      "id": "e-Q10-Q14",
+      "fromNode": "Q10",
+      "toNode": "Q14",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Right click"
+    },
+    {
+      "id": "e-Q14-Q12",
+      "fromNode": "Q14",
+      "toNode": "Q12",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Esc, ⇧↑↓"
+    },
+    {
+      "id": "e-Q18-queue-restore",
+      "fromNode": "Q18",
+      "toNode": "queue-restore",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Back"
+    },
+    {
+      "id": "e-Q11-Q07",
+      "fromNode": "Q11",
+      "toNode": "Q07",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Start"
+    },
+    {
+      "id": "queue-motion-go",
+      "fromNode": "queue",
+      "fromSide": "right",
+      "toNode": "queue-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "queue-motion-see",
+      "fromNode": "queue-motion",
+      "fromSide": "right",
+      "toNode": "queue-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "queue-clip-queue-clear-link",
+      "fromNode": "Q17",
+      "fromSide": "left",
+      "toNode": "queue-clip-queue-clear",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "queue-clip-queue-drag-link",
+      "fromNode": "queue-line",
+      "fromSide": "bottom",
+      "toNode": "queue-clip-queue-drag",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "queue-clip-queue-marks-link",
+      "fromNode": "queue-restore",
+      "fromSide": "bottom",
+      "toNode": "queue-clip-queue-marks",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "queue-clip-queue-playing-link",
+      "fromNode": "Q07",
+      "fromSide": "top",
+      "toNode": "queue-clip-queue-playing",
+      "toSide": "bottom",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "queue-clip-queue-single-link",
+      "fromNode": "Q15",
+      "fromSide": "right",
+      "toNode": "queue-clip-queue-single",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none",
+      "label": "GIF"
+    },
+    {
+      "id": "e-queue-empty-queue-undo-scope",
+      "fromNode": "queue-empty",
+      "toNode": "queue-undo-scope",
+      "fromSide": "left",
+      "toSide": "top",
+      "label": "No output",
+      "color": "4"
+    },
+    {
+      "id": "e-queue-undo-scope-queue-undo-keeps",
+      "fromNode": "queue-undo-scope",
+      "toNode": "queue-undo-keeps",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "u",
+      "color": "4"
+    },
+    {
+      "id": "e-queue-undo-keeps-Q18",
+      "fromNode": "queue-undo-keeps",
+      "toNode": "Q18",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Cancel",
+      "color": "4"
+    },
+    {
+      "id": "e-Q09-Q15",
+      "fromNode": "Q09",
+      "toNode": "Q15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "x",
+      "color": "2"
+    },
+    {
+      "id": "e-Q10-Q15",
+      "fromNode": "Q10",
+      "toNode": "Q15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "dd · x",
+      "color": "2"
+    },
+    {
+      "id": "e-Q13-queue-line",
+      "fromNode": "Q13",
+      "fromSide": "bottom",
+      "toNode": "queue-line",
+      "toSide": "top",
+      "label": "Drag",
+      "color": "6"
+    },
+    {
+      "id": "e-queue-line-queue-cancel",
+      "fromNode": "queue-line",
+      "fromSide": "left",
+      "toNode": "queue-cancel",
+      "toSide": "right",
+      "label": "Esc / outside",
+      "color": "2"
+    },
+    {
+      "id": "e-queue-line-queue-drop",
+      "fromNode": "queue-line",
+      "fromSide": "right",
+      "toNode": "queue-drop",
+      "toSide": "left",
+      "label": "Paste",
+      "color": "4"
+    },
+    {
+      "id": "e-queue-drop-Q18",
+      "fromNode": "queue-drop",
+      "fromSide": "right",
+      "toNode": "Q18",
+      "toSide": "bottom",
+      "label": "u",
+      "color": "4"
+    }
+  ]
+}

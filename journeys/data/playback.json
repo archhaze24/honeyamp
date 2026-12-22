@@ -1,0 +1,968 @@
+{
+  "title": "Playback and audio",
+  "summary": "Transport controls, output devices, frame rates and session recovery.",
+  "nodes": [
+    {
+      "id": "playback-area-1",
+      "box": [-35, -28, 1802, 1494],
+      "group": "1   Controls"
+    },
+    {
+      "id": "playback-area-2",
+      "box": [1885, -28, 1802, 1494],
+      "group": "2   Position and details"
+    },
+    {
+      "id": "playback-area-3",
+      "box": [-35, 1592, 1162, 1494],
+      "group": "3   Audio"
+    },
+    {
+      "id": "playback-area-4",
+      "box": [1245, 1592, 2442, 954],
+      "group": "4   Queue and history"
+    },
+    {
+      "id": "playback",
+      "box": [-238, -767, 900, 270],
+      "color": "4",
+      "header": "playback"
+    },
+    {
+      "id": "playback-track",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "text": "### Current track\n\nThe player loads a track from the library or queue.\n\n**Response**　The bottom bar shows the cover, title and time. Its buttons control the current track.\n\n[[queue.canvas|Queue]]"
+    },
+    {
+      "id": "R01",
+      "box": [640, 0, 452, 358],
+      "color": "4",
+      "title": "Play or pause",
+      "trigger": "The user presses Space or clicks the center button.",
+      "state": "Loaded track.",
+      "response": "The icon changes shape over 190 ms. Its glow fades on pause.",
+      "check": "Repeating the action toggles playback. After restart the player waits on pause.",
+      "keys": "Space · :play · :pause",
+      "commands": [
+        "pause",
+        "play",
+        "play-pause"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350",
+      "clips": [
+        "bar-bass.gif",
+        "bar-hover.gif"
+      ]
+    },
+    {
+      "id": "R02",
+      "box": [1280, 0, 452, 358],
+      "color": "4",
+      "title": "Follow the bass",
+      "trigger": "The three lowest spectrum bands change level.",
+      "state": "Track playing.",
+      "response": "The glow rises over 80 ms and falls over 240 ms. Even with lyric fill, updates stay within 30 per second.",
+      "check": "Reduced motion and saver mode disable the pulse and keep the light steady during playback.",
+      "commands": [
+        "play-pause"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "clips": [
+        "bar-bass.gif"
+      ]
+    },
+    {
+      "id": "R03",
+      "box": [640, 540, 452, 358],
+      "color": "6",
+      "title": "Change tracks",
+      "trigger": "The user clicks Next or Previous.",
+      "state": "Current track.",
+      "response": "The track changes. Time labels resize in place over 235 ms. Waveform bars change height without shifting sideways.",
+      "check": "Previous restarts after three seconds by default. The threshold is configurable. Rapid changes start at the current width. Reduced motion resizes labels instantly.",
+      "keys": "] · [",
+      "commands": [
+        "next",
+        "previous"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2618",
+      "clips": [
+        "bar-change.gif",
+        "replay-time-stable.gif",
+        "replay-time.gif",
+        "queue-playing.gif",
+        "window-tray.gif",
+        "bar-hover.gif"
+      ]
+    },
+    {
+      "id": "R04",
+      "box": [1280, 540, 452, 358],
+      "color": "6",
+      "title": "Change albums",
+      "trigger": "The user selects the previous or next album.",
+      "state": "Queued album.",
+      "response": "The player jumps to a queue block boundary based on the current song position.",
+      "check": "At the start of an album, Previous jumps to the preceding album.",
+      "keys": "} · {",
+      "commands": [
+        "next-album",
+        "previous-album"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2645",
+      "see": [
+        "queue"
+      ],
+      "clips": [
+        "bar-change.gif"
+      ]
+    },
+    {
+      "id": "R05",
+      "box": [0, 540, 452, 358],
+      "color": "2",
+      "title": "Stop playback",
+      "trigger": "The user invokes Stop.",
+      "state": "Playback active.",
+      "response": "Playback stops and the position resets to zero. The queue stays intact.",
+      "check": "Space starts the same track from the beginning.",
+      "keys": ",x · :stop",
+      "commands": [
+        "stop"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1558"
+    },
+    {
+      "id": "R06",
+      "box": [0, 1080, 452, 358],
+      "color": "4",
+      "title": "Resume a library queue",
+      "trigger": "The user invokes :resume-library after switching sources.",
+      "state": "Another source selected.",
+      "response": "The player checks access and finds the queue. It resumes the active queue immediately or checks a saved queue against the library.",
+      "check": "Switching sources keeps playback going. R23 covers missing queues, R24 and R25 cover partial queues, and R26 covers revoked access.",
+      "keys": ":resume-library",
+      "commands": [
+        "resume-library"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3437",
+      "see": [
+        "service"
+      ]
+    },
+    {
+      "id": "playback-time",
+      "box": [1920, 0, 452, 358],
+      "color": "5",
+      "text": "### Track position\n\nThe player receives a new playback position.\n\n**Response**　The waveform fill and elapsed time update. The duration stays on the right."
+    },
+    {
+      "id": "R07",
+      "box": [2560, 0, 452, 358],
+      "color": "6",
+      "title": "Seek with the pointer",
+      "trigger": "The user hovers over the waveform, clicks or drags.",
+      "state": "Timeline.",
+      "response": "The time appears at the pointer. Esc cancels dragging. If the track changes automatically or via ], releasing cannot seek in the new track.",
+      "check": "Waveform boundaries stay fixed across 10:00 and 1:00:00.",
+      "keys": "Click or drag",
+      "commands": [
+        "seek"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L283",
+      "clips": [
+        "bar-seek.gif",
+        "replay-time-stable.gif",
+        "replay-time.gif",
+        "window-tray-seek.gif"
+      ]
+    },
+    {
+      "id": "R08",
+      "box": [2560, 540, 452, 358],
+      "color": "6",
+      "title": "Seek by steps",
+      "trigger": "The user presses Shift and an arrow, optionally after a count.",
+      "state": "Main window.",
+      "response": "Playback moves ten seconds per step.",
+      "check": "The opposite arrow moves back by the same amount within track bounds.",
+      "keys": "Shift+← · Shift+→",
+      "commands": [
+        "seek"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2748",
+      "clips": [
+        "bar-seek.gif"
+      ]
+    },
+    {
+      "id": "R09",
+      "box": [1920, 540, 452, 358],
+      "title": "Change the timeline",
+      "trigger": "The user presses ,w.",
+      "state": "Track playing.",
+      "response": "A row of dots replaces the waveform. A second press restores it.",
+      "check": "How does the player analyze and cache waveforms for streams?",
+      "keys": ",w",
+      "commands": [
+        "toggle-waveform"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L514",
+      "clips": [
+        "bar-wave.gif"
+      ]
+    },
+    {
+      "id": "R10",
+      "box": [1920, 1080, 452, 358],
+      "title": "Toggle the spectrum",
+      "trigger": "The user presses ,v in a wide window.",
+      "state": "Wide window.",
+      "response": "Frequency bars appear or disappear on the right. Narrow windows may lack room.",
+      "check": "The user widens the window if necessary. A second press restores the previous mode.",
+      "keys": ",v",
+      "commands": [
+        "toggle-spectrum"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L519",
+      "clips": [
+        "bar-spectrum.gif"
+      ]
+    },
+    {
+      "id": "R11",
+      "box": [2560, 1080, 452, 358],
+      "title": "Show track details",
+      "trigger": "The user presses I or requests details with ,m.",
+      "state": "Player bar.",
+      "response": "I toggles the format display. A card above the bar shows the full title.",
+      "check": "I hides the format. Esc closes the card.",
+      "keys": "I · ,m",
+      "commands": [
+        "show-playing-details",
+        "toggle-format-info"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350",
+      "clips": [
+        "bar-info.gif"
+      ]
+    },
+    {
+      "id": "R12",
+      "box": [3200, 1080, 452, 358],
+      "color": "4",
+      "title": "Open lyrics from the cover",
+      "trigger": "The user hovers over the cover and clicks it.",
+      "state": "Cover in the bottom bar.",
+      "response": "The cover lights up and lyrics open in full screen.",
+      "check": "Esc returns. Track details appear if lyrics are missing.",
+      "keys": "f",
+      "commands": [
+        "toggle-lyrics-fullscreen"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L665",
+      "see": [
+        "lyrics"
+      ],
+      "clips": [
+        "bar-cover.gif"
+      ]
+    },
+    {
+      "id": "R13",
+      "box": [3200, 540, 452, 358],
+      "color": "4",
+      "title": "Follow the playing title",
+      "trigger": "The user clicks the current song title.",
+      "state": "Title in the bottom bar.",
+      "response": "The player opens the album and highlights the song even during playlist playback. A service opens the track if there is no album link.",
+      "check": "The gb shortcut returns to the previous view. The gP shortcut finds the original playlist row.",
+      "keys": "Click the title · gA",
+      "commands": [
+        "goto-playing-track"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L570",
+      "see": [
+        "library"
+      ]
+    },
+    {
+      "id": "playback-sound",
+      "box": [640, 1620, 452, 358],
+      "color": "5",
+      "text": "### Volume and latency\n\nThe user changes the output settings.\n\n**Response**　The player applies the volume and accounts for device latency when rendering."
+    },
+    {
+      "id": "R14",
+      "box": [0, 1620, 452, 358],
+      "color": "6",
+      "title": "Adjust volume",
+      "trigger": "The user drags the slider or presses a volume key.",
+      "state": "Player bar.",
+      "response": "The slider follows the pointer. Each keypress changes volume by five points.",
+      "check": "If zero volume triggers pause, the user raises the volume and presses Space.",
+      "keys": "+ · = · −",
+      "commands": [
+        "volume"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350",
+      "clips": [
+        "bar-slider.gif",
+        "bar-toast.gif",
+        "bar-volume.gif"
+      ]
+    },
+    {
+      "id": "R15",
+      "box": [0, 2160, 452, 358],
+      "color": "2",
+      "title": "Mute playback",
+      "trigger": "The user presses m or clicks the speaker.",
+      "state": "Sound on.",
+      "response": "Audio goes silent while the track continues. Releasing the slider without moving it keeps audio muted.",
+      "check": "Repeating the action restores the level. Moving the slider unmutes at the new level.",
+      "keys": "m",
+      "commands": [
+        "mute"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350",
+      "clips": [
+        "bar-volume.gif"
+      ]
+    },
+    {
+      "id": "R16",
+      "box": [1280, 2160, 452, 358],
+      "color": "6",
+      "title": "Change shuffle mode",
+      "trigger": "The user presses s or clicks Shuffle.",
+      "state": "Queue with tracks.",
+      "response": "The button cycles through track shuffle, album shuffle and original order.",
+      "check": "Enabling shuffle reorders only upcoming tracks. The :shuffle off command keeps the current song and restores list order. Previously heard songs below it may play again.",
+      "keys": "s",
+      "commands": [
+        "shuffle"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1110",
+      "see": [
+        "queue"
+      ],
+      "clips": [
+        "bar-modes.gif"
+      ]
+    },
+    {
+      "id": "R17",
+      "box": [1920, 2160, 452, 358],
+      "color": "6",
+      "title": "Change repeat mode",
+      "trigger": "The user presses R or clicks Repeat.",
+      "state": "Queue.",
+      "response": "Repeat cycles through the whole queue, a block and a track, then turns off.",
+      "check": "Next still advances during single track repeat.",
+      "keys": "R",
+      "commands": [
+        "repeat"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350",
+      "clips": [
+        "bar-modes.gif"
+      ]
+    },
+    {
+      "id": "R18",
+      "box": [2560, 2160, 452, 358],
+      "color": "2",
+      "title": "Reach the queue end",
+      "trigger": "The last track finishes with repeat off.",
+      "state": "Final song without repeat.",
+      "response": "The player stops or chooses more music according to queue_end.",
+      "check": "The player skips unusable files. The ,x shortcut stops playback manually.",
+      "commands": [
+        "stop"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1922",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "R19",
+      "box": [640, 2160, 452, 358],
+      "color": "4",
+      "title": "Normalize volume",
+      "trigger": "The user plays an album or individual tracks with gain tags.",
+      "state": "Playback with gain tags.",
+      "response": "Automatic mode selects album or track gain.",
+      "check": "Changing gain in settings leaves files unchanged.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1439",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "R20",
+      "box": [640, 2700, 452, 358],
+      "color": "6",
+      "title": "Adjust output delay",
+      "trigger": "The user switches system outputs and sets a delay correction.",
+      "state": "Output device change.",
+      "response": "Playback position, lyrics and spectrum shift together. Outputs with the same ALSA name share a correction.",
+      "check": "Three +20 commands total 60 ms across outputs with the same name. The :output-delay reset command clears the correction. A fixed delay takes priority.",
+      "keys": ":output-delay +20",
+      "commands": [
+        "output-delay"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2837",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "R21",
+      "box": [3200, 2160, 452, 358],
+      "color": "4",
+      "title": "Record a listen",
+      "trigger": "Listening reaches half the track or four minutes.",
+      "state": "Playback active.",
+      "response": "By default the player counts the listen and updates history.",
+      "check": "Pauses and time skipped by seeking do not count.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#play-counts",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/listen.rs#L111",
+      "see": [
+        "files"
+      ]
+    },
+    {
+      "id": "R22",
+      "box": [1920, 1620, 452, 358],
+      "color": "6",
+      "title": "Set animation frequency",
+      "trigger": "The user sets the animation rate in the palette.",
+      "state": "Command palette.",
+      "response": "The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects.",
+      "check": "Over three seconds with lyric fill, each effect should request about 90 updates, or about 36 at 12 fps. Requests should stop after the pause fade.",
+      "keys": ":fps · :fps markers 15 · :fps marquee 30",
+      "commands": [
+        "fps"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2515",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "playback-order",
+      "box": [1280, 1620, 452, 358],
+      "color": "5",
+      "text": "### Queue order\n\nThe user selects shuffle or repeat.\n\n**Response**　The player adjusts how it picks the next song. The modes work independently."
+    },
+    {
+      "id": "playback-side",
+      "box": [3200, 0, 452, 358],
+      "color": "5",
+      "text": "### Playback bar links\n\nThe user selects the cover or title in the bottom bar.\n\n**Response**　These links open the lyrics or the current track's source."
+    },
+    {
+      "id": "playback-motion",
+      "box": [878, -713, 520, 270],
+      "color": "6",
+      "text": "### Motion · R01\n\nThe glow appears during playback and fades on pause.\n\n[Watch](media:bar-bass.gif)"
+    },
+    {
+      "id": "playback-preview",
+      "box": [1570, -735, 600, 314],
+      "clip": "bar-bass.gif"
+    },
+    {
+      "id": "playback-clip-bar-cover",
+      "box": [3200, 1620, 452, 358],
+      "clip": "bar-cover.gif"
+    },
+    {
+      "id": "playback-clip-bar-slider",
+      "box": [-640, 1620, 452, 358],
+      "clip": "bar-slider.gif"
+    },
+    {
+      "id": "playback-clip-bar-modes",
+      "box": [1280, 2700, 452, 358],
+      "clip": "bar-modes.gif"
+    },
+    {
+      "id": "playback-clip-bar-info",
+      "box": [2560, 1620, 452, 358],
+      "clip": "bar-info.gif"
+    },
+    {
+      "id": "R23",
+      "box": [-640, 1080, 452, 358],
+      "color": "2",
+      "title": "Handle a missing queue",
+      "trigger": "The selected library has no saved queue.",
+      "state": "Library queue requested.",
+      "response": "A notification appears and existing playback continues. Playing a track from the new library creates a queue.",
+      "check": "In a fresh profile, the user plays Replay, selects Local and runs :resume-library. Order and play_id stay unchanged. Playing a local album creates the Local queue.",
+      "keys": ":resume-library",
+      "commands": [
+        "resume-library"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3437"
+    },
+    {
+      "id": "R24",
+      "box": [640, 1080, 452, 358],
+      "color": "4",
+      "title": "Restore a partial queue",
+      "trigger": "The player checks saved tracks against the library.",
+      "state": "Library queue requested.",
+      "response": "If the current song and at least half the list remain, the surviving tracks play in their original order.",
+      "check": "The user plays Two in a queue of One, Two and Three. After removing Three, the user restores One and Two, then removes One before the next restore. Two plays because exactly half is enough.",
+      "keys": ":resume-library",
+      "commands": [
+        "resume-library"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3437"
+    },
+    {
+      "id": "R25",
+      "box": [1280, 1080, 452, 358],
+      "color": "2",
+      "title": "Retry a failed restore",
+      "trigger": "The current track is missing or fewer than half the tracks remain.",
+      "state": "Library queue requested.",
+      "response": "The queue stays unchanged. After reconnecting the drive and scanning, the user retries :resume-library.",
+      "check": "The other source stays active when only Two is missing and when both One and Three are missing. Restoring Two and rescanning allows playback to resume at the saved position.",
+      "keys": ":resume-library",
+      "commands": [
+        "resume-library"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3437"
+    },
+    {
+      "id": "R26",
+      "box": [-640, 540, 452, 358],
+      "color": "2",
+      "title": "Handle revoked access",
+      "trigger": "A service loses streaming permission.",
+      "state": "Library queue requested.",
+      "response": "The stream pauses. Resuming reports an access error. Once access returns, the user selects a track again.",
+      "check": "A saved queue of two songs starts before revocation. The :resume-library command returns an access error and playback stays paused. What happens with a new selection after permission returns?",
+      "keys": ":resume-library",
+      "commands": [
+        "resume-library"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3437"
+    }
+  ],
+  "edges": [
+    {
+      "id": "playback-enter",
+      "fromNode": "playback",
+      "toNode": "playback-track",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "4"
+    },
+    {
+      "id": "e-playback-track-R01",
+      "fromNode": "playback-track",
+      "toNode": "R01",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Space"
+    },
+    {
+      "id": "e-R01-R02",
+      "fromNode": "R01",
+      "toNode": "R02",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Bass"
+    },
+    {
+      "id": "e-R02-playback-time",
+      "fromNode": "R02",
+      "toNode": "playback-time",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Progress",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-playback-time-R07",
+      "fromNode": "playback-time",
+      "toNode": "R07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Mouse"
+    },
+    {
+      "id": "e-R01-R03",
+      "fromNode": "R01",
+      "toNode": "R03",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "]"
+    },
+    {
+      "id": "e-R03-R04",
+      "fromNode": "R03",
+      "toNode": "R04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "}"
+    },
+    {
+      "id": "e-R03-R05",
+      "fromNode": "R03",
+      "toNode": "R05",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": ",x"
+    },
+    {
+      "id": "e-R01-R05",
+      "fromNode": "R01",
+      "toNode": "R05",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": ",x"
+    },
+    {
+      "id": "e-R05-R06",
+      "fromNode": "R05",
+      "toNode": "R06",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Source"
+    },
+    {
+      "id": "e-R03-playback-sound",
+      "fromNode": "R24",
+      "toNode": "playback-sound",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Volume",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-playback-sound-R14",
+      "fromNode": "playback-sound",
+      "toNode": "R14",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "+"
+    },
+    {
+      "id": "e-R14-R15",
+      "fromNode": "R14",
+      "toNode": "R15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "m"
+    },
+    {
+      "id": "e-playback-sound-R19",
+      "fromNode": "playback-sound",
+      "toNode": "R19",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Has tags"
+    },
+    {
+      "id": "e-R19-R20",
+      "fromNode": "R19",
+      "toNode": "R20",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Delay"
+    },
+    {
+      "id": "e-playback-sound-playback-order",
+      "fromNode": "playback-sound",
+      "toNode": "playback-order",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "s / R"
+    },
+    {
+      "id": "e-playback-order-R16",
+      "fromNode": "playback-order",
+      "toNode": "R16",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "s"
+    },
+    {
+      "id": "e-R16-R17",
+      "fromNode": "R16",
+      "toNode": "R17",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "R"
+    },
+    {
+      "id": "e-R17-R18",
+      "fromNode": "R17",
+      "toNode": "R18",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "End"
+    },
+    {
+      "id": "e-R13-R21",
+      "fromNode": "R13",
+      "toNode": "R21",
+      "fromSide": "right",
+      "toSide": "right",
+      "color": "4",
+      "label": "History"
+    },
+    {
+      "id": "e-playback-order-R17",
+      "fromNode": "playback-order",
+      "toNode": "R17",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "R"
+    },
+    {
+      "id": "e-playback-time-R08",
+      "fromNode": "playback-time",
+      "toNode": "R08",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Shift+←→"
+    },
+    {
+      "id": "e-playback-time-R09",
+      "fromNode": "playback-time",
+      "toNode": "R09",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": ",w"
+    },
+    {
+      "id": "e-R09-R10",
+      "fromNode": "R09",
+      "toNode": "R10",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": ",v"
+    },
+    {
+      "id": "e-R10-R22",
+      "fromNode": "R10",
+      "toNode": "R22",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": ":fps"
+    },
+    {
+      "id": "e-R09-R11",
+      "fromNode": "R09",
+      "toNode": "R11",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "I"
+    },
+    {
+      "id": "e-R11-R12",
+      "fromNode": "R11",
+      "toNode": "R12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "f"
+    },
+    {
+      "id": "e-R07-playback-side",
+      "fromNode": "R07",
+      "toNode": "playback-side",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Click",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-playback-side-R13",
+      "fromNode": "playback-side",
+      "toNode": "R13",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "gA"
+    },
+    {
+      "id": "e-R13-R12",
+      "fromNode": "R13",
+      "toNode": "R12",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "f"
+    },
+    {
+      "id": "e-R04-playback-order",
+      "fromNode": "R25",
+      "toNode": "playback-order",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "s / R",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-R11-R22",
+      "fromNode": "R11",
+      "toNode": "R22",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": ":fps"
+    },
+    {
+      "id": "playback-motion-go",
+      "fromNode": "playback",
+      "fromSide": "right",
+      "toNode": "playback-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "playback-motion-see",
+      "fromNode": "playback-motion",
+      "fromSide": "right",
+      "toNode": "playback-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "playback-clip-bar-cover-link",
+      "fromNode": "R12",
+      "fromSide": "bottom",
+      "toNode": "playback-clip-bar-cover",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "playback-clip-bar-slider-link",
+      "fromNode": "R14",
+      "fromSide": "left",
+      "toNode": "playback-clip-bar-slider",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "playback-clip-bar-modes-link",
+      "fromNode": "R16",
+      "fromSide": "bottom",
+      "toNode": "playback-clip-bar-modes",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "playback-clip-bar-info-link",
+      "fromNode": "R11",
+      "fromSide": "bottom",
+      "toNode": "playback-clip-bar-info",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-R06-R23",
+      "fromNode": "R06",
+      "toNode": "R23",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Missing",
+      "color": "2"
+    },
+    {
+      "id": "e-R06-R26",
+      "fromNode": "R06",
+      "toNode": "R26",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Deny",
+      "color": "2"
+    },
+    {
+      "id": "e-R06-R24",
+      "fromNode": "R06",
+      "toNode": "R24",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Found",
+      "color": "4"
+    },
+    {
+      "id": "e-R24-R25",
+      "fromNode": "R24",
+      "toNode": "R25",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Fail / retry",
+      "color": "2",
+      "fromEnd": "arrow"
+    }
+  ]
+}

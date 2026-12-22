@@ -1,0 +1,231 @@
+# CLI and API
+
+[Journeys](README.md) · [Routes](routes.md) · [Keys](keys.md) · [Commands](commands.md) · [Motion](motion.md) · [Guide](guide.md)
+
+Starting the app, sending commands and editing playlists from another program.
+
+[Open the map](automation.canvas)
+
+### X01
+
+**Show the window**
+
+**Start** Terminal.
+
+**Event** The user runs `honeyamp` or `honeyamp show`.
+
+**Response** The main window opens. If the player is already running, that instance comes to the front.
+
+**Check** The `--background` flag starts without a window. Launching again creates no second player.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [show-window](commands.md#show-window) · [Window and focus](window.md) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16)
+
+### X02
+
+**Playback controls**
+
+**Start** Player running.
+
+**Event** The user sends `play-pause`, `next`, `previous` or a volume command.
+
+**Response** The running player changes playback or volume.
+
+**Check** If the player is closed, the user runs `honeyamp show` first.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [next](commands.md#next) · [play-pause](commands.md#play-pause) · [previous](commands.md#previous) · [volume](commands.md#volume) · [Playback and audio](playback.md)
+
+### X03
+
+**Navigate on open**
+
+**Start** Main window closed.
+
+**Event** The user runs `honeyamp cmd -w goto-playing`.
+
+**Response** The player shows the window and locates the current cover. The explicit command determines the destination.
+
+**Check** Without `-w`, audio controls work in the background. Navigation requires an open window.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [goto-playing](commands.md#goto-playing) · [Library](library.md)
+
+### X04
+
+**CLI help**
+
+**Start** Terminal.
+
+**Event** The user runs `commands`, `help`, `default-config`, `--version` or `completions`.
+
+**Response** The terminal shows the command list, help, default settings, version or shell completions.
+
+**Check** Do invalid arguments produce help text and exit code 2?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#tab-completion)
+
+### X05
+
+**System shortcut**
+
+**Start** System shortcut settings.
+
+**Event** The user binds `honeyamp search-popup` or a player command in the operating system.
+
+**Response** The shortcut opens search or runs the action without switching windows manually.
+
+**Check** The user changes conflicting shortcuts. On Wayland, the user makes the change in desktop settings.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop) · [search-popup](commands.md#search-popup) · [Search and commands](search.md)
+
+### X06
+
+**Quit from the terminal**
+
+**Start** Terminal.
+
+**Event** The user runs `honeyamp quit`.
+
+**Response** The player exits and playback stops.
+
+**Check** Running the command again succeeds even if the player is already closed.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop) · [quit](commands.md#quit) · [Route 16](routes.md#route-16)
+
+### X07
+
+**Discover the API**
+
+**Start** Local script.
+
+**Event** The client calls `honeyamp api api.info` and then `player.state`.
+
+**Response** The player returns the version, available methods and current state.
+
+**Check** On `not_running`, the user starts the player and the client retries the read.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api) · [Route 15](routes.md#route-15)
+
+### X08
+
+**Read library entries**
+
+**Start** Library client.
+
+**Event** The client calls `library.albums`, `library.tracks` or `queue.list`.
+
+**Response** The player returns a page of entries. The next request specifies an offset.
+
+**Check** The client distinguishes duplicate queue entries by `entry_id`. The limit in `api.info` caps page size.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playback-and-library) · [Library](library.md) · [Route 15](routes.md#route-15)
+
+### X09
+
+**Run a command**
+
+**Start** Control client.
+
+**Event** The client passes an action to `command.run`.
+
+**Response** The player runs the command according to the current window state.
+
+**Check** If the response goes missing, the client checks the state before repeating a write.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playback-and-library)
+
+### X10
+
+**Read events**
+
+**Start** Event client.
+
+**Event** The client repeats `events.read` with the last `cursor` in `after`.
+
+**Response** The response contains new playback and queue changes.
+
+**Check** On `gap` or a new session, the client reads `player.state` and `queue.list` again.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [Queue](queue.md) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16)
+
+### X11
+
+**Playlist snapshot**
+
+**Start** Playlist client.
+
+**Event** The client requests `playlists.get` pages for the selected library.
+
+**Response** One revision covers the entire playlist. The client reads it again if the revision changes.
+
+**Check** The client starts over if the library or revision changes.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playlists) · [Selections and playlists](playlists.md) · [Route 15](routes.md#route-15)
+
+### X12
+
+**Write a playlist**
+
+**Start** Playlist editor client.
+
+**Event** The client creates a playlist or sends `replace` or `splice`.
+
+**Response** The player applies the change to the specified revision or returns a conflict.
+
+**Check** Retained rows keep their `entry_id`. The client sends large changes in batches.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playlists) · [Selections and playlists](playlists.md) · [Route 15](routes.md#route-15)
+
+### X13
+
+**Play a playlist**
+
+**Start** Playback client.
+
+**Event** The client calls `playlists.play` for a nonempty playlist.
+
+**Response** The playlist replaces the queue.
+
+**Check** Plugins cannot call this method. If the call fails, are the tracks available?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playlists) · [Queue](queue.md) · [Route 15](routes.md#route-15)
+
+### X14
+
+**Plugin actions**
+
+**Start** Plugin management.
+
+**Event** The client calls `plugins.list`, then `plugins.call` or `plugins.review`.
+
+**Response** The player returns the action result or opens the package review in settings.
+
+**Check** The user grants permissions in the interface.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#plugins) · [plugin](commands.md#plugin) · [Plugins](plugins.md)
+
+### X15
+
+**Source catalog**
+
+**Start** Source selected.
+
+**Event** The client calls `browse`, `search`, `detail` or `resolve` after `source.describe`.
+
+**Response** The response contains a page, search results, item details or playback data.
+
+**Check** Available actions depend on the installed package version.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#music-sources) · [Music services](service.md)
+
+### X16
+
+**API errors**
+
+**Start** API failure.
+
+**Event** The client receives a method error.
+
+**Response** The client uses `error.code` and the exit code to decide whether to retry.
+
+**Check** Exit code 1 indicates a connection or player failure. Code 2 means the CLI rejected the request. The client checks state before retrying.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#errors-and-limits) · [Route 15](routes.md#route-15)

@@ -1,0 +1,405 @@
+# Window and focus
+
+[Journeys](README.md) · [Routes](routes.md) · [Keys](keys.md) · [Commands](commands.md) · [Motion](motion.md) · [Guide](guide.md)
+
+Panels, focus, shortcuts, window size and background playback.
+
+[Open the map](window.canvas)
+
+### W01
+
+**Cycle focus**
+
+`Tab · Shift+Tab`
+
+**Start** Grid, queue or left panel.
+
+**Event** The user presses Tab or Shift+Tab.
+
+**Response** Focus cycles through the grid, queue and left panel. The active panel has a brighter border.
+
+**Check** Changing panes clears marks. Esc from a panel returns to the grid.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [focus-next](commands.md#focus-next) · [focus-previous](commands.md#focus-previous)
+
+- GIF · [Tab and Shift+Tab move between the grid, queue and lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif)
+- GIF · [Tab moves focus between panels and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-focus.gif)
+
+### W02
+
+**Move focus by direction**
+
+`Ctrl+H/L · Ctrl+J/K`
+
+**Start** Main window.
+
+**Event** The user holds Ctrl and presses H, L, J or K.
+
+**Response** The focus ring appears in the left panel, queue or center of the window.
+
+**Check** The `gq` and `gl` shortcuts also locate the current song and lyric line respectively.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [focus](commands.md#focus) · [goto-lyrics](commands.md#goto-lyrics) · [goto-queue](commands.md#goto-queue)
+
+- GIF · [Tab and Shift+Tab move between the grid, queue and lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif)
+- GIF · [Tab moves focus between panels and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-focus.gif)
+
+### W03
+
+**Toggle a side panel**
+
+`,h · ,l`
+
+**Start** Wide window.
+
+**Event** The user toggles a side panel in a wide window.
+
+**Response** The panel slides and the grid changes width.
+
+**Check** Toggling again reverses the motion and keeps the selected tab.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [toggle-panel](commands.md#toggle-panel) · [Route 09](routes.md#route-09)
+
+- GIF · [The left panel hides and reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-panel.gif)
+- GIF · [The queue hides and reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-right.gif)
+
+### W04
+
+**Panels in narrow windows**
+
+`Esc`
+
+**Start** Narrow window.
+
+**Event** The user opens the queue or lyrics in a narrow window.
+
+**Response** The panel covers the grid and takes focus. Esc clears marks first, then returns to the grid.
+
+**Check** Search and tab changes also bring the grid back.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [close](commands.md#close) · [toggle-panel](commands.md#toggle-panel) · [Queue](queue.md) · [Route 09](routes.md#route-09)
+
+- GIF · [The queue and lyrics appear in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-narrow.gif)
+- GIF · [The layout switches modes as the window width changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-resize.gif)
+- GIF · [The layout resizes with reduced motion enabled](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-resize-reduced.gif)
+
+### W05
+
+**Switch layouts**
+
+**Start** Wide window with music and the left panel open.
+
+**Event** The user resizes the window with the left panel open.
+
+**Response** Lyrics fill the screen. The old controls fade out before the new ones appear.
+
+**Check** Widening the window restores keyboard focus to the previous pane.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
+
+- GIF · [Player buttons hide and return smoothly as the window resizes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-compact.gif)
+- GIF · [The layout switches modes as the window width changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-resize.gif)
+- GIF · [The layout resizes with reduced motion enabled](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-resize-reduced.gif)
+- GIF · [The layout changes as the window widens and narrows](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-expand.gif)
+
+### W06
+
+**Hidden tabs**
+
+`More → Enter`
+
+**Start** Tabs overflow the window.
+
+**Event** The user opens More and chooses a hidden tab.
+
+**Response** The highlight moves to the selected item. The grid updates on selection.
+
+**Check** Esc cancels. The `gt` and `gT` shortcuts cycle through all tabs.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [view](commands.md#view)
+
+- GIF · [More opens a hidden tab](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-more.gif)
+
+### W07
+
+**Window menu**
+
+`⋯ · Home · End`
+
+**Start** Main window.
+
+**Event** The user clicks ⋯ to the right of the tabs.
+
+**Response** The menu offers search, settings, files and help.
+
+**Check** Home and End highlight the first and last items. Esc closes the menu.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Route 08](routes.md#route-08)
+
+- GIF · [The header menu opens and the selection moves between items](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-menu.gif)
+
+### W08
+
+**Context menu**
+
+`Shift+F10 → j k → Enter`
+
+**Start** Row, tile or heading.
+
+**Event** The user presses Shift+F10 on a tile, row or heading.
+
+**Response** The menu highlight follows the pointer or keyboard. Enter runs the command and Esc closes the menu.
+
+**Check** Shift+F10 also opens the menu in search results.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [context-menu](commands.md#context-menu)
+
+- GIF · [The album menu opens for action selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-menu.gif)
+
+### W09
+
+**Shortcut hints**
+
+`g · ,`
+
+**Start** Keyboard navigation.
+
+**Event** The user presses `g` or a comma and pauses.
+
+**Response** A list of possible second keys fades in at the bottom.
+
+**Check** The second key completes the sequence. Esc cancels it.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences)
+
+- GIF · [Shortcut hints appear after g and the comma key](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-prefix.gif)
+
+### W10
+
+**Command count**
+
+`5j`
+
+**Start** Before a command.
+
+**Event** The user types `5j`.
+
+**Response** The cursor moves down five rows. Esc before `j` clears the count.
+
+**Check** Esc cancels incomplete sequences. Non-Latin layouts use the physical key position.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences) · [move](commands.md#move)
+
+### W11
+
+**About the player**
+
+`:about · Esc`
+
+**Start** ⋯ menu or command palette.
+
+**Event** The user opens About from the window menu or enters `:about`.
+
+**Response** A version card appears with a glowing logo.
+
+**Check** Esc returns to the window.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [about](commands.md#about)
+
+- GIF · [The version card opens and the logo glows](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-about.gif)
+
+### W12
+
+**Diagnostics**
+
+`,D · :debug`
+
+**Start** Main window.
+
+**Event** The user enters `:debug`.
+
+**Response** The panel updates frame time, CPU usage and memory usage four times per second.
+
+**Check** Repeating `:debug` hides the panel.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay) · [debug](commands.md#debug)
+
+- GIF · [The diagnostics panel opens and updates](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-debug.gif)
+
+### W13
+
+**Window size and position**
+
+**Start** Desktop.
+
+**Event** The user drags the title bar or window edge or double clicks the title bar.
+
+**Response** The system moves or resizes the window and the grid reflows. The desktop determines whether a double click maximizes the window.
+
+**Check** On Wayland the compositor controls placement. Windows offers snap layouts.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11)
+
+### W14
+
+**Full screen**
+
+`Ctrl+⌘+F / F11`
+
+**Start** App window.
+
+**Event** The user switches the app to full screen.
+
+**Response** The system expands the window and the grid resizes.
+
+**Check** Repeating the shortcut restores windowed mode. The `f` key opens lyrics separately.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [toggle-fullscreen](commands.md#toggle-fullscreen)
+
+### W15
+
+**Hide on macOS**
+
+`⌘+M · ⌘+H`
+
+**Start** macOS.
+
+**Event** The user presses Cmd+M or Cmd+H.
+
+**Response** macOS minimizes the window or hides the app.
+
+**Check** The user brings the app back through the Dock or window switcher.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts) · [hide](commands.md#hide) · [minimize](commands.md#minimize)
+
+### W16
+
+**Close the window**
+
+`⌘/Ctrl+W`
+
+**Start** Main window.
+
+**Event** The user closes the window with the mouse or keyboard.
+
+**Response** The window disappears. The player runs in the background. On macOS the menu bar icon stays visible.
+
+**Check** The icon menu or another run of `honeyamp` restores the window.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [close-window](commands.md#close-window) · [show-window](commands.md#show-window)
+
+### W17
+
+**Mini player**
+
+`Click · Space · ← → · Esc`
+
+**Start** macOS menu bar or system tray.
+
+**Event** The user clicks the tray or menu bar icon.
+
+**Response** Space toggles playback and the arrow keys change tracks. Esc cancels a seek while dragging or closes the panel otherwise.
+
+**Check** With the mouse button held down, Esc cancels the seek and leaves the panel open. After the user releases the button, a second Esc closes the panel.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon)
+
+- GIF · [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif)
+- GIF · [Esc cancels a seek in the mini player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/tray-cancel.gif)
+- GIF · [The mini player opens for seeking on the waveform](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray-seek.gif)
+
+### W18
+
+**Icon menu**
+
+`Right or middle mouse button`
+
+**Start** App icon.
+
+**Event** The user clicks the app icon with the right or middle mouse button.
+
+**Response** The right button opens the system menu. The middle button toggles playback and updates the playback icon.
+
+**Check** Some desktops lack this menu. Ctrl+click also works on macOS.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-icon) · [play-pause](commands.md#play-pause)
+
+### W19
+
+**Launch at login**
+
+`:launch-at-login on`
+
+**Start** System menu or command palette.
+
+**Event** The user enables launch at login in the menu or enters `:launch-at-login on`.
+
+**Response** A check mark appears. At the next login the player starts in the background and the icon appears.
+
+**Check** The command `:launch-at-login off` disables automatic startup.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [launch-at-login](commands.md#launch-at-login)
+
+### W20
+
+**macOS menu commands**
+
+**Start** macOS.
+
+**Event** The user chooses an item in File, Edit, View, Controls, Window or Help.
+
+**Response** A service hides folder actions and the random album command. Search, filter and Play Next stay available.
+
+**Check** Does the menu change when the user switches sources? After `reload-config`, do the new shortcuts appear and does the selected command run once?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts) · [reload-config](commands.md#reload-config)
+
+### W21
+
+**System media controls**
+
+`Media key`
+
+**Start** System media controls.
+
+**Event** The user presses a media key or selects a command in the system panel.
+
+**Response** The player changes the track, playback state or position. The system updates its playback indicators.
+
+**Check** Another app can intercept a media key it already uses.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#global-hotkeys-and-media-keys) · [next](commands.md#next) · [play-pause](commands.md#play-pause) · [previous](commands.md#previous) · [Playback and audio](playback.md)
+
+### W22
+
+**Quit and restore playback**
+
+`⌘/Ctrl+Q`
+
+**Start** Window, app icon or terminal.
+
+**Event** The user chooses Quit or runs `honeyamp quit`.
+
+**Response** Audio stops. The window and icon disappear. On restart the current track returns paused. If the drive is offline and the library cache has the track, Play keeps its position.
+
+**Check** After the user reconnects the drive and rescans, Play resumes at the saved position. If the library lacks more than half the queued tracks, restoration waits for the next scan. Restarting clears undo history.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [quit](commands.md#quit) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14)
+
+### W23
+
+**Return from the background**
+
+`honeyamp show`
+
+**Start** Main window closed.
+
+**Event** The user shows the player from the Dock or tray or runs `honeyamp show`.
+
+**Response** The player restores the active service tab independently of the local grid.
+
+**Check** An explicit tab in the command takes precedence. The `view` command numbers tabs starting at 1.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2963) · [show-window](commands.md#show-window) · [Yandex Music](yandex.md) · [Route 14](routes.md#route-14)
+
+- GIF · [The Orbit demo service returns to Home when the window reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif)

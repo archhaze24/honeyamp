@@ -1,0 +1,1064 @@
+{
+  "title": "Library",
+  "summary": "Grid navigation, albums, groups, filters and links between views.",
+  "nodes": [
+    {
+      "id": "library-area-1",
+      "box": [-35, -28, 1802, 2034],
+      "group": "1   Grid navigation"
+    },
+    {
+      "id": "library-area-2",
+      "box": [1885, -28, 2442, 954],
+      "group": "2   Groups and tabs"
+    },
+    {
+      "id": "library-area-3",
+      "box": [1885, 1052, 2442, 1494],
+      "group": "3   Albums and tracks"
+    },
+    {
+      "id": "library-area-4",
+      "box": [-35, 2132, 1802, 1494],
+      "group": "4   Filter"
+    },
+    {
+      "id": "library",
+      "box": [-238, -767, 900, 270],
+      "color": "5",
+      "header": "library"
+    },
+    {
+      "id": "library-grid",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "text": "### Main window\n\nThe user focuses the library.\n\n**Response**　Navigation keys move through the grid. The active tab determines which tiles appear.\n\n[[window.canvas|Window and shortcuts]]"
+    },
+    {
+      "id": "B01",
+      "box": [640, 0, 452, 358],
+      "color": "6",
+      "title": "Switch tabs",
+      "trigger": "The user clicks a tab or selects it by number.",
+      "state": "Library grid.",
+      "response": "The header marker moves to the selected tab and its grid appears.",
+      "check": "Settings control tab order. 3gt selects the third tab.",
+      "keys": "gt · gT · ⌘/Alt + number",
+      "commands": [
+        "next-view",
+        "previous-view",
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/views.rs#L196",
+      "clips": [
+        "grid-tabs.gif"
+      ]
+    },
+    {
+      "id": "B02",
+      "box": [1280, 0, 452, 358],
+      "color": "6",
+      "title": "Jump to a view",
+      "trigger": "The user presses g and a view letter.",
+      "state": "Any pane.",
+      "response": "The player opens albums, artists, years, genres, playlists, new releases or history.",
+      "check": "The g key shows available destinations. Services have different destinations.",
+      "keys": "ga · gr · gy · gn · gs · gd · gh",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/views.rs#L196",
+      "clips": [
+        "grid-tabs.gif"
+      ]
+    },
+    {
+      "id": "library-section",
+      "box": [1920, 0, 452, 358],
+      "color": "5",
+      "text": "### Tab contents\n\nThe user switches tabs.\n\n**Response**　Album tabs show covers. Opening a group reveals a nested grid first."
+    },
+    {
+      "id": "B12",
+      "box": [2560, 0, 452, 358],
+      "color": "6",
+      "title": "Expand a group",
+      "trigger": "The user presses Enter on an artist, year or genre.",
+      "state": "Group tile.",
+      "response": "Album covers appear inside the group. Opening an album adds its track panel.",
+      "check": "Esc closes one level at a time.",
+      "keys": "Enter",
+      "commands": [
+        "close",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2870",
+      "clips": [
+        "grid-group.gif",
+        "grid-nested.gif"
+      ]
+    },
+    {
+      "id": "B13",
+      "box": [3200, 0, 452, 358],
+      "color": "4",
+      "title": "Play a group",
+      "trigger": "The user presses Shift+Enter on a group.",
+      "state": "Group without marks.",
+      "response": "The group's albums replace the queue and playback starts.",
+      "check": "The u key restores previous playback.",
+      "keys": "Shift+Enter",
+      "commands": [
+        "play-selection"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063",
+      "see": [
+        "queue"
+      ]
+    },
+    {
+      "id": "B14",
+      "box": [3200, 540, 452, 358],
+      "color": "6",
+      "title": "Show artist photos",
+      "trigger": "The user enables artist photos in settings.",
+      "state": "Artists view.",
+      "response": "Each photo replaces the cover collage on its tile once it loads.",
+      "check": "Tiles keep their covers if no photo exists. Cached photos work offline.",
+      "commands": [
+        "artist-pictures"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2328",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "library-playlists",
+      "box": [1920, 540, 452, 358],
+      "color": "5",
+      "text": "### Saved playlists\n\nThe user opens Playlists.\n\n**Response**　The grid shows playlists. Row actions depend on the playlist type.\n\n[[playlists.canvas|Playlists]]"
+    },
+    {
+      "id": "B03",
+      "box": [640, 1080, 452, 358],
+      "color": "5",
+      "title": "Move the grid cursor",
+      "trigger": "The user presses a direction key, optionally after a count.",
+      "state": "Library grid.",
+      "response": "The outline moves one tile or the specified distance. The grid scrolls with it.",
+      "check": "Other panes have their own bindings. Ctrl+J returns to the grid.",
+      "keys": "← ↑ ↓ → · h j k l",
+      "commands": [
+        "move"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2019",
+      "clips": [
+        "grid-move.gif",
+        "grid-hover.gif"
+      ]
+    },
+    {
+      "id": "B04",
+      "box": [0, 1080, 452, 358],
+      "title": "Scroll the grid",
+      "trigger": "The user jumps to either end or moves by a page or half a page.",
+      "state": "Library grid.",
+      "response": "The cursor and grid move together.",
+      "check": "After manual scrolling, zz brings the cursor back into view.",
+      "keys": "gg / Home · G / End · PgUp/Dn · Ctrl+U/D · zz",
+      "commands": [
+        "bottom",
+        "half-page",
+        "page",
+        "scroll-to-cursor",
+        "top"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063",
+      "clips": [
+        "grid-jump.gif",
+        "grid-move.gif"
+      ]
+    },
+    {
+      "id": "B05",
+      "box": [0, 540, 452, 358],
+      "title": "Jump by letter",
+      "trigger": "The user clicks a letter in the index.",
+      "state": "Items sorted by name.",
+      "response": "The grid jumps to the section start. The index marker follows scrolling.",
+      "check": "Filtering hides the index. Clearing the filter highlights the correct letter immediately.",
+      "keys": "Click a letter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L804",
+      "clips": [
+        "grid-index.gif",
+        "grid-clear.gif",
+        "grid-letter.gif"
+      ]
+    },
+    {
+      "id": "B06",
+      "box": [0, 1620, 452, 358],
+      "color": "2",
+      "title": "Reveal the cursor",
+      "trigger": "The user invokes a tile action with the cursor out of view.",
+      "state": "No marked tiles.",
+      "response": "The first press reveals the target. A second press performs the action.",
+      "check": "The user releases the key between presses. Both v and V reveal the cursor even with marks.",
+      "keys": "Enter · p · a · i · v",
+      "commands": [
+        "scroll-to-cursor"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1577",
+      "clips": [
+        "interrupt-cursor.gif"
+      ]
+    },
+    {
+      "id": "B07",
+      "box": [1280, 540, 452, 358],
+      "title": "Resize covers",
+      "trigger": "The user changes cover size or resets it to 100%.",
+      "state": "Cover grid.",
+      "response": "Covers may overlap as the column count changes. Reversing starts from the current positions.",
+      "check": "Do tiles return to their places if the user reverses midway? The :ui-scale command scales the entire interface.",
+      "keys": "⌘/Ctrl + = · − · 0",
+      "commands": [
+        "zoom"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2820",
+      "clips": [
+        "grid-zoom.gif",
+        "zoom-reversal.gif"
+      ]
+    },
+    {
+      "id": "library-tile",
+      "box": [1920, 1080, 452, 358],
+      "color": "5",
+      "text": "### Album tile\n\nThe user moves the cursor or pointer over a cover.\n\n**Response**　The user can inspect tracks, play the album or open its context menu."
+    },
+    {
+      "id": "B08",
+      "box": [2560, 1080, 452, 358],
+      "color": "6",
+      "title": "Open an album",
+      "trigger": "The user clicks a closed cover or presses Enter.",
+      "state": "Collapsed album.",
+      "response": "The grid opens below the row. The cover, heading and track rows fade in.",
+      "check": "Esc collapses the album. Enter opens it even with marks.",
+      "keys": "Enter · Esc",
+      "commands": [
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2870",
+      "clips": [
+        "grid-open.gif",
+        "replay-pointer-albums.gif",
+        "replay-pointer-albums-reduced.gif",
+        "grid-exclude.gif"
+      ]
+    },
+    {
+      "id": "B09",
+      "box": [3200, 1080, 452, 358],
+      "title": "Switch albums",
+      "trigger": "The user selects a neighboring cover in the same row.",
+      "state": "Open album.",
+      "response": "The panel color changes as the pointer moves. Reversing starts from the visible color. A delay remains inside groups.",
+      "check": "Height and contents follow the album. Hidden rows ignore clicks. Clicking again closes the panel.",
+      "keys": "Click a cover",
+      "commands": [
+        "close",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3434",
+      "clips": [
+        "grid-other.gif",
+        "replay-pointer-albums.gif",
+        "replay-pointer-albums-reduced.gif"
+      ]
+    },
+    {
+      "id": "B10",
+      "box": [3200, 1620, 452, 358],
+      "color": "4",
+      "title": "Start at a track",
+      "trigger": "The user selects a track and presses Enter or clicks its row.",
+      "state": "Open album without marks.",
+      "response": "The player queues the album and starts at that track.",
+      "check": "The u key restores the previous queue. With marks, Enter closes the album. Clicking plays the track and clears marks.",
+      "keys": "Enter",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2820",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "grid-tracks.gif"
+      ]
+    },
+    {
+      "id": "B11",
+      "box": [2560, 1620, 452, 358],
+      "color": "4",
+      "title": "Play an album",
+      "trigger": "The user double-clicks a cover or presses p.",
+      "state": "Album cover.",
+      "response": "The album replaces the queue. Track shuffle starts with a random song. Other modes start with the first.",
+      "check": "With marks, p and Shift+Enter play the marked items. The u key restores the previous queue.",
+      "keys": "p · Shift+Enter",
+      "commands": [
+        "play-album",
+        "play-selection"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2820",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "interrupt-replace.gif"
+      ]
+    },
+    {
+      "id": "B15",
+      "box": [1274, 1620, 452, 358],
+      "color": "2",
+      "title": "Inspect tag issues",
+      "trigger": "The user presses ! or clicks the warning icon.",
+      "state": "Cover with a warning.",
+      "response": "A list of tag issues appears above the tile.",
+      "check": "Esc or ! closes the list. The user refreshes the library after fixing files.",
+      "keys": "!",
+      "commands": [
+        "tag-warnings"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1453",
+      "see": [
+        "files"
+      ],
+      "clips": [
+        "grid-warning.gif"
+      ]
+    },
+    {
+      "id": "B16",
+      "box": [1920, 2160, 452, 358],
+      "color": "6",
+      "title": "Open the context menu",
+      "trigger": "The user opens the menu for a cover or track.",
+      "state": "Tile or track.",
+      "response": "The menu lists actions for the item or marked selection.",
+      "check": "Esc cancels. Navigation skips unavailable actions.",
+      "keys": "Shift+F10 · Right-click",
+      "commands": [
+        "context-menu"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L511",
+      "see": [
+        "queue"
+      ],
+      "clips": [
+        "grid-menu.gif"
+      ]
+    },
+    {
+      "id": "B17",
+      "box": [3840, 1080, 452, 358],
+      "color": "6",
+      "title": "Follow a label",
+      "trigger": "The user selects an artist, year or genre in the panel.",
+      "state": "Open album or left pane.",
+      "response": "The player opens the corresponding library group.",
+      "check": "A guest artist opens an artist: filter. Either gb or Esc returns to the previous view.",
+      "keys": "Enter",
+      "commands": [
+        "activate",
+        "back"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2883",
+      "clips": [
+        "grid-link.gif",
+        "grid-meta.gif"
+      ]
+    },
+    {
+      "id": "B18",
+      "box": [3840, 1620, 452, 358],
+      "color": "6",
+      "title": "Explore a selected track",
+      "trigger": "The user enters a jump command on a track row.",
+      "state": "Selected row.",
+      "response": "The player finds that recording's album, artist, year or genre.",
+      "check": "The gb shortcut returns to the original position.",
+      "keys": "gca · gcr · gcy · gcn",
+      "commands": [
+        "goto-cursor"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1894"
+    },
+    {
+      "id": "B19",
+      "box": [3200, 2160, 452, 358],
+      "color": "4",
+      "title": "Find the playing source",
+      "trigger": "The user presses gp or gP during playback.",
+      "state": "Music playing.",
+      "response": "The player locates the source or track. Near the header, the outline glows inward.",
+      "check": "For playlists, gp finds the playlist cover. Esc returns after a source change.",
+      "keys": "gp · gP · gA · gR · gY · gN",
+      "commands": [
+        "goto-playing",
+        "goto-playing-track"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063",
+      "clips": [
+        "grid-playing.gif"
+      ]
+    },
+    {
+      "id": "B20",
+      "box": [3840, 2160, 452, 358],
+      "title": "Open an external link",
+      "trigger": "The user clicks the link button on the left.",
+      "state": "Left pane.",
+      "response": "The system browser opens the address.",
+      "check": "Missing required tags hide the button. The user switches back to the player afterward.",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1166"
+    },
+    {
+      "id": "library-group",
+      "box": [3840, 540, 452, 358],
+      "color": "5",
+      "text": "### Return from a group\n\nThe user returns after a temporary jump.\n\n**Response**　The player restores the previous position if the item is still available."
+    },
+    {
+      "id": "B21",
+      "box": [640, 2190, 452, 358],
+      "color": "6",
+      "title": "Filter a tab",
+      "trigger": "The user types in the filter field.",
+      "state": "Library tab.",
+      "response": "Unmatched covers slide behind the side panes. The index disappears and the remaining tiles shift.",
+      "check": "If nothing matches, the user shortens the query. The magnifying glass opens a separate search.",
+      "keys": "/ · ⌘/Ctrl+F",
+      "commands": [
+        "filter"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3182",
+      "clips": [
+        "grid-filter.gif",
+        "grid-exclude.gif",
+        "grid-nohit.gif",
+        "grid-result.gif"
+      ]
+    },
+    {
+      "id": "B22",
+      "box": [0, 2130, 452, 358],
+      "title": "Select a match",
+      "trigger": "The user moves the selection while editing the filter.",
+      "state": "Filter field.",
+      "response": "The cursor moves between matches. The field keeps keyboard focus.",
+      "check": "Outside the field, :filter-next and :filter-previous move between matches.",
+      "keys": "↑ ↓ · Ctrl+N · Ctrl+P",
+      "commands": [
+        "filter-next",
+        "filter-previous"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1788",
+      "clips": [
+        "grid-match.gif"
+      ]
+    },
+    {
+      "id": "B23",
+      "box": [640, 2670, 452, 358],
+      "color": "5",
+      "title": "Apply the filter",
+      "trigger": "The user presses Enter in the filter field.",
+      "state": "Filter with matches.",
+      "response": "Focus returns to the grid and the query stays active. The outline pulses below the header.",
+      "check": "Another Enter opens the album. Esc in the grid clears the query.",
+      "keys": "Enter",
+      "commands": [
+        "focus"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3155",
+      "clips": [
+        "grid-result.gif",
+        "grid-filter.gif"
+      ]
+    },
+    {
+      "id": "B24",
+      "box": [1280, 2700, 452, 358],
+      "title": "Order matches",
+      "trigger": "The user chooses the view order.",
+      "state": "Filtered grid.",
+      "response": "Matches follow the tab's sort order instead of relevance.",
+      "check": "The :filter-order command switches orders. The player remembers the choice.",
+      "keys": ":filter-order view",
+      "commands": [
+        "filter-order"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L305"
+    },
+    {
+      "id": "B25",
+      "box": [1920, 2700, 452, 358],
+      "color": "4",
+      "title": "Inspect a match",
+      "trigger": "The user expands a matching album.",
+      "state": "Tag or lyrics match.",
+      "response": "The reason appears below the title and the player highlights matching tracks.",
+      "check": "For lyrics matches, Cmd+Enter on Mac or Alt+Enter on PC starts at the matching line.",
+      "keys": "Enter",
+      "commands": [
+        "play-from-line"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L458",
+      "clips": [
+        "grid-result.gif"
+      ]
+    },
+    {
+      "id": "B26",
+      "box": [0, 2730, 452, 358],
+      "color": "2",
+      "title": "Clear the filter",
+      "trigger": "The user erases the query or clicks ×.",
+      "state": "Filter field or results.",
+      "response": "Covers slide back from behind the panes. The index highlights the correct letter without flashing #.",
+      "check": "Esc closes the album first, then clears the filter.",
+      "keys": "× · :filter-clear",
+      "commands": [
+        "close",
+        "filter-clear"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3168",
+      "clips": [
+        "grid-clear.gif",
+        "grid-exclude.gif",
+        "grid-nohit.gif"
+      ]
+    },
+    {
+      "id": "library-full",
+      "box": [-640, 2700, 452, 358],
+      "color": "5",
+      "text": "### Full tab\n\nThe player closes the filter.\n\n**Response**　The full grid returns. The magnifying glass opens a separate search across sections.\n\n[[search.canvas|Search and commands]]"
+    },
+    {
+      "id": "library-motion",
+      "box": [878, -713, 520, 270],
+      "color": "6",
+      "text": "### Motion · B21\n\nThe user types a query and presses `Enter`. The outline pulses.\n\n[Watch](media:grid-filter.gif)"
+    },
+    {
+      "id": "library-preview",
+      "box": [1570, -735, 600, 314],
+      "clip": "grid-filter.gif"
+    },
+    {
+      "id": "library-clip-grid-clear",
+      "box": [0, 3240, 454, 362],
+      "clip": "grid-clear.gif"
+    },
+    {
+      "id": "library-clip-grid-result",
+      "box": [1280, 2160, 452, 358],
+      "clip": "grid-result.gif"
+    },
+    {
+      "id": "library-clip-grid-letter",
+      "box": [-640, 540, 454, 362],
+      "clip": "grid-letter.gif"
+    },
+    {
+      "id": "library-clip-grid-link",
+      "box": [4480, 1080, 454, 362],
+      "clip": "grid-link.gif"
+    },
+    {
+      "id": "library-clip-grid-playing",
+      "box": [3200, 2700, 454, 362],
+      "clip": "grid-playing.gif"
+    }
+  ],
+  "edges": [
+    {
+      "id": "library-enter",
+      "fromNode": "library",
+      "toNode": "library-grid",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "5"
+    },
+    {
+      "id": "e-library-grid-B01",
+      "fromNode": "library-grid",
+      "toNode": "B01",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "gt / gT"
+    },
+    {
+      "id": "e-B01-B02",
+      "fromNode": "B01",
+      "toNode": "B02",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "ga"
+    },
+    {
+      "id": "e-B02-library-section",
+      "fromNode": "B02",
+      "toNode": "library-section",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Tab"
+    },
+    {
+      "id": "e-library-section-B12",
+      "fromNode": "library-section",
+      "toNode": "B12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-B12-B13",
+      "fromNode": "B12",
+      "toNode": "B13",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Shift+Enter"
+    },
+    {
+      "id": "e-library-section-library-playlists",
+      "fromNode": "library-section",
+      "toNode": "library-playlists",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "gs"
+    },
+    {
+      "id": "e-B12-B14",
+      "fromNode": "B12",
+      "toNode": "B14",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Photos on"
+    },
+    {
+      "id": "e-B12-B08",
+      "fromNode": "B12",
+      "toNode": "B08",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Album",
+      "color": "6"
+    },
+    {
+      "id": "e-B01-B03",
+      "fromNode": "B01",
+      "toNode": "B03",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "← ↑ ↓ →"
+    },
+    {
+      "id": "e-B03-library-tile",
+      "fromNode": "B03",
+      "toNode": "library-tile",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Album"
+    },
+    {
+      "id": "e-library-tile-B08",
+      "fromNode": "library-tile",
+      "toNode": "B08",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Enter / Esc",
+      "color": "6",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-B08-B09",
+      "fromNode": "B08",
+      "toNode": "B09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Cover"
+    },
+    {
+      "id": "e-B09-B10",
+      "fromNode": "B09",
+      "toNode": "B10",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-B03-B04",
+      "fromNode": "B03",
+      "toNode": "B04",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "gg"
+    },
+    {
+      "id": "e-B04-B06",
+      "fromNode": "B04",
+      "toNode": "B06",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Offscreen"
+    },
+    {
+      "id": "e-B04-B05",
+      "fromNode": "B04",
+      "toNode": "B05",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Letter"
+    },
+    {
+      "id": "e-B06-B03",
+      "fromNode": "B06",
+      "toNode": "B03",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "← ↑ ↓ →"
+    },
+    {
+      "id": "e-B03-B07",
+      "fromNode": "B03",
+      "toNode": "B07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "⌘/Ctrl + ="
+    },
+    {
+      "id": "e-library-tile-B11",
+      "fromNode": "library-tile",
+      "toNode": "B11",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "p"
+    },
+    {
+      "id": "e-library-tile-B15",
+      "fromNode": "library-tile",
+      "toNode": "B15",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "!"
+    },
+    {
+      "id": "e-library-tile-B16",
+      "fromNode": "library-tile",
+      "toNode": "B16",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Menu",
+      "color": "6"
+    },
+    {
+      "id": "e-B08-B10",
+      "fromNode": "B08",
+      "toNode": "B10",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-B09-B17",
+      "fromNode": "B09",
+      "toNode": "B17",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Group"
+    },
+    {
+      "id": "e-B17-library-group",
+      "fromNode": "B17",
+      "toNode": "library-group",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "gb / Esc"
+    },
+    {
+      "id": "e-B10-B18",
+      "fromNode": "B10",
+      "toNode": "B18",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "gca"
+    },
+    {
+      "id": "e-B18-B17",
+      "fromNode": "B18",
+      "toNode": "B17",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "6",
+      "label": "Group"
+    },
+    {
+      "id": "e-B10-B19",
+      "fromNode": "B10",
+      "toNode": "B19",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "gp"
+    },
+    {
+      "id": "e-B19-B20",
+      "fromNode": "B19",
+      "toNode": "B20",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Left"
+    },
+    {
+      "id": "e-B11-B19",
+      "fromNode": "B11",
+      "toNode": "B19",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "gp"
+    },
+    {
+      "id": "e-B03-B21",
+      "fromNode": "B03",
+      "toNode": "B21",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "/"
+    },
+    {
+      "id": "e-B21-B22",
+      "fromNode": "B21",
+      "toNode": "B22",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-B22-B26",
+      "fromNode": "B22",
+      "toNode": "B26",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "×"
+    },
+    {
+      "id": "e-B26-library-full",
+      "fromNode": "B26",
+      "toNode": "library-full",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "No filter"
+    },
+    {
+      "id": "e-B21-B23",
+      "fromNode": "B21",
+      "toNode": "B23",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-B23-B24",
+      "fromNode": "B23",
+      "toNode": "B24",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "By view"
+    },
+    {
+      "id": "e-B24-B25",
+      "fromNode": "B24",
+      "toNode": "B25",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-B22-B23",
+      "fromNode": "B22",
+      "toNode": "B23",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-B23-B26",
+      "fromNode": "B23",
+      "toNode": "B26",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "×"
+    },
+    {
+      "id": "e-B25-B16",
+      "fromNode": "B25",
+      "toNode": "B16",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "6",
+      "label": "Shift+F10"
+    },
+    {
+      "id": "e-B25-B19",
+      "fromNode": "B25",
+      "toNode": "B19",
+      "fromSide": "right",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "gp"
+    },
+    {
+      "id": "e-B21-B26",
+      "fromNode": "B21",
+      "toNode": "B26",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Erase",
+      "color": "2"
+    },
+    {
+      "id": "library-motion-go",
+      "fromNode": "library",
+      "fromSide": "right",
+      "toNode": "library-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "library-motion-see",
+      "fromNode": "library-motion",
+      "fromSide": "right",
+      "toNode": "library-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "library-clip-grid-clear-link",
+      "fromNode": "B26",
+      "fromSide": "bottom",
+      "toNode": "library-clip-grid-clear",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "library-clip-grid-result-link",
+      "fromNode": "B21",
+      "fromSide": "right",
+      "toNode": "library-clip-grid-result",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "library-clip-grid-letter-link",
+      "fromNode": "B05",
+      "fromSide": "left",
+      "toNode": "library-clip-grid-letter",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "library-clip-grid-link-link",
+      "fromNode": "B17",
+      "fromSide": "right",
+      "toNode": "library-clip-grid-link",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "library-clip-grid-playing-link",
+      "fromNode": "B19",
+      "fromSide": "bottom",
+      "toNode": "library-clip-grid-playing",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

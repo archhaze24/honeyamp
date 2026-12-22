@@ -1,5 +1,8 @@
 # honeyamp documentation
 
+[Journey maps](../journeys/README.md) show how the player responds to input.
+[Find events by guide section](../journeys/guide.md) or [watch the recordings](../journeys/motion.md).
+
 honeyamp is a desktop music player for macOS, with experimental support for Linux and Windows.
 It reads [local audio files](library.md#files), ideally tagged with [MusicBrainz Picard](https://picard.musicbrainz.org/),
 shows your library as a grid of covers, plays albums gaplessly at even

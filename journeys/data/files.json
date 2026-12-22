@@ -1,0 +1,760 @@
+{
+  "title": "Files and history",
+  "summary": "Library scans, tags, archives, caches and listening history.",
+  "nodes": [
+    {
+      "id": "files-area-1",
+      "box": [-1315, -28, 1802, 1494],
+      "group": "1   Folders and tags"
+    },
+    {
+      "id": "files-area-2",
+      "box": [605, -28, 1802, 1494],
+      "group": "2   Copy and ZIP"
+    },
+    {
+      "id": "files-area-3",
+      "box": [-1315, 1592, 1162, 954],
+      "group": "3   Cache"
+    },
+    {
+      "id": "files-area-4",
+      "box": [-35, 1592, 1802, 954],
+      "group": "4   History"
+    },
+    {
+      "id": "files",
+      "box": [-238, -767, 900, 270],
+      "color": "5",
+      "header": "files"
+    },
+    {
+      "id": "D01",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "title": "Add a library folder",
+      "trigger": "The user adds a folder from the window menu or runs `:library-add`.",
+      "state": "Main window.",
+      "response": "An indicator appears at the bottom during long scans. The grid shows new albums after the scan.",
+      "check": "For missing albums, does the player support the file formats and have access to the drive?",
+      "keys": ":library-add",
+      "commands": [
+        "library-add"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning",
+      "see": [
+        "library"
+      ]
+    },
+    {
+      "id": "D02",
+      "box": [-640, 0, 452, 358],
+      "color": "2",
+      "title": "Exclude a folder",
+      "trigger": "The user removes a folder in settings or supplies a path to `:library-remove`.",
+      "state": "Folder in the list.",
+      "response": "The player removes the path from settings and refreshes the grid. Music files stay on disk.",
+      "check": "Adding the folder again restores the music to the library.",
+      "keys": ":library-remove",
+      "commands": [
+        "library-remove"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning"
+    },
+    {
+      "id": "D03",
+      "box": [-640, 540, 452, 358],
+      "color": "5",
+      "title": "Rescan the library",
+      "trigger": "The user waits about two seconds after files change or types `,R`.",
+      "state": "Music files changed on disk.",
+      "response": "The player refreshes the grid in the background. It retains previous data for inaccessible folders.",
+      "check": "The scan skips files it cannot read and preserves data for unavailable folders.",
+      "keys": ",R",
+      "commands": [
+        "rescan-library"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning"
+    },
+    {
+      "id": "D04",
+      "box": [-1280, 540, 452, 358],
+      "color": "4",
+      "title": "Duplicate releases",
+      "trigger": "The user puts the preferred folder first in `roots` and reloads settings.",
+      "state": "Two copies of a release.",
+      "response": "One tile remains in the grid. If the drive disconnects, playback continues from the same position in the other copy.",
+      "check": "Does playback keep its position when the user disconnects the preferred drive while the second copy is available?",
+      "commands": [
+        "reload-config"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#the-same-album-in-two-library-folders",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "D05",
+      "box": [-640, 1080, 452, 358],
+      "color": "6",
+      "title": "Album art",
+      "trigger": "The user places `cover.jpg` in the album folder or embeds an image in a tag.",
+      "state": "New album.",
+      "response": "After the scan the cover changes on the tile and in the panel. The player prefers `cover.jpg` over embedded art.",
+      "check": "An external image with a recognized name takes precedence after a scan.",
+      "commands": [
+        "rescan-library"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files",
+      "clips": [
+        "grid-art.gif"
+      ]
+    },
+    {
+      "id": "D06",
+      "box": [-1280, 1080, 452, 358],
+      "color": "6",
+      "title": "Tag warnings",
+      "trigger": "The user presses `!`, fixes tags in an external editor and types `,R`.",
+      "state": "Tag warning present.",
+      "response": "The player shows a warning card, then refreshes the grid after the rescan.",
+      "check": "MusicBrainz checks have their own settings.",
+      "keys": "! · ,R",
+      "commands": [
+        "musicbrainz-warnings",
+        "tag-warnings"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings",
+      "clips": [
+        "grid-warning.gif"
+      ]
+    },
+    {
+      "id": "D07",
+      "box": [0, 540, 452, 358],
+      "color": "6",
+      "title": "Show the containing folder",
+      "trigger": "The user clears marks and presses `o` on a track or album.",
+      "state": "Album, track or queue.",
+      "response": "The system opens the folder in the file manager and gives it focus.",
+      "check": "With marks cleared and the cursor in view, does the folder belong to the selected item?",
+      "keys": "o",
+      "commands": [
+        "open-folder"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-grid"
+    },
+    {
+      "id": "files-copy",
+      "box": [640, 0, 452, 358],
+      "color": "5",
+      "text": "### Copy target\n\nThe user right-clicks a track or album.\n\n**Response**　The menu opens. Copy commands target that item while the menu stays open."
+    },
+    {
+      "id": "D08",
+      "box": [640, 540, 452, 358],
+      "color": "4",
+      "title": "Copy text",
+      "trigger": "The user clicks a menu heading or copies a lyric line.",
+      "state": "Track, album, lyric line or result.",
+      "response": "The clipboard receives the title and artist or a lyric line without a timestamp. The list stays in place.",
+      "check": "The context menu determines the target. Outside the menu, selected search text takes precedence.",
+      "keys": "⌘/Ctrl+C",
+      "commands": [
+        "copy-selection"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-titles-and-lyrics",
+      "see": [
+        "lyrics"
+      ]
+    },
+    {
+      "id": "D09",
+      "box": [1280, 0, 452, 358],
+      "title": "Copy an audio file",
+      "trigger": "The user copies a local track as a file.",
+      "state": "Local track or lyrics match.",
+      "response": "The player shows progress and adds missing art and lyrics when possible.",
+      "check": "If preparation fails, the player copies the original.",
+      "keys": "⌘/Ctrl+Shift+C",
+      "commands": [
+        "copy-file"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files"
+    },
+    {
+      "id": "D10",
+      "box": [1920, 0, 452, 358],
+      "title": "Copy the original file",
+      "trigger": "The user chooses to copy the original track with incomplete tags.",
+      "state": "Track with missing tags.",
+      "response": "The player puts the original file on the clipboard without adding lyrics or artwork.",
+      "check": "How does the file compare with a regular copy? The original keeps its exact contents.",
+      "keys": "⌘+Shift+Ctrl+C / Ctrl+Shift+Alt+C",
+      "commands": [
+        "copy-original"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files"
+    },
+    {
+      "id": "D11",
+      "box": [1280, 540, 452, 358],
+      "title": "Create a ZIP archive",
+      "trigger": "The user chooses ZIP in an album or artist menu.",
+      "state": "Album or artist.",
+      "response": "A progress message gives way to confirmation that the archive of original files is ready.",
+      "check": "Esc cancels preparation. What happens when a release is unavailable? How does the player handle symbolic links?",
+      "keys": "Esc to cancel",
+      "commands": [
+        "copy-file"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files",
+      "clips": [
+        "files-copy.gif"
+      ]
+    },
+    {
+      "id": "D12",
+      "box": [1920, 540, 452, 358],
+      "color": "4",
+      "title": "Copy an attachment",
+      "trigger": "The user clicks the copy button at the bottom on Linux or after the clipboard changes.",
+      "state": "File or ZIP ready.",
+      "response": "The confirmation closes. The file or archive can now be pasted as an attachment.",
+      "check": "If the clipboard is unavailable, the user reveals the file in its folder. At startup the player removes temporary copies older than a day.",
+      "commands": [
+        "copy-file"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files",
+      "clips": [
+        "files-copy.gif"
+      ]
+    },
+    {
+      "id": "files-folder",
+      "box": [1920, 1080, 452, 358],
+      "color": "1",
+      "text": "### Clipboard unavailable\n\nIf the clipboard fails, the user chooses to reveal the file.\n\n**Response**　The system opens the folder with the copy or archive."
+    },
+    {
+      "id": "files-tasks",
+      "box": [0, 1080, 452, 358],
+      "color": "5",
+      "text": "### Command palette\n\nThe user returns to the player and presses `:`.\n\n**Response**　The palette opens with focus in the command field."
+    },
+    {
+      "id": "D13",
+      "box": [-640, 1620, 452, 358],
+      "color": "5",
+      "title": "Estimate cache size",
+      "trigger": "The user runs `:build-caches`.",
+      "state": "Command palette.",
+      "response": "The player counts missing waveforms, covers, photos and Lyricsfile requests. A local `.lrc` file does not exclude a track.",
+      "check": "Esc cancels the build. The cache keeps the initial sample results.",
+      "keys": ":build-caches",
+      "commands": [
+        "build-caches"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches",
+      "clips": [
+        "files-cache.gif"
+      ]
+    },
+    {
+      "id": "D14",
+      "box": [-1280, 1620, 452, 358],
+      "color": "6",
+      "title": "Build caches in the background",
+      "trigger": "The user confirms the estimate with Enter.",
+      "state": "Estimate ready.",
+      "response": "A percentage and bar appear to the right of the time. Wide windows also show the task name. The indicator brightens on hover. Clicking stops the build.",
+      "check": "At 740 px the waveform keeps its height. At 1120 px two lines appear. At 680 px in compact mode the palette remains.",
+      "keys": "Enter",
+      "commands": [
+        "build-caches"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches",
+      "clips": [
+        "files-progress.gif",
+        "compact-cache.gif"
+      ]
+    },
+    {
+      "id": "D15",
+      "box": [-1280, 2160, 452, 358],
+      "color": "2",
+      "title": "Stop a cache build",
+      "trigger": "The user clicks the indicator or runs `:build-caches stop`.",
+      "state": "Cache build running.",
+      "response": "The build stops and the indicator disappears.",
+      "check": "Does the player skip completed files when the build restarts?",
+      "keys": ":build-caches stop",
+      "commands": [
+        "build-caches"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches",
+      "clips": [
+        "compact-cache.gif"
+      ],
+      "motion": "Progress indicator"
+    },
+    {
+      "id": "D16",
+      "box": [-640, 2160, 452, 358],
+      "color": "4",
+      "title": "Cache photos or lyrics",
+      "trigger": "The user runs `:build-caches pictures` or `:build-caches lyrics`.",
+      "state": "Only photos or lyrics needed.",
+      "response": "Both require network access and permission. Photos require image downloads. Only Lyricsfile results enter the lyrics cache.",
+      "check": "Can the player access LRCLIB? Does it skip existing Lyricsfile entries? Untimed results must preserve synced lyrics. Caching leaves local `.lrc` files intact.",
+      "keys": ":build-caches pictures / lyrics",
+      "commands": [
+        "build-caches"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches"
+    },
+    {
+      "id": "D17",
+      "box": [640, 1620, 452, 358],
+      "color": "5",
+      "title": "Shared history folder",
+      "trigger": "The user runs `:history-sync` and chooses a path with the arrow keys.",
+      "state": "Shared music folder available.",
+      "response": "The card shows the `.honeyamp/history` path and warns about access to listening history.",
+      "check": "Esc closes the card. People with access to the folder can see listens and add entries.",
+      "keys": ":history-sync",
+      "commands": [
+        "history-sync"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history",
+      "clips": [
+        "files-history.gif"
+      ]
+    },
+    {
+      "id": "D18",
+      "box": [1280, 1620, 452, 358],
+      "color": "6",
+      "title": "Sync listening history",
+      "trigger": "The user confirms the same shared folder on each computer.",
+      "state": "Verified path.",
+      "response": "The player sends new entries and reads shared ones. The status changes and the player checks once a minute.",
+      "check": "The user merges older local entries separately. The running player's database stays outside the shared history folder.",
+      "commands": [
+        "history-sync"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history"
+    },
+    {
+      "id": "D19",
+      "box": [1280, 2160, 452, 358],
+      "color": "4",
+      "title": "Check sync status",
+      "trigger": "The user opens `:history-sync` again.",
+      "state": "History sync configured.",
+      "response": "The card shows the status and latest error. Entries stay local while the drive is unavailable.",
+      "check": "An external sync tool handles file delivery between computers.",
+      "keys": ":history-sync",
+      "commands": [
+        "history-sync"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history",
+      "clips": [
+        "replay-files-history.gif"
+      ]
+    },
+    {
+      "id": "D20",
+      "box": [640, 2160, 452, 358],
+      "color": "2",
+      "title": "Pause history sync",
+      "trigger": "The user pauses sync in the card or runs `:history-sync off`.",
+      "state": "History sync active.",
+      "response": "The status changes on this computer. New listens stay local.",
+      "check": "Listens recorded during the pause stay local. The user enables the same path again to sync pending entries.",
+      "keys": ":history-sync off",
+      "commands": [
+        "history-sync"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history"
+    },
+    {
+      "id": "files-backup",
+      "box": [0, 1620, 452, 358],
+      "color": "6",
+      "text": "### Database copy\n\nOn the second computer, the user quits the player and copies `user-data.sqlite` outside the data folder.\n\n**Response**　The separate copy is ready to merge."
+    },
+    {
+      "id": "D21",
+      "box": [0, 2160, 452, 358],
+      "color": "4",
+      "title": "Merge history",
+      "trigger": "The user passes the path to a database copy to `:merge-data`.",
+      "state": "Data from another computer.",
+      "response": "The player reports the history merge and updates to lyrics settings.",
+      "check": "The player rejects incompatible formats and newer versions. Merging the same copy again creates no duplicates.",
+      "keys": ":merge-data",
+      "commands": [
+        "merge-data"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files"
+    },
+    {
+      "id": "files-motion",
+      "box": [878, -713, 520, 270],
+      "color": "6",
+      "text": "### Motion · D11\n\nThe archive and paste buttons become available.\n\n[Watch](media:files-copy.gif)"
+    },
+    {
+      "id": "files-preview",
+      "box": [1570, -735, 600, 314],
+      "clip": "files-copy.gif"
+    },
+    {
+      "id": "files-clip-files-progress",
+      "box": [-1920, 1620, 452, 358],
+      "clip": "files-progress.gif"
+    },
+    {
+      "id": "files-clip-files-history",
+      "box": [640, 1080, 452, 358],
+      "clip": "files-history.gif"
+    }
+  ],
+  "edges": [
+    {
+      "id": "files-enter",
+      "fromNode": "files",
+      "toNode": "D01",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "5"
+    },
+    {
+      "id": "e-D01-D02",
+      "fromNode": "D01",
+      "toNode": "D02",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "Remove"
+    },
+    {
+      "id": "e-D01-D03",
+      "fromNode": "D01",
+      "toNode": "D03",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Refresh",
+      "color": "5"
+    },
+    {
+      "id": "e-D02-D01",
+      "fromNode": "D02",
+      "toNode": "D01",
+      "fromSide": "top",
+      "toSide": "top",
+      "label": "Restore",
+      "color": "4"
+    },
+    {
+      "id": "e-D01-D07",
+      "fromNode": "D01",
+      "toNode": "D07",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "o"
+    },
+    {
+      "id": "e-D07-D03",
+      "fromNode": "D07",
+      "toNode": "D03",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Changes",
+      "color": "5"
+    },
+    {
+      "id": "e-D03-D04",
+      "fromNode": "D03",
+      "toNode": "D04",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Duplicate",
+      "color": "4"
+    },
+    {
+      "id": "e-D03-D06",
+      "fromNode": "D03",
+      "toNode": "D06",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Tags",
+      "color": "6"
+    },
+    {
+      "id": "e-D03-D05",
+      "fromNode": "D03",
+      "toNode": "D05",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Image",
+      "color": "6"
+    },
+    {
+      "id": "e-D05-D07",
+      "fromNode": "D05",
+      "toNode": "D07",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Folder",
+      "color": "6"
+    },
+    {
+      "id": "e-D01-files-copy",
+      "fromNode": "D01",
+      "toNode": "files-copy",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Right click"
+    },
+    {
+      "id": "e-files-copy-D08",
+      "fromNode": "files-copy",
+      "toNode": "D08",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "⌘/Ctrl+C"
+    },
+    {
+      "id": "e-files-copy-D09",
+      "fromNode": "files-copy",
+      "toNode": "D09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "File"
+    },
+    {
+      "id": "e-files-copy-D11",
+      "fromNode": "files-copy",
+      "toNode": "D11",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Album",
+      "color": "5"
+    },
+    {
+      "id": "e-D09-D10",
+      "fromNode": "D09",
+      "toNode": "D10",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Unchanged",
+      "color": "5"
+    },
+    {
+      "id": "e-D10-D12",
+      "fromNode": "D10",
+      "toNode": "D12",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Paste"
+    },
+    {
+      "id": "e-D09-D12",
+      "fromNode": "D09",
+      "toNode": "D12",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Done",
+      "color": "4"
+    },
+    {
+      "id": "e-D11-D12",
+      "fromNode": "D11",
+      "toNode": "D12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Paste"
+    },
+    {
+      "id": "e-D12-files-folder",
+      "fromNode": "D12",
+      "toNode": "files-folder",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Error",
+      "color": "1"
+    },
+    {
+      "id": "e-D07-files-tasks",
+      "fromNode": "D07",
+      "toNode": "files-tasks",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": ":"
+    },
+    {
+      "id": "e-files-tasks-D13",
+      "fromNode": "files-tasks",
+      "toNode": "D13",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Cache",
+      "color": "5"
+    },
+    {
+      "id": "e-D13-D14",
+      "fromNode": "D13",
+      "toNode": "D14",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-D14-D15",
+      "fromNode": "D14",
+      "toNode": "D15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Cancel"
+    },
+    {
+      "id": "e-D15-D16",
+      "fromNode": "D15",
+      "toNode": "D16",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Partial",
+      "color": "4"
+    },
+    {
+      "id": "e-D16-D13",
+      "fromNode": "D16",
+      "toNode": "D13",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "All caches",
+      "color": "5"
+    },
+    {
+      "id": "e-files-tasks-D17",
+      "fromNode": "files-tasks",
+      "toNode": "D17",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Exchange",
+      "color": "5"
+    },
+    {
+      "id": "e-D17-D18",
+      "fromNode": "D17",
+      "toNode": "D18",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Confirm"
+    },
+    {
+      "id": "e-D18-D19",
+      "fromNode": "D18",
+      "toNode": "D19",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Status"
+    },
+    {
+      "id": "e-D19-D20",
+      "fromNode": "D19",
+      "toNode": "D20",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "Pause"
+    },
+    {
+      "id": "e-D20-D17",
+      "fromNode": "D20",
+      "toNode": "D17",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Resume",
+      "color": "5"
+    },
+    {
+      "id": "e-files-tasks-files-backup",
+      "fromNode": "files-tasks",
+      "toNode": "files-backup",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Other PC",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-files-backup-D21",
+      "fromNode": "files-backup",
+      "toNode": "D21",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Import"
+    },
+    {
+      "id": "e-D17-files-backup",
+      "fromNode": "D17",
+      "toNode": "files-backup",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "files-motion-go",
+      "fromNode": "files",
+      "fromSide": "right",
+      "toNode": "files-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "files-motion-see",
+      "fromNode": "files-motion",
+      "fromSide": "right",
+      "toNode": "files-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "files-clip-files-progress-link",
+      "fromNode": "D14",
+      "fromSide": "left",
+      "toNode": "files-clip-files-progress",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "files-clip-files-history-link",
+      "fromNode": "D17",
+      "fromSide": "top",
+      "toNode": "files-clip-files-history",
+      "toSide": "bottom",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

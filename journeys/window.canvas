@@ -1,0 +1,660 @@
+{
+  "nodes": [
+    {
+      "id": "window-area-1",
+      "type": "group",
+      "x": -1955,
+      "y": -28,
+      "width": 1802,
+      "height": 2034,
+      "label": "1   Panels and focus"
+    },
+    {
+      "id": "window-area-2",
+      "type": "group",
+      "x": -35,
+      "y": -28,
+      "width": 1162,
+      "height": 2034,
+      "label": "2   Window and hints"
+    },
+    {
+      "id": "window-area-3",
+      "type": "group",
+      "x": 1245,
+      "y": -28,
+      "width": 1802,
+      "height": 954,
+      "label": "3   System"
+    },
+    {
+      "id": "window-area-4",
+      "type": "group",
+      "x": 1245,
+      "y": 1052,
+      "width": 1162,
+      "height": 1494,
+      "label": "4   Background operation"
+    },
+    {
+      "id": "window",
+      "type": "text",
+      "x": -238,
+      "y": -767,
+      "width": 900,
+      "height": 270,
+      "color": "2",
+      "text": "# Window and focus\n\nPanels, focus, shortcuts, window size and background playback.\n\n▶ opens a recording. ◌ marks motion without a recording.\n\n[[00-honeyamp.canvas|Overview]] · [[window|Events]] · [[keys|Keys]] · [[motion|Motion]]"
+    },
+    {
+      "id": "window-main",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Main window\n\nThe user presses `Esc` in the side panel to return to the grid.\n\n**Response**　The library regains focus. Navigation commands move through the grid again.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "W01",
+      "type": "text",
+      "x": -640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Cycle focus\n\n`Tab · Shift+Tab`\n\nThe user presses Tab or Shift+Tab.\n\n**Response** Focus cycles through the grid, queue and left panel. The active panel has a brighter border.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif) · [[window#W01|W01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas)"
+    },
+    {
+      "id": "W02",
+      "type": "text",
+      "x": -1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Move focus by direction\n\n`Ctrl+H/L · Ctrl+J/K`\n\nThe user holds Ctrl and presses H, L, J or K.\n\n**Response** The focus ring appears in the left panel, queue or center of the window.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif) · [[window#W02|W02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas)"
+    },
+    {
+      "id": "W03",
+      "type": "text",
+      "x": -1280,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Toggle a side panel\n\n`,h · ,l`\n\nThe user toggles a side panel in a wide window.\n\n**Response** The panel slides and the grid changes width.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-panel.gif) · [[window#W03|W03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [[routes#Route 09|↗09]]"
+    },
+    {
+      "id": "W04",
+      "type": "text",
+      "x": -1280,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Panels in narrow windows\n\n`Esc`\n\nThe user opens the queue or lyrics in a narrow window.\n\n**Response** The panel covers the grid and takes focus. Esc clears marks first, then returns to the grid.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-narrow.gif) · [[window#W04|W04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [[queue.canvas|Queue]] · [[routes#Route 09|↗09]]"
+    },
+    {
+      "id": "W05",
+      "type": "text",
+      "x": -1920,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Switch layouts\n\nThe user resizes the window with the left panel open.\n\n**Response** Lyrics fill the screen. The old controls fade out before the new ones appear.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-compact.gif) · [[window#W05|W05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [[lyrics.canvas|Lyrics and Now Playing]] · [[routes#Route 09|↗09]]"
+    },
+    {
+      "id": "W06",
+      "type": "text",
+      "x": -640,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Hidden tabs\n\n`More → Enter`\n\nThe user opens More and chooses a hidden tab.\n\n**Response** The highlight moves to the selected item. The grid updates on selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-more.gif) · [[window#W06|W06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas)"
+    },
+    {
+      "id": "W07",
+      "type": "text",
+      "x": 0,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Window menu\n\n`⋯ · Home · End`\n\nThe user clicks ⋯ to the right of the tabs.\n\n**Response** The menu offers search, settings, files and help.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-menu.gif) · [[window#W07|W07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [[routes#Route 08|↗08]]"
+    },
+    {
+      "id": "W08",
+      "type": "text",
+      "x": -640,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Context menu\n\n`Shift+F10 → j k → Enter`\n\nThe user presses Shift+F10 on a tile, row or heading.\n\n**Response** The menu highlight follows the pointer or keyboard. Enter runs the command and Esc closes the menu.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-menu.gif) · [[window#W08|W08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus)"
+    },
+    {
+      "id": "W09",
+      "type": "text",
+      "x": 0,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Shortcut hints\n\n`g · ,`\n\nThe user presses `g` or a comma and pauses.\n\n**Response** A list of possible second keys fades in at the bottom.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-prefix.gif) · [[window#W09|W09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences)"
+    },
+    {
+      "id": "W10",
+      "type": "text",
+      "x": -640,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Command count\n\n`5j`\n\nThe user types `5j`.\n\n**Response** The cursor moves down five rows. Esc before `j` clears the count.\n\n[[window#W10|W10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#counts-and-sequences)"
+    },
+    {
+      "id": "W11",
+      "type": "text",
+      "x": 640,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### About the player\n\n`:about · Esc`\n\nThe user opens About from the window menu or enters `:about`.\n\n**Response** A version card appears with a glowing logo.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-about.gif) · [[window#W11|W11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app)"
+    },
+    {
+      "id": "W12",
+      "type": "text",
+      "x": 0,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Diagnostics\n\n`,D · :debug`\n\nThe user enters `:debug`.\n\n**Response** The panel updates frame time, CPU usage and memory usage four times per second.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-debug.gif) · [[window#W12|W12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)"
+    },
+    {
+      "id": "W13",
+      "type": "text",
+      "x": 640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Window size and position\n\nThe user drags the title bar or window edge or double clicks the title bar.\n\n**Response** The system moves or resizes the window and the grid reflows. The desktop determines whether a double click maximizes the window.\n\n[[window#W13|W13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11)"
+    },
+    {
+      "id": "W14",
+      "type": "text",
+      "x": 1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Full screen\n\n`Ctrl+⌘+F / F11`\n\nThe user switches the app to full screen.\n\n**Response** The system expands the window and the grid resizes.\n\n[[window#W14|W14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window)"
+    },
+    {
+      "id": "window-mac",
+      "type": "text",
+      "x": 1920,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### macOS menu bar\n\nThe user opens the honeyamp menu in the macOS menu bar.\n\n**Response**　The system lists application commands and shortcuts."
+    },
+    {
+      "id": "W15",
+      "type": "text",
+      "x": 1920,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Hide on macOS\n\n`⌘+M · ⌘+H`\n\nThe user presses Cmd+M or Cmd+H.\n\n**Response** macOS minimizes the window or hides the app.\n\n[[window#W15|W15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts)"
+    },
+    {
+      "id": "W16",
+      "type": "text",
+      "x": 1280,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Close the window\n\n`⌘/Ctrl+W`\n\nThe user closes the window with the mouse or keyboard.\n\n**Response** The window disappears. The player runs in the background. On macOS the menu bar icon stays visible.\n\n[[window#W16|W16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window)"
+    },
+    {
+      "id": "W17",
+      "type": "text",
+      "x": 1280,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "text": "### Mini player\n\n`Click · Space · ← → · Esc`\n\nThe user clicks the tray or menu bar icon.\n\n**Response** Space toggles playback and the arrow keys change tracks. Esc cancels a seek while dragging or closes the panel otherwise.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif) · [[window#W17|W17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon)"
+    },
+    {
+      "id": "W18",
+      "type": "text",
+      "x": 1280,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Icon menu\n\n`Right or middle mouse button`\n\nThe user clicks the app icon with the right or middle mouse button.\n\n**Response** The right button opens the system menu. The middle button toggles playback and updates the playback icon.\n\n[[window#W18|W18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-icon)"
+    },
+    {
+      "id": "W19",
+      "type": "text",
+      "x": 1280,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Launch at login\n\n`:launch-at-login on`\n\nThe user enables launch at login in the menu or enters `:launch-at-login on`.\n\n**Response** A check mark appears. At the next login the player starts in the background and the icon appears.\n\n[[window#W19|W19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app)"
+    },
+    {
+      "id": "W20",
+      "type": "text",
+      "x": 2560,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### macOS menu commands\n\nThe user chooses an item in File, Edit, View, Controls, Window or Help.\n\n**Response** A service hides folder actions and the random album command. Search, filter and Play Next stay available.\n\n[[window#W20|W20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts)"
+    },
+    {
+      "id": "W21",
+      "type": "text",
+      "x": 1920,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### System media controls\n\n`Media key`\n\nThe user presses a media key or selects a command in the system panel.\n\n**Response** The player changes the track, playback state or position. The system updates its playback indicators.\n\n[[window#W21|W21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#global-hotkeys-and-media-keys) · [[playback.canvas|Playback and audio]]"
+    },
+    {
+      "id": "W22",
+      "type": "text",
+      "x": 1920,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Quit and restore playback\n\n`⌘/Ctrl+Q`\n\nThe user chooses Quit or runs `honeyamp quit`.\n\n**Response** Audio stops. The window and icon disappear. On restart the current track returns paused. If the drive is offline and the library cache has the track, Play keeps its position.\n\n[[window#W22|W22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]]"
+    },
+    {
+      "id": "window-show",
+      "type": "text",
+      "x": 640,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Restore the window\n\nThe user selects the show command in the icon menu or runs `honeyamp show`.\n\n**Response**　The player running in the background shows its main window again.\n\n[[automation.canvas|Command line and API]]"
+    },
+    {
+      "id": "W23",
+      "type": "text",
+      "x": 640,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The player restores the active service tab independently of the local grid.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2963) · [[yandex.canvas|Yandex Music]] · [[routes#Route 14|↗14]]"
+    },
+    {
+      "id": "window-motion",
+      "type": "text",
+      "x": 878,
+      "y": -713,
+      "width": 520,
+      "height": 270,
+      "color": "6",
+      "text": "### Motion · W23\n\nThe user closes and reopens Home in the Orbit service.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif)"
+    },
+    {
+      "id": "window-preview",
+      "type": "text",
+      "x": 1570,
+      "y": -735,
+      "width": 600,
+      "height": 314,
+      "text": "![The Orbit demo service returns to Home when the window reopens|544](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif)"
+    },
+    {
+      "id": "window-clip-bar-compact",
+      "type": "text",
+      "x": -1920,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "text": "![Player buttons hide and return smoothly as the window resizes|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-compact.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-compact.gif)"
+    },
+    {
+      "id": "window-clip-window-tab",
+      "type": "text",
+      "x": -1920,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "![Tab and Shift+Tab move between the grid, queue and lyrics|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif)"
+    }
+  ],
+  "edges": [
+    {
+      "id": "window-enter",
+      "fromNode": "window",
+      "toNode": "window-main",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "2"
+    },
+    {
+      "id": "e-window-main-W01",
+      "fromNode": "window-main",
+      "toNode": "W01",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Tab"
+    },
+    {
+      "id": "e-W01-W02",
+      "fromNode": "W01",
+      "toNode": "W02",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Ctrl+H/L"
+    },
+    {
+      "id": "e-W02-W03",
+      "fromNode": "W02",
+      "toNode": "W03",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": ",h"
+    },
+    {
+      "id": "e-W03-W05",
+      "fromNode": "W03",
+      "toNode": "W05",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Width"
+    },
+    {
+      "id": "e-W03-W04",
+      "fromNode": "W03",
+      "toNode": "W04",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Esc"
+    },
+    {
+      "id": "e-W04-W06",
+      "fromNode": "W04",
+      "toNode": "W06",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Esc",
+      "color": "4"
+    },
+    {
+      "id": "e-W06-W08",
+      "fromNode": "W06",
+      "toNode": "W08",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "6",
+      "label": "Shift+F10"
+    },
+    {
+      "id": "e-W08-W01",
+      "fromNode": "W08",
+      "toNode": "W01",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-window-main-W07",
+      "fromNode": "window-main",
+      "toNode": "W07",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "⋯"
+    },
+    {
+      "id": "e-W07-W11",
+      "fromNode": "W07",
+      "toNode": "W11",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": ":about"
+    },
+    {
+      "id": "e-W07-W09",
+      "fromNode": "W07",
+      "toNode": "W09",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-W09-W10",
+      "fromNode": "W09",
+      "toNode": "W10",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Count",
+      "color": "4"
+    },
+    {
+      "id": "e-W09-W12",
+      "fromNode": "W09",
+      "toNode": "W12",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Comma",
+      "color": "4"
+    },
+    {
+      "id": "e-W10-W06",
+      "fromNode": "W10",
+      "toNode": "W06",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Tabs",
+      "color": "4"
+    },
+    {
+      "id": "e-window-main-W13",
+      "fromNode": "window-main",
+      "toNode": "W13",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Drag"
+    },
+    {
+      "id": "e-W13-W14",
+      "fromNode": "W13",
+      "toNode": "W14",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "⌃⌘F / F11"
+    },
+    {
+      "id": "e-W14-window-mac",
+      "fromNode": "W14",
+      "toNode": "window-mac",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "macOS",
+      "color": "5"
+    },
+    {
+      "id": "e-window-mac-W20",
+      "fromNode": "window-mac",
+      "toNode": "W20",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Menu item"
+    },
+    {
+      "id": "e-window-mac-W15",
+      "fromNode": "window-mac",
+      "toNode": "W15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "⌘+M"
+    },
+    {
+      "id": "e-W15-W16",
+      "fromNode": "W15",
+      "toNode": "W16",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Dock",
+      "color": "5"
+    },
+    {
+      "id": "e-W14-W16",
+      "fromNode": "W14",
+      "toNode": "W16",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "In window",
+      "color": "5"
+    },
+    {
+      "id": "e-W16-W17",
+      "fromNode": "W16",
+      "toNode": "W17",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Icon"
+    },
+    {
+      "id": "e-W17-W18",
+      "fromNode": "W17",
+      "toNode": "W18",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Esc",
+      "color": "5"
+    },
+    {
+      "id": "e-W17-W21",
+      "fromNode": "W17",
+      "toNode": "W21",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Media key"
+    },
+    {
+      "id": "e-W18-W19",
+      "fromNode": "W18",
+      "toNode": "W19",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Autostart"
+    },
+    {
+      "id": "e-W18-W22",
+      "fromNode": "W18",
+      "toNode": "W22",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Quit",
+      "color": "2"
+    },
+    {
+      "id": "e-W18-window-show",
+      "fromNode": "W18",
+      "toNode": "window-show",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Show"
+    },
+    {
+      "id": "e-W23-W11",
+      "fromNode": "W23",
+      "toNode": "W11",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": ":about",
+      "color": "4"
+    },
+    {
+      "id": "e-W16-W23",
+      "fromNode": "W16",
+      "toNode": "W23",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Display",
+      "color": "4"
+    },
+    {
+      "id": "e-window-show-W23",
+      "fromNode": "window-show",
+      "toNode": "W23",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Display"
+    },
+    {
+      "id": "window-motion-go",
+      "fromNode": "window",
+      "fromSide": "right",
+      "toNode": "window-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "window-motion-see",
+      "fromNode": "window-motion",
+      "fromSide": "right",
+      "toNode": "window-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "window-clip-bar-compact-link",
+      "fromNode": "W05",
+      "fromSide": "bottom",
+      "toNode": "window-clip-bar-compact",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "window-clip-window-tab-link",
+      "fromNode": "W02",
+      "fromSide": "left",
+      "toNode": "window-clip-window-tab",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

@@ -1,0 +1,454 @@
+# Playback and audio
+
+[Journeys](README.md) · [Routes](routes.md) · [Keys](keys.md) · [Commands](commands.md) · [Motion](motion.md) · [Guide](guide.md)
+
+Transport controls, output devices, frame rates and session recovery.
+
+[Open the map](playback.canvas)
+
+### R01
+
+**Play or pause**
+
+`Space · :play · :pause`
+
+**Start** Loaded track.
+
+**Event** The user presses Space or clicks the center button.
+
+**Response** The icon changes shape over 190 ms. Its glow fades on pause.
+
+**Check** Repeating the action toggles playback. After restart the player waits on pause.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350) · [pause](commands.md#pause) · [play](commands.md#play) · [play-pause](commands.md#play-pause) · [Route 01](routes.md#route-01) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04) · [Route 13](routes.md#route-13) · [Route 15](routes.md#route-15) · [Route 16](routes.md#route-16)
+
+- GIF · [The Play button glows with the bass and fades on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif)
+- GIF · [Player buttons light up under the pointer](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-hover.gif)
+
+### R02
+
+**Follow the bass**
+
+**Start** Track playing.
+
+**Event** The three lowest spectrum bands change level.
+
+**Response** The glow rises over 80 ms and falls over 240 ms. Even with lyric fill, updates stay within 30 per second.
+
+**Check** Reduced motion and saver mode disable the pulse and keep the light steady during playback.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [play-pause](commands.md#play-pause)
+
+- GIF · [The Play button glows with the bass and fades on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif)
+
+### R03
+
+**Change tracks**
+
+`] · [`
+
+**Start** Current track.
+
+**Event** The user clicks Next or Previous.
+
+**Response** The track changes. Time labels resize in place over 235 ms. Waveform bars change height without shifting sideways.
+
+**Check** Previous restarts after three seconds by default. The threshold is configurable. Rapid changes start at the current width. Reduced motion resizes labels instantly.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2618) · [next](commands.md#next) · [previous](commands.md#previous) · [Route 02](routes.md#route-02) · [Route 08](routes.md#route-08)
+
+- GIF · [Playback advances to the next track and then another album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif)
+- GIF · [The waveform stays in place as the track changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time-stable.gif)
+- GIF · [Before the fix, the waveform resizes with the time labels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time.gif)
+- GIF · [The playback indicator moves to the next playing row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-playing.gif)
+- GIF · [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif)
+- GIF · [Player buttons light up under the pointer](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-hover.gif)
+
+### R04
+
+**Change albums**
+
+`} · {`
+
+**Start** Queued album.
+
+**Event** The user selects the previous or next album.
+
+**Response** The player jumps to a queue block boundary based on the current song position.
+
+**Check** At the start of an album, Previous jumps to the preceding album.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2645) · [next-album](commands.md#next-album) · [previous-album](commands.md#previous-album) · [Queue](queue.md)
+
+- GIF · [Playback advances to the next track and then another album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif)
+
+### R05
+
+**Stop playback**
+
+`,x · :stop`
+
+**Start** Playback active.
+
+**Event** The user invokes Stop.
+
+**Response** Playback stops and the position resets to zero. The queue stays intact.
+
+**Check** Space starts the same track from the beginning.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1558) · [stop](commands.md#stop)
+
+### R06
+
+**Resume a library queue**
+
+`:resume-library`
+
+**Start** Another source selected.
+
+**Event** The user invokes :resume-library after switching sources.
+
+**Response** The player checks access and finds the queue. It resumes the active queue immediately or checks a saved queue against the library.
+
+**Check** Switching sources keeps playback going. R23 covers missing queues, R24 and R25 cover partial queues, and R26 covers revoked access.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3437) · [resume-library](commands.md#resume-library) · [Music services](service.md)
+
+### R07
+
+**Seek with the pointer**
+
+`Click or drag`
+
+**Start** Timeline.
+
+**Event** The user hovers over the waveform, clicks or drags.
+
+**Response** The time appears at the pointer. Esc cancels dragging. If the track changes automatically or via ], releasing cannot seek in the new track.
+
+**Check** Waveform boundaries stay fixed across 10:00 and 1:00:00.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L283) · [seek](commands.md#seek)
+
+- GIF · [A drag seeks along the waveform before a step back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-seek.gif)
+- GIF · [The waveform stays in place as the track changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time-stable.gif)
+- GIF · [Before the fix, the waveform resizes with the time labels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time.gif)
+- GIF · [The mini player opens for seeking on the waveform](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray-seek.gif)
+
+### R08
+
+**Seek by steps**
+
+`Shift+← · Shift+→`
+
+**Start** Main window.
+
+**Event** The user presses Shift and an arrow, optionally after a count.
+
+**Response** Playback moves ten seconds per step.
+
+**Check** The opposite arrow moves back by the same amount within track bounds.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2748) · [seek](commands.md#seek) · [Route 03](routes.md#route-03) · [Route 16](routes.md#route-16)
+
+- GIF · [A drag seeks along the waveform before a step back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-seek.gif)
+
+### R09
+
+**Change the timeline**
+
+`,w`
+
+**Start** Track playing.
+
+**Event** The user presses ,w.
+
+**Response** A row of dots replaces the waveform. A second press restores it.
+
+**Check** How does the player analyze and cache waveforms for streams?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L514) · [toggle-waveform](commands.md#toggle-waveform)
+
+- GIF · [The waveform switches to dots and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif)
+
+### R10
+
+**Toggle the spectrum**
+
+`,v`
+
+**Start** Wide window.
+
+**Event** The user presses ,v in a wide window.
+
+**Response** Frequency bars appear or disappear on the right. Narrow windows may lack room.
+
+**Check** The user widens the window if necessary. A second press restores the previous mode.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L519) · [toggle-spectrum](commands.md#toggle-spectrum)
+
+- GIF · [The spectrum hides, returns and stops on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-spectrum.gif)
+
+### R11
+
+**Show track details**
+
+`I · ,m`
+
+**Start** Player bar.
+
+**Event** The user presses I or requests details with ,m.
+
+**Response** I toggles the format display. A card above the bar shows the full title.
+
+**Check** I hides the format. Esc closes the card.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350) · [show-playing-details](commands.md#show-playing-details) · [toggle-format-info](commands.md#toggle-format-info)
+
+- GIF · [A popover shows the file format and full title](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-info.gif)
+
+### R12
+
+**Open lyrics from the cover**
+
+`f`
+
+**Start** Cover in the bottom bar.
+
+**Event** The user hovers over the cover and clicks it.
+
+**Response** The cover lights up and lyrics open in full screen.
+
+**Check** Esc returns. Track details appear if lyrics are missing.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L665) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Lyrics and Now Playing](lyrics.md)
+
+- GIF · [The cover lights up and a lyrics tooltip appears](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-cover.gif)
+
+### R13
+
+**Follow the playing title**
+
+`Click the title · gA`
+
+**Start** Title in the bottom bar.
+
+**Event** The user clicks the current song title.
+
+**Response** The player opens the album and highlights the song even during playlist playback. A service opens the track if there is no album link.
+
+**Check** The gb shortcut returns to the previous view. The gP shortcut finds the original playlist row.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L570) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md)
+
+### R14
+
+**Adjust volume**
+
+`+ · = · −`
+
+**Start** Player bar.
+
+**Event** The user drags the slider or presses a volume key.
+
+**Response** The slider follows the pointer. Each keypress changes volume by five points.
+
+**Check** If zero volume triggers pause, the user raises the volume and presses Space.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350) · [volume](commands.md#volume)
+
+- GIF · [The volume slider moves to a new level](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-slider.gif)
+- GIF · [The volume notification fades after an adjustment](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-toast.gif)
+- GIF · [The volume level changes and the speaker switches off and back on](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-volume.gif)
+
+### R15
+
+**Mute playback**
+
+`m`
+
+**Start** Sound on.
+
+**Event** The user presses m or clicks the speaker.
+
+**Response** Audio goes silent while the track continues. Releasing the slider without moving it keeps audio muted.
+
+**Check** Repeating the action restores the level. Moving the slider unmutes at the new level.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350) · [mute](commands.md#mute)
+
+- GIF · [The volume level changes and the speaker switches off and back on](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-volume.gif)
+
+### R16
+
+**Change shuffle mode**
+
+`s`
+
+**Start** Queue with tracks.
+
+**Event** The user presses s or clicks Shuffle.
+
+**Response** The button cycles through track shuffle, album shuffle and original order.
+
+**Check** Enabling shuffle reorders only upcoming tracks. The :shuffle off command keeps the current song and restores list order. Previously heard songs below it may play again.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1110) · [shuffle](commands.md#shuffle) · [Queue](queue.md)
+
+- GIF · [The shuffle and repeat buttons cycle through modes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-modes.gif)
+
+### R17
+
+**Change repeat mode**
+
+`R`
+
+**Start** Queue.
+
+**Event** The user presses R or clicks Repeat.
+
+**Response** Repeat cycles through the whole queue, a block and a track, then turns off.
+
+**Check** Next still advances during single track repeat.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350) · [repeat](commands.md#repeat)
+
+- GIF · [The shuffle and repeat buttons cycle through modes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-modes.gif)
+
+### R18
+
+**Reach the queue end**
+
+**Start** Final song without repeat.
+
+**Event** The last track finishes with repeat off.
+
+**Response** The player stops or chooses more music according to queue_end.
+
+**Check** The player skips unusable files. The ,x shortcut stops playback manually.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1922) · [stop](commands.md#stop) · [Settings](settings.md)
+
+### R19
+
+**Normalize volume**
+
+**Start** Playback with gain tags.
+
+**Event** The user plays an album or individual tracks with gain tags.
+
+**Response** Automatic mode selects album or track gain.
+
+**Check** Changing gain in settings leaves files unchanged.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1439) · [Settings](settings.md)
+
+### R20
+
+**Adjust output delay**
+
+`:output-delay +20`
+
+**Start** Output device change.
+
+**Event** The user switches system outputs and sets a delay correction.
+
+**Response** Playback position, lyrics and spectrum shift together. Outputs with the same ALSA name share a correction.
+
+**Check** Three +20 commands total 60 ms across outputs with the same name. The :output-delay reset command clears the correction. A fixed delay takes priority.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2837) · [output-delay](commands.md#output-delay) · [Settings](settings.md)
+
+### R21
+
+**Record a listen**
+
+**Start** Playback active.
+
+**Event** Listening reaches half the track or four minutes.
+
+**Response** By default the player counts the listen and updates history.
+
+**Check** Pauses and time skipped by seeking do not count.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#play-counts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/listen.rs#L111) · [Files and history](files.md)
+
+### R22
+
+**Set animation frequency**
+
+`:fps · :fps markers 15 · :fps marquee 30`
+
+**Start** Command palette.
+
+**Event** The user sets the animation rate in the palette.
+
+**Response** The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects.
+
+**Check** Over three seconds with lyric fill, each effect should request about 90 updates, or about 36 at 12 fps. Requests should stop after the pause fade.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2515) · [fps](commands.md#fps) · [Settings](settings.md)
+
+### R23
+
+**Handle a missing queue**
+
+`:resume-library`
+
+**Start** Library queue requested.
+
+**Event** The selected library has no saved queue.
+
+**Response** A notification appears and existing playback continues. Playing a track from the new library creates a queue.
+
+**Check** In a fresh profile, the user plays Replay, selects Local and runs :resume-library. Order and play_id stay unchanged. Playing a local album creates the Local queue.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3437) · [resume-library](commands.md#resume-library)
+
+### R24
+
+**Restore a partial queue**
+
+`:resume-library`
+
+**Start** Library queue requested.
+
+**Event** The player checks saved tracks against the library.
+
+**Response** If the current song and at least half the list remain, the surviving tracks play in their original order.
+
+**Check** The user plays Two in a queue of One, Two and Three. After removing Three, the user restores One and Two, then removes One before the next restore. Two plays because exactly half is enough.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3437) · [resume-library](commands.md#resume-library)
+
+### R25
+
+**Retry a failed restore**
+
+`:resume-library`
+
+**Start** Library queue requested.
+
+**Event** The current track is missing or fewer than half the tracks remain.
+
+**Response** The queue stays unchanged. After reconnecting the drive and scanning, the user retries :resume-library.
+
+**Check** The other source stays active when only Two is missing and when both One and Three are missing. Restoring Two and rescanning allows playback to resume at the saved position.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3437) · [resume-library](commands.md#resume-library)
+
+### R26
+
+**Handle revoked access**
+
+`:resume-library`
+
+**Start** Library queue requested.
+
+**Event** A service loses streaming permission.
+
+**Response** The stream pauses. Resuming reports an access error. Once access returns, the user selects a track again.
+
+**Check** A saved queue of two songs starts before revocation. The :resume-library command returns an access error and playback stays paused. What happens with a new selection after permission returns?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3437) · [resume-library](commands.md#resume-library)

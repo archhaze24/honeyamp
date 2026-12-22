@@ -1,0 +1,811 @@
+{
+  "title": "Search and commands",
+  "summary": "Search results, the command palette and the desktop popup.",
+  "nodes": [
+    {
+      "id": "search-area-1",
+      "box": [-35, -28, 1802, 1494],
+      "group": "1   Search scope"
+    },
+    {
+      "id": "search-area-2",
+      "box": [1885, -28, 1162, 954],
+      "group": "2   Query"
+    },
+    {
+      "id": "search-area-3",
+      "box": [3165, -28, 1162, 1494],
+      "group": "3   Result selection"
+    },
+    {
+      "id": "search-area-4",
+      "box": [-35, 1592, 1802, 954],
+      "group": "4   Commands and help"
+    },
+    {
+      "id": "search",
+      "box": [-238, -767, 900, 270],
+      "color": "5",
+      "header": "search"
+    },
+    {
+      "id": "search-start",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "text": "### Search scope\n\nThe user opens search across sections.\n\n**Response**　The player checks the active source and the window that opened search.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "F01",
+      "box": [640, 0, 452, 358],
+      "color": "6",
+      "title": "Open search",
+      "trigger": "The user clicks the magnifying glass or presses the search shortcut.",
+      "state": "Main window.",
+      "response": "Local search opens the library. A service offers its catalog.",
+      "check": "Esc closes search. In a service list, Tab switches search scope.",
+      "keys": "⌘+Shift+F / Alt+Shift+F",
+      "commands": [
+        "search"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search"
+    },
+    {
+      "id": "F02",
+      "box": [640, 540, 452, 358],
+      "color": "6",
+      "title": "Search over the player",
+      "trigger": "The user opens the search popup.",
+      "state": "Main window.",
+      "response": "The search field and results appear over the player. The main window stays open.",
+      "check": "Repeating the command, pressing Esc or clicking outside closes the popup.",
+      "keys": ",f · :search-popup",
+      "commands": [
+        "search-popup"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search",
+      "clips": [
+        "search-open.gif"
+      ]
+    },
+    {
+      "id": "F03",
+      "box": [640, 1080, 452, 358],
+      "color": "6",
+      "title": "Search from the desktop",
+      "trigger": "The user invokes global search.",
+      "state": "Desktop.",
+      "response": "A separate window opens on the primary display. Esc closes it.",
+      "check": "Losing focus closes the window by default. On Wayland the compositor may assign the shortcut.",
+      "keys": "⌥+Space / Ctrl+Alt+Space",
+      "commands": [
+        "search-popup"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search",
+      "see": [
+        "window"
+      ]
+    },
+    {
+      "id": "search-scope",
+      "box": [1280, 540, 452, 358],
+      "color": "5",
+      "text": "### Input focus\n\nThe user starts typing in the search window.\n\n**Response**　The first character keeps search open or switches to commands or help."
+    },
+    {
+      "id": "search-remote",
+      "box": [1280, 0, 452, 358],
+      "color": "5",
+      "text": "### External catalog\n\nThe user searches with a music service selected.\n\n**Response**　The plugin returns groups of results. The player adds each group as it arrives.\n\n[[service.canvas|Music service]]"
+    },
+    {
+      "id": "F04",
+      "box": [1920, 0, 452, 358],
+      "title": "Open an empty search",
+      "trigger": "The user opens local search without typing.",
+      "state": "Empty local query.",
+      "response": "The player shows the current song and recent albums.",
+      "check": "Typing shows results. Esc closes search.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search",
+      "clips": [
+        "search-open.gif"
+      ]
+    },
+    {
+      "id": "F05",
+      "box": [1920, 540, 452, 358],
+      "color": "6",
+      "title": "Search by text",
+      "trigger": "The user types a title, artist or lyrics.",
+      "state": "Search field.",
+      "response": "Matches appear in groups of up to 20 rows each.",
+      "check": "Lyrics require a local index. The user changes the query if no results appear.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
+      "clips": [
+        "search-open.gif"
+      ]
+    },
+    {
+      "id": "F06",
+      "box": [1920, 1080, 452, 358],
+      "title": "Combine search fields",
+      "trigger": "The user combines field filters with text and quotes phrases.",
+      "state": "Search field.",
+      "response": "Results include only records matching every condition.",
+      "check": "Removing a condition broadens results. Search ignores case and diacritics.",
+      "keys": "year: · genre: · artist: · album:",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters"
+    },
+    {
+      "id": "F07",
+      "box": [2560, 540, 452, 358],
+      "color": "5",
+      "title": "Select a result",
+      "trigger": "The user moves between rows.",
+      "state": "Search results.",
+      "response": "The highlight moves to the adjacent result. The list keeps the selected row visible.",
+      "check": "If the selection is out of view, Enter reveals it first. A second press performs the action.",
+      "keys": "↑ ↓ · Ctrl+N/P · Ctrl+J/K",
+      "commands": [
+        "move"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
+      "clips": [
+        "search-open.gif"
+      ]
+    },
+    {
+      "id": "F08",
+      "box": [2560, 0, 452, 358],
+      "title": "Page through results",
+      "trigger": "The user pages through a long list.",
+      "state": "Many results.",
+      "response": "The list and highlight advance by a page. Visible numbers update.",
+      "check": "Navigation stops at either end.",
+      "keys": "Page Up · Page Down",
+      "commands": [
+        "page"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
+      "clips": [
+        "search-page.gif"
+      ]
+    },
+    {
+      "id": "F09",
+      "box": [3200, 0, 452, 358],
+      "color": "4",
+      "title": "Play a numbered result",
+      "trigger": "The user holds the modifier and presses a digit.",
+      "state": "Local results.",
+      "response": "The player starts the numbered result. Numbering begins at the first fully visible row.",
+      "check": "Adding Shift queues the result. Numbering skips headings.",
+      "keys": "⌥/Ctrl + 1…9",
+      "commands": [
+        "pick-result"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "search-page.gif"
+      ]
+    },
+    {
+      "id": "search-result",
+      "box": [3200, 540, 452, 358],
+      "color": "5",
+      "text": "### Result action\n\nThe user selects a match.\n\n**Response**　The result type determines what the player queues or opens in the library."
+    },
+    {
+      "id": "F10",
+      "box": [3840, 0, 452, 358],
+      "color": "4",
+      "title": "Play a collection",
+      "trigger": "The user confirms an album, artist or playlist.",
+      "state": "Album, artist or playlist result.",
+      "response": "The player starts the album, the artist's discography oldest first or the playlist in saved order.",
+      "check": "In the main window, u undoes the action.",
+      "keys": "Enter",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
+      "see": [
+        "playback"
+      ]
+    },
+    {
+      "id": "F11",
+      "box": [3840, 540, 452, 358],
+      "color": "4",
+      "title": "Play a song or line",
+      "trigger": "The user confirms a song or matching lyric line.",
+      "state": "Track or lyric result.",
+      "response": "Enter plays the song. Modified Enter jumps to the line's timestamp when available.",
+      "check": "Without a timestamp, playback starts at the beginning.",
+      "keys": "Enter · ⌘/Alt+Enter",
+      "commands": [
+        "activate",
+        "play-from-line"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
+      "see": [
+        "lyrics"
+      ]
+    },
+    {
+      "id": "F12",
+      "box": [3840, 1080, 452, 358],
+      "color": "4",
+      "title": "Queue a result",
+      "trigger": "The user confirms a result with Shift or Ctrl.",
+      "state": "Local results.",
+      "response": "Shift appends the result. Ctrl inserts it next.",
+      "check": "A song or lyric adds one track. A playlist adds every track.",
+      "keys": "Shift+Enter · Ctrl+Enter",
+      "commands": [
+        "play-next",
+        "queue-add"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
+      "see": [
+        "queue"
+      ]
+    },
+    {
+      "id": "F13",
+      "box": [3200, 1080, 452, 358],
+      "color": "4",
+      "title": "Open a related item",
+      "trigger": "The user jumps to a result or related view.",
+      "state": "Search result.",
+      "response": "The main window shows the selected item, album, artist, year or genre.",
+      "check": "Outside search, the number shortcuts select tabs.",
+      "keys": "⌘/Alt+O · ⌘/Alt + 1…4",
+      "commands": [
+        "open-in-window"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
+      "see": [
+        "library"
+      ]
+    },
+    {
+      "id": "F14",
+      "box": [1920, 1620, 452, 358],
+      "color": "4",
+      "title": "Reveal a file",
+      "trigger": "The user requests the location of an album, track or matching lyric.",
+      "state": "Album, song or lyric result.",
+      "response": "The file manager opens the corresponding folder.",
+      "check": "The shortcut first reveals a hidden row. The palette command uses the main window selection.",
+      "keys": "⌘/Ctrl+Shift+O",
+      "commands": [
+        "open-folder"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
+      "see": [
+        "files"
+      ]
+    },
+    {
+      "id": "F15",
+      "box": [2560, 1620, 452, 358],
+      "title": "Copy a result",
+      "trigger": "The user copies with a result selected.",
+      "state": "Search field and selected row.",
+      "response": "The player copies selected query text if present. Otherwise it copies the result title or lyric line.",
+      "check": "Copying the result from the row menu preserves the query selection.",
+      "keys": "⌘/Ctrl+C",
+      "commands": [
+        "copy-selection"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results"
+    },
+    {
+      "id": "F16",
+      "box": [2560, 1080, 452, 358],
+      "color": "6",
+      "title": "Open a result menu",
+      "trigger": "The user opens a row's menu.",
+      "state": "Result row.",
+      "response": "The menu lists available commands and shortcuts.",
+      "check": "Clicking the heading copies its text. Esc closes the menu.",
+      "keys": "Shift+F10 · Right-click",
+      "commands": [
+        "context-menu"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
+      "clips": [
+        "search-menu.gif"
+      ]
+    },
+    {
+      "id": "F17",
+      "box": [0, 1620, 452, 358],
+      "color": "6",
+      "title": "Open the command palette",
+      "trigger": "The user opens the palette from the main window or lyrics.",
+      "state": "Main window, including lyrics.",
+      "response": "The input field receives focus and frequent commands appear.",
+      "check": "Esc or a click outside closes the palette.",
+      "keys": ": · ⌘/Alt+Shift+P",
+      "commands": [
+        "command-palette"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line",
+      "clips": [
+        "search-command.gif"
+      ]
+    },
+    {
+      "id": "F18",
+      "box": [640, 1620, 452, 358],
+      "color": "5",
+      "title": "Find a command",
+      "trigger": "The user types a name prefix, initials or description.",
+      "state": "Palette field.",
+      "response": "The palette filters commands and shows the current value. Tab and Shift+Tab move the selection.",
+      "check": "If an argument is required, Enter first fills in the name. Errors stay below the field.",
+      "keys": "Tab · Shift+Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line",
+      "clips": [
+        "search-command.gif"
+      ]
+    },
+    {
+      "id": "F19",
+      "box": [640, 2160, 452, 358],
+      "color": "4",
+      "title": "Run a command",
+      "trigger": "The user presses Enter or Shift+Enter.",
+      "state": "Selected command.",
+      "response": "Enter closes the palette. For playback commands, Shift+Enter runs the command, clears the field and keeps the palette open.",
+      "check": "The user runs :seek +1 with Shift+Enter, then types seek +1 without the colon. Enter advances another second. Esc before confirmation leaves the position unchanged.",
+      "keys": "Enter · Shift+Enter",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line",
+      "clips": [
+        "search-command.gif"
+      ]
+    },
+    {
+      "id": "F20",
+      "box": [1280, 1620, 452, 358],
+      "color": "6",
+      "title": "Switch search modes",
+      "trigger": "The user types : or ? first.",
+      "state": "Search window.",
+      "response": "Commands or help appear. Backspace in an empty field returns to search.",
+      "check": "A navigation command opens the main window.",
+      "keys": ": · ? · Backspace",
+      "commands": [
+        "command-palette",
+        "help"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup",
+      "clips": [
+        "search-switch.gif"
+      ]
+    },
+    {
+      "id": "F21",
+      "box": [1280, 2160, 452, 358],
+      "color": "5",
+      "title": "Find a shortcut",
+      "trigger": "The user searches for an action or shortcut such as gp.",
+      "state": "Any pane.",
+      "response": "The player lists alternatives and where the shortcut works.",
+      "check": "Unavailable commands explain why. Esc clears the field first, then closes help.",
+      "keys": "? · :help",
+      "commands": [
+        "help"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard",
+      "see": [
+        "window"
+      ],
+      "clips": [
+        "search-help.gif"
+      ]
+    },
+    {
+      "id": "F22",
+      "box": [0, 2160, 452, 358],
+      "color": "4",
+      "title": "Find albums by duration",
+      "trigger": "The user enters :dig 40 and optionally adds a filter.",
+      "state": "Local command palette.",
+      "response": "Up to three albums lasting at most 40 minutes appear. Enter plays the current result.",
+      "check": "Changing the duration or removing the filter refreshes the list. Esc closes the palette without starting playback.",
+      "keys": ":dig 40 → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/palette/dig.rs#L179",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "search-dig.gif"
+      ]
+    },
+    {
+      "id": "search-again",
+      "box": [3200, 1620, 452, 358],
+      "color": "2",
+      "text": "### Return to the query\n\nThe user presses `Esc` with the menu open.\n\n**Response**　The menu closes. A second `Esc` closes search."
+    },
+    {
+      "id": "search-motion",
+      "box": [878, -713, 520, 270],
+      "color": "6",
+      "text": "### Motion · F02\n\nThe user types a query and moves through the results.\n\n[Watch](media:search-open.gif)"
+    },
+    {
+      "id": "search-preview",
+      "box": [1570, -735, 600, 314],
+      "clip": "search-open.gif"
+    },
+    {
+      "id": "search-clip-search-dig",
+      "box": [0, 2700, 452, 358],
+      "clip": "search-dig.gif"
+    },
+    {
+      "id": "search-clip-search-command",
+      "box": [640, 2700, 452, 358],
+      "clip": "search-command.gif"
+    },
+    {
+      "id": "search-clip-search-help",
+      "box": [1920, 2160, 452, 358],
+      "clip": "search-help.gif"
+    }
+  ],
+  "edges": [
+    {
+      "id": "search-enter",
+      "fromNode": "search",
+      "toNode": "search-start",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "5"
+    },
+    {
+      "id": "e-search-start-F01",
+      "fromNode": "search-start",
+      "toNode": "F01",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Search icon"
+    },
+    {
+      "id": "e-F01-search-remote",
+      "fromNode": "F01",
+      "toNode": "search-remote",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Service"
+    },
+    {
+      "id": "e-search-start-F02",
+      "fromNode": "search-start",
+      "toNode": "F02",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": ",f"
+    },
+    {
+      "id": "e-F02-search-scope",
+      "fromNode": "F02",
+      "toNode": "search-scope",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Input"
+    },
+    {
+      "id": "e-search-start-F03",
+      "fromNode": "search-start",
+      "toNode": "F03",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "color": "6",
+      "label": "From OS"
+    },
+    {
+      "id": "e-F03-search-scope",
+      "fromNode": "F03",
+      "toNode": "search-scope",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Input"
+    },
+    {
+      "id": "e-F01-search-scope",
+      "fromNode": "F01",
+      "toNode": "search-scope",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Local"
+    },
+    {
+      "id": "e-search-scope-F04",
+      "fromNode": "search-scope",
+      "toNode": "F04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Empty"
+    },
+    {
+      "id": "e-F04-F07",
+      "fromNode": "F04",
+      "toNode": "F07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-search-scope-F05",
+      "fromNode": "search-scope",
+      "toNode": "F05",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Input"
+    },
+    {
+      "id": "e-F05-F07",
+      "fromNode": "F05",
+      "toNode": "F07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-F07-search-result",
+      "fromNode": "F07",
+      "toNode": "search-result",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Select"
+    },
+    {
+      "id": "e-F05-F06",
+      "fromNode": "F05",
+      "toNode": "F06",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Field"
+    },
+    {
+      "id": "e-F06-F07",
+      "fromNode": "F06",
+      "toNode": "F07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-F07-F08",
+      "fromNode": "F07",
+      "toNode": "F08",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "PgUp/Dn"
+    },
+    {
+      "id": "e-F08-F09",
+      "fromNode": "F08",
+      "toNode": "F09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Number"
+    },
+    {
+      "id": "e-search-result-F10",
+      "fromNode": "search-result",
+      "toNode": "F10",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-search-result-F11",
+      "fromNode": "search-result",
+      "toNode": "F11",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-search-result-F12",
+      "fromNode": "search-result",
+      "toNode": "F12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "⇧/Ctrl+Enter"
+    },
+    {
+      "id": "e-search-result-F13",
+      "fromNode": "search-result",
+      "toNode": "F13",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Navigate"
+    },
+    {
+      "id": "e-F07-F16",
+      "fromNode": "F07",
+      "toNode": "F16",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Shift+F10"
+    },
+    {
+      "id": "e-F16-F14",
+      "fromNode": "F16",
+      "toNode": "F14",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "⌘/Ctrl+⇧O"
+    },
+    {
+      "id": "e-F16-F15",
+      "fromNode": "F16",
+      "toNode": "F15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "⌘/Ctrl+C"
+    },
+    {
+      "id": "e-F16-search-again",
+      "fromNode": "F16",
+      "toNode": "search-again",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-search-start-F17",
+      "fromNode": "search-start",
+      "toNode": "F17",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": ":"
+    },
+    {
+      "id": "e-F17-F18",
+      "fromNode": "F17",
+      "toNode": "F18",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Tab"
+    },
+    {
+      "id": "e-F18-F19",
+      "fromNode": "F18",
+      "toNode": "F19",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-F17-F22",
+      "fromNode": "F17",
+      "toNode": "F22",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": ":dig"
+    },
+    {
+      "id": "e-F20-F18",
+      "fromNode": "F20",
+      "toNode": "F18",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Tab"
+    },
+    {
+      "id": "e-F20-F21",
+      "fromNode": "F20",
+      "toNode": "F21",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "?"
+    },
+    {
+      "id": "e-search-scope-F20",
+      "fromNode": "search-scope",
+      "toNode": "F20",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": ":"
+    },
+    {
+      "id": "e-F19-F18",
+      "fromNode": "F19",
+      "toNode": "F18",
+      "fromSide": "left",
+      "toSide": "left",
+      "label": "Shift",
+      "color": "6"
+    },
+    {
+      "id": "search-motion-go",
+      "fromNode": "search",
+      "fromSide": "right",
+      "toNode": "search-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "search-motion-see",
+      "fromNode": "search-motion",
+      "fromSide": "right",
+      "toNode": "search-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "search-clip-search-dig-link",
+      "fromNode": "F22",
+      "fromSide": "bottom",
+      "toNode": "search-clip-search-dig",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "search-clip-search-command-link",
+      "fromNode": "F19",
+      "fromSide": "bottom",
+      "toNode": "search-clip-search-command",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "search-clip-search-help-link",
+      "fromNode": "F21",
+      "fromSide": "right",
+      "toNode": "search-clip-search-help",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

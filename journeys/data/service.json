@@ -1,0 +1,2307 @@
+{
+  "title": "Music services",
+  "summary": "Source switching, browsing, searching, streaming and recovering from failures.",
+  "nodes": [
+    {
+      "id": "service-area-1",
+      "box": [-2595, -28, 3082, 954],
+      "group": "1   Sources and tabs"
+    },
+    {
+      "id": "service-area-2",
+      "box": [-2595, 1052, 1162, 2034],
+      "group": "2   Sign-in and retry"
+    },
+    {
+      "id": "service-area-3",
+      "box": [-1315, 1052, 1802, 2034],
+      "group": "3   Home and albums"
+    },
+    {
+      "id": "service-area-4",
+      "box": [605, -28, 3722, 1494],
+      "group": "4   Catalog search"
+    },
+    {
+      "id": "service-area-5",
+      "box": [1245, 1592, 1802, 2574],
+      "group": "5   Filtering and loading more"
+    },
+    {
+      "id": "service-area-6",
+      "box": [-1315, 3212, 2442, 1494],
+      "group": "6   Songs and playlists"
+    },
+    {
+      "id": "service-area-7",
+      "box": [-1955, 4832, 3082, 954],
+      "group": "7   Track and artist"
+    },
+    {
+      "id": "service",
+      "box": [-238, -767, 900, 270],
+      "color": "6",
+      "header": "service"
+    },
+    {
+      "id": "U01",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "title": "Choose a source",
+      "trigger": "The user selects a music source in plugin settings.",
+      "state": "Plugin settings.",
+      "response": "A loading indicator appears on first use, then the service tabs appear.",
+      "check": "Switching libraries alone never starts playback.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L545",
+      "see": [
+        "plugins"
+      ],
+      "clips": [
+        "svc-source-select.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U02",
+      "box": [0, 540, 452, 358],
+      "color": "5",
+      "title": "Switch tabs",
+      "trigger": "The user clicks a tab or presses gt or gT.",
+      "state": "Service home.",
+      "response": "The highlight slides to the label and the content fades in. Selection wraps at either end.",
+      "check": "Returning restores the query and position while the page is still current.",
+      "keys": "gt · gT",
+      "commands": [
+        "next-view",
+        "previous-view",
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1187",
+      "clips": [
+        "svc-tabs.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U03",
+      "box": [-640, 540, 452, 358],
+      "title": "Jump to a tab",
+      "trigger": "The user presses g and a suggested letter or selects a tab by number.",
+      "state": "Service page.",
+      "response": "Pressing g shows the available keys. The highlight follows the selection. An invalid number shows a hint.",
+      "check": "Letters depend on the service tabs. A number with no matching tab shows a hint.",
+      "keys": "g → letter · ⌘/Alt + number",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/shortcuts.rs#L48",
+      "clips": [
+        "svc-shortcut.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U04",
+      "box": [-640, 0, 452, 358],
+      "color": "2",
+      "title": "Swipe on Mac",
+      "trigger": "With gestures enabled, the user swipes toward the next or previous tab.",
+      "state": "Service page.",
+      "response": "The content follows the fingers and eases to a stop. A canceled swipe slides back.",
+      "check": "Canceling resets the offset to zero.",
+      "keys": "Swipe on Mac",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L804",
+      "motion": "Tab moves"
+    },
+    {
+      "id": "U56",
+      "box": [-640, 1080, 452, 358],
+      "title": "Reach hidden tabs",
+      "trigger": "In a narrow window, the user clicks More and chooses a tab with the arrows and Enter.",
+      "state": "Service page.",
+      "response": "The menu highlight follows the selection. The chosen tab appears in the header.",
+      "check": "Home and End select the first and last items. Esc closes the menu without selecting a tab.",
+      "keys": "↑ ↓ → Enter",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L135",
+      "clips": [
+        "svc-more.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U66",
+      "box": [640, 0, 452, 358],
+      "color": "4",
+      "title": "Refresh the collection",
+      "trigger": "The user types `:sync` and presses Enter.",
+      "state": "Service page.",
+      "response": "The palette closes and the player requests the collection.",
+      "check": "Errors appear in notifications. A response after a source switch cannot update the new service.",
+      "keys": ":sync",
+      "commands": [
+        "sync"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L656",
+      "clips": [
+        "svc-sync.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U07",
+      "box": [-1280, 540, 452, 358],
+      "color": "4",
+      "title": "Resume a library queue",
+      "trigger": "The user types `:resume-library` and presses Enter.",
+      "state": "Service page.",
+      "response": "The command restores the saved queue and position. If the saved current track is missing or fewer than half the tracks remain, the active queue stays intact.",
+      "check": "Each source has its own saved queue. The i and a keys edit the queue currently playing.",
+      "keys": ":resume-library",
+      "commands": [
+        "resume-library"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "see": [
+        "queue"
+      ],
+      "clips": [
+        "svc-resume.gif",
+        "relay-resume.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "service-other",
+      "box": [-1920, 540, 452, 358],
+      "color": "5",
+      "text": "### Switch libraries\n\nThe user switches libraries while a service track plays.\n\n**Response**　The tabs change and the queue keeps playing. Jumping to the current track returns to the service.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "U05",
+      "box": [-2560, 540, 452, 358],
+      "color": "4",
+      "title": "Find the playing album",
+      "trigger": "The user presses gp while a service track plays in another library view.",
+      "state": "Another library.",
+      "response": "A loading indicator gives way to the album or, if none exists, the track itself.",
+      "check": "For a track without an album, gp opens the track itself. Esc restores the previous source.",
+      "keys": "gp",
+      "commands": [
+        "goto-playing"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L140"
+    },
+    {
+      "id": "U06",
+      "box": [-1920, 0, 452, 358],
+      "color": "4",
+      "title": "Find the playing track",
+      "trigger": "The user presses gP while browsing another library during service playback.",
+      "state": "Another library.",
+      "response": "The previous page disappears and the track fades in.",
+      "check": "Esc cancels the transition or returns to the previous library.",
+      "keys": "gP",
+      "commands": [
+        "goto-playing-track"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2681"
+    },
+    {
+      "id": "U62",
+      "box": [-1280, 1080, 452, 358],
+      "color": "4",
+      "title": "Find a local album",
+      "trigger": "The user presses gp in a service view while a local track plays.",
+      "state": "Service page.",
+      "response": "Library tabs appear with the album outlined. Pressing gb restores the previous service view.",
+      "check": "After gb, do the source, tab and scroll position match the previous view? The local track must keep playing through both transitions without restarting.",
+      "keys": "gp",
+      "commands": [
+        "back",
+        "goto-playing"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3009",
+      "see": [
+        "library"
+      ],
+      "clips": [
+        "svc-switch.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "service-home",
+      "box": [0, 1080, 452, 358],
+      "color": "5",
+      "text": "### Service home\n\nThe service returns the Home page contents.\n\n**Response**　The player shows the available sections. Search on Home covers only the catalog."
+    },
+    {
+      "id": "U08",
+      "box": [0, 1620, 452, 358],
+      "color": "5",
+      "title": "Move between sections",
+      "trigger": "The user moves between a list and cover art with the arrow keys.",
+      "state": "Service home.",
+      "response": "The focus outline resizes and stays in view.",
+      "check": "Returning takes the grid column into account.",
+      "keys": "↑ ↓",
+      "commands": [
+        "move"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L981",
+      "clips": [
+        "svc-sections.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U63",
+      "box": [-640, 1620, 452, 358],
+      "color": "6",
+      "title": "Focus a station",
+      "trigger": "The user moves down from a station to the covers and back up.",
+      "state": "Service home.",
+      "response": "The outline narrows to a square and widens again.",
+      "check": "Selecting the card alone leaves the station idle. Enter or Play starts it.",
+      "keys": "↓ then ↑",
+      "commands": [
+        "move"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/station.rs#L301",
+      "see": [
+        "yandex"
+      ],
+      "clips": [
+        "svc-station-home.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U58",
+      "box": [-1280, 1620, 452, 358],
+      "color": "4",
+      "title": "Like an album",
+      "trigger": "The user selects a cover and presses L.",
+      "state": "Service page.",
+      "response": "After confirmation, the heart stays on the liked tile. Pressing L again removes the like.",
+      "check": "In favorites, heart visibility depends on focus.",
+      "keys": "L",
+      "commands": [
+        "like"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/likes.rs#L49",
+      "clips": [
+        "svc-grid-focus.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U10",
+      "box": [-640, 2160, 452, 358],
+      "color": "6",
+      "title": "Expand an album",
+      "trigger": "The user presses Enter on an album cover.",
+      "state": "Service page.",
+      "response": "A panel expands in the grid and tracks slide into view.",
+      "check": "Loading more items keeps the same release open. Esc closes the panel.",
+      "keys": "Enter · Esc",
+      "commands": [
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L709",
+      "clips": [
+        "svc-album.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U11",
+      "box": [-640, 2700, 452, 358],
+      "color": "4",
+      "title": "Play from a track",
+      "trigger": "The user presses Enter on a track row in an album.",
+      "state": "Track's album.",
+      "response": "The cover and labels in the bottom bar change.",
+      "check": "A late response after a source switch cannot replace the queue.",
+      "keys": "Enter",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L813",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "svc-album-play.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U12",
+      "box": [-1280, 2160, 452, 358],
+      "color": "4",
+      "title": "Play the whole album",
+      "trigger": "The user presses p on an album.",
+      "state": "Service page.",
+      "response": "The player requests the entire release without opening the panel.",
+      "check": "An unavailable track leaves the queue intact and triggers a message.",
+      "keys": "p · Shift+Enter",
+      "commands": [
+        "play-album",
+        "play-selection"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api.rs#L347",
+      "see": [
+        "queue"
+      ],
+      "clips": [
+        "svc-play-album.gif",
+        "svc-missing.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U09",
+      "box": [0, 2160, 452, 358],
+      "color": "5",
+      "title": "Show the full list",
+      "trigger": "The user presses Shift+A in a section or clicks Show All.",
+      "state": "Service page.",
+      "response": "The list page fades in from 65% opacity. Back returns to the section.",
+      "check": "Sections without a link have no such action.",
+      "keys": "Shift+A",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L131",
+      "clips": [
+        "svc-show-all.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U13",
+      "box": [0, 2700, 452, 358],
+      "title": "Select a row",
+      "trigger": "The user moves with j and k or pages through the list.",
+      "state": "Full list.",
+      "response": "The focus outline and scroll position follow the selection.",
+      "check": "The cursor stops at the last loaded row.",
+      "keys": "j k · ↑ ↓ · PgUp/Dn · Home · End",
+      "commands": [
+        "bottom",
+        "half-page",
+        "move",
+        "page",
+        "top"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1606",
+      "clips": [
+        "svc-rows.gif",
+        "svc-page.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U14",
+      "box": [640, 2700, 452, 358],
+      "title": "Scroll a list",
+      "trigger": "The user scrolls with a wheel or trackpad.",
+      "state": "Full list.",
+      "response": "The wheel scrolls smoothly. Trackpad scrolling retains momentum.",
+      "check": "If the focus outline scrolls out of view, the first action brings it back.",
+      "commands": [
+        "scroll-to-cursor"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L549",
+      "clips": [
+        "svc-wheel.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U15",
+      "box": [0, 3240, 452, 358],
+      "title": "Load more rows",
+      "trigger": "The user reaches the last loaded row of a standard list.",
+      "state": "Full list.",
+      "response": "If another page exists, new rows fade in over 180 ms. Existing rows stay visible.",
+      "check": "The list ends when no pages remain. Grids and sections use separate layouts.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L445",
+      "clips": [
+        "svc-pagination.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "service-list",
+      "box": [0, 3780, 452, 358],
+      "color": "5",
+      "text": "### List entry\n\nThe user selects a track in the full list.\n\n**Response**　An outline marks the row. Actions and links depend on the entry and service capabilities."
+    },
+    {
+      "id": "U16",
+      "box": [-640, 3780, 452, 358],
+      "color": "6",
+      "title": "Open an item menu",
+      "trigger": "The user right-clicks a row.",
+      "state": "Full list.",
+      "response": "The menu unfolds at the pointer. The highlight moves between available items.",
+      "check": "Actions depend on the item. Esc closes the menu.",
+      "keys": "Right click",
+      "commands": [
+        "context-menu"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1506",
+      "clips": [
+        "svc-menu.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U23",
+      "box": [-1280, 3780, 452, 358],
+      "color": "4",
+      "title": "Choose a playlist",
+      "trigger": "With playlists enabled, the user presses P on an available track.",
+      "state": "Full list.",
+      "response": "The player requests the item from the service, then opens the playlist picker.",
+      "check": "Disabling playlists removes this action.",
+      "keys": "P",
+      "commands": [
+        "add-to-playlist"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1606",
+      "see": [
+        "playlists"
+      ],
+      "clips": [
+        "svc-playlist-picker.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U57",
+      "box": [-640, 3240, 452, 358],
+      "color": "4",
+      "title": "Like a list item",
+      "trigger": "The user clicks a row's heart or presses L.",
+      "state": "Full list.",
+      "response": "The heart changes color and fill. Repeating the action removes the like. Unsupported actions have no button.",
+      "check": "After success, does the track page match the reopened list? What happens if the service rejects the change?",
+      "keys": "L",
+      "commands": [
+        "like"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/likes.rs#L62",
+      "clips": [
+        "svc-like.gif",
+        "svc-narrow-like.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U61",
+      "box": [-1280, 3240, 452, 358],
+      "color": "4",
+      "title": "Pause after starting",
+      "trigger": "The user presses Enter on a track, then Space.",
+      "state": "Full list.",
+      "response": "The title and position change. The spectrum freezes on pause. Another Space resumes playback.",
+      "check": "The position stays fixed on pause. Resuming preserves the track and queue. What happens if the user presses Space before the stream request completes?",
+      "keys": "Enter → Space",
+      "commands": [
+        "activate",
+        "play-pause"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1362",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "svc-playback.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U24",
+      "box": [640, 3780, 452, 358],
+      "color": "6",
+      "title": "Open a related page",
+      "trigger": "The user presses gca or gcr on a linked item.",
+      "state": "Full list.",
+      "response": "The selected item's album or artist opens. Without a matching link, the page stays open.",
+      "check": "Back returns to the selected row.",
+      "keys": "gca · gcr",
+      "commands": [
+        "goto-cursor"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1606",
+      "clips": [
+        "svc-related.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U25",
+      "box": [640, 3240, 452, 358],
+      "color": "2",
+      "title": "Return to an item",
+      "trigger": "The user presses Esc or gb or clicks Back.",
+      "state": "Related page.",
+      "response": "Back closes an active filter first, then restores the previous page, query and source.",
+      "check": "When navigation crosses sources, Back restores the original source.",
+      "keys": "Esc · gb",
+      "commands": [
+        "back",
+        "close"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1314",
+      "clips": [
+        "svc-track.gif",
+        "svc-artist.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U17",
+      "box": [0, 4320, 452, 358],
+      "color": "5",
+      "title": "Open a track page",
+      "trigger": "The user presses l or → on a linked track.",
+      "state": "Full list.",
+      "response": "The track opens with focus on its row. An error or Esc before the response keeps the list open.",
+      "check": "After Esc and k, a late response must leave the list open. The user presses a to queue the adjacent track. After a failure, the user tries another row.",
+      "keys": "l · → · Esc",
+      "commands": [
+        "move",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "clips": [
+        "svc-track.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U53",
+      "box": [640, 4320, 452, 358],
+      "color": "1",
+      "title": "Retry opening an item",
+      "trigger": "After an item fails to open, the user presses F5 or clicks Try again.",
+      "state": "Full list.",
+      "response": "The list stays visible during the retry. Another failure shows another notification.",
+      "check": "Navigating away removes the old retry action.",
+      "keys": "F5",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L67",
+      "clips": [
+        "svc-row-error.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U18",
+      "box": [0, 4860, 452, 358],
+      "color": "5",
+      "title": "Focus track controls",
+      "trigger": "On the first row, the user presses ↑, then ← or →.",
+      "state": "Track page.",
+      "response": "The outline moves to Play and changes width as it moves between buttons.",
+      "check": "↓ or Esc returns focus to the list.",
+      "keys": "↑ then ← or →",
+      "commands": [
+        "close",
+        "move"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L293",
+      "clips": [
+        "svc-track-focus.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U19",
+      "box": [-640, 4860, 452, 358],
+      "title": "Highlight an artist",
+      "trigger": "The user presses ↑ from the buttons or hovers over the artist name.",
+      "state": "Track controls.",
+      "response": "The outline surrounds the link. The name brightens on hover.",
+      "check": "↓ returns focus to the buttons. Without an unambiguous link, the name stays plain text.",
+      "commands": [
+        "move"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L392",
+      "clips": [
+        "svc-track-focus.gif",
+        "svc-artist-hover.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U20",
+      "box": [-1280, 4860, 452, 358],
+      "color": "5",
+      "title": "Open an artist profile",
+      "trigger": "The user clicks the name or presses Enter on the link.",
+      "state": "Artist link.",
+      "response": "The profile appears. Esc cancels a pending request or returns to the track after the profile opens.",
+      "check": "The user cancels a delayed request. After the response arrives, the user presses ↑ on the first row and then a to queue the track itself.",
+      "keys": "Enter · Esc",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L239",
+      "clips": [
+        "svc-artist.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U64",
+      "box": [-1280, 5400, 452, 358],
+      "color": "4",
+      "title": "Play an artist's songs",
+      "trigger": "The user chooses Play or Shuffle above the list.",
+      "state": "Artist profile.",
+      "response": "The player prepares tracks in order or shuffles them.",
+      "check": "Both buttons disappear when no songs are playable.",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L239",
+      "see": [
+        "queue"
+      ],
+      "clips": [
+        "svc-shuffle.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U65",
+      "box": [-1920, 4860, 452, 358],
+      "title": "Open the artist menu",
+      "trigger": "The user right-clicks the profile header.",
+      "state": "Artist profile.",
+      "response": "A menu opens next to the pointer if the service provides actions.",
+      "check": "Esc closes the menu. No menu appears when no actions are available.",
+      "keys": "Right click",
+      "commands": [
+        "context-menu"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L103",
+      "clips": [
+        "svc-artist-menu.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U21",
+      "box": [640, 4860, 452, 358],
+      "color": "4",
+      "title": "Play next",
+      "trigger": "With a button focused, the user presses i or chooses Play next.",
+      "state": "Track controls.",
+      "response": "The player requests the header track for insertion after the current track.",
+      "check": "With focus in the list, the player uses the selected row.",
+      "keys": "i",
+      "commands": [
+        "play-next"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L221",
+      "see": [
+        "queue"
+      ],
+      "clips": [
+        "svc-title-queue.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U22",
+      "box": [640, 5400, 452, 358],
+      "color": "4",
+      "title": "Append to the queue",
+      "trigger": "With a button focused, the user presses a or chooses Add to queue.",
+      "state": "Track controls.",
+      "response": "The player appends the header track to the queue.",
+      "check": "If the first song on the release differs from the header track, does the player append the header track?",
+      "keys": "a",
+      "commands": [
+        "queue-add"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L293",
+      "see": [
+        "queue"
+      ],
+      "clips": [
+        "svc-title-queue.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U59",
+      "box": [-640, 5400, 452, 358],
+      "color": "4",
+      "title": "Like the header track",
+      "trigger": "The user moves to the header heart and presses L.",
+      "state": "Track controls.",
+      "response": "The header track's heart changes fill after the service responds.",
+      "check": "An empty heart fades when focus leaves. The like must apply to the header track.",
+      "keys": "L",
+      "commands": [
+        "like"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L425",
+      "clips": [
+        "svc-title-like.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U60",
+      "box": [0, 5400, 452, 358],
+      "color": "4",
+      "title": "Play the header track",
+      "trigger": "The user presses Enter on Play in the header.",
+      "state": "Track controls.",
+      "response": "The queue highlights the header track. Focus returns to the list.",
+      "check": "Selecting the first row must leave the header track playing. Space pauses playback.",
+      "keys": "Enter",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L239",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "svc-title-play.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U26",
+      "box": [1280, 2160, 452, 358],
+      "color": "5",
+      "title": "Filter a list",
+      "trigger": "The user presses / in a full list.",
+      "state": "Full list.",
+      "response": "The filter field gains focus and the scope selector expands vertically.",
+      "check": "The home page offers only catalog search.",
+      "keys": "/ · ⌘/Ctrl+F",
+      "commands": [
+        "filter"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382",
+      "clips": [
+        "svc-scope.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U27",
+      "box": [1920, 2160, 452, 358],
+      "title": "Find initial matches",
+      "trigger": "The user types part of a title or subtitle.",
+      "state": "Filter field.",
+      "response": "Initial matches appear immediately. After 350 ms the player loads more pages at 200 ms intervals.",
+      "check": "Editing the query reuses loaded pages. A two-letter query also checks the alternate keyboard layout.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L242",
+      "clips": [
+        "svc-filter.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U28",
+      "box": [1920, 2700, 452, 358],
+      "color": "5",
+      "title": "Show more matches",
+      "trigger": "The service returns another page while a filter is active.",
+      "state": "List matches.",
+      "response": "New matches fade in while existing matches stay visible.",
+      "check": "A page without matches must leave the animation idle.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L242",
+      "clips": [
+        "svc-filter.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U29",
+      "box": [1920, 3240, 452, 358],
+      "color": "6",
+      "title": "Move focus to results",
+      "trigger": "In the field, the user selects a match with the arrows and presses Enter.",
+      "state": "List matches.",
+      "response": "Focus moves to the selected row. If loading another page failed, Enter in the field retries it.",
+      "check": "With the second occurrence selected, the first Enter moves focus without changing the queue. The next plays that occurrence.",
+      "keys": "↑ ↓ → Enter",
+      "commands": [
+        "filter-next",
+        "filter-previous",
+        "focus"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L135",
+      "clips": [
+        "svc-filter.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U30",
+      "box": [1920, 3780, 452, 358],
+      "color": "4",
+      "title": "Play a filtered track",
+      "trigger": "The user presses Enter on a track in the filtered list.",
+      "state": "Filtered list.",
+      "response": "Playback starts at the selected occurrence and continues in the original list order.",
+      "check": "For duplicate entries, does playback start at the selected position and continue with the next track in the original list?",
+      "keys": "Enter",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L324",
+      "see": [
+        "queue"
+      ],
+      "clips": [
+        "svc-partial-retry.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U31",
+      "box": [1280, 2700, 452, 358],
+      "color": "2",
+      "title": "Clear the filter",
+      "trigger": "The user presses Esc or clears the text.",
+      "state": "List matches.",
+      "response": "The list returns to its position before filtering. The scope selector collapses when focus leaves the field.",
+      "check": "Does the list return to its original scroll position?",
+      "keys": "Esc",
+      "commands": [
+        "filter-clear"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L147",
+      "clips": [
+        "svc-filter.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U54",
+      "box": [2560, 2700, 452, 358],
+      "color": "1",
+      "title": "Retry the next page",
+      "trigger": "The user clicks Try again after the next page fails to load.",
+      "state": "List matches.",
+      "response": "The player resumes searching subsequent pages.",
+      "check": "Editing the query alone never retries the failed request.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382",
+      "clips": [
+        "svc-partial-retry.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U55",
+      "box": [2560, 3240, 452, 358],
+      "color": "1",
+      "title": "Retry an empty result",
+      "trigger": "After an error, the user presses Enter in a list without matches.",
+      "state": "Filtered list.",
+      "response": "The player retries the search immediately.",
+      "check": "If some results are visible, Enter acts on the selected item.",
+      "keys": "Enter",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L36",
+      "clips": [
+        "svc-empty-retry.gif",
+        "svc-partial-retry.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U32",
+      "box": [1280, 1620, 452, 358],
+      "title": "Hover over a scope",
+      "trigger": "The user moves the pointer over another scope and away.",
+      "state": "Filter field.",
+      "response": "The label gradually brightens and dims.",
+      "check": "Hovering leaves the scope and query unchanged.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382",
+      "clips": [
+        "svc-scope.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U33",
+      "box": [1280, 1080, 452, 358],
+      "color": "6",
+      "title": "Change search scope",
+      "trigger": "The user presses Tab in the field or clicks Entire catalog.",
+      "state": "Filter field.",
+      "response": "The highlight slides over 235 ms. The search button appears immediately.",
+      "check": "Another Tab restores the list filter with the same text.",
+      "keys": "Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382",
+      "clips": [
+        "svc-scope.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U34",
+      "box": [640, 1080, 452, 358],
+      "title": "Open catalog search",
+      "trigger": "The user clicks the magnifying glass on a service page.",
+      "state": "Service page.",
+      "response": "The search field gains focus. In lists, the scope selector expands. Esc cancels input.",
+      "check": "Esc restores keyboard control of the list. If the user quickly reopens search, an old response must not replace new results.",
+      "keys": "⌘/Alt+Shift+F",
+      "commands": [
+        "search"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "clips": [
+        "svc-catalog.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U35",
+      "box": [1280, 540, 452, 358],
+      "color": "5",
+      "title": "Submit a catalog query",
+      "trigger": "The user enters a query and presses Enter or clicks Search.",
+      "state": "Catalog search.",
+      "response": "A loading indicator gives way to results or a hint. Esc before the response cancels the request and restores the previous text.",
+      "check": "The user searches for old from Songs, cancels before the response and reopens search. A query for new must exclude old. Without a new query, Songs stays open and the next row plays Two.",
+      "keys": "Enter",
+      "commands": [
+        "focus"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "clips": [
+        "svc-catalog.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U36",
+      "box": [1280, 0, 452, 358],
+      "color": "4",
+      "title": "Switch result categories",
+      "trigger": "The user selects a different result category.",
+      "state": "Catalog results.",
+      "response": "The player shows the first page for the same query in the new category.",
+      "check": "The player discards later pages from the previous category.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L239",
+      "clips": [
+        "svc-categories.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U37",
+      "box": [1920, 540, 452, 358],
+      "color": "6",
+      "title": "Search in the player",
+      "trigger": "The user presses comma followed by f.",
+      "state": "Service page.",
+      "response": "A search overlay opens for the selected source.",
+      "check": "Esc, the same shortcut or a click outside closes the overlay.",
+      "keys": ",f",
+      "commands": [
+        "search-popup"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "see": [
+        "search"
+      ],
+      "clips": [
+        "svc-popup.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U38",
+      "box": [2560, 0, 452, 358],
+      "color": "6",
+      "title": "Open a search window",
+      "trigger": "In another app, the user runs `honeyamp search-popup`.",
+      "state": "Another app.",
+      "response": "A separate search window opens. It usually closes when it loses focus.",
+      "check": "Does running the command directly open the window? Wayland may require desktop configuration.",
+      "keys": "search-popup · ⌥+Space / Ctrl+Alt+Space",
+      "commands": [
+        "search-popup"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "see": [
+        "window"
+      ],
+      "clips": [
+        "svc-external-popup.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U39",
+      "box": [2560, 540, 452, 358],
+      "color": "5",
+      "title": "Group search results",
+      "trigger": "The user types a query with a service selected.",
+      "state": "In-player search.",
+      "response": "Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.",
+      "check": "Where supported, collection matches lead each group. An exact album match moves its group up.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L407",
+      "clips": [
+        "svc-popup.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U46",
+      "box": [1920, 0, 452, 358],
+      "color": "6",
+      "title": "Save data",
+      "trigger": "The user enables data saver in network settings.",
+      "state": "Network settings.",
+      "response": "Search waits 550 ms. Only the first collection page gets priority.",
+      "check": "Turning data saver off restores normal preloading.",
+      "keys": ":data-saver on",
+      "commands": [
+        "data-saver"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L407",
+      "see": [
+        "settings"
+      ],
+      "clips": [
+        "svc-data-saver.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U40",
+      "box": [3200, 540, 452, 358],
+      "color": "5",
+      "title": "Page through results",
+      "trigger": "The user presses Page Down or Page Up in grouped results.",
+      "state": "Grouped results.",
+      "response": "Selection and scrolling move together and stop at either end.",
+      "check": "Does paging wrap at either end? On Mac the keys are Fn+Down and Fn+Up.",
+      "keys": "Page Down · Page Up",
+      "commands": [
+        "page"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1051",
+      "clips": [
+        "svc-popup-page.gif",
+        "svc-popup-groups.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U41",
+      "box": [3200, 0, 452, 358],
+      "title": "Select by number",
+      "trigger": "The user holds Option on Mac or Ctrl on Windows and Linux and presses a digit.",
+      "state": "Grouped results.",
+      "response": "Counting starts at the first fully visible row and skips headings.",
+      "check": "Holding Shift as well queues the item.",
+      "keys": "⌥/Ctrl + number",
+      "commands": [
+        "pick-result"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "clips": [
+        "svc-popup-groups.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U42",
+      "box": [3840, 540, 452, 358],
+      "color": "4",
+      "title": "Play a search result",
+      "trigger": "The user presses Enter on a search result.",
+      "state": "Grouped results.",
+      "response": "For tracks, albums and artists, the window closes and playback starts.",
+      "check": "Enter on a playlist opens its page.",
+      "keys": "Enter · Esc",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L648",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "svc-popup-play.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U43",
+      "box": [3200, 1080, 452, 358],
+      "color": "4",
+      "title": "Open a result page",
+      "trigger": "The user presses ⌘+Enter on Mac or Alt+Enter on Windows and Linux.",
+      "state": "Grouped results.",
+      "response": "The track, album or artist page opens. A playlist starts playing.",
+      "check": "How does the action change when no link is available?",
+      "keys": "⌘/Alt+Enter",
+      "commands": [
+        "play-from-line"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L116",
+      "clips": [
+        "svc-popup-alt.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U44",
+      "box": [2560, 1080, 452, 358],
+      "color": "4",
+      "title": "Follow a result link",
+      "trigger": "The user presses 1 or 2 with ⌘ on Mac or Alt on Windows and Linux.",
+      "state": "Grouped results.",
+      "response": "If the corresponding link exists, the album or artist opens in the main window.",
+      "check": "In the main window these keys select tabs.",
+      "keys": "⌘/Alt+1 · ⌘/Alt+2",
+      "commands": [
+        "open-in-window"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L573",
+      "clips": [
+        "svc-popup-link.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U45",
+      "box": [3840, 1080, 452, 358],
+      "color": "4",
+      "title": "Queue a search result",
+      "trigger": "The user presses Shift+Enter or Ctrl+Enter on a result.",
+      "state": "Grouped results.",
+      "response": "Shift appends the item. Ctrl inserts it immediately after the current track.",
+      "check": "Available actions depend on the result type.",
+      "keys": "Shift+Enter · Ctrl+Enter",
+      "commands": [
+        "play-next",
+        "queue-add"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L74",
+      "see": [
+        "queue"
+      ],
+      "clips": [
+        "svc-popup-queue.gif",
+        "svc-popup-next.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U52",
+      "box": [-1920, 1080, 452, 358],
+      "color": "1",
+      "title": "Handle a page failure",
+      "trigger": "The service fails to return the requested page.",
+      "state": "Service page.",
+      "response": "An error or sign-in prompt replaces the loading indicator.",
+      "check": "The retry button or Enter requests the page again or starts sign-in.",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1849",
+      "see": [
+        "yandex"
+      ],
+      "clips": [
+        "svc-page-error.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U47",
+      "box": [-1920, 1620, 452, 358],
+      "color": "5",
+      "title": "Focus a form field",
+      "trigger": "The user clicks inside a field, including its padding.",
+      "state": "Service form.",
+      "response": "The new outline brightens as the previous one fades over 150 ms. Clicking text places the caret at the click.",
+      "check": "Where does the caret land? The submit button must lose its highlight.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L124",
+      "clips": [
+        "svc-form.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U48",
+      "box": [-2560, 1620, 452, 358],
+      "title": "Edit a field",
+      "trigger": "The user types and moves the caret with the arrow keys.",
+      "state": "Field editor.",
+      "response": "Text and caret position update immediately.",
+      "check": "Esc ends editing and leaves the form cursor on that field.",
+      "keys": "← →",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L44",
+      "clips": [
+        "svc-form.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U49",
+      "box": [-2560, 2160, 452, 358],
+      "title": "Move between fields",
+      "trigger": "The user presses Tab or Shift+Tab in a field.",
+      "state": "Field editor.",
+      "response": "The outlines change color and the caret moves to the new field.",
+      "check": "Tab from the last field and Shift+Tab from the first both select the button.",
+      "keys": "Enter · Tab · Shift+Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L44",
+      "clips": [
+        "svc-form.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U50",
+      "box": [-1920, 2160, 452, 358],
+      "title": "Focus the submit button",
+      "trigger": "The user moves to the submit button with the arrow keys.",
+      "state": "Service form.",
+      "response": "The button outline gradually changes color.",
+      "check": "↑ returns focus to the field and Enter starts editing.",
+      "keys": "Arrow keys",
+      "commands": [
+        "move",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/form.rs#L88",
+      "clips": [
+        "svc-form.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "U51",
+      "box": [-1920, 2700, 452, 358],
+      "color": "4",
+      "title": "Submit a form",
+      "trigger": "The user presses Enter on the button or in the last field.",
+      "state": "Form submission.",
+      "response": "The player blocks repeat submissions until the response. Esc keeps the form open while loading or restores it afterward. Values persist.",
+      "check": "Do two more Enter presses while loading cause duplicate requests? After Esc and a late response, does a retry from the same button preserve both original values?",
+      "keys": "Enter",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "clips": [
+        "svc-submit.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "service-back",
+      "box": [-640, 4320, 452, 358],
+      "color": "2",
+      "text": "### Return from a profile\n\nThe user presses `Esc` in an artist profile opened from a track page.\n\n**Response**　The player returns to the original track page."
+    },
+    {
+      "id": "service-motion",
+      "box": [878, -713, 520, 270],
+      "color": "6",
+      "text": "### Motion · U27\n\nNew matches fade in as they load. `Esc` clears the filter.\n\n[Watch](media:svc-filter.gif)"
+    },
+    {
+      "id": "service-preview",
+      "box": [1570, -735, 600, 314],
+      "clip": "svc-filter.gif"
+    },
+    {
+      "id": "service-clip-svc-artist",
+      "box": [-1280, 4320, 452, 358],
+      "clip": "svc-artist.gif"
+    },
+    {
+      "id": "service-clip-svc-popup-queue",
+      "box": [3840, 1620, 452, 358],
+      "clip": "svc-popup-queue.gif"
+    },
+    {
+      "id": "service-clip-svc-submit",
+      "box": [-1280, 2700, 452, 358],
+      "clip": "svc-submit.gif"
+    },
+    {
+      "id": "service-clip-svc-page-error",
+      "box": [-2560, 1080, 452, 358],
+      "clip": "svc-page-error.gif"
+    },
+    {
+      "id": "service-clip-svc-artist-menu",
+      "box": [-2560, 4860, 452, 358],
+      "clip": "svc-artist-menu.gif"
+    },
+    {
+      "id": "service-clip-svc-title-play",
+      "box": [0, 5940, 452, 358],
+      "clip": "svc-title-play.gif"
+    },
+    {
+      "id": "service-clip-svc-title-queue",
+      "box": [1280, 4860, 452, 358],
+      "clip": "svc-title-queue.gif"
+    },
+    {
+      "id": "service-clip-svc-empty-retry",
+      "box": [3200, 3240, 452, 358],
+      "clip": "svc-empty-retry.gif"
+    }
+  ],
+  "edges": [
+    {
+      "id": "service-enter",
+      "fromNode": "service",
+      "toNode": "U01",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "6"
+    },
+    {
+      "id": "e-U01-U02",
+      "fromNode": "U01",
+      "toNode": "U02",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "gt"
+    },
+    {
+      "id": "e-U02-service-home",
+      "fromNode": "U02",
+      "toNode": "service-home",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Home"
+    },
+    {
+      "id": "e-service-home-U08",
+      "fromNode": "service-home",
+      "toNode": "U08",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-U08-U09",
+      "fromNode": "U08",
+      "toNode": "U09",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Shift+A"
+    },
+    {
+      "id": "e-U09-U13",
+      "fromNode": "U09",
+      "toNode": "U13",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "j k"
+    },
+    {
+      "id": "e-U13-U15",
+      "fromNode": "U13",
+      "toNode": "U15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "To end"
+    },
+    {
+      "id": "e-U15-service-list",
+      "fromNode": "U15",
+      "toNode": "service-list",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Select"
+    },
+    {
+      "id": "e-U01-U66",
+      "fromNode": "U01",
+      "toNode": "U66",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": ":sync"
+    },
+    {
+      "id": "e-U66-U02",
+      "fromNode": "U66",
+      "toNode": "U02",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "gt"
+    },
+    {
+      "id": "e-U02-U03",
+      "fromNode": "U02",
+      "toNode": "U03",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "g → letter"
+    },
+    {
+      "id": "e-U03-U04",
+      "fromNode": "U03",
+      "toNode": "U04",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "2",
+      "label": "Swipe"
+    },
+    {
+      "id": "e-U03-U56",
+      "fromNode": "U03",
+      "toNode": "U56",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "↑ ↓ → Enter"
+    },
+    {
+      "id": "e-U56-service-home",
+      "fromNode": "U56",
+      "toNode": "service-home",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Home"
+    },
+    {
+      "id": "e-U03-U07",
+      "fromNode": "U03",
+      "toNode": "U07",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Back"
+    },
+    {
+      "id": "e-U07-service-other",
+      "fromNode": "U07",
+      "toNode": "service-other",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "View"
+    },
+    {
+      "id": "e-service-other-U05",
+      "fromNode": "service-other",
+      "toNode": "U05",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "gp"
+    },
+    {
+      "id": "e-service-other-U06",
+      "fromNode": "service-other",
+      "toNode": "U06",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "gP"
+    },
+    {
+      "id": "e-U03-U62",
+      "fromNode": "U03",
+      "toNode": "U62",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "gp"
+    },
+    {
+      "id": "e-U62-U56",
+      "fromNode": "U62",
+      "toNode": "U56",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "gb",
+      "color": "2"
+    },
+    {
+      "id": "e-U07-U52",
+      "fromNode": "U07",
+      "toNode": "U52",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Tab error",
+      "color": "1"
+    },
+    {
+      "id": "e-U52-U47",
+      "fromNode": "U52",
+      "toNode": "U47",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Has form"
+    },
+    {
+      "id": "e-U47-U48",
+      "fromNode": "U47",
+      "toNode": "U48",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "← →"
+    },
+    {
+      "id": "e-U48-U49",
+      "fromNode": "U48",
+      "toNode": "U49",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-U49-U50",
+      "fromNode": "U49",
+      "toNode": "U50",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Arrows"
+    },
+    {
+      "id": "e-U50-U51",
+      "fromNode": "U50",
+      "toNode": "U51",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-U47-U50",
+      "fromNode": "U47",
+      "toNode": "U50",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Arrows"
+    },
+    {
+      "id": "e-U51-U49",
+      "fromNode": "U51",
+      "toNode": "U49",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-U08-U63",
+      "fromNode": "U08",
+      "toNode": "U63",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "↓ then ↑"
+    },
+    {
+      "id": "e-U63-U58",
+      "fromNode": "U63",
+      "toNode": "U58",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "L"
+    },
+    {
+      "id": "e-U58-U12",
+      "fromNode": "U58",
+      "toNode": "U12",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "p"
+    },
+    {
+      "id": "e-U08-U10",
+      "fromNode": "U08",
+      "toNode": "U10",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-U10-U11",
+      "fromNode": "U10",
+      "toNode": "U11",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-U10-U63",
+      "fromNode": "U10",
+      "toNode": "U63",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-U09-U14",
+      "fromNode": "U09",
+      "toNode": "U14",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Scroll"
+    },
+    {
+      "id": "e-U14-U15",
+      "fromNode": "U14",
+      "toNode": "U15",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "To end"
+    },
+    {
+      "id": "e-service-list-U16",
+      "fromNode": "service-list",
+      "toNode": "U16",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Right click"
+    },
+    {
+      "id": "e-service-list-U57",
+      "fromNode": "service-list",
+      "toNode": "U57",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "L"
+    },
+    {
+      "id": "e-U57-U61",
+      "fromNode": "U57",
+      "toNode": "U61",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Enter, ␣"
+    },
+    {
+      "id": "e-U16-U23",
+      "fromNode": "U16",
+      "toNode": "U23",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Esc, P",
+      "color": "4"
+    },
+    {
+      "id": "e-service-list-U24",
+      "fromNode": "service-list",
+      "toNode": "U24",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "gca"
+    },
+    {
+      "id": "e-U24-U25",
+      "fromNode": "U24",
+      "toNode": "U25",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "2",
+      "label": "Esc"
+    },
+    {
+      "id": "e-U25-service-list",
+      "fromNode": "U25",
+      "toNode": "service-list",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Back"
+    },
+    {
+      "id": "e-service-list-U17",
+      "fromNode": "service-list",
+      "toNode": "U17",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "l"
+    },
+    {
+      "id": "e-U17-U18",
+      "fromNode": "U17",
+      "toNode": "U18",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "↑"
+    },
+    {
+      "id": "e-U17-U53",
+      "fromNode": "U17",
+      "toNode": "U53",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Failure",
+      "color": "1"
+    },
+    {
+      "id": "e-U53-service-list",
+      "fromNode": "U53",
+      "toNode": "service-list",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Back",
+      "color": "2"
+    },
+    {
+      "id": "e-U18-U19",
+      "fromNode": "U18",
+      "toNode": "U19",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "↑"
+    },
+    {
+      "id": "e-U19-U20",
+      "fromNode": "U19",
+      "toNode": "U20",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-U20-U64",
+      "fromNode": "U20",
+      "toNode": "U64",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Play / Shuffle"
+    },
+    {
+      "id": "e-U20-U65",
+      "fromNode": "U20",
+      "toNode": "U65",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Right click"
+    },
+    {
+      "id": "e-U20-service-back",
+      "fromNode": "U20",
+      "toNode": "service-back",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Esc"
+    },
+    {
+      "id": "e-service-back-U17",
+      "fromNode": "service-back",
+      "toNode": "U17",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "l"
+    },
+    {
+      "id": "e-U18-U21",
+      "fromNode": "U18",
+      "toNode": "U21",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "i"
+    },
+    {
+      "id": "e-U18-U22",
+      "fromNode": "U18",
+      "toNode": "U22",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "a"
+    },
+    {
+      "id": "e-U18-U59",
+      "fromNode": "U18",
+      "toNode": "U59",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "L"
+    },
+    {
+      "id": "e-U18-U60",
+      "fromNode": "U18",
+      "toNode": "U60",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-U09-U26",
+      "fromNode": "U09",
+      "toNode": "U26",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "/"
+    },
+    {
+      "id": "e-U26-U27",
+      "fromNode": "U26",
+      "toNode": "U27",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Input"
+    },
+    {
+      "id": "e-U27-U28",
+      "fromNode": "U27",
+      "toNode": "U28",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Load more"
+    },
+    {
+      "id": "e-U28-U29",
+      "fromNode": "U28",
+      "toNode": "U29",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "↑ ↓ → Enter"
+    },
+    {
+      "id": "e-U29-U30",
+      "fromNode": "U29",
+      "toNode": "U30",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-U27-U31",
+      "fromNode": "U27",
+      "toNode": "U31",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "Esc"
+    },
+    {
+      "id": "e-U31-U14",
+      "fromNode": "U31",
+      "toNode": "U14",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Scroll"
+    },
+    {
+      "id": "e-U28-U54",
+      "fromNode": "U28",
+      "toNode": "U54",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "1",
+      "label": "Repeat"
+    },
+    {
+      "id": "e-U28-U55",
+      "fromNode": "U28",
+      "toNode": "U55",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Empty",
+      "color": "1"
+    },
+    {
+      "id": "e-U55-U54",
+      "fromNode": "U55",
+      "toNode": "U54",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Fails again",
+      "color": "1"
+    },
+    {
+      "id": "e-U54-U27",
+      "fromNode": "U54",
+      "toNode": "U27",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Continue",
+      "color": "4"
+    },
+    {
+      "id": "e-U26-U32",
+      "fromNode": "U26",
+      "toNode": "U32",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Hover"
+    },
+    {
+      "id": "e-U32-U33",
+      "fromNode": "U32",
+      "toNode": "U33",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "6",
+      "label": "Tab"
+    },
+    {
+      "id": "e-U33-U35",
+      "fromNode": "U33",
+      "toNode": "U35",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-U35-U36",
+      "fromNode": "U35",
+      "toNode": "U36",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Category"
+    },
+    {
+      "id": "e-service-home-U34",
+      "fromNode": "service-home",
+      "toNode": "U34",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Search"
+    },
+    {
+      "id": "e-U34-U35",
+      "fromNode": "U34",
+      "toNode": "U35",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-U35-U37",
+      "fromNode": "U35",
+      "toNode": "U37",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "New search",
+      "color": "6"
+    },
+    {
+      "id": "e-U37-U39",
+      "fromNode": "U37",
+      "toNode": "U39",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Input"
+    },
+    {
+      "id": "e-U39-U40",
+      "fromNode": "U39",
+      "toNode": "U40",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Page Down"
+    },
+    {
+      "id": "e-U46-U38",
+      "fromNode": "U46",
+      "toNode": "U38",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "External",
+      "color": "6"
+    },
+    {
+      "id": "e-U38-U39",
+      "fromNode": "U38",
+      "toNode": "U39",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Input"
+    },
+    {
+      "id": "e-U37-U46",
+      "fromNode": "U37",
+      "toNode": "U46",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "6",
+      "label": "Esc, online"
+    },
+    {
+      "id": "e-U46-U39",
+      "fromNode": "U46",
+      "toNode": "U39",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "550 ms"
+    },
+    {
+      "id": "e-U40-U41",
+      "fromNode": "U40",
+      "toNode": "U41",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "⌥/Ctrl+digit"
+    },
+    {
+      "id": "e-U40-U42",
+      "fromNode": "U40",
+      "toNode": "U42",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-U40-U43",
+      "fromNode": "U40",
+      "toNode": "U43",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "⌘/Alt+Enter"
+    },
+    {
+      "id": "e-U39-U44",
+      "fromNode": "U39",
+      "toNode": "U44",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "⌘/Alt+1"
+    },
+    {
+      "id": "e-U40-U45",
+      "fromNode": "U40",
+      "toNode": "U45",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Shift+Enter"
+    },
+    {
+      "id": "service-motion-go",
+      "fromNode": "service",
+      "fromSide": "right",
+      "toNode": "service-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "service-motion-see",
+      "fromNode": "service-motion",
+      "fromSide": "right",
+      "toNode": "service-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "service-clip-svc-artist-link",
+      "fromNode": "U20",
+      "fromSide": "top",
+      "toNode": "service-clip-svc-artist",
+      "toSide": "bottom",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "service-clip-svc-popup-queue-link",
+      "fromNode": "U45",
+      "fromSide": "bottom",
+      "toNode": "service-clip-svc-popup-queue",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "service-clip-svc-submit-link",
+      "fromNode": "U51",
+      "fromSide": "right",
+      "toNode": "service-clip-svc-submit",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "service-clip-svc-page-error-link",
+      "fromNode": "U52",
+      "fromSide": "left",
+      "toNode": "service-clip-svc-page-error",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "service-clip-svc-artist-menu-link",
+      "fromNode": "U65",
+      "fromSide": "left",
+      "toNode": "service-clip-svc-artist-menu",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "service-clip-svc-title-play-link",
+      "fromNode": "U60",
+      "fromSide": "bottom",
+      "toNode": "service-clip-svc-title-play",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "service-clip-svc-title-queue-link",
+      "fromNode": "U21",
+      "fromSide": "right",
+      "toNode": "service-clip-svc-title-queue",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "service-clip-svc-empty-retry-link",
+      "fromNode": "U55",
+      "fromSide": "right",
+      "toNode": "service-clip-svc-empty-retry",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

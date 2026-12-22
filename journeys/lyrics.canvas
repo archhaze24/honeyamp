@@ -1,0 +1,1606 @@
+{
+  "nodes": [
+    {
+      "id": "lyrics-area-1",
+      "type": "group",
+      "x": -3235,
+      "y": 512,
+      "width": 1162,
+      "height": 2034,
+      "label": "1   Source selection"
+    },
+    {
+      "id": "lyrics-area-2",
+      "type": "group",
+      "x": -1955,
+      "y": -28,
+      "width": 2442,
+      "height": 954,
+      "label": "2   Left panel"
+    },
+    {
+      "id": "lyrics-area-3",
+      "type": "group",
+      "x": -1955,
+      "y": 1052,
+      "width": 1162,
+      "height": 2574,
+      "label": "3   Keys and links"
+    },
+    {
+      "id": "lyrics-area-4",
+      "type": "group",
+      "x": -675,
+      "y": 1052,
+      "width": 1162,
+      "height": 2574,
+      "label": "4   Seeking and offset"
+    },
+    {
+      "id": "lyrics-area-5",
+      "type": "group",
+      "x": 605,
+      "y": -28,
+      "width": 2442,
+      "height": 2574,
+      "label": "5   Full screen"
+    },
+    {
+      "id": "lyrics-area-6",
+      "type": "group",
+      "x": 605,
+      "y": 2672,
+      "width": 2442,
+      "height": 954,
+      "label": "6   Background and spectrum"
+    },
+    {
+      "id": "lyrics-area-7",
+      "type": "group",
+      "x": -5155,
+      "y": 1052,
+      "width": 1802,
+      "height": 1494,
+      "label": "7   Lyricsfile and two voices"
+    },
+    {
+      "id": "lyrics",
+      "type": "text",
+      "x": -238,
+      "y": -767,
+      "width": 900,
+      "height": 270,
+      "color": "4",
+      "text": "# Lyrics and Now Playing\n\nLyrics sources, timed words, cover art and full-screen controls.\n\n▶ opens a recording. ◌ marks motion without a recording.\n\n[[00-honeyamp.canvas|Overview]] · [[lyrics|Events]] · [[keys|Keys]] · [[motion|Motion]]"
+    },
+    {
+      "id": "lyrics-grid",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Library grid\n\nThe user plays a track with the library open.\n\n**Response**　A thumbnail appears at the bottom. Lyrics can open in the side panel or full screen."
+    },
+    {
+      "id": "T01",
+      "type": "text",
+      "x": -640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Open the lyrics pane\n\n`,h`\n\nThe user presses comma, then h.\n\n**Response** The pane slides in from the left and the grid narrows. Lyrics fill a narrow window.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-panel.gif) · [[lyrics#T01|T01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063)"
+    },
+    {
+      "id": "T02",
+      "type": "text",
+      "x": -640,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "text": "### Swipe from the edge\n\n`Edge swipe`\n\nThe user swipes inward from the left edge with two fingers.\n\n**Response** With pane gestures enabled, the pane follows the fingers.\n\n◌ Panel follows gesture · [[lyrics#T02|T02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L178)"
+    },
+    {
+      "id": "lyrics-panel",
+      "type": "text",
+      "x": -1280,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Panel beside the grid\n\nThe window has enough room for both views.\n\n**Response**　The left panel shows the cover, title and lyrics. Focus can move from the grid to the lyrics."
+    },
+    {
+      "id": "T03",
+      "type": "text",
+      "x": -1920,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "text": "### Change tracks\n\n`] · [`\n\nThe user presses ] or [ with the pane open.\n\n**Response** The fill freezes midword and lyrics fade. Shared artwork stays visible. A message appears if lyrics are missing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-swap.gif) · [[lyrics#T03|T03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2170) · [[routes#Route 06|↗06]]"
+    },
+    {
+      "id": "T04",
+      "type": "text",
+      "x": -1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Change albums\n\n`p`\n\nThe user presses p on another album.\n\n**Response** Colors and labels change. The new cover fades in over the old one.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-art.gif) · [[lyrics#T04|T04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L316)"
+    },
+    {
+      "id": "T44",
+      "type": "text",
+      "x": -2560,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Read local lyrics\n\nThe player reads tags and the adjacent .lrc file.\n\n**Response** Timed local lyrics take priority. For equal formats, the player prefers the .lrc file.\n\n[[lyrics#T44|T44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-library/src/lyrics.rs#L565) · [[files.canvas|Files and history]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "T45",
+      "type": "text",
+      "x": -2560,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Look up lyrics in LRCLIB\n\nA track starts in Auto with network and LRCLIB access enabled.\n\n**Response** The player checks the current and next local tracks even with a .lrc file. For streams it checks only the current track.\n\n[[lyrics#T45|T45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1077) · [[settings.canvas|Settings]] · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "T46",
+      "type": "text",
+      "x": -3200,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Use local lyrics\n\n`:lyrics-source local`\n\nThe user chooses Use local lyrics in the line menu.\n\n**Response** The LRCLIB label fades, then the gap shrinks. The player remembers the choice for the track.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif) · [[lyrics#T46|T46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2886) · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "T47",
+      "type": "text",
+      "x": -3200,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Choose lyrics automatically\n\n`:lyrics-source auto`\n\nThe user chooses Use automatic lyrics.\n\n**Response** The player prefers timed Lyricsfile, then timed local lyrics, then timed LRC from the network.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-choice.gif) · [[lyrics#T47|T47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2886) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "T48",
+      "type": "text",
+      "x": -2560,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Retry a lyrics request\n\n`:lyrics-fetch`\n\nThe user enters :lyrics-fetch.\n\n**Response** With network access, Auto retries the current song immediately. Local sends no request.\n\n[[lyrics#T48|T48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1159)"
+    },
+    {
+      "id": "T49",
+      "type": "text",
+      "x": -2560,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Fetch album lyrics\n\n`:lyrics-fetch album`\n\nThe user enters :lyrics-fetch album in an open album.\n\n**Response** The player skips tracks with local timestamps and reports how many lyrics it found.\n\n[[lyrics#T49|T49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1189)"
+    },
+    {
+      "id": "T05",
+      "type": "text",
+      "x": -1920,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "text": "### Focus the lyrics pane\n\n`Ctrl+H · Shift+Tab from grid · Tab from queue`\n\nThe user presses Ctrl+H, Shift+Tab from the grid or Tab from the queue.\n\n**Response** The pane gains focus without a cursor. The first arrow key highlights the current line. Esc returns to the grid.\n\n[[lyrics#T05|T05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1980) · [[routes#Route 06|↗06]]"
+    },
+    {
+      "id": "T06",
+      "type": "text",
+      "x": -1280,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Show the lyrics cursor\n\n`gl`\n\nThe user presses gl.\n\n**Response** The current line gains a highlight. For plain text, the cursor appears at the start or middle of the visible text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wrap.gif) · [[lyrics#T06|T06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L665) · [[routes#Route 06|↗06]]"
+    },
+    {
+      "id": "T07",
+      "type": "text",
+      "x": -1920,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Navigate lines\n\n`j · k · ↑ ↓`\n\nThe user presses j or k with the cursor active.\n\n**Response** The highlight slides with the text and adjusts its height for wrapped lines. Playback continues without seeking.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wrap.gif) · [[lyrics#T07|T07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L665)"
+    },
+    {
+      "id": "T12",
+      "type": "text",
+      "x": -1280,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Seek with Enter\n\n`Enter`\n\nThe user presses Enter on a timestamped line.\n\n**Response** The position indicator jumps to the line's start. Paused playback stays paused.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-enter.gif) · [[lyrics#T12|T12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L690) · [[playback.canvas|Playback and audio]] · [[routes#Route 06|↗06]]"
+    },
+    {
+      "id": "T14",
+      "type": "text",
+      "x": -1920,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Copy with the keyboard\n\n`⌘/Ctrl+C`\n\nThe user presses ⌘+C on Mac or Ctrl+C on Windows or Linux.\n\n**Response** The player confirms that it copied the words without their timestamp.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-copy.gif) · [[lyrics#T14|T14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L207)"
+    },
+    {
+      "id": "T16",
+      "type": "text",
+      "x": -1280,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Navigate links above lyrics\n\n`k → h j k l`\n\nThe user presses k on the first line and moves between links with h and l.\n\n**Response** The outline moves between links.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-link.gif) · [[lyrics#T16|T16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L605)"
+    },
+    {
+      "id": "T17",
+      "type": "text",
+      "x": -1280,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "### Hover over a link\n\nThe user hovers over a label or button.\n\n**Response** The label color or button background changes gradually.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-link-hover.gif) · [[lyrics#T17|T17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L682)"
+    },
+    {
+      "id": "T18",
+      "type": "text",
+      "x": -1920,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Follow a library link\n\n`Enter`\n\nThe user clicks an artist, album or year.\n\n**Response** The corresponding tab opens the group or album. A guest artist opens a filter.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-jump.gif) · [[lyrics#T18|T18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2892) · [[library.canvas|Library]]"
+    },
+    {
+      "id": "T19",
+      "type": "text",
+      "x": -1280,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Follow an external link\n\n`Enter`\n\nThe user presses Enter on an external link button.\n\n**Response** The browser opens the address configured in links with song details filled in.\n\n[[lyrics#T19|T19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1166)"
+    },
+    {
+      "id": "T08",
+      "type": "text",
+      "x": -640,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Follow the next line\n\nPlayback reaches the next timestamp.\n\n**Response** Current words grow larger and brighter. Lyrics follow playback unless the user reads with the keyboard.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-follow.gif) · [[lyrics#T08|T08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L882)"
+    },
+    {
+      "id": "T09",
+      "type": "text",
+      "x": 0,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "text": "### Scroll manually\n\nThe user scrolls timed lyrics with the wheel.\n\n**Response** Lyrics scroll without seeking.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wheel.gif) · [[lyrics#T09|T09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L894)"
+    },
+    {
+      "id": "T10",
+      "type": "text",
+      "x": -640,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "text": "### Hover over a line\n\nThe user hovers over a line in the pane or full screen.\n\n**Response** The line gradually brightens and dims when the pointer leaves.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-hover.gif) · [[lyrics#T10|T10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1232)"
+    },
+    {
+      "id": "T11",
+      "type": "text",
+      "x": 0,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Click to seek\n\nThe user clicks a timestamped line.\n\n**Response** Playback jumps to the line and lyrics resume following the music.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-click.gif) · [[lyrics#T11|T11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L701)"
+    },
+    {
+      "id": "T13",
+      "type": "text",
+      "x": -640,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Open a line menu\n\n`Right-click`\n\nThe user right-clicks a line.\n\n**Response** The menu heading shows the words. Timed lines offer seeking and timing adjustment. Esc closes the menu.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-context.gif) · [[lyrics#T13|T13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L663)"
+    },
+    {
+      "id": "T15",
+      "type": "text",
+      "x": -640,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Copy from the menu\n\nThe user clicks the words in the menu heading.\n\n**Response** The menu copies the heading line and closes, even in full screen. Cursor position has no effect.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/menu-line-title.gif) · [[lyrics#T15|T15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L179)"
+    },
+    {
+      "id": "T41",
+      "type": "text",
+      "x": 0,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Adjust lyrics timing\n\n`> · <`\n\nThe user presses > to delay lyrics or < to advance them by 0.1 seconds.\n\n**Response** The offset appears at the bottom. The player remembers it for this song.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif) · [[lyrics#T41|T41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2918)"
+    },
+    {
+      "id": "T42",
+      "type": "text",
+      "x": 0,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Reset a song offset\n\n`Backspace`\n\nThe user presses Backspace in lyrics.\n\n**Response** The song's custom offset resets to zero. The file's embedded offset still applies.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-offset.gif) · [[lyrics#T42|T42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2918)"
+    },
+    {
+      "id": "T43",
+      "type": "text",
+      "x": 0,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Adjust device delay\n\n`:output-delay +20`\n\nThe user enters :output-delay +20.\n\n**Response** A hint shows the delay for lyrics and spectrum in milliseconds.\n\n[[lyrics#T43|T43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2837) · [[settings.canvas|Settings]]"
+    },
+    {
+      "id": "T20",
+      "type": "text",
+      "x": 640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Hover over the thumbnail\n\nThe user hovers over the cover in the bottom bar.\n\n**Response** The cover darkens. An outline and lyrics hint appear.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-cover.gif) · [[lyrics#T20|T20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L665)"
+    },
+    {
+      "id": "T21",
+      "type": "text",
+      "x": 640,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Open full screen lyrics\n\n`f`\n\nThe user presses f or clicks the bottom thumbnail.\n\n**Response** Large lyrics and artwork replace the grid. Esc returns to the grid unless links have focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-full.gif) · [[lyrics#T21|T21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2139) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "T22",
+      "type": "text",
+      "x": 0,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Narrow the window\n\nThe user narrows the window until the pane no longer fits beside the grid.\n\n**Response** Lyrics fill the window. Widening restores the pane beside the grid.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-narrow.gif) · [[lyrics#T22|T22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L846) · [[window.canvas|Window and focus]] · [[routes#Route 09|↗09]]"
+    },
+    {
+      "id": "lyrics-full",
+      "type": "text",
+      "x": 1280,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Full-screen lyrics\n\nThe player opens full-screen mode for the current song.\n\n**Response**　Window width and lyrics availability determine where the cover, links and upcoming tracks appear."
+    },
+    {
+      "id": "T23",
+      "type": "text",
+      "x": 1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Show upcoming tracks\n\n`]`\n\nThe user presses ] in a wide window.\n\n**Response** Up to eight Up next rows change on the right. The column needs 1560 points with lyrics or 1200 without.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-wide.gif) · [[lyrics#T23|T23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1074) · [[queue.canvas|Queue]]"
+    },
+    {
+      "id": "T24",
+      "type": "text",
+      "x": 1920,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Show a track without lyrics\n\nA song without lyrics starts.\n\n**Response** The cover moves to the center. Links and status appear below it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-none.gif) · [[lyrics#T24|T24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L160)"
+    },
+    {
+      "id": "T25",
+      "type": "text",
+      "x": 2560,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Focus track links\n\n`K · ↑ · h · l`\n\nThe user presses K, ↑ or h in a narrow window or without lyrics.\n\n**Response** When links or buttons exist, ↑ selects the bottom row and h selects the first link. Esc clears link focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-none-link.gif) · [[lyrics#T25|T25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L805)"
+    },
+    {
+      "id": "T31",
+      "type": "text",
+      "x": 1920,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "text": "### Swipe to change tracks\n\n`Two-finger swipe`\n\nThe user swipes sideways with two fingers over lyrics or artwork.\n\n**Response** A left swipe starts the next song. A right swipe invokes Previous. Opening with f disables pane gestures.\n\n◌ Track change · [[lyrics#T31|T31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L178)"
+    },
+    {
+      "id": "T32",
+      "type": "text",
+      "x": 640,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L336) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
+    },
+    {
+      "id": "T26",
+      "type": "text",
+      "x": 1920,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "text": "### Read plain text\n\n`j · k`\n\nThe user presses j or k in untimed lyrics.\n\n**Response** Words scroll without seeking. Resizing preserves the reading position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-plain.gif) · [[lyrics#T26|T26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1066)"
+    },
+    {
+      "id": "T27",
+      "type": "text",
+      "x": 1280,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Seek by line\n\n`j · k · ( · )`\n\nThe user presses ( or ). Full screen also accepts k and j.\n\n**Response** The ) key advances. The ( key restarts the line or goes back within its first 1.5 seconds. The fill fades where it stopped.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-seek.gif) · [[lyrics#T27|T27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1031) · [[routes#Route 06|↗06]] · [[routes#Route 09|↗09]]"
+    },
+    {
+      "id": "T28",
+      "type": "text",
+      "x": 1920,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "text": "### Page through lyrics\n\n`PgUp/Dn · Ctrl+D · Ctrl+U`\n\nThe user presses Page Down or Page Up or moves by half a page.\n\n**Response** Lyrics shift without seeking. Timed lyrics return to playback after 2.5 seconds.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-page.gif) · [[lyrics#T28|T28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1093)"
+    },
+    {
+      "id": "T29",
+      "type": "text",
+      "x": 1280,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "text": "### Show a musical break\n\nLyrics contain a blank line, ♪ or a gap of at least five seconds between Lyricsfile parts.\n\n**Response** After the last voice ends, three dots light up in sequence. The next line replaces them.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-gap.gif) · [[lyrics#T29|T29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1836)"
+    },
+    {
+      "id": "T30",
+      "type": "text",
+      "x": 640,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Seek on the waveform\n\nThe user clicks the waveform at the bottom of the window.\n\n**Response** The playback bar changes length and lyrics catch up to the selected position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-control.gif) · [[lyrics#T30|T30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L433) · [[playback.canvas|Playback and audio]]"
+    },
+    {
+      "id": "lyrics-timing",
+      "type": "text",
+      "x": 1280,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Timestamps\n\nThe player receives synced lyrics.\n\n**Response**　The words follow playback. Holding `j` or `k` keeps scrolling manually."
+    },
+    {
+      "id": "T33",
+      "type": "text",
+      "x": 1280,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Choose a background\n\n`v`\n\nThe user presses v in full screen.\n\n**Response** Backgrounds cycle. Repeating starts each layer's transition at its visible brightness. The player saves the choice.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-glow.gif) · [[lyrics#T33|T33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics)"
+    },
+    {
+      "id": "T34",
+      "type": "text",
+      "x": 1920,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "### Glow background\n\nThe user switches from Off to Glow.\n\n**Response** A soft glow appears in the center and brightens as volume rises.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-glow.gif) · [[lyrics#T34|T34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L332)"
+    },
+    {
+      "id": "T35",
+      "type": "text",
+      "x": 2560,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "### Aurora background\n\nThe user switches from Glow to Aurora.\n\n**Response** Three colored clouds move in response to low, middle and high frequencies.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-aurora.gif) · [[lyrics#T35|T35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L365)"
+    },
+    {
+      "id": "T36",
+      "type": "text",
+      "x": 2560,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "text": "### Halo background\n\nThe user switches from Aurora to Halo.\n\n**Response** Bars pulse around the cover. Bass appears above it and high frequencies at the sides.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-halo.gif) · [[lyrics#T36|T36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L403)"
+    },
+    {
+      "id": "T37",
+      "type": "text",
+      "x": 1920,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "text": "### Drift background\n\nThe user switches from Halo to Drift.\n\n**Response** Bright dots rise. The music controls their speed and brightness.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-drift.gif) · [[lyrics#T37|T37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L492)"
+    },
+    {
+      "id": "T38",
+      "type": "text",
+      "x": 1280,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Turn off the background\n\nThe user switches from Drift to Off.\n\n**Response** The moving background fades out. Lyrics and buttons remain. The spectrum works independently.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-off.gif) · [[lyrics#T38|T38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L69)"
+    },
+    {
+      "id": "T39",
+      "type": "text",
+      "x": 640,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Toggle spectrum bars\n\n`b · :lyrics-bars 32`\n\nThe user presses b or enters :lyrics-bars 32.\n\n**Response** In a narrow window, lyrics shift over 240 ms while bars grow smoothly. Pressing b again reverses the transition.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-bars-toggle.gif) · [[lyrics#T39|T39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L646)"
+    },
+    {
+      "id": "T40",
+      "type": "text",
+      "x": 640,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Pause with lyrics open\n\n`Space`\n\nThe user presses Space or clicks Pause.\n\n**Response** Background motion slows and the spectrum settles. Another press resumes playback.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-aurora.gif) · [[lyrics#T40|T40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L186) · [[playback.canvas|Playback and audio]]"
+    },
+    {
+      "id": "T50",
+      "type": "text",
+      "x": -1920,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Scroll a long title\n\n`Hover`\n\nThe user holds the pointer over a long track title.\n\n**Response** The ellipsis fades. Descenders on g and y remain visible as the title scrolls.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/title-scroll.gif) · [[lyrics#T50|T50]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L1039)"
+    },
+    {
+      "id": "T51",
+      "type": "text",
+      "x": -3840,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Select a lyrics version\n\nThe cache or service response contains Lyricsfile 1.0.\n\n**Response** Space opens below the lyrics for source and language, then the label fades in. The two stages take 320 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif) · [[lyrics#T51|T51]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L174) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "T52",
+      "type": "text",
+      "x": -4480,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Highlight a word or syllable\n\nPlayback reaches the start of a segment.\n\n**Response** A fill and gleam move across words. At 120 Hz and above, automatic scrolling and active fill share every other frame.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-panel.gif) · [[lyrics#T52|T52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2197) · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "T53",
+      "type": "text",
+      "x": -4480,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Highlight two voices\n\nAnother voice enters before the main line ends.\n\n**Response** Both parts light up independently. A short echo leaves the main line in place.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-duet.gif) · [[lyrics#T53|T53]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L496)"
+    },
+    {
+      "id": "T54",
+      "type": "text",
+      "x": -3840,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Pause and seek\n\n`Space`\n\nThe user pauses and selects a new time.\n\n**Response** The fill freezes. Seeking recalculates the fraction of each segment for both voices.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-seek.gif) · [[lyrics#T54|T54]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1232)"
+    },
+    {
+      "id": "T55",
+      "type": "text",
+      "x": -3840,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Handle untimed lyrics\n\nLyricsfile contains only plain text or an instrumental flag.\n\n**Response** Timed lyrics stay available. Otherwise plain text appears or Instrumental fades in. The LRCLIB label fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-fallback.gif) · [[lyrics#T55|T55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L303) · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "lyrics-motion",
+      "type": "text",
+      "x": 878,
+      "y": -713,
+      "width": 520,
+      "height": 270,
+      "color": "6",
+      "text": "### Motion · T39\n\nWhen the user presses `b`, the labels shift and the spectrum appears over 240 ms.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-bars-toggle.gif)"
+    },
+    {
+      "id": "lyrics-preview",
+      "type": "text",
+      "x": 1570,
+      "y": -735,
+      "width": 600,
+      "height": 314,
+      "text": "![Pressing b shifts the labels and reveals the spectrum in 240 ms|544](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-bars-toggle.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-bars-toggle.gif)"
+    },
+    {
+      "id": "lyrics-clip-title-scroll",
+      "type": "text",
+      "x": -2560,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "![A long title scrolls at 2× scale and returns to an ellipsis|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/title-scroll.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/title-scroll.gif)"
+    },
+    {
+      "id": "lyrics-clip-focus-full-gap",
+      "type": "text",
+      "x": 640,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "text": "![Dots fill one by one during a break in the vocals|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-gap.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-gap.gif)"
+    },
+    {
+      "id": "lyrics-clip-focus-full-glow",
+      "type": "text",
+      "x": 1920,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "text": "![Glow changes during playback and on pause|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-glow.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-glow.gif)"
+    },
+    {
+      "id": "lyrics-clip-focus-full-drift",
+      "type": "text",
+      "x": 1920,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "text": "![Bright dots move across the Drift background|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-drift.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-drift.gif)"
+    },
+    {
+      "id": "lyrics-clip-focus-full-halo",
+      "type": "text",
+      "x": 2560,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "text": "![Halo bands move around the cover|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-halo.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-halo.gif)"
+    },
+    {
+      "id": "lyrics-clip-focus-full-bars",
+      "type": "text",
+      "x": 640,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "text": "![The spectrum below the cover stops on pause|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-bars.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-bars.gif)"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-panel",
+      "type": "text",
+      "x": -5120,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "text": "![Words fill in the lyrics panel|252](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-panel.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-panel.gif)"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-duet",
+      "type": "text",
+      "x": -5120,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "text": "![Two vocal parts appear together in full screen|261](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-duet.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-duet.gif)"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-seek",
+      "type": "text",
+      "x": -3840,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "![Both vocal parts follow pauses and seeking|236](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-seek.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-seek.gif)"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-choice",
+      "type": "text",
+      "x": -3200,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "text": "![The lyrics picker offers a local .lrc file and Lyricsfile|236](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-choice.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-choice.gif)"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-reduce",
+      "type": "text",
+      "x": -4480,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "text": "![Reduced motion changes word color without movement|236](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-reduce.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-reduce.gif)"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-credit",
+      "type": "text",
+      "x": -3200,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "text": "![The source credit sits below wrapped lyrics in a short window|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-credit.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-credit.gif)"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-gap",
+      "type": "text",
+      "x": -4480,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "![Three dots track the gap between voices through a seek|270](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-gap.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-gap.gif)"
+    }
+  ],
+  "edges": [
+    {
+      "id": "lyrics-enter",
+      "fromNode": "lyrics",
+      "toNode": "lyrics-grid",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "4"
+    },
+    {
+      "id": "e-lyrics-grid-T01",
+      "fromNode": "lyrics-grid",
+      "toNode": "T01",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": ",h"
+    },
+    {
+      "id": "e-T01-lyrics-panel",
+      "fromNode": "T01",
+      "toNode": "lyrics-panel",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Wide"
+    },
+    {
+      "id": "e-lyrics-grid-T02",
+      "fromNode": "lyrics-grid",
+      "toNode": "T02",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "From left"
+    },
+    {
+      "id": "e-T02-lyrics-panel",
+      "fromNode": "T02",
+      "toNode": "lyrics-panel",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Wide"
+    },
+    {
+      "id": "e-lyrics-grid-T20",
+      "fromNode": "lyrics-grid",
+      "toNode": "T20",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Hover"
+    },
+    {
+      "id": "e-T20-T21",
+      "fromNode": "T20",
+      "toNode": "T21",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "f"
+    },
+    {
+      "id": "e-T21-lyrics-full",
+      "fromNode": "T21",
+      "toNode": "lyrics-full",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Full view"
+    },
+    {
+      "id": "e-T02-T22",
+      "fromNode": "T02",
+      "toNode": "T22",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Shrink"
+    },
+    {
+      "id": "e-T22-lyrics-grid",
+      "fromNode": "T22",
+      "toNode": "lyrics-grid",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Close",
+      "color": "2"
+    },
+    {
+      "id": "e-lyrics-panel-T03",
+      "fromNode": "lyrics-panel",
+      "toNode": "T03",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "]"
+    },
+    {
+      "id": "e-T03-T44",
+      "fromNode": "T03",
+      "toNode": "T44",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "File"
+    },
+    {
+      "id": "e-T44-T45",
+      "fromNode": "T44",
+      "toNode": "T45",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "LRCLIB"
+    },
+    {
+      "id": "e-lyrics-panel-T04",
+      "fromNode": "lyrics-panel",
+      "toNode": "T04",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "p"
+    },
+    {
+      "id": "e-T04-T03",
+      "fromNode": "T04",
+      "toNode": "T03",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "]"
+    },
+    {
+      "id": "e-T45-T46",
+      "fromNode": "T45",
+      "toNode": "T46",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Local"
+    },
+    {
+      "id": "e-T46-T47",
+      "fromNode": "T46",
+      "toNode": "T47",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Auto"
+    },
+    {
+      "id": "e-T47-T45",
+      "fromNode": "T47",
+      "toNode": "T45",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "LRCLIB"
+    },
+    {
+      "id": "e-T45-T48",
+      "fromNode": "T45",
+      "toNode": "T48",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": ":lyrics-fetch"
+    },
+    {
+      "id": "e-T48-T49",
+      "fromNode": "T48",
+      "toNode": "T49",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "For album"
+    },
+    {
+      "id": "e-lyrics-panel-T05",
+      "fromNode": "lyrics-panel",
+      "toNode": "T05",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Ctrl+H"
+    },
+    {
+      "id": "e-T05-T07",
+      "fromNode": "T05",
+      "toNode": "T07",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "j"
+    },
+    {
+      "id": "e-lyrics-panel-T06",
+      "fromNode": "lyrics-panel",
+      "toNode": "T06",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "gl"
+    },
+    {
+      "id": "e-T06-T07",
+      "fromNode": "T06",
+      "toNode": "T07",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "j"
+    },
+    {
+      "id": "e-T07-T12",
+      "fromNode": "T07",
+      "toNode": "T12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-T07-T14",
+      "fromNode": "T07",
+      "toNode": "T14",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "⌘/Ctrl+C"
+    },
+    {
+      "id": "e-T07-T16",
+      "fromNode": "T07",
+      "toNode": "T16",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "k → h j k l"
+    },
+    {
+      "id": "e-T16-T17",
+      "fromNode": "T16",
+      "toNode": "T17",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Hover"
+    },
+    {
+      "id": "e-T17-T19",
+      "fromNode": "T17",
+      "toNode": "T19",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-T17-T18",
+      "fromNode": "T17",
+      "toNode": "T18",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-T18-T16",
+      "fromNode": "T18",
+      "toNode": "T16",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "gb",
+      "color": "2"
+    },
+    {
+      "id": "e-lyrics-panel-T08",
+      "fromNode": "lyrics-panel",
+      "toNode": "T08",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Mark"
+    },
+    {
+      "id": "e-T08-T09",
+      "fromNode": "T08",
+      "toNode": "T09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Wheel"
+    },
+    {
+      "id": "e-T09-T11",
+      "fromNode": "T09",
+      "toNode": "T11",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Click"
+    },
+    {
+      "id": "e-T08-T10",
+      "fromNode": "T08",
+      "toNode": "T10",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Hover"
+    },
+    {
+      "id": "e-T10-T11",
+      "fromNode": "T10",
+      "toNode": "T11",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Click"
+    },
+    {
+      "id": "e-T10-T13",
+      "fromNode": "T10",
+      "toNode": "T13",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Menu"
+    },
+    {
+      "id": "e-T13-T15",
+      "fromNode": "T13",
+      "toNode": "T15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Header"
+    },
+    {
+      "id": "e-T13-T41",
+      "fromNode": "T13",
+      "toNode": "T41",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": ">"
+    },
+    {
+      "id": "e-T41-T42",
+      "fromNode": "T41",
+      "toNode": "T42",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Backspace"
+    },
+    {
+      "id": "e-T42-T43",
+      "fromNode": "T42",
+      "toNode": "T43",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Delay"
+    },
+    {
+      "id": "e-T11-T41",
+      "fromNode": "T11",
+      "toNode": "T41",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": ">"
+    },
+    {
+      "id": "e-lyrics-full-T23",
+      "fromNode": "lyrics-full",
+      "toNode": "T23",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "]"
+    },
+    {
+      "id": "e-T23-T24",
+      "fromNode": "T23",
+      "toNode": "T24",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "No lyrics"
+    },
+    {
+      "id": "e-T24-T25",
+      "fromNode": "T24",
+      "toNode": "T25",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "↑ / h"
+    },
+    {
+      "id": "e-lyrics-full-T31",
+      "fromNode": "lyrics-full",
+      "toNode": "T31",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Swipe"
+    },
+    {
+      "id": "e-T31-T24",
+      "fromNode": "T31",
+      "toNode": "T24",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "No lyrics"
+    },
+    {
+      "id": "e-lyrics-full-T32",
+      "fromNode": "lyrics-full",
+      "toNode": "T32",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "/"
+    },
+    {
+      "id": "e-T21-lyrics-grid",
+      "fromNode": "T21",
+      "toNode": "lyrics-grid",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-lyrics-full-T26",
+      "fromNode": "lyrics-full",
+      "toNode": "T26",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "j"
+    },
+    {
+      "id": "e-T26-T28",
+      "fromNode": "T26",
+      "toNode": "T28",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "PgUp/Dn"
+    },
+    {
+      "id": "e-lyrics-full-lyrics-timing",
+      "fromNode": "lyrics-full",
+      "toNode": "lyrics-timing",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Marked"
+    },
+    {
+      "id": "e-lyrics-timing-T27",
+      "fromNode": "lyrics-timing",
+      "toNode": "T27",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "( or )"
+    },
+    {
+      "id": "e-T28-T27",
+      "fromNode": "T28",
+      "toNode": "T27",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Marked",
+      "color": "6"
+    },
+    {
+      "id": "e-T27-T29",
+      "fromNode": "T27",
+      "toNode": "T29",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Pause"
+    },
+    {
+      "id": "e-T27-T30",
+      "fromNode": "T27",
+      "toNode": "T30",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Waveform"
+    },
+    {
+      "id": "e-T30-T41",
+      "fromNode": "T30",
+      "toNode": "T41",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": ">"
+    },
+    {
+      "id": "e-T29-T33",
+      "fromNode": "T29",
+      "toNode": "T33",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "v"
+    },
+    {
+      "id": "e-T33-T34",
+      "fromNode": "T33",
+      "toNode": "T34",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "From Off"
+    },
+    {
+      "id": "e-T34-T35",
+      "fromNode": "T34",
+      "toNode": "T35",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "v"
+    },
+    {
+      "id": "e-T35-T36",
+      "fromNode": "T35",
+      "toNode": "T36",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "v"
+    },
+    {
+      "id": "e-T36-T37",
+      "fromNode": "T36",
+      "toNode": "T37",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "v"
+    },
+    {
+      "id": "e-T37-T38",
+      "fromNode": "T37",
+      "toNode": "T38",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "v"
+    },
+    {
+      "id": "e-T38-T34",
+      "fromNode": "T38",
+      "toNode": "T34",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "v",
+      "color": "5"
+    },
+    {
+      "id": "e-T33-T39",
+      "fromNode": "T33",
+      "toNode": "T39",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "b"
+    },
+    {
+      "id": "e-T39-T40",
+      "fromNode": "T39",
+      "toNode": "T40",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Space"
+    },
+    {
+      "id": "e-T40-T38",
+      "fromNode": "T40",
+      "toNode": "T38",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Drift, v"
+    },
+    {
+      "id": "e-T04-T50",
+      "fromNode": "T04",
+      "toNode": "T50",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Hover",
+      "color": "5"
+    },
+    {
+      "id": "e-T03-T50",
+      "fromNode": "T03",
+      "toNode": "T50",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Hover"
+    },
+    {
+      "id": "e-T47-T51",
+      "fromNode": "T47",
+      "toNode": "T51",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Lyricsfile"
+    },
+    {
+      "id": "e-T51-T52",
+      "fromNode": "T51",
+      "toNode": "T52",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Words"
+    },
+    {
+      "id": "e-T52-T53",
+      "fromNode": "T52",
+      "toNode": "T53",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Duet"
+    },
+    {
+      "id": "e-T53-T54",
+      "fromNode": "T53",
+      "toNode": "T54",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Space"
+    },
+    {
+      "id": "e-T51-T55",
+      "fromNode": "T51",
+      "toNode": "T55",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "No marks"
+    },
+    {
+      "id": "e-T55-T46",
+      "fromNode": "T55",
+      "toNode": "T46",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Local",
+      "color": "6"
+    },
+    {
+      "id": "e-T54-T51",
+      "fromNode": "T54",
+      "toNode": "T51",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Position",
+      "color": "5"
+    },
+    {
+      "id": "lyrics-motion-go",
+      "fromNode": "lyrics",
+      "fromSide": "right",
+      "toNode": "lyrics-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "lyrics-motion-see",
+      "fromNode": "lyrics-motion",
+      "fromSide": "right",
+      "toNode": "lyrics-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "lyrics-clip-title-scroll-link",
+      "fromNode": "T50",
+      "fromSide": "left",
+      "toNode": "lyrics-clip-title-scroll",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-focus-full-gap-link",
+      "fromNode": "T29",
+      "fromSide": "left",
+      "toNode": "lyrics-clip-focus-full-gap",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-focus-full-glow-link",
+      "fromNode": "T34",
+      "fromSide": "top",
+      "toNode": "lyrics-clip-focus-full-glow",
+      "toSide": "bottom",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-focus-full-drift-link",
+      "fromNode": "T37",
+      "fromSide": "bottom",
+      "toNode": "lyrics-clip-focus-full-drift",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-focus-full-halo-link",
+      "fromNode": "T36",
+      "fromSide": "bottom",
+      "toNode": "lyrics-clip-focus-full-halo",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-focus-full-bars-link",
+      "fromNode": "T40",
+      "fromSide": "bottom",
+      "toNode": "lyrics-clip-focus-full-bars",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-panel-link",
+      "fromNode": "T52",
+      "fromSide": "left",
+      "toNode": "lyrics-clip-lyricsfile-panel",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-duet-link",
+      "fromNode": "T53",
+      "fromSide": "left",
+      "toNode": "lyrics-clip-lyricsfile-duet",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-seek-link",
+      "fromNode": "T54",
+      "fromSide": "bottom",
+      "toNode": "lyrics-clip-lyricsfile-seek",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-choice-link",
+      "fromNode": "T46",
+      "fromSide": "top",
+      "toNode": "lyrics-clip-lyricsfile-choice",
+      "toSide": "bottom",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-reduce-link",
+      "fromNode": "T52",
+      "fromSide": "top",
+      "toNode": "lyrics-clip-lyricsfile-reduce",
+      "toSide": "bottom",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-credit-link",
+      "fromNode": "T47",
+      "fromSide": "bottom",
+      "toNode": "lyrics-clip-lyricsfile-credit",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "lyrics-clip-lyricsfile-gap-link",
+      "fromNode": "T53",
+      "fromSide": "bottom",
+      "toNode": "lyrics-clip-lyricsfile-gap",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

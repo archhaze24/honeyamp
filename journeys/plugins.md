@@ -1,0 +1,1067 @@
+# Plugins
+
+[Journeys](README.md) · [Routes](routes.md) · [Keys](keys.md) · [Commands](commands.md) · [Motion](motion.md) · [Guide](guide.md)
+
+Catalogs, permissions, installation, updates, rollback and plugin actions.
+
+[Open the map](plugins.canvas)
+
+### P01
+
+**Open Plugins**
+
+`j k · ↑ ↓`
+
+**Start** Settings sections.
+
+**Event** The user chooses Plugins in settings.
+
+**Response** Installed appears first. Returning within the same settings session restores the selected tab.
+
+**Check** Does the tab stay selected when the user presses h to move from the list to the sections and then returns?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554) · [settings](commands.md#settings) · [Settings](settings.md) · [Route 10](routes.md#route-10)
+
+### P02
+
+**Open the catalog**
+
+`]`
+
+**Start** Installed plugins.
+
+**Event** The user presses ] on Installed.
+
+**Response** The list changes immediately. The highlight moves to Catalog over 180 ms.
+
+**Check** An active search hides the tabs. After the user clears the query, [ goes back.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L790) · [Route 10](routes.md#route-10)
+
+- GIF · [The selection wraps around the plugin tabs](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tabs.gif)
+
+### P03
+
+**View catalog sources**
+
+`]`
+
+**Start** Plugin catalog.
+
+**Event** The user presses ] in the catalog.
+
+**Response** Sources opens with the button to add a source at the top.
+
+**Check** [ returns to the catalog and l moves focus to the rows.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769)
+
+- GIF · [The selection wraps around the plugin tabs](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tabs.gif)
+
+### P04
+
+**Return to installed plugins**
+
+`]`
+
+**Start** Catalog sources.
+
+**Event** The user presses ] in the sources list.
+
+**Response** Installed packages reappear. Focus stays in the list if it has items.
+
+**Check** Clicking leaves focus on the section. Switching by key from a list keeps focus in a nonempty list.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1137)
+
+- GIF · [The selection wraps around the plugin tabs](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tabs.gif)
+
+### P05
+
+**Search plugins**
+
+`/`
+
+**Start** Settings sections.
+
+**Event** The user searches settings by name, ID, author or source address.
+
+**Response** Matching packages, fields, sources and cached versions appear. The tabs disappear.
+
+**Check** Search hides source removal and file installation. Esc restores the previous page.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554)
+
+- GIF · [Searching for Echo finds the sample package and its setting](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-search.gif)
+
+### P06
+
+**Review LRCLIB access**
+
+`Enter · p`
+
+**Start** Installed plugins.
+
+**Event** The user presses p on LRCLIB.
+
+**Response** The dialog lists the track data sent with a lyrics request. Cancel has focus.
+
+**Check** The LRCLIB settings page opens the same permission. Esc keeps the previous choice.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529) · [Route 07](routes.md#route-07)
+
+- GIF · [LRCLIB and Artist Pictures permissions open without granting access](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-permission.gif)
+- GIF · [An offline profile grants LRCLIB access and r revokes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-builtin.gif)
+
+### P07
+
+**Change LRCLIB access**
+
+`→ then Enter`
+
+**Start** LRCLIB permission dialog.
+
+**Event** The user confirms granting or revoking LRCLIB permission.
+
+**Response** The dialog closes and the switch slides over 180 ms. The permission applies to this device.
+
+**Check** Blocking global network access prevents new requests. The user can revoke access by pressing r in the list and confirming.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L135) · [Lyrics and Now Playing](lyrics.md) · [Route 07](routes.md#route-07)
+
+- GIF · [An offline profile grants LRCLIB access and r revokes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-builtin.gif)
+
+### P08
+
+**Review photo requests**
+
+`Enter · p`
+
+**Start** Installed plugins.
+
+**Event** The user opens Artist Pictures permissions.
+
+**Response** The dialog rises 9 px over 180 ms and lists the recipients of photo requests.
+
+**Check** The Artist Pictures page opens the same setting. Esc preserves the permission.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554)
+
+- GIF · [LRCLIB and Artist Pictures permissions open without granting access](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-permission.gif)
+
+### P09
+
+**Change photo access**
+
+`→ then Enter`
+
+**Start** Photo permission dialog.
+
+**Event** The user confirms granting or revoking Artist Pictures permission.
+
+**Response** The switch moves. Revoking permission leaves the cache on disk.
+
+**Check** Requests also require network access and enabled photo display.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)
+
+### P10
+
+**Open an author's profile**
+
+`a`
+
+**Start** Installed plugins.
+
+**Event** The user presses a on an installed package row.
+
+**Response** If the package provides a link, the default browser opens the author's profile.
+
+**Check** The package supplies author details. Without a link, the player stays open. After checking the profile, the user returns to the player.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769)
+
+- GIF · [The shortcut hint for a follows the selected plugin author](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-author.gif)
+
+### P11
+
+**Connect the official catalog**
+
+`Enter`
+
+**Start** Plugin catalog.
+
+**Event** The user clicks the button to connect the official catalog.
+
+**Response** The player verifies the signature with its built-in key and shows package versions.
+
+**Check** Blocking network access shows an error. Once connected, the button disappears.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)
+
+- GIF · [An offline catalog request fails and the list returns](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-catalog-error.gif)
+
+### P12
+
+**Add a source**
+
+`Enter`
+
+**Start** Catalog sources.
+
+**Event** The user chooses to add a source.
+
+**Response** The form appears over 180 ms with the cursor in the URL field.
+
+**Check** Esc or Cancel closes the draft.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)
+
+- GIF · [Focus moves between source fields and an empty key triggers an error](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-source.gif)
+
+### P13
+
+**Enter a catalog URL**
+
+`Enter`
+
+**Start** New source form.
+
+**Event** The user enters an HTTPS URL for a `.json` file without query parameters and presses Enter.
+
+**Response** The outline moves to the Ed25519 public key field.
+
+**Check** Tab cycles through the fields. The user verifies the key through an independent channel.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L29)
+
+- GIF · [Focus moves between source fields and an empty key triggers an error](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-source.gif)
+
+### P14
+
+**Enter a catalog key**
+
+`Enter → Enter`
+
+**Start** Catalog key field.
+
+**Event** The user enters 64 hexadecimal digits and confirms the connection.
+
+**Response** The form closes. The player fetches the catalog and signature in the background.
+
+**Check** Invalid input or disabled networking keeps the form open. Signature errors appear in the list.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639)
+
+- GIF · [Focus moves between source fields and an empty key triggers an error](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-source.gif)
+
+### P15
+
+**Check a source for updates**
+
+`Enter`
+
+**Start** Catalog sources.
+
+**Event** The user checks for updates.
+
+**Response** The label changes without moving the button. The package count updates and the player disables revoked versions.
+
+**Check** An expired catalog blocks package downloads until refresh. Does the player disable versions revoked by this source?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L135)
+
+### P16
+
+**Review disconnection**
+
+`Enter`
+
+**Start** Catalog sources.
+
+**Event** The user chooses to disconnect a source.
+
+**Response** The dialog rises 9 px over 180 ms with focus on Cancel.
+
+**Check** Esc closes the dialog without changes.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)
+
+### P17
+
+**Disconnect a source**
+
+`→ then Enter`
+
+**Start** Catalog disconnection dialog.
+
+**Event** The user confirms disconnection.
+
+**Response** The player disables plugins from this source and their dependents, even offline.
+
+**Check** Reconnecting requires the original URL and key.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog)
+
+### P18
+
+**Download a package**
+
+`Enter`
+
+**Start** Plugin catalog.
+
+**Event** The user selects a package or update in the catalog.
+
+**Response** The player checks size, hash, ID, version and platform. Success opens the review card. Failure leaves the list visible.
+
+**Check** Each ID shows the highest available version from an eligible source. What does the list show after a download failure?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L88) · [Route 10](routes.md#route-10)
+
+### P19
+
+**Search during download**
+
+`/`
+
+**Start** Plugin catalog.
+
+**Event** The user presses / during a package download.
+
+**Response** Focus moves to search. When the download finishes, the card stays out of the way of the field.
+
+**Check** Selecting the package again opens it for review. Download errors may appear in settings.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L135) · [Settings](settings.md)
+
+### P20
+
+**Install from a file**
+
+`Enter`
+
+**Start** Installed plugins.
+
+**Event** The user clicks the button to install from a file.
+
+**Response** The system file picker opens for a single file.
+
+**Check** Cancel returns to the list without installing anything.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L653) · [Route 10](routes.md#route-10)
+
+### P21
+
+**Open a local package**
+
+`Enter`
+
+**Start** Package file picker.
+
+**Event** The user double-clicks a `.hamp` file in the picker.
+
+**Response** The player checks the format and platform, then shows the review card.
+
+**Check** A different source, the installed version or an older version causes an error. Moving to another row may discard the response.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L653) · [Route 10](routes.md#route-10)
+
+- GIF · [Esc returns from the selected package's file check](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-package.gif)
+
+### P22
+
+**Drop a package**
+
+`Drag and drop`
+
+**Start** Main window.
+
+**Event** The user drops a `.hamp` file onto an idle player window.
+
+**Response** The player accepts the file even after keyboard input, clears search and shows the review card under Installed.
+
+**Check** An open menu, dialog or busy player blocks drops. One file can wait during setup.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L617)
+
+- GIF · [After keyboard input, a drop from GTK opens a confirmation prompt](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-drop.gif)
+
+### P23
+
+**Open a package at startup**
+
+**Start** Desktop.
+
+**Event** The user launches honeyamp with a path to a `.hamp` file.
+
+**Response** The player shows the package review card. On first launch the card waits for setup.
+
+**Check** The user completes or skips the setup wizard. Esc cancels installation.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval)
+
+- GIF · [The Echo package checkbox clears before the countdown ends](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-package.gif)
+- GIF · [Echo updates from a file after a countdown of five seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-update.gif)
+
+### P24
+
+**Read package permissions**
+
+`↑ ↓ · j k · Home · End`
+
+**Start** Package review.
+
+**Event** The user presses j to scroll a long permission list.
+
+**Response** Each step scrolls 44 px to reveal more permissions and native code warnings.
+
+**Check** Vertical keys scroll overflowing text. Tab, h or l moves focus to the buttons.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903) · [Route 10](routes.md#route-10)
+
+### P25
+
+**Check a new package's author**
+
+`Tab × 2 from Cancel → Enter`
+
+**Start** Package review.
+
+**Event** The user selects the author's name on a new package card.
+
+**Response** The author profile opens. One Tab from Cancel reaches Install and the second reaches the author.
+
+**Check** If `author_link` exists, which control has focus before Enter? On Install, Enter installs the package after the countdown.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639)
+
+### P26
+
+**Install without access**
+
+`← from Cancel · Space or Enter`
+
+**Start** Package review.
+
+**Event** The user clears Allow and enable.
+
+**Response** The check mark and fill fade over 180 ms. The plugin stays disabled after installation.
+
+**Check** Focus starts on Cancel. Space toggles the checkbox. From there, Tab reaches Cancel and another Tab reaches Install. Regular updates omit the checkbox.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L307) · [Route 10](routes.md#route-10)
+
+- GIF · [The Echo package checkbox clears before the countdown ends](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-package.gif)
+
+### P27
+
+**Install a package**
+
+`→ or Tab × 2, then Enter`
+
+**Start** Package review.
+
+**Event** The user confirms installation after five seconds.
+
+**Response** The dialog closes and the package appears under Installed. Confirmation stays unavailable during the countdown.
+
+**Check** The user presses → from Cancel or Tab twice from the checkbox. Enter during the countdown leaves the package uninstalled.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338) · [Route 10](routes.md#route-10)
+
+- GIF · [Echo installs without permissions and its technical details expand](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif)
+
+### P28
+
+**Cancel installation**
+
+`Esc · Enter on Cancel`
+
+**Start** Package review.
+
+**Event** The user presses Esc on the review card.
+
+**Response** The card closes and the previous list returns without installing the package.
+
+**Check** The user can retry by reopening the file or downloading the package again.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769) · [Route 10](routes.md#route-10)
+
+- GIF · [Esc returns from the selected package's file check](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-package.gif)
+
+### P29
+
+**View plugin details**
+
+`Enter`
+
+**Start** Installed plugins.
+
+**Event** The user presses Enter on an installed package.
+
+**Response** The card appears over 180 ms with focus on Close. Available actions depend on package state.
+
+**Check** Esc or Close returns to the list. Viewing the card leaves permissions unchanged.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L160)
+
+- GIF · [Echo installs without permissions and its technical details expand](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif)
+- GIF · [The outline follows the expanding details and moves to the author](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-technical.gif)
+
+### P30
+
+**Expand technical details**
+
+`Shift+Tab → Enter`
+
+**Start** Plugin details.
+
+**Event** The user expands technical details on the card.
+
+**Response** The arrow rotates 90 degrees over 220 ms. The section shows ID, runtime, license and addresses.
+
+**Check** Activating the control again collapses the section from its current height. Esc closes the card.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L334)
+
+- GIF · [Echo installs without permissions and its technical details expand](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif)
+- GIF · [The outline follows the expanding details and moves to the author](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-technical.gif)
+
+### P31
+
+**Review permissions before enabling**
+
+`Tab → Enter`
+
+**Start** Plugin details.
+
+**Event** The user clicks Enable on a disabled plugin's card.
+
+**Response** Permissions replace the action list. Focus moves to Cancel.
+
+**Check** Only disabled packages offer Enable. Esc restores focus to that button.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639) · [Route 10](routes.md#route-10)
+
+- GIF · [Confirming Echo activation reveals the provider picker](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-enable.gif)
+
+### P32
+
+**Enable a plugin**
+
+`→ then Enter`
+
+**Start** Enable confirmation.
+
+**Event** The user chooses Allow and enable.
+
+**Response** The player checks the version and dependencies. The indicator changes color and plugin commands become available.
+
+**Check** A changed package needs another review. The user may need to sign in again.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338) · [Route 10](routes.md#route-10)
+
+- GIF · [Confirming Echo activation reveals the provider picker](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-enable.gif)
+
+### P33
+
+**Review dependent plugins**
+
+`Tab → Enter`
+
+**Start** Plugin details.
+
+**Event** The user clicks Disable on an enabled plugin's card.
+
+**Response** The player lists plugins that would lose a required provider.
+
+**Check** Only enabled packages offer Disable. Esc returns to the card without changes.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L257)
+
+- GIF · [The provider list changes as Echo switches on and off](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-disable.gif)
+
+### P34
+
+**Disable a plugin**
+
+`→ then Enter`
+
+**Start** Disable confirmation.
+
+**Event** The user confirms disabling the plugin.
+
+**Response** The player disables the package and dependent plugins and revokes access to sign-in data.
+
+**Check** The local library replaces the selected service. Enabling the plugin restores the selection unless the user changed it.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338)
+
+- GIF · [The provider list changes as Echo switches on and off](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-disable.gif)
+
+### P35
+
+**Review removal**
+
+`Tab → Enter`
+
+**Start** Plugin details.
+
+**Event** The user clicks Remove on a plugin card.
+
+**Response** The dialog warns about losing settings and data. For Playlist Rules it explains how to preserve rules. Esc returns to Remove.
+
+**Check** Does the dialog show the name, version and consequences of removal? Canceling keeps an enabled package active.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L160)
+
+- GIF · [Canceling removal returns to the installed package](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-remove.gif)
+
+### P36
+
+**Remove a package**
+
+`→ then Enter`
+
+**Start** Removal confirmation.
+
+**Event** The user confirms removal.
+
+**Response** The player removes both package versions, settings and data. Playlist Rules loses any rules still awaiting migration.
+
+**Check** The user reinstalls the package after migrating only one of two playlists. Only migrated rules return. Both song lists remain.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338)
+
+### P37
+
+**Transfer an account**
+
+`Enter · Space`
+
+**Start** Package review.
+
+**Event** The user checks the transfer box for a local Wasm update.
+
+**Response** The check mark appears over 180 ms. Transfer requires an enabled package with a compatible registration.
+
+**Check** Clearing the checkbox cancels transfer. Catalog updates omit the choice.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L214)
+
+### P38
+
+**Update a package**
+
+`Tab → Enter`
+
+**Start** Package review.
+
+**Event** The user clicks Update after the five-second countdown.
+
+**Response** An account transfer enables the package. Otherwise the user enables it again. In-place updates preserve package data.
+
+**Check** Esc before confirmation keeps the old version. After enabling Playlist Rules 1.2.0, the user opens and saves each older smart playlist. Only saved rules refresh playlists after a scan.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account)
+
+- GIF · [Echo updates from a file after a countdown of five seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-update.gif)
+
+### P39
+
+**Review a rollback**
+
+`Tab → Enter`
+
+**Start** Plugin details.
+
+**Event** The user chooses to restore the previous version.
+
+**Response** The dialog shows the current and previous versions. Revoked versions cannot be restored.
+
+**Check** The button requires an available previous version. Does catalog revocation block rollback? Esc cancels.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L160)
+
+- GIF · [The rollback prompt shows the version, closes and reopens for confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-rollback.gif)
+
+### P40
+
+**Restore a previous version**
+
+`→ then Enter`
+
+**Start** Rollback confirmation.
+
+**Event** The user confirms the displayed version.
+
+**Response** The player restores the package and leaves it disabled. The user must enable it and sign in again.
+
+**Check** Incompatible settings do not carry over.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338)
+
+- GIF · [The rollback prompt shows the version, closes and reopens for confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-rollback.gif)
+
+### P41
+
+**Keep focus during updates**
+
+**Start** Installed plugins.
+
+**Event** The user focuses search or a plugin field during an update.
+
+**Response** Focus stays in the same field when the list refreshes. If the section disappears, Plugins opens.
+
+**Check** Which section opens if the current one disappears? Do any errors appear in settings?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L453) · [Settings](settings.md)
+
+### P42
+
+**Open the provider menu**
+
+`Enter`
+
+**Start** Installed plugins.
+
+**Event** The user presses Enter on a provider value.
+
+**Response** The menu opens over 180 ms and lists the default option and compatible enabled plugins.
+
+**Check** A row requires an available interface or a saved choice. The player skips `honeyamp.playback`.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339) · [Route 14](routes.md#route-14)
+
+- GIF · [Next and Previous switch to Echo and back to the default provider](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-provider.gif)
+
+### P43
+
+**Choose a provider**
+
+`↑ ↓ → Enter`
+
+**Start** Provider menu.
+
+**Event** The user selects a provider with the arrow keys and presses Enter.
+
+**Response** The menu closes and the player saves the choice for that interface.
+
+**Check** Esc cancels selection. Disabling the provider shows its status in the row.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509) · [Music services](service.md) · [Route 10](routes.md#route-10) · [Route 12](routes.md#route-12)
+
+- GIF · [Next and Previous switch to Echo and back to the default provider](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-provider.gif)
+
+### P44
+
+**Reset a provider**
+
+`r`
+
+**Start** Installed plugins.
+
+**Event** The user presses r on a provider row.
+
+**Response** Music returns to the local library. Controls, lyrics and photos revert to built-in providers.
+
+**Check** Reset also works for an unavailable provider. The user reopens the menu to choose another.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L239) · [Library](library.md) · [Route 14](routes.md#route-14)
+
+- GIF · [Next and Previous switch to Echo and back to the default provider](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-provider.gif)
+
+### P45
+
+**Open plugin settings**
+
+`j · k`
+
+**Start** Settings sections.
+
+**Event** The user selects a plugin name in the section list.
+
+**Response** Fields from the package description appear over 245 ms. The plugin's own settings remain available while disabled.
+
+**Check** The section stays hidden if the plugin has neither fields nor personal registration.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339)
+
+- GIF · [A custom Echo setting changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-field.gif)
+
+### P46
+
+**Toggle a setting**
+
+`Enter`
+
+**Start** Plugin settings.
+
+**Event** The user presses Enter on a plugin switch.
+
+**Response** The switch slides 14 px over 180 ms. The player saves the value for this package.
+
+**Check** Saving may temporarily block further edits. The r key restores the default.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339)
+
+### P47
+
+**Choose a setting value**
+
+`↑ ↓ → Enter`
+
+**Start** Plugin settings.
+
+**Event** The user selects a value in a setting's menu.
+
+**Response** The menu closes and the player checks the choice against the package's allowed values.
+
+**Check** Esc closes the menu without changes. A package change prevents the save.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L494)
+
+- GIF · [A custom Echo setting changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-field.gif)
+
+### P48
+
+**Edit a number**
+
+`Enter → Tab`
+
+**Start** Plugin settings.
+
+**Event** The user enters an integer in a plugin field and presses Tab.
+
+**Response** The player checks the type and range. Invalid input keeps the field open.
+
+**Check** The user corrects the number or presses Esc.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509)
+
+### P49
+
+**Edit text**
+
+`Enter → Enter`
+
+**Start** Plugin settings.
+
+**Event** The user edits a plugin string and presses Enter.
+
+**Response** The player checks string constraints and saves the value separately from `config.toml`.
+
+**Check** Esc cancels input. The r key removes the override and restores the default.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509)
+
+### P50
+
+**Choose a file or folder**
+
+`p`
+
+**Start** Plugin settings.
+
+**Event** The user presses p on a path field and chooses a file or folder.
+
+**Response** The player validates the path as it would typed input. A package change invalidates the result.
+
+**Check** Only fields with a path picker support this action. Canceling preserves the text.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L38)
+
+### P51
+
+**Register an OAuth app**
+
+`Enter`
+
+**Start** Plugin settings.
+
+**Event** The user chooses OAuth app for an enabled plugin without a `client_id`.
+
+**Response** A form showing the token endpoint appears over 180 ms with the cursor in the ID field.
+
+**Check** Is the form available for an enabled plugin without its own `client_id`? Esc closes the form.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)
+
+### P52
+
+**Enter app details**
+
+`Enter`
+
+**Start** App registration.
+
+**Event** The user verifies the endpoint and enters the ID and any required secret.
+
+**Response** The form masks secret input. Enter moves the outline between fields and then to Apply.
+
+**Check** Tab changes fields. Esc cancels and also closes settings if the player opened them for sign-in.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903)
+
+### P53
+
+**Save registration**
+
+`Enter`
+
+**Start** Registration confirmation.
+
+**Event** The user clicks Apply on the registration form.
+
+**Response** The player saves the registration. Sign-in resumes only if it opened the form. Replacing details ends the session.
+
+**Check** Saving from settings alone leaves sign-in idle. Errors keep the form open. Disabled or changed packages receive no registration.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639)
+
+### P54
+
+**Sign in to a plugin**
+
+`Enter`
+
+**Start** Command palette.
+
+**Event** The user selects the connected plugin's sign-in command in the palette.
+
+**Response** The player checks the session. Unavailable storage shows an error. Otherwise a registration form, browser or code dialog opens.
+
+**Check** For device codes, Enter copies the code and another Enter opens the browser. Esc cancels the code request.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [plugin](commands.md#plugin) · [Route 11](routes.md#route-11)
+
+- GIF · [A sample device code is copied and Open lights up before cancellation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif)
+
+### P55
+
+**Sign out of a plugin**
+
+`Enter`
+
+**Start** Command palette.
+
+**Event** The user selects the plugin's sign-out command in the palette.
+
+**Response** The player cancels pending sign-in and removes tokens while retaining app registration.
+
+**Check** The user revokes service access in the service's own settings. Disabling the package also revokes local registration.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [plugin](commands.md#plugin)
+
+### P56
+
+**Find a plugin command**
+
+`:plugin`
+
+**Start** Command palette.
+
+**Event** The user types `:plugin` followed by a space.
+
+**Response** The list shows plugin names. The selected row shows the full command.
+
+**Check** When short names clash, the user enters `plugin ID ACTION`. Esc closes the palette.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [plugin](commands.md#plugin) · [CLI and API](automation.md)
+
+- GIF · [The command palette finds an Echo action and a notification shows its response](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif)
+
+### P57
+
+**Run a plugin command**
+
+`Enter`
+
+**Start** Action list.
+
+**Event** The user presses Enter on a plugin action.
+
+**Response** The response message appears in the main window. With eight actions running, the player rejects new ones.
+
+**Check** Shortcuts require the full name. What happens when the user starts a ninth concurrent action?
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L851) · [plugin](commands.md#plugin)
+
+- GIF · [The command palette finds an Echo action and a notification shows its response](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif)
+
+### P58
+
+**Act on music**
+
+`Right click → Enter`
+
+**Start** Album or track.
+
+**Event** The user selects a plugin action in an album or track context menu.
+
+**Response** The plugin receives the selected item. The menu shows only applicable actions that are idle.
+
+**Check** If the package changed after the menu opened, the user repeats the selection.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L438) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
+
+### P59
+
+**Run a service action**
+
+`Enter`
+
+**Start** Service item.
+
+**Event** The user selects an action in the active service's item menu.
+
+**Response** After the response, the like and available actions change or an allowed link opens.
+
+**Check** The action requires a selected item in the active service. The player rejects undeclared links.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L827) · [plugin](commands.md#plugin) · [Music services](service.md)
+
+### P60
+
+**Start a background task**
+
+`Enter`
+
+**Start** Action list.
+
+**Event** The user selects a background task in the palette.
+
+**Response** The command label changes. An indicator appears if the plugin reports progress.
+
+**Check** Actions restricted by item type require a compatible selection first.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L467) · [plugin](commands.md#plugin)
+
+### P61
+
+**Stop a task**
+
+**Start** Plugin task.
+
+**Event** The user clicks the active task indicator.
+
+**Response** The player requests cancellation. The indicator disappears when the task ends.
+
+**Check** Calling the action after completion starts a new task.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L467) · [plugin](commands.md#plugin)
+
+### P62
+
+**Use a plugin panel**
+
+**Start** Plugin task.
+
+**Event** The user switches to a plugin panel and presses its control keys.
+
+**Response** The plugin supplies frames and sound. Esc closes the panel.
+
+**Check** Behavior on focus loss depends on the plugin.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels)

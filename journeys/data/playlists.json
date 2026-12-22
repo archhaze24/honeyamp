@@ -1,0 +1,1568 @@
+{
+  "title": "Selections and playlists",
+  "summary": "Marking tracks, moving a selection, saving a list and undoing edits.",
+  "nodes": [
+    {
+      "id": "playlists-area-1",
+      "box": [-1955, -28, 2442, 1494],
+      "group": "1   Marks"
+    },
+    {
+      "id": "playlists-area-2",
+      "box": [-2595, 1592, 1802, 2034],
+      "group": "2   Order and playback"
+    },
+    {
+      "id": "playlists-area-3",
+      "box": [-675, 2132, 1162, 1494],
+      "group": "3   Saving"
+    },
+    {
+      "id": "playlists-area-4",
+      "box": [605, -28, 2442, 2034],
+      "group": "4   Playlists and tracks"
+    },
+    {
+      "id": "playlists-area-5",
+      "box": [3165, -28, 1162, 1494],
+      "group": "5   Editing"
+    },
+    {
+      "id": "playlists-area-6",
+      "box": [605, 2132, 1162, 954],
+      "group": "6   Playlist properties"
+    },
+    {
+      "id": "playlists",
+      "box": [-238, -767, 900, 270],
+      "color": "4",
+      "header": "playlists"
+    },
+    {
+      "id": "playlists-start",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "text": "### Library grid\n\nThe user focuses the library grid.\n\n**Response**　The grid shows covers for the active tab. Selection commands target the tile under the cursor.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "L01",
+      "box": [-640, 0, 452, 358],
+      "title": "Mark an album",
+      "trigger": "The user presses v on a cover.",
+      "state": "Library grid.",
+      "response": "A number appears on the tile. The bottom bar shows a count and thumbnails. The queue stays intact.",
+      "check": "A second v removes the number. The API reports an unchanged queue.",
+      "keys": "v · ⌘/Ctrl + click",
+      "commands": [
+        "visual"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L675",
+      "clips": [
+        "focus-mark-albums.gif"
+      ]
+    },
+    {
+      "id": "L02",
+      "box": [-1280, 0, 452, 358],
+      "title": "Mark a group",
+      "trigger": "The user presses v on a group.",
+      "state": "Library grid.",
+      "response": "The group's albums join the selection.",
+      "check": "On a fully marked group, v clears all its marks, including albums shared with other groups.",
+      "keys": "v",
+      "commands": [
+        "visual"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L645"
+    },
+    {
+      "id": "L03",
+      "box": [-1280, 540, 452, 358],
+      "color": "5",
+      "title": "Open another album",
+      "trigger": "The user opens another album with marks active.",
+      "state": "Marked items.",
+      "response": "The panel opens with marks intact. Enter on a track or Esc closes it and keeps marks. Clicking plays the track and clears marks.",
+      "check": "For the album switch, mark a track in the first album before opening the second. For the two recorded tests, stay in one album with an empty queue, track one marked and the cursor on track two. Enter leaves the queue empty and p plays only track one. A click plays track two and p then plays the whole album.",
+      "keys": "Enter · Click",
+      "commands": [
+        "close",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063",
+      "clips": [
+        "marked-album.gif",
+        "focus-mark-clear.gif"
+      ]
+    },
+    {
+      "id": "L04",
+      "box": [-640, 540, 452, 358],
+      "title": "Mark a track",
+      "trigger": "The user presses v on an album track.",
+      "state": "Open album.",
+      "response": "The row highlight and count change. If the whole album was marked, the track leaves the selection.",
+      "check": "On a partially marked cover, v restores the whole album at its first mark's position.",
+      "keys": "v",
+      "commands": [
+        "visual"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L781",
+      "clips": [
+        "focus-mark-single.gif"
+      ]
+    },
+    {
+      "id": "L05",
+      "box": [-1920, 540, 452, 358],
+      "title": "Mark a range",
+      "trigger": "The user presses V and moves the cursor or clicks a row with Shift held.",
+      "state": "Open album.",
+      "response": "The outline moves and rows light up in display order, even when moving backward.",
+      "check": "Moving backward adds tracks in display order without duplicate marks.",
+      "keys": "V → ↑ ↓ · Shift + click",
+      "commands": [
+        "move",
+        "visual-range"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L1031",
+      "clips": [
+        "focus-mark-range.gif"
+      ]
+    },
+    {
+      "id": "L06",
+      "box": [-1920, 1080, 452, 358],
+      "color": "4",
+      "title": "Finish a range",
+      "trigger": "The user presses V again.",
+      "state": "Range selection.",
+      "response": "The range indicator disappears and the highlights remain.",
+      "check": "Moving the cursor leaves the selection unchanged.",
+      "keys": "V",
+      "commands": [
+        "visual-range"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L554",
+      "clips": [
+        "focus-mark-range.gif"
+      ]
+    },
+    {
+      "id": "L07",
+      "box": [-1280, 1080, 452, 358],
+      "title": "Change grids",
+      "trigger": "The user switches tabs, changes the filter or leaves a group.",
+      "state": "Marked items.",
+      "response": "The count stays the same. Visible items retain their marks in the new grid.",
+      "check": "Marking a search result requires opening it in the grid first with ⌘+O or Alt+O.",
+      "commands": [
+        "filter",
+        "view",
+        "visual"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L582"
+    },
+    {
+      "id": "L08",
+      "box": [-640, 1620, 452, 358],
+      "color": "5",
+      "title": "Open the selection menu",
+      "trigger": "The user right-clicks a marked item.",
+      "state": "Marked items.",
+      "response": "The menu offers actions for the entire selection.",
+      "check": "Right-clicking outside the selection clears marks. Esc closes the menu.",
+      "keys": "Right-click",
+      "commands": [
+        "context-menu"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L511"
+    },
+    {
+      "id": "L09",
+      "box": [0, 1080, 452, 358],
+      "color": "2",
+      "title": "Clear marks",
+      "trigger": "The user closes the panel and presses Esc in the grid.",
+      "state": "Marked items.",
+      "response": "Marks and the bottom bar disappear. The grid expands.",
+      "check": "The queue keeps its contents and order.",
+      "keys": "Esc",
+      "commands": [
+        "close"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L709",
+      "clips": [
+        "focus-mark-clear.gif"
+      ]
+    },
+    {
+      "id": "playlists-marks",
+      "box": [-640, 1080, 452, 358],
+      "color": "5",
+      "text": "### Selection\n\nThe user adds a mark or removes one of several marks.\n\n**Response**　The count and thumbnails update at the bottom. The queue stays unchanged."
+    },
+    {
+      "id": "L10",
+      "box": [-1280, 1620, 452, 358],
+      "color": "5",
+      "title": "Show selection order",
+      "trigger": "The user presses Shift+Space or clicks the thumbnails at the bottom.",
+      "state": "Marked items.",
+      "response": "The list expands upward and highlights the first row.",
+      "check": "Repeating the action or pressing Esc collapses the list and keeps the marks.",
+      "keys": "Shift+Space",
+      "commands": [
+        "close",
+        "selection-order"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L123",
+      "clips": [
+        "focus-order-open.gif",
+        "focus-order-close.gif"
+      ]
+    },
+    {
+      "id": "L11",
+      "box": [-1920, 1620, 452, 358],
+      "title": "Navigate the selection",
+      "trigger": "The user presses j or k or clicks a row.",
+      "state": "Selection order list.",
+      "response": "The highlight slides with the cursor. The list scrolls until the whole row is visible.",
+      "check": "The cursor stops at either end.",
+      "keys": "j · k · ↑ ↓",
+      "commands": [
+        "move"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L141",
+      "clips": [
+        "focus-order-move.gif"
+      ]
+    },
+    {
+      "id": "L12",
+      "box": [-2560, 1620, 452, 358],
+      "title": "Hover over a row",
+      "trigger": "The user moves the pointer over a neighboring row and away.",
+      "state": "Selection order list.",
+      "response": "The background gradually brightens and fades again.",
+      "check": "Hovering alone keeps marks in their original order.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L245",
+      "clips": [
+        "focus-order-hover.gif"
+      ]
+    },
+    {
+      "id": "L13",
+      "box": [-1920, 2160, 452, 358],
+      "color": "6",
+      "title": "Reorder a mark",
+      "trigger": "The user presses Shift+↑ or Shift+↓.",
+      "state": "Selection order list.",
+      "response": "The row swaps places with its neighbor. The queue and saved playlist stay intact.",
+      "check": "The opposite shortcut restores the original position.",
+      "keys": "Shift+↑ · Shift+↓",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L150",
+      "clips": [
+        "focus-order-move.gif"
+      ]
+    },
+    {
+      "id": "L14",
+      "box": [-2560, 2160, 452, 358],
+      "color": "6",
+      "title": "Drag a mark",
+      "trigger": "The user drags a row and drops it at the insertion line.",
+      "state": "Selection order list.",
+      "response": "The line follows the pointer. The list scrolls near its edges. Neighboring rows shift on release.",
+      "check": "Esc before release cancels the move.",
+      "keys": "Drag",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L53",
+      "clips": [
+        "focus-order-drag.gif"
+      ]
+    },
+    {
+      "id": "L15",
+      "box": [-2560, 1080, 452, 358],
+      "color": "2",
+      "title": "Remove one mark",
+      "trigger": "The user presses x in the list.",
+      "state": "Selection order list.",
+      "response": "The row disappears. The list shrinks and the count drops. Removing the last mark closes the list.",
+      "check": "Only the mark disappears.",
+      "keys": "x",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L173",
+      "clips": [
+        "focus-order-x.gif"
+      ]
+    },
+    {
+      "id": "playlists-ready",
+      "box": [-1280, 2700, 452, 358],
+      "color": "5",
+      "text": "### Collapse the list\n\nThe user presses `Esc` in the list of marked items.\n\n**Response**　The list collapses. The thumbnails remain at the bottom in the same order."
+    },
+    {
+      "id": "L16",
+      "box": [-1920, 2700, 452, 358],
+      "color": "4",
+      "title": "Play marked items",
+      "trigger": "The user presses p with marks active.",
+      "state": "Marked items.",
+      "response": "The selection replaces the queue. Playback starts at the first track in selection order.",
+      "check": "Shuffle preserves this starting order.",
+      "keys": "p · Shift+Enter",
+      "commands": [
+        "play-album",
+        "play-selection"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1691",
+      "see": [
+        "playback"
+      ]
+    },
+    {
+      "id": "L17",
+      "box": [-1280, 3240, 452, 358],
+      "color": "4",
+      "title": "Play marked tracks next",
+      "trigger": "The user chooses Play next.",
+      "state": "Marked items.",
+      "response": "Marked tracks follow the current track in selection order. Playback continues.",
+      "check": "When the user marks two tracks in reverse order, the first marked track plays next. Undo restores the queue without restarting the current song.",
+      "keys": "i",
+      "commands": [
+        "play-next"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1691",
+      "see": [
+        "queue"
+      ]
+    },
+    {
+      "id": "L18",
+      "box": [-1920, 3240, 452, 358],
+      "color": "4",
+      "title": "Append marked tracks",
+      "trigger": "The user chooses Add to queue.",
+      "state": "Marked items.",
+      "response": "The player appends the selection to the queue.",
+      "check": "Track shuffle shuffles the new tracks.",
+      "keys": "a",
+      "commands": [
+        "queue-add"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1691",
+      "see": [
+        "queue"
+      ]
+    },
+    {
+      "id": "L19",
+      "box": [-640, 2160, 452, 358],
+      "color": "5",
+      "title": "Choose a playlist",
+      "trigger": "The user presses P on a selection, album or track.",
+      "state": "Marked items.",
+      "response": "A playlist picker and track count appear above the grid. Esc closes the picker without saving.",
+      "check": "After Esc, marks remain and no new playlist appears.",
+      "keys": "P",
+      "commands": [
+        "add-to-playlist"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L140",
+      "clips": [
+        "focus-playlist-create.gif"
+      ]
+    },
+    {
+      "id": "L20",
+      "box": [0, 2160, 452, 358],
+      "color": "4",
+      "title": "Add to a playlist",
+      "trigger": "The user selects an existing playlist and presses Enter.",
+      "state": "Playlist picker.",
+      "response": "The picker fades out and a confirmation appears.",
+      "check": "Each copy of a track occupies a separate playlist row.",
+      "keys": "↑ ↓ → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L413",
+      "clips": [
+        "focus-playlist-add.gif"
+      ]
+    },
+    {
+      "id": "L21",
+      "box": [0, 2700, 452, 358],
+      "color": "4",
+      "title": "Create a playlist from marks",
+      "trigger": "The user chooses New playlist and confirms a name.",
+      "state": "Playlist picker.",
+      "response": "The dialog closes. A playlist with the marked tracks appears in the grid.",
+      "check": "An empty name prevents saving. Esc cancels entry.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L189",
+      "clips": [
+        "focus-playlist-create.gif"
+      ]
+    },
+    {
+      "id": "L22",
+      "box": [640, 0, 452, 358],
+      "color": "4",
+      "title": "Create an empty playlist",
+      "trigger": "The user presses ,n in the grid and enters a name.",
+      "state": "Library grid.",
+      "response": "A playlist appears. The player clears the filter if it would hide the new tile.",
+      "check": "After Esc, typing ga quickly opens Albums and keeps the queue intact.",
+      "keys": ",n · n",
+      "commands": [
+        "new-playlist"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L240",
+      "clips": [
+        "focus-playlist-new.gif"
+      ]
+    },
+    {
+      "id": "L23",
+      "box": [-640, 3240, 452, 358],
+      "color": "6",
+      "title": "Open the rule editor",
+      "trigger": "The user chooses Smart playlist in Local.",
+      "state": "Playlist picker.",
+      "response": "Fields appear for the condition, comparison and value.",
+      "check": "The button is unavailable without a rules provider.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/rules.rs#L224",
+      "see": [
+        "plugins"
+      ]
+    },
+    {
+      "id": "L24",
+      "box": [0, 3240, 452, 358],
+      "color": "6",
+      "title": "Preview rules",
+      "trigger": "The user adds a condition or group and requests a preview.",
+      "state": "Rule editor.",
+      "response": "The track list updates when the plugin replies. Editing a condition requires another preview.",
+      "check": "After one condition changes, the old list must stay distinct from the pending result. How does the preview recover after a plugin error?",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/rules.rs#L370"
+    },
+    {
+      "id": "L25",
+      "box": [640, 3240, 452, 358],
+      "color": "4",
+      "title": "Save a smart playlist",
+      "trigger": "The user saves the previewed selection.",
+      "state": "Rule preview.",
+      "response": "The playlist appears in the grid. Its cover menu reopens the rule editor.",
+      "check": "When the user reopens the rules, unsupported rules must never disappear silently.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/rules.rs#L455"
+    },
+    {
+      "id": "L26",
+      "box": [640, 540, 452, 358],
+      "color": "5",
+      "title": "Browse playlists",
+      "trigger": "The user selects Playlists or presses gs.",
+      "state": "Library grid.",
+      "response": "The center pane shows saved playlists and a tile for creating one.",
+      "check": "Disabling playlists hides the tab and keeps saved lists.",
+      "keys": "gs · ⌘/Alt+5",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L551"
+    },
+    {
+      "id": "L27",
+      "box": [1280, 540, 452, 358],
+      "color": "5",
+      "title": "Expand a playlist",
+      "trigger": "The user presses Enter on a playlist cover.",
+      "state": "Playlist grid.",
+      "response": "An empty playlist opens in 140 ms. A list of 12 tracks opens in 440 ms. The cursor stays on the cover.",
+      "check": "Esc collapses the panel. The queue stays intact.",
+      "keys": "Enter",
+      "commands": [
+        "close",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/motion.rs#L101",
+      "clips": [
+        "focus-playlist-open.gif",
+        "focus-playlist-close.gif"
+      ]
+    },
+    {
+      "id": "L28",
+      "box": [1920, 540, 452, 358],
+      "color": "5",
+      "title": "Select the first track",
+      "trigger": "The user presses j or ↓ on the open playlist's cover.",
+      "state": "Open playlist.",
+      "response": "The outline moves to the first track. The header sticks to the top during scrolling.",
+      "check": "An empty playlist has no selectable tracks.",
+      "keys": "j · ↓",
+      "commands": [
+        "move"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L106",
+      "clips": [
+        "focus-playlist-open.gif"
+      ]
+    },
+    {
+      "id": "L29",
+      "box": [1280, 0, 452, 358],
+      "title": "Switch playlist covers",
+      "trigger": "The user opens another playlist in the same row.",
+      "state": "Open playlist.",
+      "response": "The panel changes height and its top pointer moves to the new cover.",
+      "check": "Buttons in the closing panel cannot control the new playlist.",
+      "commands": [
+        "move",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2485",
+      "clips": [
+        "focus-playlist-switch.gif"
+      ]
+    },
+    {
+      "id": "L30",
+      "box": [1280, 1080, 452, 358],
+      "color": "6",
+      "title": "Filter playlists",
+      "trigger": "The user types / and part of a name or track detail.",
+      "state": "Open playlist.",
+      "response": "Nearby tiles shift in 145 ms. With no matches, the panel closes.",
+      "check": "The creation tile remains available even with no matches.",
+      "keys": "/",
+      "commands": [
+        "filter"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L245",
+      "clips": [
+        "focus-playlist-filter.gif",
+        "focus-playlist-empty.gif"
+      ]
+    },
+    {
+      "id": "L31",
+      "box": [640, 1080, 452, 358],
+      "color": "2",
+      "title": "Clear the playlist filter",
+      "trigger": "The user presses Esc in the filter field.",
+      "state": "Filtered playlists.",
+      "response": "Tiles return. A panel closed by an empty result stays closed.",
+      "check": "Enter keeps the filter and moves focus to the grid.",
+      "keys": "Esc",
+      "commands": [
+        "filter-clear",
+        "focus"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/keymap.rs#L116",
+      "clips": [
+        "focus-playlist-filter.gif",
+        "focus-playlist-empty.gif"
+      ]
+    },
+    {
+      "id": "L32",
+      "box": [1920, 0, 452, 358],
+      "color": "4",
+      "title": "Explore a playlist track",
+      "trigger": "The user presses gca, gcr, gcy or gcn on a local track.",
+      "state": "Playlist tracks.",
+      "response": "The grid shows the album, artist, year or genre. The gb shortcut returns to the playlist.",
+      "check": "Does gb restore the playlist, cursor and scroll position? A track without a genre must leave no outline on the previous genre.",
+      "keys": "gca · gcr · gcy · gcn",
+      "commands": [
+        "back",
+        "goto-cursor"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L13",
+      "see": [
+        "library"
+      ],
+      "clips": [
+        "focus-playlist-context.gif"
+      ]
+    },
+    {
+      "id": "L33",
+      "box": [2560, 1620, 452, 358],
+      "color": "4",
+      "title": "Find the playing copy",
+      "trigger": "The user presses gp or gP during playlist playback.",
+      "state": "Playlist playing.",
+      "response": "gp selects the cover. gP expands the playlist and selects the playing copy.",
+      "check": "The player clears a filter that hides the track. The gq shortcut shows the copy in the queue.",
+      "keys": "gp · gP",
+      "commands": [
+        "goto-playing",
+        "goto-playing-track",
+        "goto-queue"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L128"
+    },
+    {
+      "id": "L34",
+      "box": [2560, 1080, 452, 358],
+      "color": "4",
+      "title": "Play a playlist row",
+      "trigger": "The user selects a playlist row.",
+      "state": "Playlist tracks.",
+      "response": "With marks, Enter plays the selection and a click plays the clicked track. Both clear marks.",
+      "check": "Without marks, Enter jumps to the exact row in the playing copy and keeps the queue. Duplicate songs have distinct row positions. If the playlist appears twice, gq shows which copy is playing. With track one marked and track two selected, Enter plays only track one. Clicking track two queues it through the end. In either case p then plays the entire playlist.",
+      "keys": "Enter · Click",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L581",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "marked-playlist.gif",
+        "focus-playlist-play.gif"
+      ]
+    },
+    {
+      "id": "L35",
+      "box": [1920, 1620, 452, 358],
+      "color": "4",
+      "title": "Play a playlist",
+      "trigger": "The user presses p in an open playlist.",
+      "state": "Open playlist.",
+      "response": "The player plays the entire list or just the marked tracks.",
+      "check": "Later edits to the saved playlist leave the playing copy intact.",
+      "keys": "p · Shift+Enter",
+      "commands": [
+        "play-album",
+        "play-selection"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L106",
+      "see": [
+        "playback"
+      ]
+    },
+    {
+      "id": "L36",
+      "box": [1280, 1620, 452, 358],
+      "color": "4",
+      "title": "Queue a playlist copy",
+      "trigger": "The user presses i or a on the playlist cover.",
+      "state": "Open playlist.",
+      "response": "The player inserts the playlist as a block after the current track or at the end of the queue.",
+      "check": "Repeating the action adds another copy.",
+      "keys": "i · a",
+      "commands": [
+        "play-next",
+        "queue-add"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L581",
+      "see": [
+        "queue"
+      ]
+    },
+    {
+      "id": "L37",
+      "box": [2560, 540, 452, 358],
+      "color": "5",
+      "title": "Open a track menu",
+      "trigger": "The user presses M on a playlist row.",
+      "state": "Playlist tracks.",
+      "response": "A menu opens beside the row. Its actions apply to this copy or the marked group.",
+      "check": "Which copy changes? Esc closes the menu.",
+      "keys": "M · Right-click",
+      "commands": [
+        "context-menu"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L525",
+      "clips": [
+        "focus-playlist-menu.gif"
+      ]
+    },
+    {
+      "id": "L38",
+      "box": [3200, 0, 452, 358],
+      "color": "6",
+      "title": "Move a block",
+      "trigger": "The user marks adjacent tracks and presses Shift+↑ or Shift+↓.",
+      "state": "Playlist tracks.",
+      "response": "The block swaps places with the neighboring row in 235 ms.",
+      "check": "Separate marks cannot move as a block. Shift+Space affects selection order only.",
+      "keys": "v / V → Shift+↑ ↓",
+      "commands": [
+        "visual",
+        "visual-range"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L83",
+      "clips": [
+        "focus-playlist-range.gif",
+        "focus-playlist-reorder.gif"
+      ]
+    },
+    {
+      "id": "L39",
+      "box": [3840, 540, 452, 358],
+      "color": "6",
+      "title": "Drag a track",
+      "trigger": "The user drops a row between two tracks.",
+      "state": "Playlist tracks.",
+      "response": "Rows shift at the insertion line and the player saves the new order.",
+      "check": "Esc before release cancels the move. Releasing afterward must leave playback unchanged.",
+      "keys": "Drag",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L105",
+      "clips": [
+        "focus-playlist-drag.gif",
+        "focus-playlist-cancel.gif"
+      ]
+    },
+    {
+      "id": "L40",
+      "box": [3200, 1080, 452, 358],
+      "color": "2",
+      "title": "Remove playlist tracks",
+      "trigger": "The user presses x in the track list.",
+      "state": "Playlist tracks.",
+      "response": "The marked rows or current copy disappear. Neighbors and the panel edge move together.",
+      "check": "Without marks, the first press reveals a hidden row. A second press removes it.",
+      "keys": "x · Delete · Backspace",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L46",
+      "clips": [
+        "focus-playlist-undo.gif",
+        "focus-playlist-middle.gif",
+        "focus-playlist-reverse.gif",
+        "focus-playlist-block.gif"
+      ]
+    },
+    {
+      "id": "L41",
+      "box": [3840, 1080, 452, 358],
+      "color": "4",
+      "title": "Undo a playlist edit",
+      "trigger": "The user undoes a move or removal with Cmd+Z or Ctrl+Z.",
+      "state": "Playlist tracks.",
+      "response": "Neighbors move apart and the restored row fades into its former position.",
+      "check": "A quick follow-up action continues motion from the current position. Other copies of the track stay put.",
+      "keys": "⌘/Ctrl+Z",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L205",
+      "clips": [
+        "replay-queue-playlist.gif",
+        "focus-playlist-reorder.gif",
+        "focus-playlist-undo.gif",
+        "focus-playlist-middle.gif",
+        "focus-playlist-reverse.gif",
+        "focus-playlist-block.gif"
+      ]
+    },
+    {
+      "id": "playlists-edit",
+      "box": [3200, 540, 452, 358],
+      "color": "5",
+      "text": "### Edit rows\n\nThe user presses `Esc` in the track menu.\n\n**Response**　The menu closes and focus returns to the playlist's tracks."
+    },
+    {
+      "id": "playlists-tile",
+      "box": [640, 1620, 452, 358],
+      "color": "5",
+      "text": "### Cover menu\n\nThe user presses `M` on a playlist cover.\n\n**Response**　The menu offers actions to change the cover, rename the playlist or delete it."
+    },
+    {
+      "id": "L42",
+      "box": [640, 2160, 452, 358],
+      "color": "6",
+      "title": "Choose a custom cover",
+      "trigger": "The user chooses Choose cover and selects a JPEG or PNG.",
+      "state": "Playlist grid.",
+      "response": "The player saves a copy up to 8 MiB and 4096 pixels per side.",
+      "check": "Does the player enforce both limits? Canceling keeps the old cover.",
+      "keys": "M",
+      "commands": [
+        "context-menu"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/artwork.rs#L79",
+      "clips": [
+        "focus-playlist-cover-menu.gif"
+      ]
+    },
+    {
+      "id": "L43",
+      "box": [640, 2700, 452, 358],
+      "color": "4",
+      "title": "Restore the original cover",
+      "trigger": "The user chooses Remove custom cover.",
+      "state": "Playlist cover.",
+      "response": "The plugin image or album collage returns. The removal option disappears.",
+      "check": "Only a custom cover offers the removal option.",
+      "commands": [
+        "context-menu"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L640"
+    },
+    {
+      "id": "L44",
+      "box": [1280, 2160, 452, 358],
+      "color": "6",
+      "title": "Rename a playlist",
+      "trigger": "The user presses r, types a name and confirms.",
+      "state": "Playlist grid.",
+      "response": "The existing name starts selected. Typing replaces it. Enter updates the label below the cover.",
+      "check": "Esc cancels the edit.",
+      "keys": "r → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L189",
+      "clips": [
+        "focus-playlist-rename.gif"
+      ]
+    },
+    {
+      "id": "L45",
+      "box": [1280, 2700, 452, 358],
+      "color": "2",
+      "title": "Delete a playlist",
+      "trigger": "The user presses Shift+D. Cancel has focus.",
+      "state": "Playlist grid.",
+      "response": "Enter cancels. Selecting Delete and pressing Enter removes the tile. The queue and files remain.",
+      "check": "Tab or → selects Delete. The left arrow selects Cancel. Esc closes the dialog from either button. After deletion and restart, the previous queue is paused.",
+      "keys": "Shift+D · Tab or → · Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L239",
+      "clips": [
+        "focus-playlist-delete.gif"
+      ]
+    },
+    {
+      "id": "playlists-motion",
+      "box": [878, -713, 520, 270],
+      "color": "6",
+      "text": "### Motion · L40\n\nThe user removes the first copy and undoes the change. The headings stay separate.\n\n[Watch](media:focus-playlist-undo.gif)"
+    },
+    {
+      "id": "playlists-preview",
+      "box": [1570, -735, 600, 314],
+      "clip": "focus-playlist-undo.gif"
+    },
+    {
+      "id": "playlists-clip-focus-order-drag",
+      "box": [-2560, 2700, 452, 358],
+      "clip": "focus-order-drag.gif"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-range",
+      "box": [2560, 0, 452, 358],
+      "clip": "focus-playlist-range.gif"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-reverse",
+      "box": [3200, 1620, 452, 358],
+      "clip": "focus-playlist-reverse.gif"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-delete",
+      "box": [1920, 2700, 452, 358],
+      "clip": "focus-playlist-delete.gif"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-open",
+      "box": [1920, 1080, 452, 358],
+      "clip": "focus-playlist-open.gif"
+    }
+  ],
+  "edges": [
+    {
+      "id": "playlists-enter",
+      "fromNode": "playlists",
+      "toNode": "playlists-start",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "4"
+    },
+    {
+      "id": "e-playlists-start-L01",
+      "fromNode": "playlists-start",
+      "toNode": "L01",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "v"
+    },
+    {
+      "id": "e-L01-L02",
+      "fromNode": "L01",
+      "toNode": "L02",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "v"
+    },
+    {
+      "id": "e-L01-L03",
+      "fromNode": "L01",
+      "toNode": "L03",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-L02-L03",
+      "fromNode": "L02",
+      "toNode": "L03",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-L03-L04",
+      "fromNode": "L03",
+      "toNode": "L04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "v"
+    },
+    {
+      "id": "e-L04-playlists-marks",
+      "fromNode": "L04",
+      "toNode": "playlists-marks",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Marked"
+    },
+    {
+      "id": "e-L03-L05",
+      "fromNode": "L03",
+      "toNode": "L05",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "V → ↑ ↓"
+    },
+    {
+      "id": "e-L05-L06",
+      "fromNode": "L05",
+      "toNode": "L06",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "V"
+    },
+    {
+      "id": "e-L06-L07",
+      "fromNode": "L06",
+      "toNode": "L07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "gt"
+    },
+    {
+      "id": "e-L07-playlists-marks",
+      "fromNode": "L07",
+      "toNode": "playlists-marks",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Marked"
+    },
+    {
+      "id": "e-playlists-marks-L09",
+      "fromNode": "playlists-marks",
+      "toNode": "L09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Esc"
+    },
+    {
+      "id": "e-L09-playlists-start",
+      "fromNode": "L09",
+      "toNode": "playlists-start",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Again",
+      "color": "5"
+    },
+    {
+      "id": "e-playlists-marks-L08",
+      "fromNode": "playlists-marks",
+      "toNode": "L08",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Right click"
+    },
+    {
+      "id": "e-playlists-marks-L10",
+      "fromNode": "playlists-marks",
+      "toNode": "L10",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Shift+Space"
+    },
+    {
+      "id": "e-L10-L11",
+      "fromNode": "L10",
+      "toNode": "L11",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "j"
+    },
+    {
+      "id": "e-L11-L12",
+      "fromNode": "L11",
+      "toNode": "L12",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Hover"
+    },
+    {
+      "id": "e-L12-L14",
+      "fromNode": "L12",
+      "toNode": "L14",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Drag"
+    },
+    {
+      "id": "e-L11-L13",
+      "fromNode": "L11",
+      "toNode": "L13",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Shift+↑"
+    },
+    {
+      "id": "e-L12-L15",
+      "fromNode": "L12",
+      "toNode": "L15",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "2",
+      "label": "x"
+    },
+    {
+      "id": "e-L13-playlists-ready",
+      "fromNode": "L13",
+      "toNode": "playlists-ready",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Esc"
+    },
+    {
+      "id": "e-L14-L13",
+      "fromNode": "L14",
+      "toNode": "L13",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Keys",
+      "color": "6"
+    },
+    {
+      "id": "e-L10-playlists-ready",
+      "fromNode": "L10",
+      "toNode": "playlists-ready",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Esc",
+      "color": "5"
+    },
+    {
+      "id": "e-playlists-ready-L16",
+      "fromNode": "playlists-ready",
+      "toNode": "L16",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "p"
+    },
+    {
+      "id": "e-playlists-ready-L17",
+      "fromNode": "playlists-ready",
+      "toNode": "L17",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "i"
+    },
+    {
+      "id": "e-playlists-ready-L18",
+      "fromNode": "playlists-ready",
+      "toNode": "L18",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "a"
+    },
+    {
+      "id": "e-playlists-ready-L19",
+      "fromNode": "playlists-ready",
+      "toNode": "L19",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Save",
+      "color": "5"
+    },
+    {
+      "id": "e-L08-L19",
+      "fromNode": "L08",
+      "toNode": "L19",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "P"
+    },
+    {
+      "id": "e-L19-L20",
+      "fromNode": "L19",
+      "toNode": "L20",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "↑ ↓ → Enter"
+    },
+    {
+      "id": "e-L19-L21",
+      "fromNode": "L19",
+      "toNode": "L21",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "New"
+    },
+    {
+      "id": "e-L19-L23",
+      "fromNode": "L19",
+      "toNode": "L23",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Smart"
+    },
+    {
+      "id": "e-L23-L24",
+      "fromNode": "L23",
+      "toNode": "L24",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Check"
+    },
+    {
+      "id": "e-L24-L25",
+      "fromNode": "L24",
+      "toNode": "L25",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Save"
+    },
+    {
+      "id": "e-playlists-start-L22",
+      "fromNode": "playlists-start",
+      "toNode": "L22",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": ",n"
+    },
+    {
+      "id": "e-L22-L26",
+      "fromNode": "L22",
+      "toNode": "L26",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "gs"
+    },
+    {
+      "id": "e-playlists-start-L26",
+      "fromNode": "playlists-start",
+      "toNode": "L26",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Ready",
+      "color": "5"
+    },
+    {
+      "id": "e-L26-L27",
+      "fromNode": "L26",
+      "toNode": "L27",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-L27-L29",
+      "fromNode": "L27",
+      "toNode": "L29",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Adjacent"
+    },
+    {
+      "id": "e-L29-L28",
+      "fromNode": "L29",
+      "toNode": "L28",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Tracks",
+      "color": "5"
+    },
+    {
+      "id": "e-L27-L28",
+      "fromNode": "L27",
+      "toNode": "L28",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "j"
+    },
+    {
+      "id": "e-L28-L32",
+      "fromNode": "L28",
+      "toNode": "L32",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "gca"
+    },
+    {
+      "id": "e-L32-L29",
+      "fromNode": "L32",
+      "toNode": "L29",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "gb",
+      "color": "5"
+    },
+    {
+      "id": "e-L27-L30",
+      "fromNode": "L27",
+      "toNode": "L30",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "/"
+    },
+    {
+      "id": "e-L30-L31",
+      "fromNode": "L30",
+      "toNode": "L31",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "Esc"
+    },
+    {
+      "id": "e-L31-L26",
+      "fromNode": "L31",
+      "toNode": "L26",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Grid",
+      "color": "5"
+    },
+    {
+      "id": "e-L28-L37",
+      "fromNode": "L28",
+      "toNode": "L37",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "M"
+    },
+    {
+      "id": "e-L28-L34",
+      "fromNode": "L28",
+      "toNode": "L34",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-L30-L36",
+      "fromNode": "L30",
+      "toNode": "L36",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "i or a",
+      "color": "4"
+    },
+    {
+      "id": "e-L30-L35",
+      "fromNode": "L30",
+      "toNode": "L35",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "p",
+      "color": "4"
+    },
+    {
+      "id": "e-L35-L33",
+      "fromNode": "L35",
+      "toNode": "L33",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "gp"
+    },
+    {
+      "id": "e-L34-L33",
+      "fromNode": "L34",
+      "toNode": "L33",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "gp"
+    },
+    {
+      "id": "e-L33-L40",
+      "fromNode": "L33",
+      "toNode": "L40",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Delete",
+      "color": "2"
+    },
+    {
+      "id": "e-L37-playlists-edit",
+      "fromNode": "L37",
+      "toNode": "playlists-edit",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Esc"
+    },
+    {
+      "id": "e-playlists-edit-L38",
+      "fromNode": "playlists-edit",
+      "toNode": "L38",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "6",
+      "label": "Shift+↑↓"
+    },
+    {
+      "id": "e-playlists-edit-L39",
+      "fromNode": "playlists-edit",
+      "toNode": "L39",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Drag"
+    },
+    {
+      "id": "e-playlists-edit-L40",
+      "fromNode": "playlists-edit",
+      "toNode": "L40",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "x"
+    },
+    {
+      "id": "e-L39-L41",
+      "fromNode": "L39",
+      "toNode": "L41",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "⌘/Ctrl+Z"
+    },
+    {
+      "id": "e-L40-L41",
+      "fromNode": "L40",
+      "toNode": "L41",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "⌘/Ctrl+Z"
+    },
+    {
+      "id": "e-L38-L39",
+      "fromNode": "L38",
+      "toNode": "L39",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Mouse",
+      "color": "6"
+    },
+    {
+      "id": "e-L31-playlists-tile",
+      "fromNode": "L31",
+      "toNode": "playlists-tile",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "M"
+    },
+    {
+      "id": "e-L20-playlists-tile",
+      "fromNode": "L20",
+      "toNode": "playlists-tile",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Playlists",
+      "color": "5"
+    },
+    {
+      "id": "e-playlists-tile-L42",
+      "fromNode": "playlists-tile",
+      "toNode": "L42",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "M"
+    },
+    {
+      "id": "e-L42-L43",
+      "fromNode": "L42",
+      "toNode": "L43",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Reset"
+    },
+    {
+      "id": "e-playlists-tile-L44",
+      "fromNode": "playlists-tile",
+      "toNode": "L44",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "r"
+    },
+    {
+      "id": "e-playlists-tile-L45",
+      "fromNode": "playlists-tile",
+      "toNode": "L45",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Delete",
+      "color": "2"
+    },
+    {
+      "id": "playlists-motion-go",
+      "fromNode": "playlists",
+      "fromSide": "right",
+      "toNode": "playlists-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "playlists-motion-see",
+      "fromNode": "playlists-motion",
+      "fromSide": "right",
+      "toNode": "playlists-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "playlists-clip-focus-order-drag-link",
+      "fromNode": "L14",
+      "fromSide": "bottom",
+      "toNode": "playlists-clip-focus-order-drag",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-range-link",
+      "fromNode": "L38",
+      "fromSide": "left",
+      "toNode": "playlists-clip-focus-playlist-range",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-reverse-link",
+      "fromNode": "L40",
+      "fromSide": "bottom",
+      "toNode": "playlists-clip-focus-playlist-reverse",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-delete-link",
+      "fromNode": "L45",
+      "fromSide": "right",
+      "toNode": "playlists-clip-focus-playlist-delete",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-open-link",
+      "fromNode": "L28",
+      "fromSide": "bottom",
+      "toNode": "playlists-clip-focus-playlist-open",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

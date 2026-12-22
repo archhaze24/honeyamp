@@ -1,0 +1,2023 @@
+{
+  "title": "Plugins",
+  "summary": "Catalogs, permissions, installation, updates, rollback and plugin actions.",
+  "nodes": [
+    {
+      "id": "plugins-area-1",
+      "box": [-2595, -28, 2442, 1494],
+      "group": "1   Sources"
+    },
+    {
+      "id": "plugins-area-2",
+      "box": [-35, -28, 2442, 1494],
+      "group": "2   Installed packages"
+    },
+    {
+      "id": "plugins-area-3",
+      "box": [-1315, 1592, 3082, 954],
+      "group": "3   Package checks"
+    },
+    {
+      "id": "plugins-area-4",
+      "box": [-1955, 2672, 3722, 1494],
+      "group": "4   Install and update"
+    },
+    {
+      "id": "plugins-area-5",
+      "box": [-1955, 4832, 2442, 954],
+      "group": "5   Providers"
+    },
+    {
+      "id": "plugins-area-6",
+      "box": [1245, 4292, 1802, 1494],
+      "group": "6   Plugin fields"
+    },
+    {
+      "id": "plugins-area-7",
+      "box": [-1315, 5912, 1802, 1494],
+      "group": "7   Actions"
+    },
+    {
+      "id": "plugins-area-8",
+      "box": [605, 5912, 1802, 1494],
+      "group": "8   Registration and sign-in"
+    },
+    {
+      "id": "plugins",
+      "box": [-238, -767, 900, 270],
+      "color": "6",
+      "header": "plugins"
+    },
+    {
+      "id": "P01",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "title": "Open Plugins",
+      "trigger": "The user chooses Plugins in settings.",
+      "state": "Settings sections.",
+      "response": "Installed appears first. Returning within the same settings session restores the selected tab.",
+      "check": "Does the tab stay selected when the user presses h to move from the list to the sections and then returns?",
+      "keys": "j k · ↑ ↓",
+      "commands": [
+        "settings"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "P02",
+      "box": [-640, 0, 452, 358],
+      "color": "5",
+      "title": "Open the catalog",
+      "trigger": "The user presses ] on Installed.",
+      "state": "Installed plugins.",
+      "response": "The list changes immediately. The highlight moves to Catalog over 180 ms.",
+      "check": "An active search hides the tabs. After the user clears the query, [ goes back.",
+      "keys": "]",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L790",
+      "clips": [
+        "settings-tabs.gif"
+      ]
+    },
+    {
+      "id": "P03",
+      "box": [-1280, 0, 452, 358],
+      "color": "5",
+      "title": "View catalog sources",
+      "trigger": "The user presses ] in the catalog.",
+      "state": "Plugin catalog.",
+      "response": "Sources opens with the button to add a source at the top.",
+      "check": "[ returns to the catalog and l moves focus to the rows.",
+      "keys": "]",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769",
+      "clips": [
+        "settings-tabs.gif"
+      ]
+    },
+    {
+      "id": "P04",
+      "box": [0, 540, 452, 358],
+      "color": "5",
+      "title": "Return to installed plugins",
+      "trigger": "The user presses ] in the sources list.",
+      "state": "Catalog sources.",
+      "response": "Installed packages reappear. Focus stays in the list if it has items.",
+      "check": "Clicking leaves focus on the section. Switching by key from a list keeps focus in a nonempty list.",
+      "keys": "]",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1137",
+      "clips": [
+        "settings-tabs.gif"
+      ]
+    },
+    {
+      "id": "P05",
+      "box": [640, 0, 452, 358],
+      "color": "6",
+      "title": "Search plugins",
+      "trigger": "The user searches settings by name, ID, author or source address.",
+      "state": "Settings sections.",
+      "response": "Matching packages, fields, sources and cached versions appear. The tabs disappear.",
+      "check": "Search hides source removal and file installation. Esc restores the previous page.",
+      "keys": "/",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554",
+      "clips": [
+        "settings-plugin-search.gif"
+      ]
+    },
+    {
+      "id": "P06",
+      "box": [1280, 540, 452, 358],
+      "color": "6",
+      "title": "Review LRCLIB access",
+      "trigger": "The user presses p on LRCLIB.",
+      "state": "Installed plugins.",
+      "response": "The dialog lists the track data sent with a lyrics request. Cancel has focus.",
+      "check": "The LRCLIB settings page opens the same permission. Esc keeps the previous choice.",
+      "keys": "Enter · p",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529",
+      "clips": [
+        "settings-permission.gif",
+        "settings-builtin.gif"
+      ]
+    },
+    {
+      "id": "P07",
+      "box": [1920, 540, 452, 358],
+      "color": "4",
+      "title": "Change LRCLIB access",
+      "trigger": "The user confirms granting or revoking LRCLIB permission.",
+      "state": "LRCLIB permission dialog.",
+      "response": "The dialog closes and the switch slides over 180 ms. The permission applies to this device.",
+      "check": "Blocking global network access prevents new requests. The user can revoke access by pressing r in the list and confirming.",
+      "keys": "→ then Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L135",
+      "see": [
+        "lyrics"
+      ],
+      "clips": [
+        "settings-builtin.gif"
+      ]
+    },
+    {
+      "id": "P08",
+      "box": [1280, 1080, 452, 358],
+      "color": "6",
+      "title": "Review photo requests",
+      "trigger": "The user opens Artist Pictures permissions.",
+      "state": "Installed plugins.",
+      "response": "The dialog rises 9 px over 180 ms and lists the recipients of photo requests.",
+      "check": "The Artist Pictures page opens the same setting. Esc preserves the permission.",
+      "keys": "Enter · p",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554",
+      "clips": [
+        "settings-permission.gif"
+      ]
+    },
+    {
+      "id": "P09",
+      "box": [1920, 1080, 452, 358],
+      "color": "4",
+      "title": "Change photo access",
+      "trigger": "The user confirms granting or revoking Artist Pictures permission.",
+      "state": "Photo permission dialog.",
+      "response": "The switch moves. Revoking permission leaves the cache on disk.",
+      "check": "Requests also require network access and enabled photo display.",
+      "keys": "→ then Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network"
+    },
+    {
+      "id": "P10",
+      "box": [0, 1080, 452, 358],
+      "color": "4",
+      "title": "Open an author's profile",
+      "trigger": "The user presses a on an installed package row.",
+      "state": "Installed plugins.",
+      "response": "If the package provides a link, the default browser opens the author's profile.",
+      "check": "The package supplies author details. Without a link, the player stays open. After checking the profile, the user returns to the player.",
+      "keys": "a",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769",
+      "clips": [
+        "settings-author.gif"
+      ]
+    },
+    {
+      "id": "P11",
+      "box": [-640, 540, 452, 358],
+      "color": "6",
+      "title": "Connect the official catalog",
+      "trigger": "The user clicks the button to connect the official catalog.",
+      "state": "Plugin catalog.",
+      "response": "The player verifies the signature with its built-in key and shows package versions.",
+      "check": "Blocking network access shows an error. Once connected, the button disappears.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529",
+      "clips": [
+        "settings-catalog-error.gif"
+      ]
+    },
+    {
+      "id": "P12",
+      "box": [-1920, 0, 452, 358],
+      "color": "6",
+      "title": "Add a source",
+      "trigger": "The user chooses to add a source.",
+      "state": "Catalog sources.",
+      "response": "The form appears over 180 ms with the cursor in the URL field.",
+      "check": "Esc or Cancel closes the draft.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529",
+      "clips": [
+        "settings-source.gif"
+      ]
+    },
+    {
+      "id": "P13",
+      "box": [-2560, 0, 452, 358],
+      "title": "Enter a catalog URL",
+      "trigger": "The user enters an HTTPS URL for a `.json` file without query parameters and presses Enter.",
+      "state": "New source form.",
+      "response": "The outline moves to the Ed25519 public key field.",
+      "check": "Tab cycles through the fields. The user verifies the key through an independent channel.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L29",
+      "clips": [
+        "settings-source.gif"
+      ]
+    },
+    {
+      "id": "P14",
+      "box": [-2560, 540, 452, 358],
+      "title": "Enter a catalog key",
+      "trigger": "The user enters 64 hexadecimal digits and confirms the connection.",
+      "state": "Catalog key field.",
+      "response": "The form closes. The player fetches the catalog and signature in the background.",
+      "check": "Invalid input or disabled networking keeps the form open. Signature errors appear in the list.",
+      "keys": "Enter → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639",
+      "clips": [
+        "settings-source.gif"
+      ]
+    },
+    {
+      "id": "P15",
+      "box": [-1920, 540, 452, 358],
+      "color": "5",
+      "title": "Check a source for updates",
+      "trigger": "The user checks for updates.",
+      "state": "Catalog sources.",
+      "response": "The label changes without moving the button. The package count updates and the player disables revoked versions.",
+      "check": "An expired catalog blocks package downloads until refresh. Does the player disable versions revoked by this source?",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L135"
+    },
+    {
+      "id": "P16",
+      "box": [-1920, 1080, 452, 358],
+      "color": "6",
+      "title": "Review disconnection",
+      "trigger": "The user chooses to disconnect a source.",
+      "state": "Catalog sources.",
+      "response": "The dialog rises 9 px over 180 ms with focus on Cancel.",
+      "check": "Esc closes the dialog without changes.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529"
+    },
+    {
+      "id": "P17",
+      "box": [-2560, 1080, 452, 358],
+      "color": "2",
+      "title": "Disconnect a source",
+      "trigger": "The user confirms disconnection.",
+      "state": "Catalog disconnection dialog.",
+      "response": "The player disables plugins from this source and their dependents, even offline.",
+      "check": "Reconnecting requires the original URL and key.",
+      "keys": "→ then Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog"
+    },
+    {
+      "id": "P18",
+      "box": [-640, 1620, 452, 358],
+      "color": "6",
+      "title": "Download a package",
+      "trigger": "The user selects a package or update in the catalog.",
+      "state": "Plugin catalog.",
+      "response": "The player checks size, hash, ID, version and platform. Success opens the review card. Failure leaves the list visible.",
+      "check": "Each ID shows the highest available version from an eligible source. What does the list show after a download failure?",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L88"
+    },
+    {
+      "id": "P19",
+      "box": [-1280, 1620, 452, 358],
+      "color": "2",
+      "title": "Search during download",
+      "trigger": "The user presses / during a package download.",
+      "state": "Plugin catalog.",
+      "response": "Focus moves to search. When the download finishes, the card stays out of the way of the field.",
+      "check": "Selecting the package again opens it for review. Download errors may appear in settings.",
+      "keys": "/",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L135",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "plugins-back",
+      "box": [-1280, 1080, 452, 358],
+      "color": "5",
+      "text": "### Return to the catalog\n\nThe user cancels the disconnect and opens Catalog.\n\n**Response**　The source stays connected and its packages remain listed."
+    },
+    {
+      "id": "P20",
+      "box": [640, 1080, 452, 358],
+      "color": "6",
+      "title": "Install from a file",
+      "trigger": "The user clicks the button to install from a file.",
+      "state": "Installed plugins.",
+      "response": "The system file picker opens for a single file.",
+      "check": "Cancel returns to the list without installing anything.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L653"
+    },
+    {
+      "id": "P21",
+      "box": [640, 1620, 452, 358],
+      "title": "Open a local package",
+      "trigger": "The user double-clicks a `.hamp` file in the picker.",
+      "state": "Package file picker.",
+      "response": "The player checks the format and platform, then shows the review card.",
+      "check": "A different source, the installed version or an older version causes an error. Moving to another row may discard the response.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L653",
+      "clips": [
+        "interrupt-package.gif"
+      ]
+    },
+    {
+      "id": "P22",
+      "box": [1280, 1620, 452, 358],
+      "title": "Drop a package",
+      "trigger": "The user drops a `.hamp` file onto an idle player window.",
+      "state": "Main window.",
+      "response": "The player accepts the file even after keyboard input, clears search and shows the review card under Installed.",
+      "check": "An open menu, dialog or busy player blocks drops. One file can wait during setup.",
+      "keys": "Drag and drop",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L617",
+      "clips": [
+        "interrupt-drop.gif"
+      ]
+    },
+    {
+      "id": "P23",
+      "box": [1280, 2160, 452, 358],
+      "title": "Open a package at startup",
+      "trigger": "The user launches honeyamp with a path to a `.hamp` file.",
+      "state": "Desktop.",
+      "response": "The player shows the package review card. On first launch the card waits for setup.",
+      "check": "The user completes or skips the setup wizard. Esc cancels installation.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "clips": [
+        "settings-package.gif",
+        "settings-update.gif"
+      ]
+    },
+    {
+      "id": "P24",
+      "box": [0, 2160, 452, 358],
+      "color": "5",
+      "title": "Read package permissions",
+      "trigger": "The user presses j to scroll a long permission list.",
+      "state": "Package review.",
+      "response": "Each step scrolls 44 px to reveal more permissions and native code warnings.",
+      "check": "Vertical keys scroll overflowing text. Tab, h or l moves focus to the buttons.",
+      "keys": "↑ ↓ · j k · Home · End",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903"
+    },
+    {
+      "id": "P25",
+      "box": [0, 1620, 452, 358],
+      "color": "4",
+      "title": "Check a new package's author",
+      "trigger": "The user selects the author's name on a new package card.",
+      "state": "Package review.",
+      "response": "The author profile opens. One Tab from Cancel reaches Install and the second reaches the author.",
+      "check": "If `author_link` exists, which control has focus before Enter? On Install, Enter installs the package after the countdown.",
+      "keys": "Tab × 2 from Cancel → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639"
+    },
+    {
+      "id": "P26",
+      "box": [-640, 2700, 452, 358],
+      "color": "6",
+      "title": "Install without access",
+      "trigger": "The user clears Allow and enable.",
+      "state": "Package review.",
+      "response": "The check mark and fill fade over 180 ms. The plugin stays disabled after installation.",
+      "check": "Focus starts on Cancel. Space toggles the checkbox. From there, Tab reaches Cancel and another Tab reaches Install. Regular updates omit the checkbox.",
+      "keys": "← from Cancel · Space or Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L307",
+      "clips": [
+        "settings-package.gif"
+      ]
+    },
+    {
+      "id": "P27",
+      "box": [-640, 3240, 452, 358],
+      "color": "4",
+      "title": "Install a package",
+      "trigger": "The user confirms installation after five seconds.",
+      "state": "Package review.",
+      "response": "The dialog closes and the package appears under Installed. Confirmation stays unavailable during the countdown.",
+      "check": "The user presses → from Cancel or Tab twice from the checkbox. Enter during the countdown leaves the package uninstalled.",
+      "keys": "→ or Tab × 2, then Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338",
+      "clips": [
+        "settings-install.gif"
+      ]
+    },
+    {
+      "id": "P28",
+      "box": [-1280, 2160, 452, 358],
+      "color": "2",
+      "title": "Cancel installation",
+      "trigger": "The user presses Esc on the review card.",
+      "state": "Package review.",
+      "response": "The card closes and the previous list returns without installing the package.",
+      "check": "The user can retry by reopening the file or downloading the package again.",
+      "keys": "Esc · Enter on Cancel",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769",
+      "clips": [
+        "interrupt-package.gif"
+      ]
+    },
+    {
+      "id": "P29",
+      "box": [0, 3780, 452, 358],
+      "color": "5",
+      "title": "View plugin details",
+      "trigger": "The user presses Enter on an installed package.",
+      "state": "Installed plugins.",
+      "response": "The card appears over 180 ms with focus on Close. Available actions depend on package state.",
+      "check": "Esc or Close returns to the list. Viewing the card leaves permissions unchanged.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L160",
+      "clips": [
+        "settings-install.gif",
+        "settings-technical.gif"
+      ]
+    },
+    {
+      "id": "P30",
+      "box": [-640, 3780, 452, 358],
+      "title": "Expand technical details",
+      "trigger": "The user expands technical details on the card.",
+      "state": "Plugin details.",
+      "response": "The arrow rotates 90 degrees over 220 ms. The section shows ID, runtime, license and addresses.",
+      "check": "Activating the control again collapses the section from its current height. Esc closes the card.",
+      "keys": "Shift+Tab → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L334",
+      "clips": [
+        "settings-install.gif",
+        "settings-technical.gif"
+      ]
+    },
+    {
+      "id": "P31",
+      "box": [0, 4320, 452, 358],
+      "color": "6",
+      "title": "Review permissions before enabling",
+      "trigger": "The user clicks Enable on a disabled plugin's card.",
+      "state": "Plugin details.",
+      "response": "Permissions replace the action list. Focus moves to Cancel.",
+      "check": "Only disabled packages offer Enable. Esc restores focus to that button.",
+      "keys": "Tab → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639",
+      "clips": [
+        "settings-enable.gif"
+      ]
+    },
+    {
+      "id": "P32",
+      "box": [0, 4860, 452, 358],
+      "color": "4",
+      "title": "Enable a plugin",
+      "trigger": "The user chooses Allow and enable.",
+      "state": "Enable confirmation.",
+      "response": "The player checks the version and dependencies. The indicator changes color and plugin commands become available.",
+      "check": "A changed package needs another review. The user may need to sign in again.",
+      "keys": "→ then Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338",
+      "clips": [
+        "settings-enable.gif"
+      ]
+    },
+    {
+      "id": "P33",
+      "box": [-1280, 3780, 452, 358],
+      "color": "6",
+      "title": "Review dependent plugins",
+      "trigger": "The user clicks Disable on an enabled plugin's card.",
+      "state": "Plugin details.",
+      "response": "The player lists plugins that would lose a required provider.",
+      "check": "Only enabled packages offer Disable. Esc returns to the card without changes.",
+      "keys": "Tab → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L257",
+      "clips": [
+        "settings-disable.gif"
+      ]
+    },
+    {
+      "id": "P34",
+      "box": [-1280, 4320, 452, 358],
+      "color": "2",
+      "title": "Disable a plugin",
+      "trigger": "The user confirms disabling the plugin.",
+      "state": "Disable confirmation.",
+      "response": "The player disables the package and dependent plugins and revokes access to sign-in data.",
+      "check": "The local library replaces the selected service. Enabling the plugin restores the selection unless the user changed it.",
+      "keys": "→ then Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338",
+      "clips": [
+        "settings-disable.gif"
+      ]
+    },
+    {
+      "id": "P35",
+      "box": [-1920, 3780, 452, 358],
+      "color": "6",
+      "title": "Review removal",
+      "trigger": "The user clicks Remove on a plugin card.",
+      "state": "Plugin details.",
+      "response": "The dialog warns about losing settings and data. For Playlist Rules it explains how to preserve rules. Esc returns to Remove.",
+      "check": "Does the dialog show the name, version and consequences of removal? Canceling keeps an enabled package active.",
+      "keys": "Tab → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L160",
+      "clips": [
+        "settings-remove.gif"
+      ]
+    },
+    {
+      "id": "P36",
+      "box": [-1920, 4320, 452, 358],
+      "color": "2",
+      "title": "Remove a package",
+      "trigger": "The user confirms removal.",
+      "state": "Removal confirmation.",
+      "response": "The player removes both package versions, settings and data. Playlist Rules loses any rules still awaiting migration.",
+      "check": "The user reinstalls the package after migrating only one of two playlists. Only migrated rules return. Both song lists remain.",
+      "keys": "→ then Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338"
+    },
+    {
+      "id": "P37",
+      "box": [640, 2700, 452, 358],
+      "color": "6",
+      "title": "Transfer an account",
+      "trigger": "The user checks the transfer box for a local Wasm update.",
+      "state": "Package review.",
+      "response": "The check mark appears over 180 ms. Transfer requires an enabled package with a compatible registration.",
+      "check": "Clearing the checkbox cancels transfer. Catalog updates omit the choice.",
+      "keys": "Enter · Space",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L214"
+    },
+    {
+      "id": "P38",
+      "box": [640, 3240, 452, 358],
+      "color": "4",
+      "title": "Update a package",
+      "trigger": "The user clicks Update after the five-second countdown.",
+      "state": "Package review.",
+      "response": "An account transfer enables the package. Otherwise the user enables it again. In-place updates preserve package data.",
+      "check": "Esc before confirmation keeps the old version. After enabling Playlist Rules 1.2.0, the user opens and saves each older smart playlist. Only saved rules refresh playlists after a scan.",
+      "keys": "Tab → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
+      "clips": [
+        "settings-update.gif"
+      ]
+    },
+    {
+      "id": "P39",
+      "box": [640, 3780, 452, 358],
+      "color": "6",
+      "title": "Review a rollback",
+      "trigger": "The user chooses to restore the previous version.",
+      "state": "Plugin details.",
+      "response": "The dialog shows the current and previous versions. Revoked versions cannot be restored.",
+      "check": "The button requires an available previous version. Does catalog revocation block rollback? Esc cancels.",
+      "keys": "Tab → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L160",
+      "clips": [
+        "settings-rollback.gif"
+      ]
+    },
+    {
+      "id": "P40",
+      "box": [640, 4320, 452, 358],
+      "color": "2",
+      "title": "Restore a previous version",
+      "trigger": "The user confirms the displayed version.",
+      "state": "Rollback confirmation.",
+      "response": "The player restores the package and leaves it disabled. The user must enable it and sign in again.",
+      "check": "Incompatible settings do not carry over.",
+      "keys": "→ then Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338",
+      "clips": [
+        "settings-rollback.gif"
+      ]
+    },
+    {
+      "id": "P41",
+      "box": [1280, 3240, 452, 358],
+      "color": "4",
+      "title": "Keep focus during updates",
+      "trigger": "The user focuses search or a plugin field during an update.",
+      "state": "Installed plugins.",
+      "response": "Focus stays in the same field when the list refreshes. If the section disappears, Plugins opens.",
+      "check": "Which section opens if the current one disappears? Do any errors appear in settings?",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L453",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "P42",
+      "box": [-1280, 5400, 452, 358],
+      "color": "5",
+      "title": "Open the provider menu",
+      "trigger": "The user presses Enter on a provider value.",
+      "state": "Installed plugins.",
+      "response": "The menu opens over 180 ms and lists the default option and compatible enabled plugins.",
+      "check": "A row requires an available interface or a saved choice. The player skips `honeyamp.playback`.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339",
+      "clips": [
+        "settings-provider.gif"
+      ]
+    },
+    {
+      "id": "P43",
+      "box": [-1920, 5400, 452, 358],
+      "color": "4",
+      "title": "Choose a provider",
+      "trigger": "The user selects a provider with the arrow keys and presses Enter.",
+      "state": "Provider menu.",
+      "response": "The menu closes and the player saves the choice for that interface.",
+      "check": "Esc cancels selection. Disabling the provider shows its status in the row.",
+      "keys": "↑ ↓ → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509",
+      "see": [
+        "service"
+      ],
+      "clips": [
+        "settings-provider.gif"
+      ]
+    },
+    {
+      "id": "P44",
+      "box": [-1920, 5940, 452, 358],
+      "color": "2",
+      "title": "Reset a provider",
+      "trigger": "The user presses r on a provider row.",
+      "state": "Installed plugins.",
+      "response": "Music returns to the local library. Controls, lyrics and photos revert to built-in providers.",
+      "check": "Reset also works for an unavailable provider. The user reopens the menu to choose another.",
+      "keys": "r",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L239",
+      "see": [
+        "library"
+      ],
+      "clips": [
+        "settings-provider.gif"
+      ]
+    },
+    {
+      "id": "P45",
+      "box": [1280, 4860, 452, 358],
+      "color": "5",
+      "title": "Open plugin settings",
+      "trigger": "The user selects a plugin name in the section list.",
+      "state": "Settings sections.",
+      "response": "Fields from the package description appear over 245 ms. The plugin's own settings remain available while disabled.",
+      "check": "The section stays hidden if the plugin has neither fields nor personal registration.",
+      "keys": "j · k",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339",
+      "clips": [
+        "settings-plugin-field.gif"
+      ]
+    },
+    {
+      "id": "P46",
+      "box": [1920, 4320, 452, 358],
+      "title": "Toggle a setting",
+      "trigger": "The user presses Enter on a plugin switch.",
+      "state": "Plugin settings.",
+      "response": "The switch slides 14 px over 180 ms. The player saves the value for this package.",
+      "check": "Saving may temporarily block further edits. The r key restores the default.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339"
+    },
+    {
+      "id": "P47",
+      "box": [2560, 4320, 452, 358],
+      "title": "Choose a setting value",
+      "trigger": "The user selects a value in a setting's menu.",
+      "state": "Plugin settings.",
+      "response": "The menu closes and the player checks the choice against the package's allowed values.",
+      "check": "Esc closes the menu without changes. A package change prevents the save.",
+      "keys": "↑ ↓ → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L494",
+      "clips": [
+        "settings-plugin-field.gif"
+      ]
+    },
+    {
+      "id": "P48",
+      "box": [2560, 4860, 452, 358],
+      "title": "Edit a number",
+      "trigger": "The user enters an integer in a plugin field and presses Tab.",
+      "state": "Plugin settings.",
+      "response": "The player checks the type and range. Invalid input keeps the field open.",
+      "check": "The user corrects the number or presses Esc.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509"
+    },
+    {
+      "id": "P49",
+      "box": [1920, 5400, 452, 358],
+      "title": "Edit text",
+      "trigger": "The user edits a plugin string and presses Enter.",
+      "state": "Plugin settings.",
+      "response": "The player checks string constraints and saves the value separately from `config.toml`.",
+      "check": "Esc cancels input. The r key removes the override and restores the default.",
+      "keys": "Enter → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509"
+    },
+    {
+      "id": "P50",
+      "box": [2560, 5400, 452, 358],
+      "title": "Choose a file or folder",
+      "trigger": "The user presses p on a path field and chooses a file or folder.",
+      "state": "Plugin settings.",
+      "response": "The player validates the path as it would typed input. A package change invalidates the result.",
+      "check": "Only fields with a path picker support this action. Canceling preserves the text.",
+      "keys": "p",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L38"
+    },
+    {
+      "id": "P51",
+      "box": [1280, 5940, 452, 358],
+      "color": "5",
+      "title": "Register an OAuth app",
+      "trigger": "The user chooses OAuth app for an enabled plugin without a `client_id`.",
+      "state": "Plugin settings.",
+      "response": "A form showing the token endpoint appears over 180 ms with the cursor in the ID field.",
+      "check": "Is the form available for an enabled plugin without its own `client_id`? Esc closes the form.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529"
+    },
+    {
+      "id": "P52",
+      "box": [1920, 5940, 452, 358],
+      "title": "Enter app details",
+      "trigger": "The user verifies the endpoint and enters the ID and any required secret.",
+      "state": "App registration.",
+      "response": "The form masks secret input. Enter moves the outline between fields and then to Apply.",
+      "check": "Tab changes fields. Esc cancels and also closes settings if the player opened them for sign-in.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903"
+    },
+    {
+      "id": "P53",
+      "box": [1920, 6480, 452, 358],
+      "color": "4",
+      "title": "Save registration",
+      "trigger": "The user clicks Apply on the registration form.",
+      "state": "Registration confirmation.",
+      "response": "The player saves the registration. Sign-in resumes only if it opened the form. Replacing details ends the session.",
+      "check": "Saving from settings alone leaves sign-in idle. Errors keep the form open. Disabled or changed packages receive no registration.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639"
+    },
+    {
+      "id": "P54",
+      "box": [640, 6480, 452, 358],
+      "color": "6",
+      "title": "Sign in to a plugin",
+      "trigger": "The user selects the connected plugin's sign-in command in the palette.",
+      "state": "Command palette.",
+      "response": "The player checks the session. Unavailable storage shows an error. Otherwise a registration form, browser or code dialog opens.",
+      "check": "For device codes, Enter copies the code and another Enter opens the browser. Esc cancels the code request.",
+      "keys": "Enter",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
+      "clips": [
+        "account-device.gif"
+      ]
+    },
+    {
+      "id": "P55",
+      "box": [1280, 7020, 452, 358],
+      "color": "2",
+      "title": "Sign out of a plugin",
+      "trigger": "The user selects the plugin's sign-out command in the palette.",
+      "state": "Command palette.",
+      "response": "The player cancels pending sign-in and removes tokens while retaining app registration.",
+      "check": "The user revokes service access in the service's own settings. Disabling the package also revokes local registration.",
+      "keys": "Enter",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in"
+    },
+    {
+      "id": "P56",
+      "box": [0, 5940, 452, 358],
+      "color": "5",
+      "title": "Find a plugin command",
+      "trigger": "The user types `:plugin` followed by a space.",
+      "state": "Command palette.",
+      "response": "The list shows plugin names. The selected row shows the full command.",
+      "check": "When short names clash, the user enters `plugin ID ACTION`. Esc closes the palette.",
+      "keys": ":plugin",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
+      "see": [
+        "automation"
+      ],
+      "clips": [
+        "settings-plugin-action.gif"
+      ]
+    },
+    {
+      "id": "P57",
+      "box": [-640, 5940, 452, 358],
+      "color": "4",
+      "title": "Run a plugin command",
+      "trigger": "The user presses Enter on a plugin action.",
+      "state": "Action list.",
+      "response": "The response message appears in the main window. With eight actions running, the player rejects new ones.",
+      "check": "Shortcuts require the full name. What happens when the user starts a ninth concurrent action?",
+      "keys": "Enter",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L851",
+      "clips": [
+        "settings-plugin-action.gif"
+      ]
+    },
+    {
+      "id": "P58",
+      "box": [-1280, 6480, 452, 358],
+      "color": "6",
+      "title": "Act on music",
+      "trigger": "The user selects a plugin action in an album or track context menu.",
+      "state": "Album or track.",
+      "response": "The plugin receives the selected item. The menu shows only applicable actions that are idle.",
+      "check": "If the package changed after the menu opened, the user repeats the selection.",
+      "keys": "Right click → Enter",
+      "commands": [
+        "context-menu",
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L438",
+      "see": [
+        "library"
+      ]
+    },
+    {
+      "id": "P59",
+      "box": [-640, 6480, 452, 358],
+      "color": "4",
+      "title": "Run a service action",
+      "trigger": "The user selects an action in the active service's item menu.",
+      "state": "Service item.",
+      "response": "After the response, the like and available actions change or an allowed link opens.",
+      "check": "The action requires a selected item in the active service. The player rejects undeclared links.",
+      "keys": "Enter",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L827",
+      "see": [
+        "service"
+      ]
+    },
+    {
+      "id": "P60",
+      "box": [0, 6480, 452, 358],
+      "color": "6",
+      "title": "Start a background task",
+      "trigger": "The user selects a background task in the palette.",
+      "state": "Action list.",
+      "response": "The command label changes. An indicator appears if the plugin reports progress.",
+      "check": "Actions restricted by item type require a compatible selection first.",
+      "keys": "Enter",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L467"
+    },
+    {
+      "id": "P61",
+      "box": [0, 7020, 452, 358],
+      "color": "2",
+      "title": "Stop a task",
+      "trigger": "The user clicks the active task indicator.",
+      "state": "Plugin task.",
+      "response": "The player requests cancellation. The indicator disappears when the task ends.",
+      "check": "Calling the action after completion starts a new task.",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L467"
+    },
+    {
+      "id": "P62",
+      "box": [-640, 7020, 452, 358],
+      "color": "4",
+      "title": "Use a plugin panel",
+      "trigger": "The user switches to a plugin panel and presses its control keys.",
+      "state": "Plugin task.",
+      "response": "The plugin supplies frames and sound. Esc closes the panel.",
+      "check": "Behavior on focus loss depends on the plugin.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels"
+    },
+    {
+      "id": "plugins-built",
+      "box": [640, 540, 452, 358],
+      "color": "5",
+      "text": "### Built-in permissions\n\nThe user selects LRCLIB or Artist Pictures under Installed.\n\n**Response**　The row shows the module's access status."
+    },
+    {
+      "id": "plugins-network",
+      "box": [-1280, 540, 452, 358],
+      "color": "1",
+      "text": "### Network disabled\n\nThe global network setting blocks catalog downloads.\n\n**Response**　Settings shows an error. The user can retry after enabling network access.\n\n[[settings.canvas|Settings]]"
+    },
+    {
+      "id": "plugins-versions",
+      "box": [-640, 1080, 452, 358],
+      "color": "5",
+      "text": "### Catalog versions\n\nThe user opens the catalog after refreshing sources.\n\n**Response**　Each ID shows its latest available version. Downloads stop when the catalog expires."
+    },
+    {
+      "id": "plugins-local",
+      "box": [640, 2160, 452, 358],
+      "color": "5",
+      "text": "### Local file checks\n\nThe player checks the package format and platform.\n\n**Response**　A valid package opens in a card. Installing an older version produces an error."
+    },
+    {
+      "id": "plugins-review",
+      "box": [-640, 2160, 452, 358],
+      "color": "5",
+      "text": "### Download checks\n\nThe package passes version, size, hash, ID and platform checks.\n\n**Response**　The card rises 9 px over 180 ms and shows the package and requested permissions."
+    },
+    {
+      "id": "plugins-confirm",
+      "box": [0, 2700, 452, 358],
+      "color": "5",
+      "text": "### Install type\n\nThe player checks for an installed package with this ID.\n\n**Response**　New packages show an enable checkbox. Local updates may allow account migration."
+    },
+    {
+      "id": "plugins-packages",
+      "box": [0, 3240, 452, 358],
+      "color": "5",
+      "text": "### Package list\n\nThe install or update completes.\n\n**Response**　The package appears under Installed. Its state depends on the permissions granted."
+    },
+    {
+      "id": "plugins-manage",
+      "box": [-1280, 3240, 452, 358],
+      "color": "5",
+      "text": "### Package actions\n\nThe user opens an installed plugin's card.\n\n**Response**　The card offers removal. Enabled plugins also have a disable button."
+    },
+    {
+      "id": "plugins-setup",
+      "box": [0, 5400, 452, 358],
+      "color": "5",
+      "text": "### Enabled plugin\n\nThe player verifies dependencies during activation.\n\n**Response**　The plugin appears in compatible provider menus. The palette lists its commands."
+    },
+    {
+      "id": "plugins-fields",
+      "box": [1920, 4860, 452, 358],
+      "color": "5",
+      "text": "### Field type\n\nThe user selects a row in the plugin section.\n\n**Response**　The field definition determines whether the row shows a toggle, menu, number editor or text editor."
+    },
+    {
+      "id": "plugins-login",
+      "box": [1280, 6480, 452, 358],
+      "color": "4",
+      "text": "### Device code\n\nThe user presses `Enter` twice in the code dialog.\n\n**Response**　The first press copies the code. The second opens the browser. `Esc` cancels the request.\n\n[[yandex.canvas|Yandex Music]]"
+    },
+    {
+      "id": "plugins-motion",
+      "box": [878, -713, 520, 270],
+      "color": "6",
+      "text": "### Motion · P27\n\nThe user installs the plugin without granting permissions and expands the technical details.\n\n[Watch](media:settings-install.gif)"
+    },
+    {
+      "id": "plugins-preview",
+      "box": [1570, -735, 600, 314],
+      "clip": "settings-install.gif"
+    },
+    {
+      "id": "plugins-clip-settings-update",
+      "box": [1920, 2160, 452, 358],
+      "clip": "settings-update.gif"
+    },
+    {
+      "id": "plugins-clip-settings-source",
+      "box": [-3200, 0, 452, 358],
+      "clip": "settings-source.gif"
+    },
+    {
+      "id": "plugins-clip-settings-plugin-search",
+      "box": [1280, 0, 452, 358],
+      "clip": "settings-plugin-search.gif"
+    },
+    {
+      "id": "plugins-clip-settings-rollback",
+      "box": [1280, 3780, 452, 358],
+      "clip": "settings-rollback.gif"
+    },
+    {
+      "id": "plugins-clip-settings-provider",
+      "box": [-1280, 4860, 452, 358],
+      "clip": "settings-provider.gif"
+    },
+    {
+      "id": "plugins-clip-settings-builtin",
+      "box": [2560, 540, 452, 358],
+      "clip": "settings-builtin.gif"
+    },
+    {
+      "id": "plugins-clip-settings-enable",
+      "box": [-640, 4320, 452, 358],
+      "clip": "settings-enable.gif"
+    },
+    {
+      "id": "plugins-clip-settings-package",
+      "box": [-1280, 2700, 452, 358],
+      "clip": "settings-package.gif"
+    },
+    {
+      "id": "plugins-clip-account-device",
+      "box": [640, 7020, 452, 358],
+      "clip": "account-device.gif"
+    }
+  ],
+  "edges": [
+    {
+      "id": "plugins-enter",
+      "fromNode": "plugins",
+      "toNode": "P01",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "6"
+    },
+    {
+      "id": "e-P01-P02",
+      "fromNode": "P01",
+      "toNode": "P02",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "]"
+    },
+    {
+      "id": "e-P02-P03",
+      "fromNode": "P02",
+      "toNode": "P03",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "]"
+    },
+    {
+      "id": "e-P03-P12",
+      "fromNode": "P03",
+      "toNode": "P12",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P12-P13",
+      "fromNode": "P12",
+      "toNode": "P13",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P13-P14",
+      "fromNode": "P13",
+      "toNode": "P14",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P14-P15",
+      "fromNode": "P14",
+      "toNode": "P15",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P03-P15",
+      "fromNode": "P03",
+      "toNode": "P15",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P15-P16",
+      "fromNode": "P15",
+      "toNode": "P16",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P16-P17",
+      "fromNode": "P16",
+      "toNode": "P17",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P16-plugins-back",
+      "fromNode": "P16",
+      "toNode": "plugins-back",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-P01-P04",
+      "fromNode": "P01",
+      "toNode": "P04",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "]"
+    },
+    {
+      "id": "e-P04-P10",
+      "fromNode": "P04",
+      "toNode": "P10",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "a"
+    },
+    {
+      "id": "e-P01-P05",
+      "fromNode": "P01",
+      "toNode": "P05",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "/"
+    },
+    {
+      "id": "e-P05-P01",
+      "fromNode": "P05",
+      "toNode": "P01",
+      "fromSide": "top",
+      "toSide": "top",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-P04-plugins-built",
+      "fromNode": "P04",
+      "toNode": "plugins-built",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Select"
+    },
+    {
+      "id": "e-plugins-built-P06",
+      "fromNode": "plugins-built",
+      "toNode": "P06",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P06-P07",
+      "fromNode": "P06",
+      "toNode": "P07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P06-P08",
+      "fromNode": "P06",
+      "toNode": "P08",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P08-P09",
+      "fromNode": "P08",
+      "toNode": "P09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P02-P11",
+      "fromNode": "P02",
+      "toNode": "P11",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P11-plugins-versions",
+      "fromNode": "P11",
+      "toNode": "plugins-versions",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Loaded"
+    },
+    {
+      "id": "e-plugins-versions-P18",
+      "fromNode": "plugins-versions",
+      "toNode": "P18",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P11-plugins-network",
+      "fromNode": "P11",
+      "toNode": "plugins-network",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Offline",
+      "color": "1"
+    },
+    {
+      "id": "e-plugins-network-P03",
+      "fromNode": "plugins-network",
+      "toNode": "P03",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "]"
+    },
+    {
+      "id": "e-plugins-back-plugins-versions",
+      "fromNode": "plugins-back",
+      "toNode": "plugins-versions",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Catalog"
+    },
+    {
+      "id": "e-P18-P19",
+      "fromNode": "P18",
+      "toNode": "P19",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "/"
+    },
+    {
+      "id": "e-P18-plugins-review",
+      "fromNode": "P18",
+      "toNode": "plugins-review",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Downloaded"
+    },
+    {
+      "id": "e-plugins-review-P24",
+      "fromNode": "plugins-review",
+      "toNode": "P24",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-plugins-review-P28",
+      "fromNode": "plugins-review",
+      "toNode": "P28",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "Esc"
+    },
+    {
+      "id": "e-P28-P19",
+      "fromNode": "P28",
+      "toNode": "P19",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Search",
+      "color": "2"
+    },
+    {
+      "id": "e-plugins-built-P20",
+      "fromNode": "plugins-built",
+      "toNode": "P20",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P20-P21",
+      "fromNode": "P20",
+      "toNode": "P21",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P21-plugins-local",
+      "fromNode": "P21",
+      "toNode": "plugins-local",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-plugins-local-P24",
+      "fromNode": "plugins-local",
+      "toNode": "P24",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-P20-P22",
+      "fromNode": "P20",
+      "toNode": "P22",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "OS window",
+      "color": "5"
+    },
+    {
+      "id": "e-P22-P23",
+      "fromNode": "P22",
+      "toNode": "P23",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Or",
+      "color": "5"
+    },
+    {
+      "id": "e-P22-plugins-local",
+      "fromNode": "P22",
+      "toNode": "plugins-local",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Release"
+    },
+    {
+      "id": "e-P23-plugins-local",
+      "fromNode": "P23",
+      "toNode": "plugins-local",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Start"
+    },
+    {
+      "id": "e-P24-P25",
+      "fromNode": "P24",
+      "toNode": "P25",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Author"
+    },
+    {
+      "id": "e-P24-plugins-confirm",
+      "fromNode": "P24",
+      "toNode": "plugins-confirm",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Match ID"
+    },
+    {
+      "id": "e-plugins-confirm-P26",
+      "fromNode": "plugins-confirm",
+      "toNode": "P26",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Space"
+    },
+    {
+      "id": "e-P26-P27",
+      "fromNode": "P26",
+      "toNode": "P27",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Tab ×2 Enter"
+    },
+    {
+      "id": "e-P27-plugins-packages",
+      "fromNode": "P27",
+      "toNode": "plugins-packages",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Installed"
+    },
+    {
+      "id": "e-plugins-confirm-P27",
+      "fromNode": "plugins-confirm",
+      "toNode": "P27",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Install",
+      "color": "4"
+    },
+    {
+      "id": "e-plugins-confirm-P37",
+      "fromNode": "plugins-confirm",
+      "toNode": "P37",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P37-P38",
+      "fromNode": "P37",
+      "toNode": "P38",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-P38-plugins-packages",
+      "fromNode": "P38",
+      "toNode": "plugins-packages",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Updated"
+    },
+    {
+      "id": "e-P38-P41",
+      "fromNode": "P38",
+      "toNode": "P41",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Field"
+    },
+    {
+      "id": "e-plugins-packages-P29",
+      "fromNode": "plugins-packages",
+      "toNode": "P29",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P29-P30",
+      "fromNode": "P29",
+      "toNode": "P30",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "⇧Tab Enter"
+    },
+    {
+      "id": "e-P33-P34",
+      "fromNode": "P33",
+      "toNode": "P34",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P27-plugins-manage",
+      "fromNode": "P27",
+      "toNode": "plugins-manage",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-plugins-manage-P33",
+      "fromNode": "plugins-manage",
+      "toNode": "P33",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-plugins-manage-P35",
+      "fromNode": "plugins-manage",
+      "toNode": "P35",
+      "fromSide": "left",
+      "toSide": "top",
+      "color": "6",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-P35-P36",
+      "fromNode": "P35",
+      "toNode": "P36",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P29-P31",
+      "fromNode": "P29",
+      "toNode": "P31",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-P31-P32",
+      "fromNode": "P31",
+      "toNode": "P32",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P29-P39",
+      "fromNode": "P29",
+      "toNode": "P39",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-P39-P40",
+      "fromNode": "P39",
+      "toNode": "P40",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P40-P31",
+      "fromNode": "P40",
+      "toNode": "P31",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-P32-plugins-setup",
+      "fromNode": "P32",
+      "toNode": "plugins-setup",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enabled"
+    },
+    {
+      "id": "e-plugins-setup-P42",
+      "fromNode": "plugins-setup",
+      "toNode": "P42",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P42-P43",
+      "fromNode": "P42",
+      "toNode": "P43",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "↑ ↓ → Enter"
+    },
+    {
+      "id": "e-P43-P44",
+      "fromNode": "P43",
+      "toNode": "P44",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "r"
+    },
+    {
+      "id": "e-P44-P42",
+      "fromNode": "P44",
+      "toNode": "P42",
+      "fromSide": "right",
+      "toSide": "bottom",
+      "label": "Select",
+      "color": "5"
+    },
+    {
+      "id": "e-plugins-setup-P45",
+      "fromNode": "plugins-setup",
+      "toNode": "P45",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "j"
+    },
+    {
+      "id": "e-P45-plugins-fields",
+      "fromNode": "P45",
+      "toNode": "plugins-fields",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Pick field"
+    },
+    {
+      "id": "e-plugins-fields-P46",
+      "fromNode": "plugins-fields",
+      "toNode": "P46",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P46-P47",
+      "fromNode": "P46",
+      "toNode": "P47",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "↑ ↓ → Enter"
+    },
+    {
+      "id": "e-plugins-fields-P48",
+      "fromNode": "plugins-fields",
+      "toNode": "P48",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter → Tab"
+    },
+    {
+      "id": "e-plugins-fields-P49",
+      "fromNode": "plugins-fields",
+      "toNode": "P49",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter ×2"
+    },
+    {
+      "id": "e-P49-P50",
+      "fromNode": "P49",
+      "toNode": "P50",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "p"
+    },
+    {
+      "id": "e-P45-P51",
+      "fromNode": "P45",
+      "toNode": "P51",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P51-P52",
+      "fromNode": "P51",
+      "toNode": "P52",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P52-P53",
+      "fromNode": "P52",
+      "toNode": "P53",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P53-plugins-login",
+      "fromNode": "P53",
+      "toNode": "plugins-login",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Code"
+    },
+    {
+      "id": "e-plugins-setup-P56",
+      "fromNode": "plugins-setup",
+      "toNode": "P56",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": ":plugin"
+    },
+    {
+      "id": "e-P56-P57",
+      "fromNode": "P56",
+      "toNode": "P57",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P56-P54",
+      "fromNode": "P56",
+      "toNode": "P54",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P54-plugins-login",
+      "fromNode": "P54",
+      "toNode": "plugins-login",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Code"
+    },
+    {
+      "id": "e-plugins-login-P55",
+      "fromNode": "plugins-login",
+      "toNode": "P55",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P54-P51",
+      "fromNode": "P54",
+      "toNode": "P51",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "ID needed",
+      "color": "5"
+    },
+    {
+      "id": "e-P57-P59",
+      "fromNode": "P57",
+      "toNode": "P59",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P59-P58",
+      "fromNode": "P59",
+      "toNode": "P58",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Other menu",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-P56-P60",
+      "fromNode": "P56",
+      "toNode": "P60",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P60-P61",
+      "fromNode": "P60",
+      "toNode": "P61",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Indicator"
+    },
+    {
+      "id": "e-P60-P62",
+      "fromNode": "P60",
+      "toNode": "P62",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Panel"
+    },
+    {
+      "id": "plugins-motion-go",
+      "fromNode": "plugins",
+      "fromSide": "right",
+      "toNode": "plugins-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "plugins-motion-see",
+      "fromNode": "plugins-motion",
+      "fromSide": "right",
+      "toNode": "plugins-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "plugins-clip-settings-update-link",
+      "fromNode": "P23",
+      "fromSide": "right",
+      "toNode": "plugins-clip-settings-update",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-source-link",
+      "fromNode": "P13",
+      "fromSide": "left",
+      "toNode": "plugins-clip-settings-source",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-plugin-search-link",
+      "fromNode": "P05",
+      "fromSide": "right",
+      "toNode": "plugins-clip-settings-plugin-search",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-rollback-link",
+      "fromNode": "P39",
+      "fromSide": "right",
+      "toNode": "plugins-clip-settings-rollback",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-provider-link",
+      "fromNode": "P42",
+      "fromSide": "top",
+      "toNode": "plugins-clip-settings-provider",
+      "toSide": "bottom",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-builtin-link",
+      "fromNode": "P07",
+      "fromSide": "right",
+      "toNode": "plugins-clip-settings-builtin",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-enable-link",
+      "fromNode": "P31",
+      "fromSide": "left",
+      "toNode": "plugins-clip-settings-enable",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-package-link",
+      "fromNode": "P26",
+      "fromSide": "left",
+      "toNode": "plugins-clip-settings-package",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-account-device-link",
+      "fromNode": "P54",
+      "fromSide": "bottom",
+      "toNode": "plugins-clip-account-device",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

@@ -1,0 +1,1227 @@
+# Settings
+
+[Journeys](README.md) · [Routes](routes.md) · [Keys](keys.md) · [Commands](commands.md) · [Motion](motion.md) · [Guide](guide.md)
+
+Navigation, edits, validation, resets and their effect on the player.
+
+[Open the map](settings.canvas)
+
+### S01
+
+**Open settings**
+
+`⌘/Ctrl+, · :settings`
+
+**Start** Main window.
+
+**Event** The user opens settings from the window menu.
+
+**Response** The card rises 9 px over 320 ms. General takes focus.
+
+**Check** A file error appears alongside the current settings. Settings cannot open over the setup wizard.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L43) · [settings](commands.md#settings) · [Route 08](routes.md#route-08) · [Route 10](routes.md#route-10)
+
+- GIF · [Settings opens, closes and opens again](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-open.gif)
+
+### S02
+
+**Switch sections**
+
+`j k · ↑ ↓ · Home · End`
+
+**Start** General section.
+
+**Event** The user selects another section with the arrow keys.
+
+**Response** The old page fades out over 125 ms and the new one fades in over 245 ms.
+
+**Check** Rapid repeats and reduced motion skip the transition. The last item opens the configuration file.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1240) · [Route 08](routes.md#route-08)
+
+- GIF · [Settings switches sections in both directions](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-panel.gif)
+- GIF · [Sections switch before the previous transition finishes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-quick.gif)
+
+### S03
+
+**Section menu**
+
+`Enter`
+
+**Start** Selected section.
+
+**Event** The user presses Enter on a section in a window narrower than 610 px.
+
+**Response** The section menu opens over 180 ms.
+
+**Check** The user selects a section with the arrow keys and Enter or clicks it. Esc or a click outside cancels.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903)
+
+- GIF · [The section selection changes in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-narrow.gif)
+
+### S04
+
+**Focus settings**
+
+`→ · l · Tab · Enter`
+
+**Start** Selected section.
+
+**Event** The user presses Tab in the section list.
+
+**Response** The focus ring moves to the current setting or stays on the section if the list is empty.
+
+**Check** Left, `h` or Esc returns to the sections.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903)
+
+- GIF · [The focus outline resizes as it moves from sections to settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-cursor.gif)
+
+### S05
+
+**Move between settings**
+
+`j k · Tab · Shift+Tab · Home · End`
+
+**Start** Setting row.
+
+**Event** The user presses `j` in the settings list.
+
+**Response** The focus ring follows the row as the list scrolls. Focus wraps to the first row after the last.
+
+**Check** Clicking a label remembers the row and returns keyboard focus to the sections.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903)
+
+- GIF · [The focus outline resizes as it moves from sections to settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-cursor.gif)
+- GIF · [The list scrolls with keyboard focus and Home returns to the top](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-scroll.gif)
+
+### S06
+
+**Scroll a column**
+
+**Start** Selected section.
+
+**Event** The user scrolls a column with a mouse wheel or trackpad.
+
+**Response** The wheel sets a smooth scrolling target. The list follows finger movements immediately.
+
+**Check** Reversing direction clears the old target. The next keyboard move brings the row back into view.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L21)
+
+### S07
+
+**Search settings**
+
+`/ · ⌘/Ctrl+F`
+
+**Start** Selected section.
+
+**Event** The user presses `/` and types a query.
+
+**Response** The field lights up. Results include matching labels, keys and plugins across all sections.
+
+**Check** Actions such as clearing the cache disappear. Esc restores the previous position.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769) · [Route 08](routes.md#route-08)
+
+- GIF · [A search for filter jumps to a matching setting and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-search.gif)
+
+### S08
+
+**Focus results**
+
+`Enter · Tab · Shift+Tab · ↓ ↑`
+
+**Start** Settings search.
+
+**Event** The user moves from the search field to the results.
+
+**Response** Enter, Tab and Down select the first match. Shift+Tab and Up select the last.
+
+**Check** With no matches, focus stays in the field. Left or `h` returns to the query.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903) · [Route 08](routes.md#route-08)
+
+- GIF · [A search for filter jumps to a matching setting and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-search.gif)
+
+### S09
+
+**Leave search**
+
+`Esc`
+
+**Start** Search results.
+
+**Event** The user presses Esc in the results.
+
+**Response** The player restores the previous section, row and scroll position.
+
+**Check** If the list is now empty, focus stays on the section.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769) · [Route 08](routes.md#route-08)
+
+- GIF · [A search for filter jumps to a matching setting and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-search.gif)
+
+### S10
+
+**Choose a value**
+
+`Enter · → · l`
+
+**Start** Setting row.
+
+**Event** The user presses Enter on a setting with several options.
+
+**Response** The menu opens over 180 ms with the current option marked.
+
+**Check** Arrow keys, `hjkl`, Tab and Shift+Tab cycle through options. Enter or a click saves the choice. Esc or a click outside cancels.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L892)
+
+- GIF · [The button resizes when the filter order changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif)
+
+### S11
+
+**Edit a value**
+
+`Enter · → · l`
+
+**Start** Setting row.
+
+**Event** The user presses Enter on a text or number field.
+
+**Response** The player selects the value before the first frame. The field expands over 140 ms. Typing replaces the entire value.
+
+**Check** Esc cancels. Focus returns to the sections after a mouse click or to the list after keyboard input.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529) · [Route 08](routes.md#route-08)
+
+- GIF · [Typing replaces the selected number](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-settings-selection-after.gif)
+- GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-number.gif)
+- GIF · [The shortcut fields expand and close without changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-shortcut.gif)
+
+### S12
+
+**Save a value**
+
+`Enter · Tab`
+
+**Start** Value editor.
+
+**Event** The user types a value and presses Tab.
+
+**Response** The player saves and reloads settings. The field shrinks over 140 ms.
+
+**Check** If validation or writing fails, the text and error stay visible. The user corrects the value and confirms again.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1162) · [Route 08](routes.md#route-08)
+
+- GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-number.gif)
+
+### S13
+
+**Close settings**
+
+`Esc · ⌘/Ctrl+,`
+
+**Start** Selected section.
+
+**Event** The user presses Esc in the section list.
+
+**Response** The card fades out over 150 ms. A new command interrupts the fade and goes in full to the previous pane.
+
+**Check** The comma shortcut also closes nested dialogs. Esc closes one level at a time.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1240) · [Window and focus](window.md)
+
+- GIF · [Settings opens, closes and opens again](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-open.gif)
+
+### S14
+
+**Find a language**
+
+`Enter → /`
+
+**Start** General section.
+
+**Event** The user opens the language menu, presses `/` and types a query.
+
+**Response** The list narrows to matching languages.
+
+**Check** With no matches, Enter, Tab, Up and Down keep the field active. Backspace broadens the search.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L111)
+
+- GIF · [Backspace restores the language list for another selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-language.gif)
+
+### S15
+
+**Change language**
+
+`↑ ↓ → Enter`
+
+**Start** Language search.
+
+**Event** The user selects a language and presses Enter.
+
+**Response** Labels change immediately. The `system` option follows the system language.
+
+**Check** Esc cancels. Pressing `r` restores the system language.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L536) · [language](commands.md#language)
+
+- GIF · [Backspace restores the language list for another selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-language.gif)
+
+### S16
+
+**Launch at login**
+
+`Enter`
+
+**Start** General section.
+
+**Event** The user enables launch at login.
+
+**Response** The switch moves 14 px over 180 ms. The player starts in the background at login if the system allows it.
+
+**Check** Windows and macOS can block startup even with the switch on. Toggling the switch again disables launch at login.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/login.rs#L35) · [launch-at-login](commands.md#launch-at-login)
+
+### S17
+
+**Repeat setup**
+
+`Enter`
+
+**Start** General section.
+
+**Event** The user clicks the button to run setup again.
+
+**Response** Settings close and the wizard appears over 320 ms at the first step.
+
+**Check** Previously saved changes remain in effect.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L63) · [First launch](start.md)
+
+- GIF · [The setup wizard reopens from Settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-repeat.gif)
+
+### S18
+
+**Library folders**
+
+`Enter`
+
+**Start** Library section.
+
+**Event** The user opens the folder editor.
+
+**Response** The dialog rises 9 px over 180 ms. The add button takes focus.
+
+**Check** Esc discards all pending edits.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)
+
+- GIF · [The folder list opens and the focus outline moves between buttons](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-folders.gif)
+
+### S19
+
+**Add folders**
+
+`Enter`
+
+**Start** Folder list.
+
+**Event** The user selects several folders in the system picker.
+
+**Response** Only new paths enter the draft. The focus ring moves to the save button.
+
+**Check** Canceling the picker preserves the draft. Errors appear in the dialog.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L63) · [library-add](commands.md#library-add)
+
+### S20
+
+**Remove a path**
+
+`↑ ↓ → Enter`
+
+**Start** Folder list.
+
+**Event** The user clicks the remove button beside a folder.
+
+**Response** The path disappears from the draft. Files stay on disk.
+
+**Check** After Esc, the folder reappears when the user reopens the list. Saving removes it from the list. In both cases the original file remains accessible.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639) · [library-remove](commands.md#library-remove)
+
+- GIF · [A pending folder removal is canceled before the reset prompt opens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-folder-edit.gif)
+- GIF · [Saving the list without the last folder starts the scan indicator](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-folder-save.gif)
+
+### S21
+
+**Save folders**
+
+`Tab → Enter`
+
+**Start** Folder list.
+
+**Event** The user confirms the new folder list.
+
+**Response** The Library section shows scan progress.
+
+**Check** If writing fails, the dialog stays open with all edits intact.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L135) · [Library](library.md)
+
+- GIF · [Saving the list without the last folder starts the scan indicator](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-folder-save.gif)
+
+### S22
+
+**Reset folders**
+
+`r → Enter`
+
+**Start** Library section.
+
+**Event** The user presses `r` on the folders setting and confirms.
+
+**Response** The player saves an empty list and updates the library. Music stays on disk.
+
+**Check** Esc before confirmation keeps the folder list.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769)
+
+- GIF · [A pending folder removal is canceled before the reset prompt opens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-folder-edit.gif)
+- GIF · [Confirming a reset of all folders triggers a library recount](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-folder-reset.gif)
+
+### S23
+
+**MusicBrainz warnings**
+
+`Enter`
+
+**Start** Library section.
+
+**Event** The user turns off MusicBrainz warnings.
+
+**Response** The switch moves over 180 ms. Identifier warnings disappear.
+
+**Check** Other warnings remain visible. Toggling the switch again restores identifier warnings.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L44) · [musicbrainz-warnings](commands.md#musicbrainz-warnings)
+
+- GIF · [A change marker appears when warnings switch and clears on reset](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-switch.gif)
+
+### S24
+
+**Match order**
+
+`Enter`
+
+**Start** Library section.
+
+**Event** The user selects `view` in the filter order menu.
+
+**Response** The button changes width over 240 ms. Matches follow the tab's order.
+
+**Check** Esc cancels. Pressing `r` restores `relevance`.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78) · [filter-order](commands.md#filter-order) · [Search and commands](search.md)
+
+- GIF · [The button resizes when the filter order changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif)
+
+### S25
+
+**Window tint**
+
+`Enter`
+
+**Start** Appearance section.
+
+**Event** The user enables window tinting.
+
+**Response** The switch moves over 180 ms. The window takes its colors from the current cover.
+
+**Check** Toggling the switch again removes the tint.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L46)
+
+### S26
+
+**Interface scale**
+
+`Enter`
+
+**Start** Appearance section.
+
+**Event** The user chooses a scale between 75% and 150%.
+
+**Response** The interface resizes immediately.
+
+**Check** Pressing `r` restores 100%. The player saves grid zoom separately.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78) · [ui-scale](commands.md#ui-scale)
+
+### S27
+
+**Interface font**
+
+`Enter → Tab`
+
+**Start** Appearance section.
+
+**Event** The user types a font family name and presses Tab.
+
+**Response** The interface font changes immediately.
+
+**Check** The player rejects an empty name. Pressing `r` restores Inter.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L160)
+
+### S28
+
+**Reduce motion**
+
+`Enter`
+
+**Start** Appearance section.
+
+**Event** The user enables reduced motion.
+
+**Response** The focus ring moves instantly between rows. Long labels appear truncated.
+
+**Check** Toggling the switch again restores the previous setting. The system's reduced motion preference also affects transitions.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L49)
+
+- GIF · [The selection moves between rows with reduced motion on and off](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-reduced.gif)
+- GIF · [Reduced motion changes word color without movement](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-reduce.gif)
+
+### S29
+
+**Full screen mode**
+
+`Enter`
+
+**Start** Appearance section.
+
+**Event** The user selects `auto`, `native` or `borderless`.
+
+**Response** On macOS the new mode applies the next time the window enters full screen.
+
+**Check** On a display with a notch, `auto` uses `borderless`. The macOS View menu opens `native` mode.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Window and focus](window.md)
+
+### S30
+
+**Track waveform**
+
+`Enter`
+
+**Start** Appearance section.
+
+**Event** The user toggles the waveform.
+
+**Response** The switch moves over 180 ms. The seek bar changes appearance.
+
+**Check** Toggling the waveform again restores the previous view.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L51) · [toggle-waveform](commands.md#toggle-waveform)
+
+### S31
+
+**Spectrum**
+
+`Enter`
+
+**Start** Appearance section.
+
+**Event** The user enables the spectrum.
+
+**Response** The spectrum stays hidden up to a panel width of 1150 logical pixels and fades in by 1180. In `saver` it stays hidden at any width.
+
+**Check** At 1120×720 even `full` hides the spectrum. At 1360×780 `full` shows it and `saver` hides it.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L52) · [toggle-spectrum](commands.md#toggle-spectrum) · [Playback and audio](playback.md)
+
+### S32
+
+**Side panel gestures**
+
+`Enter`
+
+**Start** Appearance section.
+
+**Event** The user enables panel gestures and swipes with two fingers.
+
+**Response** The swipe opens or closes a side panel.
+
+**Check** Pressing `r` enables the gesture on macOS and Windows and disables it on Linux.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)
+
+### S33
+
+**Tab gestures**
+
+`Enter`
+
+**Start** Appearance section.
+
+**Event** The user enables tab gestures and swipes across the grid.
+
+**Response** The player switches tabs.
+
+**Check** Pressing `r` enables the gesture on macOS and Windows and disables it on Linux.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)
+
+### S34
+
+**Track gestures**
+
+`Enter`
+
+**Start** Appearance section.
+
+**Event** The user enables track gestures and swipes across the cover.
+
+**Response** The player changes tracks. The same gesture works on the title and full screen lyrics.
+
+**Check** Pressing `r` enables the gesture on macOS and Windows and disables it on Linux.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Playback and audio](playback.md)
+
+### S35
+
+**Pause at zero**
+
+`Enter`
+
+**Start** Playback section.
+
+**Event** The user enables pause at zero and lowers the volume to zero.
+
+**Response** The player pauses. Raising the volume leaves playback paused.
+
+**Check** Muting does not pause playback. After raising the volume from zero, the user resumes playback manually.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback)
+
+### S36
+
+**Previous track threshold**
+
+`Enter → Tab`
+
+**Start** Playback section.
+
+**Event** The user sets a threshold between 0 and 86400 seconds and invokes Previous.
+
+**Response** Before the threshold the player goes to the previous track. After it the current track restarts.
+
+**Check** Pressing `r` restores 3 seconds.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Playback and audio](playback.md) · [Route 08](routes.md#route-08)
+
+- GIF · [A number field shows an error, accepts a correction and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-number.gif)
+
+### S37
+
+**Listen fraction**
+
+`Enter → Tab`
+
+**Start** Playback section.
+
+**Event** The user sets a track fraction above 0 and at most 1.
+
+**Response** The player counts a listen at that fraction unless the time threshold comes first.
+
+**Check** Pressing `r` restores `0.5`.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback)
+
+### S38
+
+**Listen duration**
+
+`Enter → Tab`
+
+**Start** Playback section.
+
+**Event** The user sets a threshold between 1 ns and 86400 seconds.
+
+**Response** The player counts a listen at that time unless the fraction threshold comes first.
+
+**Check** Pressing `r` restores 240 seconds.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback)
+
+### S39
+
+**End of queue**
+
+`Enter`
+
+**Start** Queue section.
+
+**Event** The user chooses what happens after the last track.
+
+**Response** The label changes. At the end of the queue the player stops or plays the next album or a random album.
+
+**Check** Pressing `r` restores the stop action.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78) · [Queue](queue.md)
+
+### S40
+
+**Playlist access**
+
+`Enter`
+
+**Start** Queue section.
+
+**Event** The user disables playlists.
+
+**Response** Saved playlists disappear from view.
+
+**Check** Enabling playlists again restores access to the saved data. The configuration file controls the tab position.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Selections and playlists](playlists.md)
+
+### S41
+
+**Normalization**
+
+`Enter`
+
+**Start** Audio section.
+
+**Event** The user chooses `auto` for tracks with ReplayGain or R128 tags.
+
+**Response** The player uses album gain for an entire album in order and track gain otherwise.
+
+**Check** Normalization requires ReplayGain or R128 tags. Pressing `r` restores `auto`.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness)
+
+### S42
+
+**Preamp**
+
+`Enter → Tab`
+
+**Start** Audio section.
+
+**Event** The user sets preamp gain between −30 and 30 dB.
+
+**Response** The player adds the offset to the gain for tracks with normalization tags.
+
+**Check** Pressing `r` restores 0 dB.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness)
+
+### S43
+
+**R128 offset**
+
+`Enter → Tab`
+
+**Start** Audio section.
+
+**Event** The user sets the R128 offset between −30 and 30 dB.
+
+**Response** The offset changes gain for Opus R128 tags.
+
+**Check** Pressing `r` restores 5 dB. The user sets the offset to 0 for tags relative to −18 LUFS.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness)
+
+### S44
+
+**Clipping protection**
+
+`Enter`
+
+**Start** Audio section.
+
+**Event** The user enables clipping protection.
+
+**Response** The player limits gain based on the track peak.
+
+**Check** A separate limit applies if the peak is unknown. Pressing `r` enables protection.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness)
+
+### S45
+
+**Unknown peak limit**
+
+`Enter → Tab`
+
+**Start** Audio section.
+
+**Event** The user sets a limit between 0 and 30 dB with clipping protection on.
+
+**Response** The player caps gain at this value until it knows the peak.
+
+**Check** The limit requires clipping protection. Pressing `r` restores 6 dB.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness)
+
+### S46
+
+**Output delay**
+
+`Enter → Tab`
+
+**Start** Audio section.
+
+**Event** The user sets `auto` or a delay between 0 and 2000 ms.
+
+**Response** The track position, lyrics and spectrum account for the delay. The `auto` setting uses the system estimate.
+
+**Check** Pressing `r` restores the system estimate. The `output-delay` command adjusts the current device separately.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay) · [output-delay](commands.md#output-delay) · [Lyrics and Now Playing](lyrics.md)
+
+### S47
+
+**Network access**
+
+`Enter`
+
+**Start** Network section.
+
+**Event** The user toggles network access.
+
+**Response** Turning access off stops requests and keeps the cache. Plugins still need individual permissions after access returns.
+
+**Check** Saved lyrics and photos remain available offline.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [network](commands.md#network) · [Plugins](plugins.md) · [Route 07](routes.md#route-07)
+
+### S48
+
+**Audio cache limit**
+
+`Enter → Tab`
+
+**Start** Network section.
+
+**Event** The user sets a limit between 0 and 65535 GiB.
+
+**Response** The player frees space in the background. Zero clears the audio cache and stops writes.
+
+**Check** Pressing `r` restores 5 GiB.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)
+
+### S49
+
+**Stream analysis**
+
+`Enter`
+
+**Start** Network section.
+
+**Event** The user enables stream analysis.
+
+**Response** The player can download the entire current track for the waveform and spectrum if the cache has room.
+
+**Check** Analysis requires an active cache with enough space. Turning it off reduces traffic.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)
+
+### S50
+
+**Data saver**
+
+`Enter`
+
+**Start** Network section.
+
+**Event** The user enables data saver.
+
+**Response** The player stops preloading upcoming tracks. The delay before service searches increases from 180 to 550 ms.
+
+**Check** The player can still download the current track for the waveform. Stream analysis controls this separately.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33) · [data-saver](commands.md#data-saver)
+
+### S51
+
+**Artist photos**
+
+`Enter`
+
+**Start** Network section.
+
+**Event** The user disables artist photos.
+
+**Response** Photo requests stop. The grid and search show cover art. The cache stays on disk.
+
+**Check** New photos require network access.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [artist-pictures](commands.md#artist-pictures) · [Music services](service.md)
+
+### S52
+
+**Clear cached audio**
+
+`Enter`
+
+**Start** Network section.
+
+**Event** The user clicks the button to clear cached music.
+
+**Response** Clearing starts without confirmation. The count updates on completion. Errors appear on failure.
+
+**Check** There is no undo. The player ignores repeat requests while counting.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L359)
+
+### S53
+
+**Clear cached metadata**
+
+`Enter`
+
+**Start** Network section.
+
+**Event** The user clicks the button to clear metadata.
+
+**Response** The player clears cached covers and service pages. Both buttons become available again after the operation returns.
+
+**Check** There is no undo. Both buttons stay busy until the operation returns.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554)
+
+### S54
+
+**Global search shortcut**
+
+`Enter → Tab`
+
+**Start** Keyboard section.
+
+**Event** The user enters a global search shortcut and presses Tab.
+
+**Response** The player saves a single key with modifiers. The shortcut takes effect after a restart.
+
+**Check** Sequences are invalid. Wayland requires the Global Shortcuts portal.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap) · [search-popup](commands.md#search-popup) · [Search and commands](search.md)
+
+### S55
+
+**Command palette shortcut**
+
+`Enter → Tab`
+
+**Start** Keyboard section.
+
+**Event** The user changes the primary palette shortcut.
+
+**Response** A conflict message names the command that uses the shortcut. The player stores the alternative shortcut with Shift+P separately.
+
+**Check** Pressing `r` restores `:`.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/advanced.rs#L42) · [command-palette](commands.md#command-palette) · [CLI and API](automation.md)
+
+- GIF · [The shortcut fields expand and close without changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-shortcut.gif)
+
+### S56
+
+**Help shortcut**
+
+`Enter → Tab`
+
+**Start** Keyboard section.
+
+**Event** The user enters a help shortcut and presses Tab.
+
+**Response** The shortcut opens help. A prefix shared with another sequence causes an error.
+
+**Check** Does the player report prefix conflicts? Pressing `r` restores `?`.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/advanced.rs#L119) · [help](commands.md#help)
+
+- GIF · [The shortcut fields expand and close without changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-shortcut.gif)
+
+### S57
+
+**Leader key**
+
+`Enter → Tab`
+
+**Start** Keyboard section.
+
+**Event** The user enters one key in the leader field and presses Tab.
+
+**Response** Sequences that use the leader now start with this key. The field stays open on error.
+
+**Check** The user corrects invalid input in the field. Pressing `r` restores the comma.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap)
+
+### S58
+
+**App modifier**
+
+`Enter`
+
+**Start** Keyboard section.
+
+**Event** The user selects `alt`, `ctrl` or `super` on Windows or Linux.
+
+**Response** App shortcuts use the selected modifier. macOS hides this row and uses Command.
+
+**Check** The desktop can intercept Super.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap)
+
+### S59
+
+**Add a link**
+
+`Enter`
+
+**Start** Links section.
+
+**Event** The user clicks the add button in Links.
+
+**Response** The form rises 9 px over 180 ms. The cursor appears in the name field.
+
+**Check** Esc or Cancel closes the draft.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)
+
+- GIF · [Two fields define a new sample link](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-link.gif)
+
+### S60
+
+**Save a link**
+
+`Enter → Enter`
+
+**Start** New link form.
+
+**Event** The user types a name and URL and presses Enter after each.
+
+**Response** A row appears with the template and a remove button.
+
+**Check** An empty field or invalid template keeps the draft open in the dialog.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639)
+
+- GIF · [Two fields define a new sample link](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-link.gif)
+
+### S61
+
+**Rename a link**
+
+`Enter → Tab`
+
+**Start** Links section.
+
+**Event** The user edits the link name and presses Tab.
+
+**Response** The link label changes under the current track.
+
+**Check** Esc cancels the edit. Links hide the `r` reset action.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/advanced.rs#L65) · [Lyrics and Now Playing](lyrics.md)
+
+### S62
+
+**URL template**
+
+`Enter → Tab`
+
+**Start** Links section.
+
+**Event** The user edits a URL with `{artist}` and `{title}` and presses Tab.
+
+**Response** The player fills the URL with track tags. Unknown tags and unmatched braces cause errors.
+
+**Check** If the track lacks a required tag, the link is unavailable.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links)
+
+### S63
+
+**Remove a link**
+
+`Enter → Enter`
+
+**Start** Links section.
+
+**Event** The user clicks remove beside a link and confirms.
+
+**Response** The name and template disappear together.
+
+**Check** Esc before confirmation keeps the link.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639)
+
+- GIF · [A sample link disappears after confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-unlink.gif)
+
+### S64
+
+**Power mode**
+
+`Enter`
+
+**Start** Advanced settings.
+
+**Event** The user selects `auto`, `full` or `saver`.
+
+**Response** In `auto` the frame rate depends on the power source. In `full` the configured rates apply. In `saver` the spectrum disappears.
+
+**Check** Choosing `full` restores the configured rates without power saving. Pressing `r` restores `auto`.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78) · [power-mode](commands.md#power-mode)
+
+### S65
+
+**Background frame rate**
+
+`Enter → Tab`
+
+**Start** Advanced settings.
+
+**Event** The user chooses `auto` or sets 1 to 240 frames per second.
+
+**Response** The limit applies to inactive windows. On battery `auto` caps the rate at 30 frames per second.
+
+**Check** Pressing `r` restores `auto`. The same 30 fps cap applies in power saver mode.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery)
+
+### S66
+
+**Changed settings**
+
+`↑ ↓`
+
+**Start** Selected section.
+
+**Event** The user opens the Changed section.
+
+**Response** The list shows only values that differ from their defaults. If the list is empty, focus stays in the section list.
+
+**Check** The bulk reset button appears only when at least one change qualifies.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554) · [Route 08](routes.md#route-08)
+
+- GIF · [Cancel closes the reset prompt and preserves all settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-modified.gif)
+- GIF · [Resetting one setting removes its row from the modified list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-reset-one.gif)
+
+### S67
+
+**Reset one setting**
+
+`r`
+
+**Start** Changed settings.
+
+**Event** The user presses `r` on a row in Changed.
+
+**Response** The row disappears. Resetting the last value returns focus to the sections.
+
+**Check** Folders and permissions require confirmation. The user edits links manually.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769) · [Route 08](routes.md#route-08)
+
+- GIF · [Resetting one setting removes its row from the modified list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-reset-one.gif)
+
+### S68
+
+**Reset ordinary settings**
+
+`Enter → Enter`
+
+**Start** Changed settings.
+
+**Event** The user confirms the bulk reset.
+
+**Response** The cache limit returns to its default. Global network access, folders, launch at login, shortcuts, links and plugins keep their settings.
+
+**Check** Esc cancels the reset.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L135)
+
+- GIF · [Cancel closes the reset prompt and preserves all settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-modified.gif)
+
+### S69
+
+**Open the configuration file**
+
+`c · ,o · :open-config`
+
+**Start** Selected section.
+
+**Event** The user presses `c` in settings.
+
+**Response** The player creates `config.toml` if needed and opens it in the system editor.
+
+**Check** Opening errors appear in settings. The user saves edits and returns to the player.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L63) · [open-config](commands.md#open-config)
+
+### S70
+
+**Reload settings**
+
+`,r · :reload-config`
+
+**Start** Configuration editor.
+
+**Event** The user saves the file and runs `:reload-config` in the main window.
+
+**Response** The player reloads the file and scans new folders. A reload error leaves the previous values in effect.
+
+**Check** A startup error disables network access and pauses history sync. The user fixes the file and reloads it again.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file) · [reload-config](commands.md#reload-config) · [CLI and API](automation.md)
+
+### S71
+
+**Highlight a value**
+
+**Start** Setting row.
+
+**Event** The user hovers over a value button.
+
+**Response** The highlight fades in over 180 ms.
+
+**Check** Moving the pointer away or pressing an arrow key clears the highlight.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L133)
+
+- GIF · [The pointer takes over button highlighting after keyboard navigation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-hover.gif)
+
+### S72
+
+**Value tooltip**
+
+**Start** Setting row.
+
+**Event** The user holds the pointer over a truncated label.
+
+**Response** After a delay a tooltip shows the full text.
+
+**Check** Moving the pointer away hides the tooltip. Short button labels have no tooltip.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L380)
+
+- GIF · [A tooltip reveals the full value of a truncated setting](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tip.gif)

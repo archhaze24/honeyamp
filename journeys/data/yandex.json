@@ -1,0 +1,1935 @@
+{
+  "title": "Yandex Music",
+  "summary": "Sign-in, Home, library sync, likes and My Wave.",
+  "nodes": [
+    {
+      "id": "yandex-area-1",
+      "box": [-35, -28, 3082, 954],
+      "group": "1   Installation and source selection"
+    },
+    {
+      "id": "yandex-area-2",
+      "box": [3165, -28, 3722, 2034],
+      "group": "2   Device code sign-in and sign-out"
+    },
+    {
+      "id": "yandex-area-3",
+      "box": [
+        -35,
+        1592,
+        1802,
+        2163.6000000000004
+      ],
+      "group": "3   Catalog and search"
+    },
+    {
+      "id": "yandex-area-4",
+      "box": [-35, 3752, 1802, 1494],
+      "group": "4   Results"
+    },
+    {
+      "id": "yandex-area-5",
+      "box": [4445, 2132, 2442, 954],
+      "group": "5   My Wave"
+    },
+    {
+      "id": "yandex-area-6",
+      "box": [1885, 2672, 2442, 2034],
+      "group": "6   Collection"
+    },
+    {
+      "id": "yandex-area-7",
+      "box": [2525, 4832, 3082, 954],
+      "group": "7   Playback"
+    },
+    {
+      "id": "yandex",
+      "box": [-238, -767, 900, 270],
+      "color": "6",
+      "header": "yandex"
+    },
+    {
+      "id": "Y01",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "title": "Allow network access",
+      "trigger": "The user allows network requests.",
+      "state": "Network settings.",
+      "response": "The player lifts the global restriction. Individual plugin permissions still apply.",
+      "check": "Blocking network access prevents requests for new catalog pages.",
+      "keys": ":network on",
+      "commands": [
+        "network"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "see": [
+        "settings"
+      ]
+    },
+    {
+      "id": "Y02",
+      "box": [640, 0, 452, 358],
+      "title": "Connect a plugin catalog",
+      "trigger": "The user connects or refreshes a catalog.",
+      "state": "Plugin settings.",
+      "response": "The button label changes during the request. The package list appears after the response.",
+      "check": "On failure, is network access enabled? The installed package stays in place.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "motion": "Label changes"
+    },
+    {
+      "id": "Y03",
+      "box": [1280, 0, 452, 358],
+      "title": "Review Yandex Music",
+      "trigger": "The user selects the package in the catalog.",
+      "state": "Plugin catalog.",
+      "response": "The card slides up and shows the author, network access and player event permissions.",
+      "check": "Cancel stops installation. A current package installed from a file needs no reinstall.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1021",
+      "clips": [
+        "settings-package.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y04",
+      "box": [1920, 0, 452, 358],
+      "color": "4",
+      "title": "Install Yandex Music",
+      "trigger": "The user waits five seconds and confirms installation.",
+      "state": "Package review.",
+      "response": "The button becomes available. The package appears under Installed after installation.",
+      "check": "If the plugin is disabled, the user enables it under Installed.",
+      "keys": "l → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "clips": [
+        "settings-install.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y05",
+      "box": [1280, 540, 452, 358],
+      "color": "2",
+      "title": "Update from a file",
+      "trigger": "The user opens a newer `.hamp` file.",
+      "state": "Installed plugin.",
+      "response": "The player compares versions, shows permissions and offers an update.",
+      "check": "Cancel keeps the current version. If the user installed the plugin from a file, later updates also use files.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
+      "see": [
+        "plugins"
+      ],
+      "clips": [
+        "settings-update.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y06",
+      "box": [1920, 540, 452, 358],
+      "color": "2",
+      "title": "Keep the account signed in",
+      "trigger": "The user grants the new version account access.",
+      "state": "Update review.",
+      "response": "After Update, the plugin keeps the account signed in if the user consented.",
+      "check": "Without the check mark, the user enables the plugin again and signs in.",
+      "keys": "Space · Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account"
+    },
+    {
+      "id": "Y07",
+      "box": [2560, 0, 452, 358],
+      "color": "5",
+      "title": "Select Yandex Music",
+      "trigger": "The user chooses Yandex Music under Music source.",
+      "state": "Installed plugin.",
+      "response": "The tabs change while the current queue keeps playing.",
+      "check": "Public browsing and search work when signed out. Personal pages prompt the user to sign in.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/main.rs#L517",
+      "clips": [
+        "svc-source-select.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y08",
+      "box": [2560, -540, 452, 358],
+      "color": "6",
+      "title": "Choose the start screen",
+      "trigger": "The user selects Home or Albums under Start screen.",
+      "state": "Yandex Music settings.",
+      "response": "The plugin changes the tab order in the source description.",
+      "check": "Switching back to Home puts the home page first.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/main.rs#L517"
+    },
+    {
+      "id": "yandex-main",
+      "box": [2560, 1080, 452, 358],
+      "color": "5",
+      "text": "### Yandex Music\n\nThe player opens the selected source.\n\n**Response**　Guests can browse the public catalog. Personal sections depend on sign-in state.\n\n[[service.canvas|Music service]]"
+    },
+    {
+      "id": "Y09",
+      "box": [3200, 1080, 452, 358],
+      "color": "6",
+      "title": "Start sign-in",
+      "trigger": "The user runs login in the palette.",
+      "state": "Service page.",
+      "response": "First use opens the client form. A saved ID brings up a code. Unavailable storage triggers an error.",
+      "check": "The code requires a Yandex client with device authorization. Registration alone grants no music access.",
+      "keys": ":plugin honeyamp.yandex-music login",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in"
+    },
+    {
+      "id": "Y10",
+      "box": [3840, 567, 452, 358],
+      "title": "Register a client",
+      "trigger": "The user enters the Client ID and confirms the endpoint.",
+      "state": "App registration.",
+      "response": "The player saves the registration in system storage. A code card fades in.",
+      "check": "The user provides a secret only if Yandex requires one. Replacing the registration ends the current session.",
+      "keys": "Enter on Apply",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
+      "clips": [
+        "account-device.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y11",
+      "box": [4480, 1080, 452, 358],
+      "color": "6",
+      "title": "Copy the code",
+      "trigger": "The user presses Enter on Copy.",
+      "state": "Device code.",
+      "response": "The code goes to the clipboard. The outline moves to Open, the background turns yellow and the hint changes immediately.",
+      "check": "The user returns to Copy to copy the code again.",
+      "keys": "Enter · Copy",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background/device.rs#L138",
+      "clips": [
+        "account-device.gif",
+        "account-tab.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y12",
+      "box": [5120, 1080, 452, 358],
+      "title": "Open the browser",
+      "trigger": "The user presses Enter again.",
+      "state": "Copied code.",
+      "response": "The default browser opens the Yandex confirmation page. The player waits for a response.",
+      "check": "The user verifies the address and app name in the browser and restarts sign-in if the code expires.",
+      "keys": "Enter · Open",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in"
+    },
+    {
+      "id": "Y13",
+      "box": [5760, 1080, 452, 358],
+      "color": "4",
+      "title": "Authorize the app",
+      "trigger": "The user enters the code in the browser and grants access.",
+      "state": "Yandex confirmation page.",
+      "response": "The player shows Signed in when the service confirms access.",
+      "check": "Denying access keeps the personal collection private.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in"
+    },
+    {
+      "id": "Y14",
+      "box": [4480, 0, 452, 358],
+      "color": "2",
+      "title": "Cancel sign-in",
+      "trigger": "The user presses Esc before sign-in completes.",
+      "state": "Device code.",
+      "response": "The card fades out and focus returns to the service page.",
+      "check": "Restarting sign-in requests a new code.",
+      "keys": "Esc",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background/device.rs#L346",
+      "clips": [
+        "account-tab.gif",
+        "account-device.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "yandex-guest",
+      "box": [3200, 0, 452, 358],
+      "color": "2",
+      "text": "### Guest access\n\nThe user stays signed out.\n\n**Response**　Public collections remain available. Personal sections require sign-in."
+    },
+    {
+      "id": "Y15",
+      "box": [5760, 1620, 452, 358],
+      "color": "4",
+      "title": "Check the account",
+      "trigger": "The user runs check.",
+      "state": "Account settings.",
+      "response": "The player reports account status without requesting a stream. A previous page error may persist until the user switches tabs.",
+      "check": "A recognized account does not guarantee playback access.",
+      "keys": ":plugin honeyamp.yandex-music check",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/main.rs#L517"
+    },
+    {
+      "id": "Y16",
+      "box": [6400, 1080, 452, 358],
+      "color": "2",
+      "title": "Sign out",
+      "trigger": "The user runs logout.",
+      "state": "Account settings.",
+      "response": "The player clears the personal page and query but keeps the client registration.",
+      "check": "The login command starts sign-in again with the saved registration.",
+      "keys": ":plugin honeyamp.yandex-music logout",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#configuring-a-plugin-for-device-sign-in"
+    },
+    {
+      "id": "Y49",
+      "box": [3840, 1620, 452, 358],
+      "color": "1",
+      "title": "Handle an expired session",
+      "trigger": "The service requires a new sign-in on a personal page.",
+      "state": "Service page.",
+      "response": "Sign in appears and public search still works. Enter may leave the personal list unchanged.",
+      "check": "What does the personal page show after access returns and the user sends a fresh request?",
+      "keys": "Enter",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/tests.rs#L755",
+      "clips": [
+        "relay-signin.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y52",
+      "box": [1920, 1080, 452, 358],
+      "color": "1",
+      "title": "Handle rate limits",
+      "trigger": "The service returns HTTP 429.",
+      "state": "Service page.",
+      "response": "Search shows the wait time. The collection asks the user to retry later. Search never retries automatically. Try again refreshes the list.",
+      "check": "With a four-second delay, search must show no automatic retry after 4.5 seconds. What happens on a manual retry with two rows?",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/lib.rs#L20",
+      "clips": [
+        "relay-limit.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "yandex-browse",
+      "box": [2560, 2160, 452, 358],
+      "color": "5",
+      "text": "### Select a section\n\n`g`\n\nThe user presses `g` in the service view.\n\n**Response**　The player waits for the second key and shows the choices. Narrow windows list tabs under More."
+    },
+    {
+      "id": "yandex-find",
+      "box": [640, 2160, 452, 358],
+      "color": "5",
+      "text": "### Public catalog\n\nThe user opens search while signed out.\n\n**Response**　The player requests public results. The personal collection stays unavailable.\n\n[[search.canvas|Search and commands]]"
+    },
+    {
+      "id": "Y27",
+      "box": [0, 2160, 452, 358],
+      "color": "6",
+      "title": "Search from the desktop",
+      "trigger": "The user opens desktop search and types a query.",
+      "state": "Service page.",
+      "response": "Available collection matches appear first. Catalog results arrive in batches.",
+      "check": "Data saver prioritizes only the first collection page. Esc closes the window.",
+      "keys": "⌥+Space / Ctrl+Alt+Space",
+      "commands": [
+        "search-popup"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L37",
+      "clips": [
+        "svc-external-popup.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y25",
+      "box": [640, 1620, 452, 358],
+      "color": "6",
+      "title": "Browse public playlists",
+      "trigger": "The user types gu.",
+      "state": "Service page.",
+      "response": "A playlist grid opens. The player saves the first nonempty page.",
+      "check": "No sign-in is required. A network failure may bring up a saved copy.",
+      "keys": "gu",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/main.rs#L185"
+    },
+    {
+      "id": "Y26",
+      "box": [0, 1620, 452, 358],
+      "color": "1",
+      "title": "View a saved copy",
+      "trigger": "The user returns offline or the server responds with 5xx.",
+      "state": "Public playlists.",
+      "response": "If a copy exists, Saved copy appears with titles and no covers. Playback is unavailable.",
+      "check": "Saved items cannot open or play. Without a copy, an error appears. The user refreshes the tab after reconnecting.",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/cache.rs#L35"
+    },
+    {
+      "id": "Y28",
+      "box": [640, 2700, 452, 358],
+      "color": "6",
+      "title": "Search the catalog",
+      "trigger": "The user clicks the magnifying glass and submits a query.",
+      "state": "Service page.",
+      "response": "Results appear in groups for tracks, albums, artists and playlists.",
+      "check": "Empty groups stay hidden. Esc returns to the previous page.",
+      "keys": "⌘/Alt+Shift+F → Enter",
+      "commands": [
+        "search"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/discovery.rs#L27",
+      "clips": [
+        "svc-catalog.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y29",
+      "box": [640, 3240, 452, 358],
+      "title": "Expand a category",
+      "trigger": "The user chooses Show All for a result group.",
+      "state": "Catalog results.",
+      "response": "The player shows one result type and retains the original query.",
+      "check": "Esc restores mixed results.",
+      "keys": "Shift+A",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/main.rs#L185",
+      "clips": [
+        "svc-categories.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y30",
+      "box": [0, 3370, 452, 358],
+      "title": "Limit the result type",
+      "trigger": "The user enters a prefix such as `track:piano`.",
+      "state": "Catalog search.",
+      "response": "The service searches only the requested item type.",
+      "check": "The service rejects empty queries and queries longer than 512 characters.",
+      "keys": "track: · artist: · album: · playlist:",
+      "commands": [
+        "search"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/main.rs#L324"
+    },
+    {
+      "id": "Y31",
+      "box": [0, 3780, 452, 358],
+      "title": "Open a direct link",
+      "trigger": "The user pastes a Yandex link or types `track:` followed by a number.",
+      "state": "Catalog search.",
+      "response": "The player opens the item. An album ID selects a specific release.",
+      "check": "Short links are unsupported. Playlists require numeric owner and playlist IDs.",
+      "keys": "track:ID",
+      "commands": [
+        "search"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/main.rs#L185"
+    },
+    {
+      "id": "Y32",
+      "box": [0, 2662, 452, 358],
+      "title": "Find a user's playlists",
+      "trigger": "The user types `playlists:` followed by a numeric profile ID.",
+      "state": "Catalog search.",
+      "response": "The service returns the selected user's public playlists.",
+      "check": "The profile ID must be numeric. The user opens their own private playlists with gs.",
+      "keys": "playlists:ID → Enter",
+      "commands": [
+        "search"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/main.rs#L185"
+    },
+    {
+      "id": "Y36",
+      "box": [1280, 2700, 452, 358],
+      "color": "4",
+      "title": "Like a result",
+      "trigger": "The user chooses Like in an item's menu.",
+      "state": "Catalog results.",
+      "response": "After confirmation, the heart fills and the menu item changes. Guests see a sign-in prompt.",
+      "check": "Failed confirmation must leave the like unchanged.",
+      "keys": "Right click → Like",
+      "commands": [
+        "like"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L114",
+      "clips": [
+        "svc-like.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y37",
+      "box": [1280, 3240, 452, 358],
+      "color": "2",
+      "title": "Remove a like",
+      "trigger": "The user presses L on a liked item.",
+      "state": "Liked item.",
+      "response": "The heart's fill fades after the service confirms the change.",
+      "check": "If search offers only Like, the user removes the like in the corresponding collection section.",
+      "keys": "L",
+      "commands": [
+        "like"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L102",
+      "clips": [
+        "svc-like.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y17",
+      "box": [4480, 2160, 452, 358],
+      "color": "5",
+      "title": "Open Home",
+      "trigger": "The user types go.",
+      "state": "Service page.",
+      "response": "My Wave, recommendations and available collection sections fade in.",
+      "check": "Empty sections stay hidden. Account access requires sign-in.",
+      "keys": "go",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L291",
+      "motion": "Sections appear"
+    },
+    {
+      "id": "Y18",
+      "box": [4480, 2700, 452, 358],
+      "title": "Expand a section",
+      "trigger": "The user presses Shift+A on a linked section.",
+      "state": "Service home.",
+      "response": "The player opens the full list. Esc returns home.",
+      "check": "Sections without a link have no button.",
+      "keys": "Shift+A · Esc",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L291",
+      "clips": [
+        "svc-show-all.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y43",
+      "box": [5120, 2160, 452, 358],
+      "color": "4",
+      "title": "Start My Wave",
+      "trigger": "The user presses Enter on the station.",
+      "state": "Service home.",
+      "response": "The player requests the first track. The background moves and Play changes to Pause.",
+      "check": "The user restarts the station after the session expires. The station itself cannot enter the queue.",
+      "keys": "Enter · Play",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/wave.rs#L153",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "svc-station-light.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y44",
+      "box": [5120, 2700, 452, 358],
+      "color": "2",
+      "title": "Pause My Wave",
+      "trigger": "The user presses Space during playback.",
+      "state": "My Wave.",
+      "response": "The icon changes smoothly. The background freezes on the current frame and resumes moving on playback.",
+      "check": "Pressing Space again resumes playback.",
+      "keys": "Space",
+      "commands": [
+        "play-pause"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/station.rs#L456",
+      "clips": [
+        "svc-station-light.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y45",
+      "box": [5760, 2160, 452, 358],
+      "title": "Advance to another track",
+      "trigger": "A song ends or the user skips it.",
+      "state": "My Wave.",
+      "response": "The player changes tracks. The service receives listening, skip and completion events.",
+      "check": "Does the service receive only one final event per item?",
+      "keys": "]",
+      "commands": [
+        "next"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/wave.rs#L153",
+      "clips": [
+        "bar-change.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y46",
+      "box": [6400, 2160, 452, 358],
+      "color": "4",
+      "title": "Extend the queue",
+      "trigger": "My Wave reaches either of the last two tracks.",
+      "state": "My Wave.",
+      "response": "The player requests another batch of recommendations and appends it to the queue.",
+      "check": "Pausing prevents new requests. A change to the end of the queue invalidates a pending response.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio.rs#L148",
+      "see": [
+        "queue"
+      ]
+    },
+    {
+      "id": "Y47",
+      "box": [6400, 2700, 452, 358],
+      "color": "1",
+      "title": "Retry recommendations",
+      "trigger": "A recommendation request fails temporarily.",
+      "state": "My Wave queue extension.",
+      "response": "The player retries up to three times after 2, 5 and 15 seconds, honoring longer server delays.",
+      "check": "Automatic retries stop if the delay exceeds 300 seconds or authorization fails.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#radio-queues",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/radio.rs#L252"
+    },
+    {
+      "id": "yandex-saved",
+      "box": [2560, 3240, 452, 358],
+      "color": "5",
+      "text": "### Personal collection\n\n`:sync`\n\nThe user opens a personal section after signing in.\n\n**Response**　The player shows the account's lists. `:sync` refreshes the collection."
+    },
+    {
+      "id": "Y19",
+      "box": [3200, 4320, 452, 358],
+      "color": "6",
+      "title": "Browse liked albums",
+      "trigger": "The user types ga.",
+      "state": "Service page.",
+      "response": "The album grid appears. A heart shows on a focused or hovered cover.",
+      "check": "An empty collection has no tracks to play.",
+      "keys": "ga",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L5",
+      "clips": [
+        "svc-grid-focus.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y20",
+      "box": [1920, 3240, 452, 358],
+      "color": "6",
+      "title": "Browse liked artists",
+      "trigger": "The user types gr.",
+      "state": "Service page.",
+      "response": "The player shows a grid of artists in the collection.",
+      "check": "Selecting an artist opens the profile. Esc returns to the grid.",
+      "keys": "gr",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L5"
+    },
+    {
+      "id": "Y21",
+      "box": [2560, 3780, 452, 358],
+      "color": "6",
+      "title": "Browse liked tracks",
+      "trigger": "The user types gf.",
+      "state": "Service page.",
+      "response": "The list opens. The first queue batch contains up to 24 items.",
+      "check": "Long collections load additional pages on demand.",
+      "keys": "gf",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L204",
+      "clips": [
+        "svc-rows.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y22",
+      "box": [2560, 4320, 452, 358],
+      "title": "Filter liked tracks",
+      "trigger": "The user types part of a title in the filter field.",
+      "state": "Liked tracks.",
+      "response": "Local matches appear first. New rows fade in as pages load.",
+      "check": "Esc clears the filter. Tab transfers the same text to catalog search.",
+      "keys": "/ · ↑ ↓ · Enter · Tab · Esc",
+      "commands": [
+        "filter"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L170",
+      "clips": [
+        "svc-filter.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y23",
+      "box": [3840, 3780, 452, 358],
+      "color": "6",
+      "title": "Browse personal playlists",
+      "trigger": "The user types gs.",
+      "state": "Service page.",
+      "response": "The player loads the user's own playlists and liked playlists in two independent groups.",
+      "check": "A personal playlist requires its owner's account.",
+      "keys": "gs",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1274"
+    },
+    {
+      "id": "Y24",
+      "box": [3840, 2700, 452, 358],
+      "color": "6",
+      "title": "View listening history",
+      "trigger": "The user types gh.",
+      "state": "Service page.",
+      "response": "The player opens recent listening history for the current service.",
+      "check": "Empty history leaves the page unchanged. Back returns to the previous page.",
+      "keys": "gh",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1187"
+    },
+    {
+      "id": "Y33",
+      "box": [1280, 3834, 452, 358],
+      "title": "Open an artist profile",
+      "trigger": "The user opens an artist tile.",
+      "state": "Liked artists.",
+      "response": "Popular songs, albums, guest appearances and similar artists fade in.",
+      "check": "An unavailable release leaves the profile open. Esc returns to the grid.",
+      "keys": "Enter",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/discovery.rs#L57",
+      "clips": [
+        "svc-artist.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y34",
+      "box": [1280, 4320, 452, 358],
+      "title": "View popular tracks",
+      "trigger": "The user chooses Show All in the profile.",
+      "state": "Artist profile.",
+      "response": "The artist's song list replaces the short section.",
+      "check": "Esc returns to the profile.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/discovery.rs#L98"
+    },
+    {
+      "id": "Y35",
+      "box": [1280, 4860, 452, 358],
+      "color": "5",
+      "title": "View a track",
+      "trigger": "The user presses l on an item.",
+      "state": "Full list.",
+      "response": "The header and sections appear together with up to 75 release rows and 10 similar tracks.",
+      "check": "The player searches the first eight release pages for the track and loads similar music separately.",
+      "keys": "l · Right click",
+      "commands": [
+        "move",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/discovery.rs#L154",
+      "see": [
+        "service"
+      ],
+      "clips": [
+        "svc-track.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y38",
+      "box": [4480, 3780, 452, 358],
+      "color": "2",
+      "title": "Unlike a playlist",
+      "trigger": "The user removes a like through another user's playlist menu.",
+      "state": "My playlists.",
+      "response": "The selected playlist's status changes after the service responds.",
+      "check": "An owned playlist without like information has no such action.",
+      "keys": "Right click",
+      "commands": [
+        "like"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/library.rs#L88"
+    },
+    {
+      "id": "Y39",
+      "box": [4480, 3240, 452, 358],
+      "color": "4",
+      "title": "Like a history item",
+      "trigger": "The user presses L and switches tabs.",
+      "state": "Service history.",
+      "response": "The player updates matching items in other sections.",
+      "check": "Pressing L again removes the like if the service supports that action.",
+      "keys": "L",
+      "commands": [
+        "like"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/likes.rs#L15",
+      "clips": [
+        "svc-like.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y42",
+      "box": [3840, 4320, 452, 358],
+      "color": "5",
+      "title": "Load a long playlist",
+      "trigger": "The user opens a local playlist containing Yandex tracks.",
+      "state": "Local playlist with service tracks.",
+      "response": "The player requests up to 24 unique IDs at a time. After a partial failure, reopening requests only missing IDs.",
+      "check": "With 50 entries and 49 IDs, the expected batches are 24, 24 and 1. If the second batch fails, reopening retries only its 24 IDs. Opening the playlist again should send no requests.",
+      "commands": [
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/playlist.rs#L56",
+      "see": [
+        "playlists"
+      ],
+      "clips": [
+        "svc-pagination.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y40",
+      "box": [3200, 4860, 452, 358],
+      "color": "4",
+      "title": "Play an album track",
+      "trigger": "The user selects an album row and presses Enter.",
+      "state": "Liked albums.",
+      "response": "The player fetches the specific release and starts playback.",
+      "check": "Full playback depends on the account and track. The player skips previews.",
+      "keys": "Enter",
+      "commands": [
+        "activate",
+        "open"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/playback.rs#L170",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "svc-album-play.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y41",
+      "box": [3840, 4860, 452, 358],
+      "color": "4",
+      "title": "Like the playing track",
+      "trigger": "The user likes the current song in the bottom bar.",
+      "state": "Track playback.",
+      "response": "The playing track's heart changes color and fill.",
+      "check": "The service must provide the command.",
+      "keys": "⌘/Alt+Shift+L",
+      "commands": [
+        "like-playing"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/keymap.rs#L116",
+      "motion": "Heart fills"
+    },
+    {
+      "id": "Y48",
+      "box": [3200, 5400, 452, 358],
+      "color": "2",
+      "title": "Refresh an expired link",
+      "trigger": "The service returns 401, 403, 404 or 410 during stream URL lookup.",
+      "state": "Track playback.",
+      "response": "The plugin requests available stream options one more time.",
+      "check": "The user restarts playback if no URL is available and waits after a 429 response.",
+      "keys": "Enter",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/playback.rs#L217"
+    },
+    {
+      "id": "Y50",
+      "box": [2560, 5400, 452, 358],
+      "color": "1",
+      "title": "Handle an unavailable stream",
+      "trigger": "The user starts a track and the stream URL request returns 403.",
+      "state": "Full list.",
+      "response": "Only Stream unavailable appears. The service queue has no current track. Enter retries the request.",
+      "check": "Switching to Local leaves playback stopped. With three saved tracks, `:resume-library` restores all three and the saved position.",
+      "commands": [
+        "activate"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/src/playback.rs#L5",
+      "clips": [
+        "relay-denied.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "Y51",
+      "box": [1920, 4077, 452, 358],
+      "color": "1",
+      "title": "Handle an oversized response",
+      "trigger": "The collection response exceeds 512 KiB.",
+      "state": "Liked tracks.",
+      "response": "The request may fail. Catalog search remains available separately.",
+      "check": "Retrying leaves the response size unchanged. The user looks up individual tracks in the catalog.",
+      "commands": [
+        "view"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "see": [
+        "search"
+      ]
+    },
+    {
+      "id": "yandex-list",
+      "box": [640, 4320, 452, 358],
+      "color": "5",
+      "text": "### Matches\n\nThe user selects a track in the results.\n\n**Response**　The user can open the track page or start playback. The window determines what `Enter` does."
+    },
+    {
+      "id": "yandex-play",
+      "box": [640, 5157, 452, 358],
+      "color": "4",
+      "text": "### Play from search\n\n`Enter`\n\nThe user presses `Enter` on a track in the popup.\n\n**Response**　The player starts the track and closes search.\n\n[[queue.canvas|Queue]]"
+    },
+    {
+      "id": "yandex-after",
+      "box": [5120, 3780, 452, 358],
+      "color": "2",
+      "text": "### Refresh data\n\n`:sync`\n\nThe user runs `:sync` after changing the collection.\n\n**Response**　The player requests fresh data. If the service denies access, it prompts the user to check sign-in.\n\n[[service.canvas|Music service]]"
+    },
+    {
+      "id": "yandex-back",
+      "box": [5120, 4860, 452, 358],
+      "color": "5",
+      "text": "### Jump to source\n\n`gp · gP · Esc`\n\nThe user presses `gp` or `gP` during playback.\n\n**Response**　The player locates the source or track. `Esc` returns to the previous source.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "yandex-retry",
+      "box": [5760, 2700, 452, 358],
+      "color": "2",
+      "text": "### Restart a station\n\nAfter renewal attempts run out, the user selects the station again.\n\n**Response**　The player requests a new station session."
+    },
+    {
+      "id": "yandex-close",
+      "box": [6400, 540, 452, 358],
+      "color": "2",
+      "text": "### Switch accounts\n\n`:plugin honeyamp.yandex-music login`\n\nThe user signs out and runs `login` again.\n\n**Response**　The plugin uses the saved Client ID to request a new device code.\n\n[[plugins.canvas|Plugins]]"
+    },
+    {
+      "id": "yandex-collections",
+      "box": [3200, 3240, 452, 358],
+      "color": "5",
+      "text": "### Collection sections\n\nThe user selects a tab in the header.\n\n**Response**　The player shows albums, history or collections for the selected account."
+    },
+    {
+      "id": "yandex-session",
+      "box": [5120, 1620, 452, 358],
+      "color": "4",
+      "text": "### Sign-in confirmed\n\nThe plugin recognizes the account.\n\n**Response**　Personal sections become available. Playback checks track access separately."
+    },
+    {
+      "id": "yandex-choice",
+      "box": [640, 3780, 452, 358],
+      "color": "5",
+      "text": "### Result type\n\nThe user selects a group or a single row.\n\n**Response**　The player expands the full list or opens the selected match."
+    },
+    {
+      "id": "Y53",
+      "box": [4480, 1620, 452, 358],
+      "color": "4",
+      "title": "Restore Home",
+      "trigger": "The user closes the window on Home and reopens it from the Dock.",
+      "state": "Yandex Music home.",
+      "response": "The player restores Home. The local Albums tab leaves the service selection intact.",
+      "check": "Restoration depends on the previous session, source version and start tab. An explicit navigation command takes priority.",
+      "keys": "⌘/Ctrl+W · Show window",
+      "commands": [
+        "close-window",
+        "show-window"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2963",
+      "see": [
+        "window"
+      ],
+      "clips": [
+        "svc-reopen.gif"
+      ],
+      "demo": true
+    },
+    {
+      "id": "yandex-motion",
+      "box": [878, -713, 520, 270],
+      "color": "6",
+      "text": "### Motion · Y53\n\nThe user closes and reopens Home in the Orbit service.\n\n[Watch](media:svc-reopen.gif)"
+    },
+    {
+      "id": "yandex-preview",
+      "box": [1570, -735, 600, 314],
+      "clip": "svc-reopen.gif"
+    },
+    {
+      "id": "yandex-clip-settings-update",
+      "box": [0, 616, 1056, 724],
+      "clip": "settings-update.gif"
+    },
+    {
+      "id": "yandex-clip-account-device",
+      "box": [5120, 16, 1082, 853],
+      "clip": "account-device.gif"
+    },
+    {
+      "id": "yandex-clip-svc-station-light",
+      "box": [5158, 3316, 1094, 356],
+      "clip": "svc-station-light.gif"
+    },
+    {
+      "id": "yandex-clip-svc-filter",
+      "box": [1920, 4509, 461, 367],
+      "clip": "svc-filter.gif"
+    },
+    {
+      "id": "yandex-clip-svc-track",
+      "box": [1280, 5540, 979, 524],
+      "clip": "svc-track.gif"
+    },
+    {
+      "id": "yandex-clip-svc-external-popup",
+      "box": [-1114, 1917, 934, 729],
+      "clip": "svc-external-popup.gif"
+    },
+    {
+      "id": "yandex-clip-svc-like",
+      "box": [4480, 4347, 1056, 335],
+      "clip": "svc-like.gif"
+    }
+  ],
+  "edges": [
+    {
+      "id": "yandex-enter",
+      "fromNode": "yandex",
+      "toNode": "Y01",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "6"
+    },
+    {
+      "id": "e-Y01-Y02",
+      "fromNode": "Y01",
+      "toNode": "Y02",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Catalog"
+    },
+    {
+      "id": "e-Y02-Y03",
+      "fromNode": "Y02",
+      "toNode": "Y03",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Y03-Y04",
+      "fromNode": "Y03",
+      "toNode": "Y04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "l → Enter"
+    },
+    {
+      "id": "e-Y04-Y07",
+      "fromNode": "Y04",
+      "toNode": "Y07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Source"
+    },
+    {
+      "id": "e-Y07-yandex-main",
+      "fromNode": "Y07",
+      "toNode": "yandex-main",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Select"
+    },
+    {
+      "id": "e-Y03-Y05",
+      "fromNode": "Y03",
+      "toNode": "Y05",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Exists",
+      "color": "2"
+    },
+    {
+      "id": "e-Y05-Y06",
+      "fromNode": "Y05",
+      "toNode": "Y06",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Space"
+    },
+    {
+      "id": "e-Y06-Y07",
+      "fromNode": "Y06",
+      "toNode": "Y07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Source"
+    },
+    {
+      "id": "e-Y07-Y08",
+      "fromNode": "Y07",
+      "toNode": "Y08",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "6",
+      "label": "Start screen"
+    },
+    {
+      "id": "e-yandex-main-Y09",
+      "fromNode": "yandex-main",
+      "toNode": "Y09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "login"
+    },
+    {
+      "id": "e-Y09-Y10",
+      "fromNode": "Y09",
+      "toNode": "Y10",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "No ID"
+    },
+    {
+      "id": "e-Y10-Y11",
+      "fromNode": "Y10",
+      "toNode": "Y11",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Y11-Y12",
+      "fromNode": "Y11",
+      "toNode": "Y12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Y12-Y13",
+      "fromNode": "Y12",
+      "toNode": "Y13",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter code"
+    },
+    {
+      "id": "e-Y13-Y15",
+      "fromNode": "Y13",
+      "toNode": "Y15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "check"
+    },
+    {
+      "id": "e-Y09-Y11",
+      "fromNode": "Y09",
+      "toNode": "Y11",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "ID exists",
+      "color": "5"
+    },
+    {
+      "id": "e-Y11-Y14",
+      "fromNode": "Y11",
+      "toNode": "Y14",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-Y14-yandex-guest",
+      "fromNode": "Y14",
+      "toNode": "yandex-guest",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Catalog",
+      "color": "2"
+    },
+    {
+      "id": "e-yandex-guest-Y09",
+      "fromNode": "yandex-guest",
+      "toNode": "Y09",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Repeat",
+      "color": "2"
+    },
+    {
+      "id": "e-Y13-Y16",
+      "fromNode": "Y13",
+      "toNode": "Y16",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Exit"
+    },
+    {
+      "id": "e-Y16-yandex-close",
+      "fromNode": "Y16",
+      "toNode": "yandex-close",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "2",
+      "label": "login"
+    },
+    {
+      "id": "e-yandex-main-Y52",
+      "fromNode": "yandex-main",
+      "toNode": "Y52",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "429",
+      "color": "1"
+    },
+    {
+      "id": "e-Y52-yandex-main",
+      "fromNode": "Y52",
+      "toNode": "yandex-main",
+      "fromSide": "bottom",
+      "toSide": "bottom",
+      "label": "Repeat",
+      "color": "2"
+    },
+    {
+      "id": "e-yandex-main-yandex-browse",
+      "fromNode": "yandex-main",
+      "toNode": "yandex-browse",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Open",
+      "color": "5"
+    },
+    {
+      "id": "e-yandex-browse-yandex-find",
+      "fromNode": "yandex-browse",
+      "toNode": "yandex-find",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Guest",
+      "color": "5"
+    },
+    {
+      "id": "e-yandex-find-Y27",
+      "fromNode": "yandex-find",
+      "toNode": "Y27",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "OS search"
+    },
+    {
+      "id": "e-yandex-find-Y25",
+      "fromNode": "yandex-find",
+      "toNode": "Y25",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "6",
+      "label": "gu"
+    },
+    {
+      "id": "e-Y25-Y26",
+      "fromNode": "Y25",
+      "toNode": "Y26",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "1",
+      "label": "Net error"
+    },
+    {
+      "id": "e-yandex-find-Y28",
+      "fromNode": "yandex-find",
+      "toNode": "Y28",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "⌘/Alt+⇧F"
+    },
+    {
+      "id": "e-Y28-Y29",
+      "fromNode": "Y28",
+      "toNode": "Y29",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Shift+A"
+    },
+    {
+      "id": "e-Y29-yandex-choice",
+      "fromNode": "Y29",
+      "toNode": "yandex-choice",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Group"
+    },
+    {
+      "id": "e-yandex-choice-yandex-list",
+      "fromNode": "yandex-choice",
+      "toNode": "yandex-list",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Track"
+    },
+    {
+      "id": "e-yandex-list-yandex-play",
+      "fromNode": "yandex-list",
+      "toNode": "yandex-play",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Y28-Y30",
+      "fromNode": "Y28",
+      "toNode": "Y30",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "track:"
+    },
+    {
+      "id": "e-Y30-yandex-choice",
+      "fromNode": "Y30",
+      "toNode": "yandex-choice",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "By type"
+    },
+    {
+      "id": "e-Y28-Y32",
+      "fromNode": "Y28",
+      "toNode": "Y32",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "playlists:ID"
+    },
+    {
+      "id": "e-Y30-Y31",
+      "fromNode": "Y30",
+      "toNode": "Y31",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "track:ID"
+    },
+    {
+      "id": "e-Y31-yandex-list",
+      "fromNode": "Y31",
+      "toNode": "yandex-list",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Results",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-Y28-Y36",
+      "fromNode": "Y28",
+      "toNode": "Y36",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Signed in",
+      "color": "4"
+    },
+    {
+      "id": "e-Y36-Y37",
+      "fromNode": "Y36",
+      "toNode": "Y37",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "L"
+    },
+    {
+      "id": "e-yandex-browse-Y17",
+      "fromNode": "yandex-browse",
+      "toNode": "Y17",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "go · Home",
+      "color": "5",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-Y17-Y18",
+      "fromNode": "Y17",
+      "toNode": "Y18",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "All",
+      "color": "5"
+    },
+    {
+      "id": "e-Y17-Y43",
+      "fromNode": "Y17",
+      "toNode": "Y43",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Y43-Y45",
+      "fromNode": "Y43",
+      "toNode": "Y45",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "]"
+    },
+    {
+      "id": "e-Y45-Y46",
+      "fromNode": "Y45",
+      "toNode": "Y46",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "2 more"
+    },
+    {
+      "id": "e-Y46-Y47",
+      "fromNode": "Y46",
+      "toNode": "Y47",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "1",
+      "label": "Failure"
+    },
+    {
+      "id": "e-Y47-yandex-retry",
+      "fromNode": "Y47",
+      "toNode": "yandex-retry",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "Repeat"
+    },
+    {
+      "id": "e-yandex-retry-Y43",
+      "fromNode": "yandex-retry",
+      "toNode": "Y43",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Y43-Y44",
+      "fromNode": "Y43",
+      "toNode": "Y44",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Space",
+      "color": "2"
+    },
+    {
+      "id": "e-Y44-Y43",
+      "fromNode": "Y44",
+      "toNode": "Y43",
+      "fromSide": "left",
+      "toSide": "left",
+      "label": "Repeat",
+      "color": "4"
+    },
+    {
+      "id": "e-Y15-yandex-session",
+      "fromNode": "Y15",
+      "toNode": "yandex-session",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Signed in"
+    },
+    {
+      "id": "e-yandex-session-Y17",
+      "fromNode": "yandex-session",
+      "toNode": "Y17",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "go"
+    },
+    {
+      "id": "e-yandex-browse-yandex-saved",
+      "fromNode": "yandex-browse",
+      "toNode": "yandex-saved",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Signed in",
+      "color": "5"
+    },
+    {
+      "id": "e-yandex-saved-Y20",
+      "fromNode": "yandex-saved",
+      "toNode": "Y20",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "gr"
+    },
+    {
+      "id": "e-Y20-Y33",
+      "fromNode": "Y20",
+      "toNode": "Y33",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Y33-Y34",
+      "fromNode": "Y33",
+      "toNode": "Y34",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Show All"
+    },
+    {
+      "id": "e-Y34-Y35",
+      "fromNode": "Y34",
+      "toNode": "Y35",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "l"
+    },
+    {
+      "id": "e-yandex-saved-Y21",
+      "fromNode": "yandex-saved",
+      "toNode": "Y21",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "gf"
+    },
+    {
+      "id": "e-Y21-Y22",
+      "fromNode": "Y21",
+      "toNode": "Y22",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "/"
+    },
+    {
+      "id": "e-Y22-Y35",
+      "fromNode": "Y22",
+      "toNode": "Y35",
+      "fromSide": "bottom",
+      "toSide": "right",
+      "color": "5",
+      "label": "l"
+    },
+    {
+      "id": "e-yandex-saved-yandex-collections",
+      "fromNode": "yandex-saved",
+      "toNode": "yandex-collections",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Tabs"
+    },
+    {
+      "id": "e-yandex-collections-Y19",
+      "fromNode": "yandex-collections",
+      "toNode": "Y19",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "ga"
+    },
+    {
+      "id": "e-Y19-Y40",
+      "fromNode": "Y19",
+      "toNode": "Y40",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-yandex-collections-Y23",
+      "fromNode": "yandex-collections",
+      "toNode": "Y23",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "gs"
+    },
+    {
+      "id": "e-Y23-Y38",
+      "fromNode": "Y23",
+      "toNode": "Y38",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Right click"
+    },
+    {
+      "id": "e-Y23-Y42",
+      "fromNode": "Y23",
+      "toNode": "Y42",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Local",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-Y42-Y40",
+      "fromNode": "Y42",
+      "toNode": "Y40",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-yandex-collections-Y24",
+      "fromNode": "yandex-collections",
+      "toNode": "Y24",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "gh"
+    },
+    {
+      "id": "e-Y24-Y39",
+      "fromNode": "Y24",
+      "toNode": "Y39",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "L"
+    },
+    {
+      "id": "e-Y39-yandex-after",
+      "fromNode": "Y39",
+      "toNode": "yandex-after",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": ":sync"
+    },
+    {
+      "id": "e-Y21-Y51",
+      "fromNode": "Y21",
+      "toNode": "Y51",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Error",
+      "color": "1"
+    },
+    {
+      "id": "e-Y22-Y40",
+      "fromNode": "Y22",
+      "toNode": "Y40",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Y40-Y41",
+      "fromNode": "Y40",
+      "toNode": "Y41",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "⌘/Alt+⇧L"
+    },
+    {
+      "id": "e-Y41-yandex-back",
+      "fromNode": "Y41",
+      "toNode": "yandex-back",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "gp"
+    },
+    {
+      "id": "e-Y40-Y48",
+      "fromNode": "Y40",
+      "toNode": "Y48",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Y48-Y50",
+      "fromNode": "Y48",
+      "toNode": "Y50",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "1",
+      "label": "Denied"
+    },
+    {
+      "id": "e-Y35-Y50",
+      "fromNode": "Y35",
+      "toNode": "Y50",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "1",
+      "label": "Enter, 403"
+    },
+    {
+      "id": "e-yandex-list-Y35",
+      "fromNode": "yandex-list",
+      "toNode": "Y35",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "color": "5",
+      "label": "l"
+    },
+    {
+      "id": "e-yandex-browse-Y49",
+      "fromNode": "yandex-browse",
+      "toNode": "Y49",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "1",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Y49-Y11",
+      "fromNode": "Y49",
+      "toNode": "Y11",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Sign in",
+      "color": "6"
+    },
+    {
+      "id": "e-Y35-Y40",
+      "fromNode": "Y35",
+      "toNode": "Y40",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Y18-Y17",
+      "fromNode": "Y18",
+      "toNode": "Y17",
+      "fromSide": "left",
+      "toSide": "left",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-Y17-Y53",
+      "fromNode": "Y17",
+      "toNode": "Y53",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Window",
+      "color": "4",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "yandex-motion-go",
+      "fromNode": "yandex",
+      "fromSide": "right",
+      "toNode": "yandex-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "yandex-motion-see",
+      "fromNode": "yandex-motion",
+      "fromSide": "right",
+      "toNode": "yandex-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "yandex-clip-settings-update-link",
+      "fromNode": "Y05",
+      "fromSide": "left",
+      "toNode": "yandex-clip-settings-update",
+      "toSide": "right",
+      "label": "Echo",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "yandex-clip-account-device-link",
+      "fromNode": "Y11",
+      "fromSide": "top",
+      "toNode": "yandex-clip-account-device",
+      "toSide": "left",
+      "label": "Demo",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "yandex-clip-svc-station-light-link",
+      "fromNode": "Y44",
+      "fromSide": "bottom",
+      "toNode": "yandex-clip-svc-station-light",
+      "toSide": "top",
+      "label": "BG demo",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "yandex-clip-svc-filter-link",
+      "fromNode": "Y22",
+      "fromSide": "left",
+      "toNode": "yandex-clip-svc-filter",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "yandex-clip-svc-track-link",
+      "fromNode": "Y35",
+      "fromSide": "bottom",
+      "toNode": "yandex-clip-svc-track",
+      "toSide": "top",
+      "label": "Track",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "yandex-clip-svc-external-popup-link",
+      "fromNode": "Y27",
+      "fromSide": "left",
+      "toNode": "yandex-clip-svc-external-popup",
+      "toSide": "right",
+      "label": "Search",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "yandex-clip-svc-like-link",
+      "fromNode": "Y38",
+      "fromSide": "bottom",
+      "toNode": "yandex-clip-svc-like",
+      "toSide": "top",
+      "label": "Heart",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

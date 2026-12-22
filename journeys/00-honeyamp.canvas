@@ -1,0 +1,555 @@
+{
+  "nodes": [
+    {
+      "id": "map",
+      "type": "text",
+      "x": 0,
+      "y": -364,
+      "width": 940,
+      "height": 209,
+      "color": "5",
+      "text": "# honeyamp / User journeys\n\n[[routes.canvas|End-to-end routes]] · [[all.canvas|All events]] · [[README|Index]] · [[keys|Keys]] · [[motion|Motion]]"
+    },
+    {
+      "id": "map-a",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 380,
+      "height": 205,
+      "color": "5",
+      "text": "### [[start.canvas|First launch]]\n\nThe setup wizard offers languages, music folders and a demo."
+    },
+    {
+      "id": "map-d",
+      "type": "text",
+      "x": 0,
+      "y": 335,
+      "width": 380,
+      "height": 205,
+      "color": "5",
+      "text": "### [[files.canvas|Files and history]]\n\nScanning updates the library. The menu exposes ZIP export, tags and history import."
+    },
+    {
+      "id": "map-b",
+      "type": "text",
+      "x": 560,
+      "y": 335,
+      "width": 380,
+      "height": 205,
+      "color": "5",
+      "text": "### [[library.canvas|Library]]\n\nga returns to Albums. Clicking a cover reveals its tracks."
+    },
+    {
+      "id": "map-filter",
+      "type": "text",
+      "x": 560,
+      "y": 0,
+      "width": 380,
+      "height": 205,
+      "color": "6",
+      "text": "### [[library.canvas|Filter this tab]]\n\n/ focuses the field. Enter keeps the matches. Clearing the filter restores the grid."
+    },
+    {
+      "id": "map-find",
+      "type": "text",
+      "x": 1120,
+      "y": 0,
+      "width": 380,
+      "height": 205,
+      "color": "6",
+      "text": "### [[search.canvas|Search and commands]]\n\nSearch finds music and lyrics. : opens commands and ? lists shortcuts."
+    },
+    {
+      "id": "map-desk",
+      "type": "text",
+      "x": 1680,
+      "y": 0,
+      "width": 380,
+      "height": 205,
+      "color": "6",
+      "text": "### [[search.canvas|Desktop search]]\n\nOption+Space on Mac or Ctrl+Alt+Space on PC opens search above other windows."
+    },
+    {
+      "id": "map-l",
+      "type": "text",
+      "x": 560,
+      "y": 670,
+      "width": 380,
+      "height": 205,
+      "color": "5",
+      "text": "### [[playlists.canvas|Playlists]]\n\nv marks tracks for a playlist. gs opens Playlists."
+    },
+    {
+      "id": "map-open",
+      "type": "text",
+      "x": 1120,
+      "y": 335,
+      "width": 380,
+      "height": 205,
+      "color": "6",
+      "text": "### [[library.canvas|Album or track]]\n\nEnter opens an album or starts a track. p plays the album."
+    },
+    {
+      "id": "map-q",
+      "type": "text",
+      "x": 1120,
+      "y": 670,
+      "width": 380,
+      "height": 205,
+      "color": "4",
+      "text": "### [[queue.canvas|Queue]]\n\ni queues a track next, a appends it. gq opens the queue. u undoes an edit."
+    },
+    {
+      "id": "map-r",
+      "type": "text",
+      "x": 1680,
+      "y": 335,
+      "width": 380,
+      "height": 205,
+      "color": "4",
+      "text": "### [[playback.canvas|Playback]]\n\nSpace toggles pause. A waveform click seeks. s and R control shuffle and repeat."
+    },
+    {
+      "id": "map-t",
+      "type": "text",
+      "x": 2240,
+      "y": 335,
+      "width": 380,
+      "height": 205,
+      "color": "4",
+      "text": "### [[lyrics.canvas|Lyrics]]\n\nClicking the cover at the bottom opens lyrics. Selecting a timed line seeks to it."
+    },
+    {
+      "id": "map-w",
+      "type": "text",
+      "x": 2240,
+      "y": 0,
+      "width": 380,
+      "height": 205,
+      "color": "5",
+      "text": "### [[window.canvas|Window and focus]]\n\nResizing moves panels. Closing the window can leave the player in the tray."
+    },
+    {
+      "id": "map-x",
+      "type": "text",
+      "x": 2240,
+      "y": 670,
+      "width": 380,
+      "height": 205,
+      "color": "5",
+      "text": "### [[automation.canvas|CLI and API]]\n\nA system shortcut or a client request triggers a player command."
+    },
+    {
+      "id": "map-s",
+      "type": "text",
+      "x": 0,
+      "y": 670,
+      "width": 380,
+      "height": 205,
+      "color": "6",
+      "text": "### [[settings.canvas|Settings]]\n\n:settings opens folder, network, audio, gesture and shortcut preferences."
+    },
+    {
+      "id": "map-p",
+      "type": "text",
+      "x": 0,
+      "y": 1005,
+      "width": 380,
+      "height": 205,
+      "color": "6",
+      "text": "### [[plugins.canvas|Plugins]]\n\nThe player checks permissions. Installation adds a source. Rollback restores an earlier version."
+    },
+    {
+      "id": "map-u",
+      "type": "text",
+      "x": 560,
+      "y": 1005,
+      "width": 380,
+      "height": 205,
+      "color": "5",
+      "text": "### [[service.canvas|Music services]]\n\nChanging the source changes the tabs, collection, catalog and available actions."
+    },
+    {
+      "id": "map-y",
+      "type": "text",
+      "x": 1120,
+      "y": 1005,
+      "width": 380,
+      "height": 205,
+      "color": "5",
+      "text": "### [[yandex.canvas|Yandex Music]]\n\nGuests can browse recommendations. Sign-in adds the personal library."
+    },
+    {
+      "id": "map-wave",
+      "type": "text",
+      "x": 1680,
+      "y": 1005,
+      "width": 380,
+      "height": 205,
+      "color": "4",
+      "text": "### [[yandex.canvas|My Wave]]\n\ngo opens Home. Enter on the station starts recommendations."
+    },
+    {
+      "id": "map-back",
+      "type": "text",
+      "x": 1680,
+      "y": 670,
+      "width": 380,
+      "height": 205,
+      "color": "5",
+      "text": "### [[service.canvas|Show current track]]\n\ngp switches to the source. gP locates the track. gb returns to the previous view."
+    },
+    {
+      "id": "map-error",
+      "type": "text",
+      "x": 560,
+      "y": 1340,
+      "width": 380,
+      "height": 205,
+      "color": "1",
+      "text": "### [[service.canvas|Request failed]]\n\nThe player explains the error and offers Retry when possible."
+    },
+    {
+      "id": "map-login",
+      "type": "text",
+      "x": 1120,
+      "y": 1340,
+      "width": 380,
+      "height": 205,
+      "color": "6",
+      "text": "### [[yandex.canvas|Sign in with a code]]\n\nEnter copies the code. A second Enter opens the browser. Esc cancels sign-in."
+    },
+    {
+      "id": "map-liked",
+      "type": "text",
+      "x": 1680,
+      "y": 1340,
+      "width": 380,
+      "height": 205,
+      "color": "4",
+      "text": "### [[yandex.canvas|My collection]]\n\ngf opens liked tracks. / filters the list. Enter on a track starts playback."
+    }
+  ],
+  "edges": [
+    {
+      "id": "map-enter",
+      "fromNode": "map",
+      "toNode": "map-a",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "5"
+    },
+    {
+      "id": "e-map-a-map-d",
+      "fromNode": "map-a",
+      "toNode": "map-d",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5"
+    },
+    {
+      "id": "e-map-d-map-b",
+      "fromNode": "map-d",
+      "toNode": "map-b",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-map-a-map-filter",
+      "fromNode": "map-a",
+      "toNode": "map-filter",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6"
+    },
+    {
+      "id": "e-map-b-map-filter",
+      "fromNode": "map-b",
+      "toNode": "map-filter",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "/",
+      "color": "6",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-map-filter-map-find",
+      "fromNode": "map-filter",
+      "toNode": "map-find",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Global",
+      "color": "6"
+    },
+    {
+      "id": "e-map-w-map-desk",
+      "fromNode": "map-w",
+      "toNode": "map-desk",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6"
+    },
+    {
+      "id": "e-map-desk-map-find",
+      "fromNode": "map-desk",
+      "toNode": "map-find",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6"
+    },
+    {
+      "id": "e-map-find-map-open",
+      "fromNode": "map-find",
+      "toNode": "map-open",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6"
+    },
+    {
+      "id": "e-map-open-map-r",
+      "fromNode": "map-open",
+      "toNode": "map-r",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "p",
+      "color": "4",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-map-b-map-open",
+      "fromNode": "map-b",
+      "toNode": "map-open",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Enter",
+      "color": "6",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-map-b-map-l",
+      "fromNode": "map-b",
+      "toNode": "map-l",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "gs",
+      "color": "5",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-map-l-map-q",
+      "fromNode": "map-l",
+      "toNode": "map-q",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "i or a",
+      "color": "4"
+    },
+    {
+      "id": "e-map-open-map-q",
+      "fromNode": "map-open",
+      "toNode": "map-q",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "i or a",
+      "color": "4",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-map-q-map-r",
+      "fromNode": "map-q",
+      "toNode": "map-r",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Enter",
+      "color": "4",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-map-r-map-t",
+      "fromNode": "map-r",
+      "toNode": "map-t",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Cover",
+      "color": "4",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-map-w-map-t",
+      "fromNode": "map-w",
+      "toNode": "map-t",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Panel",
+      "color": "4"
+    },
+    {
+      "id": "e-map-r-map-back",
+      "fromNode": "map-r",
+      "toNode": "map-back",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "gp",
+      "color": "5"
+    },
+    {
+      "id": "e-map-x-map-r",
+      "fromNode": "map-x",
+      "toNode": "map-r",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "play-pause",
+      "color": "4"
+    },
+    {
+      "id": "e-map-d-map-s",
+      "fromNode": "map-d",
+      "toNode": "map-s",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6"
+    },
+    {
+      "id": "e-map-s-map-p",
+      "fromNode": "map-s",
+      "toNode": "map-p",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6"
+    },
+    {
+      "id": "e-map-p-map-u",
+      "fromNode": "map-p",
+      "toNode": "map-u",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5"
+    },
+    {
+      "id": "e-map-u-map-y",
+      "fromNode": "map-u",
+      "toNode": "map-y",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5"
+    },
+    {
+      "id": "e-map-y-map-wave",
+      "fromNode": "map-y",
+      "toNode": "map-wave",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4"
+    },
+    {
+      "id": "e-map-s-map-b",
+      "fromNode": "map-s",
+      "toNode": "map-b",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Folders",
+      "color": "5"
+    },
+    {
+      "id": "e-map-u-map-l",
+      "fromNode": "map-u",
+      "toNode": "map-l",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Selection",
+      "color": "5",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-map-u-map-error",
+      "fromNode": "map-u",
+      "toNode": "map-error",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Failure",
+      "color": "1"
+    },
+    {
+      "id": "e-map-error-map-login",
+      "fromNode": "map-error",
+      "toNode": "map-login",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6"
+    },
+    {
+      "id": "e-map-y-map-login",
+      "fromNode": "map-y",
+      "toNode": "map-login",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-map-login-map-liked",
+      "fromNode": "map-login",
+      "toNode": "map-liked",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4"
+    },
+    {
+      "id": "e-map-liked-map-wave",
+      "fromNode": "map-liked",
+      "toNode": "map-wave",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "go",
+      "color": "4"
+    },
+    {
+      "id": "e-map-wave-map-back",
+      "fromNode": "map-wave",
+      "toNode": "map-back",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5"
+    },
+    {
+      "id": "e-map-y-map-q",
+      "fromNode": "map-y",
+      "toNode": "map-q",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Track",
+      "color": "4",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-map-q-map-back",
+      "fromNode": "map-q",
+      "toNode": "map-back",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5"
+    },
+    {
+      "id": "e-map-back-map-x",
+      "fromNode": "map-back",
+      "toNode": "map-x",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Command",
+      "color": "5"
+    },
+    {
+      "id": "e-map-r-map-w",
+      "fromNode": "map-r",
+      "toNode": "map-w",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "To tray",
+      "color": "5"
+    }
+  ]
+}

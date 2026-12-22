@@ -1,0 +1,1808 @@
+{
+  "nodes": [
+    {
+      "id": "plugins-area-1",
+      "type": "group",
+      "x": -2595,
+      "y": -28,
+      "width": 2442,
+      "height": 1494,
+      "label": "1   Sources"
+    },
+    {
+      "id": "plugins-area-2",
+      "type": "group",
+      "x": -35,
+      "y": -28,
+      "width": 2442,
+      "height": 1494,
+      "label": "2   Installed packages"
+    },
+    {
+      "id": "plugins-area-3",
+      "type": "group",
+      "x": -1315,
+      "y": 1592,
+      "width": 3082,
+      "height": 954,
+      "label": "3   Package checks"
+    },
+    {
+      "id": "plugins-area-4",
+      "type": "group",
+      "x": -1955,
+      "y": 2672,
+      "width": 3722,
+      "height": 1494,
+      "label": "4   Install and update"
+    },
+    {
+      "id": "plugins-area-5",
+      "type": "group",
+      "x": -1955,
+      "y": 4832,
+      "width": 2442,
+      "height": 954,
+      "label": "5   Providers"
+    },
+    {
+      "id": "plugins-area-6",
+      "type": "group",
+      "x": 1245,
+      "y": 4292,
+      "width": 1802,
+      "height": 1494,
+      "label": "6   Plugin fields"
+    },
+    {
+      "id": "plugins-area-7",
+      "type": "group",
+      "x": -1315,
+      "y": 5912,
+      "width": 1802,
+      "height": 1494,
+      "label": "7   Actions"
+    },
+    {
+      "id": "plugins-area-8",
+      "type": "group",
+      "x": 605,
+      "y": 5912,
+      "width": 1802,
+      "height": 1494,
+      "label": "8   Registration and sign-in"
+    },
+    {
+      "id": "plugins",
+      "type": "text",
+      "x": -238,
+      "y": -767,
+      "width": 900,
+      "height": 270,
+      "color": "6",
+      "text": "# Plugins\n\nCatalogs, permissions, installation, updates, rollback and plugin actions.\n\n▶ opens a recording. ◌ marks motion without a recording.\n\n[[00-honeyamp.canvas|Overview]] · [[plugins|Events]] · [[keys|Keys]] · [[motion|Motion]]"
+    },
+    {
+      "id": "P01",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Open Plugins\n\n`j k · ↑ ↓`\n\nThe user chooses Plugins in settings.\n\n**Response** Installed appears first. Returning within the same settings session restores the selected tab.\n\n[[plugins#P01|P01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554) · [[settings.canvas|Settings]] · [[routes#Route 10|↗10]]"
+    },
+    {
+      "id": "P02",
+      "type": "text",
+      "x": -640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Open the catalog\n\n`]`\n\nThe user presses ] on Installed.\n\n**Response** The list changes immediately. The highlight moves to Catalog over 180 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L790) · [[routes#Route 10|↗10]]"
+    },
+    {
+      "id": "P03",
+      "type": "text",
+      "x": -1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### View catalog sources\n\n`]`\n\nThe user presses ] in the catalog.\n\n**Response** Sources opens with the button to add a source at the top.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tabs.gif) · [[plugins#P03|P03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769)"
+    },
+    {
+      "id": "P04",
+      "type": "text",
+      "x": 0,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Return to installed plugins\n\n`]`\n\nThe user presses ] in the sources list.\n\n**Response** Installed packages reappear. Focus stays in the list if it has items.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tabs.gif) · [[plugins#P04|P04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1137)"
+    },
+    {
+      "id": "P05",
+      "type": "text",
+      "x": 640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Search plugins\n\n`/`\n\nThe user searches settings by name, ID, author or source address.\n\n**Response** Matching packages, fields, sources and cached versions appear. The tabs disappear.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-search.gif) · [[plugins#P05|P05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554)"
+    },
+    {
+      "id": "P06",
+      "type": "text",
+      "x": 1280,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Review LRCLIB access\n\n`Enter · p`\n\nThe user presses p on LRCLIB.\n\n**Response** The dialog lists the track data sent with a lyrics request. Cancel has focus.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-permission.gif) · [[plugins#P06|P06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529) · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "P07",
+      "type": "text",
+      "x": 1920,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Change LRCLIB access\n\n`→ then Enter`\n\nThe user confirms granting or revoking LRCLIB permission.\n\n**Response** The dialog closes and the switch slides over 180 ms. The permission applies to this device.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-builtin.gif) · [[plugins#P07|P07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L135) · [[lyrics.canvas|Lyrics and Now Playing]] · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "P08",
+      "type": "text",
+      "x": 1280,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Review photo requests\n\n`Enter · p`\n\nThe user opens Artist Pictures permissions.\n\n**Response** The dialog rises 9 px over 180 ms and lists the recipients of photo requests.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-permission.gif) · [[plugins#P08|P08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554)"
+    },
+    {
+      "id": "P09",
+      "type": "text",
+      "x": 1920,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Change photo access\n\n`→ then Enter`\n\nThe user confirms granting or revoking Artist Pictures permission.\n\n**Response** The switch moves. Revoking permission leaves the cache on disk.\n\n[[plugins#P09|P09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)"
+    },
+    {
+      "id": "P10",
+      "type": "text",
+      "x": 0,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Open an author's profile\n\n`a`\n\nThe user presses a on an installed package row.\n\n**Response** If the package provides a link, the default browser opens the author's profile.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-author.gif) · [[plugins#P10|P10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769)"
+    },
+    {
+      "id": "P11",
+      "type": "text",
+      "x": -640,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Connect the official catalog\n\n`Enter`\n\nThe user clicks the button to connect the official catalog.\n\n**Response** The player verifies the signature with its built-in key and shows package versions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-catalog-error.gif) · [[plugins#P11|P11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)"
+    },
+    {
+      "id": "P12",
+      "type": "text",
+      "x": -1920,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Add a source\n\n`Enter`\n\nThe user chooses to add a source.\n\n**Response** The form appears over 180 ms with the cursor in the URL field.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-source.gif) · [[plugins#P12|P12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)"
+    },
+    {
+      "id": "P13",
+      "type": "text",
+      "x": -2560,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Enter a catalog URL\n\n`Enter`\n\nThe user enters an HTTPS URL for a `.json` file without query parameters and presses Enter.\n\n**Response** The outline moves to the Ed25519 public key field.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-source.gif) · [[plugins#P13|P13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L29)"
+    },
+    {
+      "id": "P14",
+      "type": "text",
+      "x": -2560,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "text": "### Enter a catalog key\n\n`Enter → Enter`\n\nThe user enters 64 hexadecimal digits and confirms the connection.\n\n**Response** The form closes. The player fetches the catalog and signature in the background.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-source.gif) · [[plugins#P14|P14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639)"
+    },
+    {
+      "id": "P15",
+      "type": "text",
+      "x": -1920,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Check a source for updates\n\n`Enter`\n\nThe user checks for updates.\n\n**Response** The label changes without moving the button. The package count updates and the player disables revoked versions.\n\n[[plugins#P15|P15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L135)"
+    },
+    {
+      "id": "P16",
+      "type": "text",
+      "x": -1920,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Review disconnection\n\n`Enter`\n\nThe user chooses to disconnect a source.\n\n**Response** The dialog rises 9 px over 180 ms with focus on Cancel.\n\n[[plugins#P16|P16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)"
+    },
+    {
+      "id": "P17",
+      "type": "text",
+      "x": -2560,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Disconnect a source\n\n`→ then Enter`\n\nThe user confirms disconnection.\n\n**Response** The player disables plugins from this source and their dependents, even offline.\n\n[[plugins#P17|P17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog)"
+    },
+    {
+      "id": "P18",
+      "type": "text",
+      "x": -640,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Download a package\n\n`Enter`\n\nThe user selects a package or update in the catalog.\n\n**Response** The player checks size, hash, ID, version and platform. Success opens the review card. Failure leaves the list visible.\n\n[[plugins#P18|P18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L88) · [[routes#Route 10|↗10]]"
+    },
+    {
+      "id": "P19",
+      "type": "text",
+      "x": -1280,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Search during download\n\n`/`\n\nThe user presses / during a package download.\n\n**Response** Focus moves to search. When the download finishes, the card stays out of the way of the field.\n\n[[plugins#P19|P19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L135) · [[settings.canvas|Settings]]"
+    },
+    {
+      "id": "plugins-back",
+      "type": "text",
+      "x": -1280,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Return to the catalog\n\nThe user cancels the disconnect and opens Catalog.\n\n**Response**　The source stays connected and its packages remain listed."
+    },
+    {
+      "id": "P20",
+      "type": "text",
+      "x": 640,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Install from a file\n\n`Enter`\n\nThe user clicks the button to install from a file.\n\n**Response** The system file picker opens for a single file.\n\n[[plugins#P20|P20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L653) · [[routes#Route 10|↗10]]"
+    },
+    {
+      "id": "P21",
+      "type": "text",
+      "x": 640,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "text": "### Open a local package\n\n`Enter`\n\nThe user double-clicks a `.hamp` file in the picker.\n\n**Response** The player checks the format and platform, then shows the review card.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-package.gif) · [[plugins#P21|P21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L653) · [[routes#Route 10|↗10]]"
+    },
+    {
+      "id": "P22",
+      "type": "text",
+      "x": 1280,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "text": "### Drop a package\n\n`Drag and drop`\n\nThe user drops a `.hamp` file onto an idle player window.\n\n**Response** The player accepts the file even after keyboard input, clears search and shows the review card under Installed.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-drop.gif) · [[plugins#P22|P22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L617)"
+    },
+    {
+      "id": "P23",
+      "type": "text",
+      "x": 1280,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "text": "### Open a package at startup\n\nThe user launches honeyamp with a path to a `.hamp` file.\n\n**Response** The player shows the package review card. On first launch the card waits for setup.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-package.gif) · [[plugins#P23|P23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval)"
+    },
+    {
+      "id": "P24",
+      "type": "text",
+      "x": 0,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Read package permissions\n\n`↑ ↓ · j k · Home · End`\n\nThe user presses j to scroll a long permission list.\n\n**Response** Each step scrolls 44 px to reveal more permissions and native code warnings.\n\n[[plugins#P24|P24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903) · [[routes#Route 10|↗10]]"
+    },
+    {
+      "id": "P25",
+      "type": "text",
+      "x": 0,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Check a new package's author\n\n`Tab × 2 from Cancel → Enter`\n\nThe user selects the author's name on a new package card.\n\n**Response** The author profile opens. One Tab from Cancel reaches Install and the second reaches the author.\n\n[[plugins#P25|P25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639)"
+    },
+    {
+      "id": "P26",
+      "type": "text",
+      "x": -640,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Install without access\n\n`← from Cancel · Space or Enter`\n\nThe user clears Allow and enable.\n\n**Response** The check mark and fill fade over 180 ms. The plugin stays disabled after installation.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-package.gif) · [[plugins#P26|P26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L307) · [[routes#Route 10|↗10]]"
+    },
+    {
+      "id": "P27",
+      "type": "text",
+      "x": -640,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Install a package\n\n`→ or Tab × 2, then Enter`\n\nThe user confirms installation after five seconds.\n\n**Response** The dialog closes and the package appears under Installed. Confirmation stays unavailable during the countdown.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338) · [[routes#Route 10|↗10]]"
+    },
+    {
+      "id": "P28",
+      "type": "text",
+      "x": -1280,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Cancel installation\n\n`Esc · Enter on Cancel`\n\nThe user presses Esc on the review card.\n\n**Response** The card closes and the previous list returns without installing the package.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-package.gif) · [[plugins#P28|P28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769) · [[routes#Route 10|↗10]]"
+    },
+    {
+      "id": "P29",
+      "type": "text",
+      "x": 0,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### View plugin details\n\n`Enter`\n\nThe user presses Enter on an installed package.\n\n**Response** The card appears over 180 ms with focus on Close. Available actions depend on package state.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif) · [[plugins#P29|P29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L160)"
+    },
+    {
+      "id": "P30",
+      "type": "text",
+      "x": -640,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "text": "### Expand technical details\n\n`Shift+Tab → Enter`\n\nThe user expands technical details on the card.\n\n**Response** The arrow rotates 90 degrees over 220 ms. The section shows ID, runtime, license and addresses.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif) · [[plugins#P30|P30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L334)"
+    },
+    {
+      "id": "P31",
+      "type": "text",
+      "x": 0,
+      "y": 4320,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Review permissions before enabling\n\n`Tab → Enter`\n\nThe user clicks Enable on a disabled plugin's card.\n\n**Response** Permissions replace the action list. Focus moves to Cancel.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-enable.gif) · [[plugins#P31|P31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639) · [[routes#Route 10|↗10]]"
+    },
+    {
+      "id": "P32",
+      "type": "text",
+      "x": 0,
+      "y": 4860,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Enable a plugin\n\n`→ then Enter`\n\nThe user chooses Allow and enable.\n\n**Response** The player checks the version and dependencies. The indicator changes color and plugin commands become available.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-enable.gif) · [[plugins#P32|P32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338) · [[routes#Route 10|↗10]]"
+    },
+    {
+      "id": "P33",
+      "type": "text",
+      "x": -1280,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Review dependent plugins\n\n`Tab → Enter`\n\nThe user clicks Disable on an enabled plugin's card.\n\n**Response** The player lists plugins that would lose a required provider.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-disable.gif) · [[plugins#P33|P33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L257)"
+    },
+    {
+      "id": "P34",
+      "type": "text",
+      "x": -1280,
+      "y": 4320,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Disable a plugin\n\n`→ then Enter`\n\nThe user confirms disabling the plugin.\n\n**Response** The player disables the package and dependent plugins and revokes access to sign-in data.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-disable.gif) · [[plugins#P34|P34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338)"
+    },
+    {
+      "id": "P35",
+      "type": "text",
+      "x": -1920,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Review removal\n\n`Tab → Enter`\n\nThe user clicks Remove on a plugin card.\n\n**Response** The dialog warns about losing settings and data. For Playlist Rules it explains how to preserve rules. Esc returns to Remove.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-remove.gif) · [[plugins#P35|P35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L160)"
+    },
+    {
+      "id": "P36",
+      "type": "text",
+      "x": -1920,
+      "y": 4320,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Remove a package\n\n`→ then Enter`\n\nThe user confirms removal.\n\n**Response** The player removes both package versions, settings and data. Playlist Rules loses any rules still awaiting migration.\n\n[[plugins#P36|P36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338)"
+    },
+    {
+      "id": "P37",
+      "type": "text",
+      "x": 640,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Transfer an account\n\n`Enter · Space`\n\nThe user checks the transfer box for a local Wasm update.\n\n**Response** The check mark appears over 180 ms. Transfer requires an enabled package with a compatible registration.\n\n[[plugins#P37|P37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L214)"
+    },
+    {
+      "id": "P38",
+      "type": "text",
+      "x": 640,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Update a package\n\n`Tab → Enter`\n\nThe user clicks Update after the five-second countdown.\n\n**Response** An account transfer enables the package. Otherwise the user enables it again. In-place updates preserve package data.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-update.gif) · [[plugins#P38|P38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account)"
+    },
+    {
+      "id": "P39",
+      "type": "text",
+      "x": 640,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Review a rollback\n\n`Tab → Enter`\n\nThe user chooses to restore the previous version.\n\n**Response** The dialog shows the current and previous versions. Revoked versions cannot be restored.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-rollback.gif) · [[plugins#P39|P39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L160)"
+    },
+    {
+      "id": "P40",
+      "type": "text",
+      "x": 640,
+      "y": 4320,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Restore a previous version\n\n`→ then Enter`\n\nThe user confirms the displayed version.\n\n**Response** The player restores the package and leaves it disabled. The user must enable it and sign in again.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-rollback.gif) · [[plugins#P40|P40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338)"
+    },
+    {
+      "id": "P41",
+      "type": "text",
+      "x": 1280,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Keep focus during updates\n\nThe user focuses search or a plugin field during an update.\n\n**Response** Focus stays in the same field when the list refreshes. If the section disappears, Plugins opens.\n\n[[plugins#P41|P41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L453) · [[settings.canvas|Settings]]"
+    },
+    {
+      "id": "P42",
+      "type": "text",
+      "x": -1280,
+      "y": 5400,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Open the provider menu\n\n`Enter`\n\nThe user presses Enter on a provider value.\n\n**Response** The menu opens over 180 ms and lists the default option and compatible enabled plugins.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-provider.gif) · [[plugins#P42|P42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339) · [[routes#Route 14|↗14]]"
+    },
+    {
+      "id": "P43",
+      "type": "text",
+      "x": -1920,
+      "y": 5400,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Choose a provider\n\n`↑ ↓ → Enter`\n\nThe user selects a provider with the arrow keys and presses Enter.\n\n**Response** The menu closes and the player saves the choice for that interface.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-provider.gif) · [[plugins#P43|P43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 12|↗12]]"
+    },
+    {
+      "id": "P44",
+      "type": "text",
+      "x": -1920,
+      "y": 5940,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Reset a provider\n\n`r`\n\nThe user presses r on a provider row.\n\n**Response** Music returns to the local library. Controls, lyrics and photos revert to built-in providers.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-provider.gif) · [[plugins#P44|P44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L239) · [[library.canvas|Library]] · [[routes#Route 14|↗14]]"
+    },
+    {
+      "id": "P45",
+      "type": "text",
+      "x": 1280,
+      "y": 4860,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Open plugin settings\n\n`j · k`\n\nThe user selects a plugin name in the section list.\n\n**Response** Fields from the package description appear over 245 ms. The plugin's own settings remain available while disabled.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-field.gif) · [[plugins#P45|P45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339)"
+    },
+    {
+      "id": "P46",
+      "type": "text",
+      "x": 1920,
+      "y": 4320,
+      "width": 452,
+      "height": 358,
+      "text": "### Toggle a setting\n\n`Enter`\n\nThe user presses Enter on a plugin switch.\n\n**Response** The switch slides 14 px over 180 ms. The player saves the value for this package.\n\n[[plugins#P46|P46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339)"
+    },
+    {
+      "id": "P47",
+      "type": "text",
+      "x": 2560,
+      "y": 4320,
+      "width": 452,
+      "height": 358,
+      "text": "### Choose a setting value\n\n`↑ ↓ → Enter`\n\nThe user selects a value in a setting's menu.\n\n**Response** The menu closes and the player checks the choice against the package's allowed values.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-field.gif) · [[plugins#P47|P47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L494)"
+    },
+    {
+      "id": "P48",
+      "type": "text",
+      "x": 2560,
+      "y": 4860,
+      "width": 452,
+      "height": 358,
+      "text": "### Edit a number\n\n`Enter → Tab`\n\nThe user enters an integer in a plugin field and presses Tab.\n\n**Response** The player checks the type and range. Invalid input keeps the field open.\n\n[[plugins#P48|P48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509)"
+    },
+    {
+      "id": "P49",
+      "type": "text",
+      "x": 1920,
+      "y": 5400,
+      "width": 452,
+      "height": 358,
+      "text": "### Edit text\n\n`Enter → Enter`\n\nThe user edits a plugin string and presses Enter.\n\n**Response** The player checks string constraints and saves the value separately from `config.toml`.\n\n[[plugins#P49|P49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509)"
+    },
+    {
+      "id": "P50",
+      "type": "text",
+      "x": 2560,
+      "y": 5400,
+      "width": 452,
+      "height": 358,
+      "text": "### Choose a file or folder\n\n`p`\n\nThe user presses p on a path field and chooses a file or folder.\n\n**Response** The player validates the path as it would typed input. A package change invalidates the result.\n\n[[plugins#P50|P50]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L38)"
+    },
+    {
+      "id": "P51",
+      "type": "text",
+      "x": 1280,
+      "y": 5940,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Register an OAuth app\n\n`Enter`\n\nThe user chooses OAuth app for an enabled plugin without a `client_id`.\n\n**Response** A form showing the token endpoint appears over 180 ms with the cursor in the ID field.\n\n[[plugins#P51|P51]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529)"
+    },
+    {
+      "id": "P52",
+      "type": "text",
+      "x": 1920,
+      "y": 5940,
+      "width": 452,
+      "height": 358,
+      "text": "### Enter app details\n\n`Enter`\n\nThe user verifies the endpoint and enters the ID and any required secret.\n\n**Response** The form masks secret input. Enter moves the outline between fields and then to Apply.\n\n[[plugins#P52|P52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903)"
+    },
+    {
+      "id": "P53",
+      "type": "text",
+      "x": 1920,
+      "y": 6480,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Save registration\n\n`Enter`\n\nThe user clicks Apply on the registration form.\n\n**Response** The player saves the registration. Sign-in resumes only if it opened the form. Replacing details ends the session.\n\n[[plugins#P53|P53]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639)"
+    },
+    {
+      "id": "P54",
+      "type": "text",
+      "x": 640,
+      "y": 6480,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Sign in to a plugin\n\n`Enter`\n\nThe user selects the connected plugin's sign-in command in the palette.\n\n**Response** The player checks the session. Unavailable storage shows an error. Otherwise a registration form, browser or code dialog opens.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif) · [[plugins#P54|P54]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [[routes#Route 11|↗11]]"
+    },
+    {
+      "id": "P55",
+      "type": "text",
+      "x": 1280,
+      "y": 7020,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Sign out of a plugin\n\n`Enter`\n\nThe user selects the plugin's sign-out command in the palette.\n\n**Response** The player cancels pending sign-in and removes tokens while retaining app registration.\n\n[[plugins#P55|P55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in)"
+    },
+    {
+      "id": "P56",
+      "type": "text",
+      "x": 0,
+      "y": 5940,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Find a plugin command\n\n`:plugin`\n\nThe user types `:plugin` followed by a space.\n\n**Response** The list shows plugin names. The selected row shows the full command.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif) · [[plugins#P56|P56]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [[automation.canvas|CLI and API]]"
+    },
+    {
+      "id": "P57",
+      "type": "text",
+      "x": -640,
+      "y": 5940,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Run a plugin command\n\n`Enter`\n\nThe user presses Enter on a plugin action.\n\n**Response** The response message appears in the main window. With eight actions running, the player rejects new ones.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif) · [[plugins#P57|P57]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L851)"
+    },
+    {
+      "id": "P58",
+      "type": "text",
+      "x": -1280,
+      "y": 6480,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Act on music\n\n`Right click → Enter`\n\nThe user selects a plugin action in an album or track context menu.\n\n**Response** The plugin receives the selected item. The menu shows only applicable actions that are idle.\n\n[[plugins#P58|P58]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L438) · [[library.canvas|Library]]"
+    },
+    {
+      "id": "P59",
+      "type": "text",
+      "x": -640,
+      "y": 6480,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Run a service action\n\n`Enter`\n\nThe user selects an action in the active service's item menu.\n\n**Response** After the response, the like and available actions change or an allowed link opens.\n\n[[plugins#P59|P59]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L827) · [[service.canvas|Music services]]"
+    },
+    {
+      "id": "P60",
+      "type": "text",
+      "x": 0,
+      "y": 6480,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Start a background task\n\n`Enter`\n\nThe user selects a background task in the palette.\n\n**Response** The command label changes. An indicator appears if the plugin reports progress.\n\n[[plugins#P60|P60]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L467)"
+    },
+    {
+      "id": "P61",
+      "type": "text",
+      "x": 0,
+      "y": 7020,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Stop a task\n\nThe user clicks the active task indicator.\n\n**Response** The player requests cancellation. The indicator disappears when the task ends.\n\n[[plugins#P61|P61]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L467)"
+    },
+    {
+      "id": "P62",
+      "type": "text",
+      "x": -640,
+      "y": 7020,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Use a plugin panel\n\nThe user switches to a plugin panel and presses its control keys.\n\n**Response** The plugin supplies frames and sound. Esc closes the panel.\n\n[[plugins#P62|P62]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels)"
+    },
+    {
+      "id": "plugins-built",
+      "type": "text",
+      "x": 640,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Built-in permissions\n\nThe user selects LRCLIB or Artist Pictures under Installed.\n\n**Response**　The row shows the module's access status."
+    },
+    {
+      "id": "plugins-network",
+      "type": "text",
+      "x": -1280,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "1",
+      "text": "### Network disabled\n\nThe global network setting blocks catalog downloads.\n\n**Response**　Settings shows an error. The user can retry after enabling network access.\n\n[[settings.canvas|Settings]]"
+    },
+    {
+      "id": "plugins-versions",
+      "type": "text",
+      "x": -640,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Catalog versions\n\nThe user opens the catalog after refreshing sources.\n\n**Response**　Each ID shows its latest available version. Downloads stop when the catalog expires."
+    },
+    {
+      "id": "plugins-local",
+      "type": "text",
+      "x": 640,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Local file checks\n\nThe player checks the package format and platform.\n\n**Response**　A valid package opens in a card. Installing an older version produces an error."
+    },
+    {
+      "id": "plugins-review",
+      "type": "text",
+      "x": -640,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Download checks\n\nThe package passes version, size, hash, ID and platform checks.\n\n**Response**　The card rises 9 px over 180 ms and shows the package and requested permissions."
+    },
+    {
+      "id": "plugins-confirm",
+      "type": "text",
+      "x": 0,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Install type\n\nThe player checks for an installed package with this ID.\n\n**Response**　New packages show an enable checkbox. Local updates may allow account migration."
+    },
+    {
+      "id": "plugins-packages",
+      "type": "text",
+      "x": 0,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Package list\n\nThe install or update completes.\n\n**Response**　The package appears under Installed. Its state depends on the permissions granted."
+    },
+    {
+      "id": "plugins-manage",
+      "type": "text",
+      "x": -1280,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Package actions\n\nThe user opens an installed plugin's card.\n\n**Response**　The card offers removal. Enabled plugins also have a disable button."
+    },
+    {
+      "id": "plugins-setup",
+      "type": "text",
+      "x": 0,
+      "y": 5400,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Enabled plugin\n\nThe player verifies dependencies during activation.\n\n**Response**　The plugin appears in compatible provider menus. The palette lists its commands."
+    },
+    {
+      "id": "plugins-fields",
+      "type": "text",
+      "x": 1920,
+      "y": 4860,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Field type\n\nThe user selects a row in the plugin section.\n\n**Response**　The field definition determines whether the row shows a toggle, menu, number editor or text editor."
+    },
+    {
+      "id": "plugins-login",
+      "type": "text",
+      "x": 1280,
+      "y": 6480,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Device code\n\nThe user presses `Enter` twice in the code dialog.\n\n**Response**　The first press copies the code. The second opens the browser. `Esc` cancels the request.\n\n[[yandex.canvas|Yandex Music]]"
+    },
+    {
+      "id": "plugins-motion",
+      "type": "text",
+      "x": 878,
+      "y": -713,
+      "width": 520,
+      "height": 270,
+      "color": "6",
+      "text": "### Motion · P27\n\nThe user installs the plugin without granting permissions and expands the technical details.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif)"
+    },
+    {
+      "id": "plugins-preview",
+      "type": "text",
+      "x": 1570,
+      "y": -735,
+      "width": 600,
+      "height": 314,
+      "text": "![Echo installs without permissions and its technical details expand|321](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif)"
+    },
+    {
+      "id": "plugins-clip-settings-update",
+      "type": "text",
+      "x": 1920,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "text": "![Echo updates from a file after a countdown of five seconds|367](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-update.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-update.gif)"
+    },
+    {
+      "id": "plugins-clip-settings-source",
+      "type": "text",
+      "x": -3200,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "![Focus moves between source fields and an empty key triggers an error|361](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-source.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-source.gif)"
+    },
+    {
+      "id": "plugins-clip-settings-plugin-search",
+      "type": "text",
+      "x": 1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "![Searching for Echo finds the sample package and its setting|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-search.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-search.gif)"
+    },
+    {
+      "id": "plugins-clip-settings-rollback",
+      "type": "text",
+      "x": 1280,
+      "y": 3780,
+      "width": 452,
+      "height": 358,
+      "text": "![The rollback prompt shows the version, closes and reopens for confirmation|336](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-rollback.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-rollback.gif)"
+    },
+    {
+      "id": "plugins-clip-settings-provider",
+      "type": "text",
+      "x": -1280,
+      "y": 4860,
+      "width": 452,
+      "height": 358,
+      "text": "![Next and Previous switch to Echo and back to the default provider|359](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-provider.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-provider.gif)"
+    },
+    {
+      "id": "plugins-clip-settings-builtin",
+      "type": "text",
+      "x": 2560,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "text": "![An offline profile grants LRCLIB access and r revokes it|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-builtin.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-builtin.gif)"
+    },
+    {
+      "id": "plugins-clip-settings-enable",
+      "type": "text",
+      "x": -640,
+      "y": 4320,
+      "width": 452,
+      "height": 358,
+      "text": "![Confirming Echo activation reveals the provider picker|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-enable.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-enable.gif)"
+    },
+    {
+      "id": "plugins-clip-settings-package",
+      "type": "text",
+      "x": -1280,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "![The Echo package checkbox clears before the countdown ends|352](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-package.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-package.gif)"
+    },
+    {
+      "id": "plugins-clip-account-device",
+      "type": "text",
+      "x": 640,
+      "y": 7020,
+      "width": 452,
+      "height": 358,
+      "text": "![A sample device code is copied and Open lights up before cancellation|323](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/account-device.gif)"
+    }
+  ],
+  "edges": [
+    {
+      "id": "plugins-enter",
+      "fromNode": "plugins",
+      "toNode": "P01",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "6"
+    },
+    {
+      "id": "e-P01-P02",
+      "fromNode": "P01",
+      "toNode": "P02",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "]"
+    },
+    {
+      "id": "e-P02-P03",
+      "fromNode": "P02",
+      "toNode": "P03",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "]"
+    },
+    {
+      "id": "e-P03-P12",
+      "fromNode": "P03",
+      "toNode": "P12",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P12-P13",
+      "fromNode": "P12",
+      "toNode": "P13",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P13-P14",
+      "fromNode": "P13",
+      "toNode": "P14",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P14-P15",
+      "fromNode": "P14",
+      "toNode": "P15",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P03-P15",
+      "fromNode": "P03",
+      "toNode": "P15",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P15-P16",
+      "fromNode": "P15",
+      "toNode": "P16",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P16-P17",
+      "fromNode": "P16",
+      "toNode": "P17",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P16-plugins-back",
+      "fromNode": "P16",
+      "toNode": "plugins-back",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-P01-P04",
+      "fromNode": "P01",
+      "toNode": "P04",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "]"
+    },
+    {
+      "id": "e-P04-P10",
+      "fromNode": "P04",
+      "toNode": "P10",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "a"
+    },
+    {
+      "id": "e-P01-P05",
+      "fromNode": "P01",
+      "toNode": "P05",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "/"
+    },
+    {
+      "id": "e-P05-P01",
+      "fromNode": "P05",
+      "toNode": "P01",
+      "fromSide": "top",
+      "toSide": "top",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-P04-plugins-built",
+      "fromNode": "P04",
+      "toNode": "plugins-built",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Select"
+    },
+    {
+      "id": "e-plugins-built-P06",
+      "fromNode": "plugins-built",
+      "toNode": "P06",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P06-P07",
+      "fromNode": "P06",
+      "toNode": "P07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P06-P08",
+      "fromNode": "P06",
+      "toNode": "P08",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P08-P09",
+      "fromNode": "P08",
+      "toNode": "P09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P02-P11",
+      "fromNode": "P02",
+      "toNode": "P11",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P11-plugins-versions",
+      "fromNode": "P11",
+      "toNode": "plugins-versions",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Loaded"
+    },
+    {
+      "id": "e-plugins-versions-P18",
+      "fromNode": "plugins-versions",
+      "toNode": "P18",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P11-plugins-network",
+      "fromNode": "P11",
+      "toNode": "plugins-network",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Offline",
+      "color": "1"
+    },
+    {
+      "id": "e-plugins-network-P03",
+      "fromNode": "plugins-network",
+      "toNode": "P03",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "]"
+    },
+    {
+      "id": "e-plugins-back-plugins-versions",
+      "fromNode": "plugins-back",
+      "toNode": "plugins-versions",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Catalog"
+    },
+    {
+      "id": "e-P18-P19",
+      "fromNode": "P18",
+      "toNode": "P19",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "/"
+    },
+    {
+      "id": "e-P18-plugins-review",
+      "fromNode": "P18",
+      "toNode": "plugins-review",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Downloaded"
+    },
+    {
+      "id": "e-plugins-review-P24",
+      "fromNode": "plugins-review",
+      "toNode": "P24",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-plugins-review-P28",
+      "fromNode": "plugins-review",
+      "toNode": "P28",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "Esc"
+    },
+    {
+      "id": "e-P28-P19",
+      "fromNode": "P28",
+      "toNode": "P19",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Search",
+      "color": "2"
+    },
+    {
+      "id": "e-plugins-built-P20",
+      "fromNode": "plugins-built",
+      "toNode": "P20",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P20-P21",
+      "fromNode": "P20",
+      "toNode": "P21",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P21-plugins-local",
+      "fromNode": "P21",
+      "toNode": "plugins-local",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-plugins-local-P24",
+      "fromNode": "plugins-local",
+      "toNode": "P24",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-P20-P22",
+      "fromNode": "P20",
+      "toNode": "P22",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "OS window",
+      "color": "5"
+    },
+    {
+      "id": "e-P22-P23",
+      "fromNode": "P22",
+      "toNode": "P23",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Or",
+      "color": "5"
+    },
+    {
+      "id": "e-P22-plugins-local",
+      "fromNode": "P22",
+      "toNode": "plugins-local",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Release"
+    },
+    {
+      "id": "e-P23-plugins-local",
+      "fromNode": "P23",
+      "toNode": "plugins-local",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Start"
+    },
+    {
+      "id": "e-P24-P25",
+      "fromNode": "P24",
+      "toNode": "P25",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Author"
+    },
+    {
+      "id": "e-P24-plugins-confirm",
+      "fromNode": "P24",
+      "toNode": "plugins-confirm",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Match ID"
+    },
+    {
+      "id": "e-plugins-confirm-P26",
+      "fromNode": "plugins-confirm",
+      "toNode": "P26",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Space"
+    },
+    {
+      "id": "e-P26-P27",
+      "fromNode": "P26",
+      "toNode": "P27",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Tab ×2 Enter"
+    },
+    {
+      "id": "e-P27-plugins-packages",
+      "fromNode": "P27",
+      "toNode": "plugins-packages",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Installed"
+    },
+    {
+      "id": "e-plugins-confirm-P27",
+      "fromNode": "plugins-confirm",
+      "toNode": "P27",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Install",
+      "color": "4"
+    },
+    {
+      "id": "e-plugins-confirm-P37",
+      "fromNode": "plugins-confirm",
+      "toNode": "P37",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P37-P38",
+      "fromNode": "P37",
+      "toNode": "P38",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-P38-plugins-packages",
+      "fromNode": "P38",
+      "toNode": "plugins-packages",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Updated"
+    },
+    {
+      "id": "e-P38-P41",
+      "fromNode": "P38",
+      "toNode": "P41",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Field"
+    },
+    {
+      "id": "e-plugins-packages-P29",
+      "fromNode": "plugins-packages",
+      "toNode": "P29",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P29-P30",
+      "fromNode": "P29",
+      "toNode": "P30",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "⇧Tab Enter"
+    },
+    {
+      "id": "e-P33-P34",
+      "fromNode": "P33",
+      "toNode": "P34",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P27-plugins-manage",
+      "fromNode": "P27",
+      "toNode": "plugins-manage",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-plugins-manage-P33",
+      "fromNode": "plugins-manage",
+      "toNode": "P33",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-plugins-manage-P35",
+      "fromNode": "plugins-manage",
+      "toNode": "P35",
+      "fromSide": "left",
+      "toSide": "top",
+      "color": "6",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-P35-P36",
+      "fromNode": "P35",
+      "toNode": "P36",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P29-P31",
+      "fromNode": "P29",
+      "toNode": "P31",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-P31-P32",
+      "fromNode": "P31",
+      "toNode": "P32",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P29-P39",
+      "fromNode": "P29",
+      "toNode": "P39",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-P39-P40",
+      "fromNode": "P39",
+      "toNode": "P40",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "→ Enter"
+    },
+    {
+      "id": "e-P40-P31",
+      "fromNode": "P40",
+      "toNode": "P31",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-P32-plugins-setup",
+      "fromNode": "P32",
+      "toNode": "plugins-setup",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enabled"
+    },
+    {
+      "id": "e-plugins-setup-P42",
+      "fromNode": "plugins-setup",
+      "toNode": "P42",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P42-P43",
+      "fromNode": "P42",
+      "toNode": "P43",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "↑ ↓ → Enter"
+    },
+    {
+      "id": "e-P43-P44",
+      "fromNode": "P43",
+      "toNode": "P44",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "r"
+    },
+    {
+      "id": "e-P44-P42",
+      "fromNode": "P44",
+      "toNode": "P42",
+      "fromSide": "right",
+      "toSide": "bottom",
+      "label": "Select",
+      "color": "5"
+    },
+    {
+      "id": "e-plugins-setup-P45",
+      "fromNode": "plugins-setup",
+      "toNode": "P45",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "j"
+    },
+    {
+      "id": "e-P45-plugins-fields",
+      "fromNode": "P45",
+      "toNode": "plugins-fields",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Pick field"
+    },
+    {
+      "id": "e-plugins-fields-P46",
+      "fromNode": "plugins-fields",
+      "toNode": "P46",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P46-P47",
+      "fromNode": "P46",
+      "toNode": "P47",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "↑ ↓ → Enter"
+    },
+    {
+      "id": "e-plugins-fields-P48",
+      "fromNode": "plugins-fields",
+      "toNode": "P48",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter → Tab"
+    },
+    {
+      "id": "e-plugins-fields-P49",
+      "fromNode": "plugins-fields",
+      "toNode": "P49",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter ×2"
+    },
+    {
+      "id": "e-P49-P50",
+      "fromNode": "P49",
+      "toNode": "P50",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "p"
+    },
+    {
+      "id": "e-P45-P51",
+      "fromNode": "P45",
+      "toNode": "P51",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P51-P52",
+      "fromNode": "P51",
+      "toNode": "P52",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P52-P53",
+      "fromNode": "P52",
+      "toNode": "P53",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P53-plugins-login",
+      "fromNode": "P53",
+      "toNode": "plugins-login",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Code"
+    },
+    {
+      "id": "e-plugins-setup-P56",
+      "fromNode": "plugins-setup",
+      "toNode": "P56",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": ":plugin"
+    },
+    {
+      "id": "e-P56-P57",
+      "fromNode": "P56",
+      "toNode": "P57",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P56-P54",
+      "fromNode": "P56",
+      "toNode": "P54",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P54-plugins-login",
+      "fromNode": "P54",
+      "toNode": "plugins-login",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Code"
+    },
+    {
+      "id": "e-plugins-login-P55",
+      "fromNode": "plugins-login",
+      "toNode": "P55",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P54-P51",
+      "fromNode": "P54",
+      "toNode": "P51",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "ID needed",
+      "color": "5"
+    },
+    {
+      "id": "e-P57-P59",
+      "fromNode": "P57",
+      "toNode": "P59",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P59-P58",
+      "fromNode": "P59",
+      "toNode": "P58",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Other menu",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-P56-P60",
+      "fromNode": "P56",
+      "toNode": "P60",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-P60-P61",
+      "fromNode": "P60",
+      "toNode": "P61",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Indicator"
+    },
+    {
+      "id": "e-P60-P62",
+      "fromNode": "P60",
+      "toNode": "P62",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Panel"
+    },
+    {
+      "id": "plugins-motion-go",
+      "fromNode": "plugins",
+      "fromSide": "right",
+      "toNode": "plugins-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "plugins-motion-see",
+      "fromNode": "plugins-motion",
+      "fromSide": "right",
+      "toNode": "plugins-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "plugins-clip-settings-update-link",
+      "fromNode": "P23",
+      "fromSide": "right",
+      "toNode": "plugins-clip-settings-update",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-source-link",
+      "fromNode": "P13",
+      "fromSide": "left",
+      "toNode": "plugins-clip-settings-source",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-plugin-search-link",
+      "fromNode": "P05",
+      "fromSide": "right",
+      "toNode": "plugins-clip-settings-plugin-search",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-rollback-link",
+      "fromNode": "P39",
+      "fromSide": "right",
+      "toNode": "plugins-clip-settings-rollback",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-provider-link",
+      "fromNode": "P42",
+      "fromSide": "top",
+      "toNode": "plugins-clip-settings-provider",
+      "toSide": "bottom",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-builtin-link",
+      "fromNode": "P07",
+      "fromSide": "right",
+      "toNode": "plugins-clip-settings-builtin",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-enable-link",
+      "fromNode": "P31",
+      "fromSide": "left",
+      "toNode": "plugins-clip-settings-enable",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-settings-package-link",
+      "fromNode": "P26",
+      "fromSide": "left",
+      "toNode": "plugins-clip-settings-package",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "plugins-clip-account-device-link",
+      "fromNode": "P54",
+      "fromSide": "bottom",
+      "toNode": "plugins-clip-account-device",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

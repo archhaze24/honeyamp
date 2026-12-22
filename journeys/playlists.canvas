@@ -1,0 +1,1274 @@
+{
+  "nodes": [
+    {
+      "id": "playlists-area-1",
+      "type": "group",
+      "x": -1955,
+      "y": -28,
+      "width": 2442,
+      "height": 1494,
+      "label": "1   Marks"
+    },
+    {
+      "id": "playlists-area-2",
+      "type": "group",
+      "x": -2595,
+      "y": 1592,
+      "width": 1802,
+      "height": 2034,
+      "label": "2   Order and playback"
+    },
+    {
+      "id": "playlists-area-3",
+      "type": "group",
+      "x": -675,
+      "y": 2132,
+      "width": 1162,
+      "height": 1494,
+      "label": "3   Saving"
+    },
+    {
+      "id": "playlists-area-4",
+      "type": "group",
+      "x": 605,
+      "y": -28,
+      "width": 2442,
+      "height": 2034,
+      "label": "4   Playlists and tracks"
+    },
+    {
+      "id": "playlists-area-5",
+      "type": "group",
+      "x": 3165,
+      "y": -28,
+      "width": 1162,
+      "height": 1494,
+      "label": "5   Editing"
+    },
+    {
+      "id": "playlists-area-6",
+      "type": "group",
+      "x": 605,
+      "y": 2132,
+      "width": 1162,
+      "height": 954,
+      "label": "6   Playlist properties"
+    },
+    {
+      "id": "playlists",
+      "type": "text",
+      "x": -238,
+      "y": -767,
+      "width": 900,
+      "height": 270,
+      "color": "4",
+      "text": "# Selections and playlists\n\nMarking tracks, moving a selection, saving a list and undoing edits.\n\n▶ opens a recording. ◌ marks motion without a recording.\n\n[[00-honeyamp.canvas|Overview]] · [[playlists|Events]] · [[keys|Keys]] · [[motion|Motion]]"
+    },
+    {
+      "id": "playlists-start",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Library grid\n\nThe user focuses the library grid.\n\n**Response**　The grid shows covers for the active tab. Selection commands target the tile under the cursor.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "L01",
+      "type": "text",
+      "x": -640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Mark an album\n\n`v · ⌘/Ctrl + click`\n\nThe user presses v on a cover.\n\n**Response** A number appears on the tile. The bottom bar shows a count and thumbnails. The queue stays intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-albums.gif) · [[playlists#L01|L01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L675) · [[routes#Route 05|↗05]]"
+    },
+    {
+      "id": "L02",
+      "type": "text",
+      "x": -1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Mark a group\n\n`v`\n\nThe user presses v on a group.\n\n**Response** The group's albums join the selection.\n\n[[playlists#L02|L02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L645)"
+    },
+    {
+      "id": "L03",
+      "type": "text",
+      "x": -1280,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Open another album\n\n`Enter · Click`\n\nThe user opens another album with marks active.\n\n**Response** The panel opens with marks intact. Enter on a track or Esc closes it and keeps marks. Clicking plays the track and clears marks.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/marked-album.gif) · [[playlists#L03|L03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063)"
+    },
+    {
+      "id": "L04",
+      "type": "text",
+      "x": -640,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "text": "### Mark a track\n\n`v`\n\nThe user presses v on an album track.\n\n**Response** The row highlight and count change. If the whole album was marked, the track leaves the selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-single.gif) · [[playlists#L04|L04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L781)"
+    },
+    {
+      "id": "L05",
+      "type": "text",
+      "x": -1920,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "text": "### Mark a range\n\n`V → ↑ ↓ · Shift + click`\n\nThe user presses V and moves the cursor or clicks a row with Shift held.\n\n**Response** The outline moves and rows light up in display order, even when moving backward.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-range.gif) · [[playlists#L05|L05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L1031)"
+    },
+    {
+      "id": "L06",
+      "type": "text",
+      "x": -1920,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Finish a range\n\n`V`\n\nThe user presses V again.\n\n**Response** The range indicator disappears and the highlights remain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-range.gif) · [[playlists#L06|L06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L554)"
+    },
+    {
+      "id": "L07",
+      "type": "text",
+      "x": -1280,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "text": "### Change grids\n\nThe user switches tabs, changes the filter or leaves a group.\n\n**Response** The count stays the same. Visible items retain their marks in the new grid.\n\n[[playlists#L07|L07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L582)"
+    },
+    {
+      "id": "L08",
+      "type": "text",
+      "x": -640,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Open the selection menu\n\n`Right-click`\n\nThe user right-clicks a marked item.\n\n**Response** The menu offers actions for the entire selection.\n\n[[playlists#L08|L08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L511)"
+    },
+    {
+      "id": "L09",
+      "type": "text",
+      "x": 0,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Clear marks\n\n`Esc`\n\nThe user closes the panel and presses Esc in the grid.\n\n**Response** Marks and the bottom bar disappear. The grid expands.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-clear.gif) · [[playlists#L09|L09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L709)"
+    },
+    {
+      "id": "playlists-marks",
+      "type": "text",
+      "x": -640,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Selection\n\nThe user adds a mark or removes one of several marks.\n\n**Response**　The count and thumbnails update at the bottom. The queue stays unchanged."
+    },
+    {
+      "id": "L10",
+      "type": "text",
+      "x": -1280,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Show selection order\n\n`Shift+Space`\n\nThe user presses Shift+Space or clicks the thumbnails at the bottom.\n\n**Response** The list expands upward and highlights the first row.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-open.gif) · [[playlists#L10|L10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L123)"
+    },
+    {
+      "id": "L11",
+      "type": "text",
+      "x": -1920,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "text": "### Navigate the selection\n\n`j · k · ↑ ↓`\n\nThe user presses j or k or clicks a row.\n\n**Response** The highlight slides with the cursor. The list scrolls until the whole row is visible.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-move.gif) · [[playlists#L11|L11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L141)"
+    },
+    {
+      "id": "L12",
+      "type": "text",
+      "x": -2560,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "text": "### Hover over a row\n\nThe user moves the pointer over a neighboring row and away.\n\n**Response** The background gradually brightens and fades again.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-hover.gif) · [[playlists#L12|L12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L245)"
+    },
+    {
+      "id": "L13",
+      "type": "text",
+      "x": -1920,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Reorder a mark\n\n`Shift+↑ · Shift+↓`\n\nThe user presses Shift+↑ or Shift+↓.\n\n**Response** The row swaps places with its neighbor. The queue and saved playlist stay intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-move.gif) · [[playlists#L13|L13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L150)"
+    },
+    {
+      "id": "L14",
+      "type": "text",
+      "x": -2560,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Drag a mark\n\n`Drag`\n\nThe user drags a row and drops it at the insertion line.\n\n**Response** The line follows the pointer. The list scrolls near its edges. Neighboring rows shift on release.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-drag.gif) · [[playlists#L14|L14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L53)"
+    },
+    {
+      "id": "L15",
+      "type": "text",
+      "x": -2560,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Remove one mark\n\n`x`\n\nThe user presses x in the list.\n\n**Response** The row disappears. The list shrinks and the count drops. Removing the last mark closes the list.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-x.gif) · [[playlists#L15|L15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views/selection.rs#L173)"
+    },
+    {
+      "id": "playlists-ready",
+      "type": "text",
+      "x": -1280,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Collapse the list\n\nThe user presses `Esc` in the list of marked items.\n\n**Response**　The list collapses. The thumbnails remain at the bottom in the same order."
+    },
+    {
+      "id": "L16",
+      "type": "text",
+      "x": -1920,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Play marked items\n\n`p · Shift+Enter`\n\nThe user presses p with marks active.\n\n**Response** The selection replaces the queue. Playback starts at the first track in selection order.\n\n[[playlists#L16|L16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1691) · [[playback.canvas|Playback and audio]]"
+    },
+    {
+      "id": "L17",
+      "type": "text",
+      "x": -1280,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Play marked tracks next\n\n`i`\n\nThe user chooses Play next.\n\n**Response** Marked tracks follow the current track in selection order. Playback continues.\n\n[[playlists#L17|L17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1691) · [[queue.canvas|Queue]]"
+    },
+    {
+      "id": "L18",
+      "type": "text",
+      "x": -1920,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Append marked tracks\n\n`a`\n\nThe user chooses Add to queue.\n\n**Response** The player appends the selection to the queue.\n\n[[playlists#L18|L18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1691) · [[queue.canvas|Queue]]"
+    },
+    {
+      "id": "L19",
+      "type": "text",
+      "x": -640,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Choose a playlist\n\n`P`\n\nThe user presses P on a selection, album or track.\n\n**Response** A playlist picker and track count appear above the grid. Esc closes the picker without saving.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-create.gif) · [[playlists#L19|L19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L140) · [[routes#Route 05|↗05]]"
+    },
+    {
+      "id": "L20",
+      "type": "text",
+      "x": 0,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Add to a playlist\n\n`↑ ↓ → Enter`\n\nThe user selects an existing playlist and presses Enter.\n\n**Response** The picker fades out and a confirmation appears.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-add.gif) · [[playlists#L20|L20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L413)"
+    },
+    {
+      "id": "L21",
+      "type": "text",
+      "x": 0,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Create a playlist from marks\n\nThe user chooses New playlist and confirms a name.\n\n**Response** The dialog closes. A playlist with the marked tracks appears in the grid.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-create.gif) · [[playlists#L21|L21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L189) · [[routes#Route 05|↗05]]"
+    },
+    {
+      "id": "L22",
+      "type": "text",
+      "x": 640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Create an empty playlist\n\n`,n · n`\n\nThe user presses ,n in the grid and enters a name.\n\n**Response** A playlist appears. The player clears the filter if it would hide the new tile.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-new.gif) · [[playlists#L22|L22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L240)"
+    },
+    {
+      "id": "L23",
+      "type": "text",
+      "x": -640,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Open the rule editor\n\nThe user chooses Smart playlist in Local.\n\n**Response** Fields appear for the condition, comparison and value.\n\n[[playlists#L23|L23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/rules.rs#L224) · [[plugins.canvas|Plugins]]"
+    },
+    {
+      "id": "L24",
+      "type": "text",
+      "x": 0,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Preview rules\n\nThe user adds a condition or group and requests a preview.\n\n**Response** The track list updates when the plugin replies. Editing a condition requires another preview.\n\n[[playlists#L24|L24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/rules.rs#L370)"
+    },
+    {
+      "id": "L25",
+      "type": "text",
+      "x": 640,
+      "y": 3240,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Save a smart playlist\n\nThe user saves the previewed selection.\n\n**Response** The playlist appears in the grid. Its cover menu reopens the rule editor.\n\n[[playlists#L25|L25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/rules.rs#L455)"
+    },
+    {
+      "id": "L26",
+      "type": "text",
+      "x": 640,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Browse playlists\n\n`gs · ⌘/Alt+5`\n\nThe user selects Playlists or presses gs.\n\n**Response** The center pane shows saved playlists and a tile for creating one.\n\n[[playlists#L26|L26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L551) · [[routes#Route 05|↗05]]"
+    },
+    {
+      "id": "L27",
+      "type": "text",
+      "x": 1280,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Expand a playlist\n\n`Enter`\n\nThe user presses Enter on a playlist cover.\n\n**Response** An empty playlist opens in 140 ms. A list of 12 tracks opens in 440 ms. The cursor stays on the cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-open.gif) · [[playlists#L27|L27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/motion.rs#L101) · [[routes#Route 05|↗05]]"
+    },
+    {
+      "id": "L28",
+      "type": "text",
+      "x": 1920,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Select the first track\n\n`j · ↓`\n\nThe user presses j or ↓ on the open playlist's cover.\n\n**Response** The outline moves to the first track. The header sticks to the top during scrolling.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-open.gif) · [[playlists#L28|L28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L106)"
+    },
+    {
+      "id": "L29",
+      "type": "text",
+      "x": 1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "### Switch playlist covers\n\nThe user opens another playlist in the same row.\n\n**Response** The panel changes height and its top pointer moves to the new cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-switch.gif) · [[playlists#L29|L29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2485)"
+    },
+    {
+      "id": "L30",
+      "type": "text",
+      "x": 1280,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Filter playlists\n\n`/`\n\nThe user types / and part of a name or track detail.\n\n**Response** Nearby tiles shift in 145 ms. With no matches, the panel closes.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-filter.gif) · [[playlists#L30|L30]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L245)"
+    },
+    {
+      "id": "L31",
+      "type": "text",
+      "x": 640,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Clear the playlist filter\n\n`Esc`\n\nThe user presses Esc in the filter field.\n\n**Response** Tiles return. A panel closed by an empty result stays closed.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-filter.gif) · [[playlists#L31|L31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/keymap.rs#L116)"
+    },
+    {
+      "id": "L32",
+      "type": "text",
+      "x": 1920,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Explore a playlist track\n\n`gca · gcr · gcy · gcn`\n\nThe user presses gca, gcr, gcy or gcn on a local track.\n\n**Response** The grid shows the album, artist, year or genre. The gb shortcut returns to the playlist.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-context.gif) · [[playlists#L32|L32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L13) · [[library.canvas|Library]]"
+    },
+    {
+      "id": "L33",
+      "type": "text",
+      "x": 2560,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Find the playing copy\n\n`gp · gP`\n\nThe user presses gp or gP during playlist playback.\n\n**Response** gp selects the cover. gP expands the playlist and selects the playing copy.\n\n[[playlists#L33|L33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L128)"
+    },
+    {
+      "id": "L34",
+      "type": "text",
+      "x": 2560,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Play a playlist row\n\n`Enter · Click`\n\nThe user selects a playlist row.\n\n**Response** With marks, Enter plays the selection and a click plays the clicked track. Both clear marks.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/marked-playlist.gif) · [[playlists#L34|L34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L581) · [[playback.canvas|Playback and audio]]"
+    },
+    {
+      "id": "L35",
+      "type": "text",
+      "x": 1920,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Play a playlist\n\n`p · Shift+Enter`\n\nThe user presses p in an open playlist.\n\n**Response** The player plays the entire list or just the marked tracks.\n\n[[playlists#L35|L35]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L106) · [[playback.canvas|Playback and audio]] · [[routes#Route 05|↗05]]"
+    },
+    {
+      "id": "L36",
+      "type": "text",
+      "x": 1280,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Queue a playlist copy\n\n`i · a`\n\nThe user presses i or a on the playlist cover.\n\n**Response** The player inserts the playlist as a block after the current track or at the end of the queue.\n\n[[playlists#L36|L36]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L581) · [[queue.canvas|Queue]]"
+    },
+    {
+      "id": "L37",
+      "type": "text",
+      "x": 2560,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Open a track menu\n\n`M · Right-click`\n\nThe user presses M on a playlist row.\n\n**Response** A menu opens beside the row. Its actions apply to this copy or the marked group.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-menu.gif) · [[playlists#L37|L37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L525)"
+    },
+    {
+      "id": "L38",
+      "type": "text",
+      "x": 3200,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Move a block\n\n`v / V → Shift+↑ ↓`\n\nThe user marks adjacent tracks and presses Shift+↑ or Shift+↓.\n\n**Response** The block swaps places with the neighboring row in 235 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-range.gif) · [[playlists#L38|L38]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L83)"
+    },
+    {
+      "id": "L39",
+      "type": "text",
+      "x": 3840,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Drag a track\n\n`Drag`\n\nThe user drops a row between two tracks.\n\n**Response** Rows shift at the insertion line and the player saves the new order.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-drag.gif) · [[playlists#L39|L39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L105)"
+    },
+    {
+      "id": "L40",
+      "type": "text",
+      "x": 3200,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Remove playlist tracks\n\n`x · Delete · Backspace`\n\nThe user presses x in the track list.\n\n**Response** The marked rows or current copy disappear. Neighbors and the panel edge move together.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-undo.gif) · [[playlists#L40|L40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L46) · [[routes#Route 05|↗05]]"
+    },
+    {
+      "id": "L41",
+      "type": "text",
+      "x": 3840,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Undo a playlist edit\n\n`⌘/Ctrl+Z`\n\nThe user undoes a move or removal with Cmd+Z or Ctrl+Z.\n\n**Response** Neighbors move apart and the restored row fades into its former position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-playlist.gif) · [[playlists#L41|L41]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L205) · [[routes#Route 05|↗05]]"
+    },
+    {
+      "id": "playlists-edit",
+      "type": "text",
+      "x": 3200,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Edit rows\n\nThe user presses `Esc` in the track menu.\n\n**Response**　The menu closes and focus returns to the playlist's tracks."
+    },
+    {
+      "id": "playlists-tile",
+      "type": "text",
+      "x": 640,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Cover menu\n\nThe user presses `M` on a playlist cover.\n\n**Response**　The menu offers actions to change the cover, rename the playlist or delete it."
+    },
+    {
+      "id": "L42",
+      "type": "text",
+      "x": 640,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Choose a custom cover\n\n`M`\n\nThe user chooses Choose cover and selects a JPEG or PNG.\n\n**Response** The player saves a copy up to 8 MiB and 4096 pixels per side.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-cover-menu.gif) · [[playlists#L42|L42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/artwork.rs#L79)"
+    },
+    {
+      "id": "L43",
+      "type": "text",
+      "x": 640,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Restore the original cover\n\nThe user chooses Remove custom cover.\n\n**Response** The plugin image or album collage returns. The removal option disappears.\n\n[[playlists#L43|L43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L640)"
+    },
+    {
+      "id": "L44",
+      "type": "text",
+      "x": 1280,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Rename a playlist\n\n`r → Enter`\n\nThe user presses r, types a name and confirms.\n\n**Response** The existing name starts selected. Typing replaces it. Enter updates the label below the cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-rename.gif) · [[playlists#L44|L44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L189) · [[routes#Route 05|↗05]]"
+    },
+    {
+      "id": "L45",
+      "type": "text",
+      "x": 1280,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Delete a playlist\n\n`Shift+D · Tab or → · Enter`\n\nThe user presses Shift+D. Cancel has focus.\n\n**Response** Enter cancels. Selecting Delete and pressing Enter removes the tile. The queue and files remain.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-delete.gif) · [[playlists#L45|L45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L239)"
+    },
+    {
+      "id": "playlists-motion",
+      "type": "text",
+      "x": 878,
+      "y": -713,
+      "width": 520,
+      "height": 270,
+      "color": "6",
+      "text": "### Motion · L40\n\nThe user removes the first copy and undoes the change. The headings stay separate.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-undo.gif)"
+    },
+    {
+      "id": "playlists-preview",
+      "type": "text",
+      "x": 1570,
+      "y": -735,
+      "width": 600,
+      "height": 314,
+      "text": "![Undo restores the first copy without overlapping the headers|382](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-undo.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-undo.gif)"
+    },
+    {
+      "id": "playlists-clip-focus-order-drag",
+      "type": "text",
+      "x": -2560,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "![Dragging moves the first marked item to third place|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-drag.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-order-drag.gif)"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-range",
+      "type": "text",
+      "x": 2560,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "![Two adjacent tracks move together after selection|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-range.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-range.gif)"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-reverse",
+      "type": "text",
+      "x": 3200,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "text": "![Undo reverses the row shift before it finishes|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-reverse.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-reverse.gif)"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-delete",
+      "type": "text",
+      "x": 1920,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "![Focus moves from Cancel to the delete confirmation|303](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-delete.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-delete.gif)"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-open",
+      "type": "text",
+      "x": 1920,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "text": "![The playlist expands and focus moves from the cover to the first row|293](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-open.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-open.gif)"
+    }
+  ],
+  "edges": [
+    {
+      "id": "playlists-enter",
+      "fromNode": "playlists",
+      "toNode": "playlists-start",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "4"
+    },
+    {
+      "id": "e-playlists-start-L01",
+      "fromNode": "playlists-start",
+      "toNode": "L01",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "v"
+    },
+    {
+      "id": "e-L01-L02",
+      "fromNode": "L01",
+      "toNode": "L02",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "v"
+    },
+    {
+      "id": "e-L01-L03",
+      "fromNode": "L01",
+      "toNode": "L03",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-L02-L03",
+      "fromNode": "L02",
+      "toNode": "L03",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-L03-L04",
+      "fromNode": "L03",
+      "toNode": "L04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "v"
+    },
+    {
+      "id": "e-L04-playlists-marks",
+      "fromNode": "L04",
+      "toNode": "playlists-marks",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Marked"
+    },
+    {
+      "id": "e-L03-L05",
+      "fromNode": "L03",
+      "toNode": "L05",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "V → ↑ ↓"
+    },
+    {
+      "id": "e-L05-L06",
+      "fromNode": "L05",
+      "toNode": "L06",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "V"
+    },
+    {
+      "id": "e-L06-L07",
+      "fromNode": "L06",
+      "toNode": "L07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "gt"
+    },
+    {
+      "id": "e-L07-playlists-marks",
+      "fromNode": "L07",
+      "toNode": "playlists-marks",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Marked"
+    },
+    {
+      "id": "e-playlists-marks-L09",
+      "fromNode": "playlists-marks",
+      "toNode": "L09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Esc"
+    },
+    {
+      "id": "e-L09-playlists-start",
+      "fromNode": "L09",
+      "toNode": "playlists-start",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Again",
+      "color": "5"
+    },
+    {
+      "id": "e-playlists-marks-L08",
+      "fromNode": "playlists-marks",
+      "toNode": "L08",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Right click"
+    },
+    {
+      "id": "e-playlists-marks-L10",
+      "fromNode": "playlists-marks",
+      "toNode": "L10",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Shift+Space"
+    },
+    {
+      "id": "e-L10-L11",
+      "fromNode": "L10",
+      "toNode": "L11",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "j"
+    },
+    {
+      "id": "e-L11-L12",
+      "fromNode": "L11",
+      "toNode": "L12",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Hover"
+    },
+    {
+      "id": "e-L12-L14",
+      "fromNode": "L12",
+      "toNode": "L14",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Drag"
+    },
+    {
+      "id": "e-L11-L13",
+      "fromNode": "L11",
+      "toNode": "L13",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Shift+↑"
+    },
+    {
+      "id": "e-L12-L15",
+      "fromNode": "L12",
+      "toNode": "L15",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "2",
+      "label": "x"
+    },
+    {
+      "id": "e-L13-playlists-ready",
+      "fromNode": "L13",
+      "toNode": "playlists-ready",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Esc"
+    },
+    {
+      "id": "e-L14-L13",
+      "fromNode": "L14",
+      "toNode": "L13",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Keys",
+      "color": "6"
+    },
+    {
+      "id": "e-L10-playlists-ready",
+      "fromNode": "L10",
+      "toNode": "playlists-ready",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Esc",
+      "color": "5"
+    },
+    {
+      "id": "e-playlists-ready-L16",
+      "fromNode": "playlists-ready",
+      "toNode": "L16",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "p"
+    },
+    {
+      "id": "e-playlists-ready-L17",
+      "fromNode": "playlists-ready",
+      "toNode": "L17",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "i"
+    },
+    {
+      "id": "e-playlists-ready-L18",
+      "fromNode": "playlists-ready",
+      "toNode": "L18",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "a"
+    },
+    {
+      "id": "e-playlists-ready-L19",
+      "fromNode": "playlists-ready",
+      "toNode": "L19",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Save",
+      "color": "5"
+    },
+    {
+      "id": "e-L08-L19",
+      "fromNode": "L08",
+      "toNode": "L19",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "P"
+    },
+    {
+      "id": "e-L19-L20",
+      "fromNode": "L19",
+      "toNode": "L20",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "↑ ↓ → Enter"
+    },
+    {
+      "id": "e-L19-L21",
+      "fromNode": "L19",
+      "toNode": "L21",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "New"
+    },
+    {
+      "id": "e-L19-L23",
+      "fromNode": "L19",
+      "toNode": "L23",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Smart"
+    },
+    {
+      "id": "e-L23-L24",
+      "fromNode": "L23",
+      "toNode": "L24",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Check"
+    },
+    {
+      "id": "e-L24-L25",
+      "fromNode": "L24",
+      "toNode": "L25",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Save"
+    },
+    {
+      "id": "e-playlists-start-L22",
+      "fromNode": "playlists-start",
+      "toNode": "L22",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": ",n"
+    },
+    {
+      "id": "e-L22-L26",
+      "fromNode": "L22",
+      "toNode": "L26",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "gs"
+    },
+    {
+      "id": "e-playlists-start-L26",
+      "fromNode": "playlists-start",
+      "toNode": "L26",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Ready",
+      "color": "5"
+    },
+    {
+      "id": "e-L26-L27",
+      "fromNode": "L26",
+      "toNode": "L27",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-L27-L29",
+      "fromNode": "L27",
+      "toNode": "L29",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Adjacent"
+    },
+    {
+      "id": "e-L29-L28",
+      "fromNode": "L29",
+      "toNode": "L28",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Tracks",
+      "color": "5"
+    },
+    {
+      "id": "e-L27-L28",
+      "fromNode": "L27",
+      "toNode": "L28",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "j"
+    },
+    {
+      "id": "e-L28-L32",
+      "fromNode": "L28",
+      "toNode": "L32",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "gca"
+    },
+    {
+      "id": "e-L32-L29",
+      "fromNode": "L32",
+      "toNode": "L29",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "gb",
+      "color": "5"
+    },
+    {
+      "id": "e-L27-L30",
+      "fromNode": "L27",
+      "toNode": "L30",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "/"
+    },
+    {
+      "id": "e-L30-L31",
+      "fromNode": "L30",
+      "toNode": "L31",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "Esc"
+    },
+    {
+      "id": "e-L31-L26",
+      "fromNode": "L31",
+      "toNode": "L26",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Grid",
+      "color": "5"
+    },
+    {
+      "id": "e-L28-L37",
+      "fromNode": "L28",
+      "toNode": "L37",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "M"
+    },
+    {
+      "id": "e-L28-L34",
+      "fromNode": "L28",
+      "toNode": "L34",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-L30-L36",
+      "fromNode": "L30",
+      "toNode": "L36",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "i or a",
+      "color": "4"
+    },
+    {
+      "id": "e-L30-L35",
+      "fromNode": "L30",
+      "toNode": "L35",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "p",
+      "color": "4"
+    },
+    {
+      "id": "e-L35-L33",
+      "fromNode": "L35",
+      "toNode": "L33",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "gp"
+    },
+    {
+      "id": "e-L34-L33",
+      "fromNode": "L34",
+      "toNode": "L33",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "gp"
+    },
+    {
+      "id": "e-L33-L40",
+      "fromNode": "L33",
+      "toNode": "L40",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Delete",
+      "color": "2"
+    },
+    {
+      "id": "e-L37-playlists-edit",
+      "fromNode": "L37",
+      "toNode": "playlists-edit",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Esc"
+    },
+    {
+      "id": "e-playlists-edit-L38",
+      "fromNode": "playlists-edit",
+      "toNode": "L38",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "6",
+      "label": "Shift+↑↓"
+    },
+    {
+      "id": "e-playlists-edit-L39",
+      "fromNode": "playlists-edit",
+      "toNode": "L39",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Drag"
+    },
+    {
+      "id": "e-playlists-edit-L40",
+      "fromNode": "playlists-edit",
+      "toNode": "L40",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "x"
+    },
+    {
+      "id": "e-L39-L41",
+      "fromNode": "L39",
+      "toNode": "L41",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "⌘/Ctrl+Z"
+    },
+    {
+      "id": "e-L40-L41",
+      "fromNode": "L40",
+      "toNode": "L41",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "⌘/Ctrl+Z"
+    },
+    {
+      "id": "e-L38-L39",
+      "fromNode": "L38",
+      "toNode": "L39",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Mouse",
+      "color": "6"
+    },
+    {
+      "id": "e-L31-playlists-tile",
+      "fromNode": "L31",
+      "toNode": "playlists-tile",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "M"
+    },
+    {
+      "id": "e-L20-playlists-tile",
+      "fromNode": "L20",
+      "toNode": "playlists-tile",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Playlists",
+      "color": "5"
+    },
+    {
+      "id": "e-playlists-tile-L42",
+      "fromNode": "playlists-tile",
+      "toNode": "L42",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "M"
+    },
+    {
+      "id": "e-L42-L43",
+      "fromNode": "L42",
+      "toNode": "L43",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Reset"
+    },
+    {
+      "id": "e-playlists-tile-L44",
+      "fromNode": "playlists-tile",
+      "toNode": "L44",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "r"
+    },
+    {
+      "id": "e-playlists-tile-L45",
+      "fromNode": "playlists-tile",
+      "toNode": "L45",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Delete",
+      "color": "2"
+    },
+    {
+      "id": "playlists-motion-go",
+      "fromNode": "playlists",
+      "fromSide": "right",
+      "toNode": "playlists-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "playlists-motion-see",
+      "fromNode": "playlists-motion",
+      "fromSide": "right",
+      "toNode": "playlists-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "playlists-clip-focus-order-drag-link",
+      "fromNode": "L14",
+      "fromSide": "bottom",
+      "toNode": "playlists-clip-focus-order-drag",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-range-link",
+      "fromNode": "L38",
+      "fromSide": "left",
+      "toNode": "playlists-clip-focus-playlist-range",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-reverse-link",
+      "fromNode": "L40",
+      "fromSide": "bottom",
+      "toNode": "playlists-clip-focus-playlist-reverse",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-delete-link",
+      "fromNode": "L45",
+      "fromSide": "right",
+      "toNode": "playlists-clip-focus-playlist-delete",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "playlists-clip-focus-playlist-open-link",
+      "fromNode": "L28",
+      "fromSide": "bottom",
+      "toNode": "playlists-clip-focus-playlist-open",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}

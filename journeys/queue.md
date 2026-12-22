@@ -1,0 +1,341 @@
+# Queue
+
+[Journeys](README.md) · [Routes](routes.md) · [Keys](keys.md) · [Commands](commands.md) · [Motion](motion.md) · [Guide](guide.md)
+
+Playing next, reordering, removing tracks and undoing changes.
+
+[Open the map](queue.canvas)
+
+### Q01
+
+**Append to the queue**
+
+`a`
+
+**Start** Grid, album or marked selection.
+
+**Event** The user presses a on the selected item.
+
+**Response** A new block appears at the end of the queue. The current song keeps playing.
+
+**Check** Track shuffle may change the order of additions. The u key undoes the addition.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3116) · [queue-add](commands.md#queue-add)
+
+- GIF · [Tracks join the queue at the end and after the current song](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif)
+
+### Q02
+
+**Insert after the current track**
+
+`i`
+
+**Start** Cover, track or marks.
+
+**Event** The user presses i on a cover, row or marked selection.
+
+**Response** The selection follows the current song.
+
+**Check** The player preserves selection order. The u key undoes the insertion.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063) · [play-next](commands.md#play-next)
+
+- GIF · [Tracks join the queue at the end and after the current song](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif)
+
+### Q03
+
+**Add a random album**
+
+`r`
+
+**Start** Library or queue background.
+
+**Event** The user presses r or selects the action in the background menu.
+
+**Response** A random local album joins the end of the queue.
+
+**Check** On the Playlists tab, r renames a playlist. The u key undoes the addition.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2017) · [queue-random-album](commands.md#queue-random-album)
+
+- GIF · [Undo removes a randomly added album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-random.gif)
+
+### Q04
+
+**Focus the queue**
+
+`gq · Ctrl+L`
+
+**Start** Main window.
+
+**Event** The user presses gq or Ctrl+L.
+
+**Response** gq locates the playing row. Ctrl+L moves focus to the queue.
+
+**Check** Esc clears marks first, then returns to the grid.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [focus](commands.md#focus) · [goto-queue](commands.md#goto-queue) · [Route 02](routes.md#route-02) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04) · [Route 05](routes.md#route-05)
+
+- GIF · [The cursor moves to a song and its queue block folds and unfolds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif)
+
+### Q05
+
+**Leave an empty queue**
+
+`Enter`
+
+**Start** Empty queue.
+
+**Event** The user presses Enter in an empty queue.
+
+**Response** Focus returns to the library grid.
+
+**Check** With an album selected, p creates a queue and starts playback.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1143) · [activate](commands.md#activate) · [Library](library.md) · [Route 04](routes.md#route-04)
+
+### Q06
+
+**Resize a block**
+
+`Enter · h · ←`
+
+**Start** Unmarked header or row inside a block.
+
+**Event** The user presses Enter on a header, clicks the arrow or presses h on a track.
+
+**Response** With no marks, Enter toggles the block height and surrounding rows shift.
+
+**Check** Both h and ← collapse the block if it contains no marked tracks.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1162) · [activate](commands.md#activate) · [move](commands.md#move)
+
+- GIF · [The cursor moves to a song and its queue block folds and unfolds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif)
+
+### Q07
+
+**Jump to a track**
+
+`Enter · Click`
+
+**Start** Expanded block.
+
+**Event** The user clicks a track with or without marks, or presses Enter without marks.
+
+**Response** The bars move to the selected track and change height up to 30 times per second. The rest of the queue stays intact.
+
+**Check** A plain click clears the marks and plays the clicked track. The u key restores the previously playing track. Automatic track changes leave the keyboard cursor in place.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1143) · [activate](commands.md#activate) · [Playback and audio](playback.md) · [Route 02](routes.md#route-02) · [Route 06](routes.md#route-06)
+
+- GIF · [The playback indicator moves to the next playing row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-playing.gif)
+
+### Q08
+
+**Follow a queue link**
+
+`Click a label`
+
+**Start** Queue header.
+
+**Event** The user clicks a cover or header label.
+
+**Response** The library opens the linked album, artist, year or current track.
+
+**Check** The gb shortcut returns to the previous position.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1344) · [back](commands.md#back) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md)
+
+### Q09
+
+**Mark a queue item**
+
+`v · ⌘/Ctrl + click`
+
+**Start** Row or header.
+
+**Event** The user marks a song or header.
+
+**Response** The highlight covers one entry or an entire queue block.
+
+**Check** The v key clears one mark. Esc clears all marks.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L434) · [visual](commands.md#visual) · [Route 04](routes.md#route-04) · [Route 09](routes.md#route-09)
+
+### Q10
+
+**Mark a queue range**
+
+`V → ↑ ↓ · Shift + click`
+
+**Start** Range start.
+
+**Event** The user extends the selection with arrows or clicks with Shift held.
+
+**Response** Marks span the rows or blocks through the current position.
+
+**Check** The V key finishes the range. Esc clears marks.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L445) · [visual-range](commands.md#visual-range) · [Route 04](routes.md#route-04)
+
+- GIF · [Undo restores a range of tracks after removal](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-marks.gif)
+
+### Q11
+
+**Play the first marked track**
+
+`Enter`
+
+**Start** Marked items.
+
+**Event** The user presses Enter with marks active.
+
+**Response** The topmost marked song starts playing and the marks clear.
+
+**Check** The rest of the queue stays intact, including unmarked tracks. The u key restores the previously playing track.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1660) · [activate](commands.md#activate) · [Playback and audio](playback.md)
+
+### Q12
+
+**Move with the keyboard**
+
+`Shift+↑ · Shift+↓`
+
+**Start** Shuffle off.
+
+**Event** The user moves a row or block.
+
+**Response** Neighboring rows shift. The current song keeps its playback position.
+
+**Check** Multiple marks must form a contiguous block. The u key undoes the move.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L189) · [queue-move-down](commands.md#queue-move-down) · [queue-move-up](commands.md#queue-move-up)
+
+- GIF · [A queue block moves and then disappears on removal](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-move.gif)
+
+### Q13
+
+**Drag a queue item**
+
+`Drag`
+
+**Start** Shuffle off and no marks.
+
+**Event** The user drags a row or block.
+
+**Response** A line shows the insertion point. Esc removes it immediately. Dropping outside the queue also cancels the move.
+
+**Check** Dropping inside an album requires expanding it first. Playback keeps its position. After a move, u restores the order.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L235)
+
+- GIF · [A track moves to the insertion line and Undo moves it back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-drag.gif)
+- GIF · [A queue drag cancels while the insertion line is visible](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-cancel.gif)
+
+### Q14
+
+**Open a selection menu**
+
+`Right-click`
+
+**Start** Multiple marks.
+
+**Event** The user right-clicks with several marks active.
+
+**Response** On a mark, the menu controls the selection. Elsewhere it controls one row.
+
+**Check** Esc closes the menu. Clearing marks enables dragging.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L283) · [context-menu](commands.md#context-menu)
+
+### Q15
+
+**Remove queue items**
+
+`x · dd · Delete`
+
+**Start** Row, header or marks.
+
+**Event** The user removes a row, header or marked selection.
+
+**Response** Removed rows disappear, neighbors shift and the outline follows the new target.
+
+**Check** Removing the playing song starts the next song or stops playback. The u key undoes the removal.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3152) · [queue-remove](commands.md#queue-remove) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04)
+
+- GIF · [Undo restores a single song to the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif)
+- GIF · [Undo restores a range of tracks after removal](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-marks.gif)
+- GIF · [A queue block moves and then disappears on removal](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-move.gif)
+
+### Q16
+
+**Reveal a hidden row**
+
+`Enter · x · dd · v · V · Shift+F10`
+
+**Start** Without marks, this covers play, remove, move, copy, like and open folder. Actions on a marked set run immediately.
+
+**Event** The user acts on a row outside the visible queue.
+
+**Response** The first press reveals the cursor. Another x removes the row and another Enter plays it. Even with marks, v and the menu require a second press.
+
+**Check** Holding the key cannot repeat removal. The user releases it before using x, dd, Enter or Shift+F10.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1128) · [scroll-to-cursor](commands.md#scroll-to-cursor)
+
+- GIF · [The first x reveals the row, the second removes it and u restores it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-reveal.gif)
+
+### Q17
+
+**Clear the queue**
+
+`,c`
+
+**Start** Queue with tracks.
+
+**Event** The user chooses Clear in the background menu or types ,c.
+
+**Response** The empty queue view replaces the blocks.
+
+**Check** The u key restores the queue before another edit or exit.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350) · [queue-clear](commands.md#queue-clear) · [Route 04](routes.md#route-04)
+
+- GIF · [The queue clears and u restores it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-clear.gif)
+
+### Q18
+
+**Undo a queue change**
+
+`u · ⌘/Ctrl+Z`
+
+**Start** Queue edit or track selection.
+
+**Event** The user undoes the last change outside a text field.
+
+**Response** Undoing a clear restores the queue, position and play or pause state. Undoing removal leaves marks cleared.
+
+**Check** Removing neighbors and undoing preserves play_id. Clearing and pressing Ctrl+Z 60 ms later changes the ID but preserves position.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2253) · [undo](commands.md#undo) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04)
+
+- GIF · [Undo restores two tracks without overlapping rows](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-range-after.gif)
+- GIF · [The queue clears and u restores it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-clear.gif)
+- GIF · [Undo restores a range of tracks after removal](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-marks.gif)
+- GIF · [Undo restores a single song to the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif)
+
+### Q19
+
+**Restore the queue**
+
+**Start** App restart.
+
+**Event** The user launches the player with a saved queue.
+
+**Response** The queue returns paused at its saved position. Undo history resets. The player waits for a disconnected drive.
+
+**Check** Cached tracks remain visible offline. Without a cache, if most tracks are missing, the queue waits for a scan. Reconnecting the drive requires manual playback.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3490) · [First launch](start.md) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14) · [Route 16](routes.md#route-16)

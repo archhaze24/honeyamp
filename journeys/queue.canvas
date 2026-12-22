@@ -1,0 +1,827 @@
+{
+  "nodes": [
+    {
+      "id": "queue-area-1",
+      "type": "group",
+      "x": -35,
+      "y": -28,
+      "width": 1162,
+      "height": 1494,
+      "label": "1   Adding items"
+    },
+    {
+      "id": "queue-area-2",
+      "type": "group",
+      "x": 1245,
+      "y": -28,
+      "width": 2442,
+      "height": 954,
+      "label": "2   Navigation"
+    },
+    {
+      "id": "queue-area-3",
+      "type": "group",
+      "x": 1885,
+      "y": 1052,
+      "width": 1802,
+      "height": 954,
+      "label": "3   Selection"
+    },
+    {
+      "id": "queue-area-4",
+      "type": "group",
+      "x": 605,
+      "y": 2132,
+      "width": 3082,
+      "height": 414,
+      "label": "4   Edits and undo"
+    },
+    {
+      "id": "queue",
+      "type": "text",
+      "x": -238,
+      "y": -767,
+      "width": 900,
+      "height": 270,
+      "color": "4",
+      "text": "# Queue\n\nPlaying next, reordering, removing tracks and undoing changes.\n\n▶ opens a recording. ◌ marks motion without a recording.\n\n[[00-honeyamp.canvas|Overview]] · [[queue|Events]] · [[keys|Keys]] · [[motion|Motion]]"
+    },
+    {
+      "id": "queue-root",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Queue source\n\nThe user selects a cover, track or playlist.\n\n**Response**　The player can queue the selection next or append it to the end.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "Q01",
+      "type": "text",
+      "x": 640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Append to the queue\n\n`a`\n\nThe user presses a on the selected item.\n\n**Response** A new block appears at the end of the queue. The current song keeps playing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif) · [[queue#Q01|Q01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3116)"
+    },
+    {
+      "id": "Q02",
+      "type": "text",
+      "x": 640,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Insert after the current track\n\n`i`\n\nThe user presses i on a cover, row or marked selection.\n\n**Response** The selection follows the current song.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-append.gif) · [[queue#Q02|Q02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1063)"
+    },
+    {
+      "id": "Q03",
+      "type": "text",
+      "x": 640,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Add a random album\n\n`r`\n\nThe user presses r or selects the action in the background menu.\n\n**Response** A random local album joins the end of the queue.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-random.gif) · [[queue#Q03|Q03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2017)"
+    },
+    {
+      "id": "Q04",
+      "type": "text",
+      "x": 1280,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** gq locates the playing row. Ctrl+L moves focus to the queue.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+    },
+    {
+      "id": "Q05",
+      "type": "text",
+      "x": 1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Leave an empty queue\n\n`Enter`\n\nThe user presses Enter in an empty queue.\n\n**Response** Focus returns to the library grid.\n\n[[queue#Q05|Q05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1143) · [[library.canvas|Library]] · [[routes#Route 04|↗04]]"
+    },
+    {
+      "id": "Q06",
+      "type": "text",
+      "x": 1920,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Resize a block\n\n`Enter · h · ←`\n\nThe user presses Enter on a header, clicks the arrow or presses h on a track.\n\n**Response** With no marks, Enter toggles the block height and surrounding rows shift.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q06|Q06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1162)"
+    },
+    {
+      "id": "Q07",
+      "type": "text",
+      "x": 2560,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Jump to a track\n\n`Enter · Click`\n\nThe user clicks a track with or without marks, or presses Enter without marks.\n\n**Response** The bars move to the selected track and change height up to 30 times per second. The rest of the queue stays intact.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-playing.gif) · [[queue#Q07|Q07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1143) · [[playback.canvas|Playback and audio]] · [[routes#Route 02|↗02]] · [[routes#Route 06|↗06]]"
+    },
+    {
+      "id": "Q08",
+      "type": "text",
+      "x": 1920,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Follow a queue link\n\n`Click a label`\n\nThe user clicks a cover or header label.\n\n**Response** The library opens the linked album, artist, year or current track.\n\n[[queue#Q08|Q08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1344) · [[library.canvas|Library]]"
+    },
+    {
+      "id": "Q09",
+      "type": "text",
+      "x": 1920,
+      "y": 1050,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Mark a queue item\n\n`v · ⌘/Ctrl + click`\n\nThe user marks a song or header.\n\n**Response** The highlight covers one entry or an entire queue block.\n\n[[queue#Q09|Q09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L434) · [[routes#Route 04|↗04]] · [[routes#Route 09|↗09]]"
+    },
+    {
+      "id": "Q10",
+      "type": "text",
+      "x": 2560,
+      "y": 1110,
+      "width": 452,
+      "height": 358,
+      "text": "### Mark a queue range\n\n`V → ↑ ↓ · Shift + click`\n\nThe user extends the selection with arrows or clicks with Shift held.\n\n**Response** Marks span the rows or blocks through the current position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-marks.gif) · [[queue#Q10|Q10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/visual.rs#L445) · [[routes#Route 04|↗04]]"
+    },
+    {
+      "id": "Q11",
+      "type": "text",
+      "x": 3200,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Play the first marked track\n\n`Enter`\n\nThe user presses Enter with marks active.\n\n**Response** The topmost marked song starts playing and the marks clear.\n\n[[queue#Q11|Q11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1660) · [[playback.canvas|Playback and audio]]"
+    },
+    {
+      "id": "Q12",
+      "type": "text",
+      "x": 1920,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Move with the keyboard\n\n`Shift+↑ · Shift+↓`\n\nThe user moves a row or block.\n\n**Response** Neighboring rows shift. The current song keeps its playback position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-move.gif) · [[queue#Q12|Q12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L189)"
+    },
+    {
+      "id": "Q13",
+      "type": "text",
+      "x": 1280,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Drag a queue item\n\n`Drag`\n\nThe user drags a row or block.\n\n**Response** A line shows the insertion point. Esc removes it immediately. Dropping outside the queue also cancels the move.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-drag.gif) · [[queue#Q13|Q13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L235)"
+    },
+    {
+      "id": "Q14",
+      "type": "text",
+      "x": 1920,
+      "y": 1650,
+      "width": 452,
+      "height": 358,
+      "text": "### Open a selection menu\n\n`Right-click`\n\nThe user right-clicks with several marks active.\n\n**Response** On a mark, the menu controls the selection. Elsewhere it controls one row.\n\n[[queue#Q14|Q14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L283)"
+    },
+    {
+      "id": "Q15",
+      "type": "text",
+      "x": 2560,
+      "y": 1590,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Remove queue items\n\n`x · dd · Delete`\n\nThe user removes a row, header or marked selection.\n\n**Response** Removed rows disappear, neighbors shift and the outline follows the new target.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif) · [[queue#Q15|Q15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3152) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
+    },
+    {
+      "id": "Q16",
+      "type": "text",
+      "x": 1280,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Reveal a hidden row\n\n`Enter · x · dd · v · V · Shift+F10`\n\nThe user acts on a row outside the visible queue.\n\n**Response** The first press reveals the cursor. Another x removes the row and another Enter plays it. Even with marks, v and the menu require a second press.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-reveal.gif) · [[queue#Q16|Q16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1128)"
+    },
+    {
+      "id": "Q17",
+      "type": "text",
+      "x": 640,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Clear the queue\n\n`,c`\n\nThe user chooses Clear in the background menu or types ,c.\n\n**Response** The empty queue view replaces the blocks.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-clear.gif) · [[queue#Q17|Q17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2350) · [[routes#Route 04|↗04]]"
+    },
+    {
+      "id": "Q18",
+      "type": "text",
+      "x": 2560,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Undo a queue change\n\n`u · ⌘/Ctrl+Z`\n\nThe user undoes the last change outside a text field.\n\n**Response** Undoing a clear restores the queue, position and play or pause state. Undoing removal leaves marks cleared.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-range-after.gif) · [[queue#Q18|Q18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2253) · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]]"
+    },
+    {
+      "id": "Q19",
+      "type": "text",
+      "x": 3200,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Restore the queue\n\nThe user launches the player with a saved queue.\n\n**Response** The queue returns paused at its saved position. Undo history resets. The player waits for a disconnected drive.\n\n[[queue#Q19|Q19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3490) · [[start.canvas|First launch]] · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]] · [[routes#Route 16|↗16]]"
+    },
+    {
+      "id": "queue-move",
+      "type": "text",
+      "x": 1280,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Manual order\n\nThe user turns off shuffle.\n\n**Response**　The player allows manual moves of tracks and blocks.\n\n[[playback.canvas|Playback and audio]]"
+    },
+    {
+      "id": "queue-empty",
+      "type": "text",
+      "x": 640,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### After clearing\n\nThe user stays in the empty queue.\n\n**Response**　The user can return to the grid or press `u` to undo the last change.\n\n[[library.canvas|Library]]"
+    },
+    {
+      "id": "queue-restore",
+      "type": "text",
+      "x": 3200,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### After undo\n\nThe player finishes restoring the queue.\n\n**Response**　Undoing a range deletion restores the tracks without marks. A second undo is unavailable."
+    },
+    {
+      "id": "queue-motion",
+      "type": "text",
+      "x": 878,
+      "y": -713,
+      "width": 520,
+      "height": 270,
+      "color": "6",
+      "text": "### Motion · Q04\n\nThe user jumps to a song, collapses its block and expands it again.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif)"
+    },
+    {
+      "id": "queue-preview",
+      "type": "text",
+      "x": 1570,
+      "y": -735,
+      "width": 600,
+      "height": 314,
+      "text": "![The cursor moves to a song and its queue block folds and unfolds|113](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif)"
+    },
+    {
+      "id": "queue-clip-queue-clear",
+      "type": "text",
+      "x": 0,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "text": "![The queue clears and u restores it|137](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-clear.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-clear.gif)"
+    },
+    {
+      "id": "queue-clip-queue-drag",
+      "type": "text",
+      "x": 1280,
+      "y": 2980,
+      "width": 452,
+      "height": 232,
+      "text": "![A track moves to the insertion line and Undo moves it back|69](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-drag.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-drag.gif)"
+    },
+    {
+      "id": "queue-clip-queue-marks",
+      "type": "text",
+      "x": 3200,
+      "y": 2700,
+      "width": 452,
+      "height": 358,
+      "text": "![Undo restores two tracks without overlapping rows|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-range-after.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-range-after.gif)"
+    },
+    {
+      "id": "queue-clip-queue-playing",
+      "type": "text",
+      "x": 2560,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "text": "![The playback indicator moves to the next playing row|121](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-playing.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-playing.gif)"
+    },
+    {
+      "id": "queue-clip-queue-single",
+      "type": "text",
+      "x": 3840,
+      "y": 1620,
+      "width": 450,
+      "height": 358,
+      "text": "![Undo restores a single song to the queue|137](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-single.gif)"
+    },
+    {
+      "id": "queue-undo-scope",
+      "type": "text",
+      "x": 0,
+      "y": 3240,
+      "width": 452,
+      "height": 246,
+      "color": "2",
+      "text": "### Empty queue\n\nThe session stays open and the input field is closed.\n\nQuitting clears undo history.\n\n[[window.canvas|Quit · W22]]"
+    },
+    {
+      "id": "queue-undo-keeps",
+      "type": "text",
+      "x": 2560,
+      "y": 3240,
+      "width": 452,
+      "height": 246,
+      "color": "4",
+      "text": "### Restore blocks\n\nThe user presses `u` or `⌘/Ctrl+Z`.\n\nThe player restores the queue as it was before clearing.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-clear.gif)"
+    },
+    {
+      "id": "queue-line",
+      "type": "text",
+      "x": 1280,
+      "y": 2700,
+      "width": 452,
+      "height": 184,
+      "color": "6",
+      "text": "### Insertion line\n\nThe order stays unchanged while the user holds the mouse button down."
+    },
+    {
+      "id": "queue-cancel",
+      "type": "text",
+      "x": 640,
+      "y": 2700,
+      "width": 452,
+      "height": 280,
+      "color": "2",
+      "text": "### Move canceled\n\n`Esc` hides the line immediately. Releasing outside the queue also preserves the original order.\n\n[Watch](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-queue-cancel.gif)"
+    },
+    {
+      "id": "queue-drop",
+      "type": "text",
+      "x": 1920,
+      "y": 2700,
+      "width": 452,
+      "height": 280,
+      "color": "4",
+      "text": "### New order\n\nWhen the user releases the mouse button inside the queue, the row moves to the line. Playback continues without interruption."
+    }
+  ],
+  "edges": [
+    {
+      "id": "queue-enter",
+      "fromNode": "queue",
+      "toNode": "queue-root",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "4"
+    },
+    {
+      "id": "e-queue-root-Q01",
+      "fromNode": "queue-root",
+      "toNode": "Q01",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "a"
+    },
+    {
+      "id": "e-Q01-Q04",
+      "fromNode": "Q01",
+      "toNode": "Q04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "gq"
+    },
+    {
+      "id": "e-queue-root-Q02",
+      "fromNode": "queue-root",
+      "toNode": "Q02",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "i"
+    },
+    {
+      "id": "e-Q02-Q04",
+      "fromNode": "Q02",
+      "toNode": "Q04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "gq"
+    },
+    {
+      "id": "e-queue-root-Q03",
+      "fromNode": "queue-root",
+      "toNode": "Q03",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "color": "6",
+      "label": "r"
+    },
+    {
+      "id": "e-Q03-Q04",
+      "fromNode": "Q03",
+      "toNode": "Q04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "gq"
+    },
+    {
+      "id": "e-Q04-Q05",
+      "fromNode": "Q04",
+      "toNode": "Q05",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "2",
+      "label": "Empty"
+    },
+    {
+      "id": "e-Q04-Q06",
+      "fromNode": "Q04",
+      "toNode": "Q06",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Title"
+    },
+    {
+      "id": "e-Q06-Q07",
+      "fromNode": "Q06",
+      "toNode": "Q07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Q07-Q19",
+      "fromNode": "Q07",
+      "toNode": "Q19",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Restart"
+    },
+    {
+      "id": "e-Q06-Q08",
+      "fromNode": "Q06",
+      "toNode": "Q08",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Click"
+    },
+    {
+      "id": "e-Q06-Q09",
+      "fromNode": "Q06",
+      "toNode": "Q09",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "v"
+    },
+    {
+      "id": "e-Q09-Q10",
+      "fromNode": "Q09",
+      "toNode": "Q10",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "V and ↑↓"
+    },
+    {
+      "id": "e-Q10-Q11",
+      "fromNode": "Q10",
+      "toNode": "Q11",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-Q06-Q16",
+      "fromNode": "Q06",
+      "toNode": "Q16",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Offscreen",
+      "color": "2"
+    },
+    {
+      "id": "e-Q04-Q16",
+      "fromNode": "Q04",
+      "toNode": "Q16",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Offscreen"
+    },
+    {
+      "id": "e-Q16-queue-move",
+      "fromNode": "Q16",
+      "toNode": "queue-move",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "⇧↑↓ again"
+    },
+    {
+      "id": "e-Q16-Q09",
+      "fromNode": "Q16",
+      "toNode": "Q09",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "v again"
+    },
+    {
+      "id": "e-queue-move-Q12",
+      "fromNode": "queue-move",
+      "toNode": "Q12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Shift+↑↓"
+    },
+    {
+      "id": "e-Q12-Q18",
+      "fromNode": "Q12",
+      "toNode": "Q18",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "u"
+    },
+    {
+      "id": "e-queue-move-Q13",
+      "fromNode": "queue-move",
+      "toNode": "Q13",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Mouse"
+    },
+    {
+      "id": "e-queue-move-Q17",
+      "fromNode": "queue-move",
+      "toNode": "Q17",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": ",c"
+    },
+    {
+      "id": "e-Q17-queue-empty",
+      "fromNode": "Q17",
+      "toNode": "queue-empty",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Empty"
+    },
+    {
+      "id": "e-Q09-queue-move",
+      "fromNode": "Q09",
+      "toNode": "queue-move",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Order",
+      "color": "5"
+    },
+    {
+      "id": "e-Q09-Q14",
+      "fromNode": "Q09",
+      "toNode": "Q14",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Right click"
+    },
+    {
+      "id": "e-Q14-Q15",
+      "fromNode": "Q14",
+      "toNode": "Q15",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "Delete"
+    },
+    {
+      "id": "e-Q15-Q18",
+      "fromNode": "Q15",
+      "toNode": "Q18",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "u"
+    },
+    {
+      "id": "e-Q10-Q14",
+      "fromNode": "Q10",
+      "toNode": "Q14",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Right click"
+    },
+    {
+      "id": "e-Q14-Q12",
+      "fromNode": "Q14",
+      "toNode": "Q12",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Esc, ⇧↑↓"
+    },
+    {
+      "id": "e-Q18-queue-restore",
+      "fromNode": "Q18",
+      "toNode": "queue-restore",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Back"
+    },
+    {
+      "id": "e-Q11-Q07",
+      "fromNode": "Q11",
+      "toNode": "Q07",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Start"
+    },
+    {
+      "id": "queue-motion-go",
+      "fromNode": "queue",
+      "fromSide": "right",
+      "toNode": "queue-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "queue-motion-see",
+      "fromNode": "queue-motion",
+      "fromSide": "right",
+      "toNode": "queue-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "queue-clip-queue-clear-link",
+      "fromNode": "Q17",
+      "fromSide": "left",
+      "toNode": "queue-clip-queue-clear",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "queue-clip-queue-drag-link",
+      "fromNode": "queue-line",
+      "fromSide": "bottom",
+      "toNode": "queue-clip-queue-drag",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "queue-clip-queue-marks-link",
+      "fromNode": "queue-restore",
+      "fromSide": "bottom",
+      "toNode": "queue-clip-queue-marks",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "queue-clip-queue-playing-link",
+      "fromNode": "Q07",
+      "fromSide": "top",
+      "toNode": "queue-clip-queue-playing",
+      "toSide": "bottom",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "queue-clip-queue-single-link",
+      "fromNode": "Q15",
+      "fromSide": "right",
+      "toNode": "queue-clip-queue-single",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none",
+      "label": "GIF"
+    },
+    {
+      "id": "e-queue-empty-queue-undo-scope",
+      "fromNode": "queue-empty",
+      "toNode": "queue-undo-scope",
+      "fromSide": "left",
+      "toSide": "top",
+      "label": "No output",
+      "color": "4"
+    },
+    {
+      "id": "e-queue-undo-scope-queue-undo-keeps",
+      "fromNode": "queue-undo-scope",
+      "toNode": "queue-undo-keeps",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "u",
+      "color": "4"
+    },
+    {
+      "id": "e-queue-undo-keeps-Q18",
+      "fromNode": "queue-undo-keeps",
+      "toNode": "Q18",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Cancel",
+      "color": "4"
+    },
+    {
+      "id": "e-Q09-Q15",
+      "fromNode": "Q09",
+      "toNode": "Q15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "x",
+      "color": "2"
+    },
+    {
+      "id": "e-Q10-Q15",
+      "fromNode": "Q10",
+      "toNode": "Q15",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "dd · x",
+      "color": "2"
+    },
+    {
+      "id": "e-Q13-queue-line",
+      "fromNode": "Q13",
+      "fromSide": "bottom",
+      "toNode": "queue-line",
+      "toSide": "top",
+      "label": "Drag",
+      "color": "6"
+    },
+    {
+      "id": "e-queue-line-queue-cancel",
+      "fromNode": "queue-line",
+      "fromSide": "left",
+      "toNode": "queue-cancel",
+      "toSide": "right",
+      "label": "Esc / outside",
+      "color": "2"
+    },
+    {
+      "id": "e-queue-line-queue-drop",
+      "fromNode": "queue-line",
+      "fromSide": "right",
+      "toNode": "queue-drop",
+      "toSide": "left",
+      "label": "Paste",
+      "color": "4"
+    },
+    {
+      "id": "e-queue-drop-Q18",
+      "fromNode": "queue-drop",
+      "fromSide": "right",
+      "toNode": "Q18",
+      "toSide": "bottom",
+      "label": "u",
+      "color": "4"
+    }
+  ]
+}

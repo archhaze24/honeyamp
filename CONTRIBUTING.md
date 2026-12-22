@@ -48,6 +48,10 @@ If a screenshot or a short recording helps show the change, add one you can shar
 `Closes #123` with the actual issue number if the patch resolves it.
 [Linking pull requests to issues](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
 
+If your patch changes what happens in the player, update the [journey maps](journeys/README.md)
+alongside the code. A shortcut can mean different things in the queue and the library.
+Check both before changing a shared action.
+
 ## Build and check
 
 Build your branch using the instructions for your platform in [Getting started](docs/getting-started.md).

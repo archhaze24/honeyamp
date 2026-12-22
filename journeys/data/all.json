@@ -1,0 +1,294 @@
+{
+  "offsets": {
+    "start": [
+      238,
+      0
+    ],
+    "files": [
+      6525,
+      0
+    ],
+    "library": [
+      10252,
+      0
+    ],
+    "search": [
+      16104,
+      0
+    ],
+    "playlists": [
+      2595,
+      5406
+    ],
+    "queue": [
+      7840,
+      5406
+    ],
+    "playback": [
+      13452,
+      5406
+    ],
+    "lyrics": [
+      22974,
+      5406
+    ],
+    "window": [
+      23066,
+      0
+    ],
+    "settings": [
+      1955,
+      11324
+    ],
+    "plugins": [
+      8847,
+      11324
+    ],
+    "service": [
+      15169,
+      11324
+    ],
+    "yandex": [
+      21290,
+      11324
+    ],
+    "automation": [
+      26939,
+      5406
+    ]
+  },
+  "nodes": [
+    {
+      "id": "rail1",
+      "box": [-1360, -767, 760, 270],
+      "color": "5",
+      "text": "# 1 / Setup and library\n\n[[start.canvas|First launch]] · [[files.canvas|Files and history]] · [[library.canvas|Library]] · [[search.canvas|Search and commands]] · [[window.canvas|Window and focus]]\n\n[[00-honeyamp.canvas|Overview]] · [[README|Index]] · [[keys|Keys]] · [[routes.canvas|Routes]]"
+    },
+    {
+      "id": "region-start",
+      "box": [-100, -890, 4125, 4052],
+      "group": "First launch"
+    },
+    {
+      "id": "region-files",
+      "box": [4505, -890, 4527, 3536],
+      "group": "Files and history"
+    },
+    {
+      "id": "region-library",
+      "box": [9512, -890, 5774, 4616],
+      "group": "Library"
+    },
+    {
+      "id": "region-search",
+      "box": [15766, -890, 4765, 4048],
+      "group": "Search and commands"
+    },
+    {
+      "id": "region-window",
+      "box": [21011, -890, 5202, 3536],
+      "group": "Window and focus"
+    },
+    {
+      "id": "rail2",
+      "box": [-1360, 4639, 760, 270],
+      "color": "5",
+      "text": "# 2 / Playback\n\n[[playlists.canvas|Selections and playlists]] · [[queue.canvas|Queue]] · [[playback.canvas|Playback and audio]] · [[lyrics.canvas|Lyrics and Now Playing]] · [[automation.canvas|CLI and API]]\n\n[[00-honeyamp.canvas|Overview]] · [[README|Index]] · [[keys|Keys]] · [[routes.canvas|Routes]]"
+    },
+    {
+      "id": "region-playlists",
+      "box": [-100, 4516, 7122, 4616],
+      "group": "Selections and playlists"
+    },
+    {
+      "id": "region-queue",
+      "box": [7502, 4516, 4730, 4588],
+      "group": "Queue"
+    },
+    {
+      "id": "region-playback",
+      "box": [12712, 4516, 4527, 4076],
+      "group": "Playback and audio"
+    },
+    {
+      "id": "region-lyrics",
+      "box": [17719, 4516, 8402, 5128],
+      "group": "Lyrics and Now Playing"
+    },
+    {
+      "id": "region-automation",
+      "box": [26601, 4516, 3485, 3536],
+      "group": "CLI and API"
+    },
+    {
+      "id": "rail3",
+      "box": [-1360, 10557, 760, 270],
+      "color": "5",
+      "text": "# 3 / Settings and services\n\n[[settings.canvas|Settings]] · [[plugins.canvas|Plugins]] · [[service.canvas|Music services]] · [[yandex.canvas|Yandex Music]]\n\n[[00-honeyamp.canvas|Overview]] · [[README|Index]] · [[keys|Keys]] · [[routes.canvas|Routes]]"
+    },
+    {
+      "id": "region-settings",
+      "box": [-100, 10434, 5167, 10016],
+      "group": "Settings"
+    },
+    {
+      "id": "region-plugins",
+      "box": [5547, 10434, 6447, 8396],
+      "group": "Plugins"
+    },
+    {
+      "id": "region-service",
+      "box": [12474, 10434, 7122, 7288],
+      "group": "Music services"
+    },
+    {
+      "id": "region-yandex",
+      "box": [20076, 10434, 8201, 7054],
+      "group": "Yandex Music"
+    }
+  ],
+  "edges": [
+    {
+      "id": "nav-start",
+      "fromNode": "rail1",
+      "fromSide": "right",
+      "toNode": "start",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "nav-files",
+      "fromNode": "start",
+      "fromSide": "right",
+      "toNode": "files",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "nav-library",
+      "fromNode": "files",
+      "fromSide": "right",
+      "toNode": "library",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "nav-search",
+      "fromNode": "library",
+      "fromSide": "right",
+      "toNode": "search",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "nav-window",
+      "fromNode": "search",
+      "fromSide": "right",
+      "toNode": "window",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "row2",
+      "fromNode": "rail1",
+      "fromSide": "bottom",
+      "toNode": "rail2",
+      "toSide": "top",
+      "color": "5"
+    },
+    {
+      "id": "nav-playlists",
+      "fromNode": "rail2",
+      "fromSide": "right",
+      "toNode": "playlists",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "nav-queue",
+      "fromNode": "playlists",
+      "fromSide": "right",
+      "toNode": "queue",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "nav-playback",
+      "fromNode": "queue",
+      "fromSide": "right",
+      "toNode": "playback",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "nav-lyrics",
+      "fromNode": "playback",
+      "fromSide": "right",
+      "toNode": "lyrics",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "nav-automation",
+      "fromNode": "lyrics",
+      "fromSide": "right",
+      "toNode": "automation",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "row3",
+      "fromNode": "rail2",
+      "fromSide": "bottom",
+      "toNode": "rail3",
+      "toSide": "top",
+      "color": "5"
+    },
+    {
+      "id": "nav-settings",
+      "fromNode": "rail3",
+      "fromSide": "right",
+      "toNode": "settings",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "nav-plugins",
+      "fromNode": "settings",
+      "fromSide": "right",
+      "toNode": "plugins",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "nav-service",
+      "fromNode": "plugins",
+      "fromSide": "right",
+      "toNode": "service",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    },
+    {
+      "id": "nav-yandex",
+      "fromNode": "service",
+      "fromSide": "right",
+      "toNode": "yandex",
+      "toSide": "left",
+      "color": "5",
+      "toEnd": "none"
+    }
+  ]
+}

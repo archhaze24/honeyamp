@@ -1,0 +1,432 @@
+{
+  "nodes": [
+    {
+      "id": "automation-area-1",
+      "type": "group",
+      "x": -35,
+      "y": -28,
+      "width": 2442,
+      "height": 954,
+      "label": "1   Command line"
+    },
+    {
+      "id": "automation-area-2",
+      "type": "group",
+      "x": -35,
+      "y": 1052,
+      "width": 1802,
+      "height": 1494,
+      "label": "2   Local API"
+    },
+    {
+      "id": "automation-area-3",
+      "type": "group",
+      "x": 1885,
+      "y": 1052,
+      "width": 1162,
+      "height": 1494,
+      "label": "3   Playlists and errors"
+    },
+    {
+      "id": "automation",
+      "type": "text",
+      "x": -238,
+      "y": -767,
+      "width": 900,
+      "height": 270,
+      "color": "2",
+      "text": "# CLI and API\n\nStarting the app, sending commands and editing playlists from another program.\n\n▶ opens a recording. ◌ marks motion without a recording.\n\n[[00-honeyamp.canvas|Overview]] · [[automation|Events]] · [[keys|Keys]] · [[motion|Motion]]"
+    },
+    {
+      "id": "automation-term",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Control interface\n\nThe user runs honeyamp in a terminal or calls the API.\n\n**Response**　The running instance receives the commands. The API client gets a structured response."
+    },
+    {
+      "id": "X01",
+      "type": "text",
+      "x": 640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Show the window\n\nThe user runs `honeyamp` or `honeyamp show`.\n\n**Response** The main window opens. If the player is already running, that instance comes to the front.\n\n[[automation#X01|X01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [[window.canvas|Window and focus]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
+    },
+    {
+      "id": "X02",
+      "type": "text",
+      "x": 1280,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Playback controls\n\nThe user sends `play-pause`, `next`, `previous` or a volume command.\n\n**Response** The running player changes playback or volume.\n\n[[automation#X02|X02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [[playback.canvas|Playback and audio]]"
+    },
+    {
+      "id": "X03",
+      "type": "text",
+      "x": 1280,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Navigate on open\n\nThe user runs `honeyamp cmd -w goto-playing`.\n\n**Response** The player shows the window and locates the current cover. The explicit command determines the destination.\n\n[[automation#X03|X03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands) · [[library.canvas|Library]]"
+    },
+    {
+      "id": "X04",
+      "type": "text",
+      "x": 0,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### CLI help\n\nThe user runs `commands`, `help`, `default-config`, `--version` or `completions`.\n\n**Response** The terminal shows the command list, help, default settings, version or shell completions.\n\n[[automation#X04|X04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#tab-completion)"
+    },
+    {
+      "id": "X05",
+      "type": "text",
+      "x": 640,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### System shortcut\n\nThe user binds `honeyamp search-popup` or a player command in the operating system.\n\n**Response** The shortcut opens search or runs the action without switching windows manually.\n\n[[automation#X05|X05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop) · [[search.canvas|Search and commands]]"
+    },
+    {
+      "id": "X06",
+      "type": "text",
+      "x": 1920,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Quit from the terminal\n\nThe user runs `honeyamp quit`.\n\n**Response** The player exits and playback stops.\n\n[[automation#X06|X06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop) · [[routes#Route 16|↗16]]"
+    },
+    {
+      "id": "X07",
+      "type": "text",
+      "x": 640,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Discover the API\n\nThe client calls `honeyamp api api.info` and then `player.state`.\n\n**Response** The player returns the version, available methods and current state.\n\n[[automation#X07|X07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api) · [[routes#Route 15|↗15]]"
+    },
+    {
+      "id": "X08",
+      "type": "text",
+      "x": 1280,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Read library entries\n\nThe client calls `library.albums`, `library.tracks` or `queue.list`.\n\n**Response** The player returns a page of entries. The next request specifies an offset.\n\n[[automation#X08|X08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playback-and-library) · [[library.canvas|Library]] · [[routes#Route 15|↗15]]"
+    },
+    {
+      "id": "X09",
+      "type": "text",
+      "x": 640,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Run a command\n\nThe client passes an action to `command.run`.\n\n**Response** The player runs the command according to the current window state.\n\n[[automation#X09|X09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playback-and-library)"
+    },
+    {
+      "id": "X10",
+      "type": "text",
+      "x": 0,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Read events\n\nThe client repeats `events.read` with the last `cursor` in `after`.\n\n**Response** The response contains new playback and queue changes.\n\n[[automation#X10|X10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes) · [[queue.canvas|Queue]] · [[routes#Route 15|↗15]] · [[routes#Route 16|↗16]]"
+    },
+    {
+      "id": "X11",
+      "type": "text",
+      "x": 1920,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Playlist snapshot\n\nThe client requests `playlists.get` pages for the selected library.\n\n**Response** One revision covers the entire playlist. The client reads it again if the revision changes.\n\n[[automation#X11|X11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playlists) · [[playlists.canvas|Selections and playlists]] · [[routes#Route 15|↗15]]"
+    },
+    {
+      "id": "X12",
+      "type": "text",
+      "x": 2560,
+      "y": 1080,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Write a playlist\n\nThe client creates a playlist or sends `replace` or `splice`.\n\n**Response** The player applies the change to the specified revision or returns a conflict.\n\n[[automation#X12|X12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playlists) · [[playlists.canvas|Selections and playlists]] · [[routes#Route 15|↗15]]"
+    },
+    {
+      "id": "X13",
+      "type": "text",
+      "x": 2560,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Play a playlist\n\nThe client calls `playlists.play` for a nonempty playlist.\n\n**Response** The playlist replaces the queue.\n\n[[automation#X13|X13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playlists) · [[queue.canvas|Queue]] · [[routes#Route 15|↗15]]"
+    },
+    {
+      "id": "X14",
+      "type": "text",
+      "x": 640,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "6",
+      "text": "### Plugin actions\n\nThe client calls `plugins.list`, then `plugins.call` or `plugins.review`.\n\n**Response** The player returns the action result or opens the package review in settings.\n\n[[automation#X14|X14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#plugins) · [[plugins.canvas|Plugins]]"
+    },
+    {
+      "id": "X15",
+      "type": "text",
+      "x": 1280,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Source catalog\n\nThe client calls `browse`, `search`, `detail` or `resolve` after `source.describe`.\n\n**Response** The response contains a page, search results, item details or playback data.\n\n[[automation#X15|X15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#music-sources) · [[service.canvas|Music services]]"
+    },
+    {
+      "id": "X16",
+      "type": "text",
+      "x": 1920,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "1",
+      "text": "### API errors\n\nThe client receives a method error.\n\n**Response** The client uses `error.code` and the exit code to decide whether to retry.\n\n[[automation#X16|X16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#errors-and-limits) · [[routes#Route 15|↗15]]"
+    },
+    {
+      "id": "automation-again",
+      "type": "text",
+      "x": 1920,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Retry\n\nThe client checks the method and parameters against `api.info` and retries.\n\n**Response**　Service requests also depend on connectivity, permissions and sign-in state.\n\n[[settings.canvas|Settings]]"
+    }
+  ],
+  "edges": [
+    {
+      "id": "automation-enter",
+      "fromNode": "automation",
+      "toNode": "automation-term",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "2"
+    },
+    {
+      "id": "e-automation-term-X01",
+      "fromNode": "automation-term",
+      "toNode": "X01",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "show"
+    },
+    {
+      "id": "e-X01-X02",
+      "fromNode": "X01",
+      "toNode": "X02",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "next"
+    },
+    {
+      "id": "e-X02-X06",
+      "fromNode": "X02",
+      "toNode": "X06",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "quit"
+    },
+    {
+      "id": "e-automation-term-X04",
+      "fromNode": "automation-term",
+      "toNode": "X04",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "help"
+    },
+    {
+      "id": "e-X04-X05",
+      "fromNode": "X04",
+      "toNode": "X05",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "OS key"
+    },
+    {
+      "id": "e-X05-X03",
+      "fromNode": "X05",
+      "toNode": "X03",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "goto-playing"
+    },
+    {
+      "id": "e-X01-X05",
+      "fromNode": "X01",
+      "toNode": "X05",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "OS key"
+    },
+    {
+      "id": "e-X04-X07",
+      "fromNode": "X04",
+      "toNode": "X07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "api.info"
+    },
+    {
+      "id": "e-X07-X08",
+      "fromNode": "X07",
+      "toNode": "X08",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "queue.list"
+    },
+    {
+      "id": "e-X08-X11",
+      "fromNode": "X08",
+      "toNode": "X11",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Playlists"
+    },
+    {
+      "id": "e-X11-X12",
+      "fromNode": "X11",
+      "toNode": "X12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "replace"
+    },
+    {
+      "id": "e-X12-X13",
+      "fromNode": "X12",
+      "toNode": "X13",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Start"
+    },
+    {
+      "id": "e-X07-X09",
+      "fromNode": "X07",
+      "toNode": "X09",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "command.run"
+    },
+    {
+      "id": "e-X09-X10",
+      "fromNode": "X09",
+      "toNode": "X10",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Events"
+    },
+    {
+      "id": "e-X09-X14",
+      "fromNode": "X09",
+      "toNode": "X14",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Plugins",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-X14-X15",
+      "fromNode": "X14",
+      "toNode": "X15",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Source",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-X08-X16",
+      "fromNode": "X08",
+      "toNode": "X16",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "1",
+      "label": "Error"
+    },
+    {
+      "id": "e-X16-automation-again",
+      "fromNode": "X16",
+      "toNode": "automation-again",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "api.info"
+    },
+    {
+      "id": "e-X12-X16",
+      "fromNode": "X12",
+      "toNode": "X16",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "1",
+      "label": "Error"
+    },
+    {
+      "id": "e-X16-X11",
+      "fromNode": "X16",
+      "toNode": "X11",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Restart",
+      "color": "5"
+    },
+    {
+      "id": "e-X13-X16",
+      "fromNode": "X13",
+      "toNode": "X16",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Error",
+      "color": "1"
+    },
+    {
+      "id": "e-X15-automation-again",
+      "fromNode": "X15",
+      "toNode": "automation-again",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Error",
+      "color": "2"
+    }
+  ]
+}

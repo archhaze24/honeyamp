@@ -1,0 +1,480 @@
+{
+  "title": "CLI and API",
+  "summary": "Starting the app, sending commands and editing playlists from another program.",
+  "nodes": [
+    {
+      "id": "automation-area-1",
+      "box": [-35, -28, 2442, 954],
+      "group": "1   Command line"
+    },
+    {
+      "id": "automation-area-2",
+      "box": [-35, 1052, 1802, 1494],
+      "group": "2   Local API"
+    },
+    {
+      "id": "automation-area-3",
+      "box": [1885, 1052, 1162, 1494],
+      "group": "3   Playlists and errors"
+    },
+    {
+      "id": "automation",
+      "box": [-238, -767, 900, 270],
+      "color": "2",
+      "header": "automation"
+    },
+    {
+      "id": "automation-term",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "text": "### Control interface\n\nThe user runs honeyamp in a terminal or calls the API.\n\n**Response**　The running instance receives the commands. The API client gets a structured response."
+    },
+    {
+      "id": "X01",
+      "box": [640, 0, 452, 358],
+      "color": "6",
+      "title": "Show the window",
+      "trigger": "The user runs `honeyamp` or `honeyamp show`.",
+      "state": "Terminal.",
+      "response": "The main window opens. If the player is already running, that instance comes to the front.",
+      "check": "The `--background` flag starts without a window. Launching again creates no second player.",
+      "commands": [
+        "show-window"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line",
+      "see": [
+        "window"
+      ]
+    },
+    {
+      "id": "X02",
+      "box": [1280, 0, 452, 358],
+      "color": "4",
+      "title": "Playback controls",
+      "trigger": "The user sends `play-pause`, `next`, `previous` or a volume command.",
+      "state": "Player running.",
+      "response": "The running player changes playback or volume.",
+      "check": "If the player is closed, the user runs `honeyamp show` first.",
+      "commands": [
+        "next",
+        "play-pause",
+        "previous",
+        "volume"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line",
+      "see": [
+        "playback"
+      ]
+    },
+    {
+      "id": "X03",
+      "box": [1280, 540, 452, 358],
+      "color": "4",
+      "title": "Navigate on open",
+      "trigger": "The user runs `honeyamp cmd -w goto-playing`.",
+      "state": "Main window closed.",
+      "response": "The player shows the window and locates the current cover. The explicit command determines the destination.",
+      "check": "Without `-w`, audio controls work in the background. Navigation requires an open window.",
+      "commands": [
+        "goto-playing"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#running-commands",
+      "see": [
+        "library"
+      ]
+    },
+    {
+      "id": "X04",
+      "box": [0, 540, 452, 358],
+      "color": "6",
+      "title": "CLI help",
+      "trigger": "The user runs `commands`, `help`, `default-config`, `--version` or `completions`.",
+      "state": "Terminal.",
+      "response": "The terminal shows the command list, help, default settings, version or shell completions.",
+      "check": "Do invalid arguments produce help text and exit code 2?",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#tab-completion"
+    },
+    {
+      "id": "X05",
+      "box": [640, 540, 452, 358],
+      "color": "6",
+      "title": "System shortcut",
+      "trigger": "The user binds `honeyamp search-popup` or a player command in the operating system.",
+      "state": "System shortcut settings.",
+      "response": "The shortcut opens search or runs the action without switching windows manually.",
+      "check": "The user changes conflicting shortcuts. On Wayland, the user makes the change in desktop settings.",
+      "commands": [
+        "search-popup"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop",
+      "see": [
+        "search"
+      ]
+    },
+    {
+      "id": "X06",
+      "box": [1920, 0, 452, 358],
+      "color": "2",
+      "title": "Quit from the terminal",
+      "trigger": "The user runs `honeyamp quit`.",
+      "state": "Terminal.",
+      "response": "The player exits and playback stops.",
+      "check": "Running the command again succeeds even if the player is already closed.",
+      "commands": [
+        "quit"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop"
+    },
+    {
+      "id": "X07",
+      "box": [640, 1080, 452, 358],
+      "color": "5",
+      "title": "Discover the API",
+      "trigger": "The client calls `honeyamp api api.info` and then `player.state`.",
+      "state": "Local script.",
+      "response": "The player returns the version, available methods and current state.",
+      "check": "On `not_running`, the user starts the player and the client retries the read.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api"
+    },
+    {
+      "id": "X08",
+      "box": [1280, 1080, 452, 358],
+      "color": "6",
+      "title": "Read library entries",
+      "trigger": "The client calls `library.albums`, `library.tracks` or `queue.list`.",
+      "state": "Library client.",
+      "response": "The player returns a page of entries. The next request specifies an offset.",
+      "check": "The client distinguishes duplicate queue entries by `entry_id`. The limit in `api.info` caps page size.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playback-and-library",
+      "see": [
+        "library"
+      ]
+    },
+    {
+      "id": "X09",
+      "box": [640, 1620, 452, 358],
+      "color": "6",
+      "title": "Run a command",
+      "trigger": "The client passes an action to `command.run`.",
+      "state": "Control client.",
+      "response": "The player runs the command according to the current window state.",
+      "check": "If the response goes missing, the client checks the state before repeating a write.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playback-and-library"
+    },
+    {
+      "id": "X10",
+      "box": [0, 1620, 452, 358],
+      "color": "4",
+      "title": "Read events",
+      "trigger": "The client repeats `events.read` with the last `cursor` in `after`.",
+      "state": "Event client.",
+      "response": "The response contains new playback and queue changes.",
+      "check": "On `gap` or a new session, the client reads `player.state` and `queue.list` again.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#watch-for-changes",
+      "see": [
+        "queue"
+      ]
+    },
+    {
+      "id": "X11",
+      "box": [1920, 1080, 452, 358],
+      "color": "5",
+      "title": "Playlist snapshot",
+      "trigger": "The client requests `playlists.get` pages for the selected library.",
+      "state": "Playlist client.",
+      "response": "One revision covers the entire playlist. The client reads it again if the revision changes.",
+      "check": "The client starts over if the library or revision changes.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playlists",
+      "see": [
+        "playlists"
+      ]
+    },
+    {
+      "id": "X12",
+      "box": [2560, 1080, 452, 358],
+      "color": "6",
+      "title": "Write a playlist",
+      "trigger": "The client creates a playlist or sends `replace` or `splice`.",
+      "state": "Playlist editor client.",
+      "response": "The player applies the change to the specified revision or returns a conflict.",
+      "check": "Retained rows keep their `entry_id`. The client sends large changes in batches.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playlists",
+      "see": [
+        "playlists"
+      ]
+    },
+    {
+      "id": "X13",
+      "box": [2560, 1620, 452, 358],
+      "color": "4",
+      "title": "Play a playlist",
+      "trigger": "The client calls `playlists.play` for a nonempty playlist.",
+      "state": "Playback client.",
+      "response": "The playlist replaces the queue.",
+      "check": "Plugins cannot call this method. If the call fails, are the tracks available?",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playlists",
+      "see": [
+        "queue"
+      ]
+    },
+    {
+      "id": "X14",
+      "box": [640, 2160, 452, 358],
+      "color": "6",
+      "title": "Plugin actions",
+      "trigger": "The client calls `plugins.list`, then `plugins.call` or `plugins.review`.",
+      "state": "Plugin management.",
+      "response": "The player returns the action result or opens the package review in settings.",
+      "check": "The user grants permissions in the interface.",
+      "commands": [
+        "plugin"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#plugins",
+      "see": [
+        "plugins"
+      ]
+    },
+    {
+      "id": "X15",
+      "box": [1280, 2160, 452, 358],
+      "color": "4",
+      "title": "Source catalog",
+      "trigger": "The client calls `browse`, `search`, `detail` or `resolve` after `source.describe`.",
+      "state": "Source selected.",
+      "response": "The response contains a page, search results, item details or playback data.",
+      "check": "Available actions depend on the installed package version.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#music-sources",
+      "see": [
+        "service"
+      ]
+    },
+    {
+      "id": "X16",
+      "box": [1920, 1620, 452, 358],
+      "color": "1",
+      "title": "API errors",
+      "trigger": "The client receives a method error.",
+      "state": "API failure.",
+      "response": "The client uses `error.code` and the exit code to decide whether to retry.",
+      "check": "Exit code 1 indicates a connection or player failure. Code 2 means the CLI rejected the request. The client checks state before retrying.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#errors-and-limits"
+    },
+    {
+      "id": "automation-again",
+      "box": [1920, 2160, 452, 358],
+      "color": "2",
+      "text": "### Retry\n\nThe client checks the method and parameters against `api.info` and retries.\n\n**Response**　Service requests also depend on connectivity, permissions and sign-in state.\n\n[[settings.canvas|Settings]]"
+    }
+  ],
+  "edges": [
+    {
+      "id": "automation-enter",
+      "fromNode": "automation",
+      "toNode": "automation-term",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "2"
+    },
+    {
+      "id": "e-automation-term-X01",
+      "fromNode": "automation-term",
+      "toNode": "X01",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "show"
+    },
+    {
+      "id": "e-X01-X02",
+      "fromNode": "X01",
+      "toNode": "X02",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "next"
+    },
+    {
+      "id": "e-X02-X06",
+      "fromNode": "X02",
+      "toNode": "X06",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "2",
+      "label": "quit"
+    },
+    {
+      "id": "e-automation-term-X04",
+      "fromNode": "automation-term",
+      "toNode": "X04",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "help"
+    },
+    {
+      "id": "e-X04-X05",
+      "fromNode": "X04",
+      "toNode": "X05",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "OS key"
+    },
+    {
+      "id": "e-X05-X03",
+      "fromNode": "X05",
+      "toNode": "X03",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "goto-playing"
+    },
+    {
+      "id": "e-X01-X05",
+      "fromNode": "X01",
+      "toNode": "X05",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "OS key"
+    },
+    {
+      "id": "e-X04-X07",
+      "fromNode": "X04",
+      "toNode": "X07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "api.info"
+    },
+    {
+      "id": "e-X07-X08",
+      "fromNode": "X07",
+      "toNode": "X08",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "queue.list"
+    },
+    {
+      "id": "e-X08-X11",
+      "fromNode": "X08",
+      "toNode": "X11",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Playlists"
+    },
+    {
+      "id": "e-X11-X12",
+      "fromNode": "X11",
+      "toNode": "X12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "replace"
+    },
+    {
+      "id": "e-X12-X13",
+      "fromNode": "X12",
+      "toNode": "X13",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Start"
+    },
+    {
+      "id": "e-X07-X09",
+      "fromNode": "X07",
+      "toNode": "X09",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "command.run"
+    },
+    {
+      "id": "e-X09-X10",
+      "fromNode": "X09",
+      "toNode": "X10",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Events"
+    },
+    {
+      "id": "e-X09-X14",
+      "fromNode": "X09",
+      "toNode": "X14",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Plugins",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-X14-X15",
+      "fromNode": "X14",
+      "toNode": "X15",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Source",
+      "toEnd": "none"
+    },
+    {
+      "id": "e-X08-X16",
+      "fromNode": "X08",
+      "toNode": "X16",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "1",
+      "label": "Error"
+    },
+    {
+      "id": "e-X16-automation-again",
+      "fromNode": "X16",
+      "toNode": "automation-again",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "api.info"
+    },
+    {
+      "id": "e-X12-X16",
+      "fromNode": "X12",
+      "toNode": "X16",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "1",
+      "label": "Error"
+    },
+    {
+      "id": "e-X16-X11",
+      "fromNode": "X16",
+      "toNode": "X11",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Restart",
+      "color": "5"
+    },
+    {
+      "id": "e-X13-X16",
+      "fromNode": "X13",
+      "toNode": "X16",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Error",
+      "color": "1"
+    },
+    {
+      "id": "e-X15-automation-again",
+      "fromNode": "X15",
+      "toNode": "automation-again",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Error",
+      "color": "2"
+    }
+  ]
+}

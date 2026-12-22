@@ -11,6 +11,12 @@ mouse support. Keep music folders read-only.
 - Prefer having the contributor write issue posts, pull request descriptions, and review replies in their own words.
   Post to GitHub, open a pull request, or push commits only at the contributor's explicit request.
 
+## Player behavior
+
+For changes to an action, shortcut, animation or player event, follow the
+[user-journeys skill](../.agents/skills/user-journeys/SKILL.md). Look up the affected events before editing
+and include the updated paths in the same patch. Keep recordings in honeyamp-media.
+
 ## Where to look
 
 - Window wiring, action dispatch, desktop integration, and the command line live in [honeyamp](../crates/honeyamp/src).

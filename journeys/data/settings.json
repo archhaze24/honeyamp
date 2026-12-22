@@ -1,0 +1,2165 @@
+{
+  "title": "Settings",
+  "summary": "Navigation, edits, validation, resets and their effect on the player.",
+  "nodes": [
+    {
+      "id": "settings-area-1",
+      "box": [-1955, -28, 3722, 2034],
+      "group": "1   Search and editing"
+    },
+    {
+      "id": "settings-area-2",
+      "box": [-1955, 2132, 1802, 1494],
+      "group": "2   Library"
+    },
+    {
+      "id": "settings-area-3",
+      "box": [605, 2132, 1802, 2034],
+      "group": "3   Appearance and gestures"
+    },
+    {
+      "id": "settings-area-4",
+      "box": [-1955, 3752, 1802, 1494],
+      "group": "4   Queue and history"
+    },
+    {
+      "id": "settings-area-5",
+      "box": [605, 4292, 1802, 954],
+      "group": "5   Volume and latency"
+    },
+    {
+      "id": "settings-area-6",
+      "box": [-1955, 5372, 1802, 1494],
+      "group": "6   Network and cache"
+    },
+    {
+      "id": "settings-area-7",
+      "box": [605, 5372, 1802, 1494],
+      "group": "7   Shortcuts"
+    },
+    {
+      "id": "settings-area-8",
+      "box": [-1955, 6992, 1802, 1494],
+      "group": "8   Links"
+    },
+    {
+      "id": "settings-area-9",
+      "box": [-35, 7532, 1802, 1494],
+      "group": "9   Power and reset"
+    },
+    {
+      "id": "settings",
+      "box": [-238, -767, 900, 270],
+      "color": "6",
+      "header": "settings"
+    },
+    {
+      "id": "S01",
+      "box": [0, 0, 452, 358],
+      "color": "5",
+      "title": "Open settings",
+      "trigger": "The user opens settings from the window menu.",
+      "state": "Main window.",
+      "response": "The card rises 9 px over 320 ms. General takes focus.",
+      "check": "A file error appears alongside the current settings. Settings cannot open over the setup wizard.",
+      "keys": "⌘/Ctrl+, · :settings",
+      "commands": [
+        "settings"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L43",
+      "clips": [
+        "settings-open.gif"
+      ]
+    },
+    {
+      "id": "S02",
+      "box": [0, 540, 452, 358],
+      "color": "5",
+      "title": "Switch sections",
+      "trigger": "The user selects another section with the arrow keys.",
+      "state": "General section.",
+      "response": "The old page fades out over 125 ms and the new one fades in over 245 ms.",
+      "check": "Rapid repeats and reduced motion skip the transition. The last item opens the configuration file.",
+      "keys": "j k · ↑ ↓ · Home · End",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1240",
+      "clips": [
+        "settings-panel.gif",
+        "settings-quick.gif"
+      ]
+    },
+    {
+      "id": "S03",
+      "box": [-640, 540, 452, 358],
+      "color": "6",
+      "title": "Section menu",
+      "trigger": "The user presses Enter on a section in a window narrower than 610 px.",
+      "state": "Selected section.",
+      "response": "The section menu opens over 180 ms.",
+      "check": "The user selects a section with the arrow keys and Enter or clicks it. Esc or a click outside cancels.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903",
+      "clips": [
+        "settings-narrow.gif"
+      ]
+    },
+    {
+      "id": "S04",
+      "box": [0, 1080, 452, 358],
+      "color": "5",
+      "title": "Focus settings",
+      "trigger": "The user presses Tab in the section list.",
+      "state": "Selected section.",
+      "response": "The focus ring moves to the current setting or stays on the section if the list is empty.",
+      "check": "Left, `h` or Esc returns to the sections.",
+      "keys": "→ · l · Tab · Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903",
+      "clips": [
+        "settings-cursor.gif"
+      ]
+    },
+    {
+      "id": "S05",
+      "box": [0, 1620, 452, 358],
+      "color": "5",
+      "title": "Move between settings",
+      "trigger": "The user presses `j` in the settings list.",
+      "state": "Setting row.",
+      "response": "The focus ring follows the row as the list scrolls. Focus wraps to the first row after the last.",
+      "check": "Clicking a label remembers the row and returns keyboard focus to the sections.",
+      "keys": "j k · Tab · Shift+Tab · Home · End",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903",
+      "clips": [
+        "settings-cursor.gif",
+        "settings-scroll.gif"
+      ]
+    },
+    {
+      "id": "S06",
+      "box": [-640, 1080, 452, 358],
+      "title": "Scroll a column",
+      "trigger": "The user scrolls a column with a mouse wheel or trackpad.",
+      "state": "Selected section.",
+      "response": "The wheel sets a smooth scrolling target. The list follows finger movements immediately.",
+      "check": "Reversing direction clears the old target. The next keyboard move brings the row back into view.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L21"
+    },
+    {
+      "id": "S07",
+      "box": [640, 540, 452, 358],
+      "color": "6",
+      "title": "Search settings",
+      "trigger": "The user presses `/` and types a query.",
+      "state": "Selected section.",
+      "response": "The field lights up. Results include matching labels, keys and plugins across all sections.",
+      "check": "Actions such as clearing the cache disappear. Esc restores the previous position.",
+      "keys": "/ · ⌘/Ctrl+F",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769",
+      "clips": [
+        "settings-search.gif"
+      ]
+    },
+    {
+      "id": "S08",
+      "box": [640, 1080, 452, 358],
+      "title": "Focus results",
+      "trigger": "The user moves from the search field to the results.",
+      "state": "Settings search.",
+      "response": "Enter, Tab and Down select the first match. Shift+Tab and Up select the last.",
+      "check": "With no matches, focus stays in the field. Left or `h` returns to the query.",
+      "keys": "Enter · Tab · Shift+Tab · ↓ ↑",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903",
+      "clips": [
+        "settings-search.gif"
+      ]
+    },
+    {
+      "id": "S09",
+      "box": [640, 0, 452, 358],
+      "color": "2",
+      "title": "Leave search",
+      "trigger": "The user presses Esc in the results.",
+      "state": "Search results.",
+      "response": "The player restores the previous section, row and scroll position.",
+      "check": "If the list is now empty, focus stays on the section.",
+      "keys": "Esc",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769",
+      "clips": [
+        "settings-search.gif"
+      ]
+    },
+    {
+      "id": "S10",
+      "box": [-640, 1620, 452, 358],
+      "color": "6",
+      "title": "Choose a value",
+      "trigger": "The user presses Enter on a setting with several options.",
+      "state": "Setting row.",
+      "response": "The menu opens over 180 ms with the current option marked.",
+      "check": "Arrow keys, `hjkl`, Tab and Shift+Tab cycle through options. Enter or a click saves the choice. Esc or a click outside cancels.",
+      "keys": "Enter · → · l",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L892",
+      "clips": [
+        "settings-choice.gif"
+      ]
+    },
+    {
+      "id": "S11",
+      "box": [640, 1620, 452, 358],
+      "color": "6",
+      "title": "Edit a value",
+      "trigger": "The user presses Enter on a text or number field.",
+      "state": "Setting row.",
+      "response": "The player selects the value before the first frame. The field expands over 140 ms. Typing replaces the entire value.",
+      "check": "Esc cancels. Focus returns to the sections after a mouse click or to the list after keyboard input.",
+      "keys": "Enter · → · l",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529",
+      "clips": [
+        "replay-settings-selection-after.gif",
+        "settings-number.gif",
+        "settings-shortcut.gif"
+      ]
+    },
+    {
+      "id": "S12",
+      "box": [1280, 1620, 452, 358],
+      "color": "4",
+      "title": "Save a value",
+      "trigger": "The user types a value and presses Tab.",
+      "state": "Value editor.",
+      "response": "The player saves and reloads settings. The field shrinks over 140 ms.",
+      "check": "If validation or writing fails, the text and error stay visible. The user corrects the value and confirms again.",
+      "keys": "Enter · Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1162",
+      "clips": [
+        "settings-number.gif"
+      ]
+    },
+    {
+      "id": "settings-retry",
+      "box": [1280, 1080, 452, 358],
+      "color": "1",
+      "text": "### Invalid value\n\nValidation or a file write fails.\n\n**Response**　The editor stays open with the entered text and an error message."
+    },
+    {
+      "id": "S13",
+      "box": [-640, 0, 452, 358],
+      "color": "4",
+      "title": "Close settings",
+      "trigger": "The user presses Esc in the section list.",
+      "state": "Selected section.",
+      "response": "The card fades out over 150 ms. A new command interrupts the fade and goes in full to the previous pane.",
+      "check": "The comma shortcut also closes nested dialogs. Esc closes one level at a time.",
+      "keys": "Esc · ⌘/Ctrl+,",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1240",
+      "see": [
+        "window"
+      ],
+      "clips": [
+        "settings-open.gif"
+      ]
+    },
+    {
+      "id": "S14",
+      "box": [-1280, 1620, 452, 358],
+      "color": "6",
+      "title": "Find a language",
+      "trigger": "The user opens the language menu, presses `/` and types a query.",
+      "state": "General section.",
+      "response": "The list narrows to matching languages.",
+      "check": "With no matches, Enter, Tab, Up and Down keep the field active. Backspace broadens the search.",
+      "keys": "Enter → /",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L111",
+      "clips": [
+        "settings-language.gif"
+      ]
+    },
+    {
+      "id": "S15",
+      "box": [-1920, 1620, 452, 358],
+      "color": "4",
+      "title": "Change language",
+      "trigger": "The user selects a language and presses Enter.",
+      "state": "Language search.",
+      "response": "Labels change immediately. The `system` option follows the system language.",
+      "check": "Esc cancels. Pressing `r` restores the system language.",
+      "keys": "↑ ↓ → Enter",
+      "commands": [
+        "language"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L536",
+      "clips": [
+        "settings-language.gif"
+      ]
+    },
+    {
+      "id": "S16",
+      "box": [-1280, 1080, 452, 358],
+      "title": "Launch at login",
+      "trigger": "The user enables launch at login.",
+      "state": "General section.",
+      "response": "The switch moves 14 px over 180 ms. The player starts in the background at login if the system allows it.",
+      "check": "Windows and macOS can block startup even with the switch on. Toggling the switch again disables launch at login.",
+      "keys": "Enter",
+      "commands": [
+        "launch-at-login"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/login.rs#L35"
+    },
+    {
+      "id": "S17",
+      "box": [-1280, 540, 452, 358],
+      "color": "4",
+      "title": "Repeat setup",
+      "trigger": "The user clicks the button to run setup again.",
+      "state": "General section.",
+      "response": "Settings close and the wizard appears over 320 ms at the first step.",
+      "check": "Previously saved changes remain in effect.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L63",
+      "see": [
+        "start"
+      ],
+      "clips": [
+        "settings-repeat.gif"
+      ]
+    },
+    {
+      "id": "S18",
+      "box": [-1280, 2700, 452, 358],
+      "color": "5",
+      "title": "Library folders",
+      "trigger": "The user opens the folder editor.",
+      "state": "Library section.",
+      "response": "The dialog rises 9 px over 180 ms. The add button takes focus.",
+      "check": "Esc discards all pending edits.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529",
+      "clips": [
+        "settings-folders.gif"
+      ]
+    },
+    {
+      "id": "S19",
+      "box": [-1920, 2700, 452, 358],
+      "color": "6",
+      "title": "Add folders",
+      "trigger": "The user selects several folders in the system picker.",
+      "state": "Folder list.",
+      "response": "Only new paths enter the draft. The focus ring moves to the save button.",
+      "check": "Canceling the picker preserves the draft. Errors appear in the dialog.",
+      "keys": "Enter",
+      "commands": [
+        "library-add"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L63"
+    },
+    {
+      "id": "S20",
+      "box": [-1280, 3240, 452, 358],
+      "color": "6",
+      "title": "Remove a path",
+      "trigger": "The user clicks the remove button beside a folder.",
+      "state": "Folder list.",
+      "response": "The path disappears from the draft. Files stay on disk.",
+      "check": "After Esc, the folder reappears when the user reopens the list. Saving removes it from the list. In both cases the original file remains accessible.",
+      "keys": "↑ ↓ → Enter",
+      "commands": [
+        "library-remove"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639",
+      "clips": [
+        "settings-folder-edit.gif",
+        "settings-folder-save.gif"
+      ]
+    },
+    {
+      "id": "S21",
+      "box": [-1920, 3240, 452, 358],
+      "color": "4",
+      "title": "Save folders",
+      "trigger": "The user confirms the new folder list.",
+      "state": "Folder list.",
+      "response": "The Library section shows scan progress.",
+      "check": "If writing fails, the dialog stays open with all edits intact.",
+      "keys": "Tab → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L135",
+      "see": [
+        "library"
+      ],
+      "clips": [
+        "settings-folder-save.gif"
+      ]
+    },
+    {
+      "id": "S22",
+      "box": [-1280, 2160, 452, 358],
+      "color": "2",
+      "title": "Reset folders",
+      "trigger": "The user presses `r` on the folders setting and confirms.",
+      "state": "Library section.",
+      "response": "The player saves an empty list and updates the library. Music stays on disk.",
+      "check": "Esc before confirmation keeps the folder list.",
+      "keys": "r → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769",
+      "clips": [
+        "settings-folder-edit.gif",
+        "settings-folder-reset.gif"
+      ]
+    },
+    {
+      "id": "S23",
+      "box": [-640, 3240, 452, 358],
+      "title": "MusicBrainz warnings",
+      "trigger": "The user turns off MusicBrainz warnings.",
+      "state": "Library section.",
+      "response": "The switch moves over 180 ms. Identifier warnings disappear.",
+      "check": "Other warnings remain visible. Toggling the switch again restores identifier warnings.",
+      "keys": "Enter",
+      "commands": [
+        "musicbrainz-warnings"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L44",
+      "clips": [
+        "settings-switch.gif"
+      ]
+    },
+    {
+      "id": "S24",
+      "box": [-640, 2160, 452, 358],
+      "color": "4",
+      "title": "Match order",
+      "trigger": "The user selects `view` in the filter order menu.",
+      "state": "Library section.",
+      "response": "The button changes width over 240 ms. Matches follow the tab's order.",
+      "check": "Esc cancels. Pressing `r` restores `relevance`.",
+      "keys": "Enter",
+      "commands": [
+        "filter-order"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78",
+      "see": [
+        "search"
+      ],
+      "clips": [
+        "settings-choice.gif"
+      ]
+    },
+    {
+      "id": "settings-lib",
+      "box": [-640, 2700, 452, 358],
+      "color": "5",
+      "text": "### Library\n\nThe user selects Library.\n\n**Response**　The page shows folders, MusicBrainz warnings and filter order."
+    },
+    {
+      "id": "S25",
+      "box": [1280, 3240, 452, 358],
+      "title": "Window tint",
+      "trigger": "The user enables window tinting.",
+      "state": "Appearance section.",
+      "response": "The switch moves over 180 ms. The window takes its colors from the current cover.",
+      "check": "Toggling the switch again removes the tint.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L46"
+    },
+    {
+      "id": "S26",
+      "box": [1280, 2700, 452, 358],
+      "title": "Interface scale",
+      "trigger": "The user chooses a scale between 75% and 150%.",
+      "state": "Appearance section.",
+      "response": "The interface resizes immediately.",
+      "check": "Pressing `r` restores 100%. The player saves grid zoom separately.",
+      "keys": "Enter",
+      "commands": [
+        "ui-scale"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78"
+    },
+    {
+      "id": "S27",
+      "box": [1280, 2160, 452, 358],
+      "title": "Interface font",
+      "trigger": "The user types a font family name and presses Tab.",
+      "state": "Appearance section.",
+      "response": "The interface font changes immediately.",
+      "check": "The player rejects an empty name. Pressing `r` restores Inter.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L160"
+    },
+    {
+      "id": "S28",
+      "box": [1920, 2160, 452, 358],
+      "title": "Reduce motion",
+      "trigger": "The user enables reduced motion.",
+      "state": "Appearance section.",
+      "response": "The focus ring moves instantly between rows. Long labels appear truncated.",
+      "check": "Toggling the switch again restores the previous setting. The system's reduced motion preference also affects transitions.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L49",
+      "clips": [
+        "settings-reduced.gif",
+        "lyricsfile-reduce.gif"
+      ]
+    },
+    {
+      "id": "S29",
+      "box": [1920, 2700, 452, 358],
+      "color": "4",
+      "title": "Full screen mode",
+      "trigger": "The user selects `auto`, `native` or `borderless`.",
+      "state": "Appearance section.",
+      "response": "On macOS the new mode applies the next time the window enters full screen.",
+      "check": "On a display with a notch, `auto` uses `borderless`. The macOS View menu opens `native` mode.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
+      "see": [
+        "window"
+      ]
+    },
+    {
+      "id": "S30",
+      "box": [640, 3240, 452, 358],
+      "title": "Track waveform",
+      "trigger": "The user toggles the waveform.",
+      "state": "Appearance section.",
+      "response": "The switch moves over 180 ms. The seek bar changes appearance.",
+      "check": "Toggling the waveform again restores the previous view.",
+      "keys": "Enter",
+      "commands": [
+        "toggle-waveform"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L51"
+    },
+    {
+      "id": "S31",
+      "box": [640, 3780, 452, 358],
+      "color": "4",
+      "title": "Spectrum",
+      "trigger": "The user enables the spectrum.",
+      "state": "Appearance section.",
+      "response": "The spectrum stays hidden up to a panel width of 1150 logical pixels and fades in by 1180. In `saver` it stays hidden at any width.",
+      "check": "At 1120×720 even `full` hides the spectrum. At 1360×780 `full` shows it and `saver` hides it.",
+      "keys": "Enter",
+      "commands": [
+        "toggle-spectrum"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L52",
+      "see": [
+        "playback"
+      ]
+    },
+    {
+      "id": "S32",
+      "box": [1920, 3240, 452, 358],
+      "title": "Side panel gestures",
+      "trigger": "The user enables panel gestures and swipes with two fingers.",
+      "state": "Appearance section.",
+      "response": "The swipe opens or closes a side panel.",
+      "check": "Pressing `r` enables the gesture on macOS and Windows and disables it on Linux.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance"
+    },
+    {
+      "id": "S33",
+      "box": [1920, 3780, 452, 358],
+      "title": "Tab gestures",
+      "trigger": "The user enables tab gestures and swipes across the grid.",
+      "state": "Appearance section.",
+      "response": "The player switches tabs.",
+      "check": "Pressing `r` enables the gesture on macOS and Windows and disables it on Linux.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance"
+    },
+    {
+      "id": "S34",
+      "box": [1280, 3780, 452, 358],
+      "color": "4",
+      "title": "Track gestures",
+      "trigger": "The user enables track gestures and swipes across the cover.",
+      "state": "Appearance section.",
+      "response": "The player changes tracks. The same gesture works on the title and full screen lyrics.",
+      "check": "Pressing `r` enables the gesture on macOS and Windows and disables it on Linux.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
+      "see": [
+        "playback"
+      ]
+    },
+    {
+      "id": "settings-look",
+      "box": [640, 2700, 452, 358],
+      "color": "5",
+      "text": "### Appearance\n\nThe user selects Appearance.\n\n**Response**　The player shows settings for the window, playback bar and gestures."
+    },
+    {
+      "id": "S35",
+      "box": [-1280, 4320, 452, 358],
+      "title": "Pause at zero",
+      "trigger": "The user enables pause at zero and lowers the volume to zero.",
+      "state": "Playback section.",
+      "response": "The player pauses. Raising the volume leaves playback paused.",
+      "check": "Muting does not pause playback. After raising the volume from zero, the user resumes playback manually.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback"
+    },
+    {
+      "id": "S36",
+      "box": [-1280, 3780, 452, 358],
+      "color": "4",
+      "title": "Previous track threshold",
+      "trigger": "The user sets a threshold between 0 and 86400 seconds and invokes Previous.",
+      "state": "Playback section.",
+      "response": "Before the threshold the player goes to the previous track. After it the current track restarts.",
+      "check": "Pressing `r` restores 3 seconds.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
+      "see": [
+        "playback"
+      ],
+      "clips": [
+        "settings-number.gif"
+      ]
+    },
+    {
+      "id": "S37",
+      "box": [-1280, 4860, 452, 358],
+      "title": "Listen fraction",
+      "trigger": "The user sets a track fraction above 0 and at most 1.",
+      "state": "Playback section.",
+      "response": "The player counts a listen at that fraction unless the time threshold comes first.",
+      "check": "Pressing `r` restores `0.5`.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback"
+    },
+    {
+      "id": "S38",
+      "box": [-1920, 4860, 452, 358],
+      "title": "Listen duration",
+      "trigger": "The user sets a threshold between 1 ns and 86400 seconds.",
+      "state": "Playback section.",
+      "response": "The player counts a listen at that time unless the fraction threshold comes first.",
+      "check": "Pressing `r` restores 240 seconds.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback"
+    },
+    {
+      "id": "S39",
+      "box": [-1920, 4320, 452, 358],
+      "color": "4",
+      "title": "End of queue",
+      "trigger": "The user chooses what happens after the last track.",
+      "state": "Queue section.",
+      "response": "The label changes. At the end of the queue the player stops or plays the next album or a random album.",
+      "check": "Pressing `r` restores the stop action.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78",
+      "see": [
+        "queue"
+      ]
+    },
+    {
+      "id": "S40",
+      "box": [-1920, 3780, 452, 358],
+      "color": "4",
+      "title": "Playlist access",
+      "trigger": "The user disables playlists.",
+      "state": "Queue section.",
+      "response": "Saved playlists disappear from view.",
+      "check": "Enabling playlists again restores access to the saved data. The configuration file controls the tab position.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
+      "see": [
+        "playlists"
+      ]
+    },
+    {
+      "id": "settings-play",
+      "box": [-640, 4320, 452, 358],
+      "color": "5",
+      "text": "### Playback\n\nThe user selects Playback.\n\n**Response**　The list shows pause at zero volume, the Previous threshold and rules for counting plays."
+    },
+    {
+      "id": "S41",
+      "box": [640, 4320, 452, 358],
+      "color": "5",
+      "title": "Normalization",
+      "trigger": "The user chooses `auto` for tracks with ReplayGain or R128 tags.",
+      "state": "Audio section.",
+      "response": "The player uses album gain for an entire album in order and track gain otherwise.",
+      "check": "Normalization requires ReplayGain or R128 tags. Pressing `r` restores `auto`.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness"
+    },
+    {
+      "id": "S42",
+      "box": [1280, 4320, 452, 358],
+      "title": "Preamp",
+      "trigger": "The user sets preamp gain between −30 and 30 dB.",
+      "state": "Audio section.",
+      "response": "The player adds the offset to the gain for tracks with normalization tags.",
+      "check": "Pressing `r` restores 0 dB.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness"
+    },
+    {
+      "id": "S43",
+      "box": [1920, 4320, 452, 358],
+      "title": "R128 offset",
+      "trigger": "The user sets the R128 offset between −30 and 30 dB.",
+      "state": "Audio section.",
+      "response": "The offset changes gain for Opus R128 tags.",
+      "check": "Pressing `r` restores 5 dB. The user sets the offset to 0 for tags relative to −18 LUFS.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness"
+    },
+    {
+      "id": "S44",
+      "box": [1280, 4860, 452, 358],
+      "title": "Clipping protection",
+      "trigger": "The user enables clipping protection.",
+      "state": "Audio section.",
+      "response": "The player limits gain based on the track peak.",
+      "check": "A separate limit applies if the peak is unknown. Pressing `r` enables protection.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness"
+    },
+    {
+      "id": "S45",
+      "box": [1920, 4860, 452, 358],
+      "title": "Unknown peak limit",
+      "trigger": "The user sets a limit between 0 and 30 dB with clipping protection on.",
+      "state": "Audio section.",
+      "response": "The player caps gain at this value until it knows the peak.",
+      "check": "The limit requires clipping protection. Pressing `r` restores 6 dB.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness"
+    },
+    {
+      "id": "S46",
+      "box": [640, 4860, 452, 358],
+      "color": "4",
+      "title": "Output delay",
+      "trigger": "The user sets `auto` or a delay between 0 and 2000 ms.",
+      "state": "Audio section.",
+      "response": "The track position, lyrics and spectrum account for the delay. The `auto` setting uses the system estimate.",
+      "check": "Pressing `r` restores the system estimate. The `output-delay` command adjusts the current device separately.",
+      "keys": "Enter → Tab",
+      "commands": [
+        "output-delay"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay",
+      "see": [
+        "lyrics"
+      ]
+    },
+    {
+      "id": "S47",
+      "box": [-640, 5940, 452, 358],
+      "color": "5",
+      "title": "Network access",
+      "trigger": "The user toggles network access.",
+      "state": "Network section.",
+      "response": "Turning access off stops requests and keeps the cache. Plugins still need individual permissions after access returns.",
+      "check": "Saved lyrics and photos remain available offline.",
+      "keys": "Enter",
+      "commands": [
+        "network"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "see": [
+        "plugins"
+      ]
+    },
+    {
+      "id": "S48",
+      "box": [-1280, 5940, 452, 358],
+      "title": "Audio cache limit",
+      "trigger": "The user sets a limit between 0 and 65535 GiB.",
+      "state": "Network section.",
+      "response": "The player frees space in the background. Zero clears the audio cache and stops writes.",
+      "check": "Pressing `r` restores 5 GiB.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network"
+    },
+    {
+      "id": "S49",
+      "box": [-1280, 5400, 452, 358],
+      "title": "Stream analysis",
+      "trigger": "The user enables stream analysis.",
+      "state": "Network section.",
+      "response": "The player can download the entire current track for the waveform and spectrum if the cache has room.",
+      "check": "Analysis requires an active cache with enough space. Turning it off reduces traffic.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network"
+    },
+    {
+      "id": "S50",
+      "box": [-640, 5400, 452, 358],
+      "title": "Data saver",
+      "trigger": "The user enables data saver.",
+      "state": "Network section.",
+      "response": "The player stops preloading upcoming tracks. The delay before service searches increases from 180 to 550 ms.",
+      "check": "The player can still download the current track for the waveform. Stream analysis controls this separately.",
+      "keys": "Enter",
+      "commands": [
+        "data-saver"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33"
+    },
+    {
+      "id": "S51",
+      "box": [-1920, 5400, 452, 358],
+      "color": "4",
+      "title": "Artist photos",
+      "trigger": "The user disables artist photos.",
+      "state": "Network section.",
+      "response": "Photo requests stop. The grid and search show cover art. The cache stays on disk.",
+      "check": "New photos require network access.",
+      "keys": "Enter",
+      "commands": [
+        "artist-pictures"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "see": [
+        "service"
+      ]
+    },
+    {
+      "id": "S52",
+      "box": [-1280, 6480, 452, 358],
+      "color": "2",
+      "title": "Clear cached audio",
+      "trigger": "The user clicks the button to clear cached music.",
+      "state": "Network section.",
+      "response": "Clearing starts without confirmation. The count updates on completion. Errors appear on failure.",
+      "check": "There is no undo. The player ignores repeat requests while counting.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L359"
+    },
+    {
+      "id": "S53",
+      "box": [-1920, 6480, 452, 358],
+      "color": "2",
+      "title": "Clear cached metadata",
+      "trigger": "The user clicks the button to clear metadata.",
+      "state": "Network section.",
+      "response": "The player clears cached covers and service pages. Both buttons become available again after the operation returns.",
+      "check": "There is no undo. Both buttons stay busy until the operation returns.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554"
+    },
+    {
+      "id": "S54",
+      "box": [1280, 5400, 452, 358],
+      "color": "4",
+      "title": "Global search shortcut",
+      "trigger": "The user enters a global search shortcut and presses Tab.",
+      "state": "Keyboard section.",
+      "response": "The player saves a single key with modifiers. The shortcut takes effect after a restart.",
+      "check": "Sequences are invalid. Wayland requires the Global Shortcuts portal.",
+      "keys": "Enter → Tab",
+      "commands": [
+        "search-popup"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap",
+      "see": [
+        "search"
+      ]
+    },
+    {
+      "id": "S55",
+      "box": [1280, 5940, 452, 358],
+      "color": "4",
+      "title": "Command palette shortcut",
+      "trigger": "The user changes the primary palette shortcut.",
+      "state": "Keyboard section.",
+      "response": "A conflict message names the command that uses the shortcut. The player stores the alternative shortcut with Shift+P separately.",
+      "check": "Pressing `r` restores `:`.",
+      "keys": "Enter → Tab",
+      "commands": [
+        "command-palette"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/advanced.rs#L42",
+      "see": [
+        "automation"
+      ],
+      "clips": [
+        "settings-shortcut.gif"
+      ]
+    },
+    {
+      "id": "S56",
+      "box": [1920, 5940, 452, 358],
+      "title": "Help shortcut",
+      "trigger": "The user enters a help shortcut and presses Tab.",
+      "state": "Keyboard section.",
+      "response": "The shortcut opens help. A prefix shared with another sequence causes an error.",
+      "check": "Does the player report prefix conflicts? Pressing `r` restores `?`.",
+      "keys": "Enter → Tab",
+      "commands": [
+        "help"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/advanced.rs#L119",
+      "clips": [
+        "settings-shortcut.gif"
+      ]
+    },
+    {
+      "id": "S57",
+      "box": [1280, 6480, 452, 358],
+      "title": "Leader key",
+      "trigger": "The user enters one key in the leader field and presses Tab.",
+      "state": "Keyboard section.",
+      "response": "Sequences that use the leader now start with this key. The field stays open on error.",
+      "check": "The user corrects invalid input in the field. Pressing `r` restores the comma.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap"
+    },
+    {
+      "id": "S58",
+      "box": [640, 6480, 452, 358],
+      "title": "App modifier",
+      "trigger": "The user selects `alt`, `ctrl` or `super` on Windows or Linux.",
+      "state": "Keyboard section.",
+      "response": "App shortcuts use the selected modifier. macOS hides this row and uses Command.",
+      "check": "The desktop can intercept Super.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#keymap"
+    },
+    {
+      "id": "settings-keys",
+      "box": [640, 5940, 452, 358],
+      "color": "5",
+      "text": "### Keyboard\n\nThe user selects Keyboard.\n\n**Response**　The page lists shortcuts for search, the palette and help, plus the leader key."
+    },
+    {
+      "id": "S59",
+      "box": [-640, 7560, 452, 358],
+      "color": "5",
+      "title": "Add a link",
+      "trigger": "The user clicks the add button in Links.",
+      "state": "Links section.",
+      "response": "The form rises 9 px over 180 ms. The cursor appears in the name field.",
+      "check": "Esc or Cancel closes the draft.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L529",
+      "clips": [
+        "settings-link.gif"
+      ]
+    },
+    {
+      "id": "S60",
+      "box": [-1280, 7560, 452, 358],
+      "color": "6",
+      "title": "Save a link",
+      "trigger": "The user types a name and URL and presses Enter after each.",
+      "state": "New link form.",
+      "response": "A row appears with the template and a remove button.",
+      "check": "An empty field or invalid template keeps the draft open in the dialog.",
+      "keys": "Enter → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639",
+      "clips": [
+        "settings-link.gif"
+      ]
+    },
+    {
+      "id": "S61",
+      "box": [-1280, 7020, 452, 358],
+      "color": "4",
+      "title": "Rename a link",
+      "trigger": "The user edits the link name and presses Tab.",
+      "state": "Links section.",
+      "response": "The link label changes under the current track.",
+      "check": "Esc cancels the edit. Links hide the `r` reset action.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/advanced.rs#L65",
+      "see": [
+        "lyrics"
+      ]
+    },
+    {
+      "id": "S62",
+      "box": [-1920, 7560, 452, 358],
+      "title": "URL template",
+      "trigger": "The user edits a URL with `{artist}` and `{title}` and presses Tab.",
+      "state": "Links section.",
+      "response": "The player fills the URL with track tags. Unknown tags and unmatched braces cause errors.",
+      "check": "If the track lacks a required tag, the link is unavailable.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links"
+    },
+    {
+      "id": "S63",
+      "box": [-1280, 8100, 452, 358],
+      "color": "2",
+      "title": "Remove a link",
+      "trigger": "The user clicks remove beside a link and confirms.",
+      "state": "Links section.",
+      "response": "The name and template disappear together.",
+      "check": "Esc before confirmation keeps the link.",
+      "keys": "Enter → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L639",
+      "clips": [
+        "settings-unlink.gif"
+      ]
+    },
+    {
+      "id": "S64",
+      "box": [640, 7560, 452, 358],
+      "color": "5",
+      "title": "Power mode",
+      "trigger": "The user selects `auto`, `full` or `saver`.",
+      "state": "Advanced settings.",
+      "response": "In `auto` the frame rate depends on the power source. In `full` the configured rates apply. In `saver` the spectrum disappears.",
+      "check": "Choosing `full` restores the configured rates without power saving. Pressing `r` restores `auto`.",
+      "keys": "Enter",
+      "commands": [
+        "power-mode"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/config/preferences.rs#L78"
+    },
+    {
+      "id": "S65",
+      "box": [1280, 7560, 452, 358],
+      "color": "4",
+      "title": "Background frame rate",
+      "trigger": "The user chooses `auto` or sets 1 to 240 frames per second.",
+      "state": "Advanced settings.",
+      "response": "The limit applies to inactive windows. On battery `auto` caps the rate at 30 frames per second.",
+      "check": "Pressing `r` restores `auto`. The same 30 fps cap applies in power saver mode.",
+      "keys": "Enter → Tab",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery"
+    },
+    {
+      "id": "S66",
+      "box": [0, 8100, 452, 358],
+      "color": "5",
+      "title": "Changed settings",
+      "trigger": "The user opens the Changed section.",
+      "state": "Selected section.",
+      "response": "The list shows only values that differ from their defaults. If the list is empty, focus stays in the section list.",
+      "check": "The bulk reset button appears only when at least one change qualifies.",
+      "keys": "↑ ↓",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554",
+      "clips": [
+        "settings-modified.gif",
+        "settings-reset-one.gif"
+      ]
+    },
+    {
+      "id": "S67",
+      "box": [640, 8100, 452, 358],
+      "color": "4",
+      "title": "Reset one setting",
+      "trigger": "The user presses `r` on a row in Changed.",
+      "state": "Changed settings.",
+      "response": "The row disappears. Resetting the last value returns focus to the sections.",
+      "check": "Folders and permissions require confirmation. The user edits links manually.",
+      "keys": "r",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L769",
+      "clips": [
+        "settings-reset-one.gif"
+      ]
+    },
+    {
+      "id": "S68",
+      "box": [0, 8640, 452, 358],
+      "color": "2",
+      "title": "Reset ordinary settings",
+      "trigger": "The user confirms the bulk reset.",
+      "state": "Changed settings.",
+      "response": "The cache limit returns to its default. Global network access, folders, launch at login, shortcuts, links and plugins keep their settings.",
+      "check": "Esc cancels the reset.",
+      "keys": "Enter → Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L135",
+      "clips": [
+        "settings-modified.gif"
+      ]
+    },
+    {
+      "id": "S69",
+      "box": [640, 8640, 452, 358],
+      "color": "6",
+      "title": "Open the configuration file",
+      "trigger": "The user presses `c` in settings.",
+      "state": "Selected section.",
+      "response": "The player creates `config.toml` if needed and opens it in the system editor.",
+      "check": "Opening errors appear in settings. The user saves edits and returns to the player.",
+      "keys": "c · ,o · :open-config",
+      "commands": [
+        "open-config"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L63"
+    },
+    {
+      "id": "S70",
+      "box": [1280, 8640, 452, 358],
+      "color": "4",
+      "title": "Reload settings",
+      "trigger": "The user saves the file and runs `:reload-config` in the main window.",
+      "state": "Configuration editor.",
+      "response": "The player reloads the file and scans new folders. A reload error leaves the previous values in effect.",
+      "check": "A startup error disables network access and pauses history sync. The user fixes the file and reloads it again.",
+      "keys": ",r · :reload-config",
+      "commands": [
+        "reload-config"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file",
+      "see": [
+        "automation"
+      ]
+    },
+    {
+      "id": "S71",
+      "box": [0, 2160, 452, 358],
+      "title": "Highlight a value",
+      "trigger": "The user hovers over a value button.",
+      "state": "Setting row.",
+      "response": "The highlight fades in over 180 ms.",
+      "check": "Moving the pointer away or pressing an arrow key clears the highlight.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L133",
+      "clips": [
+        "settings-hover.gif"
+      ]
+    },
+    {
+      "id": "S72",
+      "box": [640, 2160, 452, 358],
+      "color": "4",
+      "title": "Value tooltip",
+      "trigger": "The user holds the pointer over a truncated label.",
+      "state": "Setting row.",
+      "response": "After a delay a tooltip shows the full text.",
+      "check": "Moving the pointer away hides the tooltip. Short button labels have no tooltip.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L380",
+      "clips": [
+        "settings-tip.gif"
+      ]
+    },
+    {
+      "id": "settings-choose",
+      "box": [0, 2700, 452, 358],
+      "color": "5",
+      "text": "### Return to sections\n\nThe user presses `h` on a setting.\n\n**Response**　The outline returns to the current section. Up and Down switch pages again."
+    },
+    {
+      "id": "settings-music",
+      "box": [0, 4320, 452, 358],
+      "color": "5",
+      "text": "### Music settings\n\nThe user selects playback, queue or audio settings.\n\n**Response**　The page changes. Focus stays in the section list until the user moves to the rows."
+    },
+    {
+      "id": "settings-access",
+      "box": [0, 5940, 452, 358],
+      "color": "5",
+      "text": "### Network and keyboard\n\nThe user selects network or keyboard settings.\n\n**Response**　The page shows download settings or shortcuts for the selected section."
+    },
+    {
+      "id": "settings-more",
+      "box": [0, 7560, 452, 358],
+      "color": "5",
+      "text": "### Other sections\n\nThe user selects links, advanced settings or changed settings.\n\n**Response**　The page shows track links, power settings or values that differ from their defaults."
+    },
+    {
+      "id": "settings-motion",
+      "box": [878, -713, 520, 270],
+      "color": "6",
+      "text": "### Motion · S07\n\nThe user searches for `filter`, jumps to a match and returns.\n\n[Watch](media:settings-search.gif)"
+    },
+    {
+      "id": "settings-preview",
+      "box": [1570, -735, 600, 314],
+      "clip": "settings-search.gif"
+    },
+    {
+      "id": "settings-clip-settings-open",
+      "box": [-1280, 0, 452, 358],
+      "clip": "settings-open.gif"
+    },
+    {
+      "id": "settings-clip-settings-language",
+      "box": [-1920, 2160, 452, 358],
+      "clip": "settings-language.gif"
+    },
+    {
+      "id": "settings-clip-settings-repeat",
+      "box": [-1920, 540, 452, 358],
+      "clip": "settings-repeat.gif"
+    },
+    {
+      "id": "settings-clip-settings-number",
+      "box": [1920, 1620, 452, 358],
+      "clip": "settings-number.gif"
+    },
+    {
+      "id": "settings-clip-settings-modified",
+      "box": [-640, 8100, 452, 358],
+      "clip": "settings-modified.gif"
+    },
+    {
+      "id": "settings-clip-settings-reduced",
+      "box": [2560, 2160, 452, 358],
+      "clip": "settings-reduced.gif"
+    },
+    {
+      "id": "settings-clip-settings-shortcut",
+      "box": [1920, 6480, 452, 358],
+      "clip": "settings-shortcut.gif"
+    },
+    {
+      "id": "settings-clip-settings-link",
+      "box": [-640, 7020, 452, 358],
+      "clip": "settings-link.gif"
+    }
+  ],
+  "edges": [
+    {
+      "id": "settings-enter",
+      "fromNode": "settings",
+      "toNode": "S01",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Start",
+      "color": "6"
+    },
+    {
+      "id": "e-S01-S02",
+      "fromNode": "S01",
+      "toNode": "S02",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "j k"
+    },
+    {
+      "id": "e-S02-S04",
+      "fromNode": "S02",
+      "toNode": "S04",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "→"
+    },
+    {
+      "id": "e-S04-S05",
+      "fromNode": "S04",
+      "toNode": "S05",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "j k"
+    },
+    {
+      "id": "e-S02-S03",
+      "fromNode": "S02",
+      "toNode": "S03",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S03-S06",
+      "fromNode": "S03",
+      "toNode": "S06",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Esc, wheel"
+    },
+    {
+      "id": "e-S06-S04",
+      "fromNode": "S06",
+      "toNode": "S04",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "→"
+    },
+    {
+      "id": "e-S01-S13",
+      "fromNode": "S01",
+      "toNode": "S13",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Esc",
+      "color": "2"
+    },
+    {
+      "id": "e-S02-S07",
+      "fromNode": "S02",
+      "toNode": "S07",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "/"
+    },
+    {
+      "id": "e-S07-S08",
+      "fromNode": "S07",
+      "toNode": "S08",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S08-S04",
+      "fromNode": "S08",
+      "toNode": "S04",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "→"
+    },
+    {
+      "id": "e-S07-S09",
+      "fromNode": "S07",
+      "toNode": "S09",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "2",
+      "label": "Esc"
+    },
+    {
+      "id": "e-S09-S01",
+      "fromNode": "S09",
+      "toNode": "S01",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Back",
+      "color": "2"
+    },
+    {
+      "id": "e-S08-S11",
+      "fromNode": "S08",
+      "toNode": "S11",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S05-S10",
+      "fromNode": "S05",
+      "toNode": "S10",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S10-S14",
+      "fromNode": "S10",
+      "toNode": "S14",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Enter → /"
+    },
+    {
+      "id": "e-S14-S15",
+      "fromNode": "S14",
+      "toNode": "S15",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "↑ ↓ → Enter"
+    },
+    {
+      "id": "e-S03-S17",
+      "fromNode": "S03",
+      "toNode": "S17",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S17-S16",
+      "fromNode": "S17",
+      "toNode": "S16",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": ":settings",
+      "color": "5"
+    },
+    {
+      "id": "e-S05-S11",
+      "fromNode": "S05",
+      "toNode": "S11",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S11-S12",
+      "fromNode": "S11",
+      "toNode": "S12",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Tab"
+    },
+    {
+      "id": "e-S12-settings-retry",
+      "fromNode": "S12",
+      "toNode": "settings-retry",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Error",
+      "color": "1"
+    },
+    {
+      "id": "e-settings-retry-S11",
+      "fromNode": "settings-retry",
+      "toNode": "S11",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S05-S71",
+      "fromNode": "S05",
+      "toNode": "S71",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Hover"
+    },
+    {
+      "id": "e-S71-S72",
+      "fromNode": "S71",
+      "toNode": "S72",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Delay"
+    },
+    {
+      "id": "e-S71-settings-choose",
+      "fromNode": "S71",
+      "toNode": "settings-choose",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Sections",
+      "color": "5"
+    },
+    {
+      "id": "e-settings-choose-settings-lib",
+      "fromNode": "settings-choose",
+      "toNode": "settings-lib",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-settings-lib-S18",
+      "fromNode": "settings-lib",
+      "toNode": "S18",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Enter",
+      "color": "5",
+      "fromEnd": "arrow"
+    },
+    {
+      "id": "e-settings-lib-S24",
+      "fromNode": "settings-lib",
+      "toNode": "S24",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-settings-lib-S23",
+      "fromNode": "settings-lib",
+      "toNode": "S23",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-settings-lib-S22",
+      "fromNode": "settings-lib",
+      "toNode": "S22",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "Reset",
+      "color": "2"
+    },
+    {
+      "id": "e-S18-S19",
+      "fromNode": "S18",
+      "toNode": "S19",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S19-S21",
+      "fromNode": "S19",
+      "toNode": "S21",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-S18-S20",
+      "fromNode": "S18",
+      "toNode": "S20",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "↑ ↓ → Enter"
+    },
+    {
+      "id": "e-S20-S21",
+      "fromNode": "S20",
+      "toNode": "S21",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Tab → Enter"
+    },
+    {
+      "id": "e-S20-S23",
+      "fromNode": "S20",
+      "toNode": "S23",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Esc, Enter"
+    },
+    {
+      "id": "e-settings-choose-settings-look",
+      "fromNode": "settings-choose",
+      "toNode": "settings-look",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-settings-look-S26",
+      "fromNode": "settings-look",
+      "toNode": "S26",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S26-S27",
+      "fromNode": "S26",
+      "toNode": "S27",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-S27-S28",
+      "fromNode": "S27",
+      "toNode": "S28",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S28-S29",
+      "fromNode": "S28",
+      "toNode": "S29",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S26-S25",
+      "fromNode": "S26",
+      "toNode": "S25",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-settings-look-S30",
+      "fromNode": "settings-look",
+      "toNode": "S30",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S30-S31",
+      "fromNode": "S30",
+      "toNode": "S31",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S30-S25",
+      "fromNode": "S30",
+      "toNode": "S25",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S25-S32",
+      "fromNode": "S25",
+      "toNode": "S32",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S32-S33",
+      "fromNode": "S32",
+      "toNode": "S33",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S33-S34",
+      "fromNode": "S33",
+      "toNode": "S34",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S34-S31",
+      "fromNode": "S34",
+      "toNode": "S31",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-settings-choose-settings-music",
+      "fromNode": "settings-choose",
+      "toNode": "settings-music",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-settings-music-settings-play",
+      "fromNode": "settings-music",
+      "toNode": "settings-play",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-settings-play-S35",
+      "fromNode": "settings-play",
+      "toNode": "S35",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S35-S36",
+      "fromNode": "S35",
+      "toNode": "S36",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-S35-S39",
+      "fromNode": "S35",
+      "toNode": "S39",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Queue"
+    },
+    {
+      "id": "e-S39-S40",
+      "fromNode": "S39",
+      "toNode": "S40",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S35-S37",
+      "fromNode": "S35",
+      "toNode": "S37",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-S37-S38",
+      "fromNode": "S37",
+      "toNode": "S38",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-settings-music-S41",
+      "fromNode": "settings-music",
+      "toNode": "S41",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S41-S42",
+      "fromNode": "S41",
+      "toNode": "S42",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-S42-S43",
+      "fromNode": "S42",
+      "toNode": "S43",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-S41-S46",
+      "fromNode": "S41",
+      "toNode": "S46",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-S42-S44",
+      "fromNode": "S42",
+      "toNode": "S44",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S44-S45",
+      "fromNode": "S44",
+      "toNode": "S45",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-settings-music-settings-access",
+      "fromNode": "settings-music",
+      "toNode": "settings-access",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-settings-access-S47",
+      "fromNode": "settings-access",
+      "toNode": "S47",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S47-S48",
+      "fromNode": "S47",
+      "toNode": "S48",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-S48-S52",
+      "fromNode": "S48",
+      "toNode": "S52",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S52-S53",
+      "fromNode": "S52",
+      "toNode": "S53",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "2",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S47-S50",
+      "fromNode": "S47",
+      "toNode": "S50",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "5",
+      "label": "Go online"
+    },
+    {
+      "id": "e-S50-S49",
+      "fromNode": "S50",
+      "toNode": "S49",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Cached"
+    },
+    {
+      "id": "e-S49-S51",
+      "fromNode": "S49",
+      "toNode": "S51",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-settings-access-settings-keys",
+      "fromNode": "settings-access",
+      "toNode": "settings-keys",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-settings-keys-S55",
+      "fromNode": "settings-keys",
+      "toNode": "S55",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter → Tab"
+    },
+    {
+      "id": "e-S55-S56",
+      "fromNode": "S55",
+      "toNode": "S56",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-S55-S54",
+      "fromNode": "S55",
+      "toNode": "S54",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-settings-keys-S58",
+      "fromNode": "settings-keys",
+      "toNode": "S58",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S58-S57",
+      "fromNode": "S58",
+      "toNode": "S57",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-settings-access-settings-more",
+      "fromNode": "settings-access",
+      "toNode": "settings-more",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-settings-more-S59",
+      "fromNode": "settings-more",
+      "toNode": "S59",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S59-S60",
+      "fromNode": "S59",
+      "toNode": "S60",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "6",
+      "label": "Enter ×2"
+    },
+    {
+      "id": "e-S60-S61",
+      "fromNode": "S60",
+      "toNode": "S61",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "color": "4",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-S60-S62",
+      "fromNode": "S60",
+      "toNode": "S62",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "5",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-S60-S63",
+      "fromNode": "S60",
+      "toNode": "S63",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Enter ×2"
+    },
+    {
+      "id": "e-settings-more-S64",
+      "fromNode": "settings-more",
+      "toNode": "S64",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "5",
+      "label": "Enter"
+    },
+    {
+      "id": "e-S64-S65",
+      "fromNode": "S64",
+      "toNode": "S65",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "Enter, Tab"
+    },
+    {
+      "id": "e-settings-more-S66",
+      "fromNode": "settings-more",
+      "toNode": "S66",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "↑ ↓"
+    },
+    {
+      "id": "e-S66-S67",
+      "fromNode": "S66",
+      "toNode": "S67",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": "r"
+    },
+    {
+      "id": "e-S66-S68",
+      "fromNode": "S66",
+      "toNode": "S68",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "2",
+      "label": "Enter ×2"
+    },
+    {
+      "id": "e-S67-S69",
+      "fromNode": "S67",
+      "toNode": "S69",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "c"
+    },
+    {
+      "id": "e-S69-S70",
+      "fromNode": "S69",
+      "toNode": "S70",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "4",
+      "label": ",r"
+    },
+    {
+      "id": "settings-motion-go",
+      "fromNode": "settings",
+      "fromSide": "right",
+      "toNode": "settings-motion",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "settings-motion-see",
+      "fromNode": "settings-motion",
+      "fromSide": "right",
+      "toNode": "settings-preview",
+      "toSide": "left",
+      "toEnd": "none",
+      "color": "6"
+    },
+    {
+      "id": "settings-clip-settings-open-link",
+      "fromNode": "S13",
+      "fromSide": "left",
+      "toNode": "settings-clip-settings-open",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "settings-clip-settings-language-link",
+      "fromNode": "S15",
+      "fromSide": "bottom",
+      "toNode": "settings-clip-settings-language",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "settings-clip-settings-repeat-link",
+      "fromNode": "S17",
+      "fromSide": "left",
+      "toNode": "settings-clip-settings-repeat",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "settings-clip-settings-number-link",
+      "fromNode": "S12",
+      "fromSide": "right",
+      "toNode": "settings-clip-settings-number",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "settings-clip-settings-modified-link",
+      "fromNode": "S66",
+      "fromSide": "left",
+      "toNode": "settings-clip-settings-modified",
+      "toSide": "right",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "settings-clip-settings-reduced-link",
+      "fromNode": "S28",
+      "fromSide": "right",
+      "toNode": "settings-clip-settings-reduced",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "settings-clip-settings-shortcut-link",
+      "fromNode": "S56",
+      "fromSide": "bottom",
+      "toNode": "settings-clip-settings-shortcut",
+      "toSide": "top",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "settings-clip-settings-link-link",
+      "fromNode": "S59",
+      "fromSide": "top",
+      "toNode": "settings-clip-settings-link",
+      "toSide": "bottom",
+      "color": "6",
+      "toEnd": "none"
+    }
+  ]
+}
