@@ -237,7 +237,7 @@ fn finish_trace_when_due(cx: &mut App) {
                 Some(task) => task.await,
                 None => None,
             };
-            let json = trace.to_json(energy);
+            let json = trace.to_json(crate::build_info::VERSION, energy);
             if let Some(folder) = path.parent() {
                 std::fs::create_dir_all(folder)?;
             }

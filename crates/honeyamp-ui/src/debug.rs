@@ -356,8 +356,8 @@ pub struct CompletedTrace {
 
 impl CompletedTrace {
     /// Serializes the recording in Chrome trace format, with summary and energy metadata.
-    pub fn to_json(self, energy: Option<TraceEnergy>) -> String {
-        chrome_json(&self.trace, &self.names, energy)
+    pub fn to_json(self, version: &str, energy: Option<TraceEnergy>) -> String {
+        chrome_json(&self.trace, &self.names, version, energy)
     }
 }
 
@@ -741,7 +741,12 @@ fn complete_event(name: &str, category: &str, tid: usize, start: u128, end: u128
 }
 
 /// The trace in the Trace Event Format, with times in microseconds from the start.
-fn chrome_json(trace: &Trace, names: &HashMap<WindowId, &'static str>, energy: Option<TraceEnergy>) -> String {
+fn chrome_json(
+    trace: &Trace,
+    names: &HashMap<WindowId, &'static str>,
+    version: &str,
+    energy: Option<TraceEnergy>,
+) -> String {
     let micros = |at: Instant| at.saturating_duration_since(trace.start).as_secs_f64() * 1e6;
     // Quantize both endpoints before deriving the duration. Whole microseconds
     // also let the importer convert both fields to nanoseconds exactly.
@@ -828,8 +833,13 @@ fn chrome_json(trace: &Trace, names: &HashMap<WindowId, &'static str>, energy: O
     metadata.extend(events);
     let intervals = intervals::json(trace, names, &work.spans, work.dropped);
     let energy = energy_json(energy);
+    let build = serde_json::json!({
+        "version": version,
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+    });
     format!(
-        "{{\"traceEvents\":[\n{}\n],\"displayTimeUnit\":\"ms\",\"frame_intervals\":{intervals},\"energy\":{energy}}}\n",
+        "{{\"traceEvents\":[\n{}\n],\"displayTimeUnit\":\"ms\",\"frame_intervals\":{intervals},\"energy\":{energy},\"build\":{build}}}\n",
         metadata.join(",\n")
     )
 }
@@ -940,7 +950,12 @@ mod tests {
             ui_work: Arc::default(),
             dropped_events: 0,
         };
-        let json = chrome_json(&trace, &HashMap::from([(window, "main")]), None);
+        let version = "1.2.3-dev+1234567";
+        let json = chrome_json(&trace, &HashMap::from([(window, "main")]), version, None);
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed["build"]["version"], version);
+        assert_eq!(parsed["build"]["os"], std::env::consts::OS);
+        assert_eq!(parsed["build"]["arch"], std::env::consts::ARCH);
         assert!(json.starts_with("{\"traceEvents\":["), "{json}");
         assert!(json.contains(r#""name":"frame","ph":"X","pid":1,"tid":2,"ts":0,"dur":3000"#), "{json}");
         assert!(json.contains(r#""args":{"name":"main window"}"#), "{json}");
@@ -979,7 +994,7 @@ mod tests {
             })),
             dropped_events: 0,
         };
-        let json = CompletedTrace { trace, names: HashMap::from([(window, "main")]) }.to_json(None);
+        let json = CompletedTrace { trace, names: HashMap::from([(window, "main")]) }.to_json("1.2.3", None);
         assert!(json.contains(r#""tid":3,"args":{"name":"main window scheduling"}"#));
         let slices: Vec<_> = json
             .lines()
