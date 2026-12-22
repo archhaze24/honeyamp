@@ -25,7 +25,7 @@ use crate::{
     format,
     icon::{Icon, icon},
     images::ImageStore,
-    motion::{Clock, Motion, SwipeFeedback, Tween},
+    motion::{Clock, Motion, SwipeFeedback, Time, Tween},
     now_playing::{LinkHandler, link_row},
     pointer::{self, Pointer},
     power,
@@ -131,6 +131,7 @@ pub struct PlayerBar {
     playing: bool,
     available: TransportAvailability,
     position: f32,
+    time_width: Option<Tween>,
     volume: VolumeSlider,
     modes: modes::Modes,
     muted: Tween,
@@ -250,6 +251,16 @@ pub fn elapsed_width(
     if total.len() <= "0:00".len() {
         return px(0.0);
     }
+    time_text_width(total, family, size, weight, window)
+}
+
+fn time_text_width(
+    total: &SharedString,
+    family: &SharedString,
+    size: f32,
+    weight: FontWeight,
+    window: &Window,
+) -> Pixels {
     let mut run = window.text_style().to_run(total.len());
     run.font = gpui::Font { weight, features: tabular(), ..gpui::font(family.clone()) };
     window.text_system().shape_line(total.clone(), px(size), &[run], None).width.ceil()
@@ -297,6 +308,7 @@ impl PlayerBar {
             playing: false,
             available: TransportAvailability::ALL,
             position: 0.0,
+            time_width: None,
             volume: VolumeSlider::new(),
             modes: modes::Modes::default(),
             muted: Tween::fixed(0.0),
@@ -698,11 +710,23 @@ impl PlayerBar {
         let room = ((width - 620.0) / 80.0).clamp(0.0, 1.0);
         let time_pad = px(6.0 + 3.0 * room);
         let seek_gap = px(8.0 + 4.0 * room);
-        let elapsed_width = elapsed_width(&total, &frame.font, time_size, FontWeight::SEMIBOLD, window);
+        // Both chips follow the total, so a seek or a new minute cannot move the waveform.
+        let target = f32::from(time_text_width(&total, &frame.font, time_size, FontWeight::SEMIBOLD, window));
+        let time_width = self.time_width.get_or_insert_with(|| Tween::fixed(target));
+        resize_time(time_width, target, clock, now);
+        if !time_width.done(now) {
+            crate::debug::animate(window, cx, "player bar time");
+        }
+        let chip_width = px(time_width.value(now)) + time_pad * 2.0;
         let time_chip = |label: SharedString, color: Rgba| {
+            // A jump straight from minutes to hours may need more than the old padding.
+            let opacity =
+                if label.len() == total.len() { span(f32::from(chip_width) - target, 4.0, 12.0) } else { 1.0 };
             div()
                 .h(px(22.0))
-                .px(time_pad - px(1.0))
+                .w(chip_width)
+                .justify_center()
+                .whitespace_nowrap()
                 .flex()
                 .flex_none()
                 .items_center()
@@ -719,7 +743,7 @@ impl PlayerBar {
                 .font_weight(FontWeight::SEMIBOLD)
                 .font_features(tabular())
                 .text_color(color)
-                .child(label)
+                .child(div().flex_none().opacity(opacity).child(label))
         };
 
         // ---- what plays --------------------------------------------------------
@@ -863,14 +887,9 @@ impl PlayerBar {
                 .top(px(10.0 * (1.0 - below)))
                 .flex()
                 .items_center()
-                .child(
-                    time_chip(elapsed.into(), elapsed_color)
-                        .ml(seek_gap)
-                        .min_w(elapsed_width + time_pad * 2.0)
-                        .justify_end(),
-                )
+                .child(time_chip(elapsed.into(), elapsed_color).ml(seek_gap))
                 .child(waveform)
-                .child(time_chip(total, palette.text_2).mr(px(8.0))),
+                .child(time_chip(total.clone(), palette.text_2).mr(px(8.0))),
         );
         if let Some(chip) = self.task.element(now, &palette) {
             let align = (1.0 + side) * 0.5;
@@ -1000,6 +1019,14 @@ impl Render for PlayerBar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let entity: Entity<Self> = cx.entity();
         sized(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx)))
+    }
+}
+
+fn resize_time(width: &mut Tween, target: f32, clock: &Clock, now: Time) {
+    if clock.reduce_motion() {
+        *width = Tween::fixed(target);
+    } else if width.target() != target {
+        *width = clock.tween_at(now, width.value(now), target, Motion::REORDER);
     }
 }
 
@@ -1171,6 +1198,25 @@ mod tests {
             let width = width as f32;
             assert!((0.0..=1.0).contains(&(metadata_width(width + 1.0) - metadata_width(width))));
         }
+    }
+
+    #[test]
+    fn time_chips_reverse_in_place_and_stop_on_reduced_motion() {
+        let mut clock = Clock::new();
+        let start = clock.now();
+        let mut width = Tween::fixed(26.0);
+        resize_time(&mut width, 44.0, &clock, start);
+        let now = start.after(0.08);
+        let current = width.value(now);
+        assert!(current > 26.0 && current < 44.0);
+        resize_time(&mut width, 44.0, &clock, now);
+        assert!(width.done(start.after(0.24)));
+        resize_time(&mut width, 26.0, &clock, now);
+        assert_eq!(width.value(now), current);
+        assert!(width.value(now.after(0.04)) < current);
+        clock.set_reduce_motion(true);
+        resize_time(&mut width, 26.0, &clock, now);
+        assert_eq!(width.value(now), 26.0);
     }
 
     #[test]
