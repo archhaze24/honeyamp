@@ -27,6 +27,7 @@ use gpui::{
     App, Bounds, BoxShadow, Context, Corners, Pixels, Rgba, Window, canvas, div, fill, linear_color_stop,
     linear_gradient, point, prelude::*, px, size,
 };
+use smallvec::SmallVec;
 
 use crate::{
     lyrics_screen,
@@ -61,6 +62,29 @@ impl LyricsVisual {
 
 /// How long one visual takes to cross-fade into the next.
 const SWITCH: Motion = Motion { seconds: 0.5, ..Motion::NOTE };
+
+// Keep paint order on reversal. Each of the four visible effects occurs at most once.
+type Layers = SmallVec<[(LyricsVisual, f32); 4]>;
+
+fn blend(previous: &Layers, target: LyricsVisual, progress: f32) -> Layers {
+    let mut layers = Layers::new();
+    let mut remaining = progress;
+    for &(visual, opacity) in previous {
+        let mut alpha = opacity * (1.0 - progress);
+        if visual == target {
+            alpha += remaining;
+            remaining = 0.0;
+        }
+        if alpha > 0.0 {
+            layers.push((visual, alpha));
+        }
+    }
+    if target != LyricsVisual::None && remaining > 0.0 {
+        layers.push((target, remaining));
+    }
+    layers
+}
+
 /// How fast the visuals drift, in turns of their slow clock per second: at rest
 /// speed, and what the music's energy adds at its loudest.
 const FLOW_BASE: f32 = 1.0;
@@ -72,8 +96,8 @@ pub struct LyricsVisualView {
     chosen: LyricsVisual,
     /// The variant drawn: the chosen one, or none in the saver tier.
     drawn: LyricsVisual,
-    /// The visual shown before, fading out, and the fade of the new one.
-    previous: Option<LyricsVisual>,
+    /// What was visible when the current transition started.
+    previous: Layers,
     fade: Tween,
     /// The slow clock of the drifting visuals: seconds at rest speed, running faster
     /// with the music and standing still while it is paused.
@@ -102,7 +126,7 @@ impl LyricsVisualView {
         Self {
             chosen: LyricsVisual::default(),
             drawn: LyricsVisual::default(),
-            previous: None,
+            previous: Layers::new(),
             fade: Tween::fixed(1.0),
             flow: 0.0,
             flowed: None,
@@ -150,9 +174,11 @@ impl LyricsVisualView {
         if self.drawn == wanted {
             return false;
         }
-        self.previous = Some(self.drawn);
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        self.previous = blend(&self.previous, self.drawn, self.fade.value(now));
         self.drawn = wanted;
-        self.fade = Clock::global(cx).tween(0.0, 1.0, SWITCH);
+        self.fade = clock.tween_at(now, 0.0, 1.0, SWITCH);
         true
     }
 
@@ -217,9 +243,9 @@ impl Render for LyricsVisualView {
         let now = frame.now;
         let fading = !self.fade.done(now);
         if !fading {
-            self.previous = None;
+            self.previous.clear();
         }
-        if self.drawn == LyricsVisual::None && self.previous.is_none_or(|v| v == LyricsVisual::None) {
+        if self.drawn == LyricsVisual::None && self.previous.is_empty() {
             self.flowed = None;
             self.calmed = None;
             return root;
@@ -239,19 +265,14 @@ impl Render for LyricsVisualView {
             light: frame.palette.light,
             light_2: frame.palette.light_2,
         };
-        let shown = self.fade.value(now);
-        let layers = [(self.previous, 1.0 - shown), (Some(self.drawn), shown)];
+        let layers = blend(&self.previous, self.drawn, self.fade.value(now));
         let cover = self.cover;
         root.child(
             canvas(
                 |_, _, _| (),
                 move |bounds, _, window: &mut Window, _: &mut App| {
                     for (visual, alpha) in layers {
-                        if let Some(visual) = visual
-                            && alpha > 0.0
-                        {
-                            paint(visual, &scene, alpha, bounds, cover, window);
-                        }
+                        paint(visual, &scene, alpha, bounds, cover, window);
                     }
                 },
             )
@@ -503,6 +524,25 @@ fn drift(scene: &Scene, alpha: f32, bounds: Bounds<Pixels>, window: &mut Window)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupted_visuals_keep_their_visible_opacity_and_paint_order() {
+        use LyricsVisual::{Aurora, Drift, Glow, Halo, None};
+
+        let partial = blend(&Layers::new(), Aurora, 0.25);
+        assert_eq!(blend(&partial, None, 0.0), partial);
+        assert_eq!(blend(&partial, None, 0.5).as_slice(), &[(Aurora, 0.125)]);
+        assert!(blend(&partial, None, 1.0).is_empty());
+
+        let mut layers = blend(&partial, Glow, 0.5);
+        assert_eq!(blend(&layers, Aurora, 0.5).as_slice(), &[(Aurora, 0.5625), (Glow, 0.25)]);
+        for target in [Halo, Drift, Glow, Aurora, None].into_iter().cycle().take(100) {
+            assert_eq!(blend(&layers, target, 0.0), layers);
+            layers = blend(&layers, target, 0.25);
+            assert!(layers.len() <= 4);
+        }
+        assert_eq!(blend(&layers, Halo, 1.0).as_slice(), &[(Halo, 1.0)]);
+    }
 
     #[test]
     fn every_visual_but_none_wants_the_spectrum() {
