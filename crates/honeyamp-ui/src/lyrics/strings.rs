@@ -2,7 +2,7 @@
 
 use std::f32::consts::{PI, TAU};
 
-use gpui::{Context, PathBuilder, Rgba, Window, canvas, point, prelude::*, px};
+use gpui::{App, Context, PathBuilder, Rgba, Window, canvas, point, prelude::*, px};
 
 use crate::{motion::Time, spectrum, theme::Frame};
 
@@ -61,25 +61,56 @@ impl Strings {
 impl Render for Strings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::sample(window, cx);
+        self.sample(frame.now, window, cx).draw(frame.palette.accent_soft, None)
+    }
+}
+
+impl Strings {
+    pub(super) fn sample(&mut self, now: Time, window: &Window, cx: &App) -> Wave {
         if let Some(levels) = super::instrumental::levels(window, cx, "instrumental strings", &self.tick) {
-            self.advance(frame.now, levels);
+            self.advance(now, levels);
         }
-        let phase = self.phase;
-        let amplitude = self.amplitude();
-        let ink = frame.palette.accent_soft;
+        self.wave()
+    }
+
+    pub(super) fn wave(&self) -> Wave {
+        Wave { phase: self.phase, amplitude: self.amplitude(), emphasis: 1.0 }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Wave {
+    phase: f32,
+    amplitude: f32,
+    emphasis: f32,
+}
+
+impl Wave {
+    pub(super) fn emphasized(self, emphasis: f32) -> Self {
+        Self { emphasis, ..self }
+    }
+
+    pub(super) fn draw(self, ink: Rgba, fill: Option<(f32, Rgba)>) -> impl IntoElement {
+        let Self { phase, amplitude, emphasis } = self;
         canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
                 let width = f32::from(bounds.size.width);
                 let height = f32::from(bounds.size.height);
                 let half = if width < 60.0 { 0.65 } else { 0.95 };
+                let half = if fill.is_some() { half * (width / 120.0).clamp(1.0, 1.65) } else { half };
                 let amplitude = height * amplitude;
                 for (i, alpha) in [1.0, 0.66, 0.42].into_iter().enumerate().rev() {
-                    let offset = phase + i as f32 * 1.15;
+                    let offset = i as f32 * 1.15;
                     let points: [_; 65] = std::array::from_fn(|step| {
                         let t = step as f32 / 64.0;
                         let envelope = (PI * t).sin().max(0.0).powf(1.4);
-                        let y = amplitude * envelope * (8.5 * t + offset).sin();
+                        let angle = 8.5 * t + offset;
+                        let mut y = amplitude * envelope * (angle + phase).sin();
+                        if emphasis < 1.0 {
+                            let rest = height * 0.21 * envelope * angle.sin();
+                            y = rest + (y - rest) * emphasis;
+                        }
                         bounds.origin + point(px(t * width), px(height * 0.5 + y))
                     });
                     let mut path = PathBuilder::fill();
@@ -93,7 +124,22 @@ impl Render for Strings {
                     }
                     path.close();
                     if let Ok(path) = path.build() {
-                        window.paint_path(path, Rgba { a: ink.a * alpha, ..ink });
+                        if let Some((progress, bright)) = fill
+                            && progress > 0.0
+                        {
+                            let mut clip = bounds;
+                            clip.size.width *= progress;
+                            window.with_content_mask(Some(gpui::ContentMask { bounds: clip }), |window| {
+                                window.paint_path(path.clone(), Rgba { a: bright.a * alpha, ..bright });
+                            });
+                            clip.origin.x += clip.size.width;
+                            clip.size.width = bounds.size.width - clip.size.width;
+                            window.with_content_mask(Some(gpui::ContentMask { bounds: clip }), |window| {
+                                window.paint_path(path, Rgba { a: ink.a * alpha, ..ink });
+                            });
+                        } else {
+                            window.paint_path(path, Rgba { a: ink.a * alpha, ..ink });
+                        }
                     }
                 }
             },
