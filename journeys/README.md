@@ -11,7 +11,7 @@ inspect the code or watch a recording.
 
 ## Maps
 
-[Open the interactive maps in your browser](https://archhaze24.github.io/honeyamp/).
+[Open the interactive maps in your browser](https://archhaze24.github.io/honeyamp/journeys/).
 To explore them in Obsidian, open this folder as a vault and start with
 [00-honeyamp.canvas](00-honeyamp.canvas). [Routes](routes.canvas) shows the main path and an alternate path
 for each task. [All events](all.canvas) combines the topic maps. The maps use JSON Canvas.
