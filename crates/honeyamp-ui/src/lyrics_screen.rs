@@ -373,6 +373,7 @@ pub struct LyricsScreen {
     stacked_lyrics: Entity<LyricsView>,
     visual: Entity<LyricsVisualView>,
     bars: Option<Entity<crate::spectrum::LyricsBars>>,
+    bars_reveal: Tween,
     waveform: Entity<Waveform>,
     /// The layout and its change; `None` until the next frame takes it at once.
     layout: Option<Layout>,
@@ -461,6 +462,7 @@ impl LyricsScreen {
             stacked_lyrics: stacked,
             visual: cx.new(LyricsVisualView::new),
             bars: None,
+            bars_reveal: Tween::fixed(0.0),
             waveform,
             layout: None,
             layout_frozen: false,
@@ -642,22 +644,29 @@ impl LyricsScreen {
 
     /// Toggle the spectrum independently of the background.
     pub fn set_bars(&mut self, enabled: bool, count: u8, cx: &mut Context<Self>) {
-        if enabled && let Some(bars) = &self.bars {
+        if enabled {
+            let bars = self.bars.get_or_insert_with(|| {
+                cx.new(|cx| {
+                    crate::spectrum::observe(cx);
+                    crate::spectrum::LyricsBars(count)
+                })
+            });
             if bars.read(cx).0 != count {
                 bars.update(cx, |bars, cx| {
                     bars.0 = count;
                     cx.notify();
                 });
             }
-            return;
         }
-        if enabled != self.bars.is_some() {
-            self.bars = enabled.then(|| {
-                cx.new(|cx| {
-                    crate::spectrum::observe(cx);
-                    crate::spectrum::LyricsBars(count)
-                })
-            });
+        let target = if enabled { 1.0 } else { 0.0 };
+        if self.bars_reveal.target() != target {
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            self.bars_reveal = if self.layout.is_none() || crate::power::still(cx) {
+                Tween::fixed(target)
+            } else {
+                clock.tween_at(now, self.bars_reveal.value(now), target, Motion::SIDEBAR)
+            };
             cx.notify();
         }
     }
@@ -1015,10 +1024,16 @@ impl LyricsScreen {
                 )
             }))
         } else {
+            // Centre the whole stack. Growing the gap and the meter together
+            // moves the links and their hit boxes with the title.
+            let reveal = self.bars_reveal.value(now);
             block.flex_1().min_w_0().min_h(px(side)).justify_center().when_some(
-                self.bars.clone().filter(|_| !crate::power::still(cx)),
+                self.bars.clone().filter(|_| reveal > 0.0 && !crate::power::still(cx)),
                 |block, bars| {
-                    block.child(div().mt(px(12.0)).h(px((side * 0.27).clamp(22.0, 56.0))).max_w(px(COVER)).child(bars))
+                    let height = (side * 0.27).clamp(22.0, 56.0);
+                    block.child(
+                        div().mt(px(12.0 * reveal)).h(px(height * reveal)).max_w(px(COVER)).opacity(reveal).child(bars),
+                    )
                 },
             )
         }
@@ -1170,6 +1185,13 @@ impl Render for LyricsScreen {
         if self.layout.is_none() {
             self.format_reveal = Reveal::new(show_format);
         }
+        if self.layout.is_none() || crate::power::still(cx) || clock.reduce_motion() {
+            self.bars_reveal = Tween::fixed(self.bars_reveal.target());
+        }
+        let bars_alpha = self.bars_reveal.value(now);
+        if self.bars_reveal.done(now) && bars_alpha == 0.0 {
+            self.bars = None;
+        }
         self.format_reveal.set(show_format, clock);
         let layout = self.layout.get_or_insert_with(|| Layout::new(wanted, show_next));
         if layout.shape != wanted {
@@ -1246,6 +1268,7 @@ impl Render for LyricsScreen {
         let changing = self.cover.is_animating(now)
             || self.note_label.is_animating(now)
             || self.format_reveal.is_animating(now)
+            || !self.bars_reveal.done(now)
             || (show_format && self.format_label.is_animating(now))
             || self.lyrics_note.is_animating(now)
             || (up_next.wanted()
@@ -1341,7 +1364,13 @@ impl Render for LyricsScreen {
                     |text, (bars, h)| {
                         let width = side.min(text_width);
                         text.child(
-                            div().mt(px(BARS_GAP)).ml(px((text_width - width) / 2.0)).w(px(width)).h(px(h)).child(bars),
+                            div()
+                                .mt(px(BARS_GAP))
+                                .ml(px((text_width - width) / 2.0))
+                                .w(px(width))
+                                .h(px(h))
+                                .opacity(bars_alpha)
+                                .child(bars),
                         )
                     },
                 );
@@ -1450,7 +1479,7 @@ impl Render for LyricsScreen {
                         .top(area.top())
                         .w(area.size.width)
                         .h(area.size.height)
-                        .opacity(shown)
+                        .opacity(shown * bars_alpha)
                         .child(bars),
                 )
             })
