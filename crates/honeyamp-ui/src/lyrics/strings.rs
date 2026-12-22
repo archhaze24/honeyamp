@@ -11,10 +11,6 @@ pub(super) struct Strings {
     tick: crate::power::PlayingTick,
     live: f32,
     last: Time,
-    average: spectrum::Analysis,
-    body_average: f32,
-    variation: f32,
-    envelope: f32,
     drive: f32,
     velocity: f32,
     phase: f32,
@@ -24,54 +20,26 @@ impl Strings {
     fn advance(&mut self, now: Time, levels: spectrum::Levels) {
         let elapsed = now.since(self.last);
         self.last = now;
-        let starting = self.live == 0.0 || elapsed > 0.5 || levels.live < 0.7;
         self.live = levels.live;
         if levels.live == 0.0 {
-            self.envelope = 0.0;
             self.drive = 0.0;
             self.velocity = 0.0;
             return;
         }
         let dt = elapsed.min(0.06);
-        // Compare each band to its own recent level so a sustained chord
-        // cannot hide a drum hit. Give less weight to high frequency chatter.
-        if starting {
-            self.average = levels.bands;
-        }
-        let follow = 1.0 - (-dt / 0.45).exp();
-        let mut accent = 0.0_f32;
-        let mut power = 0.0;
-        for (i, (&level, average)) in levels.bands.iter().zip(&mut self.average).enumerate() {
-            let weight = 1.0 - 0.4 * i as f32 / (spectrum::BANDS - 1) as f32;
-            accent = accent.max(weight * level * (level - *average));
-            *average += (level - *average) * follow;
-            power += level * level;
-        }
-        let body = (power / spectrum::BANDS as f32).sqrt();
-        // In a dense passage even a small change across the whole spectrum
-        // can mark the beat. Scale it by recent variation, with a noise floor.
-        if starting {
-            self.body_average = body;
-            self.variation = 0.05;
-        }
-        let change = body - self.body_average;
-        self.body_average += change * follow;
-        self.variation += (change.abs() - self.variation) * (1.0 - (-dt / 1.2).exp());
-        let contrast = (change / self.variation.max(0.035)).clamp(0.0, 1.35);
-        // The spectrum already uses the track's RMS reference. Keep that
-        // level as the floor when a loud section stops being a new accent.
-        let sustained = (0.85 * body + 0.26 * super::smoothstep(0.24, 0.62, body)).min(0.86);
-        let push = (0.52 * accent + 0.29 * contrast).min(1.0);
-        let peak = sustained + (1.0 - sustained) * push;
-        // Let quiet hits separate, but carry a loud passage through brief dips.
-        let release = 0.06 + 0.26 * super::smoothstep(0.20, 0.65, self.body_average);
-        self.envelope = peak + (self.envelope - peak).max(0.0) * (-dt / release).exp();
-        let target = self.envelope;
+        // Use the same normalized bars as the player spectrum. Most of the
+        // motion follows their mean square, with some weight on the tallest
+        // bar so a single kick can still stand out against a chord.
+        let power = levels.bands.map(|level| level * level);
+        let mean = power.iter().sum::<f32>() / spectrum::BANDS as f32;
+        let peak = power.into_iter().fold(0.0_f32, f32::max);
+        let target = 0.70 * mean + 0.30 * peak;
 
-        // A critically damped response keeps both speed and width continuous.
-        // Integrate the phase rather than shifting it when an accent arrives.
+        // Ease into a rise quickly and coast on the way down. Brake a rise
+        // before switching to the slower fall so a short hit cannot overshoot.
         let old = self.speed();
-        let rate = 21.0;
+        let fall = 12.0 - 6.0 * super::smoothstep(0.15, 0.38, self.drive);
+        let rate = if target > self.drive || self.velocity > 0.01 { 21.0 } else { fall };
         let decay = (-rate * dt).exp();
         let offset = self.drive - target;
         let step = (self.velocity + rate * offset) * dt;
@@ -81,11 +49,12 @@ impl Strings {
     }
 
     fn speed(&self) -> f32 {
-        0.6 + 10.5 * self.drive
+        // A fast attack need not send the wave through a full cycle per second.
+        0.45 + 5.5 * self.drive.clamp(0.0, 1.0)
     }
 
     fn amplitude(&self) -> f32 {
-        0.21 + self.live * (0.35 * self.drive - 0.09)
+        0.21 + self.live * (0.28 * self.drive - 0.09)
     }
 }
 
@@ -212,12 +181,33 @@ mod tests {
     }
 
     #[test]
+    fn moderate_bars_leave_room_for_loud_music() {
+        let mut strings = Strings::default();
+        let mut frame = 0;
+        for level in [0.25, 0.5, 0.75, 1.0] {
+            let bars = spectrum::Levels { live: 1.0, bands: [level; spectrum::BANDS] };
+            for _ in 0..90 {
+                frame += 1;
+                strings.advance(Time(f64::from(frame) / 60.0), bars);
+            }
+            assert!((strings.drive - level * level).abs() < 0.001);
+            if level == 0.5 {
+                assert!(strings.speed() < 3.0 && strings.amplitude() < 0.21);
+            }
+        }
+    }
+
+    #[test]
     fn opening_on_a_loud_chord_does_not_invent_an_attack() {
         let mut strings = Strings::default();
         let loud = spectrum::Levels { live: 1.0, bands: [1.0; spectrum::BANDS] };
         for i in 1..=60 {
             strings.advance(Time(i as f64 / 60.0), loud);
-            assert!(strings.drive <= 0.861);
+            assert!(strings.drive <= 1.0);
+            assert!(strings.speed() < TAU);
+            if i == 1 {
+                assert!(strings.drive < 0.06);
+            }
         }
     }
 }
