@@ -154,7 +154,7 @@ Frame rates and divisors in `vsync/N` accept whole numbers from 1 to 240.
 | Name | What it is | Default |
 |---|---|---|
 | `spectrum` | The spectrum in the player bar | 60 |
-| `visual` | Instrumental animations, strings between lyrics and the background behind full-screen lyrics | 60, or 30 for the Aurora background on battery in Auto mode |
+| `visual` | Pulse or Strings on instrumental tracks and the background behind full-screen lyrics | 60, or 30 for the Aurora background on battery in Auto mode |
 | `marquee` | A long title scrolling while hovered or under the keyboard cursor | 60 fps, or every other refresh on a display at 144 Hz or higher |
 | `markers` | The playing track's bars, the glow around Play, the search popup's equalizer and the menu bar or tray panel's spectrum | 30 |
 | `gap` | The dots of an instrumental gap in the lyrics | 15 |
@@ -268,15 +268,11 @@ Use `:instrumental pulse` for bars, `:instrumental none` for the label alone or 
 `:instrumental` switches between bars and strings. From `none`, it turns the bars back on.
 Your choice applies to all instrumental tracks. Both animations stop on pause. With reduced motion or Power saver, they remain visible and still.
 
-During intros and breaks, the strings light up from left to right until the next line starts.
-If the break lasts at least ten seconds, the strings light up only in the last four seconds.
-During an outro they keep moving without a countdown. Choose `:instrumental pulse` or `:instrumental none` to
-bring back the three dots between lines. With reduced motion or Power saver, the countdown still lights up.
-With Lyricsfile, honeyamp also detects breaks of at least five seconds between the end of one vocal and the start of the next.
-In LRC, breaks between lines need a timed blank line, `♪` or `(instrumental)`.
+During an instrumental gap three dots stand in for a line and light up one by one until the next line. A gap is a
+timed line with no words, or one that only marks the music, such as `♪` or `(instrumental)`.
 
 `)` goes to the next line and `(` back to the start of this one, or to the line before in its first second and a
-half. Each break counts as a line, and so does the start of the track before the first line, so holding `(`
+half. The dots of a gap count as a line, and so does the start of the track before the first line, so holding `(`
 walks back to the very beginning and stops there.
 
 You can also open **Full-screen lyrics** from the title-bar ellipsis or by right-clicking the lyrics. This shows the cover

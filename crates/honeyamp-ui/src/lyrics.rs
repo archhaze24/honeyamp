@@ -662,8 +662,7 @@ pub struct LyricsView {
     /// between feeds.
     position: (f32, Time),
     playing: bool,
-    gap_strings: Option<strings::Strings>,
-    /// A playback feed can wake a gap even when its visual is idle.
+    /// Dots on screen without a frame scheduled. A seek or feed can move them.
     resting_gap: Option<f32>,
 }
 
@@ -681,7 +680,6 @@ struct LyricsFrame {
     emphasis: Vec<(usize, f32)>,
     scroll: f32,
     current: Option<usize>,
-    wave: Option<strings::Wave>,
     gap_progress: f32,
     position: f32,
     reduced: bool,
@@ -708,23 +706,6 @@ impl LyricsFrame {
         } else {
             f32::from(self.current.is_some_and(|current| index < current))
         }
-    }
-
-    fn gap_look(&self, lines: &[LyricLine], index: usize) -> Option<GapLook> {
-        if !is_gap(&lines[index]) {
-            return None;
-        }
-        let progress = self.gap_fill(index);
-        let Some(wave) = self.wave else {
-            return Some(GapLook::Dots(progress));
-        };
-        let duration = lines.get(index + 1).filter(|next| !is_gap(next)).map(|next| next.time - lines[index].time);
-        let fill = match duration {
-            None => 0.0,
-            Some(seconds) if seconds >= LONG_GAP => (1.0 - (1.0 - progress) * seconds / 4.0).clamp(0.0, 1.0),
-            Some(_) => progress,
-        };
-        Some(GapLook::Strings { wave, fill, long: long_gap(lines, index), color: self.sung })
     }
 
     fn apply_words(&self, index: usize, line: &LyricLine, emphasis: f32, looks: &mut LineLooks) -> bool {
@@ -834,7 +815,6 @@ impl LyricsView {
             change: Tween::fixed(1.0),
             position: (0.0, Time(0.0)),
             playing: false,
-            gap_strings: Some(strings::Strings::default()),
             resting_gap: None,
         }
     }
@@ -1075,15 +1055,6 @@ impl LyricsView {
         Gap::at(start, end, position, now.since(at), self.playing)
     }
 
-    /// Use the instrumental strings for breaks between timed lines.
-    pub fn set_gap_strings(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        if enabled != self.gap_strings.is_some() {
-            self.gap_strings = enabled.then(strings::Strings::default);
-            self.measured_for = None;
-            cx.notify();
-        }
-    }
-
     /// Whether there are lyrics to show.
     pub fn is_empty(&self) -> bool {
         self.lines.is_empty()
@@ -1315,17 +1286,13 @@ impl LyricsView {
         let heavy = (!self.is_plain()).then_some((&current_font, style.current.size));
         let (wrap_font, wrap_size) = heavy.unwrap_or(light);
         let (mut normal, mut current, mut shapes) = (Vec::new(), Vec::new(), Vec::new());
-        for (index, line) in self.lines.iter().enumerate() {
+        for line in &self.lines {
             let text = shown_text(line);
             let (rows, box_width) = balanced(&text, wrap_font, wrap_size, width, window);
             let shape = LyricShape::new(&text, light, heavy, box_width, window).map(Rc::new);
             let rows = shape.as_ref().map_or(rows, |shape| shape.rows()) as f32;
             normal.push(Extent { height: rows * style.line.line + 2.0 * style.gap });
-            let mut height = rows * style.current.line + 2.0 * style.current_gap;
-            if self.gap_strings.is_some() && is_gap(line) && long_gap(&self.lines, index) {
-                height = height.max(style.current.size * 4.2);
-            }
-            current.push(Extent { height });
+            current.push(Extent { height: rows * style.current.line + 2.0 * style.current_gap });
             shapes.push(shape);
         }
         self.geometry = Geometry::new(normal, current, window.scale_factor());
@@ -1426,7 +1393,7 @@ impl LyricsView {
                     bright: palette.text,
                     sweep: None,
                     opacity: placed.edge * (1.0 - gone),
-                    gap: old.frame.gap_look(&old.lines, index),
+                    gap: is_gap(&old.lines[index]).then(|| old.frame.gap_fill(index)),
                 };
                 old.frame.apply_words(index, &old.lines[index], placed.emphasis, &mut looks);
                 let shape = old.shapes.get(index).and_then(Option::as_ref);
@@ -1472,19 +1439,14 @@ impl LyricsView {
         let y = line.map_or(full_height / 2.0, |line| line.top + style.pad_top + line.height);
         self.menu_anchor =
             (line.map(|line| line.index), bounds.origin + gpui::point(px(width / 2.0), px(y.min(full_height))));
-        // Only sample the music while the active break is visible.
+        // A gap that is the current line counts down to the next line: it moves while
+        // it is on screen, and only then. Its dots light up over seconds, so a few frames
+        // a second are enough; in the saver tier they follow the playback feed alone.
         let gap = self.gap(now);
         self.resting_gap = None;
         if self.in_gap() && placed.iter().any(|line| Some(line.index) == self.current) {
             if gap.moving && !crate::power::still(cx) {
-                if let Some(strings) = &mut self.gap_strings
-                    && !Clock::global(cx).reduce_motion()
-                {
-                    strings.sample(now, window, cx);
-                    self.resting_gap = Some(gap.progress);
-                } else {
-                    crate::debug::animate_at(window, cx, "lyrics gap", crate::power::Pace::Gap);
-                }
+                crate::debug::animate_at(window, cx, "lyrics gap", crate::power::Pace::Gap);
             } else {
                 self.resting_gap = Some(gap.progress);
             }
@@ -1527,7 +1489,6 @@ impl LyricsView {
             emphasis: emphasized,
             scroll,
             current: self.current,
-            wave: self.gap_strings.as_ref().map(strings::Strings::wave),
             gap_progress,
             position,
             reduced,
@@ -1560,7 +1521,7 @@ impl LyricsView {
                 bright: palette.text,
                 sweep: None,
                 opacity: placed.edge * come,
-                gap: drawn.gap_look(&self.lines, index),
+                gap: is_gap(&self.lines[index]).then(|| drawn.gap_fill(index)),
             };
             animating |= drawn.apply_words(index, line, placed.emphasis, &mut looks);
             let visible = looks.opacity > 0.0;
@@ -1894,20 +1855,8 @@ struct LineLooks {
     bright: Rgba,
     sweep: Option<crate::lyric_text::Sweep>,
     opacity: f32,
-    gap: Option<GapLook>,
-}
-
-#[derive(Clone, Copy)]
-enum GapLook {
-    Dots(f32),
-    Strings { wave: strings::Wave, fill: f32, long: bool, color: Rgba },
-}
-
-const LONG_GAP: f32 = 10.0;
-
-fn long_gap(lines: &[LyricLine], index: usize) -> bool {
-    let line = &lines[index];
-    lines.get(index + 1).map(|next| next.time).or(line.end).is_some_and(|end| end - line.time >= LONG_GAP)
+    /// For a gap: how far it has counted down, 0 to 1.
+    gap: Option<f32>,
 }
 
 /// The dots of a gap: three small dim dots like the pause mark while the gap rests,
@@ -1968,24 +1917,8 @@ fn line_element(
         .w(px(text_width))
         .h(px(placed.height))
         .rounded(px(10.0));
-    if let Some(gap) = looks.gap {
-        let (wave, fill, long, color) = match gap {
-            GapLook::Dots(progress) => return line.child(gap_dots(style, &looks, progress, emphasis)),
-            GapLook::Strings { wave, fill, long, color } => (wave, fill, long, color),
-        };
-        let width = between(style.line.size * 1.9, style.current.size * if long { 6.3 } else { 3.2 }).min(text_width);
-        let bright = mix(looks.dim, color, emphasis);
-        let ink = mix(looks.dim, Rgba { a: color.a * 0.51, ..color }, emphasis);
-        let wave = wave.emphasized(emphasis);
-        let row = div().absolute().inset_0().flex().items_center();
-        let row = match style.align {
-            LyricsAlign::Center => row.justify_center(),
-            LyricsAlign::Left => row,
-        };
-        return line.child(
-            row.opacity(looks.opacity)
-                .child(div().w(px(width)).h(px(width * 0.45)).child(wave.draw(ink, Some((fill, bright))))),
-        );
+    if let Some(progress) = looks.gap {
+        return line.child(gap_dots(style, &looks, progress, emphasis));
     }
     let size = between(style.line.size, style.current.size);
     let line_height = between(style.line.line, style.current.line);
@@ -2437,7 +2370,6 @@ mod tests {
             emphasis: vec![(1, 1.0)],
             scroll: 0.0,
             current: Some(1),
-            wave: None,
             gap_progress: 0.12,
             position: 11.2,
             reduced: false,
@@ -2459,45 +2391,6 @@ mod tests {
     }
 
     #[test]
-    fn strings_count_down_only_to_a_vocal_and_keep_the_fill_on_seek() {
-        let mut lines = [LyricLine::new(0.0, ""), LyricLine::new(10.0, "Hi")];
-        let mut frame = LyricsFrame {
-            paused: true,
-            fading: Vec::new(),
-            seek_start: None,
-            emphasis: vec![(0, 1.0)],
-            scroll: 0.0,
-            current: Some(0),
-            wave: Some(strings::Strings::default().wave()),
-            gap_progress: 0.0,
-            position: 0.0,
-            reduced: false,
-            sung: gpui::rgb(0xffffff),
-        };
-        let countdown = |frame: &LyricsFrame, lines: &[LyricLine]| {
-            let Some(GapLook::Strings { fill, long, .. }) = frame.gap_look(lines, 0) else { panic!() };
-            (fill, long)
-        };
-        for (progress, expected) in [(0.5, 0.0), (0.6, 0.0), (1.0, 1.0), (0.8, 0.5)] {
-            frame.gap_progress = progress;
-            let (fill, long) = countdown(&frame, &lines);
-            assert!(long && (fill - expected).abs() < 0.0001);
-        }
-        frame.seek(10.0);
-        frame.current = Some(1);
-        frame.gap_progress = 0.0;
-        assert!((countdown(&frame, &lines).0 - 0.5).abs() < 0.0001);
-        lines[1].time = 6.0;
-        assert_eq!(countdown(&frame, &lines), (0.8, false));
-        lines[1] = LyricLine::new(6.0, "");
-        assert_eq!(countdown(&frame, &lines), (0.0, false));
-        lines[0].end = Some(20.0);
-        assert_eq!(countdown(&frame, &lines[..1]), (0.0, true));
-        frame.wave = None;
-        assert!(matches!(frame.gap_look(&lines, 0), Some(GapLook::Dots(0.8))));
-    }
-
-    #[test]
     fn line_seeks_never_finish_the_previous_word_or_light_a_skipped_line() {
         let mut line = LyricLine { end: Some(3.0), ..LyricLine::new(1.0, "Stay") };
         line.words.push(LyricWord { until: 4, start: 1.0, end: 3.0 });
@@ -2508,7 +2401,6 @@ mod tests {
             emphasis: vec![(0, 1.0)],
             scroll: 0.0,
             current: Some(0),
-            wave: None,
             gap_progress: 0.0,
             position: 2.0,
             reduced: false,
@@ -2548,7 +2440,6 @@ mod tests {
             emphasis: vec![(0, 1.0)],
             scroll: 0.0,
             current: Some(0),
-            wave: None,
             gap_progress: 0.0,
             position: 2.0,
             reduced: false,
@@ -2817,7 +2708,6 @@ mod tests {
             emphasis: vec![(1, 1.0)],
             scroll: 0.0,
             current: Some(1),
-            wave: None,
             gap_progress: 0.0,
             position: 2.0,
             reduced: false,

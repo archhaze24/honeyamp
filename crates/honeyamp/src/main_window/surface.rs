@@ -277,10 +277,6 @@ impl MainWindow {
     pub fn set_ui_settings(&mut self, ui: UiSettings, cx: &mut Context<Self>) {
         if self.instrumental != ui.instrumental {
             self.instrumental = ui.instrumental;
-            let strings = ui.instrumental == honeyamp_core::command::Instrumental::Strings;
-            for lyrics in std::iter::once(&self.lyrics).chain(&self.screen_lyrics) {
-                lyrics.update(cx, |lyrics, cx| lyrics.set_gap_strings(strings, cx));
-            }
             if self.lyrics_instrumental && self.now_playing.read(cx).no_lyrics() {
                 self.show_lyrics_note(true, cx);
             }
