@@ -14,7 +14,7 @@ use std::cell::Cell;
 
 use gpui::{App, Div, Rgba, Window, div, prelude::*, px};
 
-use crate::spectrum;
+use crate::{power::PlayingTick, spectrum};
 
 /// Bars of the marker.
 pub const BARS: usize = 3;
@@ -29,7 +29,8 @@ const FLOOR: f32 = 0.3;
 /// The state of the marker between frames.
 #[derive(Debug)]
 pub struct PlayingBars {
-    heights: [f32; BARS],
+    heights: Cell<[f32; BARS]>,
+    tick: PlayingTick,
     /// Whether the marker is in the frame being drawn, and whether it was in the last.
     drawn: Cell<bool>,
     was_drawn: bool,
@@ -37,7 +38,7 @@ pub struct PlayingBars {
 
 impl Default for PlayingBars {
     fn default() -> Self {
-        Self { heights: REST, drawn: Cell::new(false), was_drawn: false }
+        Self { heights: Cell::new(REST), tick: PlayingTick::default(), drawn: Cell::new(false), was_drawn: false }
     }
 }
 
@@ -49,9 +50,16 @@ impl PlayingBars {
     pub fn frame(&mut self, window: &Window, cx: &App) -> [f32; BARS] {
         self.was_drawn = self.drawn.replace(false);
         if self.was_drawn {
-            self.heights = heights(window, cx);
+            return self.heights(window, cx);
         }
-        self.heights
+        self.heights.get()
+    }
+
+    pub(crate) fn heights(&self, window: &Window, cx: &App) -> [f32; BARS] {
+        if let Some(levels) = spectrum::playing_levels(window, cx, "playing marker", &self.tick) {
+            self.heights.set(levels.bars(REST, FLOOR));
+        }
+        self.heights.get()
     }
 
     /// Says that the marker is in this frame.
@@ -68,13 +76,9 @@ impl PlayingBars {
     /// next one it follows the music. Call it at the end of the view's frame.
     pub fn finish(&self, window: &Window, cx: &App) {
         if self.drawn.get() && !self.was_drawn {
-            crate::debug::animate(window, cx, "playing marker");
+            crate::debug::animate_at(window, cx, "playing marker", spectrum::Pace::Playing);
         }
     }
-}
-
-pub(crate) fn heights(window: &Window, cx: &App) -> [f32; BARS] {
-    spectrum::levels(window, cx, "playing marker", spectrum::Pace::Marker).bars(REST, FLOOR)
 }
 
 /// The marker `size` wide and tall in `color`, its bars at `heights` (shares of the

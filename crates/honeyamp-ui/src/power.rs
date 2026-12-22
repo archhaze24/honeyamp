@@ -14,7 +14,7 @@
 //! effect with the next frame.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     rc::Rc,
     sync::OnceLock,
@@ -117,6 +117,8 @@ pub enum Pace {
     /// The small markers that move with the music: the playing track's bars in the
     /// grid and the queue, the popup's equalizer, the menu bar panel's spectrum.
     Marker,
+    /// The playing row and Play glow share the marker setting, with a hard ceiling.
+    Playing,
     /// The visualization behind the full-screen lyrics.
     Visual,
     /// Aurora shares the visual setting but uses a lower default on battery.
@@ -165,7 +167,7 @@ impl Rates {
             Pace::Spectrum | Pace::LyricsBars => self.spectrum,
             Pace::Visual | Pace::Aurora => self.visual,
             Pace::Marquee => self.marquee,
-            Pace::Marker => self.markers,
+            Pace::Marker | Pace::Playing => self.markers,
             Pace::Gap => self.gap,
         }
     }
@@ -212,7 +214,7 @@ pub fn default_fps(pace: Pace) -> Option<u32> {
         Pace::Motion => None,
         Pace::Marquee => Some(60),
         Pace::Spectrum | Pace::LyricsBars | Pace::Visual | Pace::Aurora => Some(AMBIENT_FPS),
-        Pace::Marker => Some(MARKER_FPS),
+        Pace::Marker | Pace::Playing => Some(MARKER_FPS),
         Pace::Gap => Some(GAP_FPS),
     }
 }
@@ -240,6 +242,8 @@ pub fn max_fps(tier: Tier, pace: Pace, rates: &Rates) -> Option<u32> {
 
 fn tier_limit(tier: Tier, pace: Pace) -> Option<u32> {
     match (tier, pace) {
+        (Tier::Saver, Pace::Playing) => Some(SAVER_MARKER_FPS),
+        (_, Pace::Playing) => Some(MARKER_FPS),
         (_, Pace::Motion | Pace::Gap) | (Tier::Full, _) => None,
         (Tier::Battery, Pace::Marker) => Some(BATTERY_MARKER_FPS),
         (Tier::Battery, _) => None,
@@ -278,6 +282,23 @@ pub fn interval(fps: u32) -> Duration {
 fn epoch() -> Instant {
     static EPOCH: OnceLock<Instant> = OnceLock::new();
     *EPOCH.get_or_init(Instant::now)
+}
+
+/// Another animation can repaint the same view at display rate. Reuse the
+/// last value until the next point on the grid used by `until_tick_at`.
+#[derive(Debug, Default)]
+pub(crate) struct PlayingTick(Cell<Option<(u32, u64)>>);
+
+impl PlayingTick {
+    fn advance(&self, elapsed: Duration, fps: u32) -> bool {
+        let tick = (elapsed.as_secs_f64() * f64::from(fps)).round() as u64;
+        self.0.replace(Some((fps, tick))) != Some((fps, tick))
+    }
+
+    pub(crate) fn due(&self, window: &Window, cx: &App) -> bool {
+        let fps = rate(window, cx, Pace::Playing).unwrap_or(MARKER_FPS);
+        self.advance(epoch().elapsed(), fps)
+    }
 }
 
 /// How long to wait before asking for the next frame at `fps`, so that it lands on the
@@ -542,7 +563,7 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
                     Pace::Spectrum | Pace::LyricsBars => "Pace: spectrum",
                     Pace::Visual | Pace::Aurora => "Pace: visual",
                     Pace::Marquee => "Pace: marquee",
-                    Pace::Marker => "Pace: marker",
+                    Pace::Marker | Pace::Playing => "Pace: marker",
                     Pace::Gap => "Pace: lyrics gap",
                 };
                 let _work = crate::debug::ui_work(cx, if batch.len() > 1 { "Pace: shared" } else { source });
@@ -696,6 +717,23 @@ mod tests {
             let point = at(1003.0, fps) + early;
             let sixtieths = point / (1000.0 / 60.0);
             assert!((sixtieths - sixtieths.round()).abs() < 1e-6, "{fps}: {point}");
+        }
+    }
+
+    #[test]
+    fn playing_effects_reuse_their_value_during_faster_window_redraws() {
+        for rate in [Rate::Default, Rate::Vsync, Rate::VsyncDivided(2), Rate::Fps(240), Rate::Fps(12)] {
+            let rates = Rates { markers: rate, ..Rates::default() };
+            let fps = max_fps(Tier::Full, Pace::Playing, &rates).unwrap();
+            assert_eq!(fps, if rate == Rate::Fps(12) { 12 } else { 30 });
+            for hz in [60, 120, 144, 170, 180, 240] {
+                let sample = PlayingTick::default();
+                assert!(sample.advance(Duration::ZERO, fps));
+                let updates = (1..=hz)
+                    .filter(|i| sample.advance(Duration::from_secs_f64(f64::from(*i) / f64::from(hz)), fps))
+                    .count();
+                assert_eq!(updates, fps as usize);
+            }
         }
     }
 

@@ -16,7 +16,8 @@ In the palette, type `source` to list your local library and enabled music sourc
 Browsing another source leaves the current track playing. Use `resume-library` to resume the selected library's queue.
 Use `sync` to refresh the selected service's collection after you change it on another device.
 Use `data-saver on` to skip preloading upcoming tracks and reduce searches as you type.
-The current track can still download in full for its waveform. Use `data-saver off` to resume preloading.
+The current track can still download in full for its waveform. The [audio cache](configuration.md#network)
+can evict tracks to make room, so it cannot guarantee offline playback. Use `data-saver off` to resume preloading.
 
 Suggestions that match alike are ordered by how often and how lately you ran them from the palette, so the commands
 you use come up first; with nothing typed, the commands you run most (with the arguments you gave them) come first,
@@ -186,16 +187,23 @@ In the main window, press `:`, type `build-caches` and press Enter to see the es
 
 honeyamp makes the waveform of a track when the track first plays, and the thumbnails and colours of a cover when the
 cover first shows (see [The cache](library.md#the-cache)). `:build-caches` makes all of them ahead of time, for the
-whole library, so that every seek bar shows its waveform at once and every album plays at its exact
+whole local library, so that every seek bar shows its waveform at once and every album plays at its exact
 [loudness](playback.md#loudness) from the first time.
+It does not download streaming albums. For reliable offline playback, use local audio files.
 
 With the [network](configuration.md#network) on, the same build also looks up the missing
-[artist pictures](browsing.md#artist-pictures) and [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib)
-while the waveforms and covers are being made. Both go into the cache, never into your music folders. It skips
-artists that have a picture or were looked up lately without one, and tracks that have local synced lyrics or an answer
-from LRCLIB already. The build sends LRCLIB at most one request every two seconds, so lyrics for a
-large library take hours. With [`artist-pictures off`](browsing.md#artist-pictures) the build leaves the pictures
-out, and its estimate does not count them.
+[artist pictures](browsing.md#artist-pictures) and [Lyricsfiles from LRCLIB](playback.md#lyrics-from-lrclib).
+The build looks for a Lyricsfile even if you have a local `.lrc` file, since a Lyricsfile can include word timings.
+It leaves your files alone and skips tracks with a synced Lyricsfile in the cache. If LRCLIB returns only LRC or
+plain text, the build skips that result. The player can still fetch it during playback.
+For lyrics, enable LRCLIB in Settings → Plugins. The build sends LRCLIB at most one request every two seconds,
+so lyrics for a large library can take hours. With [`artist-pictures off`](browsing.md#artist-pictures) the build
+leaves the pictures out of the estimate and the cache build.
+
+The estimate counts lookups. The build does not list tracks left without lyrics. To try other formats for one
+album, select it and run `:lyrics-fetch album`. This also accepts LRC and plain text for tracks without local
+synced lyrics. The result counts only synced lyrics. To check a track, play it with `:network off`
+and look at the lyrics panel. Use `:network on` to reconnect.
 
 The card above the player bar lists the missing waveforms and covers, their estimated size and where they go.
 To estimate the time, honeyamp builds the first missing waveform and cover and keeps them even if you cancel.
@@ -215,7 +223,7 @@ The chip and palette show online progress separately. Turning the network off st
 build while the waveforms and covers continue. The next build skips work already cached. A message says when
 the build is done.
 
-`:build-caches pictures` and `:build-caches lyrics` fetch only the missing pictures or only the lyrics, without the
+`:build-caches pictures` and `:build-caches lyrics` fetch only the missing pictures or only Lyricsfiles, without the
 waveforms and covers. Both start without asking and need the network on; `pictures` also needs artist pictures on,
 and says so when they are off.
 

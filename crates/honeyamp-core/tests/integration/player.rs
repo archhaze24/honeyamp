@@ -1191,8 +1191,11 @@ fn plain_sidecars_allow_cache_builds_and_manual_fetches() {
     h.wait_search("plain sidecar", "moonlight", |r| r.sections.iter().any(|s| s.kind == SectionKind::Lyrics));
     h.player.send(Request::EstimateCaches);
     h.wait("cache estimate", |h| h.estimate.is_some());
-    // Seven tracks. Bravo 1 has a synced sidecar, Charlie 2 has a synced tag.
-    assert_eq!(h.estimate.as_ref().expect("estimate").lyrics_missing, 5);
+    // The bulk build looks for word timings even for Bravo 1 (synced
+    // sidecar) and Charlie 2 (synced tag). A manual album fetch still
+    // requests only Charlie 1, whose local lyrics are plain.
+    assert_eq!(h.estimate.as_ref().expect("estimate").lyrics_missing, 7);
+    assert!(lrclib.asked.lock().unwrap().is_empty());
     h.player.send(Request::FetchAlbumLyrics(h.album("Copper Lake")));
     h.wait("album fetch", |h| {
         h.events

@@ -344,6 +344,29 @@ pub fn levels(window: &Window, cx: &App, what: &'static str, pace: Pace) -> Leve
     draw_levels(window, cx, what, pace, |engine| &engine.meter, |r| r.compact)
 }
 
+/// Return None when the view should paint its previous value unchanged.
+pub(crate) fn playing_levels(
+    window: &Window,
+    cx: &App,
+    what: &'static str,
+    tick: &crate::power::PlayingTick,
+) -> Option<Levels> {
+    if Clock::global(cx).reduce_motion() {
+        return Some(Levels::REST);
+    }
+    if tick.due(window, cx) {
+        return Some(levels(window, cx, what, Pace::Playing));
+    }
+    // A faster reminder can displace ours, or Play can wake a resting
+    // meter in the same tick. Leave a settled, paused view asleep.
+    if let Some(engine) = cx.try_global::<Engine>()
+        && (engine.asked.get().is_none() || engine.meter.borrow().is_active())
+    {
+        crate::power::request_frame(window, cx, Pace::Playing);
+    }
+    None
+}
+
 fn draw_levels<const N: usize>(
     window: &Window,
     cx: &App,

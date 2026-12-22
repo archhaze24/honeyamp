@@ -16,7 +16,6 @@ use crate::net::lrclib::{self, Query};
 use crate::net::lyrics::LyricsCache;
 use crate::net::pictures::PictureCache;
 use crate::net::{ArtistWish, BULK_LYRICS_SPACING, Gate, HttpError, unix_now};
-use crate::player::lyrics::needs_synced_lyrics;
 use crate::task::CacheNetworkProgress;
 
 use super::{CacheSetup, Input, Update};
@@ -71,10 +70,9 @@ impl Jobs {
                 .filter_map(|&album| library.album(album))
                 .flat_map(|album| album.track_ids())
                 .take_while(|_| gate.lyrics_allowed())
-                .filter(|&id| needs_synced_lyrics(setup.local_lyrics.as_ref(), library, id))
                 .filter_map(|id| library.track(id))
                 .filter(|track| {
-                    seen.insert(track.key) && !track.title.trim().is_empty() && lyrics.read(&track.key).is_none()
+                    seen.insert(track.key) && !track.title.trim().is_empty() && lyrics.needs_lyricsfile(&track.key, now)
                 })
                 .map(|track| (track.key, Query::for_track(library, track)))
                 .collect()
@@ -125,7 +123,7 @@ impl Jobs {
 }
 
 fn fetch_lyrics(gate: &Gate, cache: &LyricsCache, track: TrackKey, query: &Query) -> Result<bool, HttpError> {
-    if cache.read(&track).is_some() {
+    if !cache.needs_lyricsfile(&track, unix_now()) {
         return Ok(false);
     }
     let found = lrclib::fetch(gate, query)?;
@@ -256,7 +254,6 @@ mod tests {
 
     fn setup(dir: &std::path::Path, catalog: Arc<Catalog>, gate: Gate) -> CacheSetup {
         CacheSetup {
-            local_lyrics: None,
             artist_pictures: NetworkSwitch::new(true),
             catalog,
             cache_dir: dir.to_path_buf(),
@@ -271,7 +268,7 @@ mod tests {
     }
 
     #[test]
-    fn surveys_only_uncached_artists_and_tracks_without_local_or_cached_lyrics() {
+    fn build_fetches_lyricsfile_even_for_local_and_cached_lrc() {
         let dir = tempfile::tempdir().expect("cache directory");
         let catalog = testlib::library(&[
             AlbumSpec::new("One", "Already pictured", 2024).guest(0, "Guest"),
@@ -293,24 +290,34 @@ mod tests {
             )
             .expect("cached picture");
         pictures.keep_nothing(&artist_key("No picture"), unix_now()).expect("recent miss");
-        lyrics.write(&library.tracks[1].key, &Found::Nothing, 1).expect("cached LRCLIB miss");
+        lyrics.write(&library.tracks[1].key, &Found::Nothing, unix_now()).expect("recent LRCLIB miss");
         lyrics.write(&library.tracks[2].key, &Found::Synced("[00:05] words".into()), 1).expect("cached lyrics");
-        let track = library.tracks[3].key;
+        let tracks = [0, 2, 3].map(|i| library.tracks[i].key);
         let fixtures = Arc::new(Fixtures::default());
         let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true));
         let setup = setup(dir.path(), catalog, gate.clone());
         let work = Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start);
         assert_eq!(work.pictures.iter().map(|wish| wish.name.as_str()).collect::<Vec<_>>(), ["Guest"]);
-        assert_eq!(work.lyrics.iter().map(|(key, _)| *key).collect::<Vec<_>>(), [track]);
+        assert_eq!(work.lyrics.iter().map(|(key, _)| *key).collect::<Vec<_>>(), tracks);
         assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Pictures).counts(), (1, 0));
-        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Lyrics).counts(), (0, 1));
+        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Lyrics).counts(), (0, 3));
         assert!(fixtures.asked().is_empty(), "estimating never makes a request");
 
-        fixtures.answer("https://lrclib.net/api/get?", 200, r#"{"syncedLyrics":"[00:05] words"}"#);
+        fixtures.answer(
+            "https://lrclib.net/api/get?",
+            200,
+            serde_json::json!({
+                "syncedLyrics":"[00:05] words",
+                "lyricsfile":"version: '1.0'\nmetadata: {artist: A, title: B}\nlines: [{text: words, start_ms: 5000}]"
+            })
+            .to_string(),
+        );
         fixtures.answer("https://musicbrainz.org/", 200, r#"{"artists":[]}"#);
-        assert_eq!(work.start(&setup, Some(gate.clone())).finish(), (0, 1, 0));
-        assert_eq!(fixtures.asked().len(), 2);
-        assert!(matches!(lyrics.read(&track).expect("cached").found, Found::Synced(_)));
+        assert_eq!(work.start(&setup, Some(gate.clone())).finish(), (0, 3, 0));
+        assert_eq!(fixtures.asked().len(), 4);
+        for track in tracks {
+            assert!(matches!(lyrics.read(&track).expect("cached").found, Found::Lyricsfile(_)));
+        }
         assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start).counts(), (0, 0));
     }
 

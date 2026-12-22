@@ -218,7 +218,20 @@ impl PlatformWindow for ScaledWindow {
     }
 
     fn on_input(&self, mut callback: Box<dyn FnMut(PlatformInput) -> DispatchEventResult>) {
-        self.0.on_input(Box::new(move |input| callback(logical_input(input, SCALE.get()))));
+        self.0.on_input(Box::new(move |input| {
+            let input = logical_input(input, SCALE.get());
+            // GPUI infers pointer modality before translating a file drag to
+            // mouse events. After a key press the drop target would otherwise
+            // reject the release because keyboard navigation suppresses hover.
+            if let PlatformInput::FileDrop(FileDropEvent::Submit { position }) = &input {
+                callback(PlatformInput::MouseMove(MouseMoveEvent {
+                    position: *position,
+                    pressed_button: Some(MouseButton::Left),
+                    ..Default::default()
+                }));
+            }
+            callback(input)
+        }));
     }
 
     fn on_resize(&self, mut callback: Box<dyn FnMut(Size<Pixels>, f32)>) {

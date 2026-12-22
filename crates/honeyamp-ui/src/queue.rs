@@ -757,12 +757,14 @@ impl QueueView {
     pub fn marker_overlay(&mut self) -> impl Fn() -> AnyElement + use<> {
         let slot = Rc::new(Cell::new(None::<Marker>));
         self.marker = Some(slot.clone());
+        let bars = Rc::new(PlayingBars::default());
         move || {
+            let bars = bars.clone();
             let slot = slot.clone();
             gpui::canvas(
                 move |_, window, cx| {
                     let Marker { bounds, mask, color } = slot.get()?;
-                    let bars = playing_bars::heights(window, cx);
+                    let bars = bars.heights(window, cx);
                     let mut element = playing_bars::marker(bars, 12.0, color).into_any_element();
                     window.with_content_mask(Some(mask), |window| {
                         element.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
@@ -1359,7 +1361,7 @@ impl QueueView {
             let (_, fade) = self.marker_color.as_mut().expect("set above");
             fade.fade_to(accent, Clock::global(cx), now, Motion::TINT);
             if fade.is_animating(now) {
-                crate::debug::animate(window, cx, "playing marker");
+                crate::debug::animate_at(window, cx, "playing marker", crate::power::Pace::Playing);
             }
             fade.at(now)
         } else {

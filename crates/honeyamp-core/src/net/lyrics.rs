@@ -103,6 +103,16 @@ impl Cached {
         };
         now.saturating_sub(self.fetched_at) < keep.as_secs()
     }
+
+    /// A recent LRC answer means we already tried Lyricsfile, so wait as for a miss.
+    fn needs_lyricsfile(&self, now: u64) -> bool {
+        match self.found {
+            Found::Synced(_) => {
+                !self.checked_lyricsfile || now.saturating_sub(self.fetched_at) >= RETRY_AFTER.as_secs()
+            }
+            _ => !self.stands(now),
+        }
+    }
 }
 
 /// The answers of LRCLIB kept on disk.
@@ -158,10 +168,19 @@ impl LyricsCache {
         self.update(track, found, fetched_at, true).map(|_| ())
     }
 
-    /// Gives an on-demand answer that arrived during the build precedence.
+    pub(crate) fn needs_lyricsfile(&self, track: &TrackKey, now: u64) -> bool {
+        self.read(track).is_none_or(|cached| cached.needs_lyricsfile(now))
+    }
+
+    /// Keep genuine misses, but leave legacy lyrics for on-demand lookups.
     pub(crate) fn write_bulk(&self, track: &TrackKey, found: &Found, fetched_at: u64) -> std::io::Result<bool> {
+        if matches!(found, Found::Synced(_) | Found::Plain(_)) {
+            return Ok(false);
+        }
         let _keep = KEEP.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if self.read(track).is_some() {
+        if let Some(old) = self.read(track)
+            && (!old.needs_lyricsfile(fetched_at) || (!found.synced() && old.found.synced()))
+        {
             return Ok(false);
         }
         self.store(track, found, fetched_at).map(|()| true)
@@ -597,6 +616,29 @@ mod tests {
     }
 
     #[test]
+    fn bulk_keeps_fallbacks_available_to_playback_and_respects_recent_answers() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = LyricsCache::new(dir.path());
+        let track = key(1);
+        let now = 1000;
+        let lrc = Found::Synced("[00:05] Old".into());
+        for fallback in [&lrc, &Found::Plain("Old".into())] {
+            assert!(!cache.write_bulk(&track, fallback, now).unwrap());
+            assert!(cache.read(&track).is_none());
+        }
+        assert!(cache.write_bulk(&track, &Found::Nothing, now).unwrap());
+        let retry = now + RETRY_AFTER.as_secs();
+        assert!(!cache.needs_lyricsfile(&track, retry - 1));
+        assert!(cache.needs_lyricsfile(&track, retry));
+        cache.write(&track, &lrc, retry).unwrap();
+        assert!(!cache.needs_lyricsfile(&track, retry));
+        let later = retry + RETRY_AFTER.as_secs();
+        assert!(cache.needs_lyricsfile(&track, later));
+        assert!(!cache.write_bulk(&track, &Found::Nothing, later).unwrap());
+        assert_eq!(cache.read(&track).unwrap().found, lrc);
+    }
+
+    #[test]
     fn lyricsfile_round_trip_and_old_lrc_upgrade() {
         let dir = tempfile::tempdir().unwrap();
         let cache = LyricsCache::new(dir.path());
@@ -619,6 +661,7 @@ mod tests {
         let old = cache.read(&key(2)).unwrap();
         assert_eq!(old.found, Found::Synced("[00:01] Old".into()));
         assert!(!old.stands(2));
+        assert!(cache.needs_lyricsfile(&key(2), 2));
         let plain = Found::Lyricsfile(
             serde_json::from_value(serde_json::json!({
                 "version":"1.0","metadata":{"title":"A","artist":"B"},"plain":"Words"
@@ -626,6 +669,8 @@ mod tests {
             .unwrap(),
         );
         for (track, expected) in [(key(2), old.found), (key(1), answer)] {
+            assert!(!cache.write_bulk(&track, &plain, 2000).unwrap());
+            assert_eq!(cache.read(&track).unwrap().found, expected);
             for force in [false, true] {
                 assert!(cache.update(&track, &plain, 2000, force).unwrap());
                 let kept = cache.read(&track).unwrap();

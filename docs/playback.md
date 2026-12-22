@@ -155,7 +155,7 @@ each animation's frame rate by name. Press `:` in the main window, type the comm
 | `spectrum` | The spectrum in the player bar | 60 |
 | `visual` | The visual behind the full-screen lyrics | 60, or 30 for the Aurora background on battery in Auto mode |
 | `marquee` | A long title scrolling while hovered or under the keyboard cursor | 60 fps, or every other refresh on a display at 144 Hz or higher |
-| `markers` | The playing track's bars in the grid and the queue, the search popup's equalizer, the menu bar or tray panel's spectrum | 30 |
+| `markers` | The playing track's bars, the glow around Play, the search popup's equalizer and the menu bar or tray panel's spectrum | 30 |
 | `gap` | The dots of an instrumental gap in the lyrics | 15 |
 
 `:fps spectrum vsync` draws the spectrum on every refresh of the display, `:fps marquee 30` scrolls titles at 30
@@ -163,8 +163,11 @@ frames a second, `:fps marquee default` goes back to honeyamp's rate. `:fps` alo
 choices are kept. Transitions (a panel opening, a cover fading in, the lyrics gliding to the next line) are not on the list:
 they always draw on every refresh while the window is in front.
 
+The playing track's bars and the Play glow update at most 30 times a second, even in full mode with `:fps markers vsync`.
+Lower settings such as `:fps markers 15` slow both down.
+
 The default `power = "auto"` under [`[appearance]`](configuration.md#appearance) follows the system's power settings.
-On battery, Auto caps the playing markers at 30 frames a second. Aurora also runs at 30 on battery unless
+On battery, Auto caps the other markers at 30 frames a second. Aurora runs at 30 on battery unless
 you set a rate with `:fps visual`, for example `:fps visual 60`. Use `:fps visual default` to restore automatic switching.
 Other animations keep their usual rates.
 Auto switches to saver mode when macOS Low Power Mode or the Linux

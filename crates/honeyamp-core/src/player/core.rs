@@ -2282,7 +2282,6 @@ impl Core {
     fn cache_setup(&self) -> CacheSetup {
         CacheSetup {
             catalog: self.catalog.clone(),
-            local_lyrics: self.lyrics.clone(),
             cache_dir: self.cache_dir.clone(),
             waveform_dir: self.waveform_dir.clone(),
             buckets: self.waveform_buckets,

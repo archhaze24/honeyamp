@@ -176,6 +176,7 @@ fn pointer(state: &Entity<Feedback>, event: Pointer, cx: &mut App) {
 /// behind the cached player bar without rebuilding the controls on each beat.
 #[derive(Default)]
 pub(super) struct PlayGlow {
+    tick: power::PlayingTick,
     disc: Cell<Option<(gpui::Bounds<gpui::Pixels>, Rgba)>>,
     last: Cell<Option<Time>>,
     level: Cell<f32>,
@@ -199,13 +200,13 @@ impl PlayGlow {
                     glow.level.set(0.0);
                     return;
                 };
-                let now = clock.now();
-                let dt = glow.last.replace(Some(now)).map_or(0.0, |last| now.since(last).min(0.1));
-                let levels = spectrum::levels(window, cx, "play glow", power::Pace::Marker);
-                let bass = levels.bands[..3].iter().sum::<f32>() / 3.0 * levels.live;
-                let level = follow_bass(glow.level.get(), bass * bass, dt);
-                glow.level.set(level);
-                tint.a *= 0.30 * level;
+                if let Some(levels) = spectrum::playing_levels(window, cx, "play glow", &glow.tick) {
+                    let now = clock.now();
+                    let dt = glow.last.replace(Some(now)).map_or(0.0, |last| now.since(last).min(0.1));
+                    let bass = levels.bands[..3].iter().sum::<f32>() / 3.0 * levels.live;
+                    glow.level.set(follow_bass(glow.level.get(), bass * bass, dt));
+                }
+                tint.a *= 0.30 * glow.level.get();
                 let radius = gpui::Corners::all(bounds.size.width / 2.0);
                 window.paint_drop_shadows(bounds, radius, &theme::glow(tint, 30.0, -2.0));
             },
