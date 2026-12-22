@@ -1303,6 +1303,7 @@ impl Render for LyricsScreen {
         let elapsed_color = if pointer.is_some() { palette.accent_soft } else { palette.text };
         let row = div()
             .h(px(ROW_HEIGHT))
+            .opacity(self.flight.controls.get().unwrap_or(1.0))
             .flex_none()
             .flex()
             .items_center()

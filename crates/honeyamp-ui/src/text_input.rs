@@ -344,6 +344,13 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Opens a value for replacement before the field's first paint.
+    pub fn set_selected_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_text(text, window, cx);
+        self.selected_range.start = 0;
+        window.notify_text_selection_changed(&self.focus_handle);
+    }
+
     /// Replaces what the field shows while it is empty.
     pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
         let placeholder = placeholder.into();

@@ -7,7 +7,7 @@ use honeyamp_i18n::tr;
 use honeyamp_ui::{
     controls::hover_surface,
     motion::{Clock, Motion, Tween},
-    text_input::{SelectAll, TextInput, TextInputEvent},
+    text_input::{TextInput, TextInputEvent},
     theme::{Frame, radius},
     tint::Palette,
 };
@@ -175,13 +175,7 @@ impl MainWindow {
             closing: false,
         };
         if let Kind::Rename(list) = &dialog.kind {
-            dialog.input.update(cx, |input, cx| input.set_text(&list.name, window, cx));
-            let handle = dialog.input.read(cx).focus_handle(cx);
-            window.on_next_frame(move |window, cx| {
-                if handle.is_focused(window) {
-                    handle.dispatch_action(&SelectAll, window, cx);
-                }
-            });
+            dialog.input.update(cx, |input, cx| input.set_selected_text(&list.name, window, cx));
         }
         let first = match dialog.kind {
             Kind::Delete(_) => Focus::Cancel,

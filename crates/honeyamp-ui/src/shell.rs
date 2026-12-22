@@ -545,9 +545,19 @@ impl Obscured {
 pub(crate) struct CoverFlight {
     pub bar: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
     pub progress: Rc<Cell<Option<f32>>>,
+    pub controls: Rc<Cell<Option<f32>>>,
 }
 
 impl CoverFlight {
+    // Both layouts paint transport controls in the same strip at different
+    // positions. Hand them over at the midpoint, even without a flying cover.
+    fn controls_at(shown: f32) -> (f32, f32) {
+        let bar = (1.0 - 2.0 * shown).max(0.0);
+        // The entire lyrics screen is already multiplied by shown.
+        let screen = if shown > 0.5 { (2.0 * shown - 1.0) / shown } else { 0.0 };
+        (bar, screen)
+    }
+
     fn motion(from: f32, target: f32) -> Motion {
         Motion { seconds: 0.36 * (target - from).abs(), ..Motion::SIDEBAR_FADE }
     }
@@ -1367,15 +1377,16 @@ impl Render for Shell {
 
         let overlay_shown = self.overlay_shown.value(now);
         let overlay = self.overlay.clone().filter(|_| lyrics_swipe.is_none() && overlay_shown > 0.0);
-        let flying = self.shared_cover.as_ref().is_some_and(|(screen, flight)| {
-            let active =
-                overlay.as_ref() == Some(screen) && overlay_shown < 1.0 && flight.enabled(width, reduce_motion);
-            flight.progress.set(active.then_some(overlay_shown));
+        let switching = self.shared_cover.as_ref().is_some_and(|(screen, flight)| {
+            let active = overlay.as_ref() == Some(screen) && overlay_shown < 1.0;
+            flight.controls.set(active.then(|| CoverFlight::controls_at(overlay_shown).1));
+            flight.progress.set((active && flight.enabled(width, reduce_motion)).then_some(overlay_shown));
             active
         });
-        // A cached bar would keep painting the small cover while it travels.
+        let flying = self.shared_cover.as_ref().is_some_and(|(_, flight)| flight.progress.get().is_some());
+        // Cached content would keep its old opacity and the small cover.
         let bottom = self.slots.bottom.clone();
-        let bottom = if flying {
+        let bottom = if switching {
             bottom.into_any_element()
         } else {
             bottom.cached(StyleRefinement::default().size_full()).into_any_element()
@@ -1387,6 +1398,7 @@ impl Render for Shell {
                 .bg(palette.glass_dense)
                 .border_1()
                 .border_color(palette.line)
+                .when(switching, |bar| bar.opacity(CoverFlight::controls_at(overlay_shown).0))
                 .children(self.bottom_underlay.as_ref().map(|build| build()))
                 .child(bottom)
                 .children(self.bottom_overlay.as_ref().map(|build| build())),
@@ -1478,6 +1490,16 @@ impl Render for Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overlay_never_paints_two_transport_rows() {
+        for i in 0..=100 {
+            let shown = i as f32 / 100.0;
+            let (bar, screen) = CoverFlight::controls_at(shown);
+            assert!(bar == 0.0 || screen == 0.0);
+            assert!((bar + screen * shown - (1.0 - 2.0 * shown).abs()).abs() < 0.00001);
+        }
+    }
 
     #[test]
     fn cover_flight_needs_a_measured_bar_cover_and_room_to_move() {

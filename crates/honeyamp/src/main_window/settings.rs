@@ -14,7 +14,7 @@ use honeyamp_core::config::{Config, PreferenceKind, SettingEdit, SettingValue};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Time};
-use honeyamp_ui::text_input::{SelectAll, TextInput, TextInputEvent};
+use honeyamp_ui::text_input::{TextInput, TextInputEvent};
 
 use super::{MainWindow, popup_motion::PopupMotion};
 use plugins::Review;
@@ -521,14 +521,9 @@ impl Settings {
     }
 
     fn edit_input(&self, value: &str, window: &mut Window, cx: &mut Context<MainWindow>) {
-        self.input.update(cx, |input, cx| input.set_text(value, window, cx));
+        self.input.update(cx, |input, cx| input.set_selected_text(value, window, cx));
         let focus = self.input.read(cx).focus_handle(cx);
         window.focus(&focus, cx);
-        window.on_next_frame(move |window, cx| {
-            if focus.is_focused(window) {
-                focus.dispatch_action(&SelectAll, window, cx);
-            }
-        });
     }
 
     fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<MainWindow>) -> Option<Action> {

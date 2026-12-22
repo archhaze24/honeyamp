@@ -1296,6 +1296,9 @@ impl MainWindow {
         state.motion.align_while_sliding(match layer {
             1 => menu_opacity < 1.0,
             2 => dialog_opacity < 1.0,
+            // The input already animates its width. A second spring would leave
+            // the selected value outside the focus ring while the field opens.
+            _ if state.focus == Focus::Edit => true,
             _ => amount < 1.0 || state.closing.is_some() || (offset != 0.0 && state.focus == Focus::Row),
         });
         if incoming >= 1.0 {

@@ -295,8 +295,8 @@ struct Core {
     carried: Option<Listening>,
     /// Where the next track the engine starts begins, after a start mid-track.
     start_position: Option<(EntryId, Duration)>,
-    // Restoring a paused stream must not contact the service before Play.
-    deferred_stream: Option<(EntryId, Duration)>,
+    // Paused streams and cached tracks on disconnected drives have no decoder yet.
+    deferred_start: Option<(EntryId, Duration)>,
     /// The gain last given to the engine for the current entry.
     current_gain: Option<(EntryId, f32)>,
     /// Whether the engine started any track since the last start.
@@ -500,7 +500,7 @@ impl Core {
             listening: None,
             carried: None,
             start_position: None,
-            deferred_stream: None,
+            deferred_start: None,
             current_gain: None,
             heard_since_start: false,
             start_generation: 0,
@@ -1359,7 +1359,7 @@ impl Core {
 
     /// The position in the track shown as playing, when the engine plays it.
     fn deferred_position(&self) -> Option<Duration> {
-        self.deferred_stream.filter(|(entry, _)| Some(*entry) == self.shown_entry()).map(|(_, at)| at)
+        self.deferred_start.filter(|(entry, _)| Some(*entry) == self.shown_entry()).map(|(_, at)| at)
     }
 
     fn position(&self) -> Option<Duration> {
@@ -1492,17 +1492,19 @@ impl Core {
         // A new connection to a sequential stream always starts at byte zero.
         let position = if self.sequential() { Duration::ZERO } else { position };
         let entry = self.queue.entry_id(index);
-        if self
-            .queue
-            .track(index)
-            .and_then(|t| t.remote.as_ref())
-            .is_some_and(|item| paused || !self.stream_enabled(item))
-        {
+        let track = self.queue.track(index);
+        // A warm catalog can name a whole queue on a disconnected drive.
+        // Opening it would skip every entry on decoder errors and save the end.
+        let offline = track.is_some_and(|t| t.remote.is_none() && !self.catalog.is_reachable(&t.path))
+            && (paused || self.deferred_position().is_some());
+        if offline || track.and_then(|t| t.remote.as_ref()).is_some_and(|item| paused || !self.stream_enabled(item)) {
             self.stop_engine();
-            self.deferred_stream = entry.map(|e| (e, position));
+            self.deferred_start = entry.map(|e| (e, position));
             self.queue_changed();
             self.publish_lyrics();
-            if !paused {
+            if offline {
+                self.notice(tr("player-saved-tracks-unavailable").into());
+            } else if !paused {
                 self.error(
                     tr(if self.network.is_on() { "plugins-stream-unavailable" } else { "plugins-source-offline" })
                         .into(),
@@ -1510,7 +1512,7 @@ impl Core {
             }
             return;
         }
-        self.deferred_stream = None;
+        self.deferred_start = None;
         self.streams.get_mut().clear();
         let gains = self.gains.get_mut();
         if !self.engine_active {
@@ -1549,14 +1551,14 @@ impl Core {
     fn suspend_stream(&mut self) {
         let saved = self.shown_entry().zip(if self.sequential() { Some(Duration::ZERO) } else { self.position() });
         self.stop_engine();
-        self.deferred_stream = saved;
+        self.deferred_start = saved;
         self.session_dirty = true;
     }
 
     fn stop_engine(&mut self) {
         self.preload.cancel();
         self.close_stream(StreamPhase::Stopped);
-        self.deferred_stream = None;
+        self.deferred_start = None;
         self.streams.get_mut().clear();
         if self.engine_active {
             self.engine.stop();

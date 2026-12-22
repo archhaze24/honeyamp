@@ -22,6 +22,14 @@ struct RowFrame {
     alpha: f32,
 }
 
+impl RowFrame {
+    fn captured(block: u64, y: f32, alpha: f32) -> Option<Self> {
+        // A second layout change can interrupt Undo before an inserted row
+        // has room. It still has no painted origin to interpolate from.
+        (alpha > 0.0).then_some(Self { block, y, alpha })
+    }
+}
+
 impl Reflow {
     pub(super) fn measure(&mut self, albums: &[QueueAlbum], geometry: &Geometry, clock: &Clock) {
         self.travel = 0.0..0.0;
@@ -90,6 +98,13 @@ fn interpolate(start: f32, end: f32, t: f32) -> f32 {
 // Leave space for the neighbours to slide away before revealing the moved item.
 fn appear(t: f32) -> f32 {
     ((t - 0.86) / 0.14).clamp(0.0, 1.0)
+}
+
+// Undo can insert several tracks above rows that still occupy their slots.
+// Wait for the sliding text to clear, including for large restored ranges.
+fn inserted_alpha(growth: f32, row_height: f32, t: f32) -> f32 {
+    let remaining = growth * (1.0 - t);
+    (1.0 - remaining / (row_height * 0.25)).clamp(0.0, 1.0)
 }
 
 impl QueueView {
@@ -186,7 +201,11 @@ impl QueueView {
             return (target, appear(t));
         }
         let Some(old) = flow.rows.get(&id).filter(|old| old.block == album.id) else {
-            return (target, 1.0);
+            // Opening a folded block already clips rows at its moving edge.
+            let alpha = flow.blocks.get(&album.id).filter(|old| old.fold == 0.0).map_or(1.0, |old| {
+                inserted_alpha(self.geometry.height_of(block) - old.height, self.geometry.row_heights[block], t)
+            });
+            return (target, alpha);
         };
         (interpolate(old.y, target, t), interpolate(old.alpha, 1.0, t))
     }
@@ -225,7 +244,9 @@ impl QueueView {
                 cover_window::moving_rows(&self.geometry, block, frame.top - scroll, self.viewport, album.tracks.len())
             {
                 let (y, alpha) = self.row_frame(block, row, now);
-                rows.insert(album.tracks[row].id, RowFrame { block: album.id, y, alpha });
+                if let Some(frame) = RowFrame::captured(album.id, y, alpha) {
+                    rows.insert(album.tracks[row].id, frame);
+                }
             }
         }
         self.reflow = Some(Reflow {
@@ -257,6 +278,33 @@ impl QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn recapturing_an_undo_keeps_occluded_tracks_hidden() {
+        let growth = ROW * 2.0;
+        let halfway = inserted_alpha(growth, ROW, 0.5);
+        assert!(RowFrame::captured(1, ROW, halfway).is_none());
+        let remaining = growth * 0.5;
+        assert_eq!(inserted_alpha(remaining, ROW, 0.5), 0.0);
+        let visible = inserted_alpha(remaining, ROW, 0.875);
+        assert_eq!(RowFrame::captured(1, ROW, visible).unwrap().alpha, 0.5);
+    }
+
+    #[test]
+    fn restored_tracks_wait_for_room_even_when_undo_inserts_a_range() {
+        for rows in [1.0, 2.0, 16.0, 500.0] {
+            for step in 0..=100 {
+                let t = step as f32 / 100.0;
+                let alpha = inserted_alpha(rows * ROW, ROW, t);
+                if rows * (1.0 - t) >= 0.25 {
+                    assert_eq!(alpha, 0.0);
+                }
+            }
+            assert_eq!(inserted_alpha(rows * ROW, ROW, 1.0), 1.0);
+        }
+        assert_eq!(inserted_alpha(0.0, ROW, 0.0), 1.0);
+        assert_eq!(inserted_alpha(-ROW, ROW, 0.0), 1.0);
+    }
+
     #[test]
     fn reflow_candidates_include_every_visible_frame_during_an_anchored_fold() {
         let geometry =

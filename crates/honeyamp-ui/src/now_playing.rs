@@ -29,7 +29,7 @@ use crate::{
     images::ImageStore,
     lyrics::{LyricsStyle, lyrics_note},
     marquee::{marquee, marquee_when},
-    motion::{Clock, Easing, Motion, Time},
+    motion::{Clock, Easing, Motion, Time, Tween},
     sized::sized,
     theme::{self, TextSize, Theme, radius, size, text},
     tint::{CoverColors, Palette, placeholder},
@@ -516,6 +516,55 @@ struct LayoutState {
     /// The layout drawn before the change.
     from: Shape,
     since: Time,
+    credit: Credit,
+}
+
+struct Credit {
+    label: Option<Swap<SharedString>>,
+    shown: Tween,
+}
+
+impl Credit {
+    fn new() -> Self {
+        Self { label: None, shown: Tween::fixed(0.0) }
+    }
+
+    fn update(&mut self, label: Option<&SharedString>, now: Time, clock: &Clock) -> bool {
+        let target = f32::from(label.is_some());
+        if self.shown.target() != target {
+            let from = self.shown.value(now);
+            let motion = Motion { seconds: 0.32 * (target - from).abs(), easing: Easing::Linear, moves: false };
+            self.shown = clock.tween_at(now, from, target, motion);
+        }
+        if let Some(text) = label {
+            match &mut self.label {
+                Some(swap) => swap.set(text.clone(), PartialEq::eq, clock),
+                None => self.label = Some(Swap::new(text.clone())),
+            }
+        } else if self.shown.done(now) {
+            self.label = None;
+        }
+        !self.shown.done(now) || self.label.as_ref().is_some_and(|swap| swap.is_animating(now))
+    }
+
+    fn frame(&mut self, now: Time, reduced: bool) -> Option<(SharedString, f32, f32)> {
+        let swap = self.label.as_mut()?;
+        // Reserve the footer before fading in the label. Reverse both phases
+        // together so a source change mid-transition cannot clip the text.
+        let amount = self.shown.value(now);
+        let space = if reduced { 1.0 } else { Easing::InOutCubic.apply(amount / 0.35) };
+        let alpha = Easing::InOutCubic.apply((amount - 0.35) / 0.65);
+        if !swap.is_animating(now) {
+            return Some((swap.current().clone(), alpha, space));
+        }
+        let frame = swap.frame(now);
+        let text = frame.first();
+        Some((
+            text.map_or_else(SharedString::default, |text| text.value.clone()),
+            text.map_or(0.0, |text| text.opacity * alpha),
+            space,
+        ))
+    }
 }
 
 impl LayoutState {
@@ -708,15 +757,21 @@ impl RenderOnce for NowPlaying {
                 shape: wanted,
                 from: wanted,
                 since: Time(f64::MIN),
+                credit: Credit::new(),
             });
-            let (shape, arrival) = state.update(cx, |state, _| {
+            let ((shape, arrival), credit, changing) = state.update(cx, |state, cx| {
                 if state.shape != wanted {
                     state.from = state.drawn(now).0;
                     state.shape = wanted;
                     state.since = now;
                 }
-                state.drawn(now)
+                let clock = Clock::global(cx);
+                let changing = state.credit.update(self.credit.as_ref(), now, clock);
+                (state.drawn(now), state.credit.frame(now, clock.reduce_motion()), changing)
             });
+            if changing {
+                crate::debug::animate(window, cx, "lyrics credit");
+            }
             if arrival < 1.0 {
                 crate::debug::animate(window, cx, "left panel layout");
             }
@@ -746,17 +801,19 @@ impl RenderOnce for NowPlaying {
                             .flex_col()
                             .overflow_hidden()
                             .child(div().flex_1().min_h_0().overflow_hidden().child(view))
-                            .when_some(self.credit.clone(), |area, credit| {
+                            .when_some(credit.clone(), |area, (credit, alpha, space)| {
                                 area.child(
                                     div()
                                         .flex_none()
+                                        .h(px(22.0 * space))
+                                        .overflow_hidden()
                                         .px(px(12.0))
-                                        .py(px(4.0))
+                                        .pt(px(4.0 * space))
                                         .text_right()
                                         .truncate()
                                         .text_size(px(10.0))
                                         .line_height(px(14.0))
-                                        .text_color(palette.white(0.3))
+                                        .text_color(palette.white(0.3 * alpha))
                                         .child(credit),
                                 )
                             }),
@@ -1075,6 +1132,28 @@ fn track_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reversing_a_credit_fade_keeps_the_label_until_it_is_invisible() {
+        let clock = Clock::new();
+        let mut credit = Credit::new();
+        let label = SharedString::from("LRCLIB");
+        assert!(credit.update(Some(&label), Time(0.0), &clock));
+        let mid = Time(0.21);
+        let before = credit.frame(mid, false).unwrap();
+        assert!(before.1 > 0.0 && before.1 < 1.0);
+        assert!(credit.update(None, mid, &clock));
+        assert_eq!(credit.frame(mid, false).unwrap(), before);
+        for i in 0..21 {
+            let now = mid.after(i as f32 * 0.01);
+            let (text, alpha, space) = credit.frame(now, false).unwrap();
+            assert_eq!(text, label);
+            assert!(alpha == 0.0 || space == 1.0);
+            assert_eq!(credit.frame(now, true).unwrap().2, 1.0);
+        }
+        assert!(!credit.update(None, Time(0.5), &clock));
+        assert!(credit.frame(Time(0.5), false).is_none());
+    }
 
     #[test]
     fn the_layout_follows_the_room() {

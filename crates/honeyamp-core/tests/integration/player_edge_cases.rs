@@ -831,6 +831,44 @@ fn play_next_at_a_track_boundary_plays_every_track_once() {
 }
 
 #[test]
+fn cached_session_keeps_its_position_while_the_drive_is_away() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 750);
+    let saved = h.player.position().expect("playing").1;
+    assert!(!saved.is_zero());
+    h.player.shutdown();
+
+    let away = |path: &Path| path.with_extension("away");
+    for root in [&fixture.flac_root, &fixture.opus_root] {
+        fs::rename(root, away(root)).unwrap();
+    }
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("offline scan", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+    h.player.command(Command::Play).unwrap();
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert_eq!(h.now(), Some("Alpha 1"));
+    assert_eq!(h.player.position().unwrap().1, saved);
+    assert_eq!(failures(&h), 0);
+
+    for root in [&fixture.flac_root, &fixture.opus_root] {
+        fs::rename(away(root), root).unwrap();
+    }
+    h.events.clear();
+    h.player.send(Request::Rescan);
+    h.wait("drive restored", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
+    assert_eq!(h.state.playback, Playback::Paused);
+    h.player.command(Command::Play).unwrap();
+    audio.advance(&mut h, 100);
+    assert_eq!(h.now(), Some("Alpha 1"));
+    assert_eq!(h.player.position().unwrap().1, saved + Duration::from_millis(100));
+}
+
+#[test]
 fn a_session_whose_tracks_are_missing_is_kept_until_they_are_back() {
     require_encoders!();
     let fixture = Fixture::new(3_000);

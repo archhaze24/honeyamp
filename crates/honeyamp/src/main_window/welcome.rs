@@ -438,7 +438,7 @@ impl MainWindow {
             if picker.editor.is_some() {
                 match stroke.key {
                     Key::Escape | Key::Enter if repeat => return true,
-                    Key::Enter if picker.choices.is_empty() => return true,
+                    Key::Enter | Key::Up | Key::Down | Key::Tab if picker.choices.is_empty() => return true,
                     Key::Escape | Key::Enter | Key::Up | Key::Down | Key::Tab => picker.blur(window, cx),
                     _ => return false,
                 }
