@@ -735,7 +735,7 @@
       "trigger": "The user presses ( or ). Full screen also accepts k and j.",
       "state": "Timed lyrics in the pane or full screen.",
       "response": "The ) key advances. The ( key restarts the line or goes back within its first 1.5 seconds. The fill fades where it stopped.",
-      "check": "Intros and breaks count as lines. After an inferred break, the next step lands on the returning vocal. Backward seeking stops at the song's start.",
+      "check": "Intros and breaks count as lines. The next step lands on the corrected vocal start after an intro or break. Backward seeking stops at the song's start.",
       "keys": "j · k · ( · )",
       "commands": [
         "seek-line"
@@ -773,9 +773,9 @@
       "trigger": "Lyrics contain a blank line, ♪ or a gap of at least five seconds between Lyricsfile parts.",
       "state": "Timed lyrics.",
       "response": "After the last voice ends, three dots light up in sequence. The next line replaces them.",
-      "check": "After a stretched final word finishes filling, the line stays lit for one second before an inferred break. The dots count down to the next vocal or the end of the track. A blank line prevents a second countdown.",
+      "check": "If the opening word has no end and the second starts at least ten seconds later, the dots count down to two seconds before the second word. After a stretched final word fills, the line stays lit for one second before an inferred break. The dots count down to the next vocal or the end of the track. A blank line prevents a second countdown.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L323",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L325",
       "clips": [
         "lyricsfile-gap.gif",
         "focus-full-gap.gif"
@@ -1057,7 +1057,7 @@
       "response": "Timed lyrics stay available. Otherwise plain text appears or Instrumental fades in. The LRCLIB label fades out.",
       "check": "Neither normal nor forced fetches may replace a timed cache entry with untimed data. When both arrive together, timed LRC wins over untimed Lyricsfile.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L385",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L403",
       "clips": [
         "lyricsfile-fallback.gif",
         "replay-instrumental.gif"

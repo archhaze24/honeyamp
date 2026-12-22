@@ -255,6 +255,8 @@ pub(crate) fn apply_user_offset(time_ms: u32, offset_ms: i64) -> Duration {
     Duration::from_millis(u64::try_from(shifted).unwrap_or(0))
 }
 
+const LONG_SWEEP_MS: u32 = 2000;
+
 fn display_words(line: &crate::net::lrclib::Line, end: u32, offset: i64) -> Vec<LyricWord> {
     let Some(first) = line.words.first() else { return Vec::new() };
     let text = &line.timing.text;
@@ -310,7 +312,7 @@ fn display_words(line: &crate::net::lrclib::Line, end: u32, offset: i64) -> Vec<
             (Some(_), false) => u32::MAX,
         };
         if stop.saturating_sub(start) >= limit {
-            stop = start.saturating_add(2000);
+            stop = start.saturating_add(LONG_SWEEP_MS);
         }
         words.push(LyricWord { until, start: shift(start), end: shift(stop) });
     }
@@ -321,6 +323,22 @@ fn display_words(line: &crate::net::lrclib::Line, end: u32, offset: i64) -> Vec<
 // between that word and the next line's first word. Only infer a return
 // when consecutive voices do not overlap and both word ends are missing.
 fn restore_breaks(lines: &mut [LyricLine], file: &Lyricsfile) {
+    // An opening word can inherit the entire intro. Keep its capped sweep
+    // immediately before the second onset, leaving explicit holds alone.
+    if let Some(i) = lines.iter().position(|line| !line.text.trim().is_empty()) {
+        let (opening, rest) = lines.split_at_mut(i + 1);
+        let line = &mut opening[i];
+        if let [first, second, ..] = &mut line.words[..]
+            && first.start == line.time
+            && file.lines[i].words[0].end_ms.is_none()
+            && second.start.saturating_sub(first.start) >= Duration::from_secs(10)
+            && rest.first().is_none_or(|next| second.start <= next.time)
+        {
+            first.start = second.start - Duration::from_millis(u64::from(LONG_SWEEP_MS));
+            first.end = second.start;
+            line.time = first.start;
+        }
+    }
     for (i, source) in file.lines.iter().enumerate() {
         let (before, after) = lines.split_at_mut(i + 1);
         let line = &mut before[i];
@@ -476,6 +494,30 @@ mod tests {
         assert_eq!(words[0].end, Duration::from_millis(4500));
         assert_eq!(words[1].end, Duration::from_millis(29500));
         assert_eq!(words[2].end, Duration::from_millis(31500));
+    }
+
+    #[test]
+    fn a_stretched_opening_word_follows_the_intro() {
+        let mut file: Lyricsfile = serde_json::from_value(serde_json::json!({
+            "version":"1.0","metadata":{"title":"A","artist":"B"},
+            "lines":[{"text":"ab","start_ms":700,"end_ms":74000,
+                "words":[{"text":"a","start_ms":700},{"text":"b","start_ms":72000}]}]
+        }))
+        .unwrap();
+        let key = "h:00000000000000000000000000000000".parse().unwrap();
+        let show = |f: &Lyricsfile| CurrentLyrics::from_file(EntryId(1), key, f, 100, false);
+        let ms = Duration::from_millis;
+        let lyrics = show(&file);
+        assert_eq!(lyrics.line_at(ms(70099)), None);
+        assert_eq!(lyrics.lines[0].time, ms(70100));
+        assert_eq!(lyrics.lines[0].words[0].start, ms(70100));
+        assert_eq!(lyrics.lines[0].words[0].end, ms(72100));
+        assert_eq!(lyrics.lines[0].words[1].start, ms(72100));
+        file.lines[0].words[0].end_ms = Some(1700);
+        assert_eq!(show(&file).lines[0].time, ms(800));
+        file.lines[0].words[0].end_ms = None;
+        file.lines[0].words[1].start_ms = 2700;
+        assert_eq!(show(&file).lines[0].time, ms(800));
     }
 
     #[test]
