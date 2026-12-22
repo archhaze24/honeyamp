@@ -566,7 +566,7 @@ pub(super) struct Model {
     /// places, and where those on screen were before.
     pub reflow: Tween,
     reflow_from: HashMap<usize, Place>,
-    filtering_tiles: bool,
+    pub(super) filtering_tiles: bool,
     /// Width at which the old columns were captured, before the panel settled.
     reflow_width: f32,
 

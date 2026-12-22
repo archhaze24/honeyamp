@@ -72,12 +72,13 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - The cover in the player bar highlights on hover. Click it to open or close full-screen lyrics.
 - Editing or closing a `:dig` query stops the previous album search and skips any remaining cover loads.
 - In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items.
-- When you filter local albums or playlists, nearby covers slide into place without covering other titles. The alphabet strip fades out when the results fit under one letter. In a music service's list, new matches fade in as more results arrive.
+- When you filter local albums or playlists, covers slide into place without covering other titles or side panels. Press Enter and the full outline of the selected cover stays visible. Clearing the filter immediately highlights the right letter in the alphabet strip.
+- In a music service's list, new matches fade in as more results arrive.
 - When you open another album in the same row, its cover and title fade in together.
 - Plugin catalog buttons keep their width while the catalog updates.
 - In open playlists, tracks slide into place when you add or remove a song.
 - The keyboard highlight moves between lyric lines, track links and rows in the list of marked tracks and albums. In music services, artist links and search tabs change color gradually on hover.
-- On a music service's track page, the keyboard highlight moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the queue.
+- On a music service's track page, the keyboard highlight moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the end of the queue.
 - When you sign in with a code, the waveform stays in place. The Enter hint moves to **Open in browser** as soon as you copy the code, and the button fades to yellow.
 - New profiles use Aurora, an animated background behind full-screen lyrics. Existing profiles keep their background. On battery, Auto power mode runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.

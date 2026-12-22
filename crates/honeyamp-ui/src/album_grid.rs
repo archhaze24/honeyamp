@@ -573,6 +573,15 @@ const RING_BLUR: f32 = 22.0;
 /// How much the ring grows at the height of its pulse after a jump, as a share of
 /// its side.
 const PULSE_GROWTH: f32 = 0.06;
+
+/// Near a grid edge, thicken the stroke inward instead of losing it under the clip.
+/// Scale the whole pulse so it never stalls halfway through the expansion.
+fn ring_pulse_size(side: f32, clearance: f32, pulse: f32) -> (f32, f32) {
+    let peak = side * PULSE_GROWTH / 2.0;
+    let growth = peak.min((clearance - 1.0).max(0.0));
+    (pulse * growth, RING_WIDTH + pulse * (peak - growth).min(1.5))
+}
+
 /// Seconds before the first track line of an opening panel appears, the delay
 /// between lines, and how long a line takes to appear.
 const LINES_DELAY: f32 = 0.06;
@@ -1895,14 +1904,16 @@ impl AlbumGrid {
                 // After a jump the ring swells a little and glows once, where the
                 // cursor landed; with reduced motion it only brightens.
                 let pulse = model.ring_pulse(now);
-                let grow = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse * side * PULSE_GROWTH / 2.0 };
+                let clearance = top.min(height - top - side).min(left).min(width - left - side);
+                let motion = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse };
+                let (grow, stroke) = ring_pulse_size(side, clearance, motion);
                 let visible = (if on_tile { 1.0 } else { 0.55 } + 0.45 * pulse).min(1.0) * shown;
                 content.push(
                     canvas(
                         |_, _, _| (),
                         move |bounds, _, window, _| {
                             let glow = (0.3 + 0.35 * pulse) * visible;
-                            let ring = cursor::Shape::ring(bounds, ring_radius + grow, RING_WIDTH, visible, glow);
+                            let ring = cursor::Shape::ring(bounds, ring_radius + grow, stroke, visible, glow);
                             let border = Rgba { a: visible, ..palette.text };
                             ring.paint_with_border(window, border, RING_BLUR + 12. * pulse);
                         },
@@ -2029,11 +2040,19 @@ impl AlbumGrid {
             .font_family(frame.font.clone())
             .text_color(palette.text)
             .children(content);
-        // Only a horizontal view swipe moves content outside the grid.
+        // A filter can bring a whole row in from beyond either side. Clip
+        // its artwork, captions and cursor together, leaving idle shadows free.
+        let filtering = model.filtering_tiles && !model.reflow.done(now);
+        // The left panel ends one gap before the grid. The letter index
+        // starts directly at the right edge.
+        let gutter = if filtering && swipe == px(0.0) { theme::size::GAP } else { 0.0 };
         div()
-            .w(px(width))
+            .relative()
+            .left(px(-gutter))
+            .pl(px(gutter))
+            .w(px(width + gutter))
             .h(px(height))
-            .when(swipe != px(0.0), |grid| grid.overflow_hidden())
+            .when(filtering || swipe != px(0.0), |grid| grid.overflow_hidden())
             .child(content)
             .into_any_element()
     }
@@ -3506,7 +3525,24 @@ pub fn fallback_colors(index: usize) -> CoverColors {
 
 #[cfg(test)]
 mod tests {
-    use super::{AlbumKey, LINES_DELAY, PlaylistDrag, PlaylistPress, panel_opacity, playlist_drag_offset};
+    use super::{
+        AlbumKey, LINES_DELAY, PlaylistDrag, PlaylistPress, RING_GAP, RING_WIDTH, panel_opacity, playlist_drag_offset,
+        ring_pulse_size,
+    };
+
+    #[test]
+    fn landing_on_the_first_result_keeps_the_ring_inside_the_grid() {
+        for clearance in [0.0, 1.0, 2.5, 6.0, 20.0] {
+            for step in 0..=20 {
+                let pulse = step as f32 / 20.0;
+                let (grow, stroke) = ring_pulse_size(200.0, clearance, pulse);
+                assert!(grow <= clearance);
+                assert!(stroke < RING_WIDTH + RING_GAP);
+                assert_eq!(grow > 0.0 || stroke > RING_WIDTH, step > 0);
+            }
+        }
+        assert_eq!(ring_pulse_size(200.0, 20.0, 1.0), (6.0, RING_WIDTH));
+    }
 
     #[test]
     fn panel_controls_enter_the_hit_tree_on_the_first_visible_frame() {

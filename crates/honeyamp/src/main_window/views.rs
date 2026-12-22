@@ -554,8 +554,9 @@ impl LetterMark {
         self.top = top;
     }
 
-    /// Forgets the click, as when the entries change.
-    fn forget(&mut self) {
+    /// A new set of entries refers to the new grid, including its restored scroll position.
+    fn reset(&mut self, top: std::ops::Range<usize>) {
+        self.top = top;
         self.picked = None;
     }
 }
@@ -752,7 +753,7 @@ impl CenterView {
         self.view_shown.reveal_view(clock, now);
         // The next range event comes after the first frame of the new view.
         // Start its highlights at the restored row, with fresh slot animations.
-        self.mark = LetterMark { top: self.grid.read(cx).top_tiles(now), picked: None };
+        self.mark.reset(self.grid.read(cx).top_tiles(now));
         self.index_generation += 1;
         self.rail = LetterRail::new();
     }
@@ -770,10 +771,15 @@ impl CenterView {
     pub(crate) fn set_letters(&mut self, letters: Vec<(SharedString, usize)>, cx: &mut Context<Self>) {
         if self.letters != letters {
             let old = std::mem::replace(&mut self.letters, letters);
+            if old.len() <= 1 && self.letters.len() > 1 {
+                self.index_generation += 1;
+            }
             if old.len() > 1 && self.letters.len() <= 1 && self.rail.shown.target() > 0.0 {
                 self.rail.outgoing = old;
             }
-            self.mark.forget();
+            // The grid reports its visible range after painting. Waiting for
+            // that event would briefly mark # when the filter is cleared.
+            self.mark.reset(self.grid.read(cx).top_tiles(Clock::global(cx).now()));
             cx.notify();
         }
     }
@@ -1298,6 +1304,23 @@ mod tests {
     const K: usize = 4;
 
     #[test]
+    fn clearing_a_filter_marks_the_restored_row_before_the_first_range_event() {
+        let clock = Clock::new();
+        for delay in [0.04, 1.0] {
+            let mut rail = LetterRail::new();
+            let mut mark = LetterMark::default();
+            mark.pick(1, Time(0.0));
+            rail.update(true, mark.current(&STARTS), &clock, Time(0.0));
+            rail.update(false, None, &clock, Time(1.0));
+            mark.reset(0..0);
+            let now = Time(1.0 + delay);
+            mark.reset(27..36);
+            rail.update(true, mark.current(&STARTS), &clock, now);
+            assert_eq!(rail.current, Some(K));
+        }
+    }
+
+    #[test]
     fn the_letter_of_the_first_tile_of_the_top_row_is_marked() {
         let mut mark = LetterMark::default();
         assert_eq!(mark.current(&STARTS), Some(0));
@@ -1334,7 +1357,7 @@ mod tests {
         mark.follow(9..18, &STARTS, Time(1.0).after(PICK_HOLD + 0.1));
         assert_eq!(mark.current(&STARTS), Some(1));
         mark.pick(5, Time(10.0));
-        mark.forget();
+        mark.reset(9..18);
         assert_eq!(mark.current(&STARTS), Some(1));
         // An entry that is gone is not marked.
         mark.pick(40, Time(11.0));
