@@ -225,6 +225,7 @@
       "trigger": "The user opens About from the window menu or enters `:about`.",
       "state": "⋯ menu or command palette.",
       "response": "A version card appears with a glowing logo.",
+      "motion": "The light behind the logo expands on a loud entrance and fades gradually as the music quiets. Reduced motion keeps the card still.",
       "check": "Esc returns to the window.",
       "keys": ":about · Esc",
       "commands": [

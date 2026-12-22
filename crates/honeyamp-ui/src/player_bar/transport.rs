@@ -7,6 +7,7 @@ use gpui::{App, Div, Entity, MouseButton, PathBuilder, Rgba, Stateful, Window, c
 use super::PlayerBarEvent;
 use crate::{
     icon::{Icon, icon},
+    lyrics_visual::{Bands, MusicLight},
     motion::{Clock, Easing, Motion, Time, Tween},
     power, spectrum, theme,
     tint::{Palette, mix},
@@ -179,12 +180,7 @@ pub(super) struct PlayGlow {
     tick: power::PlayingTick,
     disc: Cell<Option<(gpui::Bounds<gpui::Pixels>, Rgba)>>,
     last: Cell<Option<Time>>,
-    level: Cell<f32>,
-}
-
-fn follow_bass(level: f32, bass: f32, dt: f32) -> f32 {
-    let seconds = if bass > level { 0.08 } else { 0.24 };
-    level + (bass - level) * (1.0 - (-dt / seconds).exp())
+    light: Cell<MusicLight>,
 }
 
 impl PlayGlow {
@@ -197,18 +193,18 @@ impl PlayGlow {
                 let Some((bounds, mut tint)) = glow.disc.get().filter(|_| !clock.reduce_motion() && !power::still(cx))
                 else {
                     glow.last.set(None);
-                    glow.level.set(0.0);
+                    glow.light.set(MusicLight::default());
                     return;
                 };
                 if let Some(levels) = spectrum::playing_levels(window, cx, "play glow", &glow.tick) {
                     let now = clock.now();
                     let dt = glow.last.replace(Some(now)).map_or(0.0, |last| now.since(last).min(0.1));
-                    let bass = levels.bands[..3].iter().sum::<f32>() / 3.0 * levels.live;
-                    glow.level.set(follow_bass(glow.level.get(), bass * bass, dt));
+                    glow.light.set(glow.light.get().follow(Bands::of(&levels), dt));
                 }
-                tint.a *= 0.30 * glow.level.get();
+                let light = glow.light.get().level;
+                tint.a *= 0.78 * light;
                 let radius = gpui::Corners::all(bounds.size.width / 2.0);
-                window.paint_drop_shadows(bounds, radius, &theme::glow(tint, 30.0, -2.0));
+                window.paint_drop_shadows(bounds, radius, &theme::glow(tint, 24.0 + 14.0 * light, -2.0 + 14.0 * light));
             },
         )
         .absolute()
@@ -304,11 +300,15 @@ mod tests {
 
     #[test]
     fn play_glow_swells_gradually_and_falls_more_slowly_at_any_frame_rate() {
-        let rise = follow_bass(0.0, 1.0, 1.0 / 30.0);
-        assert!(rise > 0.0 && rise < 0.4);
-        assert!(1.0 - follow_bass(1.0, 0.0, 1.0 / 30.0) < rise);
-        let half = follow_bass(0.0, 1.0, 1.0 / 60.0);
-        assert!((follow_bass(half, 1.0, 1.0 / 60.0) - rise).abs() < 0.00001);
+        let loud = Bands { bass: 0.8, energy: 0.8, ..Bands::default() };
+        let rise = MusicLight::default().follow(loud, 1.0 / 30.0);
+        assert!(rise.level > 0.0 && rise.level < 0.4);
+        let half = MusicLight::default().follow(loud, 1.0 / 60.0);
+        assert!((half.follow(loud, 1.0 / 60.0).level - rise.level).abs() < 0.00001);
+        let peak = (0..12).fold(rise, |light, _| light.follow(loud, 1.0 / 30.0));
+        let steady = (0..180).fold(peak, |light, _| light.follow(loud, 1.0 / 30.0));
+        assert!(peak.level > 0.9 && steady.level < 0.5);
+        assert!(peak.level - peak.follow(Bands::default(), 1.0 / 30.0).level < rise.level);
     }
 
     #[test]

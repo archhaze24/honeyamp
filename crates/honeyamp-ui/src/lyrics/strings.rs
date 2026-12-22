@@ -6,7 +6,7 @@ use gpui::{
     App, Context, Div, FontWeight, PathBuilder, Rgba, SharedString, Window, canvas, div, point, prelude::*, px,
 };
 
-use crate::{motion::Time, power::PlayingTick, spectrum, theme::Frame};
+use crate::{motion::Time, spectrum, theme::Frame};
 
 pub(crate) fn panel(label: SharedString, color: Rgba) -> Div {
     div()
@@ -23,7 +23,7 @@ pub(crate) fn panel(label: SharedString, color: Rgba) -> Div {
         .text_size(px(16.0))
         .line_height(px(20.0))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(div().w(px(104.0)).h(px(48.0)).min_h_0().child(Mark))
+        .child(div().w(px(120.0)).h(px(54.0)).min_h_0().child(Mark))
         .child(label)
 }
 
@@ -57,34 +57,74 @@ impl RenderOnce for Mark {
 
 #[derive(Default)]
 struct Strings {
-    tick: PlayingTick,
     last: Time,
+    previous: spectrum::Analysis,
+    impulse: [f32; 3],
+    speed: f32,
     phase: f32,
     energy: [f32; 3],
+}
+
+impl Strings {
+    fn advance(&mut self, now: Time, levels: spectrum::Levels) {
+        let elapsed = now.since(self.last);
+        self.last = now;
+        if levels.live == 0.0 {
+            self.previous = levels.bands;
+            self.impulse = [0.0; 3];
+            self.energy = [0.0; 3];
+            self.speed = 0.0;
+            return;
+        }
+        let dt = elapsed.min(0.06);
+        // A sustained peak can hide a kick in the neighbouring band. Detect
+        // attacks before grouping, then let each pluck ring between samples.
+        let mut attack = [0.0_f32; 3];
+        let mut body = [0.0_f32; 3];
+        for (i, (&level, previous)) in levels.bands.iter().zip(&mut self.previous).enumerate() {
+            let group = i * 3 / spectrum::BANDS;
+            let rise = (level - *previous).max(0.0);
+            attack[group] = attack[group].max(rise * level);
+            body[group] += level * level / (spectrum::BANDS / 3) as f32;
+            *previous = level;
+        }
+        for (pluck, rise) in self.impulse.iter_mut().zip(attack) {
+            *pluck = (*pluck * (-dt / 0.135).exp()).max(1.0 - (-7.0 * rise).exp());
+        }
+        let [bass, mids, highs] = self.impulse;
+        let beat = bass.max(mids * 0.78).max(highs * 0.45);
+        // Integrate velocity instead of mapping a noisy reading to position.
+        // Silence has no travelling wave. A strong beat carries all three strings.
+        let target = 16.0 * beat + 1.4 * (body[0] + body[1] + body[2]);
+        let old = self.speed;
+        self.speed += (target - self.speed) * (1.0 - (-dt / 0.042).exp());
+        self.phase = (self.phase + dt * (old + self.speed) * 0.5 * levels.live).rem_euclid(TAU);
+        for (i, energy) in self.energy.iter_mut().enumerate() {
+            let target = (0.65 * body[i] + self.impulse[i] + 0.35 * beat).min(1.0);
+            let response = if target > *energy { 0.048 } else { 0.14 };
+            *energy += (target - *energy) * (1.0 - (-dt / response).exp());
+        }
+    }
 }
 
 impl Render for Strings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::sample(window, cx);
-        if let Some(levels) = spectrum::playing_levels(window, cx, "instrumental strings", &self.tick) {
-            // Integrate speed so a pause never snaps the strings back to their starting phase.
-            let dt = frame.now.since(self.last).min(0.08);
-            self.last = frame.now;
-            self.energy = levels.bars([0.0; 3], 0.0);
-            self.phase = (self.phase + dt * (1.6 * levels.live + self.energy[0])).rem_euclid(TAU);
-        }
+        let levels = spectrum::levels(window, cx, "instrumental strings", spectrum::Pace::Visual);
+        let live = levels.live;
+        self.advance(frame.now, levels);
         let phase = self.phase;
-        let energy = self.energy;
+        let energy = self.energy.map(|value| value * live);
         let ink = frame.palette.accent_soft;
         canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
                 let width = f32::from(bounds.size.width);
                 let height = f32::from(bounds.size.height);
-                let half = if width < 60.0 { 0.65 } else { 0.9 };
+                let half = if width < 60.0 { 0.65 } else { 0.95 };
                 for (i, alpha) in [1.0, 0.66, 0.42].into_iter().enumerate().rev() {
-                    let amplitude = height * (0.25 + 0.2 * energy[i]);
-                    let offset = phase + i as f32 * 1.15;
+                    let amplitude = height * (0.21 - 0.095 * live + 0.365 * energy[i]);
+                    let offset = phase + i as f32 * 1.15 + 0.55 * energy[i];
                     let points: [_; 65] = std::array::from_fn(|step| {
                         let t = step as f32 / 64.0;
                         let envelope = (PI * t).sin().max(0.0).powf(1.4);
@@ -108,5 +148,32 @@ impl Render for Strings {
             },
         )
         .size_full()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pluck_accelerates_then_settles_without_drift() {
+        let mut strings = Strings::default();
+        let mut levels = spectrum::Levels { live: 1.0, ..spectrum::Levels::REST };
+        levels.bands[0] = 1.0;
+        strings.advance(Time(0.016), levels);
+        assert!(strings.phase > 0.0 && strings.phase < 0.1);
+        assert!(strings.energy[0] > strings.energy[2]);
+        let first = strings.speed;
+        strings.advance(Time(0.032), levels);
+        assert!(strings.speed > first);
+        levels.bands[0] = 0.0;
+        for i in 3..100 {
+            strings.advance(Time(i as f64 * 0.016), levels);
+        }
+        assert!(strings.speed < 0.001 && strings.energy[0] < 0.001);
+        let phase = strings.phase;
+        strings.advance(Time(2.0), spectrum::Levels::REST);
+        assert_eq!(strings.phase, phase);
+        assert_eq!(strings.energy, [0.0; 3]);
     }
 }

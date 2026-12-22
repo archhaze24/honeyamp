@@ -695,7 +695,9 @@ impl LyricsFrame {
         looks.bright = looks.dim;
         if frozen.is_some() {
             level = level.min(emphasis);
-        } else if self.seek_start.is_some_and(|start| line.end.is_some_and(|end| end <= start)) {
+        } else if self.current != Some(index)
+            && self.seek_start.is_some_and(|start| line.end.is_some_and(|end| end <= start))
+        {
             // Landing just past a line must not start its natural playback tail.
             return false;
         }
@@ -1984,7 +1986,30 @@ fn with_gaps(lines: Vec<LyricLine>) -> Vec<LyricLine> {
         }
         result.push(line);
     }
+    hold_before_dots(&mut result);
     result
+}
+
+// Only Lyricsfile reaches this pass. Measure from the completed fill so a
+// restored break that already includes a second of reading time stays put.
+fn hold_before_dots(lines: &mut [LyricLine]) {
+    let mut finished = None::<f32>;
+    for i in 0..lines.len() {
+        let line = &lines[i];
+        if !is_gap(line) {
+            if let Some(end) = line.end {
+                let fill = line.words.iter().map(|word| word.end).reduce(f32::max).unwrap_or(end);
+                finished = Some(finished.unwrap_or_default().max(fill.min(end)));
+            }
+            continue;
+        }
+        let Some(last) = finished.take() else { continue };
+        let held = last + 1.0;
+        let next = lines.get(i + 1).map(|next| next.time).or(line.end);
+        if held > line.time && next.is_none_or(|end| held < end) {
+            lines[i].time = held;
+        }
+    }
 }
 
 /// The lines with a gap before the first one when the song takes a while to start
@@ -2553,7 +2578,7 @@ mod tests {
         let expanded = with_gaps(song);
         assert_eq!(expanded.len(), 6);
         assert!(is_gap(&expanded[3]));
-        assert_eq!(expanded[3].time, 7.0);
+        assert_eq!(expanded[3].time, 8.0);
         assert_eq!(singing_anchor(&expanded, 22.0), Some(3));
         assert_eq!(singing_anchor(&expanded, 37.0), Some(4));
         assert_eq!(with_gaps(expanded.clone()), expanded);
@@ -2578,7 +2603,31 @@ mod tests {
         let song = with_gaps(song);
         assert_eq!(song.len(), 3);
         assert!(is_gap(&song[2]));
-        assert_eq!((song[2].time, song[2].end), (10.0, Some(90.0)));
+        assert_eq!((song[2].time, song[2].end), (11.0, Some(90.0)));
+    }
+
+    #[test]
+    fn lyricsfile_holds_the_completed_fill_once_before_dots() {
+        let mut line = LyricLine::new(42.1, "Sky");
+        line.end = Some(48.497);
+        line.words.push(LyricWord { until: 3, start: 47.887, end: 48.497 });
+        let next = LyricLine::new(54.66, "Blue");
+        let song = with_gaps(vec![line.clone(), next.clone()]);
+        assert_eq!(song[2].time, 49.497);
+        assert_eq!(song[1].fills(48.6, false)[0].1, 3.0);
+        assert_eq!(playback_anchor(&song, 49.49), Some(1));
+        assert_eq!(playback_anchor(&song, 49.5), Some(2));
+        assert_eq!(playback_anchor(&song, 54.66), Some(3));
+        assert_eq!(with_gaps(song.clone()), song);
+
+        let blank = LyricLine::new(48.497, "");
+        let explicit = with_gaps(vec![line.clone(), blank.clone(), next.clone()]);
+        assert_eq!(explicit[2].time, 49.497);
+        line.end = Some(49.497);
+        assert_eq!(with_gaps(vec![line, next])[2].time, 49.497);
+
+        let lrc = vec![LyricLine::new(0.0, "Sky"), blank, LyricLine::new(54.66, "Blue")];
+        assert_eq!(with_gaps(lrc.clone()), lrc);
     }
 
     #[test]

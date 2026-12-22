@@ -264,7 +264,7 @@
 
 ### [playback / playing and the queue](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue)
 
-[Q19 · Restore the queue](queue.md#q19) · [R01 · Play or pause](playback.md#r01) · [R02 · Follow the bass](playback.md#r02) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [R05 · Stop playback](playback.md#r05) · [R06 · Resume a library queue](playback.md#r06) · [R14 · Adjust volume](playback.md#r14) · [R15 · Mute playback](playback.md#r15) · [R16 · Change shuffle mode](playback.md#r16) · [R17 · Change repeat mode](playback.md#r17) · [R18 · Reach the queue end](playback.md#r18) · [R23 · Handle a missing queue](playback.md#r23) · [R24 · Restore a partial queue](playback.md#r24) · [R25 · Retry a failed restore](playback.md#r25) · [R26 · Handle revoked access](playback.md#r26)
+[Q19 · Restore the queue](queue.md#q19) · [R01 · Play or pause](playback.md#r01) · [R02 · Follow the music](playback.md#r02) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [R05 · Stop playback](playback.md#r05) · [R06 · Resume a library queue](playback.md#r06) · [R14 · Adjust volume](playback.md#r14) · [R15 · Mute playback](playback.md#r15) · [R16 · Change shuffle mode](playback.md#r16) · [R17 · Change repeat mode](playback.md#r17) · [R18 · Reach the queue end](playback.md#r18) · [R23 · Handle a missing queue](playback.md#r23) · [R24 · Restore a partial queue](playback.md#r24) · [R25 · Retry a failed restore](playback.md#r25) · [R26 · Handle revoked access](playback.md#r26)
 
 ### [playback / sync listening history](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history)
 

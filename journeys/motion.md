@@ -129,7 +129,7 @@ The clips use sample data. Service demos can use a test provider. The examples m
 
 ## Playback and audio
 
-- [The Play button glows with the bass and fades on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [R01 · Play or pause](playback.md#r01) · [R02 · Follow the bass](playback.md#r02)
+- [The Play button glows with the bass and fades on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [R01 · Play or pause](playback.md#r01) · [R02 · Follow the music](playback.md#r02)
 - [Playback advances to the next track and then another album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [Y45 · Advance to another track](yandex.md#y45)
 - [The cover lights up and a lyrics tooltip appears](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-cover.gif) · [R12 · Open lyrics from the cover](playback.md#r12)
 - [Player buttons light up under the pointer](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-hover.gif) · [R01 · Play or pause](playback.md#r01) · [R03 · Change tracks](playback.md#r03)
@@ -146,6 +146,7 @@ The clips use sample data. Service demos can use a test provider. The examples m
 - [Before the fix, the waveform resizes with the time labels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time.gif) · [R03 · Change tracks](playback.md#r03) · [R07 · Seek with the pointer](playback.md#r07)
 - [The mini player opens for seeking on the waveform](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray-seek.gif) · [R07 · Seek with the pointer](playback.md#r07) · [W17 · Mini player](window.md#w17)
 - [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif) · [R03 · Change tracks](playback.md#r03) · [W17 · Mini player](window.md#w17)
+- No clip · After a quiet passage, look for a wider glow on the first loud notes. It fades more slowly than it rises and settles during sustained notes. · [R02 · Follow the music](playback.md#r02)
 
 ## Lyrics and Now Playing
 
@@ -208,9 +209,10 @@ The clips use sample data. Service demos can use a test provider. The examples m
 - [Aurora reverses early and then completes a full transition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/visual-cancel-after.gif) · [T33 · Choose a background](lyrics.md#t33) · [T35 · Aurora background](lyrics.md#t35) · [T38 · Turn off the background](lyrics.md#t38)
 - [Before the fix, Aurora flashes as it turns off](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/visual-cancel-before.gif) · [T33 · Choose a background](lyrics.md#t33) · [T35 · Aurora background](lyrics.md#t35) · [T38 · Turn off the background](lyrics.md#t38)
 - No clip · Panel follows gesture · [T02 · Swipe from the edge](lyrics.md#t02)
+- No clip · With Lyricsfile, keep the completed line lit for a second before the dots, including at explicit line ends. Count any existing hold toward that second. Seek into the hold and back from the countdown. · [T29 · Show a musical break](lyrics.md#t29)
 - No clip · Track change · [T31 · Swipe to change tracks](lyrics.md#t31)
-- No clip · Check crowded starts, a long final word, and a line too short for separate fills. With only start times, the player makes room for spans under 50 ms, holds the tint through long pauses and highlights very short lines as a whole. After a gap of at least ten seconds inside a line, check that the remaining words follow the timing of at least two matching repeats. Conflicting repeats, explicit word ends and overlapping lines keep their timings. · [T52 · Highlight a word or syllable](lyrics.md#t52)
-- No clip · Three strings follow bass, mids and treble above Instrumental in the panel and beside it in full screen. They settle on pause and stay still with reduced motion. Check that No lyrics and the dots between lines have no strings. · [T55 · Handle untimed lyrics](lyrics.md#t55)
+- No clip · Check crowded starts, a long final word, and a line too short for separate fills. With only start times, the player makes room for spans under 50 ms and highlights very short lines as a whole. A gap of at least ten seconds inside a line can be repaired from two matching repeats. If the last alternating phrases collapse and then stretch across the outro, earlier cycles can restore line starts. A recovered line with conflicting word times lights up as a whole. Explicit word ends and overlapping lines keep their timings. · [T52 · Highlight a word or syllable](lyrics.md#t52)
+- No clip · Three strings above Instrumental in the panel and beside it in full screen move faster and wider on beats, then settle between them. They stop on pause and stay still with reduced motion. Check that No lyrics and the dots between lines have no strings. · [T55 · Handle untimed lyrics](lyrics.md#t55)
 
 ## Window and focus
 
@@ -233,6 +235,7 @@ The clips use sample data. Service demos can use a test provider. The examples m
 - [Tab and Shift+Tab move between the grid, queue and lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif) · [W01 · Cycle focus](window.md#w01) · [W02 · Move focus by direction](window.md#w02)
 - [The mini player opens for seeking on the waveform](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray-seek.gif) · [R07 · Seek with the pointer](playback.md#r07) · [W17 · Mini player](window.md#w17)
 - [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif) · [R03 · Change tracks](playback.md#r03) · [W17 · Mini player](window.md#w17)
+- No clip · The light behind the logo expands on a loud entrance and fades gradually as the music quiets. Reduced motion keeps the card still. · [W11 · About the player](window.md#w11)
 
 ## Settings
 

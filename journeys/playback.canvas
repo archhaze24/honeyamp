@@ -74,7 +74,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Follow the bass\n\nThe three lowest spectrum bands change level.\n\n**Response** The glow rises over 80 ms and falls over 240 ms. Even with lyric fill, updates stay within 30 per second.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R02|R02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue)"
+      "text": "### Follow the music\n\nThe bass or overall loudness changes.\n\n**Response** The glow around Play expands and brightens as the music gets louder. Even with lyric fill, updates stay within 30 per second.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [[playback#R02|R02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue)"
     },
     {
       "id": "R03",
@@ -291,7 +291,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Set animation frequency\n\n`:fps · :fps markers 15 · :fps marquee 30`\n\nThe user sets the animation rate in the palette.\n\n**Response** The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects.\n\n[[playback#R22|R22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2515) · [[settings.canvas|Settings]]"
+      "text": "### Set animation frequency\n\n`:fps · :fps markers 15 · :fps marquee 30`\n\nThe user sets the animation rate in the palette.\n\n**Response** The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects. Instrumental strings follow the visual rate, 60 fps by default.\n\n[[playback#R22|R22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2515) · [[settings.canvas|Settings]]"
     },
     {
       "id": "playback-order",

@@ -149,11 +149,12 @@ format of the playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
 
 On a display that refreshes 120 or 180 times a second, drawing every refresh costs more power. Use `:fps` to set
 each animation's frame rate by name. Press `:` in the main window, type the command after the colon and press Enter.
+Frame rates and divisors in `vsync/N` accept whole numbers from 1 to 240.
 
 | Name | What it is | Default |
 |---|---|---|
 | `spectrum` | The spectrum in the player bar | 60 |
-| `visual` | The visual behind the full-screen lyrics | 60, or 30 for the Aurora background on battery in Auto mode |
+| `visual` | The animated strings on instrumental tracks and the background behind full-screen lyrics | 60, or 30 for the Aurora background on battery in Auto mode |
 | `marquee` | A long title scrolling while hovered or under the keyboard cursor | 60 fps, or every other refresh on a display at 144 Hz or higher |
 | `markers` | The playing track's bars, the glow around Play, the search popup's equalizer and the menu bar or tray panel's spectrum | 30 |
 | `gap` | The dots of an instrumental gap in the lyrics | 15 |

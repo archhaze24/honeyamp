@@ -521,6 +521,28 @@ fn drift(scene: &Scene, alpha: f32, bounds: Bounds<Pixels>, window: &mut Window)
     }
 }
 
+/// The light behind the play button and the About icon.
+#[derive(Clone, Copy, Default)]
+pub struct MusicLight {
+    average: f32,
+    /// Current brightness and spread, from zero to one.
+    pub level: f32,
+}
+
+impl MusicLight {
+    /// Advance the light by `dt` seconds, using the same easing as Aurora.
+    pub fn follow(mut self, bands: Bands, dt: f32) -> Self {
+        // Leave headroom for a loud entrance, even in a track with little bass.
+        let energy = 0.45 * bands.bass + 0.55 * bands.energy;
+        self.average += (energy - self.average) * (1.0 - (-dt / 1.2).exp());
+        let surge = (energy - self.average).max(0.0);
+        let target = (0.65 * energy * energy + 1.8 * surge).min(1.0);
+        let seconds = if target > self.level { SWELL } else { EBB };
+        self.level += (target - self.level) * (1.0 - (-dt / seconds).exp());
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

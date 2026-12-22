@@ -274,7 +274,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### play-pause
 
-[R01 · Play or pause](playback.md#r01) · [R02 · Follow the bass](playback.md#r02) · [T40 · Pause with lyrics open](lyrics.md#t40) · [U61 · Pause after starting](service.md#u61) · [W18 · Icon menu](window.md#w18) · [W21 · System media controls](window.md#w21) · [X02 · Playback controls](automation.md#x02) · [Y44 · Pause My Wave](yandex.md#y44)
+[R01 · Play or pause](playback.md#r01) · [R02 · Follow the music](playback.md#r02) · [T40 · Pause with lyrics open](lyrics.md#t40) · [U61 · Pause after starting](service.md#u61) · [W18 · Icon menu](window.md#w18) · [W21 · System media controls](window.md#w21) · [X02 · Playback controls](automation.md#x02) · [Y44 · Pause My Wave](yandex.md#y44)
 
 ### play-selection
 

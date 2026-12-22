@@ -27,13 +27,13 @@ Transport controls, output devices, frame rates and session recovery.
 
 ### R02
 
-**Follow the bass**
+**Follow the music**
 
 **Start** Track playing.
 
-**Event** The three lowest spectrum bands change level.
+**Event** The bass or overall loudness changes.
 
-**Response** The glow rises over 80 ms and falls over 240 ms. Even with lyric fill, updates stay within 30 per second.
+**Response** The glow around Play expands and brightens as the music gets louder. Even with lyric fill, updates stay within 30 per second.
 
 **Check** Reduced motion and saver mode disable the pulse and keep the light steady during playback.
 
@@ -383,7 +383,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user sets the animation rate in the palette.
 
-**Response** The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects.
+**Response** The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects. Instrumental strings follow the visual rate, 60 fps by default.
 
 **Check** Over three seconds with lyric fill, each effect should request about 90 updates, or about 36 at 12 fps. Requests should stop after the pause fade.
 

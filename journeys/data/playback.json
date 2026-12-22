@@ -60,10 +60,11 @@
       "id": "R02",
       "box": [1280, 0, 452, 358],
       "color": "4",
-      "title": "Follow the bass",
-      "trigger": "The three lowest spectrum bands change level.",
+      "title": "Follow the music",
+      "trigger": "The bass or overall loudness changes.",
       "state": "Track playing.",
-      "response": "The glow rises over 80 ms and falls over 240 ms. Even with lyric fill, updates stay within 30 per second.",
+      "response": "The glow around Play expands and brightens as the music gets louder. Even with lyric fill, updates stay within 30 per second.",
+      "motion": "After a quiet passage, look for a wider glow on the first loud notes. It fades more slowly than it rises and settles during sustained notes.",
       "check": "Reduced motion and saver mode disable the pulse and keep the light steady during playback.",
       "commands": [
         "play-pause"
@@ -460,7 +461,7 @@
       "title": "Set animation frequency",
       "trigger": "The user sets the animation rate in the palette.",
       "state": "Command palette.",
-      "response": "The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects.",
+      "response": "The Play glow and playing track bars cap at 30 fps even with vsync. Lower rates slow both effects. Instrumental strings follow the visual rate, 60 fps by default.",
       "check": "Over three seconds with lyric fill, each effect should request about 90 updates, or about 36 at 12 fps. Requests should stop after the pause fade.",
       "keys": ":fps · :fps markers 15 · :fps marquee 30",
       "commands": [

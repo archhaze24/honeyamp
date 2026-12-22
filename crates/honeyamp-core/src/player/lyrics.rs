@@ -208,12 +208,14 @@ impl CurrentLyrics {
         result.synced = true;
         result.offset_ms = offset;
         let shift = |ms| apply_user_offset(ms, offset);
-        let repeats = repeats::Repairs::new(file);
+        let mut repeats = repeats::Repairs::new(file);
         result.lines = file
             .lines
             .iter()
             .enumerate()
             .map(|(index, line)| {
+                let repair = repeats.repair(index, line);
+                let line = repair.as_ref().map_or(line, |(fixed, _)| fixed);
                 let start = line.timing.start_ms;
                 // A missing end is a display hint only. Never truncate a longer vocal
                 // just because another voice starts, or light the last line forever.
@@ -224,10 +226,8 @@ impl CurrentLyrics {
                         line.words.iter().map(|w| w.end_ms.unwrap_or_else(|| w.start_ms.saturating_add(500))).max();
                     next.unwrap_or(limit).min(limit).max(last.unwrap_or(start))
                 });
-                let words = match repeats.repair(index, line) {
-                    Some((repaired, stop)) => display_words(&repaired, stop, offset),
-                    None => display_words(line, end, offset),
-                };
+                let stop = repair.as_ref().map_or(end, |(_, stop)| *stop);
+                let words = display_words(line, stop, offset);
                 LyricLine { time: shift(start), end: Some(shift(end)), text: line.timing.text.clone(), words }
             })
             .collect();

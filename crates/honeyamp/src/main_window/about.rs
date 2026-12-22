@@ -25,6 +25,7 @@ use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_i18n::tr;
 use honeyamp_ui::highlight::highlighted;
 use honeyamp_ui::images::{self, ImageStore};
+use honeyamp_ui::lyrics_visual::{Bands, MusicLight};
 use honeyamp_ui::motion::{Clock, Easing, Motion, Spring, Time, Tween};
 use honeyamp_ui::theme::{self, Frame, tabular};
 use honeyamp_ui::tint::Palette;
@@ -259,10 +260,7 @@ pub(super) struct AboutState {
     phase: f32,
     /// The time of the last frame drawn, to move `phase` on.
     last_frame: Option<Time>,
-    /// The recent loudness of the low bands, so that a beat above it shows as a pulse.
-    beat_average: f32,
-    /// The pulse as shown: it swells into a beat and fades out of it, never blinks.
-    beat_shown: f32,
+    light: MusicLight,
 }
 
 impl Default for AboutState {
@@ -281,8 +279,7 @@ impl Default for AboutState {
             opened: None,
             phase: 0.0,
             last_frame: None,
-            beat_average: 0.0,
-            beat_shown: 0.0,
+            light: MusicLight::default(),
         }
     }
 }
@@ -298,13 +295,6 @@ const FLIGHT_REACH: (f32, f32) = (122.0, 30.0);
 /// visible steps. Its shadow lifts instead, softer and fainter as if the icon rose,
 /// which is drawn smoothly.
 const LIFT_TIME: f32 = 5.6;
-/// How fast the recent loudness follows the music, in seconds: a beat louder than it
-/// pulses the glow.
-const BEAT_SETTLE: f32 = 0.35;
-/// How long the glow takes to swell into a beat and to fade out of it (time constants,
-/// in seconds): fast enough to follow the music, slow enough not to blink.
-const SWELL: f32 = 0.09;
-const FADE: f32 = 0.45;
 /// The specks: where each is on the loop (a share of it), how bright it is at most, its
 /// size, and how many fading dots trail it, how far apart (radians of the loop).
 const SPECKS: [(f32, f32, f32, usize); 3] = [(0.0, 1.0, 4.0, 8), (0.37, 0.55, 2.6, 5), (0.71, 0.4, 2.2, 4)];
@@ -315,8 +305,7 @@ const TRAIL_STEP: f32 = 0.075;
 struct Ambience {
     /// The time of the ambience, in seconds; still with reduced motion.
     t: f32,
-    /// How strongly the music pulses the glow, from 0 (silent, nothing plays) to 1: its
-    /// low bands, most of all where they rise above their recent loudness.
+    /// The glow follows bass and overall loudness, especially after a quiet passage.
     beat: f32,
     /// How much of the flare of opening is left, from 1 (just opened) to 0.
     flare: f32,
@@ -328,7 +317,7 @@ impl Ambience {
     fn glow(self) -> f32 {
         let breath = 0.5 - 0.5 * (self.t * std::f32::consts::TAU / BREATH).cos();
         // A low resting glow leaves room for the music to lift it.
-        (0.35 + 0.2 * breath + 0.65 * self.beat + 0.45 * self.flare).min(1.0)
+        (0.25 + 0.12 * breath * (1.0 - self.beat) + 0.75 * self.beat + 0.55 * self.flare).min(1.0)
     }
 
     /// How far the icon's shadow has lifted, from 0 (settled) to 1.
@@ -363,12 +352,6 @@ pub(super) fn opening_flare(since: f32, reduce_motion: bool) -> Option<f32> {
 pub(super) fn beat(levels: &honeyamp_ui::spectrum::Levels) -> f32 {
     let low = &levels.bands[..3];
     (low.iter().sum::<f32>() / low.len() as f32 * levels.live).clamp(0.0, 1.0)
-}
-
-/// How strongly the music pulses the glow: some of its loudness `loud`, and most of all
-/// how far it rises above the recent `average`, so that beats stand out.
-fn pulse(loud: f32, average: f32) -> f32 {
-    (0.5 * loud + 1.6 * (loud - average).max(0.0)).min(1.0)
 }
 
 impl AboutState {
@@ -565,16 +548,11 @@ impl MainWindow {
             let opened = *state.opened.get_or_insert(now);
             let flare = opening_flare(now.since(opened), reduce);
             let beat = if alive {
-                let loud =
-                    beat(&honeyamp_ui::spectrum::levels(window, cx, "about glow", honeyamp_ui::power::Pace::Visual));
-                state.beat_average += (loud - state.beat_average) * (1.0 - (-step / BEAT_SETTLE).exp());
-                let aim = pulse(loud, state.beat_average);
-                let time = if aim > state.beat_shown { SWELL } else { FADE };
-                state.beat_shown += (aim - state.beat_shown) * (1.0 - (-step / time).exp());
-                state.beat_shown
+                let levels = honeyamp_ui::spectrum::levels(window, cx, "about glow", honeyamp_ui::power::Pace::Visual);
+                state.light = state.light.follow(Bands::of(&levels), step);
+                state.light.level
             } else {
-                state.beat_average = 0.0;
-                state.beat_shown = 0.0;
+                state.light = MusicLight::default();
                 0.0
             };
             if flare.is_some() {
@@ -696,13 +674,13 @@ fn card_frame(width: f32, palette: &Palette, glow: f32, strength: f32) -> gpui::
 /// [`Ambience::glow`]) times `strength`.
 fn icon_glow(side: f32, glow: f32, strength: f32, palette: &Palette) -> gpui::Div {
     let accent = palette.accent_soft;
-    let alpha = (0.18 + 0.6 * glow).min(0.78) * strength;
+    let alpha = (0.1 + 0.8 * glow) * strength;
     // Only the blurred shadow of the circle shows, reaching well past the icon in front
     // of it: a glow without an edge.
     div().absolute().size(px(side)).rounded_full().shadow(theme::glow(
         Rgba { a: alpha, ..accent },
-        side * 0.28,
-        side * 0.12 * glow,
+        side * (0.22 + 0.12 * glow),
+        side * 0.22 * glow,
     ))
 }
 
@@ -1174,16 +1152,13 @@ mod tests {
     }
 
     #[test]
-    fn a_beat_above_the_recent_loudness_lifts_the_glow_most() {
+    fn the_glow_yields_to_the_music_at_a_peak() {
         let still = Ambience { t: 0.0, beat: 0.0, flare: 0.0 };
         assert!(still.glow() < 0.4, "a low resting glow: {}", still.glow());
-        // Steady music lifts the glow a little; the same loudness as a beat, a lot.
-        let steady = pulse(0.5, 0.5);
-        let hit = pulse(0.5, 0.2);
-        assert!(steady > 0.0 && hit > steady + 0.4, "{steady} {hit}");
-        assert_eq!(pulse(1.0, 0.0), 1.0);
-        assert_eq!(pulse(0.0, 0.6), 0.0, "a quiet moment after a loud one does not pulse");
-        assert!(Ambience { beat: hit, ..still }.glow() > 0.8);
+        let breath = Ambience { t: BREATH / 2.0, ..still };
+        assert!(breath.glow() < 0.4);
+        assert_eq!(Ambience { beat: 1.0, ..still }.glow(), 1.0);
+        assert_eq!(Ambience { beat: 1.0, ..breath }.glow(), 1.0);
     }
 
     #[test]
