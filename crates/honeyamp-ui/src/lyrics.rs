@@ -61,25 +61,31 @@ impl LyricLine {
         self.end.filter(|_| !self.words.is_empty())
     }
 
-    fn intensity(&self, position: f32, reduced: bool) -> Option<f32> {
+    fn intensity(&self, position: f32, reduced: bool, emphasis: f32) -> Option<f32> {
         let end = self.sweep_end()?;
-        if position < self.time || position >= end {
+        if position < self.time {
             return Some(0.0);
         }
-        let fade = ((end - self.time) * 0.25).min(0.26);
+        // The last syllable finishes the fill. Keep it until the line gives
+        // up emphasis, just like LRC. A backing voice can fade on its own.
+        if position >= end {
+            let tail = if reduced { 0.0 } else { 1.0 - smoothstep(0.0, 0.18, position - end) };
+            return Some(emphasis.clamp(0.0, 1.0).max(tail));
+        }
         if reduced {
             return Some(1.0);
         }
-        let onset = smoothstep(0.0, fade.min(0.14), position - self.time);
-        Some(onset * smoothstep(0.0, fade, end - position))
+        Some(smoothstep(0.0, ((end - self.time) * 0.25).min(0.14), position - self.time))
     }
 
-    fn fills(&self, position: f32, reduced: bool) -> Vec<(usize, f32)> {
+    fn fills(&self, position: f32, reduced: bool) -> Vec<(usize, f32, f32)> {
         let mut start = 0;
         self.words
             .iter()
             .map(|word| {
-                let progress = if position < word.start {
+                let progress = if self.end.is_some_and(|end| position >= end) {
+                    1.0
+                } else if position < word.start {
                     0.0
                 } else if reduced || position >= word.end {
                     1.0
@@ -98,7 +104,14 @@ impl LyricLine {
                     .nth(at as usize)
                     .map_or(word.until as f32, |(byte, ch)| (first + byte) as f32 + at.fract() * ch.len_utf8() as f32);
                 start = word.until;
-                (word.until, boundary)
+                // Short syllables get less contrast to avoid a strobe.
+                let shine = if reduced {
+                    0.0
+                } else {
+                    let strength = ((word.end - word.start) / 0.4).clamp(0.0, 1.0);
+                    strength * smoothstep(0.0, 0.35, progress) * smoothstep(0.0, 0.4, 1.0 - progress)
+                };
+                (word.until, boundary, shine)
             })
             .collect()
     }
@@ -612,6 +625,8 @@ pub struct LyricsView {
     cursor: Option<usize>,
     /// The lyrics of the track before, fading out after a change of track.
     outgoing: Option<Outgoing>,
+    /// What was actually painted before a seek or track change reset the clock.
+    drawn: Option<LyricsFrame>,
     /// How far the change of track has come: the old lines fade out and drift up,
     /// then the new ones fade in from a little below.
     change: Tween,
@@ -623,16 +638,40 @@ pub struct LyricsView {
     resting_gap: Option<f32>,
 }
 
+struct LyricsFrame {
+    emphasis: Vec<(usize, f32)>,
+    scroll: f32,
+    current: Option<usize>,
+    gap_progress: f32,
+    position: f32,
+    reduced: bool,
+    sung: Rgba,
+}
+
+impl LyricsFrame {
+    fn apply_words(&self, line: &LyricLine, emphasis: f32, looks: &mut LineLooks) -> bool {
+        let Some(level) = line.intensity(self.position, self.reduced, emphasis) else { return false };
+        if looks.gap.is_some() {
+            return false;
+        }
+        looks.bright = looks.dim;
+        if level > 0.0 {
+            looks.sweep = Some(crate::lyric_text::Sweep {
+                words: line.fills(self.position, self.reduced),
+                ink: mix(looks.dim, self.sung, level),
+            });
+        }
+        self.position >= line.time && line.end.is_some_and(|end| self.position < end + 0.18)
+    }
+}
+
 /// The lines of the track before, frozen where they were when the track changed.
 struct Outgoing {
     lines: Vec<LyricLine>,
     plain: bool,
     geometry: Geometry,
     shapes: Vec<Option<Rc<LyricShape>>>,
-    current: Option<usize>,
-    /// How far the current line had counted down, if it was a gap.
-    gap_progress: f32,
-    scroll: f32,
+    frame: LyricsFrame,
     style: LyricsStyle,
     text_width: f32,
 }
@@ -691,6 +730,7 @@ impl LyricsView {
             focus: cx.focus_handle(),
             cursor: None,
             outgoing: None,
+            drawn: None,
             change: Tween::fixed(1.0),
             position: (0.0, Time(0.0)),
             playing: false,
@@ -853,7 +893,6 @@ impl LyricsView {
         }
         let clock = Clock::global(cx);
         let now = clock.now();
-        let gap_progress = self.gap(now).progress;
         let scroll = self.scroll.value(now) + self.manual.value(now);
         let holding = self.is_plain()
             && position.is_some()
@@ -881,16 +920,14 @@ impl LyricsView {
         }
         let old = std::mem::take(&mut self.lines);
         let still_going = self.outgoing.is_some() && !self.change.done(now);
-        match &self.measured_for {
-            Some((text_width, _, _, _)) if !old.is_empty() => {
+        match (&self.measured_for, self.drawn.take()) {
+            (Some((text_width, _, _, _)), Some(frame)) if !old.is_empty() => {
                 self.outgoing = Some(Outgoing {
                     lines: old,
                     plain: self.is_plain(),
                     geometry: std::mem::take(&mut self.geometry),
                     shapes: std::mem::take(&mut self.shapes),
-                    current: self.current,
-                    gap_progress,
-                    scroll,
+                    frame,
                     style: self.style.for_width(*text_width + 2.0 * self.style.pad_x),
                     text_width: *text_width,
                 });
@@ -1234,16 +1271,21 @@ impl LyricsView {
         let mut content: Vec<AnyElement> = Vec::new();
 
         if let Some(old) = &self.outgoing {
-            let emphasized: Vec<(usize, f32)> = old.current.map(|current| (current, 1.0)).into_iter().collect();
-            let lines =
-                Placed::all(&old.geometry, &emphasized, old.scroll + drift * gone, height, old.style, old.plain);
+            let lines = Placed::all(
+                &old.geometry,
+                &old.frame.emphasis,
+                old.frame.scroll + drift * gone,
+                height,
+                old.style,
+                old.plain,
+            );
             for placed in lines {
                 let index = placed.index;
                 if old.plain && is_gap(&old.lines[index]) {
                     continue;
                 }
-                let past = old.current.is_some_and(|current| index < current);
-                let looks = LineLooks {
+                let past = old.frame.current.is_some_and(|current| index < current);
+                let mut looks = LineLooks {
                     text: shown_text(&old.lines[index]),
                     dim: if old.plain {
                         palette.text_2
@@ -1255,8 +1297,13 @@ impl LyricsView {
                     bright: palette.text,
                     sweep: None,
                     opacity: placed.edge * (1.0 - gone),
-                    gap: is_gap(&old.lines[index]).then_some(gap_fill(index, old.current, old.gap_progress)),
+                    gap: is_gap(&old.lines[index]).then_some(gap_fill(
+                        index,
+                        old.frame.current,
+                        old.frame.gap_progress,
+                    )),
                 };
+                old.frame.apply_words(&old.lines[index], placed.emphasis, &mut looks);
                 let shape = old.shapes.get(index).and_then(Option::as_ref);
                 let line = line_element(&placed, old.style, old.text_width, looks, shape);
                 content.push(line.into_any_element());
@@ -1317,6 +1364,15 @@ impl LyricsView {
         let elapsed = now.since(self.position.1);
         let advancing = self.playing && !reduced;
         let position = estimate_position(self.position.0, elapsed, advancing);
+        let drawn = LyricsFrame {
+            emphasis: emphasized,
+            scroll,
+            current: self.current,
+            gap_progress,
+            position,
+            reduced,
+            sung: mix(palette.accent_soft, palette.text, 0.32),
+        };
         let mut animating = false;
         for placed in placed {
             let index = placed.index;
@@ -1338,30 +1394,15 @@ impl LyricsView {
                 .map_or_else(|| f32::from(self.hovered == Some(index)), |(_, t)| t.value(now));
             let line = &self.lines[index];
             let dim = mix(dim, palette.text_2, hover);
-            let mut bright = palette.text;
-            let mut sweep = None;
-            if !is_gap(line)
-                && let Some(level) = line.intensity(position, reduced)
-            {
-                // Scroll follows a single anchor. Colour follows every voice independently.
-                if position >= line.time && line.end.is_some_and(|end| position < end) {
-                    animating = true;
-                    let sung = mix(palette.accent_soft, palette.text, 0.38);
-                    sweep = Some(crate::lyric_text::Sweep {
-                        words: line.fills(position, reduced),
-                        ink: mix(dim, sung, level),
-                    });
-                }
-                bright = dim;
-            }
-            let looks = LineLooks {
+            let mut looks = LineLooks {
                 text: shown_text(line),
                 dim,
-                bright,
-                sweep,
+                bright: palette.text,
+                sweep: None,
                 opacity: placed.edge * come,
                 gap: is_gap(&self.lines[index]).then_some(gap_fill(index, self.current, gap_progress)),
             };
+            animating |= drawn.apply_words(line, placed.emphasis, &mut looks);
             let visible = looks.opacity > 0.0;
             let shape = self.shapes.get(index).and_then(Option::as_ref);
             let line = line_element(&placed, style, text_width, looks, shape)
@@ -1402,6 +1443,7 @@ impl LyricsView {
                 });
             content.push(line.into_any_element());
         }
+        self.drawn = Some(drawn);
         if animating && advancing && elapsed < POSITION_RUN_ON {
             crate::debug::animate(window, cx, "lyrics words");
         }
@@ -2058,8 +2100,8 @@ mod tests {
         for position in [0.0, 1.0, 2.1, 3.5, 4.0, 6.0] {
             assert_eq!(singing_anchor(&timed, position), singing_anchor(&lrc, position));
             for line in &timed {
-                assert_eq!(line.intensity(position, false), None);
-                assert_eq!(line.intensity(position, true), None);
+                assert_eq!(line.intensity(position, false, 0.0), None);
+                assert_eq!(line.intensity(position, true, 0.0), None);
             }
         }
     }
@@ -2082,18 +2124,63 @@ mod tests {
         line.words = vec![LyricWord { until: 3, start: 1.0, end: 2.0 }, LyricWord { until: 6, start: 1.5, end: 2.5 }];
         let mut echo = LyricLine { end: Some(2.0), ..LyricLine::new(1.5, "Echo") };
         echo.words.push(LyricWord { until: 4, start: 1.5, end: 2.0 });
-        assert_eq!(line.intensity(1.6, false), Some(1.0));
-        let entering = echo.intensity(1.6, false).unwrap();
+        assert_eq!(line.intensity(1.6, false, 0.0), Some(1.0));
+        let entering = echo.intensity(1.6, false, 0.0).unwrap();
         assert!(entering > 0.0 && entering < 1.0);
-        assert_eq!(echo.intensity(1.7, false), Some(1.0));
-        assert_eq!(line.fills(1.75, false), [(3, 2.25), (6, 3.75)]);
-        assert_eq!(line.fills(1.75, true), [(3, 3.0), (6, 6.0)]);
-        assert_eq!(line.fills(1.25, false), [(3, 0.75), (6, 3.0)]);
-        assert_eq!(line.intensity(3.0, false), Some(0.0));
-        assert!(line.intensity(2.9, false).unwrap() < 0.5);
-        assert_eq!(line.intensity(2.9, true), Some(1.0));
+        assert_eq!(echo.intensity(1.7, false, 0.0), Some(1.0));
+        let both = line.fills(1.75, false);
+        assert_eq!((both[0].1, both[1].1), (2.25, 3.75));
+        assert!(both[0].2 > 0.0 && both[1].2 > 0.0);
+        assert_eq!(line.fills(1.75, true), [(3, 3.0, 0.0), (6, 6.0, 0.0)]);
+        assert_eq!(line.fills(1.25, false)[0].1, 0.75);
+        assert_eq!(line.fills(1.25, false)[1], (6, 3.0, 0.0));
+        assert_eq!(line.intensity(3.2, false, 0.0), Some(0.0));
+        assert_eq!(line.intensity(2.9, false, 0.0), Some(1.0));
+        assert_eq!(line.intensity(2.9, true, 0.0), Some(1.0));
         assert_eq!(estimate_position(1.75, 4.0, false), 1.75);
         assert_eq!(estimate_position(1.75, 4.0, true), 1.75 + POSITION_RUN_ON);
+    }
+
+    #[test]
+    fn fading_track_keeps_the_drawn_word_boundary() {
+        let mut line = LyricLine { end: Some(3.0), ..LyricLine::new(1.0, "Stay") };
+        line.words.push(LyricWord { until: 4, start: 1.0, end: 3.0 });
+        let frame = LyricsFrame {
+            emphasis: vec![(0, 1.0)],
+            scroll: 0.0,
+            current: Some(0),
+            gap_progress: 0.0,
+            position: 2.0,
+            reduced: false,
+            sung: gpui::rgb(0xffcc88),
+        };
+        for opacity in [1.0, 0.75, 0.1] {
+            let mut looks = LineLooks {
+                text: line.text.clone(),
+                dim: gpui::rgb(0x777777),
+                bright: gpui::rgb(0xffffff),
+                sweep: None,
+                opacity,
+                gap: None,
+            };
+            frame.apply_words(&line, 1.0, &mut looks);
+            assert_eq!(looks.bright, looks.dim);
+            assert_eq!(looks.sweep.unwrap().words, [(4, 2.0, 1.0)]);
+        }
+    }
+
+    #[test]
+    fn completed_fill_stays_until_the_line_loses_emphasis() {
+        let mut line = LyricLine { end: Some(3.0), ..LyricLine::new(1.0, "Stay") };
+        line.words.push(LyricWord { until: 4, start: 1.0, end: 3.0 });
+        for reduced in [false, true] {
+            for position in [3.0, 3.5, 15.0] {
+                assert_eq!(line.intensity(position, reduced, 1.0), Some(1.0));
+                assert_eq!(line.fills(position, reduced), [(4, 4.0, 0.0)]);
+            }
+            assert_eq!(line.intensity(4.0, reduced, 0.4), Some(0.4));
+            assert_eq!(line.intensity(4.0, reduced, 0.0), Some(0.0));
+        }
     }
 
     #[test]
@@ -2280,10 +2367,10 @@ mod tests {
     fn timed_lines_fade_in_without_saturating_on_the_first_frame() {
         let mut line = LyricLine { end: Some(12.0), ..LyricLine::new(8.0, "Stay") };
         line.words.push(LyricWord { until: 4, start: 8.0, end: 12.0 });
-        assert_eq!(line.intensity(8.0, false), Some(0.0));
-        assert!((line.intensity(8.07, false).unwrap() - 0.5).abs() < 0.001);
-        assert_eq!(line.intensity(8.2, false), Some(1.0));
-        assert_eq!(line.intensity(8.0, true), Some(1.0));
+        assert_eq!(line.intensity(8.0, false, 0.0), Some(0.0));
+        assert!((line.intensity(8.07, false, 0.0).unwrap() - 0.5).abs() < 0.001);
+        assert_eq!(line.intensity(8.2, false, 0.0), Some(1.0));
+        assert_eq!(line.intensity(8.0, true, 0.0), Some(1.0));
     }
 
     #[test]
