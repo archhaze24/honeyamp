@@ -167,7 +167,12 @@ impl MainWindow {
         {
             album.cover = cover;
         }
+        let header = queue.selection.as_ref().and_then(|selection| {
+            let album = albums.first().filter(|album| album.playlist)?;
+            Some((album.id, selection.header.clone()?))
+        });
         self.queue.update(cx, |queue, cx| {
+            queue.refresh_device_covers(header, cx);
             queue.clear_visual(cx);
             queue.set_reorder(false, cx);
         });
@@ -255,7 +260,14 @@ mod tests {
         ]))
         .unwrap();
         let mut queue = DeviceQueue {
-            pending: Some(Selection { source: source.clone(), rows, index: 1, context: None, collection: None }),
+            pending: Some(Selection {
+                source: source.clone(),
+                rows,
+                index: 1,
+                context: None,
+                collection: None,
+                header: None,
+            }),
             ..DeviceQueue::default()
         };
         let mut state: external::Snapshot = serde_json::from_value(json!({

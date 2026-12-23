@@ -131,14 +131,14 @@ fn track_key(panel: AlbumKey, row: usize) -> AlbumKey {
     AlbumKey((1_u64 << 63) | (panel.0 << 32) | row as u64)
 }
 
-fn panel_tracks(items: &[Item], start: usize) -> Vec<AlbumTrack> {
+fn panel_tracks(items: &[Item], start: usize, playlist: bool) -> Vec<AlbumTrack> {
     items
         .iter()
         .zip(start..)
         .map(|(track, i)| AlbumTrack {
             id: i as u128,
-            disc: track.disc.unwrap_or(1),
-            number: track.number.map_or_else(|| (i + 1).to_string(), |n| n.to_string()).into(),
+            disc: track.disc.filter(|_| !playlist).unwrap_or(1),
+            number: track.number.filter(|_| !playlist).map_or_else(|| (i + 1).to_string(), |n| n.to_string()).into(),
             title: track.title.clone().into(),
             explicit: track.explicit,
             duration: track.duration_ms.map(|ms| duration(ms as f32 / 1000.0)).unwrap_or_default().into(),
@@ -160,7 +160,7 @@ fn playlist_sources(key: AlbumKey, items: &[Item], start: usize) -> Vec<TrackSou
 }
 
 fn details(key: AlbumKey, item: &Item, page: &Page) -> AlbumDetails {
-    let tracks = panel_tracks(&page.items, 0);
+    let tracks = panel_tracks(&page.items, 0, item.kind == Kind::Playlist);
     let layout = if item.kind == Kind::Playlist {
         PanelLayout::Playlist(playlist_sources(key, &page.items, 0))
     } else {
@@ -334,7 +334,7 @@ impl Location {
         }
         if item.kind == Kind::Playlist {
             let start = panel.items.len();
-            let tracks = panel_tracks(&page.items, start);
+            let tracks = panel_tracks(&page.items, start, true);
             let sources = playlist_sources(*key, &page.items, start);
             let likes =
                 page.items.iter().zip(start..).filter_map(|(row, i)| likes::heart(row).map(|v| (i, v))).collect();
@@ -999,7 +999,16 @@ impl MainWindow {
             && let Some((item, _)) = rows.get(start)
         {
             let item = item.clone();
+            let header = self.source.current.as_ref().and_then(|loc| {
+                let (key, _) = loc.native.panel.as_ref()?;
+                let parent = loc.page.items.get(key.0 as usize)?;
+                if parent.kind != Kind::Playlist || context.as_ref()?.name != parent.title {
+                    return None;
+                }
+                Some(self.source.artwork.cover(parent.artwork.as_ref()?)?.image.clone())
+            });
             let selection = api::external::Selection {
+                header,
                 source: source.clone(),
                 rows: rows.into_iter().map(|(row, _)| row).collect(),
                 index: start,
@@ -1350,6 +1359,22 @@ mod tests {
         assert!(!view.owns_track(Some(album), old, 0));
         assert!(!view.owns_track(None, album, 0));
         assert!(!view.owns_track(Some(album), album, 1));
+    }
+
+    #[test]
+    fn playlist_pages_number_occurrences_across_releases() {
+        let rows: Vec<super::Item> = serde_json::from_value(json!([
+            {"kind":"track","id":"one","title":"Song","number":4,"disc":2},
+            {"kind":"track","id":"two","title":"Song","number":1}
+        ]))
+        .unwrap();
+        let page = super::panel_tracks(&rows, 10, true);
+        assert_eq!(page[0].number.as_ref(), "11");
+        assert_eq!(page[1].number.as_ref(), "12");
+        assert_eq!(page[0].disc, 1);
+        let album = super::panel_tracks(&rows, 0, false);
+        assert_eq!(album[0].number.as_ref(), "4");
+        assert_eq!(album[0].disc, 2);
     }
 
     #[test]

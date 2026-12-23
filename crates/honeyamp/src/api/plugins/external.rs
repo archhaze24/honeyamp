@@ -147,6 +147,7 @@ impl Snapshot {
 
 #[derive(Clone)]
 pub(crate) struct Selection {
+    pub header: Option<Arc<gpui::RenderImage>>,
     pub source: crate::api::SourceId,
     pub rows: Vec<honeyamp_plugins::source::Item>,
     pub index: usize,

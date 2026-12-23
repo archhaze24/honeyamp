@@ -1207,6 +1207,12 @@ impl QueueView {
         cx.notify();
     }
 
+    /// Device snapshots reuse entry IDs even when the tracks at those positions change.
+    pub fn refresh_device_covers(&mut self, header: Option<(u64, Arc<RenderImage>)>, cx: &mut Context<Self>) {
+        self.cover_window = None;
+        self.set_playlist_headers(header.into_iter().collect(), cx);
+    }
+
     /// Header artwork is separate because the first track shares the block's ID.
     pub fn set_playlist_headers(&mut self, headers: HashMap<u64, Arc<RenderImage>>, cx: &mut Context<Self>) {
         if self.playlist_headers.is_empty() && headers.is_empty() {
