@@ -47,6 +47,7 @@ struct Call {
 }
 
 struct PlayerHost {
+    login_required: bool,
     prefetch: bool,
     locale: &'static str,
     scope: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -67,6 +68,7 @@ impl PlayerHost {
 
     fn new(cx: &App) -> Self {
         Self {
+            login_required: false,
             prefetch: false,
             locale: honeyamp_i18n::locale(),
             scope: cx
@@ -215,6 +217,21 @@ pub(super) fn open_registry() -> Result<Registry, String> {
 /// when the plugin has broader permissions for explicit actions.
 struct BrowseHost(PlayerHost);
 
+impl BrowseHost {
+    // A provider can recover from a failed account read. If it returns an error
+    // instead, preserve the native sign-in action even if it translated the error.
+    fn page_error(&self, message: String) -> String {
+        if self.0.login_required { honeyamp_core::net::account::SIGN_IN.into() } else { message }
+    }
+
+    fn record_account_result(&mut self, result: &Result<Value, String>) {
+        self.0.login_required = match result {
+            Ok(reply) => reply["status"] == 401,
+            Err(message) => message == honeyamp_core::net::account::SIGN_IN,
+        };
+    }
+}
+
 impl Host for BrowseHost {
     fn account_active(&self, key: &str) -> bool {
         honeyamp_core::net::account::has_session(key)
@@ -244,14 +261,16 @@ impl Host for BrowseHost {
                 || self.0.online.allowed() && current(),
             );
         }
-        honeyamp_core::net::account::request(
+        let result = honeyamp_core::net::account::request(
             account,
             key,
             params,
             true,
             self.0.started + Duration::from_secs(6),
             || self.0.online.allowed() && current(),
-        )
+        );
+        self.record_account_result(&result);
+        result
     }
 
     fn deadline(&self) -> Option<Instant> {
@@ -724,7 +743,7 @@ pub(crate) fn source_job(
             .flatten();
         let Some(live) = live else {
             drop(preview);
-            let reply = registry.invoke_source(&id, digest, &req, &mut host)?;
+            let reply = registry.invoke_source(&id, digest, &req, &mut host).map_err(|e| host.page_error(e))?;
             if let (Some(slot), source::Reply::Descriptor(descriptor)) = (service, &reply) {
                 let _ = slot.set(descriptor.external_service.clone());
             }
@@ -746,7 +765,7 @@ pub(crate) fn source_job(
                 let _ = preview.try_send(page);
             }
             drop(preview);
-            let reply = registry.invoke_source(&id, digest, &req, &mut host)?;
+            let reply = registry.invoke_source(&id, digest, &req, &mut host).map_err(|e| host.page_error(e))?;
             if let (Some(cache), source::Reply::Page(page)) = (cache, &reply)
                 && current()
             {
@@ -1085,12 +1104,25 @@ mod tests {
     use super::*;
     pub(super) fn host() -> PlayerHost {
         PlayerHost {
+            login_required: false,
             prefetch: false,
             locale: honeyamp_i18n::locale(),
             scope: Default::default(),
             events: async_channel::bounded(1).0,
             started: Instant::now(),
             online: Default::default(),
+        }
+    }
+
+    #[test]
+    fn browsing_keeps_login_action_only_for_a_failed_session() {
+        use honeyamp_core::net::account::SIGN_IN;
+        let mut browse = BrowseHost(host());
+        browse.record_account_result(&Err(SIGN_IN.into()));
+        assert_eq!(browse.page_error("translated".into()), SIGN_IN);
+        for status in [401, 403, 429, 200] {
+            browse.record_account_result(&Ok(json!({"status":status})));
+            assert_eq!(browse.page_error("translated".into()), if status == 401 { SIGN_IN } else { "translated" });
         }
     }
 
