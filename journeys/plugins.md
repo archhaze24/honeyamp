@@ -986,7 +986,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Shortcuts require the full name. What happens when the user starts a ninth concurrent action?
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L851) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L852) · [plugin](commands.md#plugin)
 
 - GIF · [The command palette finds an Echo action and a notification shows its response](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif)
 
@@ -1020,7 +1020,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** The action requires a selected item in the active service. The player rejects undeclared links.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L827) · [plugin](commands.md#plugin) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L828) · [plugin](commands.md#plugin) · [Music services](service.md)
 
 ### P60
 

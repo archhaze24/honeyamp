@@ -248,9 +248,60 @@ impl MainWindow {
         }
         let token = Arc::new(());
         hit.scanning = Arc::downgrade(&token);
+        let cached = hit
+            .next(original)
+            .filter(|req| matches!(req, Request::Browse { .. }))
+            .map(|req| api::cached_list(id.clone(), req, &original.page, cx));
         let Some(handle) = app::main_window(cx) else { return };
         cx.spawn(async move |this, cx| {
-            for turn in 0..128 {
+            let mut start = 0;
+            let mut save = None;
+            if let Some(read) = cached {
+                let (pages, writer) = cx.background_spawn(async move { read() }).await;
+                save = writer;
+                if !pages.is_empty() {
+                    let more = handle.update(cx, |main, window, cx| {
+                        let s = &mut main.source;
+                        if !s.active || s.selected.as_ref() != Some(&id) {
+                            return None;
+                        }
+                        let original = s.history.last_mut()?;
+                        let loc = s.current.as_mut()?;
+                        let hit = loc.native.filter.as_mut()?;
+                        if !Arc::ptr_eq(&hit.scanning.upgrade()?, &token) {
+                            return None;
+                        }
+                        for (req, page) in pages {
+                            if hit.next(original).as_ref() != Some(&req) {
+                                break;
+                            }
+                            original.append(*page);
+                            start += 1;
+                        }
+                        let more = hit.next(original).is_some();
+                        if !more && let Some(write) = save.take() {
+                            let page = original.page.clone();
+                            cx.background_spawn(async move { write(page) }).detach();
+                        }
+                        if start == 128 && more {
+                            hit.failed = true;
+                        }
+                        if start > 0 {
+                            original.sync_grids(&main.grid, window, cx);
+                            let first = loc.page.items.len();
+                            hit.extend(&original.page, &mut loc.page.items);
+                            loc.fade_appended_rows(first, Clock::global(cx));
+                            loc.sync_grids(&main.grid, window, cx);
+                            main.center.update(cx, |_, cx| cx.notify());
+                        }
+                        Some(more)
+                    });
+                    if !matches!(more, Ok(Some(true))) {
+                        return;
+                    }
+                }
+            }
+            for turn in start..128 {
                 let wait = if turn == 0 { 350 } else { 200 };
                 cx.background_executor().timer(std::time::Duration::from_millis(wait)).await;
                 let Ok(Some((req, job))) = this.update(cx, |main, cx| {
@@ -305,6 +356,10 @@ impl MainWindow {
                     let first = loc.page.items.len();
                     hit.extend(page, &mut loc.page.items);
                     let more = hit.next(original).is_some();
+                    if !more && let Some(write) = save.take() {
+                        let page = original.page.clone();
+                        cx.background_spawn(async move { write(page) }).detach();
+                    }
                     if turn == 127 && more {
                         hit.failed = true;
                     }

@@ -34,6 +34,7 @@ fn sanitize_gain(gain: f32) -> f32 {
 /// A track that waits to be played.
 struct Queued {
     track: Track,
+    retry_at: Option<Instant>,
     /// Where in the track to start, when not at its beginning.
     start: Option<Place>,
     /// The track was playing already and is picked up again (after the output was reopened):
@@ -43,7 +44,7 @@ struct Queued {
 
 impl Queued {
     fn fresh(track: Track) -> Self {
-        Self { track, start: None, resumed: false }
+        Self { track, start: None, resumed: false, retry_at: None }
     }
 }
 
@@ -281,6 +282,7 @@ pub(super) struct Core {
     /// The next file, opened ahead of time.
     preopened: Option<(Track, Result<TrackDecoder, DecodeError>)>,
     opening: Option<Opening>,
+    open_after: Option<Instant>,
     stream: Option<Stream>,
     /// The output cannot be used until a resume or a device change brings it back.
     device_lost: bool,
@@ -318,6 +320,7 @@ impl Core {
             decoding: None,
             preopened: None,
             opening: None,
+            open_after: None,
             stream: None,
             device_lost: false,
             output_failures: 0,
@@ -351,7 +354,7 @@ impl Core {
     }
 
     fn emit(&mut self, event: Event) {
-        if matches!(event, Event::TrackError { .. } | Event::SeekFailed { .. })
+        if matches!(event, Event::TrackError { .. } | Event::SeekFailed { .. } | Event::StreamLimited { .. })
             && self.cancelled.all.load(Ordering::Acquire)
         {
             return;
@@ -366,7 +369,14 @@ impl Core {
     /// Sleep until there is something to do: a command, room in the ring buffer, playback
     /// reaching the end of the current track, a report from the output, or the idle timer.
     fn sleep(&mut self) {
-        let mut deadline = None;
+        let mut deadline = self.open_after.or_else(|| self.upcoming.front()?.retry_at).filter(|at| {
+            *at > Instant::now()
+                && self.state == PlaybackState::Playing
+                && !self.device_lost
+                && self.opening.is_none()
+                && self.decoding.is_none()
+                && self.upcoming.front().is_some_and(|next| next.track.stream.is_some())
+        });
         let can_decode = !self.device_lost && self.state != PlaybackState::Stopped;
         // A remote open or a paused stream waits for an explicit wakeup. An empty
         // output buffer by itself cannot make either one progress.
@@ -375,7 +385,9 @@ impl Core {
                 Some(decoding) => self.state != PlaybackState::Paused || !decoding.decoder.is_stream(),
                 None => self.upcoming.front().is_some_and(|next| {
                     next.track.stream.is_none()
-                        || (self.state == PlaybackState::Playing && self.opening.as_ref().is_none_or(Opening::ready))
+                        || (self.state == PlaybackState::Playing
+                            && deadline.is_none()
+                            && self.opening.as_ref().is_none_or(Opening::ready))
                 }),
             };
         if let Some(stream) = self.stream.as_mut() {
@@ -414,7 +426,7 @@ impl Core {
                 let now = Instant::now();
                 if deadline > now {
                     thread::park_timeout(deadline - now);
-                } else {
+                } else if self.state != PlaybackState::Playing {
                     self.suspend_output();
                 }
             }
@@ -536,7 +548,12 @@ impl Core {
         let flights: Vec<Flight> = self.flights.drain(..).collect();
         for (index, flight) in flights.into_iter().enumerate().rev() {
             let queued = if index == 0 && flight.started {
-                Queued { start: position.map(|p| Place::Frame(p.frame)), resumed: true, track: flight.track }
+                Queued {
+                    start: position.map(|p| Place::Frame(p.frame)),
+                    resumed: true,
+                    track: flight.track,
+                    retry_at: None,
+                }
             } else {
                 Queued::fresh(flight.track)
             };
@@ -758,13 +775,32 @@ impl Core {
 
     fn poll_remote(&mut self) -> Option<Prepared> {
         self.discard_stale_open();
-        let next = self.upcoming.front()?;
+        if self.open_after.is_some_and(|at| Instant::now() < at) {
+            return None;
+        }
+        self.open_after = None;
+        let next = self.upcoming.front_mut()?;
+        if next.retry_at.is_some_and(|at| Instant::now() < at) {
+            return None;
+        }
         let opening = self.opening.get_or_insert_with(|| Opening::spawn(&next.track, next.start, &self.cancelled));
         if !opening.matches(&next.track, next.start) {
             return None;
         }
         let prepared = opening.poll()?;
         self.opening = None;
+        if let Err(DecodeError::RateLimited { delay, .. }) = &prepared.opened {
+            let id = next.track.id;
+            let delay = *delay;
+            let retry = Instant::now().checked_add(delay);
+            let retrying = next.retry_at.is_none() && retry.is_some();
+            next.retry_at = retry;
+            if !retrying {
+                self.pause();
+            }
+            self.emit(Event::StreamLimited { id, delay, retrying });
+            return None;
+        }
         Some(prepared)
     }
 
@@ -799,7 +835,7 @@ impl Core {
     }
 
     fn start_track(&mut self, queued: Queued, remote: Option<Prepared>) {
-        let Queued { track, start, resumed } = queued;
+        let Queued { track, start, resumed, .. } = queued;
         let mut seek_target = None;
         let opened = if let Some(prepared) = remote {
             match prepared.seek {
@@ -1026,6 +1062,13 @@ impl Core {
     }
 
     fn play(&mut self, tracks: Vec<Track>, start: Option<Place>, paused: bool) {
+        // Only coalesce replacements of an unfinished stream. A normal start,
+        // local playback and gapless transitions never wait for more input.
+        self.open_after = (!paused
+            && self.flights.is_empty()
+            && (self.opening.is_some() || self.open_after.is_some())
+            && tracks.first().is_some_and(|track| track.stream.is_some()))
+        .then(|| Instant::now() + Duration::from_millis(150));
         self.abandon_stream(start.is_some());
         self.preopened = None;
         self.upcoming = tracks.into_iter().map(Queued::fresh).collect();
@@ -1107,6 +1150,7 @@ impl Core {
     }
 
     fn stop(&mut self) {
+        self.open_after = None;
         if self.state == PlaybackState::Stopped && self.upcoming.is_empty() {
             return;
         }
@@ -1279,7 +1323,14 @@ impl Core {
             tracks.pop_front();
             keep += 1;
         }
+        // Extending the queue must not reset a pending successor's retry budget.
+        let pending = self.upcoming.front().and_then(|next| next.retry_at.map(|at| (next.track.id, at)));
         self.upcoming = tracks.into_iter().map(Queued::fresh).collect();
+        if let (Some((id, at)), Some(next)) = (pending, self.upcoming.front_mut())
+            && next.track.id == id
+        {
+            next.retry_at = Some(at);
+        }
         if keep < self.flights.len() {
             // The rest is dropped, and the stream continues from where it was right after the
             // last track that stays.

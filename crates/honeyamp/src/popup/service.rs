@@ -4,6 +4,7 @@ use crate::api::{self, SourceId};
 pub(super) use crate::main_window::source::shortcuts::related;
 use honeyamp_i18n::tr;
 use honeyamp_plugins::source::{Item, Kind, Reply, Request};
+use honeyamp_search::{fold, list_readings};
 use search_popup::{SearchMeta, SearchRow, SearchSection};
 use std::collections::HashSet;
 use std::time::Duration;
@@ -43,18 +44,26 @@ struct Indexed {
 
 impl Indexed {
     fn new(item: Item) -> Self {
-        let mut text = item.title.to_lowercase();
+        let mut text = fold(&item.title);
         let title_len = text.len();
         if let Some(sub) = &item.subtitle {
             text.push(' ');
-            text.push_str(&sub.to_lowercase());
+            text.push_str(&fold(sub));
         }
         Self { item, text, title_len }
     }
+}
 
-    fn matches(&self, query: &str) -> bool {
-        query.split_whitespace().all(|word| self.text.contains(word))
+fn collection_matches<'a>(index: &'a [Indexed], readings: &[String], hold_order: bool) -> Vec<&'a Indexed> {
+    let words: Vec<Vec<_>> = readings.iter().map(|text| text.split_whitespace().collect()).collect();
+    let mut matches: Vec<_> = index
+        .iter()
+        .filter(|row| words.iter().any(|reading| reading.iter().all(|word| row.text.contains(word))))
+        .collect();
+    if !hold_order && readings.iter().any(|text| !text.is_empty()) {
+        matches.sort_by_cached_key(|row| best_rank(&row.text[..row.title_len], readings, row.item.kind, true));
     }
+    matches
 }
 
 fn request(source: &SourceId, req: Request, cx: &mut App) -> Task<Option<Reply>> {
@@ -155,6 +164,10 @@ fn rank(title: &str, query: &str, kind: Kind, personal: bool) -> (bool, bool, bo
     (!personal, !(exact && kind == Kind::Album), !exact, !title.starts_with(query), !title.contains(query))
 }
 
+fn best_rank(title: &str, readings: &[String], kind: Kind, personal: bool) -> (bool, bool, bool, bool, bool) {
+    readings.iter().map(|query| rank(title, query, kind, personal)).min().expect("list_readings includes the query")
+}
+
 fn kind_label(kind: Kind) -> &'static str {
     tr(match kind {
         Kind::Artist => "app-artist",
@@ -209,7 +222,7 @@ fn group_results(
     hits: &[Item],
     personal: &[usize],
     catalog: &[usize],
-    query: &str,
+    readings: &[String],
     hold_order: bool,
 ) {
     let mut order = personal.to_vec();
@@ -221,7 +234,7 @@ fn group_results(
         groups.clear();
         order.sort_by_cached_key(|&i| {
             let item = &hits[i];
-            rank(&item.title.to_lowercase(), query, item.kind, personal.contains(&i) || item.liked == Some(true))
+            best_rank(&fold(&item.title), readings, item.kind, personal.contains(&i) || item.liked == Some(true))
         });
     } else if !hold_order {
         // A later page can displace a saved result even when the first row stays.
@@ -324,13 +337,10 @@ impl Service {
     }
 
     fn collect(&mut self, query: &str) {
-        let query = query.trim().to_lowercase();
-        let mut matches: Vec<_> = self.index.iter().filter(|row| row.matches(&query)).collect();
+        let readings = list_readings(query.trim());
+        let matches = collection_matches(&self.index, &readings, self.hold_order);
         if !self.hold_order {
             self.personal.clear();
-        }
-        if !self.hold_order && !query.is_empty() {
-            matches.sort_by_key(|row| rank(&row.text[..row.title_len], &query, row.item.kind, true));
         }
         include_personal(&mut self.hits, &mut self.personal, matches.into_iter().map(|row| &row.item), self.hold_order);
         for item in &self.hits[self.ids.len()..] {
@@ -346,7 +356,7 @@ impl Service {
                 });
             self.ids.push(id);
         }
-        group_results(&mut self.groups, &self.hits, &self.personal, &self.catalog, &query, self.hold_order);
+        group_results(&mut self.groups, &self.hits, &self.personal, &self.catalog, &readings, self.hold_order);
     }
 
     fn hit(&self, id: u64) -> Option<&Item> {
@@ -790,28 +800,53 @@ mod tests {
 
     #[test]
     fn late_exact_album_cannot_displace_a_visible_saved_track() {
+        let readings = list_readings("синий свет");
         let mut hits = [track("saved"), track("catalog"), track("edition")];
         hits[2].kind = Kind::Album;
         let mut groups = Vec::new();
-        group_results(&mut groups, &hits, &[0], &[1, 0], "синий свет", false);
+        group_results(&mut groups, &hits, &[0], &[1, 0], &readings, false);
         assert_eq!(groups, [(Kind::Track, vec![0, 1])]);
-        group_results(&mut groups, &hits, &[0], &[1, 0, 2], "синий свет", false);
+        group_results(&mut groups, &hits, &[0], &[1, 0, 2], &readings, false);
         assert_eq!(groups, [(Kind::Track, vec![0, 1]), (Kind::Album, vec![2])]);
-        group_results(&mut groups, &hits, &[0, 2], &[1, 0], "синий свет", true);
+        group_results(&mut groups, &hits, &[0, 2], &[1, 0], &readings, true);
         assert_eq!(groups, [(Kind::Track, vec![0, 1]), (Kind::Album, vec![2])]);
-        group_results(&mut groups, &hits, &[0, 2], &[1, 0], "синий свет", false);
+        group_results(&mut groups, &hits, &[0, 2], &[1, 0], &readings, false);
         assert_eq!(groups, [(Kind::Track, vec![0, 1]), (Kind::Album, vec![2])]);
         groups.clear();
-        group_results(&mut groups, &hits, &[0, 2], &[1, 0], "синий свет", false);
+        group_results(&mut groups, &hits, &[0, 2], &[1, 0], &readings, false);
         assert_eq!(groups, [(Kind::Album, vec![2]), (Kind::Track, vec![0, 1])]);
     }
 
     #[test]
     fn collection_matches_words_in_title_and_artist() {
-        let row = Indexed::new(track("one"));
-        assert!(row.matches("sky син"));
-        assert!(row.matches("  свет  ni "));
-        assert!(!row.matches("night sea"));
+        let index = [Indexed::new(track("one"))];
+        let matches = |query| !collection_matches(&index, &list_readings(query), false).is_empty();
+        assert!(matches("sky син"));
+        assert!(matches("  свет  ni "));
+        assert!(!matches("night sea"));
+    }
+
+    #[test]
+    fn collection_reads_both_layouts_and_keeps_symbol_names() {
+        let index = ["Jóga", "Ёлка live", "Ёлка", "Radiohead", "!!!"].map(|title| {
+            let mut item = track(title);
+            item.title = title.into();
+            item.subtitle = (title == "Jóga").then(|| "Björk".into());
+            Indexed::new(item)
+        });
+        let titles = |query, hold_order| {
+            collection_matches(&index, &list_readings(query), hold_order)
+                .into_iter()
+                .map(|row| row.item.title.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(titles("bjork", false), ["Jóga"]);
+        assert_eq!(titles("bjork joga", false), ["Jóga"]);
+        assert_eq!(titles("tkrf", false), ["Ёлка", "Ёлка live"]);
+        assert_eq!(titles("tkrf", true), ["Ёлка live", "Ёлка"]);
+        assert_eq!(titles("кфвшщруфв", false), ["Radiohead"]);
+        assert_eq!(titles("!!!", false), ["!!!"]);
+        assert!(titles("???", false).is_empty());
     }
 
     #[test]
@@ -846,22 +881,23 @@ mod tests {
 
     #[test]
     fn late_album_replaces_the_last_saved_match_unless_the_user_navigated() {
+        let readings = list_readings("синий свет");
         let mut hits: Vec<_> = (0..COLLECTION_LIMIT).map(|id| track(&id.to_string())).collect();
         hits[COLLECTION_LIMIT - 1].kind = Kind::Artist;
         let mut album = track("edition");
         album.kind = Kind::Album;
         let mut personal: Vec<_> = (0..COLLECTION_LIMIT).collect();
         let mut groups = Vec::new();
-        group_results(&mut groups, &hits, &personal, &[], "синий свет", false);
+        group_results(&mut groups, &hits, &personal, &[], &readings, false);
         let original = groups.clone();
         include_personal(&mut hits, &mut personal, std::iter::once(&album), true);
-        group_results(&mut groups, &hits, &personal, &[], "синий свет", true);
+        group_results(&mut groups, &hits, &personal, &[], &readings, true);
         assert_eq!(groups, original);
 
         let ranked = std::iter::once(&album).chain(hits.iter()).cloned().collect::<Vec<_>>();
         personal.clear();
         include_personal(&mut hits, &mut personal, ranked.iter(), false);
-        group_results(&mut groups, &hits, &personal, &[], "синий свет", false);
+        group_results(&mut groups, &hits, &personal, &[], &readings, false);
         let tracks: Vec<_> = (0..COLLECTION_LIMIT - 1).collect();
         assert_eq!(groups, [(Kind::Track, tracks), (Kind::Album, vec![COLLECTION_LIMIT])]);
     }

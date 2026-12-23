@@ -6,6 +6,7 @@ use honeyamp_core::{
     queue::{EntryId, Shuffle},
     store::PlaylistTrack,
 };
+use std::collections::VecDeque;
 
 const BATCH: usize = 20;
 const LOW_WATER: usize = 12;
@@ -16,7 +17,7 @@ impl Global for Pending {}
 
 struct Fill {
     group: Arc<QueueContext>,
-    ids: Vec<PendingTrack>,
+    ids: VecDeque<PendingTrack>,
     shuffled: bool,
     request: Option<(u64, Arc<()>)>,
     failed_entry: Option<u64>,
@@ -102,10 +103,19 @@ fn entry<'a>(
 }
 
 pub(super) fn schedule(group: Arc<QueueContext>, ids: Vec<PendingTrack>, cx: &mut App) {
-    cx.default_global::<Pending>().0 = Some(Fill { group, ids, shuffled: false, request: None, failed_entry: None });
+    cx.default_global::<Pending>().0 =
+        Some(Fill { group, ids: ids.into(), shuffled: false, request: None, failed_entry: None });
 }
 
 impl Fill {
+    fn finish(&mut self, seed: &Remote, entry: u64, rows: Option<Vec<PlaylistTrack>>) -> Option<Vec<Arc<Remote>>> {
+        self.request = None;
+        let tracks = rows.and_then(|rows| self.resolve(seed, rows));
+        // Retry the same window on the next track, never on every volume change.
+        self.failed_entry = tracks.is_none().then_some(entry);
+        tracks
+    }
+
     fn resolve(&mut self, seed: &Remote, rows: Vec<PlaylistTrack>) -> Option<Vec<Arc<Remote>>> {
         let count = rows.len();
         let mut tracks = Vec::new();
@@ -122,7 +132,6 @@ impl Fill {
             tracks.push(track);
         }
         self.ids.drain(..count);
-        self.failed_entry = None;
         Some(tracks)
     }
 
@@ -131,9 +140,9 @@ impl Fill {
             self.request = None;
             self.shuffled = shuffled;
             if shuffled {
-                fastrand::shuffle(&mut self.ids);
+                fastrand::shuffle(self.ids.make_contiguous());
             } else {
-                self.ids.sort_unstable_by_key(|i| i.position);
+                self.ids.make_contiguous().sort_unstable_by_key(|i| i.position);
             }
         }
         if self.request.as_ref().is_some_and(|(id, _)| *id == tail) {
@@ -199,13 +208,7 @@ fn fetch(seed: Arc<Remote>, tail: u64, entry: u64, skips: usize, cx: &mut App) {
             }
             let available = api::stream_available(&seed, cx);
             let Some(fill) = cx.default_global::<Pending>().0.as_mut() else { return };
-            fill.request = None;
-            let Some(rows) = result.filter(|_| available) else {
-                // Retry the same window on the next track, never on every volume change.
-                fill.failed_entry = Some(entry);
-                return;
-            };
-            let Some(tracks) = fill.resolve(&seed, rows) else { return };
+            let Some(tracks) = fill.finish(&seed, entry, result.filter(|_| available)) else { return };
             if tracks.is_empty() {
                 // A whole page may be unavailable. Bound the work even for a broken index.
                 if skips > 0 && !fill.ids.is_empty() {
@@ -261,21 +264,13 @@ mod tests {
         let mut fill = fill();
         let ids = ["a", "missing", "a", "a"].map(String::from);
         let row = serde_json::from_value(json!({"id":"a","kind":"track","title":"A","play":true})).unwrap();
-        fill.ids = remaining(&ids, &[row]);
-        fill.ids.reverse();
+        fill.ids = remaining(&ids, &[row]).into();
+        fill.ids.make_contiguous().reverse();
         let list = Arc::new(super::detail_list("likes", 7));
-        let mut seed = Remote::from_metadata(
-            "test".into(),
-            [1; 32],
-            "a".into(),
-            serde_json::from_value(json!({
-                "artist":"A","album":"B","title":"T","extension":"mp3","duration_ms":1000
-            }))
-            .unwrap(),
-        );
-        seed.queue_origin = Some((list.clone(), 0));
+        let mut seed = track("a");
+        Arc::make_mut(&mut seed).queue_origin = Some((list.clone(), 0));
         for expected in [2, 1] {
-            let tracks = fill.resolve(&seed, vec![PlaylistTrack::Stream(Arc::new(seed.clone()))]).unwrap();
+            let tracks = fill.resolve(&seed, vec![PlaylistTrack::Stream(seed.clone())]).unwrap();
             assert_eq!(tracks[0].queue_origin, Some((list.clone(), expected)));
         }
     }
@@ -333,20 +328,82 @@ mod tests {
         assert_eq!(super::entry(&("test".into(), [2; 32]), &list, &rows, 0, tracks.into_iter()), None);
     }
 
+    fn track(id: &str) -> Arc<Remote> {
+        Arc::new(Remote::from_metadata(
+            "test".into(),
+            [1; 32],
+            id.into(),
+            serde_json::from_value(json!({
+                "artist":"A","album":"B","title":"T","extension":"mp3","duration_ms":1000
+            }))
+            .unwrap(),
+        ))
+    }
+
+    #[test]
+    fn stale_digest_rejects_the_whole_window_without_consuming_ids() {
+        let mut fill = fill();
+        let mut stale = track("track:1");
+        Arc::make_mut(&mut stale).digest = [2; 32];
+        let rows = vec![PlaylistTrack::Stream(track("track:0")), PlaylistTrack::Stream(stale)];
+        assert!(fill.finish(&track("prior"), 7, Some(rows)).is_none());
+        assert_eq!(fill.ids, self::fill().ids);
+        assert!(!fill.prepare(10, 7, false));
+        assert!(fill.prepare(10, 8, false));
+    }
+
+    #[test]
+    fn large_collections_restore_source_order_after_a_shuffled_batch_and_reach_the_end() {
+        let list = Arc::new(super::detail_list("likes", 7));
+        let mut seed = track("track:0:1");
+        Arc::make_mut(&mut seed).queue_origin = Some((list.clone(), 0));
+        for size in [10_000, 50_000] {
+            // Repeat each track in two editions, with a gap in each cycle.
+            let ids: Vec<_> = (0..size).map(|i| format!("track:{}:{}", i % 101, i % 2 + 1)).collect();
+            let first = serde_json::from_value(json!({"id":ids[0],"kind":"track","title":"A","play":true})).unwrap();
+            let mut fill = fill();
+            fill.ids = remaining(&ids, &[first]).into();
+            let mut seen = vec![false; size];
+            seen[0] = true;
+            let mut last = 0;
+            let mut shuffled = true;
+            while fill.prepare(1, 1, shuffled) {
+                let mut expected = Vec::new();
+                let mut rows = Vec::new();
+                for pending in fill.ids.iter().take(BATCH) {
+                    let index = pending.position + 1;
+                    assert!(!seen[index]);
+                    seen[index] = true;
+                    if !shuffled {
+                        assert!(index > last);
+                        last = index;
+                    }
+                    let id = &ids[index];
+                    assert_eq!(&pending.id, id);
+                    if index % 202 == 1 {
+                        rows.push(PlaylistTrack::Provider { provider: seed.provider.clone(), id: id.clone() });
+                    } else {
+                        let mut item = seed.clone();
+                        Arc::make_mut(&mut item).id.clone_from(id);
+                        rows.push(PlaylistTrack::Stream(item));
+                        expected.push((id, index / 202));
+                    }
+                }
+                let tracks = fill.resolve(&seed, rows).unwrap();
+                assert_eq!(tracks.len(), expected.len());
+                for (item, (id, occurrence)) in tracks.iter().zip(expected) {
+                    assert_eq!(&item.id, id);
+                    assert_eq!(item.queue_origin, Some((list.clone(), occurrence)));
+                }
+                shuffled = false;
+            }
+            assert!(seen.into_iter().all(|visited| visited));
+        }
+    }
+
     #[test]
     fn unavailable_items_do_not_shift_the_next_window_or_lose_the_group() {
         let mut fill = fill();
-        let track = |id: &str| {
-            Arc::new(Remote::from_metadata(
-                "test".into(),
-                [1; 32],
-                id.into(),
-                serde_json::from_value(json!({
-                    "artist":"A","album":"B","title":"T","extension":"mp3","duration_ms":1000
-                }))
-                .unwrap(),
-            ))
-        };
         let seed = track("prior");
         let tracks = fill
             .resolve(

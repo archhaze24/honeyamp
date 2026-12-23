@@ -115,6 +115,140 @@ impl StreamSource for Waiting {
 }
 
 #[test]
+fn limited_stream_retries_once_without_consuming_the_successor() {
+    for failures in [1, 2] {
+        let (engine, events) = Engine::with_channel(EngineConfig::default(), NullSink::new(8000)).unwrap();
+        let source = Arc::new(Limited { failures, attempts: AtomicUsize::new(0) });
+        let next = Arc::new(Ramp::default());
+        let start = Instant::now();
+        engine.play(vec![
+            Track::new(1, "limited").with_stream(source.clone()),
+            Track::new(2, "next").with_stream(next.clone()),
+        ]);
+        let mut notices = Vec::new();
+        loop {
+            match events.recv_timeout(TIMEOUT).unwrap() {
+                Event::StreamLimited { id, retrying, .. } => {
+                    assert_eq!(id, TrackId(1));
+                    notices.push(retrying);
+                    if !retrying {
+                        break;
+                    }
+                }
+                Event::TrackStarted { id, .. } => {
+                    assert_eq!(id, TrackId(1));
+                    assert_eq!(failures, 1);
+                    break;
+                }
+                Event::TrackError { error, .. } => panic!("{error}"),
+                _ => {}
+            }
+        }
+        assert!(start.elapsed() >= Duration::from_millis(80));
+        if failures == 2 {
+            assert_eq!(notices, [true, false]);
+            assert_eq!(engine.state(), super::PlaybackState::Paused);
+            assert_eq!(next.0.load(Ordering::Relaxed), 0);
+        } else {
+            assert_eq!(notices, [true]);
+        }
+        assert_eq!(source.attempts.load(Ordering::Relaxed), 2);
+    }
+}
+
+#[derive(Debug)]
+struct Limited {
+    failures: usize,
+    attempts: AtomicUsize,
+}
+
+impl StreamSource for Limited {
+    fn extension(&self) -> &'static str {
+        "wav"
+    }
+
+    fn open(&self) -> io::Result<Box<dyn MediaSource>> {
+        if self.attempts.fetch_add(1, Ordering::Relaxed) < self.failures {
+            return Err(io::Error::other(DecodeError::RateLimited {
+                delay: Duration::from_millis(80),
+                message: "limited".into(),
+            }));
+        }
+        Ramp::default().open()
+    }
+}
+
+#[test]
+fn pause_holds_the_retry_until_resume_and_stop_discards_it() {
+    for stop in [false, true] {
+        let (engine, events) = Engine::with_channel(EngineConfig::default(), NullSink::new(8000)).unwrap();
+        let source = Arc::new(Limited { failures: 1, attempts: AtomicUsize::new(0) });
+        engine.play(vec![Track::new(1, "limited").with_stream(source.clone())]);
+        while !matches!(events.recv_timeout(TIMEOUT).unwrap(), Event::StreamLimited { .. }) {}
+        if stop {
+            engine.stop();
+        } else {
+            engine.pause();
+        }
+        engine.sync();
+        std::thread::sleep(Duration::from_millis(120));
+        assert_eq!(source.attempts.load(Ordering::Relaxed), 1);
+        if !stop {
+            engine.resume();
+            while !matches!(events.recv_timeout(TIMEOUT).unwrap(), Event::TrackStarted { .. }) {}
+            assert_eq!(source.attempts.load(Ordering::Relaxed), 2);
+        }
+    }
+}
+
+#[test]
+fn replacing_a_throttled_stream_cancels_the_retry() {
+    let (engine, events) = Engine::with_channel(EngineConfig::default(), NullSink::new(8000)).unwrap();
+    let source = Arc::new(Limited { failures: 1, attempts: AtomicUsize::new(0) });
+    engine.play(vec![Track::new(1, "limited").with_stream(source.clone())]);
+    while !matches!(events.recv_timeout(TIMEOUT).unwrap(), Event::StreamLimited { .. }) {}
+    engine.play(vec![Track::new(2, "chosen").with_stream(Arc::new(Ramp::default()))]);
+    loop {
+        match events.recv_timeout(TIMEOUT).unwrap() {
+            Event::TrackStarted { id, .. } => assert_eq!(id, TrackId(2)),
+            Event::QueueEnded => break,
+            Event::TrackError { error, .. } => panic!("{error}"),
+            _ => {}
+        }
+    }
+    assert_eq!(source.attempts.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn rapid_replacements_open_only_the_first_and_last_stream() {
+    let (engine, events) = Engine::with_channel(EngineConfig::default(), NullSink::new(8000)).unwrap();
+    let (started, opened) = mpsc::channel();
+    let source = Arc::new(Waiting(started));
+    engine.play(vec![Track::new(1, "first").with_stream(source.clone())]);
+    let first = opened.recv_timeout(TIMEOUT).unwrap();
+    for id in 2..=6 {
+        engine.play(vec![Track::new(id, "skipped").with_stream(source.clone())]);
+        engine.sync();
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let last = Arc::new(Ramp::default());
+    engine.play(vec![Track::new(7, "last").with_stream(last.clone())]);
+    loop {
+        match events.recv_timeout(TIMEOUT).unwrap() {
+            Event::TrackError { error, .. } => panic!("{error}"),
+            Event::TrackStarted { id, .. } => {
+                assert_eq!(id, TrackId(7));
+                break;
+            }
+            _ => {}
+        }
+    }
+    assert!(first.load(Ordering::Acquire));
+    assert_eq!(last.0.load(Ordering::Relaxed), 1);
+    assert_eq!(opened.try_iter().count(), 0);
+}
+
+#[test]
 fn stop_interrupts_an_open_without_reporting_a_track_error() {
     let (engine, events) = Engine::with_channel(EngineConfig::default(), NullSink::new(8000)).unwrap();
     let (started, opened) = mpsc::channel();

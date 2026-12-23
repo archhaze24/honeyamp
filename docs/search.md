@@ -7,6 +7,7 @@ Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or cl
 In the main window, click the magnifying glass or press Command+Shift+F on macOS or Alt+Shift+F
 on Windows and Linux. In the local library, this opens the search popup inside the player.
 In a music service, type a query and press Enter to search the **Entire catalog**.
+If the service asks you to wait, press Enter in the search field after the wait to try again.
 
 To [filter the current list](browsing.md#the-live-filter), press `/` or Command+F on macOS,
 Ctrl+F on Windows and Linux. In a service list, press Tab to switch between the list and the
@@ -109,7 +110,11 @@ Only a `:` at the start counts: in `year:1997` or `genre:shoegaze` it is a [fiel
 
 ## What matches
 
-These matching rules apply to the local library. For a service, the popup matches words in saved titles and subtitles and sends your query to the service for catalog results.
+For a music service, the popup matches words in saved titles and subtitles. It ignores accents and tries
+both Russian and US keyboard layouts when you type at least two letters. For example, `bjork` finds
+Björk and `tkrf` finds Ёлка. The catalog receives your original query.
+
+The following rules apply to the local library.
 
 Letter case, diacritics and punctuation do not matter: `bjork` finds "Björk", `sigur ros` finds "Sigur Rós". Names
 match word by word, in any order, and each word of the query must match:

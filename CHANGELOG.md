@@ -60,6 +60,8 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). Upgrades keep your library and ask only about network access. Local playback works offline. You can enable either lookup later in **Settings → Plugins**.
 - Use [the JSON API](docs/api.md) to search your library, control playback, read player events and manage playlists from scripts.
 - Plugins can post form data and send playback feedback to approved paths for their own radio tracks.
+- When you skip quickly, honeyamp avoids opening intermediate streams. If a service asks you to wait before starting a track, honeyamp [retries once](docs/playback.md#playing-and-the-queue) and keeps your place in the queue.
+- The [filter](docs/browsing.md#the-live-filter) can reuse saved track details after a restart. The search popup in a music service now finds saved names even if you omit accents or type in the wrong keyboard layout (Russian or US English).
 - If a seekable stream link expires during playback, the player requests a fresh link and retries the failed part.
 - [Build plugins in Rust](docs/plugins.md) as WebAssembly modules or native executables. The SDK includes an echo example.
 - Run [plugin actions](docs/plugins.md#actions-and-shortcuts) from the command palette or a keyboard shortcut. Choose a plugin to [handle Next and Previous](docs/plugins.md#change-how-the-player-skips-tracks) in Settings → Plugins.

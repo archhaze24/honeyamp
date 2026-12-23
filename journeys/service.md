@@ -18,7 +18,7 @@ Source switching, browsing, searching, streaming and recovering from failures.
 
 **Check** Switching libraries alone never starts playback.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L545) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 12](routes.md#route-12)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L546) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 12](routes.md#route-12)
 
 - Demo · [The sample service becomes the selected music source in Settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif)
 
@@ -463,7 +463,7 @@ Motion without a recording · Tab moves
 
 **Check** The home page offers only catalog search.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382) · [filter](commands.md#filter) · [Route 12](routes.md#route-12)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437) · [filter](commands.md#filter) · [Route 12](routes.md#route-12)
 
 - Demo · [The filter opens and its scope switches between the list and the catalog](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-scope.gif)
 
@@ -475,7 +475,7 @@ Motion without a recording · Tab moves
 
 **Event** The user types part of a title or subtitle.
 
-**Response** Initial matches appear immediately. After 350 ms the player loads more pages at 200 ms intervals.
+**Response** Loaded rows appear first. The filter reuses cached pages and checks indexed liked tracks against the current list after a restart. Missing pages load in sequence.
 
 **Check** Editing the query reuses loaded pages. A two-letter query also checks the alternate keyboard layout.
 
@@ -531,7 +531,7 @@ Motion without a recording · Tab moves
 
 **Check** For duplicate entries, does playback start at the selected position and continue with the next track in the original list?
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L324) · [activate](commands.md#activate) · [open](commands.md#open) · [Queue](queue.md) · [Route 12](routes.md#route-12)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L379) · [activate](commands.md#activate) · [open](commands.md#open) · [Queue](queue.md) · [Route 12](routes.md#route-12)
 
 - Demo · [The retry button requests missing results and Enter selects an original track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-partial-retry.gif)
 
@@ -565,7 +565,7 @@ Motion without a recording · Tab moves
 
 **Check** Hovering leaves the scope and query unchanged.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437)
 
 - Demo · [The filter opens and its scope switches between the list and the catalog](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-scope.gif)
 
@@ -583,7 +583,7 @@ Motion without a recording · Tab moves
 
 **Check** Another Tab restores the list filter with the same text.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437)
 
 - Demo · [The filter opens and its scope switches between the list and the catalog](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-scope.gif)
 
@@ -685,9 +685,9 @@ Motion without a recording · Tab moves
 
 **Response** Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.
 
-**Check** Where supported, collection matches lead each group. An exact album match moves its group up.
+**Check** Try bjork for Björk and tkrf for Ёлка in saved tracks. The catalog receives the original query. An exact album match moves its group up.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L407)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L417)
 
 - Demo · [The selection moves through search results inside the player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup.gif)
 
@@ -742,7 +742,7 @@ Motion without a recording · Tab moves
 
 **Check** Enter on a playlist opens its page.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L648) · [activate](commands.md#activate) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L658) · [activate](commands.md#activate) · [Playback and audio](playback.md)
 
 - Demo · [Enter starts the selected track and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-play.gif)
 
@@ -760,7 +760,7 @@ Motion without a recording · Tab moves
 
 **Check** How does the action change when no link is available?
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L116) · [play-from-line](commands.md#play-from-line)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L125) · [play-from-line](commands.md#play-from-line)
 
 - Demo · [Alt+Enter opens the third track's page from search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-alt.gif)
 
@@ -778,7 +778,7 @@ Motion without a recording · Tab moves
 
 **Check** In the main window these keys select tabs.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L573) · [open-in-window](commands.md#open-in-window)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L583) · [open-in-window](commands.md#open-in-window)
 
 - Demo · [Alt+2 opens the artist page for a search result](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif)
 
@@ -796,7 +796,7 @@ Motion without a recording · Tab moves
 
 **Check** Available actions depend on the result type.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L74) · [play-next](commands.md#play-next) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L83) · [play-next](commands.md#play-next) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
 
 - Demo · [Shift+Enter appends the track to the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-queue.gif)
 - Demo · [Ctrl+Enter queues the selected track next](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-next.gif)
@@ -815,7 +815,7 @@ Motion without a recording · Tab moves
 
 **Check** Turning data saver off restores normal preloading.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L407) · [data-saver](commands.md#data-saver) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L417) · [data-saver](commands.md#data-saver) · [Settings](settings.md)
 
 - Demo · [The command palette turns on data saver](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif)
 
@@ -953,7 +953,7 @@ Motion without a recording · Tab moves
 
 **Check** Editing the query alone never retries the failed request.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382) · [Route 12](routes.md#route-12)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437) · [Route 12](routes.md#route-12)
 
 - Demo · [The retry button requests missing results and Enter selects an original track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-partial-retry.gif)
 
@@ -1079,7 +1079,7 @@ Motion without a recording · Tab moves
 
 **Response** The title and position change. The spectrum freezes on pause. Another Space resumes playback.
 
-**Check** The position stays fixed on pause. Resuming preserves the track and queue. What happens if the user presses Space before the stream request completes?
+**Check** A rate limit at startup schedules one retry. Pause holds it. A second refusal pauses on the same track.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1362) · [activate](commands.md#activate) · [play-pause](commands.md#play-pause) · [Playback and audio](playback.md)
 

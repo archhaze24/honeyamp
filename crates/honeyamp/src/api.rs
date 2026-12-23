@@ -3,7 +3,6 @@
 
 mod playlists;
 mod plugins;
-pub(crate) use plugins::collection_resolver;
 pub(crate) use plugins::invalidate_collection;
 pub(crate) use plugins::notifications::stream_event;
 pub(crate) use plugins::radio::{retry_radio, start_radio_job};
@@ -15,6 +14,7 @@ pub(crate) use plugins::{
     select_source_then, selected_source, set_directory, source_job, source_login, stop_plugins, stream_like,
     stream_like_actions, subject_action, supports_likes, supports_playing_like,
 };
+pub(crate) use plugins::{cached_list, collection_resolver};
 pub(crate) use plugins::{device, external};
 mod queries;
 pub(crate) use plugins::stream_available;

@@ -55,6 +55,12 @@ With `pause_at_zero_volume = true` in the `[playback]` part of the [config](conf
 volume down to 0 while a track plays pauses it, and the message says `Volume 0% · paused`. Turning the volume up
 again does not resume: press Space when you want the music back. Muting never pauses.
 
+If a music service asks you to wait when a track starts, honeyamp shows the wait time and tries once more.
+Pause to hold the retry until you resume. Skipping the track or stopping playback cancels it.
+If the service asks you to wait again, playback pauses on that track. Press Space after the wait to resume.
+For other HTTP errors, select the track and press Enter to retry. If several tracks fail, open
+**Settings → Plugins**, check that the source is enabled and sign in if prompted.
+
 ## Gapless playback
 
 Tracks play back to back with nothing added or taken away between them: the next file is opened before the current

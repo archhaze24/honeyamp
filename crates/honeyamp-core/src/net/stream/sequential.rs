@@ -50,6 +50,16 @@ impl Reader {
     pub(super) fn from_response(response: Response<Body>, access: Access) -> io::Result<Self> {
         access.check()?;
         let headers = response.headers();
+        if response.status() == 429 {
+            let delay = headers
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| super::super::retry_delay(v, super::super::unix_now()));
+            return Err(super::super::playback::rate_limited(delay));
+        }
+        if response.status().as_u16() >= 400 {
+            return Err(super::super::playback::http_error("plugins-stream-audio", response.status().as_u16().into()));
+        }
         if response.status() != 200
             || headers.contains_key("content-range")
             || (headers.contains_key("content-encoding") && header(headers, "content-encoding")? != "identity")

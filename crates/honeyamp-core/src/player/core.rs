@@ -1647,7 +1647,7 @@ impl Core {
     // Engine events.
 
     fn engine_event(&mut self, event: Event) {
-        if let Event::TrackStarted { id, .. } | Event::TrackError { id, .. } = &event
+        if let Event::TrackStarted { id, .. } | Event::TrackError { id, .. } | Event::StreamLimited { id, .. } = &event
             && id.0 >> START_SHIFT != self.start_generation
         {
             // A later start overtook this one. Its starts and failures no longer
@@ -1670,6 +1670,21 @@ impl Core {
             self.heard(pending);
         }
         match event {
+            Event::StreamLimited { id, delay, retrying } => {
+                if !self.engine_active || !self.streams.borrow().contains_key(&entry_of(&id)) {
+                    return;
+                }
+                if self.awaiting_start == Some(entry_of(&id)) {
+                    self.start_deadline = if retrying {
+                        Instant::now().checked_add(delay.saturating_add(self.start_timeout))
+                    } else {
+                        None
+                    };
+                }
+                let key = if retrying { "plugins-stream-retry" } else { "plugins-stream-throttled" };
+                self.notice(honeyamp_i18n::format(key, &[("seconds", delay.as_secs().max(1).to_string().into())]));
+            }
+            Event::Paused => self.start_deadline = None,
             Event::TrackStarted { id, info } => {
                 self.repeat_bit = id.0 & REPEAT_BIT;
                 self.engine_started(id, &info);

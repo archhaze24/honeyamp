@@ -126,6 +126,23 @@ pub(super) fn warmer(cx: &mut App) -> impl FnOnce(Scope, &Page) + Send + use<> {
 }
 
 impl Pages {
+    fn consecutive(&self, scope: &Scope, mut request: Request) -> Vec<(Request, Box<Page>)> {
+        let mut pages = Vec::new();
+        let mut count = 0;
+        while pages.len() < 128 && count < 4096 {
+            let Some(Reply::Page(page)) = self.cache.ready(&(scope.clone(), request.clone())) else { break };
+            count += page.items.len();
+            let next = page.next_cursor.clone();
+            pages.push((request.clone(), page));
+            let Request::Browse { cursor, .. } = &mut request else { break };
+            *cursor = next;
+            if cursor.is_none() || pages.iter().any(|(old, _)| old == &request) {
+                break;
+            }
+        }
+        pages
+    }
+
     fn warm(&self, scope: Scope, id: String, mut host: BrowseHost) -> Result<(), String> {
         let registry = open_registry()?;
         let (plugin, digest) = &scope.source;
@@ -141,10 +158,120 @@ impl Pages {
     }
 }
 
+// Read the whole warm prefix under one grant check. Never start a network
+// request here: the normal filter task owns pacing and failure recovery.
+type SaveIndex = Box<dyn FnOnce(Page) + Send>;
+
+pub(crate) fn cached_list(
+    source: SourceId,
+    request: Request,
+    original: &Page,
+    cx: &mut App,
+) -> impl FnOnce() -> (Vec<(Request, Box<Page>)>, Option<SaveIndex>) + use<> {
+    let pages = cx.try_global::<Directory>().map(|d| d.pages.clone());
+    let host = PlayerHost::new(cx);
+    let index = (original.liked_collection
+        && original.sections.is_empty()
+        && original.queue_ids.len() > original.items.len()
+        && original.items.iter().zip(&original.queue_ids).all(|(item, id)| &item.id == id))
+    .then(|| crate::player::with(cx, |p, _| p.media_cache()))
+    .flatten()
+    .map(|media| (media, original.queue_ids[original.items.len()..].to_vec()));
+    move || {
+        let Some(pages) = pages else { return Default::default() };
+        let Ok(registry) = open_registry() else { return Default::default() };
+        let Some(scope) = Scope::new(&registry, source, host.locale) else { return Default::default() };
+        let mut rows = pages.consecutive(&scope, request.clone());
+        let current = || {
+            host.online.allowed()
+                && host.online.server(&scope.source.0).is_none()
+                && !host.scope.load(Ordering::Acquire)
+                && !pages.retired.load(Ordering::Acquire)
+                && scope.current(&registry)
+        };
+        if !current() {
+            return Default::default();
+        }
+        let (Some((media, ids)), Request::Browse { tab, cursor }) = (index, request) else {
+            return (rows, None);
+        };
+        let (id, digest) = &scope.source;
+        let Some(cache) = honeyamp_core::media_cache::SourceCache::new(&registry, id, *digest, &media, scope.locale)
+        else {
+            return (rows, None);
+        };
+        let next = rows.last().map_or(cursor, |(_, p)| p.next_cursor.clone());
+        let mut suffix = ids.as_slice();
+        for row in rows.iter().flat_map(|(_, page)| &page.items) {
+            let Some((head, tail)) = suffix.split_first() else { return (rows, None) };
+            if head != &row.id {
+                return (rows, None);
+            }
+            suffix = tail;
+        }
+        if next.is_some()
+            && let Some(page) = cache.liked_suffix(&tab, suffix)
+        {
+            if !current() {
+                return Default::default();
+            }
+            rows.push((Request::Browse { tab, cursor: next }, Box::new(page)));
+            return (rows, None);
+        }
+        let save: SaveIndex = Box::new(move |page| {
+            let (id, digest) = &scope.source;
+            if let Some(cache) =
+                honeyamp_core::media_cache::SourceCache::new(&registry, id, *digest, &media, scope.locale)
+                && !pages.retired.load(Ordering::Acquire)
+                && scope.current(&registry)
+            {
+                cache.save_liked(&tab, &page);
+            }
+        });
+        (rows, Some(save))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn cached_scan_follows_only_contiguous_pages_of_the_current_account() {
+        let scope = Scope { source: ("music".into(), [1; 32]), locale: "en", epoch: 1, account: Some(("a".into(), 1)) };
+        let pages = Pages::default();
+        let request = |n: usize| Request::Browse { tab: "likes".into(), cursor: Some(n.to_string()) };
+        let save = |n: usize, next: usize| {
+            let items = (0..24)
+                .map(|i| json!({"id":format!("track:{}", n*24+i),"kind":"track","title":"Sky"}))
+                .collect::<Vec<_>>();
+            pages
+                .cache
+                .load((scope.clone(), request(n)), || {
+                    request(n).reply(json!({"items":items,"next_cursor":next.to_string()}))
+                })
+                .unwrap();
+        };
+        for n in 1..95 {
+            if n != 2 {
+                save(n, n + 1);
+            }
+        }
+        assert_eq!(pages.consecutive(&scope, request(1)).len(), 1);
+        save(2, 3);
+        save(95, 1);
+
+        let rows = pages.consecutive(&scope, request(1));
+
+        assert_eq!(rows.len(), 95);
+        assert_eq!(rows[94].1.items[23].id, "track:2303");
+        let mut changed = scope.clone();
+        changed.account = Some(("a".into(), 2));
+        assert!(pages.consecutive(&changed, request(1)).is_empty());
+        changed.account = Some(("b".into(), 1));
+        assert!(pages.consecutive(&changed, request(1)).is_empty());
+    }
 
     #[test]
     fn only_opted_in_open_albums_are_warmed_once_in_page_order() {

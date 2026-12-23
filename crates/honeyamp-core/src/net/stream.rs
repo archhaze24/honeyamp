@@ -149,6 +149,9 @@ fn load_range(
                 .and_then(|value| super::retry_delay(value, super::unix_now())),
         ));
     }
+    if response.status().as_u16() >= 400 {
+        return Err(super::playback::http_error("plugins-stream-audio", response.status().as_u16().into()));
+    }
     let cacheable = plugin_http::storage_lifetime(headers).is_some();
     if response.status() != 206
         || headers.contains_key("transfer-encoding")
@@ -578,9 +581,11 @@ mod tests {
         let before = Instant::now();
         let error = load_range(&fetch, &access, 0, None, |delay| crate::net::playback::defer_preload(&after, delay))
             .err()
-            .unwrap()
-            .to_string();
-        assert!(after.into_inner().unwrap().unwrap() >= before + Duration::from_secs(37));
+            .unwrap();
+        assert!(matches!(error.get_ref().and_then(|e| e.downcast_ref::<honeyamp_audio::DecodeError>()),
+            Some(honeyamp_audio::DecodeError::RateLimited {delay,..}) if *delay == Duration::from_secs(37)));
+        let error = error.to_string();
+        assert!(after.into_inner().unwrap().unwrap() >= before + Duration::from_millis(37500));
         assert!(error.contains("37"));
         assert!(!error.contains("provider details"));
     }

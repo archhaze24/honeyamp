@@ -348,11 +348,12 @@ pub enum TrackMetadata {
     Remote { stream: StreamMetadata },
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StreamMetadata {
     pub liked: Option<bool>,
     pub actions: Option<Vec<String>>,
+    #[serde(skip_serializing)]
     pub artwork: Option<ArtworkUrl>,
     pub artist_id: Option<String>,
     pub album_id: Option<String>,

@@ -17,6 +17,14 @@ impl<K, T> Default for Cache<K, T> {
 }
 
 impl<K: Eq, T: Clone> Cache<K, T> {
+    // A scan must never reserve a slot or wait for an in-flight network request.
+    pub(super) fn ready(&self, key: &K) -> Option<T> {
+        let entries = self.0.lock().expect("live pages");
+        let (_, flight) = entries.iter().find(|(k, _)| k == key)?;
+        let (at, result, _) = flight.get()?;
+        (at.elapsed() < LIFETIME).then(|| result.as_ref().ok().cloned()).flatten()
+    }
+
     fn flight(&self, key: K, now: Instant) -> Flight<T> {
         let mut entries = self.0.lock().expect("live pages");
         entries.retain(|(_, flight)| {
@@ -73,8 +81,10 @@ mod tests {
         let cache = Cache::default();
         let now = Instant::now();
         let first = cache.flight(1, now);
+        assert_eq!(cache.ready(&1), None);
         assert!(Arc::ptr_eq(&first, &cache.flight(1, now + LIFETIME)));
         first.set((now, Ok(42), false)).unwrap();
+        assert_eq!(cache.ready(&1), Some(42));
         assert_eq!(cache.load(1, || panic!()), Ok(42));
         assert!(!Arc::ptr_eq(&first, &cache.flight(1, now + LIFETIME)));
     }

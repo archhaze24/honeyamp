@@ -12,6 +12,14 @@ use thiserror::Error;
 /// A file could not be opened, decoded or repositioned.
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
 pub enum DecodeError {
+    /// The service refused a stream request until the specified delay has passed.
+    #[error("{message}")]
+    RateLimited {
+        /// Minimum wait before retrying.
+        delay: std::time::Duration,
+        /// Safe text for callers that cannot retry.
+        message: String,
+    },
     /// The file could not be opened or read.
     #[error("cannot read {}: {message}", path.display())]
     Io {
@@ -50,6 +58,9 @@ pub enum DecodeError {
 
 impl DecodeError {
     pub(crate) fn io(path: &std::path::Path, error: &io::Error) -> Self {
+        if let Some(limit @ Self::RateLimited { .. }) = error.get_ref().and_then(|e| e.downcast_ref::<Self>()) {
+            return limit.clone();
+        }
         Self::Io { path: path.to_path_buf(), kind: error.kind(), message: error.to_string() }
     }
 

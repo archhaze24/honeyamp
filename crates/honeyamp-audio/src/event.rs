@@ -26,6 +26,15 @@ use crate::output::OutputInfo;
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Event {
+    /// Opening a stream hit a service limit. The queue stays on this track.
+    StreamLimited {
+        /// Entry waiting to start.
+        id: TrackId,
+        /// Minimum delay supplied by the source.
+        delay: Duration,
+        /// The first refusal schedules one retry. A second pauses playback.
+        retrying: bool,
+    },
     /// A track became the one that is playing (or, while paused, the one that will play).
     TrackStarted {
         /// The caller's id of the track.

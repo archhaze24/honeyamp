@@ -1,4 +1,6 @@
 //! Short-lived display snapshots. The live reply supplies actions, IDs and signed URLs.
+mod liked;
+
 use super::{MediaCache, Store, key};
 use crate::net::unix_now;
 use honeyamp_plugins::{

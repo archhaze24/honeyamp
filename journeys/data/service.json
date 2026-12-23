@@ -53,7 +53,7 @@
       "response": "A loading indicator appears on first use, then the service tabs appear.",
       "check": "Switching libraries alone never starts playback.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L545",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L546",
       "see": [
         "plugins"
       ],
@@ -531,7 +531,7 @@
       "trigger": "The user presses Enter on a track, then Space.",
       "state": "Full list.",
       "response": "The title and position change. The spectrum freezes on pause. Another Space resumes playback.",
-      "check": "The position stays fixed on pause. Resuming preserves the track and queue. What happens if the user presses Space before the stream request completes?",
+      "check": "A rate limit at startup schedules one retry. Pause holds it. A second refusal pauses on the same track.",
       "keys": "Enter → Space",
       "commands": [
         "activate",
@@ -833,7 +833,7 @@
         "filter"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437",
       "clips": [
         "svc-scope.gif"
       ],
@@ -845,7 +845,7 @@
       "title": "Find initial matches",
       "trigger": "The user types part of a title or subtitle.",
       "state": "Filter field.",
-      "response": "Initial matches appear immediately. After 350 ms the player loads more pages at 200 ms intervals.",
+      "response": "Loaded rows appear first. The filter reuses cached pages and checks indexed liked tracks against the current list after a restart. Missing pages load in sequence.",
       "check": "Editing the query reuses loaded pages. A two-letter query also checks the alternate keyboard layout.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L242",
@@ -907,7 +907,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L324",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L379",
       "see": [
         "queue"
       ],
@@ -946,7 +946,7 @@
       "response": "The player resumes searching subsequent pages.",
       "check": "Editing the query alone never retries the failed request.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437",
       "clips": [
         "svc-partial-retry.gif"
       ],
@@ -983,7 +983,7 @@
       "response": "The label gradually brightens and dims.",
       "check": "Hovering leaves the scope and query unchanged.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437",
       "clips": [
         "svc-scope.gif"
       ],
@@ -1000,7 +1000,7 @@
       "check": "Another Tab restores the list filter with the same text.",
       "keys": "Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L382",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L437",
       "clips": [
         "svc-scope.gif"
       ],
@@ -1111,9 +1111,9 @@
       "trigger": "The user types a query with a service selected.",
       "state": "In-player search.",
       "response": "Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.",
-      "check": "Where supported, collection matches lead each group. An exact album match moves its group up.",
+      "check": "Try bjork for Björk and tkrf for Ёлка in saved tracks. The catalog receives the original query. An exact album match moves its group up.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L407",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L417",
       "clips": [
         "svc-popup.gif"
       ],
@@ -1133,7 +1133,7 @@
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L407",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L417",
       "see": [
         "settings"
       ],
@@ -1195,7 +1195,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L648",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L658",
       "see": [
         "playback"
       ],
@@ -1218,7 +1218,7 @@
         "play-from-line"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L116",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L125",
       "clips": [
         "svc-popup-alt.gif"
       ],
@@ -1238,7 +1238,7 @@
         "open-in-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L573",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L583",
       "clips": [
         "svc-popup-link.gif"
       ],
@@ -1259,7 +1259,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L74",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L83",
       "see": [
         "queue"
       ],

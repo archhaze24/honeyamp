@@ -228,6 +228,7 @@ impl std::fmt::Debug for Source {
 
 struct Resolver<'a> {
     throttled: Option<io::Error>,
+    failure: Option<io::Error>,
     allowed: &'a dyn Fn() -> bool,
     end: Instant,
     server: Option<&'a plugin_http::PrivateServer>,
@@ -241,7 +242,12 @@ impl Host for Resolver<'_> {
         current: &dyn Fn() -> bool,
     ) -> Result<Value, String> {
         let allowed = || current() && (self.allowed)();
-        let mut reply = super::account::request(account, key, params.clone(), true, self.end, allowed)?;
+        let mut request = |params| {
+            super::account::request(account, key, params, true, self.end, allowed).inspect_err(|error| {
+                self.failure = Some(lookup_error(error));
+            })
+        };
+        let mut reply = request(params.clone())?;
         // Only retry a read-only stream lookup, within the original playback deadline.
         if matches!(reply["status"].as_u64(), Some(502..=504))
             && reply.get("retry_after_seconds").is_none()
@@ -250,12 +256,14 @@ impl Host for Resolver<'_> {
         {
             std::thread::sleep(Duration::from_millis(250));
             if allowed() {
-                reply = super::account::request(account, key, params, true, self.end, allowed)?;
+                reply = request(params)?;
             }
         }
         if reply["status"] == 429 {
             self.throttled = Some(rate_limited(reply["retry_after_seconds"].as_u64().map(Duration::from_secs)));
         }
+        self.failure =
+            reply["status"].as_u64().filter(|n| *n >= 400).map(|status| http_error("plugins-stream-account", status));
         Ok(reply)
     }
 
@@ -292,12 +300,29 @@ impl Resolver<'_> {
             self.end.saturating_duration_since(Instant::now()),
             || (self.allowed)() && Instant::now() < self.end,
             server,
-        )?;
+        )
+        .inspect_err(|error| self.failure = Some(lookup_error(error)))?;
+        self.failure = (response.status >= 400).then(|| http_error("plugins-stream-link", response.status.into()));
         if response.status == 429 {
             self.throttled = Some(rate_limited(retry_after));
         }
         lookup_reply(response, retry_after, include_status)
     }
+}
+
+fn lookup_error(error: &str) -> io::Error {
+    let key = match error {
+        super::account::SIGN_IN => "plugins-login",
+        "Account request failed." | "HTTPS request failed" | "failed to read HTTPS response" => {
+            "plugins-stream-network"
+        }
+        _ => "plugins-stream-unavailable",
+    };
+    io::Error::other(honeyamp_i18n::tr(key).to_string())
+}
+
+pub(super) fn http_error(key: &'static str, status: u64) -> io::Error {
+    io::Error::other(honeyamp_i18n::format(key, &[("status", status.to_string().into())]))
 }
 
 fn lookup_reply(
@@ -356,15 +381,20 @@ pub(super) fn rate_limited(delay: Option<Duration>) -> io::Error {
 
 pub(super) fn defer_preload(after: &std::sync::Mutex<Option<Instant>>, delay: Option<Duration>) -> io::Error {
     let now = Instant::now();
-    let delay = delay.unwrap_or(Duration::from_secs(30));
-    let until = now.checked_add(delay).unwrap_or(now + Duration::from_secs(86400));
+    let delay = delay.unwrap_or(Duration::from_secs(30)).max(Duration::from_secs(1));
+    // Let the selected track enter the foreground before a waiting preload wakes up.
+    let until =
+        now.checked_add(delay.saturating_add(Duration::from_millis(500))).unwrap_or(now + Duration::from_secs(86400));
     if let Ok(mut next) = after.lock() {
         *next = (*next).max(Some(until));
     }
-    io::Error::other(honeyamp_i18n::format(
-        "plugins-stream-throttled",
-        &[("seconds", delay.as_secs().max(1).to_string().into())],
-    ))
+    io::Error::other(honeyamp_audio::DecodeError::RateLimited {
+        delay,
+        message: honeyamp_i18n::format(
+            "plugins-stream-throttled",
+            &[("seconds", delay.as_secs().max(1).to_string().into())],
+        ),
+    })
 }
 
 pub(crate) fn preload_delay() -> Duration {
@@ -652,24 +682,28 @@ impl StreamRequest {
             .map_err(|_| denied())?;
         let mut host = Resolver {
             throttled: None,
+            failure: None,
             server: server.as_ref(),
             allowed: &|| online() && !cancelled.load(Ordering::Acquire),
             end,
         };
         let Playback::Remote { stream } = db
             .resolve_queued(&item.provider, item.digest, &item.id, &mut host)
-            // Only report a limit observed during this lookup. Never forward a plugin's raw error.
+            // Report only a status observed by the host. Never forward a plugin's raw error.
             .map_err(|message| {
-                host.throttled.unwrap_or_else(|| {
+                host.throttled.or(host.failure).unwrap_or_else(|| {
                     // Older providers report unplayable catalog entries as plain text.
                     // A network or permission failure must still stop the entire transfer.
                     if matches!(
                         message.as_str(),
                         "Track unavailable" | "No supported full track is available for this account."
                     ) {
-                        io::Error::from(io::ErrorKind::Unsupported)
+                        io::Error::new(
+                            io::ErrorKind::Unsupported,
+                            honeyamp_i18n::tr("playlist-unavailable").to_string(),
+                        )
                     } else {
-                        io::Error::other("stream unavailable")
+                        lookup_error(&message)
                     }
                 })
             })?
@@ -731,6 +765,19 @@ mod tests {
     use honeyamp_plugins::{Manifest, Package};
 
     pub(super) const TONE: &str = "https://audio.example.org/new.wav";
+
+    #[test]
+    fn lookup_errors_keep_the_stage_but_never_plugin_text() {
+        let account = http_error("plugins-stream-account", 403).to_string();
+        let link = http_error("plugins-stream-link", 403).to_string();
+        let audio = http_error("plugins-stream-audio", 403).to_string();
+        assert!(account.contains("403") && audio.contains("403") && link.contains("403"));
+        assert_ne!(account, link);
+        assert_ne!(link, audio);
+        let unknown = lookup_error("private provider details").to_string();
+        assert!(!unknown.contains("private"));
+        assert_ne!(unknown, lookup_error("Account request failed.").to_string());
+    }
 
     #[test]
     fn stream_lookups_report_requested_status_without_error_bodies() {
@@ -798,6 +845,30 @@ mod tests {
         };
         let url = page.items[0].artwork.as_ref().unwrap();
         let cache = SourceCache::new(&registry, "music", digest, &media, "en").unwrap();
+        let likes = Request::Browse { tab: "liked".into(), cursor: None };
+        let Reply::Page(liked) = likes
+            .reply(json!({
+                "liked_collection":true, "queue_ids":["b"], "items":[
+                    {"kind":"track","id":"b","title":"Rain","liked":true,"play":true,
+                     "artwork":"https://audio.example.org/a?signature=private-url"}
+                ]
+            }))
+            .unwrap()
+        else {
+            panic!()
+        };
+        cache.save_liked("liked", &liked);
+        let reopened = MediaCache::new(root.path(), 5);
+        let reopened = SourceCache::new(&registry, "music", digest, &reopened, "en").unwrap();
+        let restored = reopened.liked_suffix("liked", &liked.queue_ids).unwrap();
+        assert_eq!(restored.items[0].title, "Rain");
+        assert!(restored.items[0].artwork.is_none());
+        assert!(reopened.liked_suffix("other", &liked.queue_ids).is_none());
+        let other_locale = SourceCache::new(&registry, "music", digest, &media, "ru").unwrap();
+        assert!(other_locale.liked_suffix("liked", &liked.queue_ids).is_none());
+        media.clear(crate::media_cache::CacheKind::Metadata).unwrap();
+        assert!(reopened.liked_suffix("liked", &liked.queue_ids).is_none());
+        cache.save_liked("liked", &liked);
         cache.save_preview(&req, &page);
         cache.save_cover(url, b"art", Duration::from_secs(60));
         assert_eq!(cache.preview(&req).unwrap().items[0].title, "Result");
@@ -813,10 +884,13 @@ mod tests {
             .unwrap();
         let new = SourceCache::new(&registry, "music", digest, &media, "en").unwrap();
         assert!(new.preview(&req).is_none());
+        assert!(new.liked_suffix("liked", &liked.queue_ids).is_none());
+        new.save_liked("liked", &liked);
         assert!(new.cover(url, 3).is_none());
         new.save_preview(&req, &page);
         let mut other = Registry::open(&root.path().join("plugins.sqlite")).unwrap();
         other.revoke("music").unwrap();
+        assert!(new.liked_suffix("liked", &liked.queue_ids).is_none());
         assert!(new.preview(&req).is_none());
         let file = std::fs::read(root.path().join("media/metadata-v1.sqlite")).unwrap();
         assert!(!file.windows(8).any(|s| s == b"private-"));
@@ -974,6 +1048,7 @@ mod tests {
         let request = source::Request::Resolve { id: "track".into() };
         let mut host = Resolver {
             throttled: None,
+            failure: None,
             allowed: &|| false,
             end: Instant::now() + Duration::from_secs(5),
             server: None,

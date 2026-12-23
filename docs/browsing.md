@@ -218,6 +218,11 @@ Use the arrow keys to select a match. Enter moves focus to the results and retri
 Press Enter on a track to play it in the original list. Esc clears the filter. To [search the catalog](search.md),
 press Tab in the field and then Enter. On the Home tab, you always search the catalog.
 
+Once the filter has loaded all your liked tracks, honeyamp can reuse their titles, artists and queue
+details for up to a day, even after a restart. The service supplies the current list and its order.
+If any tracks are missing from the cache, the filter loads more pages. The index stores no audio or
+cover links, so some rows may appear without artwork.
+
 ### Local library
 
 `/`, Command+F on macOS, Ctrl+F on Windows and Linux, or **Search this view** in the title-bar ellipsis opens
