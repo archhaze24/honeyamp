@@ -88,7 +88,7 @@ Version 1 stores these fields in order.
 | Header | ASCII `HAMP` followed by byte `0x01` |
 | Manifest length | Unsigned 32-bit big-endian byte count |
 | Manifest | UTF-8 JSON, up to 64 KiB |
-| Payload | One Wasm module or native executable, up to 16 MiB |
+| Payload | One Wasm module, one native executable or a bundle of native executables, up to 16 MiB total |
 
 If you built from source, start the player with `cargo run -p honeyamp` and use
 `cargo run -p honeyamp -- api` in place of `honeyamp api` in another terminal.
@@ -103,7 +103,8 @@ To check installation in the player, press `:`, type `Say hello` and press Enter
 For the Terminal examples on macOS, [link the command](getting-started.md#macos) first.
 Run `honeyamp api plugins.call '{"id":"example.echo","method":"echo","params":{"id":7}}'`.
 You should see `"result":{"id":7}` in the reply.
-For your own crate, substitute `demo.hamp` and `example.demo` in the same steps.
+For your own crate, use your package filename, plugin ID and declared actions or methods.
+For a music source, select the plugin under Music source and open an album.
 For a local update, increase `version` and select the new file from any folder. Keep `id` unchanged.
 Disabling a plugin clears approval. For updates, see [how to keep a saved account](#updating-a-plugin-with-a-saved-account).
 
@@ -115,6 +116,14 @@ must request `"native_code"`. Its executable runs as your user, outside the Wasm
 The SDK's `run` reads one JSON request from standard input and writes one reply to standard output.
 Use [`run_session`](#jobs-and-services) for a task that needs several requests.
 Broker permissions cannot restrict the files or network services it accesses directly.
+
+To publish one package for several platforms, pass the manifest and the executable bytes
+for each target to `honeyamp_plugins::Package::build_native_bundle`. For example,
+`Package::build_native_bundle(&manifest, &[&linux, &mac_arm, &mac_intel])?` creates
+one package from three builds. Use one Linux ELF, Windows PE or macOS Mach-O executable
+per target. Honeyamp reads the CPU from each header and prefers an exact match
+(x64, ARM64, x86, ARM or RISC-V 64). Split universal macOS binaries before bundling.
+Honeyamp extracts the build for the current system before starting it.
 
 ## Plugin settings
 
@@ -311,12 +320,26 @@ Keep requesting ticks but pause the simulation when `context.panel.focused` is f
 ### External playback
 
 To control another player, declare a native `service` with `playback_control` and omit
-`start_when`. Start it from a user action. Report the device state on every turn, for example
+`start_when`. Start it from a user action. Connect to the device and read its state
+before requesting control. Report the device state on every turn, for example
 `{"next_ms":100,"external":{"playing":false,"title":"Track","position_ms":0,"duration_ms":123000}}`.
-Send the first report in `action.run`. A later `action.tick` grants control with
+The first `external` report in `action.run` requests control. Include `playing` and a
+nonempty `title`. If no track is loaded, use the device name and set `playing` to false.
+Honeyamp grants control on a later `action.tick` with
 `context.external_control.command` set to `acquired`.
-Wait for `play` to start a paused device. Idle ticks omit `external_control`.
+Wait for `play` or `play_item` to start a paused device. Idle ticks omit `external_control`.
 Honeyamp pauses the local player and routes playback buttons and media keys to the service.
+
+To play selections from a music source, declare `honeyamp.music-source` 1.3 or later.
+In `describe`, call `honeyamp_plugin_sdk::source::external_service(params, &mut descriptor, "device")`
+with your service action ID. Omit `targets` on that service. Mark playable tracks with `"play":true`
+only when the request includes `"external_service":true`.
+Set `"open":true` and omit `play` for albums and playlists. Return their playable tracks on the detail page
+so the listener can choose Play in the expanded grid. Choosing Play starts the service
+if needed. After `acquired`, the next tick can include
+`{"external_control":{"command":"play_item","kind":"track","id":"track:42"}}` in `context`.
+Use the source's item ID to play a track, album or playlist. Handle `queue_item`
+to append a track. Play next is unavailable for external players.
 
 Handle `play`, `pause`, `next`, `previous` and `seek` through the same field.
 For `seek`, read the absolute position from `context.external_control.position_ms`.

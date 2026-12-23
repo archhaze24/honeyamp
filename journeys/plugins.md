@@ -986,7 +986,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Shortcuts require the full name. What happens when the user starts a ninth concurrent action?
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L855) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L894) · [plugin](commands.md#plugin)
 
 - GIF · [The command palette finds an Echo action and a notification shows its response](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif)
 
@@ -1004,7 +1004,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** If the package changed after the menu opened, the user repeats the selection.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L441) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L442) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
 
 ### P59
 
@@ -1020,7 +1020,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** The action requires a selected item in the active service. The player rejects undeclared links.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L831) · [plugin](commands.md#plugin) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L870) · [plugin](commands.md#plugin) · [Music services](service.md)
 
 ### P60
 
@@ -1030,13 +1030,13 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Start** Action list.
 
-**Event** The user selects a background task in the palette.
+**Event** The user selects a background task in the palette or plays a selection through a source's external player.
 
 **Response** The command label changes. An indicator appears if the plugin reports progress.
 
-**Check** Actions restricted by item type require a compatible selection first.
+**Check** Targeted actions require a compatible selection. An external player receives the selected item only after local playback pauses and the player grants control.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L470) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L501) · [plugin](commands.md#plugin)
 
 ### P61
 
@@ -1050,7 +1050,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Calling the action after completion starts a new task.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L470) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L501) · [plugin](commands.md#plugin)
 
 ### P62
 

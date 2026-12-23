@@ -55,6 +55,8 @@ pub struct Descriptor {
     pub collection_query: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_separator: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_service: Option<String>,
 }
 
 impl Descriptor {
@@ -597,6 +599,9 @@ impl Request {
         if self.interface() == SOURCE && minor >= 2 {
             params["item_actions"] = json!(true);
         }
+        if minor >= 3 && self.interface() == SOURCE {
+            params["external_service"] = json!(true);
+        }
         if minor >= 3 && matches!(self, Self::Describe) {
             params["links"] = json!(true);
             params["collection_query"] = json!(true);
@@ -652,6 +657,7 @@ impl Request {
                 let descriptor: Descriptor = serde_json::from_value(value).map_err(|_| error)?;
                 let mut ids = BTreeSet::new();
                 if !valid_text(&descriptor.name, 128)
+                    || descriptor.external_service.as_deref().is_some_and(|s| !crate::manifest::identifier(s))
                     || descriptor.release_separator.as_ref().is_some_and(|s| !valid_text(s, 16))
                     || descriptor.collection_query.as_ref().is_some_and(|q| !descriptor.search || !valid_text(q, 512))
                     || descriptor.roles.iter().any(|(role, id)| {
@@ -909,6 +915,7 @@ mod tests {
             ("roles", json!({"artists":"missing"})),
             ("saved_playlists_link", json!("mine")),
             ("release_separator", json!("\n")),
+            ("external_service", json!("bad service")),
         ] {
             let prev = d[k].take();
             d[k] = v;

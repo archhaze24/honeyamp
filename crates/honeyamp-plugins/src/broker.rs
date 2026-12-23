@@ -82,13 +82,13 @@ fn operation_error(message: &str) -> Value {
 }
 
 fn executable(package: &Package) -> Result<tempfile::TempPath, String> {
-    package.check_platform()?;
+    let executable = package.native_executable()?;
     let mut file = tempfile::Builder::new()
         .prefix("honeyamp-")
         .suffix(std::env::consts::EXE_SUFFIX)
         .tempfile()
         .map_err(|e| e.to_string())?;
-    file.write_all(package.payload()).map_err(|e| e.to_string())?;
+    file.write_all(executable).map_err(|e| e.to_string())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -704,6 +704,21 @@ impl Registry {
         let params = interface_request(request.interface(), request.method(), input)?;
         let result = self.invoke_package(&package, "interface.call", params, selected, host)?;
         let reply = request.reply(result)?;
+        if let source::Reply::Descriptor(descriptor) = &reply
+            && let Some(service) = &descriptor.external_service
+        {
+            let manifest = package.manifest();
+            if manifest.runtime != Runtime::Native
+                || !manifest.permissions.contains(&Permission::PlaybackControl)
+                || !manifest.actions.get(service).is_some_and(|action| {
+                    action.mode == Some(crate::manifest::ActionMode::Service)
+                        && action.start_when.is_none()
+                        && action.targets.is_empty()
+                })
+            {
+                return Err("Invalid external playback service.".into());
+            }
+        }
         if let source::Reply::Playback(source::Playback::Remote { stream }) = &reply
             && !self.stream_allowed(id, digest, stream.host()?)
         {

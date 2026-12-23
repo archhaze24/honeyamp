@@ -878,6 +878,12 @@ impl MainWindow {
 
     pub(super) fn play_source_list(&mut self, range: Range<usize>, index: usize, cx: &mut Context<Self>) {
         let Some(loc) = &mut self.source.current else { return };
+        if let Some(source) = &self.source.selected
+            && let Some(item) = loc.page.items.get(index)
+            && api::external_item(source, item.kind, &item.id, None, cx)
+        {
+            return;
+        }
         let list = loc.queue_list(self.source.listened.session, index);
         if let (Some(list), Some(source)) = (&list, &self.source.selected)
             && let Some(entry) =
@@ -909,6 +915,17 @@ impl MainWindow {
             Command::PlayNext => Some(Placement::Next),
             _ => None,
         };
+        let selection = if cmd == Command::PlayAlbum {
+            self.source.current.as_ref().and_then(|loc| loc.page.items.get(key.0 as usize)).unwrap_or(item)
+        } else {
+            item
+        };
+        if cmd != Command::AddToPlaylist
+            && let Some(source) = &self.source.selected
+            && api::external_item(source, selection.kind, &selection.id, placement, cx)
+        {
+            return;
+        }
         if (matches!(cmd, Command::AddToPlaylist) || placement.is_some())
             && self.source.current.as_ref().and_then(|l| l.native.grid.as_ref()).is_some_and(|g| g.read(cx).in_tracks())
         {

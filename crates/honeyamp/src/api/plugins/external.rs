@@ -74,8 +74,9 @@ struct Transport {
     duration_ms: Option<u64>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Control {
+    Item { queue: bool, kind: honeyamp_plugins::source::Kind, id: String },
     Named(&'static str),
     Toggle,
     Seek(Change),
@@ -84,6 +85,11 @@ enum Control {
 impl Control {
     fn resolve(self, state: &Transport) -> Option<Value> {
         let name = match self {
+            Self::Item { queue, kind, id } => {
+                return Some(json!({
+                    "command": if queue { "queue_item" } else { "play_item" }, "kind":kind, "id":id
+                }));
+            }
             Self::Named(name) => name,
             Self::Toggle if state.playing => "pause",
             Self::Toggle => "play",
@@ -105,13 +111,22 @@ pub(super) struct Worker {
 }
 
 #[derive(Default)]
-struct Controls {
+pub(super) struct Controls {
     action: Arc<ActionStop>,
     pending: VecDeque<Control>,
     stopping: bool,
 }
 
 impl Controls {
+    pub(super) fn select(&mut self, kind: honeyamp_plugins::source::Kind, id: &str, queue: bool) -> Result<(), String> {
+        if !queue && matches!(self.pending.back(), Some(Control::Item { queue: false, .. })) {
+            self.pending.pop_back();
+        }
+        self.enqueue(Control::Item { kind, id: id.to_owned(), queue }, 1)?;
+        self.action.request_tick();
+        Ok(())
+    }
+
     fn stop(&mut self) -> bool {
         if self.stopping {
             return false;
@@ -128,7 +143,7 @@ impl Controls {
             self.stop();
             return Ok(());
         }
-        if self.stopping || count as usize > 16 - self.pending.len() {
+        if self.stopping || count as usize > 16usize.saturating_sub(self.pending.len()) {
             return Err("External player is busy.".into());
         }
         self.pending.extend(std::iter::repeat_n(control, count as usize));
@@ -137,6 +152,10 @@ impl Controls {
 }
 
 impl Worker {
+    pub(super) fn controls(&self) -> Arc<Mutex<Controls>> {
+        self.commands.clone()
+    }
+
     pub(super) fn context(&mut self, context: &mut Value) {
         let Some(state) = &self.latest else { return };
         let control = self.commands.lock().expect("external controls").pending.pop_front();
@@ -205,7 +224,7 @@ impl Session {
         if self.grant.try_send(true).is_err() {
             return false;
         }
-        controls.pending.push_back(Control::Named("acquired"));
+        controls.pending.push_front(Control::Named("acquired"));
         self.acquired = true;
         true
     }
@@ -418,6 +437,12 @@ mod tests {
         local.playback = Playback::Playing;
         assert!(!session.confirm(&local));
         local.playback = Playback::Paused;
+        for id in ["first", "last"] {
+            session.commands.lock().unwrap().select(honeyamp_plugins::source::Kind::Track, id, false).unwrap();
+        }
+        let mut early = json!({});
+        worker.context(&mut early);
+        assert!(early.get("external_control").is_none());
         assert!(session.confirm(&local));
         assert!(!session.confirm(&local));
         worker.report(&reply, true).unwrap();
@@ -428,6 +453,8 @@ mod tests {
         let mut context = json!({});
         worker.context(&mut context);
         assert_eq!(context["external_control"]["command"], "acquired");
+        worker.context(&mut context);
+        assert_eq!(context["external_control"], json!({"command":"play_item","kind":"track","id":"last"}));
         {
             let mut queue = session.commands.lock().unwrap();
             queue.enqueue(Control::Named("next"), 16).unwrap();

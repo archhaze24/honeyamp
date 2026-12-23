@@ -232,6 +232,12 @@ impl MainWindow {
             _ => None,
         };
         self.source.show_loading(None, true, cx);
+        if let Some(source) = &self.source.selected
+            && api::external_item(source, track.kind, &track.id, placement, cx)
+        {
+            self.source.show_loading(None, false, cx);
+            return;
+        }
         self.play_source_tracks(vec![(track, 0)], 0, cmd, placement, (None, None), cx);
     }
 
@@ -253,6 +259,21 @@ impl MainWindow {
             }
             Control::Play { shuffle } => {
                 let (mut tracks, _) = super::native::playable_rows(&loc.page.items, 0);
+                if let Some(source) = &self.source.selected
+                    && let Some(item) = loc
+                        .page
+                        .subject
+                        .as_deref()
+                        .filter(|i| !shuffle && matches!(i.kind, Kind::Album | Kind::Playlist))
+                        .or_else(|| {
+                            tracks
+                                .get(if shuffle && !tracks.is_empty() { fastrand::usize(..tracks.len()) } else { 0 })
+                                .map(|(item, _)| item)
+                        })
+                    && api::external_item(source, item.kind, &item.id, None, cx)
+                {
+                    return;
+                }
                 let list = loc.queue_list(self.source.listened.session, 0);
                 if shuffle {
                     fastrand::shuffle(&mut tracks);

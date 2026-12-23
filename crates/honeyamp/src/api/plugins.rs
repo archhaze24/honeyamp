@@ -334,6 +334,7 @@ pub(super) fn answer(id: Value, method: String, input: Value, sender: SyncSender
 /// Cache discovery metadata only. Every invocation checks live grants in the registry.
 #[derive(Default)]
 struct Directory {
+    external_service: std::sync::Arc<std::sync::OnceLock<Option<String>>>,
     export_folders: BTreeMap<String, String>,
     loaded: bool,
     changes: rules::Changes,
@@ -459,6 +460,9 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     }
     let source_changed = directory.source != previous;
     let settings_changed = directory.source_settings != previous_settings;
+    if source_changed || settings_changed {
+        directory.external_service = Default::default();
+    }
     if source_changed || settings_changed || grants_changed {
         directory.invalidate_pages();
     }
@@ -637,6 +641,31 @@ pub(crate) fn invalidate_collection(
     }
 }
 
+pub(crate) fn external_item(
+    source: &SourceId,
+    kind: source::Kind,
+    id: &str,
+    placement: Option<super::Placement>,
+    cx: &mut App,
+) -> bool {
+    let directory = cx.default_global::<Directory>();
+    if directory.source.as_ref() != Some(source) {
+        return false;
+    }
+    let Some(action) = directory.external_service.get().cloned().flatten() else { return false };
+    let result = match placement {
+        Some(super::Placement::Next) => Err("The external player does not support Play next.".into()),
+        Some(super::Placement::End) if kind != source::Kind::Track => {
+            Err("Only tracks can be queued in the external player.".into())
+        }
+        _ => background::select_item(source, &action, kind, id, placement.is_some(), cx),
+    };
+    if let Err(message) = result {
+        crate::app::notify_main_window(message, cx);
+    }
+    true
+}
+
 pub(crate) fn source_job(
     (id, digest): SourceId,
     req: source::Request,
@@ -648,6 +677,12 @@ pub(crate) fn source_job(
     let preview = preview.into();
     let media = preview.as_ref().and_then(|_| crate::player::with(cx, |p, _| p.media_cache()));
     let pages = cx.default_global::<Directory>().pages.clone();
+    let directory = cx.default_global::<Directory>();
+    let service = directory
+        .source
+        .as_ref()
+        .filter(|(name, hash)| name == &id && hash == &digest)
+        .map(|_| directory.external_service.clone());
     let warm = live::warmer(cx);
     move || {
         let registry = open_registry()?;
@@ -661,7 +696,11 @@ pub(crate) fn source_job(
             .flatten();
         let Some(live) = live else {
             drop(preview);
-            return registry.invoke_source(&id, digest, &req, &mut host);
+            let reply = registry.invoke_source(&id, digest, &req, &mut host)?;
+            if let (Some(slot), source::Reply::Descriptor(descriptor)) = (service, &reply) {
+                let _ = slot.set(descriptor.external_service.clone());
+            }
+            return Ok(reply);
         };
         let current =
             || active() && !pages.retired.load(std::sync::atomic::Ordering::Acquire) && live.current(&registry);

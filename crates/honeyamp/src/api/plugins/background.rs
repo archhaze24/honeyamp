@@ -47,6 +47,7 @@ struct Spec {
 }
 
 struct Running {
+    controls: Arc<std::sync::Mutex<super::external::Controls>>,
     chip: u64,
     stop: Arc<ActionStop>,
     digest: [u8; 32],
@@ -467,6 +468,36 @@ pub(crate) fn context_action(
     toggle(id, action, Some(pick), cx)
 }
 
+pub(super) fn select_item(
+    source: &super::SourceId,
+    action: &str,
+    kind: honeyamp_plugins::source::Kind,
+    id: &str,
+    queue: bool,
+    cx: &mut App,
+) -> Result<(), String> {
+    let key = (source.0.clone(), action.to_owned());
+    let actions = &cx.default_global::<Directory>().background;
+    if !actions.specs.get(&key).is_some_and(|s| s.external && s.digest == source.1 && s.targets.is_empty()) {
+        return Err("External player unavailable.".into());
+    }
+    let running = actions.running.contains_key(&key);
+    if !PlayerHost::new(cx).online.allowed() {
+        return Err("Network access disabled.".into());
+    }
+    if !running {
+        toggle(&source.0, action, None, cx)?;
+    }
+    let run = cx
+        .default_global::<Directory>()
+        .background
+        .running
+        .get(&key)
+        .filter(|r| r.digest == source.1 && !r.stop.cancelled())
+        .ok_or("External player unavailable.")?;
+    run.controls.lock().expect("external controls").select(kind, id, queue)
+}
+
 pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mut App) -> Result<(), String> {
     let key = (id.to_owned(), action.to_owned());
     let directory = cx.default_global::<Directory>();
@@ -524,6 +555,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     let may_rescan = spec.library && spec.mode == ActionMode::Job;
     let device_login = spec.device_login;
     let progress = initial_progress(spec.mode, device_login);
+    let controls = worker.external.controls();
     let handle = std::thread::Builder::new()
         .name("ha-resident".into())
         .spawn(move || {
@@ -533,7 +565,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     cx.default_global::<Directory>()
         .background
         .running
-        .insert(key.clone(), Running { chip, stop, digest, progress, device: None, worker: handle });
+        .insert(key.clone(), Running { controls, chip, stop, digest, progress, device: None, worker: handle });
     refresh(cx);
     cx.spawn(async move |cx| {
         while let Ok(update) = rx.recv().await {

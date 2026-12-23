@@ -839,6 +839,19 @@ impl MainWindow {
     }
 
     fn fetch_source_at(&mut self, req: Request, action: Option<Command>, cx: &mut Context<Self>) {
+        if let Request::Resolve { id } = &req
+            && action != Some(Command::AddToPlaylist)
+            && let Some(source) = &self.source.selected
+        {
+            let placement = match action {
+                Some(Command::QueueAdd) => Some(Placement::End),
+                Some(Command::PlayNext) => Some(Placement::Next),
+                _ => None,
+            };
+            if api::external_item(source, Kind::Track, id, placement, cx) {
+                return;
+            }
+        }
         // Playback can wait on the page already in flight. Keep its generation
         // and cursor so even a failed request reaches the normal retry path.
         if self.source.pending.is_none()
@@ -2562,6 +2575,7 @@ mod tests {
                 playlists_detail: None,
                 saved_playlists_link: None,
                 release_separator: None,
+                external_service: None,
                 tabs: vec![
                     Tab { id: "artists".into(), title: "Artists".into() },
                     Tab { id: "mix".into(), title: tr("app-playlists").into() },

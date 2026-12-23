@@ -61,6 +61,8 @@ impl Collection {
 pub(super) struct Service {
     source: SourceId,
     index: Vec<Indexed>,
+    scanned: usize,
+    ranked: Vec<usize>,
     ready: async_channel::Receiver<()>,
     indexing: bool,
     catalog_done: bool,
@@ -100,16 +102,36 @@ impl Indexed {
     }
 }
 
-fn collection_matches<'a>(index: &'a [Indexed], readings: &[String], hold_order: bool) -> Vec<&'a Indexed> {
+fn collection_matches(
+    index: &[Indexed],
+    readings: &[String],
+    hold_order: bool,
+    scanned: usize,
+    matches: &mut Vec<usize>,
+) {
     let words: Vec<Vec<_>> = readings.iter().map(|text| text.split_whitespace().collect()).collect();
-    let mut matches: Vec<_> = index
-        .iter()
-        .filter(|row| words.iter().any(|reading| reading.iter().all(|word| row.text.contains(word))))
-        .collect();
+    matches.extend(
+        (scanned..index.len())
+            .filter(|&i| words.iter().any(|reading| reading.iter().all(|word| index[i].text.contains(word)))),
+    );
     if !hold_order && readings.iter().any(|text| !text.is_empty()) {
-        matches.sort_by_cached_key(|row| best_rank(&row.text[..row.title_len], readings, row.item.kind, true));
+        matches.sort_by_cached_key(|&i| {
+            let row = &index[i];
+            best_rank(&row.text[..row.title_len], readings, row.item.kind, true)
+        });
     }
-    matches
+    // A later page can displace an old match but cannot promote a discarded one.
+    let mut unique: Vec<usize> = Vec::new();
+    for &i in matches.iter() {
+        let item = &index[i].item;
+        if !unique.iter().any(|&j| index[j].item.kind == item.kind && index[j].item.id == item.id) {
+            unique.push(i);
+            if unique.len() == COLLECTION_LIMIT {
+                break;
+            }
+        }
+    }
+    *matches = unique;
 }
 
 fn request(source: &SourceId, req: Request, cx: &mut App) -> Task<Option<Reply>> {
@@ -421,6 +443,8 @@ impl Service {
         Self {
             source,
             index: Vec::new(),
+            scanned: 0,
+            ranked: Vec::new(),
             ready,
             indexing: true,
             catalog_done: false,
@@ -451,11 +475,19 @@ impl Service {
 
     fn collect(&mut self, query: &str) {
         let readings = list_readings(query.trim());
-        let matches = collection_matches(&self.index, &readings, self.hold_order);
+        if self.scanned < self.index.len() {
+            collection_matches(&self.index, &readings, self.hold_order, self.scanned, &mut self.ranked);
+            self.scanned = self.index.len();
+        }
         if !self.hold_order {
             self.personal.clear();
         }
-        include_personal(&mut self.hits, &mut self.personal, matches.into_iter().map(|row| &row.item), self.hold_order);
+        include_personal(
+            &mut self.hits,
+            &mut self.personal,
+            self.ranked.iter().map(|&i| &self.index[i].item),
+            self.hold_order,
+        );
         for item in &self.hits[self.ids.len()..] {
             let id = self
                 .previous
@@ -547,6 +579,8 @@ impl PopupWindow {
             service.previous = service.hits.drain(..).zip(service.ids.drain(..)).collect();
         }
         service.groups.clear();
+        service.scanned = 0;
+        service.ranked.clear();
         service.catalog.clear();
         service.personal.clear();
         service.hold_order = false;
@@ -989,9 +1023,39 @@ mod tests {
     }
 
     #[test]
+    fn late_matches_displace_earlier_pages_without_duplicate_rows() {
+        let readings = list_readings("sky");
+        let mut rows: Vec<_> = (0..24)
+            .map(|i| {
+                let mut item = track(&format!("song-{i}"));
+                item.title = format!("Sky {i}");
+                Indexed::new(item)
+            })
+            .collect();
+        let mut ranked = Vec::new();
+        collection_matches(&rows, &readings, false, 0, &mut ranked);
+        assert_eq!(ranked, (0..COLLECTION_LIMIT).collect::<Vec<_>>());
+        for _ in 0..2 {
+            let mut exact = track("late");
+            exact.title = "Sky".into();
+            rows.push(Indexed::new(exact));
+        }
+        collection_matches(&rows, &readings, false, 24, &mut ranked);
+        let mut full = Vec::new();
+        collection_matches(&rows, &readings, false, 0, &mut full);
+        assert_eq!(ranked, full);
+        assert_eq!(ranked[0], 24);
+        assert_eq!(ranked[1], 0);
+    }
+
+    #[test]
     fn collection_matches_words_in_title_and_artist() {
         let index = [Indexed::new(track("one"))];
-        let matches = |query| !collection_matches(&index, &list_readings(query), false).is_empty();
+        let matches = |query| {
+            let mut rows = Vec::new();
+            collection_matches(&index, &list_readings(query), false, 0, &mut rows);
+            !rows.is_empty()
+        };
         assert!(matches("sky син"));
         assert!(matches("  свет  ni "));
         assert!(!matches("night sea"));
@@ -1006,10 +1070,9 @@ mod tests {
             Indexed::new(item)
         });
         let titles = |query, hold_order| {
-            collection_matches(&index, &list_readings(query), hold_order)
-                .into_iter()
-                .map(|row| row.item.title.as_str())
-                .collect::<Vec<_>>()
+            let mut rows = Vec::new();
+            collection_matches(&index, &list_readings(query), hold_order, 0, &mut rows);
+            rows.into_iter().map(|i| index[i].item.title.as_str()).collect::<Vec<_>>()
         };
         assert_eq!(titles("bjork", false), ["Jóga"]);
         assert_eq!(titles("bjork joga", false), ["Jóga"]);

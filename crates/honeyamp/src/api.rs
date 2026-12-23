@@ -3,7 +3,6 @@
 
 mod playlists;
 mod plugins;
-pub(crate) use plugins::invalidate_collection;
 pub(crate) use plugins::notifications::stream_event;
 pub(crate) use plugins::radio::{retry_radio, start_radio_job};
 pub(crate) use plugins::{
@@ -16,6 +15,7 @@ pub(crate) use plugins::{
 };
 pub(crate) use plugins::{cached_list, collection_resolver};
 pub(crate) use plugins::{device, external};
+pub(crate) use plugins::{external_item, invalidate_collection};
 mod queries;
 pub(crate) use plugins::stream_available;
 pub(crate) use plugins::{approved_source, playlist_resolver};
@@ -350,6 +350,9 @@ pub(crate) fn play_service_hit(
     placement: Option<Placement>,
     cx: &mut App,
 ) {
+    if external_item(&source, item.kind, &item.id, placement, cx) {
+        return;
+    }
     if placement.is_none() {
         interrupt_playlists(true, cx);
     }

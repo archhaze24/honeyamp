@@ -3,6 +3,13 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
+/// Route explicit selections to a manual playback service after user consent.
+pub fn external_service(params: &Value, descriptor: &mut Value, action: &str) {
+    if params["external_service"] == true {
+        descriptor["external_service"] = action.into();
+    }
+}
+
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Layout {

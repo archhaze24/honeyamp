@@ -1,8 +1,8 @@
-//! A .hamp v1 file contains a length-prefixed JSON manifest and one executable.
+//! A .hamp v1 file contains a length-prefixed JSON manifest and one payload.
 
 use sha2::{Digest, Sha256};
 
-use crate::{MAX_MODULE, Manifest, Runtime};
+use crate::{MAX_MODULE, Manifest, Runtime, native::platform};
 
 pub const MAX_PACKAGE: usize = 9 + 64 * 1024 + MAX_MODULE;
 const PREFIX: &[u8] = b"HAMP\x01";
@@ -19,9 +19,13 @@ impl Package {
     /// Keep building and inspecting packages independent of the machine that runs them.
     pub fn check_platform(&self) -> Result<(), String> {
         if self.manifest.runtime == Runtime::Native {
-            crate::native::platform::check(self.payload())?;
+            self.native_executable()?;
         }
         Ok(())
+    }
+
+    pub(crate) fn native_executable(&self) -> Result<&[u8], String> {
+        platform::executable(self.payload())
     }
 
     pub fn parse(bytes: Vec<u8>) -> Result<Self, String> {
@@ -39,10 +43,14 @@ impl Package {
     }
 
     pub fn build(manifest: &Manifest, payload: &[u8]) -> Result<Self, String> {
-        check_payload(manifest.runtime, payload)?;
+        check_size(payload)?;
         let json = serde_json::to_vec(manifest).map_err(|e| e.to_string())?;
         let length = u32::try_from(json.len()).map_err(|_| "manifest too large")?;
         Self::parse([PREFIX, &length.to_be_bytes(), &json, payload].concat())
+    }
+
+    pub fn build_native_bundle(manifest: &Manifest, executables: &[&[u8]]) -> Result<Self, String> {
+        Self::build(manifest, &platform::bundle(executables)?)
     }
 
     pub fn manifest(&self) -> &Manifest {
@@ -62,14 +70,19 @@ impl Package {
     }
 }
 
-fn check_payload(runtime: Runtime, payload: &[u8]) -> Result<(), String> {
+fn check_size(payload: &[u8]) -> Result<(), String> {
     if !(1..=MAX_MODULE).contains(&payload.len()) {
         return Err("invalid package payload size".into());
     }
-    // The runtime performs full validation when loading the executable.
+    Ok(())
+}
+
+fn check_payload(runtime: Runtime, payload: &[u8]) -> Result<(), String> {
+    check_size(payload)?;
     match runtime {
         Runtime::Wasm if !payload.starts_with(WASM_HEADER) => Err("expected a WebAssembly module".into()),
         Runtime::Native if payload.starts_with(b"\0asm") => Err("unexpected WebAssembly payload".into()),
+        Runtime::Native => platform::validate_bundle(payload),
         _ => Ok(()),
     }
 }
