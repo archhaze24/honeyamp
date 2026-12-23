@@ -5008,7 +5008,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Open the catalog\n\n`]`\n\nThe user presses ] on Installed.\n\n**Response** The list changes immediately. Known packages use translated names. The highlight moves to Catalog over 180 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L791) · [[routes#Route 10|↗10]]"
+      "text": "### Open the catalog\n\n`]`\n\nThe user presses ] on Installed.\n\n**Response** The list changes immediately. The catalog marks korg, Last.fm and Spotify as experimental before installation. The highlight moves to Catalog over 180 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L791) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "P03",
@@ -5136,7 +5136,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Check a source for updates\n\n`Enter`\n\nThe user checks for updates.\n\n**Response** The label changes without moving the button. The package count updates and the player disables revoked versions.\n\n[[plugins#P15|P15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L143)"
+      "text": "### Check a source for updates\n\n`Enter`\n\nThe user checks for updates.\n\n**Response** The label changes without moving the button. The package count updates and the player disables revoked versions.\n\n[[plugins#P15|P15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154)"
     },
     {
       "id": "P16",
@@ -5166,7 +5166,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Download a package\n\n`Enter`\n\nThe user selects a package or update in the catalog.\n\n**Response** The player checks size, hash, ID, version, platform and the signed release. Success opens the review card. Failure leaves the list visible.\n\n[[plugins#P18|P18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L95) · [[routes#Route 10|↗10]]"
+      "text": "### Download a package\n\n`Enter`\n\nThe user selects a package or update in the catalog.\n\n**Response** The player checks size, hash, ID, version, platform and the signed release. Success opens the review card. Failure leaves the list visible.\n\n[[plugins#P18|P18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L106) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "P19",
@@ -5176,7 +5176,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Search during download\n\n`/`\n\nThe user presses / during a package download.\n\n**Response** Focus moves to search. When the download finishes, the card stays out of the way of the field.\n\n[[plugins#P19|P19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L143) · [[settings.canvas|Settings]]"
+      "text": "### Search during download\n\n`/`\n\nThe user presses / during a package download.\n\n**Response** Focus moves to search. When the download finishes, the card stays out of the way of the field.\n\n[[plugins#P19|P19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154) · [[settings.canvas|Settings]]"
     },
     {
       "id": "plugins-back",

@@ -32,7 +32,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** The user presses ] on Installed.
 
-**Response** The list changes immediately. Known packages use translated names. The highlight moves to Catalog over 180 ms.
+**Response** The list changes immediately. The catalog marks korg, Last.fm and Spotify as experimental before installation. The highlight moves to Catalog over 180 ms.
 
 **Check** An active search hides the tabs. After the user clears the query, [ goes back.
 
@@ -269,7 +269,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** An expired catalog blocks package downloads until refresh. Does the player disable versions revoked by this source?
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L143)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154)
 
 ### P16
 
@@ -317,7 +317,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Each ID shows the highest available version from an eligible source. What does the list show after a download failure?
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L95) · [Route 10](routes.md#route-10)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L106) · [Route 10](routes.md#route-10)
 
 ### P19
 
@@ -333,7 +333,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Selecting the package again opens it for review. Download errors may appear in settings.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L143) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154) · [Settings](settings.md)
 
 ### P20
 

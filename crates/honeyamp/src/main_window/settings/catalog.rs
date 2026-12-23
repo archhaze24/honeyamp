@@ -50,13 +50,24 @@ fn bundled(id: &str) -> Option<&'static honeyamp_plugins::Manifest> {
 }
 
 pub(super) fn release_name(id: &str, installed: &[Installed]) -> (String, bool) {
-    if let Some(plugin) = installed.iter().find(|p| p.manifest.id == id) {
+    let installed = installed.iter().find(|p| p.manifest.id == id);
+    // Catalog v1 has no display name. An installed copy can predate the label.
+    let label = match id {
+        "honeyamp.korg" => Some("korg (experimental)"),
+        "honeyamp.lastfm" => Some("Last.fm (experimental)"),
+        "honeyamp.spotify" => Some("Spotify (experimental)"),
+        _ => None,
+    };
+    if let Some(label) = label {
+        return (label.to_owned(), installed.is_some());
+    }
+    if let Some(plugin) = installed {
         return (plugin.manifest.translated_name(honeyamp_i18n::locale()).to_owned(), true);
     }
     if let Some(manifest) = bundled(id) {
         return (manifest.translated_name(honeyamp_i18n::locale()).to_owned(), true);
     }
-    // Signed catalog v1 has no display name. Keep the full ID in the subtitle.
+    // Keep the full ID in the subtitle.
     let slug = id.rsplit('.').next().unwrap_or(id);
     let words = slug.split(['-', '_']).filter_map(|word| {
         let mut chars = word.chars();
@@ -192,6 +203,20 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalog_preserves_spelling_before_installation() {
+        for (id, name) in [
+            ("honeyamp.korg", "korg (experimental)"),
+            ("honeyamp.lastfm", "Last.fm (experimental)"),
+            ("honeyamp.spotify", "Spotify (experimental)"),
+            ("honeyamp.gamepad", "Gamepad"),
+            ("other.korg", "Korg"),
+        ] {
+            assert_eq!(release_name(id, &[]), (name.to_owned(), false));
+        }
+    }
+
     #[test]
     fn connecting_requires_a_separately_supplied_public_key() {
         let key = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";

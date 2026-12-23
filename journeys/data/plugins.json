@@ -74,7 +74,7 @@
       "title": "Open the catalog",
       "trigger": "The user presses ] on Installed.",
       "state": "Installed plugins.",
-      "response": "The list changes immediately. Known packages use translated names. The highlight moves to Catalog over 180 ms.",
+      "response": "The list changes immediately. The catalog marks korg, Last.fm and Spotify as experimental before installation. The highlight moves to Catalog over 180 ms.",
       "check": "An active search hides the tabs. After the user clears the query, [ goes back.",
       "keys": "]",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
@@ -284,7 +284,7 @@
       "check": "An expired catalog blocks package downloads until refresh. Does the player disable versions revoked by this source?",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L143"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154"
     },
     {
       "id": "P16",
@@ -322,7 +322,7 @@
       "check": "Each ID shows the highest available version from an eligible source. What does the list show after a download failure?",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L95"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L106"
     },
     {
       "id": "P19",
@@ -335,7 +335,7 @@
       "check": "Selecting the package again opens it for review. Download errors may appear in settings.",
       "keys": "/",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L143",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154",
       "see": [
         "settings"
       ]
