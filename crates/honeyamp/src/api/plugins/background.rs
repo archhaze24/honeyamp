@@ -672,6 +672,7 @@ mod tests {
             enabled: true,
             source: "local".into(),
             rollback: None,
+            queue_predecessors: vec![],
         };
         let mut actions = Actions::default();
         assert!(actions.sync(std::slice::from_ref(&installed)).is_empty());

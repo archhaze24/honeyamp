@@ -622,10 +622,10 @@
       "color": "4",
       "title": "Update a package",
       "trigger": "The user clicks Update after the five-second countdown.",
-      "state": "Package review.",
-      "response": "A compatible catalog update keeps the plugin enabled unless the user clears the box. Disabled plugins stay disabled. Package data stays in place.",
-      "check": "Esc before confirmation keeps the old version. After enabling Playlist Rules 1.2.0, the user opens and saves each older smart playlist. Only saved rules refresh playlists after a scan.",
-      "keys": "Tab → Enter",
+      "state": "Press Enter on a catalog update (P18) or open a newer file (P20).",
+      "response": "The checkbox below permissions keeps the plugin enabled and preserves any saved account. Queued songs keep their order and covers. Disabled plugins stay disabled. Package data stays in place.",
+      "check": "Esc before confirmation keeps the old version. With Playlist Rules 1.2.0, save one older smart playlist. Add a song matching its rules and run :rescan-library. Only the saved playlist should gain the song.",
+      "keys": "Tab to Update → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
       "clips": [
         "settings-update.gif"
@@ -917,7 +917,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L843",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L855",
       "clips": [
         "settings-plugin-action.gif"
       ]
@@ -956,7 +956,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L819",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L831",
       "see": [
         "service"
       ]

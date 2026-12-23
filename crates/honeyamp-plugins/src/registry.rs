@@ -130,12 +130,14 @@ pub struct Installed {
     pub enabled: bool,
     pub source: String,
     pub rollback: Option<RollbackTarget>,
+    /// Builds whose queued track IDs the current approved source can resume.
+    pub queue_predecessors: Vec<[u8; 32]>,
 }
 
 // Backfill once. Grant checks and dependency resolution must not hash package payloads.
 fn migrate_history(conn: &mut Connection) -> Result<()> {
     let version = |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-    if version(conn)? != 0 {
+    if version(conn)? >= 2 {
         return Ok(());
     }
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -159,7 +161,55 @@ fn migrate_history(conn: &mut Connection) -> Result<()> {
             }
         }
     }
+    if version(&tx)? == 1 {
+        tx.execute_batch(
+            "CREATE TABLE queue_predecessors(id TEXT NOT NULL, digest BLOB NOT NULL, UNIQUE(id,digest));
+             CREATE TRIGGER clear_queue_predecessors AFTER UPDATE OF approved ON packages
+                WHEN NEW.approved IS NULL BEGIN DELETE FROM queue_predecessors WHERE id=NEW.id; END;
+             CREATE TRIGGER remove_queue_predecessors AFTER DELETE ON packages
+                BEGIN DELETE FROM queue_predecessors WHERE id=OLD.id; END;
+             PRAGMA user_version=2;",
+        )?;
+        // Existing profiles have no transfer history. Recover stable IDs only for a
+        // version-only manifest change, never an old grant or an executable.
+        let mut stmt = tx.prepare(
+            "SELECT id,manifest,previous,previous_digest FROM packages
+             WHERE approved=digest AND previous_digest IS NOT NULL",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let id: String = row.get(0)?;
+            let Ok(mut current) = Manifest::parse(&row.get::<_, Vec<u8>>(1)?) else { continue };
+            if current.id != id
+                || current.runtime != crate::manifest::Runtime::Wasm
+                || !current.provides.contains_key(crate::source::PLAYBACK)
+            {
+                continue;
+            }
+            let Ok(old) = Package::parse(row.get(2)?) else { continue };
+            if old.digest() != row.get::<_, [u8; 32]>(3)?
+                || current.version.cmp_precedence(&old.manifest().version).is_le()
+            {
+                continue;
+            }
+            current.version.clone_from(&old.manifest().version);
+            let encode = |m: &Manifest| serde_json::to_value(m).map_err(|e| Error::Invalid(e.to_string()));
+            if encode(&current)? == encode(old.manifest())? {
+                remember_queue(&tx, &id, old.digest())?;
+            }
+        }
+    }
     Ok(tx.commit()?)
+}
+
+fn remember_queue(conn: &Connection, id: &str, digest: [u8; 32]) -> Result<()> {
+    conn.execute("INSERT OR IGNORE INTO queue_predecessors VALUES(?1,?2)", params![id, digest])?;
+    conn.execute(
+        "DELETE FROM queue_predecessors WHERE rowid IN
+        (SELECT rowid FROM queue_predecessors WHERE id=?1 ORDER BY rowid DESC LIMIT -1 OFFSET 32)",
+        [id],
+    )?;
+    Ok(())
 }
 
 impl Registry {
@@ -356,7 +406,7 @@ impl Registry {
                 package.bytes(),
                 package.digest(),
                 manifest,
-                previous.map(|p| p.manifest.version.to_string()),
+                previous.as_ref().map(|p| p.manifest.version.to_string()),
                 match &approval {
                     Approval::KeepAccount(review) => Some(review.replacement),
                     _ => None,
@@ -365,7 +415,14 @@ impl Registry {
         )?;
         match approval {
             Approval::Fresh => Self::grant(&tx, &m.id, package.digest())?,
-            Approval::KeepAccount(_) => {
+            Approval::KeepAccount(review) => {
+                if m.provides.contains_key(crate::source::PLAYBACK)
+                    && previous.is_some_and(|p| p.manifest.api == m.api && p.manifest.provides == m.provides)
+                {
+                    remember_queue(&tx, &m.id, review.previous)?;
+                } else {
+                    tx.execute("DELETE FROM queue_predecessors WHERE id=?1", [&m.id])?;
+                }
                 resolve(&tx)?;
             }
             Approval::Disabled => disable_dependents(&tx)?,
@@ -656,18 +713,39 @@ fn installed(conn: &Connection, row: &rusqlite::Row<'_>) -> Result<Installed> {
     if row.get::<_, String>(7)? != manifest.id {
         return Err(Error::Changed);
     }
+    let mut trust = None;
     let rollback = if let Some(digest) = row.get(4)? {
-        match sources::check_digest(conn, &manifest.id, digest) {
-            Ok(()) => {
+        match sources::pinned_trust(conn, &manifest.id) {
+            Ok(source) if source.as_ref().is_none_or(|s| !s.is_revoked(&digest)) => {
+                trust = source;
                 Some(RollbackTarget { digest, version: row.get::<_, String>(6)?.parse().map_err(|_| Error::Changed)? })
             }
-            Err(Error::Disabled) => None,
+            Ok(_) | Err(Error::Disabled) => None,
             Err(error) => return Err(error),
         }
     } else {
         None
     };
-    Ok(Installed { manifest, settings, digest: row.get(1)?, enabled: row.get(2)?, source: row.get(3)?, rollback })
+    let enabled = row.get(2)?;
+    let mut queue_predecessors = Vec::new();
+    if enabled && rollback.is_some() && manifest.provides.contains_key(crate::source::PLAYBACK) {
+        let mut query = conn.prepare_cached("SELECT digest FROM queue_predecessors WHERE id=?1")?;
+        for digest in query.query_map([&manifest.id], |r| r.get(0))? {
+            let digest = digest?;
+            if trust.as_ref().is_none_or(|s| !s.is_revoked(&digest)) {
+                queue_predecessors.push(digest);
+            }
+        }
+    }
+    Ok(Installed {
+        manifest,
+        settings,
+        digest: row.get(1)?,
+        enabled,
+        source: row.get(3)?,
+        rollback,
+        queue_predecessors,
+    })
 }
 
 fn selections(conn: &Connection) -> Result<BTreeMap<String, String>> {

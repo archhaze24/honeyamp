@@ -423,6 +423,31 @@ impl Queue {
         self.entries.get(index).map(|entry| entry.track.as_ref())
     }
 
+    /// Upgrade existing rows only. A late decoder reply or radio batch still needs its exact grant.
+    pub(crate) fn upgrade_streams(
+        &mut self,
+        grants: &std::collections::HashMap<String, crate::player::StreamGrant>,
+    ) -> bool {
+        let mut changed = false;
+        for entry in &mut self.entries {
+            let Some(remote) = &entry.track.remote else { continue };
+            let Some(grant) = grants.get(&remote.provider) else { continue };
+            if grant.digest == remote.digest || !grant.queue_predecessors.contains(&remote.digest) {
+                continue;
+            }
+            let item = Arc::make_mut(Arc::make_mut(&mut entry.track).remote.as_mut().expect("remote track"));
+            item.digest = grant.digest;
+            item.artwork = None;
+            item.actions = None;
+            item.liked = None;
+            item.event_context = None;
+            item.queue_context = None;
+            item.queue_origin = None;
+            changed = true;
+        }
+        changed
+    }
+
     pub(crate) fn update_likes(
         &mut self,
         provider: &(String, [u8; 32]),

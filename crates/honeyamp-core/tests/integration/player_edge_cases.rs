@@ -136,7 +136,7 @@ fn radio_continuations_only_extend_the_requested_playing_queue() {
     };
     let track = item(provider, digest);
     let batch = |tail, tracks| Request::ContinueLibrary { provider: provider.into(), digest, tail, tracks };
-    let grants = || Request::StreamGrants(vec![(provider.into(), digest), ("other".into(), digest)]);
+    let grants = || Request::StreamGrants(vec![(provider.into(), digest.into()), ("other".into(), digest.into())]);
     let targets = vec![Target::Track(h.track("Alpha 1")), Target::Track(h.track("Alpha 2"))];
     let play = || Request::LibrarySelection(provider.into(), targets.clone(), None);
     h.player.send(play());
@@ -164,7 +164,7 @@ fn radio_continuations_only_extend_the_requested_playing_queue() {
     }
     h.sync_playback();
     assert_eq!(h.state.queue.track_count, 2);
-    h.player.send(Request::StreamGrants(vec![(provider.into(), [2; 32])]));
+    h.player.send(Request::StreamGrants(vec![(provider.into(), [2; 32].into())]));
     h.player.send(batch(tail, vec![track.clone()]));
     h.player.send(grants());
     h.player.command(Command::Network(Switch::Off)).unwrap();
@@ -201,7 +201,7 @@ fn library_sessions_resume_independently_across_switches_and_restart() {
     let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
     h.wait_ready();
     let provider = "example.music";
-    let grants = || Request::StreamGrants(vec![(provider.into(), [1; 32])]);
+    let grants = || Request::StreamGrants(vec![(provider.into(), [1; 32].into())]);
     h.player.send(grants());
     h.player.send(Request::PlayTracks(vec![h.track("Alpha 1"), h.track("Alpha 2")]));
     h.player.command(Command::Next).unwrap();

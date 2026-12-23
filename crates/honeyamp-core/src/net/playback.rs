@@ -924,7 +924,7 @@ mod tests {
                     "artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
                 }))
                 .unwrap();
-                Arc::new(Remote::from_metadata("music".into(), digest, id.to_string(), metadata)).queued()
+                Arc::new(Remote::from_metadata("music".into(), [42; 32], id.to_string(), metadata)).queued()
             })
             .collect();
         let mut queue = Queue::new();
@@ -950,7 +950,8 @@ mod tests {
             options.watch = false;
             options.search_threads = Some(1);
             let (player, updates) = Player::with_channel(options).unwrap();
-            player.send(Request::StreamGrants(vec![("music".into(), digest)]));
+            let grant = crate::player::StreamGrant { digest, queue_predecessors: vec![[42; 32]] };
+            player.send(Request::StreamGrants(vec![("music".into(), grant)]));
             let cache = player.media_cache();
             let until = Instant::now() + Duration::from_secs(10);
             let next = loop {
@@ -958,6 +959,7 @@ mod tests {
                     .recv_timeout(until.saturating_duration_since(Instant::now()))
                     .unwrap_or_else(|e| panic!("restore: {e}, data_saver={data_saver}, analysis={analysis}"))
                     && state.playback == State::Paused
+                    && state.queue.albums[0].tracks[1].remote.as_ref().unwrap().digest == digest
                 {
                     break state.queue.albums[0].tracks[1].entry;
                 }
@@ -1079,7 +1081,7 @@ mod tests {
             options.watch = false;
             options.search_threads = Some(1);
             let (player, updates) = Player::with_channel(options).unwrap();
-            player.send(Request::StreamGrants(vec![("music".into(), digest)]));
+            player.send(Request::StreamGrants(vec![("music".into(), digest.into())]));
             (player, updates)
         };
         let (player, updates) = start();

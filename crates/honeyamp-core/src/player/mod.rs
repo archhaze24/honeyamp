@@ -170,6 +170,21 @@ pub enum Target {
     Genre(String),
 }
 
+/// Only the current digest may run. Prior digests identify saved queue rows, never live replies.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StreamGrant {
+    /// Currently approved package.
+    pub digest: [u8; 32],
+    /// Earlier builds with compatible track identities.
+    pub queue_predecessors: Vec<[u8; 32]>,
+}
+
+impl From<[u8; 32]> for StreamGrant {
+    fn from(digest: [u8; 32]) -> Self {
+        Self { digest, queue_predecessors: vec![] }
+    }
+}
+
 /// A request to the player. See [`Player::send`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
@@ -213,7 +228,7 @@ pub enum Request {
         tracks: Vec<std::sync::Arc<crate::net::playback::Remote>>,
     },
     /// Invalidate playback sessions whose provider lost approval or was replaced.
-    StreamGrants(Vec<(String, [u8; 32])>),
+    StreamGrants(Vec<(String, StreamGrant)>),
     /// Patch every occurrence of this track after a provider confirms the action.
     StreamLike((String, [u8; 32]), String, honeyamp_plugins::source::ItemState),
     /// Like [`Request::Play`], but a [`Target::LyricLine`] plays from its line: what the

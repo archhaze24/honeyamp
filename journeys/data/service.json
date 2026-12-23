@@ -53,7 +53,7 @@
       "response": "A loading indicator appears on first use, then the service tabs appear.",
       "check": "Switching libraries alone never starts playback.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L545",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L557",
       "see": [
         "plugins"
       ],

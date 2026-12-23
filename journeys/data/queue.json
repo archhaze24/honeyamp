@@ -48,7 +48,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3151",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3169",
       "clips": [
         "queue-append.gif"
       ]
@@ -86,7 +86,7 @@
         "queue-random-album"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2040",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2043",
       "clips": [
         "queue-random.gif"
       ]
@@ -311,7 +311,7 @@
         "queue-remove"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3187",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3205",
       "clips": [
         "queue-single.gif",
         "queue-marks.gif",
@@ -351,7 +351,7 @@
         "queue-clear"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2373",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2391",
       "clips": [
         "queue-clear.gif"
       ]
@@ -370,7 +370,7 @@
         "undo"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2276",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2294",
       "clips": [
         "replay-queue-range-after.gif",
         "queue-clear.gif",
@@ -386,9 +386,9 @@
       "trigger": "The user launches the player with a saved queue.",
       "state": "App restart.",
       "response": "The queue returns paused at its saved position. Undo history resets. The player waits for a disconnected drive.",
-      "check": "Cached tracks remain visible offline. Without a cache, if most tracks are missing, the queue waits for a scan. Reconnecting the drive requires manual playback.",
+      "check": "After P38 with the plugin still enabled, restart and check the covers and playback position. Cached tracks remain visible offline. Without a cache, if most tracks are missing, the queue waits for a scan. Reconnecting the drive requires manual playback.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3525",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3546",
       "see": [
         "start"
       ]

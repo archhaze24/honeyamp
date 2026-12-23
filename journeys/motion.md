@@ -62,6 +62,7 @@ The clips use sample data. Service demos can use a test provider. The examples m
 - [The album changes with reduced motion enabled](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums-reduced.gif) · [B08 · Open an album](library.md#b08) · [B09 · Switch albums](library.md#b09)
 - [A click switches albums and another switches back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums.gif) · [B08 · Open an album](library.md#b08) · [B09 · Switch albums](library.md#b09)
 - [The zoom reverses as the grid reaches two columns](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/zoom-reversal.gif) · [B07 · Resize covers](library.md#b07)
+- No clip · Press j on the bottom track row, then k on the cover below. One outline moves to the cover and back without dimming under the open album. Reversing midway turns the outline back from its current position. · [B03 · Move the grid cursor](library.md#b03)
 
 ## Search and commands
 

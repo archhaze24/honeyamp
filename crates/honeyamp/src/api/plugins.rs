@@ -370,7 +370,19 @@ pub(crate) fn rule_provider(cx: &App) -> Option<SourceId> {
 
 pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, String>, cx: &mut App) {
     notifications::sync(list, cx);
-    let grants = list.iter().filter(|e| e.enabled).map(|e| (e.manifest.id.clone(), e.digest)).collect();
+    let grants = list
+        .iter()
+        .filter(|e| e.enabled)
+        .map(|e| {
+            (
+                e.manifest.id.clone(),
+                honeyamp_core::player::StreamGrant {
+                    digest: e.digest,
+                    queue_predecessors: e.queue_predecessors.clone(),
+                },
+            )
+        })
+        .collect();
     crate::player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::StreamGrants(grants)));
     let directory = cx.default_global::<Directory>();
     let start = directory.background.sync(list);

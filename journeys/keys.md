@@ -338,7 +338,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Tab → Enter`   [P35 · Review removal](plugins.md#p35)
 - `→ then Enter`   [P36 · Remove a package](plugins.md#p36)
 - `Enter · Space`   [P37 · Transfer an account](plugins.md#p37)
-- `Tab → Enter`   [P38 · Update a package](plugins.md#p38)
+- `Tab to Update → Enter`   [P38 · Update a package](plugins.md#p38)
 - `Tab → Enter`   [P39 · Review a rollback](plugins.md#p39)
 - `→ then Enter`   [P40 · Restore a previous version](plugins.md#p40)
 - `Enter`   [P42 · Open the provider menu](plugins.md#p42)
@@ -421,7 +421,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 
 - `:network on`   [Y01 · Allow network access](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y01)
 - `l → Enter`   [Y04 · Install Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y04)
-- `Space · Enter`   [Y06 · Keep the account signed in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y06)
+- `Tab to Update → Enter`   [Y06 · Keep the account signed in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y06)
 - `:plugin honeyamp.yandex-music login`   [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09)
 - `Enter on Apply`   [Y10 · Enter the Yandex Client ID](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y10)
 - `Enter · Copy`   [Y11 · Copy the code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y11)

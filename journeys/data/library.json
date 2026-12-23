@@ -153,6 +153,7 @@
       "state": "Library grid.",
       "response": "The outline moves one tile or the specified distance. The grid scrolls with it.",
       "check": "Other panes have their own bindings. Ctrl+J returns to the grid.",
+      "motion": "Press j on the bottom track row, then k on the cover below. One outline moves to the cover and back without dimming under the open album. Reversing midway turns the outline back from its current position.",
       "keys": "← ↑ ↓ → · h j k l",
       "commands": [
         "move"

@@ -678,6 +678,7 @@ mod tests {
             enabled: true,
             source: "local".into(),
             rollback: None,
+            queue_predecessors: vec![],
             settings: Default::default(),
         }]);
         let item = Item::PluginSetting(0, 0);
@@ -715,6 +716,7 @@ mod tests {
             enabled: true,
             source: "local".into(),
             rollback: None,
+            queue_predecessors: vec![],
             settings: Default::default(),
         };
         rows.set_plugins(vec![plugin.clone()]);
@@ -750,6 +752,7 @@ mod tests {
             enabled: false,
             source: "local".into(),
             rollback: None,
+            queue_predecessors: vec![],
             settings: Default::default(),
         };
         for installed in [vec![plugin.clone()], vec![]] {
@@ -777,6 +780,7 @@ mod tests {
             enabled: true,
             source: "local".into(),
             rollback: None,
+            queue_predecessors: vec![],
             settings: Default::default(),
         };
         let mut first = echo.clone();
@@ -799,6 +803,7 @@ mod tests {
             enabled: false,
             source: "local".into(),
             rollback: None,
+            queue_predecessors: vec![],
             settings: [("case".into(), Value::from("Uppercase"))].into(),
         }]);
         assert!(rows.visible("general", "archhaze24").contains(&Item::Plugin(0)));

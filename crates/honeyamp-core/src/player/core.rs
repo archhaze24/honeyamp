@@ -242,7 +242,7 @@ struct Core {
     /// A peak learnt now serves entries decided later and fresh starts (see `start_current`).
     gains: RefCell<HashMap<EntryId, DecidedGain>>,
     streams: RefCell<HashMap<EntryId, Arc<crate::net::playback::Source>>>,
-    stream_grants: Option<HashMap<String, [u8; 32]>>,
+    stream_grants: Option<HashMap<String, super::StreamGrant>>,
     preload: super::preload::Worker,
     /// An explicit selection or Play enables speculation. Session restore and
     /// internal restarts leave this flag alone.
@@ -1385,7 +1385,10 @@ impl Core {
 
     fn stream_enabled(&self, item: &crate::net::playback::Remote) -> bool {
         self.gate.as_ref().is_some_and(Gate::is_on)
-            && self.stream_grants.as_ref().is_none_or(|grants| grants.get(&item.provider) == Some(&item.digest))
+            && self
+                .stream_grants
+                .as_ref()
+                .is_none_or(|grants| grants.get(&item.provider).is_some_and(|g| g.digest == item.digest))
     }
 
     fn schedule_preload(&mut self) {
@@ -2067,7 +2070,8 @@ impl Core {
                 }
                 || self.queue.current_index().is_none()
                 || self.queue.entry_id(self.queue.len().saturating_sub(1)) != Some(EntryId(*tail))
-                || self.stream_grants.as_ref().and_then(|grants| grants.get(provider)) != Some(digest)
+                || self.stream_grants.as_ref().and_then(|grants| grants.get(provider)).map(|g| &g.digest)
+                    != Some(digest)
                 || !(1..=20).contains(&tracks.len())
                 || tracks
                     .iter()
@@ -2186,20 +2190,34 @@ impl Core {
             }
             Request::StreamGrants(grants) => {
                 let next: HashMap<_, _> = grants.into_iter().collect();
+                if self.stream_grants.as_ref() == Some(&next) {
+                    return;
+                }
                 let mut revoked = false;
                 let mut changed = false;
                 for item in self.queue.tracks().filter_map(|t| t.remote.as_ref()) {
-                    let allowed = next.get(&item.provider) == Some(&item.digest);
-                    if self.stream_grants.as_ref().is_none_or(|g| g.get(&item.provider) == Some(&item.digest))
+                    let allowed = next.get(&item.provider).is_some_and(|g| g.digest == item.digest);
+                    if self
+                        .stream_grants
+                        .as_ref()
+                        .is_none_or(|g| g.get(&item.provider).is_some_and(|grant| grant.digest == item.digest))
                         != allowed
                     {
                         revoked |= !allowed;
                         changed = true;
                     }
                 }
+                let upgraded = self.queue.upgrade_streams(&next);
+                if let Some(undo) = &mut self.undo {
+                    undo.queue.upgrade_streams(&next);
+                }
                 self.stream_grants = Some(next);
-                if changed {
-                    self.refresh_streams(revoked);
+                if upgraded {
+                    self.session_queue = None;
+                    self.queue_changed();
+                }
+                if changed || upgraded {
+                    self.refresh_streams(revoked || upgraded);
                 }
             }
             Request::PlayFromLine(target) => self.play_target(target, true),
@@ -3492,6 +3510,9 @@ impl Core {
                 _ => return self.notice(tr("player-no-saved-queue").into()),
             },
         };
+        if let Some(grants) = &self.stream_grants {
+            queue.upgrade_streams(grants);
+        }
         let before = queue.len();
         if before == 0 {
             return self.notice(tr("player-no-saved-queue").into());
@@ -3574,6 +3595,9 @@ impl Core {
         self.restore_pending = false;
         if dropped > 0 {
             self.notice(format!("{dropped} tracks of the last session are no longer in the library and were removed"));
+        }
+        if let Some(grants) = &self.stream_grants {
+            queue.upgrade_streams(grants);
         }
         self.playing_library = library;
         self.queue = queue;

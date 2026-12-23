@@ -51,16 +51,24 @@ fn cached(trust: &mut SourceTrust, row: &Row<'_>) -> Result<VerifiedCatalog> {
 }
 
 pub(super) fn check_digest(conn: &Connection, plugin: &str, digest: [u8; 32]) -> Result<()> {
+    if pinned_trust(conn, plugin)?.is_some_and(|trust| trust.is_revoked(&digest)) {
+        return Err(Error::Disabled);
+    }
+    Ok(())
+}
+
+pub(super) fn pinned_trust(conn: &Connection, plugin: &str) -> Result<Option<SourceTrust>> {
     let mut statement =
         conn.prepare("SELECT s.id,s.active,s.trust FROM sources s JOIN packages p ON p.source=s.id WHERE p.id=?1")?;
     let mut rows = statement.query([plugin])?;
     if let Some(row) = rows.next()? {
         let trust = decode(&row.get::<_, String>(0)?, &row.get::<_, Vec<u8>>(2)?)?;
-        if !row.get::<_, bool>(1)? || trust.is_revoked(&digest) {
+        if !row.get::<_, bool>(1)? {
             return Err(Error::Disabled);
         }
+        return Ok(Some(trust));
     }
-    Ok(())
+    Ok(None)
 }
 
 pub(super) fn check_release(tx: &Connection, id: &str, selected: &Release, package: &Package, now: u64) -> Result<()> {

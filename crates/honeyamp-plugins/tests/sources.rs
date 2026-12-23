@@ -97,7 +97,7 @@ fn reviewed_catalog_update_keeps_access_only_for_the_same_grant() -> Result<(), 
         let mut m = json!({
             "id":"music", "api":1, "name":"Music", "version":version, "runtime":"wasm",
             "permissions":[{"network":"auth.example.org"},{"network":"music.example.org"}],
-            "provides":{"catalog":"1.0.0"},
+            "provides":{"catalog":"1.0.0","honeyamp.music-source":"1.0.0","honeyamp.playback":"1.0.0"},
             "account":{
                 "authorization":"https://auth.example.org/authorize",
                 "token_url":"https://auth.example.org/token", "api_host":"music.example.org", "scope":scope
@@ -137,10 +137,22 @@ fn reviewed_catalog_update_keeps_access_only_for_the_same_grant() -> Result<(), 
     db.install_catalog_update(&new, "example", &release, 50, review)?;
     drop(db);
     let db = Registry::open(&path)?;
+    assert_eq!(db.get("music")?.queue_predecessors, [old.digest()]);
     assert!(db.get("music")?.enabled);
     assert!(db.account_key("music", new.digest())? == key);
     assert!(db.account_key("music", old.digest()).is_err());
     assert_eq!(db.selections()?["catalog"], "music");
+    drop(db);
+    // Reopen the same approved package pair with the pre-history schema.
+    rusqlite::Connection::open(&path)?.execute_batch(
+        "DROP TRIGGER clear_queue_predecessors; DROP TRIGGER remove_queue_predecessors;
+         DROP TABLE queue_predecessors; PRAGMA user_version=1;",
+    )?;
+    let mut db = Registry::open(&path)?;
+    assert_eq!(db.get("music")?.queue_predecessors, [old.digest()]);
+    db.revoke("music")?;
+    db.approve("music", new.digest())?;
+    assert!(db.get("music")?.queue_predecessors.is_empty());
     Ok(())
 }
 

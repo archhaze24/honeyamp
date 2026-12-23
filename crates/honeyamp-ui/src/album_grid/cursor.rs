@@ -38,6 +38,7 @@ impl Target {
             (Self::Track(old, _), Self::Track(new, _)) => {
                 (old == new).then_some(Motion { seconds: 0.16, easing: Easing::OutCubic, moves: true })
             }
+            (Self::Tiles, Self::Track(..)) | (Self::Track(..), Self::Tiles) => Some(Motion::TRACK_CHANGE),
             _ => Some(Motion::REFLOW),
         }
     }
@@ -50,9 +51,11 @@ pub struct Shape {
     pub bounds: Bounds<Pixels>,
     /// Corner radius in logical pixels.
     pub radius: f32,
-    /// Width of the white border.
+    /// Width of the border.
     pub border: f32,
-    /// Opacity of the white border.
+    /// Border tint, independent of the animated opacity.
+    pub border_color: Rgba,
+    /// Opacity of the border.
     pub border_alpha: f32,
     /// The opacity of its white fill.
     pub fill_alpha: f32,
@@ -63,12 +66,20 @@ pub struct Shape {
 impl Shape {
     /// A ring: a border of `width` and opacity `alpha` with a glow.
     pub fn ring(bounds: Bounds<Pixels>, radius: f32, width: f32, alpha: f32, glow_alpha: f32) -> Shape {
-        Shape { bounds, radius, border: width, border_alpha: alpha, fill_alpha: 0.0, glow_alpha }
+        Shape {
+            bounds,
+            radius,
+            border: width,
+            border_color: gpui::white().into(),
+            border_alpha: alpha,
+            fill_alpha: 0.0,
+            glow_alpha,
+        }
     }
 
     /// A pill filled at `alpha`, without a border.
     pub fn pill(bounds: Bounds<Pixels>, radius: f32, alpha: f32) -> Shape {
-        Shape { bounds, radius, border: 0.0, border_alpha: 0.0, fill_alpha: alpha, glow_alpha: 0.0 }
+        Shape { fill_alpha: alpha, ..Self::ring(bounds, radius, 0.0, 0.0, 0.0) }
     }
 
     /// This shape with its rectangle taken from `bounds`.
@@ -87,6 +98,7 @@ impl Shape {
             ),
             radius: lerp(self.radius, to.radius, t),
             border: lerp(self.border, to.border, t),
+            border_color: crate::tint::mix(self.border_color, to.border_color, t),
             border_alpha: lerp(self.border_alpha, to.border_alpha, t),
             fill_alpha: lerp(self.fill_alpha, to.fill_alpha, t),
             glow_alpha: lerp(self.glow_alpha, to.glow_alpha, t),
@@ -110,9 +122,9 @@ impl Shape {
         super::fade_shadow(window, self.bounds.top() - px(3. * blur), paint);
     }
 
-    /// Paints the shape in white.
+    /// Paints the shape using the interpolated border tint.
     pub fn paint(&self, window: &mut Window) {
-        self.paint_with_border(window, Rgba { r: 1., g: 1., b: 1., a: self.border_alpha }, super::RING_BLUR);
+        self.paint_with_border(window, Rgba { a: self.border_alpha, ..self.border_color }, super::RING_BLUR);
     }
 
     pub(super) fn paint_with_border(&self, window: &mut Window, border: Rgba, blur: f32) {
@@ -216,6 +228,24 @@ mod tests {
             previous = point;
         }
         assert_eq!(moving.at(&tile, start.after(1.0)), tile);
+    }
+
+    #[test]
+    fn leaving_a_tile_keeps_its_tint_and_glow_continuous() {
+        let clock = Clock::new();
+        let start = Time(1.0);
+        let mut tile = Shape::ring(Bounds::default(), 12., 2., 1., 0.3);
+        tile.border_color = gpui::rgb(0xfbf7f4);
+        let row = Shape::ring(Bounds::default(), 6., 1., 0.72, 0.);
+        let track = Target::Track(AlbumKey(1), 2);
+        let up = Morph::retarget(None, Target::Tiles, track, tile, &clock, start).unwrap();
+        assert_eq!(up.at(&row, start), tile);
+        let early = start.after(1. / 30.);
+        let frame = up.at(&row, early);
+        assert!(frame.glow_alpha > 0.29);
+        let down = Morph::retarget(Some(up), track, Target::Tiles, row, &clock, early).unwrap();
+        assert_eq!(down.at(&tile, early), frame);
+        assert_eq!(down.at(&tile, early.after(1.)), tile);
     }
 
     #[test]

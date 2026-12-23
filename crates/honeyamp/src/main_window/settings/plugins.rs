@@ -757,6 +757,7 @@ mod tests {
             digest: [0; 32],
             source: "local".into(),
             rollback: None,
+            queue_predecessors: vec![],
         };
         let mut review = Review::installed(&entry, Operation::Disable);
         let mut caller = entry.clone();

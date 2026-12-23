@@ -1902,6 +1902,7 @@ impl AlbumGrid {
         // cell is drawn, also while the cells glide to new columns, so that it never
         // leaves its cell or blinks.
         let model = &self.model;
+        let mut tile_ring = None;
         let section = u8::from(self.cursor_enabled) as f32;
         if section > 0. && !model.albums.is_empty() {
             let (offset_x, offset_y) = (model.ring.0.value(now), model.ring.1.value(now));
@@ -1924,7 +1925,9 @@ impl AlbumGrid {
                     point(bounds.origin.x + px(left) + swipe, bounds.origin.y + px(top)),
                     gpui::size(px(side), px(side)),
                 );
-                self.cursor_mark.set(Some(cursor::Shape::ring(ring, ring_radius, RING_WIDTH, 1.0, 0.3)));
+                let mut shape = cursor::Shape::ring(ring, ring_radius, RING_WIDTH, 1.0, 0.3);
+                shape.border_color = palette.text;
+                self.cursor_mark.set(Some(shape));
             }
             // While the cursor glides in from elsewhere, its stand-in is the ring.
             if top + side > 0.0 && top < height && shown > 0.0 && !(on_tile && (morphing || self.page_morph)) {
@@ -1935,7 +1938,7 @@ impl AlbumGrid {
                 let motion = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse };
                 let (grow, stroke) = ring_pulse_size(side, clearance, motion);
                 let visible = (if on_tile { 1.0 } else { 0.55 } + 0.45 * pulse).min(1.0) * shown;
-                content.push(
+                tile_ring = Some(
                     canvas(
                         |_, _, _| (),
                         move |bounds, _, window, _| {
@@ -2006,6 +2009,9 @@ impl AlbumGrid {
             }
             content.push(element);
         }
+        // Keep both outlines above the panel shadow. Otherwise it darkens the
+        // top of the tile ring on the first frame after the transition.
+        content.extend(tile_ring);
         // The stand-in of the cursor, above the panels, on its way to where the cursor
         // is drawn in this frame (noted while the frame is prepared, before this paints).
         if let Some(morph) = self.morph {
