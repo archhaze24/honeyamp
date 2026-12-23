@@ -586,7 +586,9 @@ fn send(
         } else {
             None
         };
-        if !background && (status == 401 || status == 403) {
+        // A forbidden resource (for example another user's playlist) says
+        // nothing about the validity of the rest of the session.
+        if !background && status == 401 {
             remember_session(key, false);
             limits::changed(key);
         }

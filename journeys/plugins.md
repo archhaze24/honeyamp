@@ -642,11 +642,11 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Start** Package review.
 
-**Event** The user reviews an update for an enabled Wasm plugin.
+**Event** The user reviews a catalog update for an enabled native or Wasm plugin.
 
-**Response** Compatible updates from the same signed catalog keep access by default. Local packages require an explicit choice.
+**Response** Compatible updates from the same signed catalog keep access by default. Only Wasm files offer manual transfer.
 
-**Check** Clear the box to revoke access. A changed sign-in or new catalog permissions must prevent automatic transfer.
+**Check** Clear the box to drop local access. A changed sign-in or new catalog permissions must prevent automatic transfer.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L214)
 
@@ -964,7 +964,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** The user types `:plugin` followed by a space.
 
-**Response** The list shows plugin names. The selected row shows the full command.
+**Response** Use the last part of a unique plugin ID to list actions, for example `:echo `. The selected row shows the full command.
 
 **Check** When short names clash, the user enters `plugin ID ACTION`. Esc closes the palette.
 
@@ -984,7 +984,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** The response message appears in the main window. With eight actions running, the player rejects new ones.
 
-**Check** Shortcuts require the full name. What happens when the user starts a ninth concurrent action?
+**Check** Test the short name in the palette and the full command as a shortcut.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L922) · [plugin](commands.md#plugin)
 
@@ -1034,7 +1034,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** The command label changes. An indicator appears if the plugin reports progress.
 
-**Check** Targeted actions require a compatible selection. Local playback pauses before the device gets control. Check its cover, progress and queue in the usual panels. Stop restores the paused local queue.
+**Check** Targeted actions require a compatible selection. Local playback pauses before the device gets control. Check system artwork, queue numbers and device controls. Stop restores the paused local queue.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L504) · [plugin](commands.md#plugin)
 

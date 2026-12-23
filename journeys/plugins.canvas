@@ -454,7 +454,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Transfer an account\n\n`Enter · Space`\n\nThe user reviews an update for an enabled Wasm plugin.\n\n**Response** Compatible updates from the same signed catalog keep access by default. Local packages require an explicit choice.\n\n[[plugins#P37|P37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L214)"
+      "text": "### Transfer an account\n\n`Enter · Space`\n\nThe user reviews a catalog update for an enabled native or Wasm plugin.\n\n**Response** Compatible updates from the same signed catalog keep access by default. Only Wasm files offer manual transfer.\n\n[[plugins#P37|P37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L214)"
     },
     {
       "id": "P38",
@@ -638,7 +638,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Find a plugin command\n\n`:plugin`\n\nThe user types `:plugin` followed by a space.\n\n**Response** The list shows plugin names. The selected row shows the full command.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif) · [[plugins#P56|P56]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [[automation.canvas|CLI and API]]"
+      "text": "### Find a plugin command\n\n`:plugin`\n\nThe user types `:plugin` followed by a space.\n\n**Response** Use the last part of a unique plugin ID to list actions, for example `:echo `. The selected row shows the full command.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif) · [[plugins#P56|P56]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [[automation.canvas|CLI and API]]"
     },
     {
       "id": "P57",

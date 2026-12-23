@@ -1,23 +1,22 @@
 //! Project the device state into the standard player views without starting a decoder.
-use super::{LinkTags, MainWindow, NowPlaying, setup, source::artwork};
+use super::{LinkTags, MainWindow, NowPlaying};
 use crate::{
     api::{self, external},
-    backend::{self, stream_art},
+    backend,
+    platform::media,
 };
-use gpui::{AppContext, Context, RenderImage};
+use gpui::{Context, RenderImage};
 use honeyamp_ui::{album_grid::AlbumKey, player_bar::TransportAvailability};
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
+    rc::Rc,
     sync::Arc,
 };
 
 pub(super) struct Display {
     source: api::SourceId,
     state: external::Snapshot,
-    cover: Option<Arc<RenderImage>>,
-    hero: Option<stream_art::Hero>,
-    changed: bool,
-    token: Arc<()>,
+    art: Rc<media::DeviceArt>,
 }
 
 impl Display {
@@ -46,10 +45,10 @@ impl Display {
             codec: "".into(),
             detail: "".into(),
             duration: s.duration_ms.unwrap_or_default() as f32 / 1000.,
-            colors: self.hero.as_ref().and_then(|h| h.colors).unwrap_or_else(|| backend::colors(None, 0)),
-            cover: self.cover.clone(),
-            hero: self.hero.as_ref().map(|h| h.image.clone()),
-            backdrop: self.hero.as_ref().and_then(|h| h.backdrop.clone()),
+            colors: self.art.hero.as_ref().and_then(|h| h.colors).unwrap_or_else(|| backend::colors(None, 0)),
+            cover: self.art.cover.clone(),
+            hero: self.art.hero.as_ref().map(|h| h.image.clone()),
+            backdrop: self.art.hero.as_ref().and_then(|h| h.backdrop.clone()),
             pending_palette: false,
             no_gain: false,
             explicit: false,
@@ -67,6 +66,14 @@ impl Display {
 }
 
 impl MainWindow {
+    pub(crate) fn cached_device_art(
+        &self,
+        source: &api::SourceId,
+        state: &external::Snapshot,
+    ) -> Option<Arc<RenderImage>> {
+        self.source.cached_art(source, state)
+    }
+
     pub(crate) fn external_lyrics_key(&self) -> Option<honeyamp_core::library::TrackKey> {
         let display = self.external_playback.as_ref()?;
         Some(honeyamp_core::library::TrackKey::from_source(&display.source.0, display.state.id.as_deref()?))
@@ -79,11 +86,12 @@ impl MainWindow {
             return;
         };
         let Some((source, _)) = external::provider(cx) else { return };
+        let Some(art) = media::device_art(cx) else { return };
         let previous = self.external_playback.as_ref();
-        if previous.is_some_and(|p| !p.changed && p.source == *source && p.state == *state) {
+        let new_art = previous.is_none_or(|p| !Rc::ptr_eq(&p.art, &art));
+        if !new_art && previous.is_some_and(|p| p.state == *state) {
             return;
         }
-        let new_art = previous.is_none_or(|p| p.source != *source || p.state.artwork_url != state.artwork_url);
         let song_changed = previous.is_none_or(|p| {
             p.source != *source
                 || p.state.id != state.id
@@ -92,59 +100,23 @@ impl MainWindow {
                 || p.state.album != state.album
                 || p.state.duration_ms != state.duration_ms
         });
-        let new_track = new_art || song_changed || previous.is_some_and(|p| p.changed);
-        let queue_changed = new_track || previous.is_none_or(|p| p.state.upcoming != state.upcoming);
+        let new_track = new_art || song_changed;
+        let queue_changed = new_track
+            || previous.is_none_or(|p| {
+                p.state.upcoming != state.upcoming
+                    || p.state.number != state.number
+                    || p.state.disc != state.disc
+                    || p.state.year != state.year
+            });
         let playing_changed = new_track || previous.is_none_or(|p| p.state.playing != state.playing);
         let (source, state) = (source.clone(), state.clone());
-        if new_art {
-            let token = Arc::new(());
-            let cached = self.source.cached_art(&source, &state);
-            self.external_playback = Some(Display {
-                source: source.clone(),
-                state: state.clone(),
-                cover: cached.clone(),
-                hero: None,
-                changed: false,
-                token: token.clone(),
-            });
-            let online = setup::plugin_network(cx);
-            if online.allowed() && api::approved_source(&source, cx) {
-                let url = state.artwork_url.clone();
-                let provider = source.clone();
-                let task = cx.background_spawn(async move {
-                    let cover = url
-                        .as_ref()
-                        .and_then(|url| {
-                            artwork::fetch_queue(&provider, url, || online.allowed(), online.server(&provider.0))
-                                .ok()
-                                .flatten()
-                        })
-                        .or(cached)?;
-                    let hero = stream_art::faded_cover(&cover);
-                    Some((cover, hero))
-                });
-                cx.spawn(async move |this, cx| {
-                    let Some((cover, hero)) = task.await else { return };
-                    let _ = this.update(cx, |this, cx| {
-                        if let Some(display) = &mut this.external_playback
-                            && Arc::ptr_eq(&display.token, &token)
-                            && api::approved_source(&display.source, cx)
-                            && setup::plugin_network(cx).allowed()
-                        {
-                            display.cover = Some(cover);
-                            display.hero = hero;
-                            display.changed = true;
-                            cx.notify();
-                        }
-                    });
-                })
-                .detach();
-            }
+        if previous.is_none_or(|p| {
+            p.state.volume != state.volume || p.state.shuffle != state.shuffle || p.state.repeat != state.repeat
+        }) {
+            self.set_device_controls(&state, cx);
         }
-        let display = self.external_playback.as_mut().unwrap();
-        display.state = state.clone();
-        display.changed = false;
-        let cover = display.cover.clone();
+        let cover = art.cover.clone();
+        let display = self.external_playback.insert(Display { source: source.clone(), state: state.clone(), art });
         let position = state.position_ms as f32 / 1000.;
         if new_track {
             let now = display.track();

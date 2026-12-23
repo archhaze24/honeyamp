@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::{App, Global, RenderImage, SharedString};
+use gpui::{App, AppContext, Global, RenderImage, SharedString};
 use honeyamp_core::command::{Change, Command};
 use honeyamp_core::library::AlbumKey;
 use honeyamp_core::player::{Playback, PlayerState};
@@ -25,8 +25,11 @@ use honeyamp_ui::album_grid::MetaPart;
 use honeyamp_ui::player_bar::TransportAvailability;
 use honeyamp_ui::tint::{CoverColors, Rgb};
 
+use crate::api;
 use crate::app::AppEvent;
+use crate::backend::stream_art;
 use crate::dispatch::{Action, Origin};
+use crate::main_window::{setup, source::artwork};
 use crate::platform::remote::{RemoteCommand, Snapshot, Status, Track};
 
 /// How far the playback clock may drift before a position change counts as a seek.
@@ -51,6 +54,7 @@ impl Global for Media {}
 struct State {
     external: Option<Snapshot>,
     external_id: Option<String>,
+    external_art: Option<Rc<DeviceArt>>,
     serial: u64,
     available: TransportAvailability,
     /// What the system's controls show; its position is the one at `at`.
@@ -218,7 +222,7 @@ pub(crate) fn transport(state: &PlayerState) -> TransportAvailability {
 
 /// The player published its state: playback, track, queue. Call it with every state
 /// the core player publishes.
-pub(crate) fn player_state(state: &PlayerState, cx: &mut App) {
+pub(crate) fn player_state(state: &PlayerState, stream_art: Option<(Arc<RenderImage>, Option<PathBuf>)>, cx: &mut App) {
     let Some(media) = cx.try_global::<Media>() else { return };
     let now = Instant::now();
     let status = match state.playback {
@@ -247,7 +251,8 @@ pub(crate) fn player_state(state: &PlayerState, cx: &mut App) {
         let seeked = same_track && held.snapshot.status == status && held.position_jumped(state.position);
         let waveform_shown = state.ui.waveform;
         let available = transport(state);
-        let changed = !same_track
+        let mut changed = !same_track
+            || held.album != album
             || held.available != available
             || held.snapshot.status != status
             || held.next != next
@@ -256,7 +261,14 @@ pub(crate) fn player_state(state: &PlayerState, cx: &mut App) {
             || seeked;
         held.available = available;
         held.waveform_shown = waveform_shown;
-        if held.album != album {
+        if let Some(now) = current.filter(|now| now.remote.is_some()) {
+            // Streams can change artwork within an album or reuse it across albums.
+            let (cover, file) = stream_art.unzip();
+            let file = file.flatten();
+            changed |= held.snapshot.artwork != file;
+            held.snapshot.artwork = file;
+            held.cover = cover.map(|image| (now.album, image));
+        } else if held.album != album {
             // Another album: its cover comes with `artwork`.
             held.snapshot.artwork = None;
             if held.cover.as_ref().is_some_and(|(cover, _)| Some(*cover) != album) {
@@ -337,8 +349,8 @@ pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
             track: snapshot.track.clone(),
             position: snapshot.position,
             next: None,
-            cover: None,
-            colors: None,
+            cover: held.external_art.as_ref().and_then(|art| art.cover.clone()),
+            colors: held.external_art.as_ref().and_then(|art| art.hero.as_ref()?.colors),
             peaks: None,
             waveform_shown: false,
             task: held.task.clone(),
@@ -430,6 +442,72 @@ pub(crate) fn track_links(entry: EntryId, links: TrackLinks, cx: &mut App) {
     }
 }
 
+/// The session owns the temporary file even while the main window is closed.
+pub(crate) struct DeviceArt {
+    source: api::SourceId,
+    url: Option<honeyamp_plugins::source::ArtworkUrl>,
+    album: Option<String>,
+    pub(crate) cover: Option<Arc<RenderImage>>,
+    pub(crate) hero: Option<stream_art::Hero>,
+}
+
+impl DeviceArt {
+    fn matches(&self, source: &api::SourceId, device: &api::external::Snapshot, same_track: bool) -> bool {
+        self.source == *source
+            && self.url == device.artwork_url
+            && (self.url.is_some() || same_track && self.album == device.album_id)
+    }
+}
+
+pub(crate) fn device_art(cx: &App) -> Option<Rc<DeviceArt>> {
+    cx.try_global::<Media>()?.state.borrow().external_art.clone()
+}
+
+fn load_device_art(art: Rc<DeviceArt>, cx: &mut App) {
+    let online = setup::plugin_network(cx);
+    if !online.allowed() || !api::approved_source(&art.source, cx) {
+        return;
+    }
+    let source = art.source.clone();
+    let url = art.url.clone();
+    let cached = art.cover.clone();
+    let task = cx.background_spawn(async move {
+        let cover = url
+            .as_ref()
+            .and_then(|url| {
+                artwork::fetch_queue(&source, url, || online.allowed(), online.server(&source.0)).ok().flatten()
+            })
+            .or(cached)?;
+        let hero = stream_art::faded_cover(&cover);
+        Some((cover, hero))
+    });
+    cx.spawn(async move |cx| {
+        let Some((cover, hero)) = task.await else { return };
+        cx.update(|cx| {
+            if !api::approved_source(&art.source, cx) || !setup::plugin_network(cx).allowed() {
+                return;
+            }
+            let mut held = cx.global::<Media>().state.borrow_mut();
+            if !held.external_art.as_ref().is_some_and(|active| Rc::ptr_eq(active, &art)) {
+                return;
+            }
+            let Some(snapshot) = &mut held.external else { return };
+            snapshot.artwork = hero.as_ref().and_then(|h| h.file.as_ref()).map(|file| file.path().to_owned());
+            held.external_art = Some(Rc::new(DeviceArt {
+                source: art.source.clone(),
+                url: art.url.clone(),
+                album: art.album.clone(),
+                cover: Some(cover),
+                hero,
+            }));
+            drop(held);
+            publish(false, cx);
+            cx.refresh_windows();
+        });
+    })
+    .detach();
+}
+
 /// Keep the queue's snapshot intact so its artwork, links and position return
 /// even if the device disconnects while the main window is closed.
 pub(crate) fn external(cx: &mut App) {
@@ -438,6 +516,7 @@ pub(crate) fn external(cx: &mut App) {
     let Some(device) = crate::api::external::snapshot(cx) else {
         held.external = None;
         held.external_id = None;
+        held.external_art = None;
         crate::nap::set_playing(held.snapshot.status == Status::Playing);
         drop(held);
         publish(false, cx);
@@ -458,7 +537,9 @@ pub(crate) fn external(cx: &mut App) {
     };
     let last = held.external.as_ref();
     let same_track = held.external_id == device.id && last.and_then(|s| s.track.as_ref()) == Some(&track);
-    let same = same_track && last.is_some_and(|s| s.status == status);
+    let Some((source, _)) = api::external::provider(cx) else { return };
+    let new_art = held.external_art.as_ref().is_none_or(|art| !art.matches(source, device, same_track));
+    let same = same_track && !new_art && last.is_some_and(|s| s.status == status);
     let seeked = same
         && last.is_some_and(|s| {
             s.position.abs_diff(position) > SEEK_TOLERANCE || status == Status::Paused && s.position != position
@@ -468,13 +549,29 @@ pub(crate) fn external(cx: &mut App) {
         track.id = u64::MAX - held.serial;
         held.external_id = device.id.clone();
     }
-    held.external = Some(Snapshot { status, position, track: Some(track), artwork: None });
+    let pending = new_art.then(|| {
+        let cover = crate::app::main_window(cx).and_then(|main| main.read(cx).ok()?.cached_device_art(source, device));
+        let art = Rc::new(DeviceArt {
+            source: source.clone(),
+            url: device.artwork_url.clone(),
+            album: device.album_id.clone(),
+            cover,
+            hero: None,
+        });
+        held.external_art = Some(art.clone());
+        art
+    });
+    let artwork = held.external.as_mut().filter(|_| !new_art).and_then(|s| s.artwork.take());
+    held.external = Some(Snapshot { status, position, track: Some(track), artwork });
     drop(held);
     if same && !seeked {
         update_position(media, position);
         cx.global_mut::<Media>();
     } else {
         publish(seeked, cx);
+    }
+    if let Some(art) = pending {
+        load_device_art(art, cx);
     }
 }
 
@@ -518,6 +615,26 @@ fn next_track(state: &PlayerState) -> Option<NextTrack> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_art_follows_the_url_or_the_track_when_only_cached_art_is_available() {
+        let source = ("source".to_string(), [1; 32]);
+        let mut device: api::external::Snapshot = serde_json::from_value(serde_json::json!({
+            "title": "Song", "playing": true, "artwork_url": "https://example.org/album.png"
+        }))
+        .unwrap();
+        let mut art =
+            DeviceArt { source: source.clone(), url: device.artwork_url.clone(), album: None, cover: None, hero: None };
+        assert!(art.matches(&source, &device, false));
+        assert!(!art.matches(&("source".into(), [2; 32]), &device, true));
+        device.artwork_url = None;
+        assert!(!art.matches(&source, &device, true));
+        art.url = None;
+        assert!(art.matches(&source, &device, true));
+        assert!(!art.matches(&source, &device, false));
+        device.album_id = Some("new".into());
+        assert!(!art.matches(&source, &device, true));
+    }
 
     #[test]
     fn media_controls_map_to_core_commands() {

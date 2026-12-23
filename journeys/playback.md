@@ -165,7 +165,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Response** A solid progress bar replaces the waveform. Hover to preview a time or drag to seek. Press again to restore the waveform.
 
-**Check** External playback keeps the solid bar even when the waveform setting is on.
+**Check** External playback keeps the solid bar. Check the rounded edge at the first seconds and after seeking.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L527) · [toggle-waveform](commands.md#toggle-waveform)
 
@@ -251,7 +251,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user drags the slider or presses a volume key.
 
-**Response** The slider follows the pointer. Each keypress changes volume by five points.
+**Response** The slider follows the pointer. Device volume changes only when supported. Each keypress changes volume by five points.
 
 **Check** If zero volume triggers pause, the user raises the volume and presses Space.
 
@@ -273,7 +273,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Response** Audio goes silent while the track continues. Releasing the slider without moving it keeps audio muted.
 
-**Check** Repeating the action restores the level. Moving the slider unmutes at the new level.
+**Check** Unmute restores the previous level or 25% if the device connected muted. Check the device volume while the local queue is paused.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2430) · [mute](commands.md#mute)
 
@@ -289,7 +289,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user presses s or clicks Shuffle.
 
-**Response** The button cycles through track shuffle, album shuffle and original order.
+**Response** The button cycles through track shuffle, album shuffle and original order. External players skip album shuffle.
 
 **Check** Enabling shuffle reorders only upcoming tracks. The :shuffle off command keeps the current song and restores list order. Previously heard songs below it may play again.
 
@@ -307,7 +307,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user presses R or clicks Repeat.
 
-**Response** Repeat cycles through the whole queue, a block and a track, then turns off.
+**Response** Repeat cycles through the whole queue, a block and a track, then turns off. External players skip block repeat.
 
 **Check** Next still advances during single track repeat.
 

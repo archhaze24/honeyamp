@@ -416,6 +416,7 @@ impl Worker {
             }
             if spec.external {
                 context["external_artwork"] = true.into();
+                context["external_modes"] = true.into();
             }
             self.external.context(&mut context);
             self.panel.context(&mut context);

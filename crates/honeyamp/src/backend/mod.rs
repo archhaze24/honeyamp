@@ -1055,7 +1055,14 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     let entry = state.now_playing.as_ref().map(|now| now.entry);
     let playing_now = state.playback == Playback::Playing;
     nap::set_playing(playing_now || crate::api::external::snapshot(cx).is_some_and(|s| s.playing));
-    media::player_state(&state, cx);
+    let stream_art = state.now_playing.as_ref().and_then(|now| {
+        let remote = now.remote.as_deref()?;
+        let shared = shared.borrow();
+        let cover = shared.stream_art.cover(remote)?;
+        let file = shared.stream_art.hero(remote).and_then(|hero| hero.file.as_ref());
+        Some((cover, file.map(|file| file.path().to_owned())))
+    });
+    media::player_state(&state, stream_art, cx);
     crate::api::external::confirm(&state, cx);
     // A confirmation is only valid for the folders and online work the listener saw.
     let (folders, online) = shared.borrow().state.as_ref().map_or((false, false), |old| {

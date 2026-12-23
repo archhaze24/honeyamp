@@ -457,14 +457,18 @@ impl Waveform {
                     if plain {
                         let width = f32::from(bounds.size.width);
                         let thickness = 40.0_f32.min(height);
+                        let radius = 9.0_f32.min(thickness.min(width) / 2.);
                         let mut segment = |fraction: f32, color: gpui::Background| {
                             let w = width * fraction;
                             if w > 0.0 {
                                 let origin = bounds.origin + point(px(0.), px((height - thickness) / 2.));
-                                window.paint_quad(
-                                    fill(Bounds::new(origin, size(px(w), px(thickness))), color)
-                                        .corner_radii(px(9.0_f32.min(thickness.min(w) / 2.))),
-                                );
+                                // Keep the left corners inside the track even in the first few pixels.
+                                let shape = Bounds::new(origin, size(px(w.max(2. * radius)), px(thickness)));
+                                let clip =
+                                    gpui::ContentMask { bounds: Bounds::new(origin, size(px(w), px(thickness))) };
+                                window.with_content_mask(Some(clip), |window| {
+                                    window.paint_quad(fill(shape, color).corner_radii(px(radius)));
+                                });
                             }
                         };
                         segment(1., mix(palette.white(0.10), accent, 0.06).into());

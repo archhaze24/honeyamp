@@ -20,7 +20,7 @@ use std::{
 };
 
 const MAX_BYTES: usize = 2 * 1024 * 1024;
-const WORKERS: usize = 2;
+const WORKERS: usize = 4;
 pub(super) const ROW_HEIGHT: f32 = 48.;
 
 // A 320 px grid cover takes at most 400 KiB. Keep up to 25 MiB beyond
@@ -438,7 +438,7 @@ fn fetch_image(
     queued: bool,
 ) -> Result<Option<Arc<RenderImage>>, Failure> {
     let Some(dir) = honeyamp_core::paths::data_dir().filter(|_| active()) else { return Ok(None) };
-    let Ok(registry) = Registry::open(&dir.join("plugins.sqlite")) else { return Ok(None) };
+    let registry = Registry::open(&dir.join("plugins.sqlite")).map_err(|_| Failure::Transient)?;
     let Ok(host) = plugin_http::domain(url.as_str()) else { return Ok(None) };
     let cache = server
         .is_none()
@@ -654,6 +654,9 @@ mod tests {
         let cancel = Arc::new(AtomicBool::new(false));
         art.pending.insert(url(1), (THUMBNAIL, keep.clone()));
         art.pending.insert(url(2), (THUMBNAIL, cancel.clone()));
+        for i in 2..WORKERS {
+            art.pending.insert(url(i + 10), (THUMBNAIL, Arc::new(AtomicBool::new(false))));
+        }
         art.ready.insert(url(3), (THUMBNAIL, None));
         art.ready.insert(url(4), (THUMBNAIL, None));
         art.reconcile([url(1), url(3), url(1)].iter(), None);

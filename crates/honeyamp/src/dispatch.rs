@@ -750,6 +750,8 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
         }
         Action::OpenFolder(pick) => open_folder(pick, cx),
         Action::Command(command) => {
+            // A device can reject a mode before any feedback timer is armed.
+            let external = crate::api::external::control(&command, steps, cx).map_err(DispatchError::Plugin)?;
             // The lyrics menu closes after a click. Report timing and visual changes
             // the same way as for the keyboard.
             if let Some(topic) = Topic::of(&command).filter(|topic| {
@@ -758,9 +760,7 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
             }) {
                 with_main_window(cx, |main, cx| main.expect_feedback(topic, cx));
             }
-            if crate::api::external::control(&command, steps, cx).map_err(DispatchError::Plugin)?
-                || steps == 1 && crate::api::intercept_transport(&command, origin, cx)
-            {
+            if external || steps == 1 && crate::api::intercept_transport(&command, origin, cx) {
                 return Ok(None);
             }
             match PlayerCommand::new(command) {

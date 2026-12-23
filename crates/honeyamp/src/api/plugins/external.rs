@@ -5,6 +5,7 @@ use gpui::{App, Global};
 use honeyamp_core::{
     command::{Change, Command},
     player::{Playback, PlayerState, Request},
+    queue::{Repeat, Shuffle},
 };
 use honeyamp_plugins::native::ActionStop;
 use serde::{Deserialize, Serialize};
@@ -37,6 +38,12 @@ pub(crate) struct Upcoming {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Snapshot {
     #[serde(skip_serializing)]
+    pub shuffle: Option<bool>,
+    #[serde(default, deserialize_with = "device_repeat", skip_serializing)]
+    pub repeat: Option<Repeat>,
+    #[serde(skip_serializing)]
+    pub volume: Option<u8>,
+    #[serde(skip_serializing)]
     pub number: Option<u16>,
     #[serde(skip_serializing)]
     pub disc: Option<u16>,
@@ -62,10 +69,21 @@ pub(crate) struct Snapshot {
     pub upcoming: Vec<Upcoming>,
 }
 
+fn device_repeat<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<Repeat>, D::Error> {
+    Option::<String>::deserialize(input)?
+        .map(|name| {
+            Repeat::from_name(&name)
+                .filter(|mode| *mode != Repeat::Block)
+                .ok_or_else(|| serde::de::Error::custom("Invalid device repeat mode"))
+        })
+        .transpose()
+}
+
 impl Snapshot {
     fn parse(value: Value) -> Result<Self, String> {
         let state: Self = serde_json::from_value(value).map_err(|_| "Invalid external playback state.")?;
         if state.title.trim().is_empty()
+            || state.volume.is_some_and(|v| v > 100)
             || state.upcoming.len() > 20
             || state.upcoming.iter().any(|t| t.artwork_url.as_ref().is_some_and(|url| url.as_str().len() > 8192))
             || state.upcoming.iter().any(|t| {
@@ -93,7 +111,15 @@ impl Snapshot {
     }
 
     fn transport(&self) -> Transport {
-        Transport { playing: self.playing, position_ms: self.position_ms, duration_ms: self.duration_ms }
+        Transport {
+            playing: self.playing,
+            position_ms: self.position_ms,
+            duration_ms: self.duration_ms,
+            shuffle: self.shuffle,
+            repeat: self.repeat,
+            volume: self.volume,
+            unmuted: self.volume.filter(|v| *v > 0),
+        }
     }
 
     fn command(&self, command: &Command) -> Option<Control> {
@@ -104,6 +130,14 @@ impl Snapshot {
             Command::Stop => "stop",
             Command::Next => "next",
             Command::Previous => "previous",
+            Command::Shuffle(mode) if self.shuffle.is_some() && *mode != Some(Shuffle::Albums) => {
+                return Some(Control::Shuffle(*mode));
+            }
+            Command::Repeat(mode) if self.repeat.is_some() && *mode != Some(Repeat::Block) => {
+                return Some(Control::Repeat(*mode));
+            }
+            Command::Volume(change) if self.volume.is_some() => return Some(Control::Volume(Some(*change))),
+            Command::ToggleMute if self.volume.is_some() => return Some(Control::Volume(None)),
             Command::Seek(change) if self.duration_ms.is_some() => return Some(Control::Seek(*change)),
             _ => return None,
         };
@@ -132,6 +166,10 @@ struct Transport {
     playing: bool,
     position_ms: u64,
     duration_ms: Option<u64>,
+    shuffle: Option<bool>,
+    repeat: Option<Repeat>,
+    volume: Option<u8>,
+    unmuted: Option<u8>,
 }
 
 #[derive(Clone)]
@@ -146,6 +184,9 @@ enum Control {
     Named(&'static str),
     Toggle,
     Seek(Change),
+    Shuffle(Option<Shuffle>),
+    Repeat(Option<Repeat>),
+    Volume(Option<Change>),
 }
 
 impl Control {
@@ -166,6 +207,28 @@ impl Control {
             Self::Named(name) => name,
             Self::Toggle if state.playing => "pause",
             Self::Toggle => "play",
+            Self::Shuffle(mode) => {
+                let active = state.shuffle?;
+                let shuffle = mode.map_or(!active, |m| m == Shuffle::Tracks);
+                return Some(json!({"command":"shuffle","shuffle":shuffle}));
+            }
+            Self::Repeat(mode) => {
+                let active = state.repeat?;
+                let repeat = mode.unwrap_or_else(|| match active {
+                    Repeat::All => Repeat::One,
+                    other => other.cycled(),
+                });
+                return Some(json!({"command":"repeat","repeat":repeat.name()}));
+            }
+            Self::Volume(change) => {
+                let active = state.volume?;
+                let volume = match change {
+                    Some(change) => change.apply(i64::from(active)).clamp(0, 100) as u8,
+                    None if active == 0 => state.unmuted.unwrap_or(25),
+                    None => 0,
+                };
+                return Some(json!({"command":"volume","volume":volume}));
+            }
             Self::Seek(change) => {
                 let position = change.apply(state.position_ms as i64).clamp(0, state.duration_ms? as i64);
                 return Some(json!({"command":"seek","position_ms":position}));
@@ -222,6 +285,12 @@ impl Controls {
     }
 
     fn enqueue(&mut self, control: Control, count: u32) -> Result<(), String> {
+        // A drag can outpace device reports. Only send the last absolute position.
+        if matches!(control, Control::Volume(Some(Change::To(_))))
+            && matches!(self.pending.back(), Some(Control::Volume(Some(Change::To(_)))))
+        {
+            self.pending.pop_back();
+        }
         if matches!(control, Control::Named("stop")) {
             self.stop();
             return Ok(());
@@ -267,7 +336,10 @@ impl Worker {
         // A slow frame must not disconnect the device. Every tick supplies
         // another complete report, so an intermediate one can be skipped.
         let state = Snapshot::parse(value.clone())?;
-        let transport = state.transport();
+        let mut transport = state.transport();
+        if transport.volume == Some(0) {
+            transport.unmuted = self.latest.as_ref().and_then(|previous| previous.unmuted);
+        }
         let report = self.reports.try_send(state);
         if self.latest.is_none() {
             report.map_err(|_| "External playback unavailable.")?;
@@ -365,6 +437,9 @@ pub(super) fn start(
                 if state != session.state
                     && (session.refreshed.elapsed() >= Duration::from_millis(200)
                         || state.playing != session.state.playing
+                        || state.volume != session.state.volume
+                        || state.repeat != session.state.repeat
+                        || state.shuffle != session.state.shuffle
                         || state.title != session.state.title
                         || state.id != session.state.id)
                 {
@@ -390,6 +465,9 @@ pub(crate) fn confirm(state: &PlayerState, cx: &mut App) {
 pub(crate) fn control(command: &Command, steps: u32, cx: &App) -> Result<bool, String> {
     let Some(session) = cx.try_global::<Slot>().and_then(|slot| slot.0.as_ref()) else { return Ok(false) };
     let Some(control) = session.state.command(command) else {
+        if matches!(command, Command::Shuffle(_) | Command::Repeat(_) | Command::Volume(_) | Command::ToggleMute) {
+            return Err(honeyamp_i18n::tr("app-unavailable").into());
+        }
         if matches!(command, Command::Seek(_) | Command::NextAlbum | Command::PreviousAlbum | Command::ResumeLibrary) {
             return Err(honeyamp_i18n::tr("external-stop-first").into());
         }
@@ -399,7 +477,9 @@ pub(crate) fn control(command: &Command, steps: u32, cx: &App) -> Result<bool, S
         return Err("External playback is not ready.".into());
     }
     let count = if matches!(command, Command::Next | Command::Previous) { steps } else { 1 };
-    session.commands.lock().expect("external controls").enqueue(control, count)?;
+    let mut controls = session.commands.lock().expect("external controls");
+    controls.enqueue(control, count)?;
+    controls.action.request_tick();
     Ok(true)
 }
 
@@ -459,10 +539,65 @@ mod tests {
             json!({"title":"x\n","playing":true}),
             json!({"title":"x","playing":true,"duration_ms":1,"position_ms":2}),
             json!({"title":"x","playing":true,"duration_ms":u64::MAX}),
+            json!({"title":"x","playing":true,"volume":101}),
+            json!({"title":"x","playing":true,"repeat":"block"}),
             json!({"title":"x","playing":true,"url":"file:///tmp/cover"}),
         ] {
             assert!(Snapshot::parse(invalid).is_err());
         }
+    }
+
+    #[test]
+    fn device_controls_follow_reported_modes_and_reject_local_only_choices() {
+        let legacy = Snapshot::parse(track()).unwrap();
+        let mut state = Snapshot::parse(json!({
+            "title":"Drone","playing":true,"volume":97,"shuffle":false,"repeat":"all"
+        }))
+        .unwrap();
+        for (command, expected) in [
+            (Command::Shuffle(None), json!({"command":"shuffle","shuffle":true})),
+            (Command::Repeat(None), json!({"command":"repeat","repeat":"one"})),
+            (Command::Volume(Change::By(5)), json!({"command":"volume","volume":100})),
+            (Command::ToggleMute, json!({"command":"volume","volume":0})),
+        ] {
+            assert!(legacy.command(&command).is_none());
+            let control = state.command(&command).unwrap();
+            assert_eq!(control.clone().resolve(&state.transport()), Some(expected));
+            assert!(control.resolve(&legacy.transport()).is_none());
+        }
+        assert!(state.command(&Command::Repeat(Some(Repeat::Block))).is_none());
+        assert!(state.command(&Command::Shuffle(Some(Shuffle::Albums))).is_none());
+        state.repeat = Some(Repeat::One);
+        assert_eq!(Control::Repeat(None).resolve(&state.transport()).unwrap()["repeat"], "off");
+    }
+
+    #[test]
+    fn a_drag_replaces_pending_volume_targets_and_mute_restores_the_last_level() {
+        let (reports, _rx) = async_channel::bounded(2);
+        let (_tx, grant) = mpsc::sync_channel(1);
+        let commands = Arc::new(Mutex::new(Controls::default()));
+        let mut worker = Worker {
+            reports,
+            grant,
+            commands: commands.clone(),
+            latest: Some(Snapshot::parse(track()).unwrap().transport()),
+            stopping: false,
+        };
+        for level in 1..=42 {
+            commands.lock().unwrap().enqueue(Control::Volume(Some(Change::To(level))), 1).unwrap();
+        }
+        assert_eq!(commands.lock().unwrap().pending.len(), 1);
+        let mut reply = json!({"external":{"title":"Drone","playing":true,"volume":42},"next_ms":100});
+        worker.report(&reply, true).unwrap();
+        reply["external"]["volume"] = 0.into();
+        worker.report(&reply, true).unwrap();
+        let mut context = json!({});
+        worker.context(&mut context);
+        assert_eq!(context["external_control"]["volume"], 42);
+        commands.lock().unwrap().enqueue(Control::Volume(None), 1).unwrap();
+        let mut context = json!({});
+        worker.context(&mut context);
+        assert_eq!(context["external_control"]["volume"], 42);
     }
 
     #[test]

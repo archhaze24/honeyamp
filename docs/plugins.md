@@ -236,6 +236,7 @@ Disabling the plugin discards pending events.
 The `actions` map in Echo’s manifest gives each action a key, a label and a description.
 After enabling Echo, press `:`, type `Say hello` and press Enter. You can also run
 `:plugin example.echo hello` or assign the command a [shortcut](configuration.md#keymap).
+In the palette, `:echo hello` also works if `echo` uniquely identifies an enabled plugin and no other command uses the name.
 
 To offer `:say-hello` in the palette, add `"command":"say-hello"` to the action before packing.
 Start with a lowercase ASCII letter and use up to 48 lowercase letters, digits or hyphens.
@@ -329,6 +330,11 @@ Honeyamp grants control on a later `action.tick` with
 `context.external_control.command` set to `acquired`.
 Wait for `play` or `play_item` to start a paused device. Idle ticks omit `external_control`.
 Honeyamp pauses the local player and routes playback buttons and media keys to the service.
+
+When `context.external_modes` is true, report the controls the device supports in `external`.
+Use `shuffle` (boolean), `repeat` (`off`, `all` or `one`) and `volume` (0 to 100).
+Each control sends a command with the same name and value field, for example
+`{"command":"volume","volume":35}`. Omit unsupported controls.
 
 When `context.external_artwork` is true, the `external` report can include an HTTPS
 `artwork_url` from an approved host, source IDs `album_id` and `artist_id` for navigation,
@@ -752,9 +758,9 @@ Sign-out and disabling a plugin revoke local access. To revoke the service's gra
 
 ### Updating a plugin with a saved account
 
-**From a catalog.** For an enabled WebAssembly plugin, leave the checkbox selected to keep access.
+**From a catalog.** For an enabled native or WebAssembly plugin, leave the checkbox selected to keep access.
 The same signed catalog must supply the update. It must keep all `account` fields, the plugin API,
-`provides` and `requires` including versions, and MP3 export folder unchanged. It cannot request new permissions. If the box is missing or you clear it,
+`provides` and `requires` including versions, and MP3 export folder unchanged. It must keep the same runtime and cannot request new permissions or add automatic startup triggers. If the box is missing or you clear it,
 the update starts disabled. Enabling it again requires a new sign-in and may require your app credentials.
 
 **From a file.** A file can only update another file installation. The checkbox starts unchecked because the player cannot verify the publisher.

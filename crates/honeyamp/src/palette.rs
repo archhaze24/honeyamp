@@ -414,14 +414,48 @@ impl Palette {
                 }));
         let mut counts = HashMap::new();
         for alias in self.aliases.values() {
-            *counts.entry(alias).or_insert(0) += 1;
+            *counts.entry(alias.as_str()).or_insert(0) += 1;
         }
-        for (line, label, mut description) in actions {
-            let alias = self.aliases.get(&line).filter(|name| counts[name] == 1 && command::find(name).is_none());
-            if alias.is_some() {
-                description = format!("{label} · {description}");
+        // A plugin owns its ID suffix only while no other plugin or command claims it.
+        let mut names = HashMap::new();
+        for (line, _, _) in &actions {
+            let Some((id, _)) = plugin_action(line) else { continue };
+            let name = id.rsplit('.').next().unwrap_or(id);
+            if matches!(name, "source" | "dig") || command::find(name).is_some() {
+                continue;
             }
-            if let Some((score, action)) = action_match(typed, line, label, alias.map(String::as_str)) {
+            let owner = names.entry(name.to_owned()).or_insert_with(|| Some(id.to_owned()));
+            if owner.as_deref() != Some(id) || counts.contains_key(name) {
+                *owner = None;
+            }
+        }
+        let (name, prefix) = typed.split_once(char::is_whitespace).unwrap_or((typed, ""));
+        let scoped = !native && names.contains_key(name) && (typed != name || !counts.contains_key(name));
+        let completing_name = !typed.is_empty() && !counts.contains_key(typed);
+        let query = if scoped {
+            // Never fall back to a label match for a mistyped action or ambiguous ID.
+            found.clear();
+            names[name].as_ref().map(|id| format!("plugin {id} {}", prefix.trim_start()))
+        } else {
+            None
+        };
+        let query = query.as_deref().unwrap_or(typed);
+        for (line, label, mut description) in actions {
+            let Some((id, action)) = plugin_action(&line) else { continue };
+            let short = id.rsplit('.').next().unwrap_or(id);
+            let unique = names.get(short).and_then(Option::as_deref) == Some(id);
+            if scoped && (!unique || short != name) {
+                continue;
+            }
+            let shorthand = (scoped || (unique && completing_name && short.starts_with(typed)))
+                .then(|| format!("{short} {action}"));
+            let alias = shorthand.as_ref().or_else(|| {
+                self.aliases.get(&line).filter(|name| counts[name.as_str()] == 1 && command::find(name).is_none())
+            });
+            if alias.is_some() {
+                description = if description.is_empty() { label.clone() } else { format!("{label} · {description}") };
+            }
+            if let Some((score, action)) = action_match(query, line, label, alias.map(String::as_str)) {
                 if plugin_args && self.action_descriptions.is_empty() {
                     // Replace the free-form argument placeholder with actual commands.
                     found.clear();
@@ -623,9 +657,7 @@ impl Palette {
                 {
                     item.state = Some("✓".into());
                 }
-                if let Some(id) =
-                    suggestion.line.strip_prefix("plugin ").and_then(|s| s.split_once(' ')).map(|(id, _)| id)
-                {
+                if let Some((id, _)) = plugin_action(&suggestion.line) {
                     item.state = Some(crate::api::plugin_name(id, cx).into());
                 }
                 // The overlay is the app's, not the player's: its state is not in `live`.
@@ -929,6 +961,10 @@ fn matching(text: &str, views: &[&str]) -> (Vec<(u32, Suggestion)>, Option<Strin
         }
     }
     (scored(text, views), None)
+}
+
+fn plugin_action(line: &str) -> Option<(&str, &str)> {
+    line.strip_prefix("plugin ")?.split_once(' ')
 }
 
 /// An action supplies all its arguments, even if a multi-word search would
@@ -1341,6 +1377,70 @@ mod tests {
         palette.aliases.insert("plugin other listen".into(), "toggle-gamepad".into());
         palette.list_commands("", &[], actions, &CommandUsage::default(), SystemTime::now());
         assert!(!palette.suggestions.iter().any(|s| s.label == "toggle-gamepad"));
+    }
+
+    #[test]
+    fn plugin_short_names_complete_and_run_only_the_named_plugins_actions() {
+        let mut palette = palette_for("");
+        let login = "plugin example.music login";
+        let status = "plugin example.music soloist-status";
+        let actions = vec![
+            (login.into(), "Connect".into(), "Start sign-in".into()),
+            (status.into(), "Check device".into(), String::new()),
+            ("plugin other.player login".into(), "music login".into(), String::new()),
+        ];
+        let mut usage = CommandUsage::default();
+        let now = SystemTime::now();
+        usage.record("plugin other.player login", now);
+        for (text, completion, expected) in [
+            ("music lo", "gin", login),
+            ("music login", "", login),
+            ("music soloist-", "status", status),
+            ("music soloist-status", "", status),
+        ] {
+            palette.list_commands(text, &[], actions.clone(), &usage, now);
+            assert_eq!(palette.suggestions.len(), 1, "{text}");
+            assert_eq!(palette.completion(text), completion);
+            assert_eq!(palette.take(text), Taken::Run(command::parse(expected).unwrap()));
+        }
+        palette.list_commands("music ", &[], actions.clone(), &usage, now);
+        assert_eq!(palette.suggestions.len(), 2);
+        palette.list_commands("music missing", &[], actions, &usage, now);
+        assert_eq!(palette.take("music missing"), Taken::Invalid);
+    }
+
+    #[test]
+    fn plugin_short_names_respect_existing_action_aliases() {
+        let mut palette = palette_for("");
+        let line = "plugin example.other open";
+        palette.aliases.insert(line.into(), "music".into());
+        let actions = vec![
+            ("plugin example.music login".into(), "Connect".into(), String::new()),
+            (line.into(), "Open".into(), String::new()),
+        ];
+        for (text, expected) in [("music", Taken::Run(command::parse(line).unwrap())), ("music login", Taken::Invalid)]
+        {
+            palette.list_commands(text, &[], actions.clone(), &CommandUsage::default(), SystemTime::now());
+            assert_eq!(palette.take(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn duplicate_plugin_suffixes_require_full_commands_and_builtins_keep_priority() {
+        let mut palette = palette_for("");
+        let actions = vec![
+            ("plugin one.music login".into(), "Connect".into(), String::new()),
+            ("plugin two.music save".into(), "Save".into(), String::new()),
+            ("plugin one.volume up".into(), "Volume".into(), String::new()),
+        ];
+        for (text, expected) in [
+            ("music login", Taken::Invalid),
+            ("plugin one.music login", Taken::Run(command::parse("plugin one.music login").unwrap())),
+            ("volume 30", Taken::Run(command::parse("volume 30").unwrap())),
+        ] {
+            palette.list_commands(text, &[], actions.clone(), &CommandUsage::default(), SystemTime::now());
+            assert_eq!(palette.take(text), expected, "{text}");
+        }
     }
 
     #[test]

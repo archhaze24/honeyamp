@@ -1,5 +1,5 @@
 use ed25519_dalek::{Signer, SigningKey};
-use honeyamp_plugins::{Manifest, Package, Registry, catalog::Release, registry::Error};
+use honeyamp_plugins::{Manifest, Package, Permission, Registry, Runtime, catalog::Release, registry::Error};
 use serde_json::json;
 
 const URL: &str = "https://example.org/plugins.json";
@@ -88,6 +88,16 @@ fn failed_connection_leaves_no_new_pin_or_reactivation() -> Result<(), Error> {
 
 #[test]
 fn reviewed_catalog_update_keeps_access_only_for_the_same_grant() -> Result<(), Error> {
+    check_catalog_grant(Runtime::Wasm)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn native_catalog_update_keeps_access_only_for_the_same_grant() -> Result<(), Error> {
+    check_catalog_grant(Runtime::Native)
+}
+
+fn check_catalog_grant(runtime: Runtime) -> Result<(), Error> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("plugins.db");
     let mut db = Registry::open(&path)?;
@@ -110,8 +120,15 @@ fn reviewed_catalog_update_keeps_access_only_for_the_same_grant() -> Result<(), 
         if extra {
             m["permissions"].as_array_mut().unwrap().push(json!("player_read"));
         }
-        let manifest = Manifest::parse(&serde_json::to_vec(&m).unwrap()).unwrap();
-        Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap()
+        let mut manifest = Manifest::parse(&serde_json::to_vec(&m).unwrap()).unwrap();
+        match runtime {
+            Runtime::Wasm => Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap(),
+            Runtime::Native => {
+                manifest.runtime = runtime;
+                manifest.permissions.insert(Permission::NativeCode);
+                Package::build(&manifest, b"#!/bin/sh\nexit 0\n").unwrap()
+            }
+        }
     };
     let old = music("1.0.0", "read", false);
     refresh(&mut db, &signer, 1, &old, &[])?;
@@ -123,8 +140,24 @@ fn reviewed_catalog_update_keeps_access_only_for_the_same_grant() -> Result<(), 
         let release = db.sources()?.remove(0).releases.remove(0);
         assert!(db.review_catalog_update(&candidate, "example", &release, 50)?.is_none());
     }
-    let new = music("1.3.0", "read", false);
-    refresh(&mut db, &signer, 4, &new, &[])?;
+    let new = music("1.4.0", "read", false);
+    if runtime == Runtime::Native {
+        let mut local = Registry::open(":memory:".as_ref())?;
+        local.install_reviewed(&old, "local", None, true)?;
+        assert!(local.review_account_update(&new, old.digest())?.is_none());
+        let mut m = serde_json::to_value(new.manifest()).unwrap();
+        m["actions"]["watch"] = json!({
+            "label":"Watch", "description":"Watch playback", "mode":"service", "start_when":"auto"
+        });
+        m["settings"] = json!({"auto":{
+            "label":"Run at startup", "description":"Start watching", "kind":{"type":"bool"}, "default":true
+        }});
+        let startup = Package::build(&serde_json::from_value(m).unwrap(), new.payload()).unwrap();
+        refresh(&mut db, &signer, 4, &startup, &[])?;
+        let release = db.sources()?.remove(0).releases.remove(0);
+        assert!(db.review_catalog_update(&startup, "example", &release, 50)?.is_none());
+    }
+    refresh(&mut db, &signer, 5, &new, &[])?;
     let release = db.sources()?.remove(0).releases.remove(0);
     let review = db.review_catalog_update(&new, "example", &release, 50)?.unwrap();
     assert!(db.install_catalog_update(&new, "example", &release, 100, review.clone()).is_err());
@@ -149,7 +182,12 @@ fn reviewed_catalog_update_keeps_access_only_for_the_same_grant() -> Result<(), 
          DROP TABLE queue_predecessors; PRAGMA user_version=1;",
     )?;
     let mut db = Registry::open(&path)?;
-    assert_eq!(db.get("music")?.queue_predecessors, [old.digest()]);
+    // Migration only recovers Wasm queues.
+    let predecessors = db.get("music")?.queue_predecessors;
+    match runtime {
+        Runtime::Wasm => assert_eq!(predecessors, [old.digest()]),
+        Runtime::Native => assert!(predecessors.is_empty()),
+    }
     db.revoke("music")?;
     db.approve("music", new.digest())?;
     assert!(db.get("music")?.queue_predecessors.is_empty());

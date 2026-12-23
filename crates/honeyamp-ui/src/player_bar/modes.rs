@@ -89,6 +89,7 @@ impl PlayerBar {
 impl Modes {
     pub(super) fn row(
         &self,
+        controls: super::DeviceControls,
         now: Time,
         palette: &Palette,
         window: &mut Window,
@@ -111,20 +112,24 @@ impl Modes {
         div()
             .flex()
             .gap(px(2.0))
-            .child(button(
-                "shuffle",
-                PlayerBarEvent::Shuffle,
-                PlayerBar::shuffle_label,
-                &self.shuffle_icon,
-                include_bytes!("shuffle.svg"),
-            ))
-            .child(button(
-                "repeat",
-                PlayerBarEvent::Repeat,
-                PlayerBar::repeat_label,
-                &self.repeat_icon,
-                include_bytes!("repeat.svg"),
-            ))
+            .children(controls.shuffle.then(|| {
+                button(
+                    "shuffle",
+                    PlayerBarEvent::Shuffle,
+                    PlayerBar::shuffle_label,
+                    &self.shuffle_icon,
+                    include_bytes!("shuffle.svg"),
+                )
+            }))
+            .children(controls.repeat.then(|| {
+                button(
+                    "repeat",
+                    PlayerBarEvent::Repeat,
+                    PlayerBar::repeat_label,
+                    &self.repeat_icon,
+                    include_bytes!("repeat.svg"),
+                )
+            }))
     }
 }
 

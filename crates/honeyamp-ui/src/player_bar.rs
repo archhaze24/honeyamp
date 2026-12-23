@@ -116,6 +116,17 @@ struct BarTitle {
     explicit: bool,
 }
 
+/// The controls supported by a connected device alongside transport.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct DeviceControls {
+    /// Shuffle individual tracks.
+    pub shuffle: bool,
+    /// Repeat all or one.
+    pub repeat: bool,
+    /// Adjust the device volume.
+    pub volume: bool,
+}
+
 /// The player bar view.
 pub struct PlayerBar {
     track: Option<PlayerTrack>,
@@ -142,7 +153,7 @@ pub struct PlayerBar {
     play_glow: Rc<transport::PlayGlow>,
     meter_bounds: Option<Rc<Cell<Option<Bounds<Pixels>>>>>,
     spectrum_enabled: bool,
-    external: bool,
+    external: Option<DeviceControls>,
     /// Whether the last frame had room for the spectrum.
     spectrum_shown: bool,
     like: Option<bool>,
@@ -277,8 +288,8 @@ impl EventEmitter<PlayerBarEvent> for PlayerBar {}
 impl EventEmitter<PlayerBarLink> for PlayerBar {}
 
 impl PlayerBar {
-    /// External devices provide transport but own their audio output and playback modes.
-    pub fn set_external(&mut self, external: bool, cx: &mut Context<Self>) {
+    /// A connected device reports which controls it can handle.
+    pub fn set_external(&mut self, external: Option<DeviceControls>, cx: &mut Context<Self>) {
         if self.external != external {
             self.external = external;
             self.cancel_pointer(cx);
@@ -329,7 +340,7 @@ impl PlayerBar {
             play_glow: Rc::default(),
             meter_bounds: None,
             spectrum_enabled: true,
-            external: false,
+            external: None,
             spectrum_shown: false,
             like: None,
             format_shown: false,
@@ -678,7 +689,9 @@ impl PlayerBar {
     fn build(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
-        let width = f32::from(bounds.size.width);
+        let controls = self.external.unwrap_or(DeviceControls { shuffle: true, repeat: true, volume: true });
+        let stop_room = if self.external.is_some() && controls.volume { 31. } else { 0. };
+        let width = f32::from(bounds.size.width) - stop_room;
         let entity: Entity<Self> = cx.entity();
 
         let now = frame.now;
@@ -700,7 +713,7 @@ impl PlayerBar {
         self.spectrum_shown = spectrum_alpha.is_some();
         let slider_room = span(width, 780.0, 860.0);
         let slider_alpha = span(width, 824.0, 860.0);
-        let show_slider = slider_alpha > 0.0;
+        let show_slider = controls.volume && slider_alpha > 0.0;
         if !show_slider {
             self.volume.finish(clock);
         }
@@ -942,7 +955,7 @@ impl PlayerBar {
                 ),
             );
         }
-        let output = if self.external {
+        let stop = self.external.map(|_| {
             div()
                 .id("stop-external")
                 .size(px(30.))
@@ -955,8 +968,20 @@ impl PlayerBar {
                 .tooltip(|_, cx| Tooltip::view(tr("command-stop"), cx))
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::StopExternal)))
                 .child(icon(Icon::Close, 16., palette.text_2))
-                .into_any_element()
-        } else {
+        });
+        let mut volume_control = div().flex().flex_none().items_center().gap(px(1.0)).ml(px(-6.0));
+        // Make room for the buttons before revealing them.
+        let modes_room = span(width, 460.0, 520.0);
+        let count = u8::from(controls.shuffle) + u8::from(controls.repeat);
+        if modes_room > 0.0 && count > 0 {
+            volume_control = volume_control.child(
+                div()
+                    .w(px(29.0 * f32::from(count) * modes_room))
+                    .opacity(span(width, 520.0, 550.0))
+                    .when(width > 520.0, |row| row.child(self.modes.row(controls, now, &palette, window, cx))),
+            );
+        }
+        if controls.volume {
             if !self.muted.done(now) || (show_slider && !self.volume.level.done(now)) {
                 crate::debug::animate(window, cx, "volume");
             }
@@ -979,18 +1004,6 @@ impl PlayerBar {
                 })
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ToggleMute)))
                 .child(speaker_icon(mute, palette.text_2));
-            let mut volume_control = div().flex().flex_none().items_center().gap(px(1.0)).ml(px(-6.0));
-            // Reserve room before revealing the buttons so the seek bar and
-            // background task stay usable at the minimum window width.
-            let modes_room = span(width, 460.0, 520.0);
-            if modes_room > 0.0 {
-                volume_control = volume_control.child(
-                    div()
-                        .w(px(58.0 * modes_room))
-                        .opacity(span(width, 520.0, 550.0))
-                        .when(width > 520.0, |row| row.child(self.modes.row(now, &palette, window, cx))),
-                );
-            }
             volume_control = volume_control.child(speaker);
             if show_slider {
                 let (volume, filled, empty) = (self.volume.level.value(now), palette.text, palette.white(0.2));
@@ -1021,8 +1034,7 @@ impl PlayerBar {
             } else {
                 volume_control = volume_control.pr(px(59.0 * slider_room));
             }
-            volume_control.into_any_element()
-        };
+        }
 
         div()
             .w(bounds.size.width)
@@ -1036,7 +1048,7 @@ impl PlayerBar {
             .child(now_playing)
             .child(transport.ml(px(18.0)))
             .child(seek)
-            .child(aux.child(output))
+            .child(aux.child(volume_control.children(stop)))
             .into_any_element()
     }
 }

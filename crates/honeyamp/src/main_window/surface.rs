@@ -276,7 +276,9 @@ impl MainWindow {
     /// waveform, the spectrum and the size of the covers.
     pub fn set_ui_settings(&mut self, mut ui: UiSettings, cx: &mut Context<Self>) {
         let external = crate::api::external::snapshot(cx).is_some();
-        self.player_bar.update(cx, |bar, cx| bar.set_external(external, cx));
+        if !external {
+            self.player_bar.update(cx, |bar, cx| bar.set_external(None, cx));
+        }
         if external {
             ui.waveform = false;
             ui.spectrum = false;

@@ -608,10 +608,10 @@
       "box": [640, 2700, 452, 358],
       "color": "6",
       "title": "Transfer an account",
-      "trigger": "The user reviews an update for an enabled Wasm plugin.",
+      "trigger": "The user reviews a catalog update for an enabled native or Wasm plugin.",
       "state": "Package review.",
-      "response": "Compatible updates from the same signed catalog keep access by default. Local packages require an explicit choice.",
-      "check": "Clear the box to revoke access. A changed sign-in or new catalog permissions must prevent automatic transfer.",
+      "response": "Compatible updates from the same signed catalog keep access by default. Only Wasm files offer manual transfer.",
+      "check": "Clear the box to drop local access. A changed sign-in or new catalog permissions must prevent automatic transfer.",
       "keys": "Enter · Space",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L214"
@@ -889,7 +889,7 @@
       "title": "Find a plugin command",
       "trigger": "The user types `:plugin` followed by a space.",
       "state": "Command palette.",
-      "response": "The list shows plugin names. The selected row shows the full command.",
+      "response": "Use the last part of a unique plugin ID to list actions, for example `:echo `. The selected row shows the full command.",
       "check": "When short names clash, the user enters `plugin ID ACTION`. Esc closes the palette.",
       "keys": ":plugin",
       "commands": [
@@ -911,7 +911,7 @@
       "trigger": "The user presses Enter on a plugin action.",
       "state": "Action list.",
       "response": "The response message appears in the main window. With eight actions running, the player rejects new ones.",
-      "check": "Shortcuts require the full name. What happens when the user starts a ninth concurrent action?",
+      "check": "Test the short name in the palette and the full command as a shortcut.",
       "keys": "Enter",
       "commands": [
         "plugin"
@@ -969,7 +969,7 @@
       "trigger": "The user selects a background task in the palette or plays a selection through a source's external player.",
       "state": "Action list.",
       "response": "The command label changes. An indicator appears if the plugin reports progress.",
-      "check": "Targeted actions require a compatible selection. Local playback pauses before the device gets control. Check its cover, progress and queue in the usual panels. Stop restores the paused local queue.",
+      "check": "Targeted actions require a compatible selection. Local playback pauses before the device gets control. Check system artwork, queue numbers and device controls. Stop restores the paused local queue.",
       "keys": "Enter",
       "commands": [
         "plugin"

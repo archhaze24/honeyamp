@@ -444,6 +444,10 @@ pub(crate) struct Feedback {
 }
 
 impl Feedback {
+    pub(super) fn watched(&self) -> Option<&Watched> {
+        self.state.as_ref()
+    }
+
     pub(super) fn lyrics_local(&self) -> Option<bool> {
         self.state.as_ref()?.lyrics_local
     }

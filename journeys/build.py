@@ -227,9 +227,12 @@ def canvas(name, boards, media, cards, url):
     check_graph(name, nodes, edges)
     return json.dumps(dict(nodes=nodes, edges=edges), ensure_ascii=False, indent=2)
 
-def pages(boards, media, binary):
+def pages(boards, media, binary, standalone=None):
     events, topics, commands, guides, recordings = index(boards, media)
-    require(set(topics.values()) == set(boards["all"]["offsets"]), "Missing topic in all.canvas")
+    overview = set(boards["all"]["offsets"])
+    if standalone:
+        overview.add(standalone)
+    require(set(topics.values()) == overview, "Missing topic in all.canvas")
     check_routes(boards["routes"], events)
     if binary:
         output = subprocess.check_output([binary, "commands"], text=True)
@@ -268,7 +271,7 @@ def pages(boards, media, binary):
                 "sequence. A slash between platforms separates macOS from Linux and Windows. "
                 "[Default bindings](#default-bindings) include commands outside the journey examples.")
     cards = {}
-    for topic in boards["all"]["offsets"]:
+    for topic in ([standalone] if standalone else boards["all"]["offsets"]):
         board = boards[topic]
         doc = menu(board["title"]) + [board["summary"], f"[Open the map]({topic}.canvas)"]
         rows = []
@@ -302,6 +305,9 @@ def pages(boards, media, binary):
             yield topic + ".md", "\n\n".join(doc)
         if rows:
             keys += ["## " + board["title"], "\n".join(rows)]
+    if standalone:
+        yield standalone + ".canvas", canvas(standalone, boards, media, cards, url)
+        return
     keys.append("\n".join(table(commands)))
     yield "keys.md", "\n\n".join(keys)
 
@@ -342,23 +348,29 @@ def main():
     parser.add_argument("--check", action="store_true", help="Report stale files without writing")
     parser.add_argument("--media", type=Path, help="Local honeyamp-media Git checkout to verify")
     parser.add_argument("--binary", type=Path, help="Player executable for checking the command list")
-    parser.add_argument("--plugin", type=Path, help="Rebuild the Yandex Music map in this plugin journey folder")
+    parser.add_argument("--plugin", type=Path, help="Rebuild the Yandex Music or Spotify map in this journey folder")
     args = parser.parse_args()
     boards = {p.stem: read(p) for p in sorted((ROOT / "data").glob("*.json"))}
     media = read(ROOT / "media.json")
     check_media(media, args.media)
     plugin_outputs = {}
     if args.plugin:
-        board = read(args.plugin / "yandex.json")
-        boards["yandex"] = board
-        for name, body in pages(boards, media, None):
-            if name == "yandex.md":
-                body = re.sub(r"\]\((?!yandex\.)([\w-]+\.md)", r"](" + REPO + r"journeys/\1", body)
-            elif name == "yandex.canvas":
+        topics = [name for name in ("yandex", "spotify") if (args.plugin / (name + ".json")).is_file()]
+        require(len(topics) == 1, f"Expected one plugin map in {args.plugin}")
+        topic = topics[0]
+        board = read(args.plugin / (topic + ".json"))
+        standalone = topic if topic not in boards["all"]["offsets"] else None
+        if standalone:
+            # Host routes still refer to Yandex Music when checking a separate plugin map.
+            boards["yandex"] = read(ROOT / "plugin-index.json")
+        for name, body in pages({**boards, topic: board}, media, None, standalone):
+            if name == topic + ".md":
+                body = re.sub(r"\]\((?!" + topic + r"\.)([\w-]+\.md)", r"](" + REPO + r"journeys/\1", body)
+            elif name == topic + ".canvas":
                 def external(match):
                     dest, label = match.groups()
                     page, _, anchor = dest.partition("#")
-                    if page == "yandex":
+                    if page == topic:
                         return match.group()
                     path = page if page.endswith(".canvas") else page + ".md"
                     if anchor:
@@ -368,12 +380,12 @@ def main():
             else:
                 continue
             plugin_outputs[args.plugin.resolve() / name] = body
-        refs = plugin_index(board)
+        if topic == "yandex":
+            boards["yandex"] = plugin_index(board)
     else:
-        refs = read(ROOT / "plugin-index.json")
-    boards["yandex"] = refs
+        boards["yandex"] = read(ROOT / "plugin-index.json")
     outputs = dict(pages(boards, media, args.binary))
-    outputs["plugin-index.json"] = json.dumps(refs, ensure_ascii=False, indent=2)
+    outputs["plugin-index.json"] = json.dumps(boards["yandex"], ensure_ascii=False, indent=2)
     for name in outputs:
         outputs[name] = re.sub(r"\[\[yandex(?:\.canvas)?\|([^\]]+)\]\]",
                                r"[\1](" + PLUGIN + "yandex.md)", outputs[name])

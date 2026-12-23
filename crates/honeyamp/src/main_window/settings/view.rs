@@ -709,10 +709,6 @@ impl View<'_> {
         let controls = row()
             .flex_none()
             .justify_end()
-            .when(
-                state.working && matches!(item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_)),
-                |line| line.opacity(0.45),
-            )
             .gap(px(7.0))
             .when(editable, |controls| {
                 controls.w(px(self.editor_space(field) + if picker && self.narrow { 68.0 } else { 34.0 }))

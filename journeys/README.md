@@ -32,10 +32,12 @@ Embedded GIFs load from GitHub when the viewer allows remote images.
 | [Plugins](plugins.md) | [Canvas](plugins.canvas) | Catalogs, permissions, installation, updates, rollback and plugin actions. |
 | [Music services](service.md) | [Canvas](service.canvas) | Source switching, browsing, searching, streaming and recovering from failures. |
 | [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) | [Canvas](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.canvas) | Sign-in, Home, library sync, likes, My Wave and saving tracks. |
+| [Spotify](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/spotify/journeys/spotify.md) | [Canvas](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/spotify/journeys/spotify.canvas) | Sign-in, library, device controls and recovery. |
 | [CLI and API](automation.md) | [Canvas](automation.canvas) | Starting the app, sending commands and editing playlists from another program. |
 
-The Yandex Music map lives in honeyamp-plugins. With both repositories side by side, run
-`python3 journeys/build.py --plugin ../honeyamp-plugins/plugins/yandex-music/journeys` to rebuild it.
+The Spotify and Yandex Music maps live in honeyamp-plugins. With both repositories side by side, run
+`python3 journeys/build.py --plugin ../honeyamp-plugins/plugins/yandex-music/journeys` or
+`python3 journeys/build.py --plugin ../honeyamp-plugins/plugins/spotify/journeys`.
 
 ## Finding a behavior
 

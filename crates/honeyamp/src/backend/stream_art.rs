@@ -47,7 +47,7 @@ impl Key {
 }
 
 pub(crate) struct Hero {
-    file: Option<tempfile::NamedTempFile>,
+    pub(crate) file: Option<tempfile::NamedTempFile>,
     pub(crate) image: Arc<RenderImage>,
     pub(crate) colors: Option<CoverColors>,
     pub(crate) backdrop: Option<Arc<RenderImage>>,

@@ -37,6 +37,13 @@ fn spawn(executable: &Path) -> Result<Child, String> {
     }
     let mut command = Command::new(executable);
     command.env_clear();
+    #[cfg(unix)]
+    if let Some(paths) = std::env::var_os("PATH")
+        && let Ok(search) = std::env::join_paths(std::env::split_paths(&paths).filter(|path| path.is_absolute()))
+    {
+        // Give native integrations a search list without changing implicit command lookup.
+        command.env("HONEYAMP_EXEC_PATH", search);
+    }
     #[cfg(windows)]
     if let Some(root) = std::env::var_os("SystemRoot") {
         command.env("SystemRoot", root);

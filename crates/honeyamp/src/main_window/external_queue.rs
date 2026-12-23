@@ -62,7 +62,7 @@ fn report_rows(source: &SourceId, state: &external::Snapshot) -> Vec<Remote> {
 
 // Keep the played prefix and original occurrences until the device changes order.
 fn reconcile(queue: &mut DeviceQueue, source: &SourceId, state: &external::Snapshot) -> bool {
-    let report = report_rows(source, state);
+    let mut report = report_rows(source, state);
     let matches =
         |list: &Selection| list.source == *source && list.rows.get(list.index).is_some_and(|r| r.id == report[0].id);
     if queue.pending.as_ref().is_some_and(matches) {
@@ -93,6 +93,8 @@ fn reconcile(queue: &mut DeviceQueue, source: &SourceId, state: &external::Snaps
                         let mut remote = report[0].clone();
                         remote.id = item.id.clone();
                         remote.title = item.title.clone();
+                        remote.number = None;
+                        remote.disc = None;
                         if context.is_some() {
                             remote.artist = item.subtitle.clone().unwrap_or_default();
                             remote.album.clear();
@@ -100,9 +102,10 @@ fn reconcile(queue: &mut DeviceQueue, source: &SourceId, state: &external::Snaps
                             remote.album_id = None;
                             remote.year = None;
                         }
-                        super::source::apply_row(&mut remote, item.clone());
                         remote
                     };
+                    // Devices can omit release numbers even for the current and upcoming tracks.
+                    super::source::apply_row(&mut remote, item.clone());
                     remote.collection = list.collection;
                     remote.queue_context = context.clone();
                     remote.event_context = item.event_context.clone();
@@ -112,6 +115,25 @@ fn reconcile(queue: &mut DeviceQueue, source: &SourceId, state: &external::Snaps
                 .collect();
             queue.view = QueueView::for_device(tracks, index, context.map(|c| c.name.clone()));
             return true;
+        }
+    }
+    // Shuffle can invalidate the order while the tracks still belong to the same release.
+    let previous = queue.view.albums.iter().flat_map(|album| &album.tracks).filter_map(|track| track.remote.as_ref());
+    for row in &mut report {
+        if row.id.is_empty() || (row.number.is_some() && row.disc.is_some()) {
+            continue;
+        }
+        if let Some(track) = previous.clone().find(|old| {
+            old.id == row.id
+                && old.provider == row.provider
+                && old.digest == row.digest
+                && match old.album_id.as_ref().zip(row.album_id.as_ref()) {
+                    Some((a, b)) => a == b,
+                    None => old.album == row.album,
+                }
+        }) {
+            row.number = row.number.or(track.number);
+            row.disc = row.disc.or(track.disc);
         }
     }
     queue.selection = None;
@@ -130,6 +152,12 @@ impl MainWindow {
         let queue = cx.default_global::<DeviceQueue>();
         let complete = reconcile(queue, source, state);
         let (mut albums, playing, time) = backend::device_queue(&queue.view);
+        // A position in this report is a display fallback, never a release number.
+        for (index, row) in albums.iter_mut().flat_map(|album| &mut album.tracks).enumerate() {
+            if row.number.is_empty() {
+                row.number = (index + 1).to_string().into();
+            }
+        }
         if let Some((id, _)) = playing
             && let Some(album) = albums.iter_mut().find(|a| a.id == id && !a.playlist)
         {
@@ -138,7 +166,6 @@ impl MainWindow {
         self.queue.update(cx, |queue, cx| {
             queue.clear_visual(cx);
             queue.set_reorder(false, cx);
-            queue.set_mode("", cx);
         });
         self.external_time = complete.then_some(time);
         let remaining = self
@@ -205,5 +232,44 @@ impl MainWindow {
             });
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn device_reports_keep_the_selected_album_numbers_without_copying_the_current_number() {
+        let source = ("service".into(), [1; 32]);
+        let rows = serde_json::from_value(json!([
+            {"id":"a","kind":"track","title":"A","number":3},
+            {"id":"b","kind":"track","title":"B","number":4},
+            {"id":"c","kind":"track","title":"C","number":5},
+            {"id":"d","kind":"track","title":"D"}
+        ]))
+        .unwrap();
+        let mut queue = DeviceQueue {
+            pending: Some(Selection { source: source.clone(), rows, index: 1, context: None, collection: None }),
+            ..DeviceQueue::default()
+        };
+        let mut state: external::Snapshot = serde_json::from_value(json!({
+            "playing":true,"id":"b","title":"B","artist":"Band","album":"Album",
+            "upcoming":[{"id":"c","title":"C","artist":"Band","album":"Album","duration_ms":1000}]
+        }))
+        .unwrap();
+        for number in [None, Some(4)] {
+            state.number = number;
+            assert!(reconcile(&mut queue, &source, &state));
+            let numbers: Vec<_> = queue.view.albums.iter().flat_map(|a| &a.tracks).map(|t| t.number).collect();
+            assert_eq!(numbers, [Some(3), Some(4), Some(5), None]);
+        }
+        state.id = Some("unrelated".into());
+        assert!(!reconcile(&mut queue, &source, &state));
+        assert!(queue.selection.is_none());
+        assert_eq!(queue.view.track_count, 2);
+        let rows: Vec<_> = queue.view.albums.iter().flat_map(|a| &a.tracks).map(|t| t.number).collect();
+        assert_eq!(rows, [Some(4), Some(5)]);
     }
 }

@@ -91,7 +91,6 @@ fn catalog_update(conn: &Connection, package: &Package, source: &str) -> Result<
     let before = &old.manifest;
     if !old.enabled
         || old.source != source
-        || before.runtime != crate::manifest::Runtime::Wasm
         || m.runtime != before.runtime
         || m.api != before.api
         || m.version.cmp_precedence(&before.version).is_le()
@@ -100,6 +99,7 @@ fn catalog_update(conn: &Connection, package: &Package, source: &str) -> Result<
         || m.provides != before.provides
         || m.requires != before.requires
         || m.mp3_export_folder != before.mp3_export_folder
+        || adds_service_startup(before, m)
     {
         return Ok(None);
     }
@@ -113,6 +113,16 @@ fn catalog_update(conn: &Connection, package: &Package, source: &str) -> Result<
         catalog: Some(source.to_owned()),
         grant,
     }))
+}
+
+// A native service can start without another click, even when its permissions
+// are unchanged. A new trigger can also reuse an existing setting override.
+fn adds_service_startup(before: &Manifest, after: &Manifest) -> bool {
+    after.actions.iter().any(|(id, action)| {
+        let Some(key) = &action.start_when else { return false };
+        before.actions.get(id).and_then(|a| a.start_when.as_ref()) != Some(key)
+            || (after.settings[key].default == true && before.settings[key].default != true)
+    })
 }
 
 #[derive(Clone, Debug)]
