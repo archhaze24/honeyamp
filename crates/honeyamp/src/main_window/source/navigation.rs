@@ -177,10 +177,8 @@ impl MainWindow {
             back.depth = (self.source.history.len() + usize::from(self.source.current.is_some())).min(32);
         }
         if let Some(artist) = artist
-            && self.source.descriptor.as_ref().is_some_and(|d| d.artist_release)
-            && artist.len() + album.len() < 256
+            && let Some(id) = self.source.descriptor.as_ref().and_then(|d| d.release_id(&artist, &album))
         {
-            let id = format!("{artist}:{album}");
             if self.open_source_detail(provider, id, window, cx) {
                 self.source.release = Some((artist, album));
             }

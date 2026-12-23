@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::settings::valid_text;
 
+pub mod device;
+pub mod translations;
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Runtime {
@@ -99,6 +102,8 @@ pub struct Account {
     pub authorization: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_code_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_flow: Option<device::DeviceFlow>,
     pub token_url: String,
     pub api_host: String,
     /// Applies to the API host only. Independent of the sign-in flow.
@@ -142,10 +147,12 @@ impl Account {
         };
         endpoint(&self.authorization)
             && endpoint(&self.token_url)
+            && (self.device_flow.is_none() || self.device_code_url.is_some())
             && self.device_code_url.as_ref().is_none_or(|url| {
                 let origin = |url: &str| url.split('/').nth(2).map(str::to_owned);
                 self.port == 0
-                    && self.scope.is_empty()
+                    && (self.scope.is_empty()
+                        || self.device_flow.as_ref().is_some_and(|flow| flow.request.contains_key("scope")))
                     && endpoint(url)
                     && origin(url) == origin(&self.authorization)
                     && origin(url) == origin(&self.token_url)
@@ -163,7 +170,8 @@ impl Account {
             })
             && (self.port == 0 || self.port >= 1024)
             && self.client_id.as_ref().is_none_or(|id| valid_text(id, 256) && id.is_ascii())
-            && (valid_text(&self.scope, 512) || (self.client_id.is_none() && self.scope.is_empty()))
+            && (valid_text(&self.scope, 512)
+                || ((self.client_id.is_none() || self.device_code_url.is_some()) && self.scope.is_empty()))
             && self.scope.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
     }
 }
@@ -171,6 +179,10 @@ impl Account {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub translations: BTreeMap<String, translations::Translation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mp3_export_folder: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<Account>,
     pub api: u32,
@@ -297,6 +309,26 @@ impl Manifest {
         if self.actions.len() > 64 {
             return Err("too many plugin actions".into());
         }
+        self.validate_translations()?;
+        if let Some(flow) = self.account.as_ref().and_then(|a| a.device_flow.as_ref()) {
+            flow.validate()?;
+        }
+        if let Some(folder) = &self.mp3_export_folder {
+            let upper = folder.to_ascii_uppercase();
+            let reserved = matches!(upper.as_str(), "CON" | "NUL" | "PRN" | "AUX")
+                || matches!(upper.as_bytes(), [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9']);
+            if reserved
+                || folder.is_empty()
+                || folder.len() > 80
+                || folder.trim() != folder
+                || !folder.bytes().all(|b| b.is_ascii_alphanumeric() || b" _-".contains(&b))
+                || [crate::source::SOURCE, crate::source::PLAYBACK]
+                    .iter()
+                    .any(|key| self.provides.get(*key).is_none_or(|v| v.major != 1 || !v.pre.is_empty()))
+            {
+                return Err("MP3 export requires a music source, playback and a portable folder name".into());
+            }
+        }
         if let Some(account) = &self.account
             && (!account.valid(&self.permissions)
                 || (!account.radio_post.is_empty() && !self.provides.contains_key("honeyamp.radio"))
@@ -384,6 +416,21 @@ impl Manifest {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn export_requires_playable_music_and_one_portable_directory() {
+        let mut m = Manifest::parse(include_bytes!("../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
+        m.mp3_export_folder = Some("Orbit Music".into());
+        assert!(m.validate().is_err());
+        for interface in [crate::source::SOURCE, crate::source::PLAYBACK] {
+            m.provides.insert(interface.into(), Version::new(1, 0, 0));
+        }
+        m.validate().unwrap();
+        for folder in ["", " ", ".", "../x", "/tmp", "C:\\bad", "A/B", "cOn", "lpt9", "music "] {
+            m.mp3_export_folder = Some(folder.into());
+            assert!(m.validate().is_err());
+        }
+    }
 
     #[test]
     fn plugin_description_is_optional_and_single_line() {

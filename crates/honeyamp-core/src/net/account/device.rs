@@ -1,8 +1,12 @@
 //! Device authorization with a short user code and a private polling code.
-use super::{Client, DENIED, Result, Tokens, parse_tokens, plugin_http};
-use honeyamp_plugins::manifest::Account;
+use super::{Client, DENIED, Result, Tokens, plugin_http};
+use honeyamp_plugins::manifest::{
+    Account,
+    device::{CODE_FIELDS, DeviceFlow, Fields, TOKEN_FIELDS},
+};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
+use serde_json::Value;
 use std::time::{Duration, Instant};
 
 const EXPIRED: &str = "Device code expired. Start sign-in again.";
@@ -20,16 +24,101 @@ struct Codes {
 const INVALID_CODE: &str = "The service returned an invalid device code.";
 const UNAVAILABLE: &str = "Account service unavailable.";
 
-fn request_form(client: &Client, key: &str) -> String {
-    format!(
-        "client_id={}&device_id={}&device_name=honeyamp",
-        encode(&client.id),
-        honeyamp_plugins::oauth::device_id(key)
+struct Protocol<'a> {
+    flow: &'a DeviceFlow,
+    client: &'a Client,
+    scope: &'a str,
+    device_id: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+enum Stage<'a> {
+    Request(Option<&'a str>),
+    Poll(&'a str),
+    Refresh(&'a str),
+}
+
+impl Protocol<'_> {
+    fn form(&self, fields: &Fields, stage: Stage<'_>) -> Result<String> {
+        let mut pairs = Vec::new();
+        for (key, wire) in fields {
+            let value = match (key.as_str(), stage) {
+                ("client_id", _) => &self.client.id,
+                ("device_id", _) => self.device_id.as_deref().ok_or(DENIED)?,
+                ("device_name", _) => "honeyamp",
+                ("scope", _) if self.scope.is_empty() => continue,
+                ("scope", _) => self.scope,
+                ("challenge", Stage::Request(Some(value))) => value,
+                ("client_secret", Stage::Poll(_) | Stage::Refresh(_)) => {
+                    let Some(secret) = &self.client.secret else { continue };
+                    secret
+                }
+                ("device_code", Stage::Poll(code)) => code,
+                ("refresh_token", Stage::Refresh(token)) => token,
+                ("grant_type", Stage::Refresh(_)) => "refresh_token",
+                ("grant_type", Stage::Poll(_)) => &self.flow.grant,
+                _ => return Err(DENIED.into()),
+            };
+            pairs.push(format!("{wire}={}", encode(value)));
+        }
+        Ok(pairs.join("&"))
+    }
+
+    fn codes(&self, url: &str, mut send: impl FnMut(&str, &str) -> Result<(u16, Vec<u8>)>) -> Result<Codes> {
+        let mut submit = |target: &str, body: String| {
+            let (status, data) = send(target, &body)?;
+            if status != 200 {
+                return Err(failure(self.flow, status, &data));
+            }
+            serde_json::from_slice::<Value>(&data).map_err(|_| INVALID_CODE.to_owned())
+        };
+        let challenge = if let Some(step) = &self.flow.preflight {
+            let host = plugin_http::domain(url)?;
+            let target = format!("https://{host}{}", step.path);
+            let data = submit(&target, self.form(&step.request, Stage::Request(None))?)?;
+            let value = data[&step.field].as_str().filter(|s| (1..=4096).contains(&s.len())).ok_or(INVALID_CODE)?;
+            Some(value.to_owned())
+        } else {
+            None
+        };
+        let data = submit(url, self.form(&self.flow.request, Stage::Request(challenge.as_deref()))?)?;
+        // Never follow a verification URL from a response.
+        serde_json::from_value(mapped(data, &self.flow.codes, CODE_FIELDS)).map_err(|_| {
+            "The service did not return a sign-in code. Check the app's device authorization settings.".into()
+        })
+    }
+}
+
+fn mapped(mut data: Value, fields: &Fields, keys: &[&str]) -> Value {
+    let mut out = serde_json::Map::new();
+    for &key in keys {
+        let wire = fields.get(key).map_or(key, String::as_str);
+        if let Some(value) = data.get_mut(wire) {
+            out.insert(key.into(), value.take());
+        }
+    }
+    Value::Object(out)
+}
+
+pub(super) fn token_reply(flow: &DeviceFlow, data: &[u8], previous: Option<String>) -> Result<Tokens> {
+    let reply = serde_json::from_slice(data).map_err(|_| super::INVALID)?;
+    let fields = mapped(reply, &flow.tokens, TOKEN_FIELDS);
+    super::validate_tokens(
+        serde_json::from_value(fields).map_err(|_| super::INVALID)?,
+        previous,
+        super::super::unix_now(),
+        true,
     )
 }
 
+pub(super) fn refresh_form(account: &Account, client: &Client, token: &str, fields: &Fields) -> Result<String> {
+    let flow = account.device_flow.as_ref().ok_or(DENIED)?;
+    Protocol { flow, client, scope: &account.scope, device_id: None }.form(fields, Stage::Refresh(token))
+}
+
 fn encode(s: &str) -> String {
-    utf8_percent_encode(s, NON_ALPHANUMERIC).to_string()
+    const ESCAPE: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
+    utf8_percent_encode(s, ESCAPE).to_string()
 }
 
 fn post(url: &str, form: &str, end: Instant, allowed: &dyn Fn() -> bool) -> Result<(u16, Vec<u8>)> {
@@ -66,18 +155,15 @@ pub(super) fn authorize(
     show: impl FnOnce(String, String) -> Result<()>,
     allowed: &dyn Fn() -> bool,
 ) -> Result<Tokens> {
+    let flow = account.device_flow.as_ref().ok_or("Update the plugin to sign in with a device code.")?;
+    flow.validate()?;
+    let protocol =
+        Protocol { flow, client, scope: &account.scope, device_id: Some(honeyamp_plugins::oauth::device_id(key)) };
     let start = Instant::now();
-    let (status, data) = post(url, &request_form(client, key), start + Duration::from_secs(15), allowed)?;
-    if status != 200 {
-        return Err(failure(status, &data));
-    }
-    // The browser only visits the URL approved at installation. The server may
-    // suggest a different verification_url, but cannot select a new destination.
-    let codes: Codes = serde_json::from_slice(&data)
-        .map_err(|_| "The service did not return a sign-in code. Check the app's device authorization settings.")?;
+    let codes = protocol.codes(url, |target, body| post(target, body, start + Duration::from_secs(15), allowed))?;
     run(
         codes,
-        client,
+        &protocol,
         start,
         |code| {
             if !allowed() {
@@ -90,9 +176,9 @@ pub(super) fn authorize(
     )
 }
 
-fn failure(status: u16, data: &[u8]) -> String {
+fn failure(flow: &DeviceFlow, status: u16, data: &[u8]) -> String {
     let error = serde_json::from_slice::<serde_json::Value>(data).unwrap_or_default();
-    match error["error"].as_str() {
+    match error[flow.error.as_deref().unwrap_or("error")].as_str() {
         Some("invalid_client" | "unauthorized_client") => CLIENT.into(),
         Some("expired_token" | "invalid_grant") => EXPIRED.into(),
         Some("access_denied") => "Access denied by the service.".into(),
@@ -102,7 +188,7 @@ fn failure(status: u16, data: &[u8]) -> String {
 
 fn run(
     codes: Codes,
-    client: &Client,
+    protocol: &Protocol<'_>,
     start: Instant,
     show: impl FnOnce(String) -> Result<()>,
     mut sleep: impl FnMut(Instant) -> Result<()>,
@@ -111,18 +197,15 @@ fn run(
     if !(1..=16).contains(&codes.user_code.len())
         || !codes.user_code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         || !(1..=4096).contains(&codes.device_code.len())
+        || codes.user_code == codes.device_code
         || codes.expires_in == Some(0)
     {
         return Err(INVALID_CODE.into());
     }
     let end = start + Duration::from_secs(codes.expires_in.unwrap_or(300).min(1800));
     let mut interval = Duration::from_secs(codes.interval.unwrap_or(5).clamp(1, 1801));
-    let mut body =
-        format!("grant_type=device_code&code={}&client_id={}", encode(&codes.device_code), encode(&client.id));
-    if let Some(secret) = &client.secret {
-        body.push_str("&client_secret=");
-        body.push_str(&encode(secret));
-    }
+    let flow = protocol.flow;
+    let body = protocol.form(&flow.poll, Stage::Poll(&codes.device_code))?;
     let mut failures = 0;
     show(codes.user_code)?;
     loop {
@@ -147,11 +230,11 @@ fn run(
         };
         failures = 0;
         if status == 200 {
-            return parse_tokens(&data, None, super::super::unix_now(), true);
+            return token_reply(flow, &data, None);
         }
         if status == 400 {
             let error = serde_json::from_slice::<serde_json::Value>(&data).unwrap_or_default();
-            match error["error"].as_str() {
+            match error[flow.error.as_deref().unwrap_or("error")].as_str() {
                 Some("authorization_pending") => continue,
                 Some("slow_down") => {
                     interval += Duration::from_secs(5);
@@ -160,7 +243,7 @@ fn run(
                 _ => {}
             }
         }
-        return Err(failure(status, &data));
+        return Err(failure(flow, status, &data));
     }
 }
 
@@ -173,11 +256,24 @@ mod tests {
     fn client() -> Client {
         Client::new("listener".into(), "demo&".into()).unwrap()
     }
+    fn flow() -> DeviceFlow {
+        serde_json::from_value(serde_json::json!({
+            "request":{"client_id":"client_id","device_id":"device_id","device_name":"device_name"},
+            "poll":{"client_id":"client_id","client_secret":"client_secret","grant_type":"grant_type","device_code":"code"},
+            "grant":"device_code"
+        })).unwrap()
+    }
+    fn protocol<'a>(flow: &'a DeviceFlow, client: &'a Client, key: &'a str) -> Protocol<'a> {
+        Protocol { flow, client, scope: "", device_id: Some(honeyamp_plugins::oauth::device_id(key)) }
+    }
     #[test]
     fn device_form_uses_a_stable_id_and_never_sends_the_secret() {
-        let form = request_form(&client(), "first");
-        assert_eq!(form, request_form(&client(), "first"));
-        assert_ne!(form, request_form(&client(), "second"));
+        let flow = flow();
+        flow.validate().unwrap();
+        let request = |key| protocol(&flow, &client(), key).form(&flow.request, Stage::Request(None)).unwrap();
+        let form = request("first");
+        assert_eq!(form, request("first"));
+        assert_ne!(form, request("second"));
         let id =
             form.strip_prefix("client_id=listener&device_id=").unwrap().strip_suffix("&device_name=honeyamp").unwrap();
         assert_eq!(id.split('-').map(str::len).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
@@ -188,13 +284,13 @@ mod tests {
     #[test]
     fn short_response_and_transient_errors_do_not_lose_the_grant() {
         let codes: Codes = serde_json::from_str(
-            r#"{"device_code":"x","user_code":"ABC123","verification_url":"https://ya.ru/device"}"#,
+            r#"{"device_code":"x","user_code":"ABC123","verification_url":"https://login.example.org/device"}"#,
         )
         .unwrap();
         let mut turns = 0;
         let result = run(
             codes,
-            &client(),
+            &protocol(&flow(), &client(), "key"),
             Instant::now(),
             |code| {
                 assert_eq!(code, "ABC123");
@@ -213,7 +309,9 @@ mod tests {
         .unwrap();
         assert_eq!(result.expires_at, u64::MAX);
         assert_eq!(turns, 3);
-        assert!(parse_tokens(br#"{"access_token":"sample","token_type":"Basic"}"#, None, 1, true).is_err());
+        assert!(
+            super::super::parse_tokens(br#"{"access_token":"sample","token_type":"Basic"}"#, None, 1, true).is_err()
+        );
     }
 
     #[test]
@@ -228,7 +326,7 @@ mod tests {
         .into_iter();
         let grant = run(
             codes(),
-            &client(),
+            &protocol(&flow(), &client(), "key"),
             start,
             |code| {
                 assert_eq!(code, "K9HE7J");
@@ -239,7 +337,7 @@ mod tests {
                 Ok(())
             },
             |body, _| {
-                assert_eq!(body, "grant_type=device_code&code=a%2Bb&client_id=listener&client_secret=demo%26");
+                assert_eq!(body, "client_id=listener&client_secret=demo%26&code=a%2Bb&grant_type=device_code");
                 let (status, data) = responses.next().unwrap();
                 Ok((status, data.as_bytes().to_vec()))
             },
@@ -250,8 +348,11 @@ mod tests {
     }
     #[test]
     fn cancellation_and_expiry_never_poll() {
-        let attempt =
-            |c, start| run(c, &client(), start, |_| Ok(()), |_| Err(DENIED.into()), |_, _| panic!()).err().unwrap();
+        let attempt = |c, start| {
+            run(c, &protocol(&flow(), &client(), "key"), start, |_| Ok(()), |_| Err(DENIED.into()), |_, _| panic!())
+                .err()
+                .unwrap()
+        };
         let now = Instant::now();
         assert_eq!(attempt(codes(), now), DENIED);
         assert_eq!(attempt(Codes { expires_in: Some(1), ..codes() }, now), EXPIRED);
@@ -262,7 +363,7 @@ mod tests {
         let mut count = 0;
         let error = run(
             codes(),
-            &client(),
+            &protocol(&flow(), &client(), "key"),
             Instant::now(),
             |_| Ok(()),
             |_| Ok(()),
@@ -275,5 +376,90 @@ mod tests {
         .err()
         .unwrap();
         assert_eq!(error, "Access denied by the service.");
+    }
+
+    #[test]
+    fn custom_fields_keep_the_challenge_and_private_code_on_the_approved_origin() {
+        let account: Account = serde_json::from_value(serde_json::json!({
+            "authorization":"https://auth.example.org/authorize","token_url":"https://auth.example.org/token",
+            "device_code_url":"https://auth.example.org/start","scope":"albums tracks","api_host":"music.example.org",
+            "device_flow":{
+                "preflight":{"path":"/challenge","request":{"client_id":"app"},"field":"nonce"},
+                "request":{"client_id":"app","challenge":"ticket","scope":"rights"},
+                "poll":{"client_id":"app","grant_type":"kind","device_code":"ticket"},
+                "grant":"urn:sample:device",
+                "codes":{"user_code":"pin","device_code":"private","interval":"delay","expires_in":"ttl"},
+                "tokens":{"access_token":"access","refresh_token":"renew","expires_in":"ttl","token_type":"scheme"},
+                "refresh":{"client_id":"app","refresh_token":"renew","grant_type":"kind"},
+                "error":"state"
+            }
+        }))
+        .unwrap();
+        let flow = account.device_flow.as_ref().unwrap();
+        flow.validate().unwrap();
+        let client = client();
+        let protocol = Protocol { flow, client: &client, device_id: None, scope: &account.scope };
+        let mut steps = [
+            ("https://auth.example.org/challenge", "app=listener", r#"{"nonce":"a&b"}"#),
+            (
+                "https://auth.example.org/start",
+                "ticket=a%26b&app=listener&rights=albums%20tracks",
+                r#"{"pin":"X12","private":"a+b","delay":3,"ttl":120,"verification_url":"https://other.example.org"}"#,
+            ),
+        ]
+        .into_iter();
+        let codes = protocol
+            .codes(account.device_code_url.as_ref().unwrap(), |url, body| {
+                let (endpoint, form, reply) = steps.next().unwrap();
+                assert_eq!((url, body), (endpoint, form));
+                Ok((200, reply.as_bytes().to_vec()))
+            })
+            .unwrap();
+        assert_eq!(codes.interval, Some(3));
+        assert_eq!(codes.expires_in, Some(120));
+        let mut replies = [
+            (400, r#"{"state":"authorization_pending"}"#),
+            (200, r#"{"access":"sample","renew":"new+","scheme":"Bearer","ttl":600}"#),
+        ]
+        .into_iter();
+        let grant = run(
+            codes,
+            &protocol,
+            Instant::now(),
+            |code| {
+                assert_eq!(code, "X12");
+                Ok(())
+            },
+            |_| Ok(()),
+            |body, _| {
+                assert_eq!(body, "app=listener&ticket=a%2Bb&kind=urn%3Asample%3Adevice");
+                let (status, data) = replies.next().unwrap();
+                Ok((status, data.as_bytes().to_vec()))
+            },
+        )
+        .unwrap();
+        assert_eq!(grant.access_token, "sample");
+        let body =
+            refresh_form(&account, &client, grant.refresh_token.as_deref().unwrap(), flow.refresh.as_ref().unwrap())
+                .unwrap();
+        assert_eq!(body, "app=listener&kind=refresh_token&renew=new%2B");
+        let next = token_reply(flow, br#"{"access":"next"}"#, grant.refresh_token).unwrap();
+        assert_eq!(next.refresh_token.as_deref(), Some("new+"));
+        assert!(token_reply(flow, br#"{"access_token":"other"}"#, None).is_err());
+        assert!(token_reply(flow, br#"{"access":"other","scheme":"Basic"}"#, None).is_err());
+    }
+
+    #[test]
+    fn obsolete_packages_cannot_start_device_authorization() {
+        let account: Account = serde_json::from_value(serde_json::json!({
+            "authorization":"https://auth.example.org/authorize","token_url":"https://auth.example.org/token",
+            "device_code_url":"https://auth.example.org/start","scope":"","api_host":"music.example.org"
+        }))
+        .unwrap();
+        let result =
+            authorize(&account, account.device_code_url.as_ref().unwrap(), &client(), "key", |_, _| panic!(), &|| {
+                false
+            });
+        assert!(result.err().unwrap().starts_with("Update the plugin"));
     }
 }

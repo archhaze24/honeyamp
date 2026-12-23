@@ -792,12 +792,12 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Copy a playlist as ZIP**
 
-**Start** A nonempty local playlist with reachable tracks.
+**Start** A nonempty playlist. Remote tracks require one selected source that allows export.
 
 **Event** Open the cover menu with M or right-click and choose Copy playlist as ZIP.
 
 **Response** The ZIP contains numbered audio files and Playlist.m3u8 in playlist order.
 
-**Check** Paste and extract the ZIP. Repeats play in order. Escape cancels the copy.
+**Check** Repeats keep their order. Esc cancels. A saved stream from another package blocks export.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L50)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L45)

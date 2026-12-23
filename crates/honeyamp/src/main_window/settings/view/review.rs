@@ -21,7 +21,13 @@ fn purpose(manifest: &Manifest) -> String {
         })
         .collect();
     if labels.is_empty() {
-        manifest.actions.values().take(3).map(|a| a.label.as_str()).collect::<Vec<_>>().join(" · ")
+        manifest
+            .actions
+            .iter()
+            .take(3)
+            .map(|(key, a)| manifest.translated_action(honeyamp_i18n::locale(), key, &a.label))
+            .collect::<Vec<_>>()
+            .join(" · ")
     } else {
         labels.join(" · ")
     }
@@ -87,11 +93,12 @@ fn access(manifest: &Manifest, previous: Option<&Manifest>) -> Access {
             });
         groups.radio_added = previous.is_some() && old.is_none_or(|a| !account.radio_post.is_subset(&a.radio_post));
     }
-    for action in manifest.actions.values() {
+    for (id, action) in &manifest.actions {
         if let Some(key) = &action.start_when
             && manifest.settings.get(key).is_some_and(|s| s.default == true)
         {
-            groups.player.push(format!("{} · {}", tr("plugins-autostart"), action.label));
+            let label = manifest.translated_action(honeyamp_i18n::locale(), id, &action.label);
+            groups.player.push(format!("{} · {label}", tr("plugins-autostart")));
         }
     }
     if manifest.permissions.is_empty() {
@@ -144,7 +151,7 @@ impl View<'_> {
                             .min_w_0()
                             .text_size(px(21.))
                             .line_height(px(26.))
-                            .child(crate::api::display_name(&manifest.id, &manifest.name).to_owned()),
+                            .child(manifest.translated_name(honeyamp_i18n::locale()).to_owned()),
                     )
                     .child(small().px(px(7.)).rounded(px(5.)).bg(white(0.07)).child(version)),
             )
@@ -296,7 +303,7 @@ impl View<'_> {
                     manifest
                         .actions
                         .iter()
-                        .map(|(key, a)| crate::api::action_label(&manifest.id, key, &a.label).to_owned()),
+                        .map(|(key, a)| manifest.translated_action(honeyamp_i18n::locale(), key, &a.label).to_owned()),
                 ),
                 false,
             ));
@@ -388,6 +395,20 @@ impl View<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn review_uses_the_same_action_label_for_purpose_and_autostart() {
+        let package = serde_json::json!({
+            "api":1, "id":"example", "version":"1.0.0", "name":"Test", "runtime":"native",
+            "permissions":["native_code"],
+            "actions":{"run":{"mode":"service","label":"Run","description":"Run service","start_when":"auto"}},
+            "settings":{"auto":{"kind":{"type":"bool"},"label":"Auto","description":"Start at launch","default":true}},
+            "translations":{(honeyamp_i18n::locale()):{"actions":{"run":"Start service"}}}
+        });
+        let manifest = Manifest::parse(&serde_json::to_vec(&package).unwrap()).unwrap();
+        assert_eq!(purpose(&manifest), "Start service");
+        assert!(access(&manifest, None).player.iter().any(|label| label.ends_with("Start service")));
+    }
 
     #[test]
     fn new_radio_paths_and_changed_account_scope_are_distinct() {

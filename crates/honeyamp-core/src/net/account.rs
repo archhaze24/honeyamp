@@ -188,15 +188,19 @@ fn tokens(bytes: &[u8], previous: Option<String>, now: u64) -> Result<Tokens> {
     parse_tokens(bytes, previous, now, false)
 }
 
+#[derive(Deserialize)]
+struct TokenResponse {
+    access_token: String,
+    refresh_token: Option<String>,
+    token_type: Option<String>,
+    expires_in: Option<u64>,
+}
+
 fn parse_tokens(bytes: &[u8], previous: Option<String>, now: u64, device: bool) -> Result<Tokens> {
-    #[derive(Deserialize)]
-    struct Response {
-        access_token: String,
-        refresh_token: Option<String>,
-        token_type: Option<String>,
-        expires_in: Option<u64>,
-    }
-    let reply: Response = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+    validate_tokens(serde_json::from_slice(bytes).map_err(|_| INVALID)?, previous, now, device)
+}
+
+fn validate_tokens(reply: TokenResponse, previous: Option<String>, now: u64, device: bool) -> Result<Tokens> {
     let valid = |s: &str| !s.is_empty() && s.len() <= 8192 && s.bytes().all(|b| b.is_ascii_graphic());
     if !reply.token_type.as_deref().map_or(device, |kind| kind.eq_ignore_ascii_case("bearer"))
         || !valid(&reply.access_token)
@@ -240,7 +244,11 @@ fn exchange(
     end: Instant,
     allowed: &dyn Fn() -> bool,
 ) -> Result<Tokens> {
-    let body = exchange_form(client, grant, refresh.as_deref())?;
+    let body = if let Some(fields) = account.device_flow.as_ref().and_then(|flow| flow.refresh.as_ref()) {
+        device::refresh_form(account, client, refresh.as_deref().ok_or(SIGN_IN)?, fields)?
+    } else {
+        exchange_form(client, grant, refresh.as_deref())?
+    };
     let (uri, _) = plugin_http::target(&account.token_url)?;
     if !allowed() || Instant::now() >= end {
         return Err(DENIED.into());
@@ -254,7 +262,9 @@ fn exchange(
         return Err(SIGN_IN.into());
     }
     let bytes = plugin_http::read_body(response.into_body().into_reader(), 32 * 1024, allowed)?;
-    if account.device_code_url.is_some() {
+    if let Some(flow) = &account.device_flow {
+        device::token_reply(flow, &bytes, refresh)
+    } else if account.device_code_url.is_some() {
         parse_tokens(&bytes, refresh, super::unix_now(), true)
     } else {
         tokens(&bytes, refresh, super::unix_now())
@@ -384,6 +394,8 @@ struct Request {
     path: String,
     #[serde(default)]
     cache_read: bool,
+    #[serde(default)]
+    cache_disk: bool,
     method: Option<String>,
     body: Option<Value>,
     form: Option<std::collections::BTreeMap<String, String>>,
@@ -399,6 +411,7 @@ impl Request {
             || request.path.contains(['#', '\\'])
             || (read_only && method != "GET")
             || (request.cache_read && method != "GET")
+            || (request.cache_disk && !request.cache_read)
             || (method == "GET" && request.body.is_some())
             || (request.form.is_some() && (method != "POST" || request.body.is_some()))
             || !matches!(method, "GET" | "POST" | "PUT")
@@ -454,7 +467,7 @@ fn send(
     if host != account.api_host || !allowed() {
         return Err(DENIED.into());
     }
-    let _permit = limits::admit(key, &request.path, request.cache_read, background, &allowed)?;
+    let _permit = limits::admit(key, &request.path, request.cache_read, request.cache_disk, background, &allowed)?;
     let lock = lock(key);
     let mut guard =
         Some(if background { lock.try_lock().map_err(|_| DENIED)? } else { lock.lock().map_err(|_| DENIED)? });
@@ -582,7 +595,7 @@ fn send(
                 remember_session(key, true);
             }
             if request.cache_read {
-                limits::remember(key, revision, &request.path, &reply);
+                limits::remember(key, revision, &request.path, &reply, request.cache_disk);
             }
         }
         return Ok(reply);
@@ -685,7 +698,7 @@ mod tests {
         remember_session(&key, true);
         let prior = revision(&key);
         let reply = json!({"status":200,"text":"old account"});
-        limits::remember(&key, prior, "/me", &reply);
+        limits::remember(&key, prior, "/me", &reply, false);
         failure.store(true, std::sync::atomic::Ordering::Relaxed);
         assert!(sign_out(&mut registry, "music", pkg.digest()).is_err());
         assert!(registry.account_key("music", pkg.digest()).unwrap() == key);
@@ -696,7 +709,7 @@ mod tests {
         assert_ne!(signed_out, initial);
         assert!(registry.rotate_account("music", pkg.digest(), &key, |_| true).is_err());
         assert!(!has_session(&key));
-        limits::remember(&key, prior, "/me", &reply);
+        limits::remember(&key, prior, "/me", &reply, false);
         assert!(limits::lookup(&key, "/me").is_none());
         assert!(keychain(&key, Credential::Read).unwrap().is_none());
         assert!(registry.retired_accounts().unwrap().is_empty());
@@ -706,7 +719,7 @@ mod tests {
         assert!(read(&binding.key).tokens.is_none());
         check_login(&binding);
         save_session(&binding.key, true, &client(), &grant, &|| true).unwrap();
-        limits::remember(&binding.key, revision(&binding.key), "/me", &reply);
+        limits::remember(&binding.key, revision(&binding.key), "/me", &reply, false);
         assert!(limits::lookup(&binding.key, "/me").is_some());
         binding.configure(Client::new("next".into(), String::new()).unwrap()).unwrap();
         assert!(limits::lookup(&binding.key, "/me").is_none());
@@ -804,6 +817,17 @@ mod tests {
             invalid[key] = value;
             assert!(Request::parse(invalid, false).is_err());
         }
+    }
+
+    #[test]
+    fn disk_cache_requires_an_explicit_cacheable_get() {
+        let path = "/catalog/records";
+        assert!(!Request::parse(json!({"path":path,"cache_read":true}), true).unwrap().cache_disk);
+        assert!(Request::parse(json!({"path":path,"cache_disk":true}), true).is_err());
+        let mut request = json!({"path":path,"cache_read":true,"cache_disk":true});
+        assert!(Request::parse(request.clone(), true).unwrap().cache_disk);
+        request["method"] = "POST".into();
+        assert!(Request::parse(request, false).is_err());
     }
 
     #[test]

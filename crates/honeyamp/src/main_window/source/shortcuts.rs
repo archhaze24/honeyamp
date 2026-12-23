@@ -7,14 +7,14 @@ use honeyamp_core::{
 
 pub(super) fn tab(d: &Descriptor, name: &str) -> Option<usize> {
     let alias = match name {
-        "Albums" => "library-albums",
-        "Artists" => "library-artists",
-        "Playlists" => "library-owned",
+        "Albums" => "albums",
+        "Artists" => "artists",
+        "Playlists" => "playlists",
         _ => name,
     };
     d.tabs
         .iter()
-        .position(|t| t.id.eq_ignore_ascii_case(alias))
+        .position(|t| d.roles.get(alias) == Some(&t.id))
         .or_else(|| d.tabs.iter().position(|t| t.id.eq_ignore_ascii_case(name) || t.title.eq_ignore_ascii_case(name)))
 }
 
@@ -50,8 +50,8 @@ impl Browser {
         if let Some(d) = &self.descriptor
             && !context.is_text_input()
         {
-            for (keys, id) in [("g o", "home"), ("g f", "library-tracks"), ("g u", "picks")] {
-                if let Some(index) = tab(d, id) {
+            for (keys, role) in [("g o", "home"), ("g f", "favorites"), ("g u", "discover")] {
+                if let Some(index) = d.roles.get(role).and_then(|id| d.tabs.iter().position(|t| t.id == *id)) {
                     map.fallback(context, keys, Command::View(d.tabs[index].title.clone()));
                 }
             }

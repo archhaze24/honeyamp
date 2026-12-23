@@ -87,7 +87,7 @@ impl Actions {
                                 .start_when
                                 .as_ref()
                                 .is_some_and(|s| entry.settings.get(s) == Some(&Value::Bool(true))),
-                            plugin_name: entry.manifest.name.clone(),
+                            plugin_name: entry.manifest.translated_name(honeyamp_i18n::locale()).to_owned(),
                             panel: action.mode == Some(ActionMode::Job)
                                 && action.start_when.is_none()
                                 && entry.manifest.permissions.contains(&Permission::Panel),
@@ -99,7 +99,10 @@ impl Actions {
                             events: entry.manifest.permissions.contains(&Permission::PlayerEvents),
                             digest: entry.digest,
                             mode,
-                            label: action.label.clone(),
+                            label: entry
+                                .manifest
+                                .translated_action(honeyamp_i18n::locale(), name, &action.label)
+                                .to_owned(),
                             targets: action.targets.clone(),
                             library: entry.manifest.permissions.contains(&Permission::LibraryRead),
                         },
@@ -165,7 +168,7 @@ pub(crate) fn source_login(source: &super::SourceId, cx: &App) -> Option<(String
     let actions = &cx.try_global::<Directory>()?.background;
     actions.specs.iter().find_map(|((id, action), spec)| {
         (id == &source.0 && spec.digest == source.1 && spec.mode == ActionMode::Login)
-            .then(|| (action.clone(), super::action_label(id, action, &spec.label).to_owned()))
+            .then(|| (action.clone(), spec.label.clone()))
     })
 }
 
@@ -225,7 +228,7 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
     };
     let stop = run.stop.clone();
     let chip = run.chip;
-    let label = super::action_label(&key.0, &key.1, &spec.label);
+    let label = spec.label.as_str();
     let message = progress.message.as_deref().unwrap_or(label);
     Some(TaskChip {
         key: run.chip,
@@ -478,9 +481,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     if directory.running + actions.running.len() >= 8 {
         return Err("Too many plugin actions in progress.".into());
     }
-    let mut spec = actions.specs[&key].clone();
-    spec.label = super::action_label(id, action, &spec.label).to_owned();
-    spec.plugin_name = super::display_name(id, &spec.plugin_name).to_owned();
+    let spec = actions.specs[&key].clone();
     if spec.mode == ActionMode::Logout {
         for (other, run) in &actions.running {
             if other.0 == id && actions.specs.get(other).is_some_and(|s| s.mode == ActionMode::Login) {

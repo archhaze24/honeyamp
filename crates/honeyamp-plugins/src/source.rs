@@ -44,11 +44,25 @@ pub struct Descriptor {
     pub name: String,
     pub icon: Option<Icon>,
     pub tabs: Vec<Tab>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub roles: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlists_detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_playlists_link: Option<String>,
     pub search: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub collection_search: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub artist_release: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection_query: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_separator: Option<String>,
+}
+
+impl Descriptor {
+    pub fn release_id(&self, artist: &str, album: &str) -> Option<String> {
+        let separator = self.release_separator.as_deref()?;
+        let id = format!("{artist}{separator}{album}");
+        valid_text(&id, 256).then_some(id)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -570,8 +584,9 @@ impl Request {
         }
         if minor >= 3 && matches!(self, Self::Describe) {
             params["links"] = json!(true);
-            params["collection_search"] = json!(true);
-            params["artist_release"] = json!(true);
+            params["collection_query"] = json!(true);
+            params["roles"] = json!(true);
+            params["release_separator"] = json!(true);
         }
         if minor >= 3 && matches!(self, Self::Detail { .. }) {
             params["subject"] = json!(true);
@@ -619,7 +634,16 @@ impl Request {
                 let descriptor: Descriptor = serde_json::from_value(value).map_err(|_| error)?;
                 let mut ids = BTreeSet::new();
                 if !valid_text(&descriptor.name, 128)
-                    || (descriptor.collection_search && !descriptor.search)
+                    || descriptor.release_separator.as_ref().is_some_and(|s| !valid_text(s, 16))
+                    || descriptor.collection_query.as_ref().is_some_and(|q| !descriptor.search || !valid_text(q, 512))
+                    || descriptor.roles.iter().any(|(role, id)| {
+                        !matches!(role.as_str(), "home" | "albums" | "artists" | "playlists" | "favorites" | "discover")
+                            || !descriptor.tabs.iter().any(|t| t.id == *id)
+                    })
+                    || [descriptor.playlists_detail.as_ref(), descriptor.saved_playlists_link.as_ref()]
+                        .into_iter()
+                        .flatten()
+                        .any(|id| !descriptor.roles.contains_key("playlists") || !valid_text(id, 256))
                     || descriptor
                         .tabs
                         .iter()
@@ -820,6 +844,27 @@ mod tests {
     }
 
     #[test]
+    fn navigation_belongs_to_the_source() {
+        let mut d = json!({"name":"Orbit","tabs":[{"title":"Orbit","id":"a"}],"search":true,
+            "roles":{"home":"a"},"collection_query":"saved","release_separator":"@"});
+        let Reply::Descriptor(parsed) = Request::Describe.reply(d.clone()).unwrap() else { panic!() };
+        assert_eq!(parsed.release_id("42", "123").as_deref(), Some("42@123"));
+        assert_eq!(parsed.release_id(&"a".repeat(256), "123"), None);
+        for (k, v) in [
+            ("search", json!(false)),
+            ("collection_query", json!("")),
+            ("roles", json!({"artists":"missing"})),
+            ("saved_playlists_link", json!("mine")),
+            ("release_separator", json!("\n")),
+        ] {
+            let prev = d[k].take();
+            d[k] = v;
+            assert!(Request::Describe.reply(d.clone()).is_err());
+            d[k] = prev;
+        }
+    }
+
+    #[test]
     fn keeps_tab_order_but_requires_unique_ids_and_symbolic_icons() {
         let tab = json!({"id":"z","title":"Latest"});
         let descriptor = json!({
@@ -901,8 +946,8 @@ mod tests {
         let detail = Request::Detail { id: "sky".into(), cursor: None };
         let params = search.localized_params(3, None).unwrap();
         assert_eq!(Request::Describe.localized_params(3, None).unwrap()["links"], true);
-        assert_eq!(Request::Describe.localized_params(3, None).unwrap()["artist_release"], true);
-        assert!(Request::Describe.localized_params(2, None).unwrap().get("artist_release").is_none());
+        assert_eq!(Request::Describe.localized_params(3, None).unwrap()["release_separator"], true);
+        assert!(Request::Describe.localized_params(2, None).unwrap().get("release_separator").is_none());
         assert_eq!(params["categories"], true);
         assert_eq!(params["release_metadata"], true);
         assert_eq!(params["rank"], true);
@@ -915,8 +960,8 @@ mod tests {
         assert!(detail.reply(json!({"items":[], "action_labels":{"not an id":"Like"}})).is_err());
         assert!(detail.reply(json!({"items":[], "subject":{"kind":"artist","id":"sky","title":"Sky"}})).is_err());
         assert_eq!(params["links"], true);
-        assert_eq!(Request::Describe.localized_params(3, None).unwrap()["collection_search"], true);
-        assert!(Request::Describe.localized_params(2, None).unwrap().get("collection_search").is_none());
+        assert_eq!(Request::Describe.localized_params(3, None).unwrap()["collection_query"], true);
+        assert!(Request::Describe.localized_params(2, None).unwrap().get("collection_query").is_none());
         assert!(search.reply(json!({"items":[], "links":[{"id":"all","title":"Artists"}]})).is_ok());
         assert!(search.localized_params(2, None).unwrap().get("categories").is_none());
         assert_eq!(detail.localized_params(3, None).unwrap()["links"], true);

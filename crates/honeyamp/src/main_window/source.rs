@@ -817,7 +817,7 @@ impl MainWindow {
             self.source.preview = None;
         }
         if let Some((artist, album)) = &self.source.release
-            && !matches!(&req, Request::Detail { id, cursor: None } if id == &format!("{artist}:{album}"))
+            && !matches!(&req, Request::Detail { id, cursor: None } if self.source.descriptor.as_ref().and_then(|d| d.release_id(artist, album)).as_ref() == Some(id))
         {
             self.source.release = None;
         }
@@ -1578,7 +1578,7 @@ impl MainWindow {
             add("ui-open", Command::Open);
         }
         if item.kind == Kind::Track && item.play {
-            items.extend(crate::file_share::yandex::actions(&source, &item.id, cx));
+            items.extend(crate::file_share::remote::actions(&source, &item.id, cx));
         } else if item.open && matches!(item.kind, Kind::Album | Kind::Playlist) {
             items.extend(crate::file_share::collection::catalog(&source, item, cx));
         }
@@ -2505,8 +2505,11 @@ mod tests {
                 name: "Library".into(),
                 icon: None,
                 search: true,
-                collection_search: false,
-                artist_release: false,
+                collection_query: None,
+                roles: Default::default(),
+                playlists_detail: None,
+                saved_playlists_link: None,
+                release_separator: None,
                 tabs: vec![
                     Tab { id: "artists".into(), title: "Artists".into() },
                     Tab { id: "mix".into(), title: tr("app-playlists").into() },
@@ -2606,7 +2609,8 @@ mod tests {
         .unwrap();
         b.current = Some(loc);
         assert!(!b.searchable_list());
-        for (tab, searchable) in [("home", false), ("library-tracks", true), ("picks", true)] {
+        b.descriptor.as_mut().unwrap().roles.insert("home".into(), "landing".into());
+        for (tab, searchable) in [("landing", false), ("songs", true), ("picks", true)] {
             b.current.as_mut().unwrap().request = Request::Browse { tab: tab.into(), cursor: None };
             assert_eq!(b.searchable_list(), searchable);
         }
@@ -2624,13 +2628,18 @@ mod tests {
         };
         let mut s = browser();
         let d = s.descriptor.as_mut().unwrap();
+        d.roles = ["discover", "playlists", "albums", "home", "favorites", "artists"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, k)| (k.to_owned(), format!("shelf{i}")))
+            .collect();
         d.tabs = [
-            ("picks", "Подборки"),
-            ("library-owned", "Мои плейлисты"),
-            ("library-albums", "Альбомы"),
-            ("home", "Главная"),
-            ("library-tracks", "Любимые"),
-            ("library-artists", "Исполнители"),
+            ("shelf0", "Подборки"),
+            ("shelf1", "Мои плейлисты"),
+            ("shelf2", "Альбомы"),
+            ("shelf3", "Главная"),
+            ("shelf4", "Любимые"),
+            ("shelf5", "Исполнители"),
         ]
         .into_iter()
         .map(|(id, title)| Tab { id: id.into(), title: title.into() })

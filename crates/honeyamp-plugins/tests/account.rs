@@ -223,7 +223,7 @@ fn only_the_reviewed_build_can_keep_the_current_grant() {
     let mut m = manifest();
     m["version"] = json!("1.1.0");
     m["provides"]["honeyamp.radio"] = json!("1.0.0");
-    m["account"]["radio_post"] = json!(["/rotor/session/new"]);
+    m["account"]["radio_post"] = json!(["/station/session/new"]);
     m["permissions"].as_array_mut().unwrap().push(json!({"network":"audio.example.org"}));
     let new = music(m.clone());
     let review = db.review_account_update(&new, old.digest()).unwrap().unwrap();
@@ -307,7 +307,7 @@ fn expanded_access_does_not_inherit_the_previous_account() {
         m["version"] = json!("1.1.0");
         if radio {
             m["provides"]["honeyamp.radio"] = json!("1.0.0");
-            m["account"]["radio_post"] = json!(["/rotor/session/new"]);
+            m["account"]["radio_post"] = json!(["/station/session/new"]);
         } else {
             m["permissions"].as_array_mut().unwrap().push(json!({"network":"audio.example.org"}));
         }

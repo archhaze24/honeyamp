@@ -505,7 +505,7 @@ impl MainWindow {
                         .and_then(|block| block.tracks.get(track))
                         .and_then(|track| track.remote.as_deref())
                 {
-                    items.extend(crate::file_share::yandex::actions(
+                    items.extend(crate::file_share::remote::actions(
                         &(remote.provider.clone(), remote.digest),
                         &remote.id,
                         cx,

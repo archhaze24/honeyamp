@@ -11,6 +11,59 @@ pub enum Layout {
 }
 
 #[derive(Default)]
+pub struct Navigation<'a> {
+    pub home: Option<&'a str>,
+    pub albums: Option<&'a str>,
+    pub artists: Option<&'a str>,
+    pub playlists: Option<&'a str>,
+    pub favorites: Option<&'a str>,
+    pub discover: Option<&'a str>,
+    pub playlists_detail: Option<&'a str>,
+    pub saved_playlists_link: Option<&'a str>,
+    pub collection_query: Option<&'a str>,
+    pub release_separator: Option<&'a str>,
+}
+
+impl Navigation<'_> {
+    /// Add supported navigation fields to a music source's describe reply.
+    pub fn apply(&self, params: &Value, descriptor: &mut Value) {
+        if params["roles"] == true {
+            for (role, id) in [
+                ("home", self.home),
+                ("albums", self.albums),
+                ("artists", self.artists),
+                ("playlists", self.playlists),
+                ("favorites", self.favorites),
+                ("discover", self.discover),
+            ] {
+                if let Some(id) = id {
+                    descriptor["roles"][role] = json!(id);
+                }
+            }
+            if self.playlists.is_some() && params["links"] == true {
+                if let Some(id) = self.playlists_detail {
+                    descriptor["playlists_detail"] = json!(id);
+                }
+                if let Some(id) = self.saved_playlists_link {
+                    descriptor["saved_playlists_link"] = json!(id);
+                }
+            }
+        }
+        if params["collection_query"] == true
+            && descriptor["search"] == true
+            && let Some(q) = self.collection_query
+        {
+            descriptor["collection_query"] = json!(q);
+        }
+        if params["release_separator"] == true
+            && let Some(separator) = self.release_separator
+        {
+            descriptor["release_separator"] = json!(separator);
+        }
+    }
+}
+
+#[derive(Default)]
 pub struct Page {
     items: Vec<Value>,
     sections: Vec<Value>,
@@ -117,6 +170,17 @@ pub fn form(id: &str, title: &str, fields: &[(&str, &str)], submit: &str) -> Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn navigation_respects_host_flags() {
+        let nav =
+            super::Navigation { favorites: Some("starred"), collection_query: Some("saved"), ..Default::default() };
+        let mut d = json!({"search":true});
+        nav.apply(&json!({}), &mut d);
+        assert_eq!(d, json!({"search":true}));
+        nav.apply(&json!({"roles":true,"collection_query":true}), &mut d);
+        assert_eq!(d, json!({"search":true,"roles":{"favorites":"starred"},"collection_query":"saved"}));
+    }
+
     #[test]
     fn navigation_never_occupies_a_result_slot() {
         let mut search = Page::default();

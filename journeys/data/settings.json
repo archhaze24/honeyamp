@@ -83,7 +83,7 @@
       "check": "Rapid repeats and reduced motion skip the transition. The last item opens the configuration file.",
       "keys": "j k · ↑ ↓ · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1240",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1241",
       "clips": [
         "settings-panel.gif",
         "settings-quick.gif"
@@ -207,7 +207,7 @@
       "check": "Arrow keys, `hjkl`, Tab and Shift+Tab cycle through options. Enter or a click saves the choice. Esc or a click outside cancels.",
       "keys": "Enter · → · l",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L892",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L893",
       "clips": [
         "settings-choice.gif"
       ]
@@ -263,7 +263,7 @@
       "check": "The comma shortcut also closes nested dialogs. Esc closes one level at a time.",
       "keys": "Esc · ⌘/Ctrl+,",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1240",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1241",
       "see": [
         "window"
       ],
@@ -301,7 +301,7 @@
         "language"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L536",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L542",
       "clips": [
         "settings-language.gif"
       ]
@@ -880,7 +880,7 @@
       "check": "There is no undo. Both buttons stay busy until the operation returns.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L560"
     },
     {
       "id": "S54",
@@ -1082,7 +1082,7 @@
       "check": "The bulk reset button appears only when at least one change qualifies.",
       "keys": "↑ ↓",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L560",
       "clips": [
         "settings-modified.gif",
         "settings-reset-one.gif"

@@ -51,10 +51,10 @@ fn bundled(id: &str) -> Option<&'static honeyamp_plugins::Manifest> {
 
 pub(super) fn release_name(id: &str, installed: &[Installed]) -> (String, bool) {
     if let Some(plugin) = installed.iter().find(|p| p.manifest.id == id) {
-        return (plugin.manifest.name.clone(), true);
+        return (plugin.manifest.translated_name(honeyamp_i18n::locale()).to_owned(), true);
     }
     if let Some(manifest) = bundled(id) {
-        return (manifest.name.clone(), true);
+        return (manifest.translated_name(honeyamp_i18n::locale()).to_owned(), true);
     }
     // Signed catalog v1 has no display name. Keep the full ID in the subtitle.
     let slug = id.rsplit('.').next().unwrap_or(id);

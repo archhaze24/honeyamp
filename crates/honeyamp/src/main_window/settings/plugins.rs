@@ -582,7 +582,11 @@ impl MainWindow {
                 None
             };
             if let Some(reason) = reason {
-                view.error = Some(format!("{} · {} · {reason}", old.manifest.name, old.manifest.version));
+                view.error = Some(format!(
+                    "{} · {} · {reason}",
+                    old.manifest.translated_name(honeyamp_i18n::locale()),
+                    old.manifest.version
+                ));
                 cx.notify();
                 return;
             }

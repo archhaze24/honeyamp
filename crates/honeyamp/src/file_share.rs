@@ -1,7 +1,7 @@
 //! File clipboard actions and background preparation of audio copies and ZIPs.
 
 pub(crate) mod collection;
-pub(crate) mod yandex;
+pub(crate) mod remote;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -945,6 +945,7 @@ pub(crate) fn language_opacity(window: &mut gpui::Window, cx: &mut App) -> f32 {
 }
 
 pub(crate) fn refresh_language(cx: &mut App) {
+    crate::api::load_directory(cx);
     if let Some(tray) = &state(cx).tray {
         tray.refresh_language();
     }

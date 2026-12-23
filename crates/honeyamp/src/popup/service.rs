@@ -271,13 +271,18 @@ impl Service {
                 }
             });
             drop(described);
-            let mut more = matches!(descriptor, Some(Reply::Descriptor(d)) if d.search && d.collection_search);
+            let query = match descriptor {
+                Some(Reply::Descriptor(d)) => d.collection_query,
+                _ => None,
+            };
+            let mut more = query.is_some();
             let mut seen = HashSet::new();
             let mut cursor = None;
             while more {
                 let Ok(Some(job)) = this.update(cx, |this, cx| {
                     let service = this.current_service(cx)?;
-                    let req = Request::Search { query: "collection:".into(), cursor: cursor.take() };
+                    let req =
+                        Request::Search { query: query.clone().expect("collection query"), cursor: cursor.take() };
                     Some(request(&service.source, req, cx))
                 }) else {
                     return;

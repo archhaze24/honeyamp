@@ -447,12 +447,19 @@ For localized tabs and results, declare version `1.1.0` or later in the 1.x seri
 `params.locale` (for example, `"ru"`) for `describe`, `browse`, `detail`, `search` and `submit`.
 Older players that accept version 1.x omit this field. Use a default language in that case. Version `1.0.0` receives no locale.
 
+Use `honeyamp_plugin_sdk::source::Navigation::apply` with the request parameters and your `describe` reply to add supported navigation fields.
+To offer copying and saving MP3s, declare both music source and playback interfaces and add `"mp3_export_folder":"Orbit Music"` to the manifest. Use one folder name of up to 80 ASCII letters, digits, spaces, underscores or hyphens. The player writes files only when the listener requests a copy or save.
+
+For translated plugin names, actions and settings, add a top-level `translations` object to the manifest.
+For example, `"translations":{"fr":{"name":"Orbite","actions":{"login":"Connexion"},"settings":{"start":{"label":"Accueil","options":{"recent":"Récents"}}}}}` uses the existing action ID, setting ID and option value. Missing translations use the original text.
+
 Version `1.3.0` lets the player show navigation above the results. Check each request flag before returning the corresponding fields, including on cached pages.
 
 - When `describe` receives `params.links: true`, you can move secondary tabs into page links. On `browse` or `detail` with that flag, the page can include up to eight `links` such as `[{"id":"songs:42","title":"All tracks"}]`. Each link on the page needs a distinct ID. Selecting it calls `detail` with that ID. The same flag enables a page `heading` with a required `title` and optional `subtitle` and `artwork`.
 - On `search` with `params.links: true`, you can group results into sections. Give each link the title of its section to show **Show All** beside it. Selecting a link calls `detail` with its ID only. Include the query in that ID if you need it. Omit `categories` when returning links.
-- If `describe` receives `params.collection_search: true`, set `search` and `collection_search` to true to let the search popup list the user's saved items first. Handle the literal search query `collection:` and paginate with the usual cursor. Return saved artists, albums, playlists and tracks for the player to filter. Return an empty page when signed out.
-- If `describe` receives `params.artist_release: true`, set `artist_release` to true to open an album on its artist's page. Supply `artist_id` and `album_id` in the playing `stream`. The player joins them with a colon for `detail`, for example `artist:42:album:7`. Reserve a distinct pattern for these pairs or leave this feature off. Include the requested album in the first page so the player can select it.
+- With `params.roles: true`, map navigation roles to your tab IDs in `describe`, for example `"roles":{"home":"start","favorites":"stars","discover":"mixes"}`. These open with `g o`, `g f` and `g u`. The roles `albums`, `artists` and `playlists` connect the corresponding library shortcuts. With links enabled, set `saved_playlists_link` to the detail link ID for saved playlists to append them below your own playlist grid. Set `playlists_detail` if a detail link also opens that grid.
+- With `params.collection_query: true`, return `"search":true,"collection_query":"saved"` to load saved items in the search popup. Choose your own query string and handle it in `search`. Return paged items for local filtering or an empty page when signed out.
+- With `params.release_separator: true`, return `"release_separator":":"` to open an album on its artist's page. The player joins the stream's `artist_id` and `album_id` with your separator and calls `detail` with the result. Include the album on the first page so the player can select it.
 - On `search` with `params.categories: true`, you can return up to eight categories with distinct prefixes and the selected prefix, even for an empty result. For example, return `{"categories":[{"title":"Tracks","prefix":"track:"},{"title":"Albums","prefix":"album:"}],"selected_category":"track:","items":[]}`. Choosing Albums for `rain` sends `album:rain`. Switching back sends `track:rain`. Both start without a cursor. Keep navigation out of `items`.
 - On `detail` with `params.subject: true`, a page with a heading can also include a `subject`. Pass the item you opened, with the same ID as the request. Only tracks can be playable subjects. The first entry in its `actions` appears above the tracks. Right-click the heading to see all its actions.
 - With `params.explicit: true`, set `explicit` to true on tracks marked as explicit by the service. This version also accepts `prefetch_albums: true` on browse and detail pages to load album track lists in advance. On a home page that starts with a single station and has no further pages, supply a translated `recent_title` to show tracks played during this session below the station.
@@ -644,17 +651,35 @@ Add a `network` permission for each distinct host in `authorization`, `token_url
 
 #### Configuring a plugin for device sign-in
 
-For services that exchange a device code with `grant_type=device_code` and `code`,
-set `device_code_url` to the HTTPS endpoint that issues codes and `authorization` to
-the browser page where listeners enter the short code. Both URLs must share the token
-endpoint's host. Omit `port` and `client_id`, and set `"scope":""`. This flow uses
-the listener's own app registration and needs no callback. The player sends `client_id`,
-`device_name=honeyamp` and a UUID as `device_id`. Signing out or revoking approval resets the ID.
-The response must include a private `device_code` (1 to 4096 bytes) and a `user_code`
-(1 to 16 ASCII letters, digits or hyphens). The optional `interval` and `expires_in` fields
-are in seconds and default to 5 and 300 respectively.
+Set `account.device_code_url` to the HTTPS endpoint that issues codes and `authorization` to the page
+where listeners enter the short code. Both URLs must share the token endpoint's host. Omit `port`.
+Add `device_flow` inside `account`. Each form maps a player value on the left to the service's field name on the right.
 
-If each listener registers their own app, omit `client_id`. The player then adds **OAuth client**
+```json
+"device_flow": {
+  "request": {"client_id":"client_id","device_id":"device_id","device_name":"device_name"},
+  "poll": {"client_id":"client_id","grant_type":"grant_type","device_code":"code","client_secret":"client_secret"},
+  "grant": "device_code"
+}
+```
+
+The example sends the private device code as `code` and uses `device_code` as the grant type.
+The first request needs `client_id`. Polling also needs `device_code` and `grant_type`.
+Omit unused fields. For a nonempty scope include `"scope":"scope"` in `request`.
+The service returns `user_code` for display and `device_code` for polling.
+The optional `interval` and `expires_in` default to 5 and 300 seconds.
+
+Use `codes` or `tokens` inside `device_flow` to map response fields, for example
+`"codes":{"user_code":"pin"}` or `"tokens":{"access_token":"access"}`. Use `"error":"reason"` in `device_flow`
+if errors arrive in `reason`. For a custom refresh form, map `client_id`, `grant_type` and `refresh_token`
+in `refresh`. You can include `client_secret` and `scope`.
+
+If the service needs a challenge first, add
+`"preflight":{"path":"/challenge","request":{"client_id":"app"},"field":"nonce"}`
+to `device_flow` and `"challenge":"nonce"` to its `request` form. The player posts to the same host
+and forwards the returned value. The plugin never receives the private code or tokens.
+
+If listeners register their own apps, omit `account.client_id` but keep both form mappings. The player then adds **OAuth client**
 to the enabled plugin’s settings. The listener enters their app ID and, if required, its secret.
 Use `"scope":""` only if the service uses the permissions selected at registration.
 Keep secrets out of the manifest and ordinary text settings.
@@ -672,7 +697,7 @@ Call `account.request` with a path on `api_host`, for example `{"path":"/me"}` f
 `method` as `POST` or `PUT` with a JSON `body`. For a POST with form data, replace `body` with a `form` object
 whose values are strings, for example `{"method":"POST","path":"/likes","form":{"track-ids":"123"}}`.
 The player URL-encodes the fields. Read `status` and, on success, `text` (up to 512 KiB).
-When the player sends `params.cache_reads: true`, add `"cache_read":true` to a GET for reusable metadata such as a favorites list. The player can reuse the response in memory for one minute for the same account. Leave it off for playback URLs.
+When the player sends `params.cache_reads: true`, add `"cache_read":true` to a GET for reusable metadata such as a favorites list. The player can reuse the response in memory for one minute for the same account. Add `"cache_disk":true` alongside `cache_read` only for collection metadata safe to keep on disk for five minutes. Keep account details, searches and audio links off disk. Never cache playback URLs.
 Sign-out and disabling a plugin revoke local access. To revoke the service's grant, use its account settings.
 
 ### Updating a plugin with a saved account

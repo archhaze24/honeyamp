@@ -62,7 +62,7 @@
         "settings"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L560",
       "see": [
         "settings"
       ]
@@ -74,11 +74,11 @@
       "title": "Open the catalog",
       "trigger": "The user presses ] on Installed.",
       "state": "Installed plugins.",
-      "response": "The list changes immediately. The highlight moves to Catalog over 180 ms.",
+      "response": "The list changes immediately. Known packages use translated names. The highlight moves to Catalog over 180 ms.",
       "check": "An active search hides the tabs. After the user clears the query, [ goes back.",
       "keys": "]",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L790",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L791",
       "clips": [
         "settings-tabs.gif"
       ]
@@ -123,10 +123,10 @@
       "trigger": "The user searches settings by name, ID, author or source address.",
       "state": "Settings sections.",
       "response": "Matching packages, fields, sources and cached versions appear. The tabs disappear.",
-      "check": "Search hides source removal and file installation. Esc restores the previous page.",
+      "check": "Translated plugin names and options match. Esc restores the previous page.",
       "keys": "/",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L560",
       "clips": [
         "settings-plugin-search.gif"
       ]
@@ -178,7 +178,7 @@
       "check": "The Artist Pictures page opens the same setting. Esc preserves the permission.",
       "keys": "Enter · p",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L554",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L560",
       "clips": [
         "settings-permission.gif"
       ]
@@ -357,7 +357,7 @@
       "check": "Cancel returns to the list without installing anything.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L653"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L657"
     },
     {
       "id": "P21",
@@ -369,7 +369,7 @@
       "check": "A different source, the installed version or an older version causes an error. Moving to another row may discard the response.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L653",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L657",
       "clips": [
         "interrupt-package.gif"
       ]
@@ -384,7 +384,7 @@
       "check": "An open menu, dialog or busy player blocks drops. One file can wait during setup.",
       "keys": "Drag and drop",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L617",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L621",
       "clips": [
         "interrupt-drop.gif"
       ]
@@ -411,7 +411,7 @@
       "trigger": "The user presses j to scroll a long permission list.",
       "state": "Package review.",
       "response": "Each step scrolls 44 px to reveal more permissions and native code warnings.",
-      "check": "Vertical keys scroll overflowing text. Tab, h or l moves focus to the buttons.",
+      "check": "Check the package ID alongside the translated name. Tab, h or l moves focus to the buttons.",
       "keys": "↑ ↓ · j k · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903"
@@ -440,7 +440,7 @@
       "check": "Focus starts on Cancel. Space toggles the checkbox. From there, Tab reaches Cancel and another Tab reaches Install. Regular updates omit the checkbox.",
       "keys": "← from Cancel · Space or Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L307",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L314",
       "clips": [
         "settings-package.gif"
       ]
@@ -485,7 +485,7 @@
       "trigger": "The user presses Enter on an installed package.",
       "state": "Installed plugins.",
       "response": "The card appears over 180 ms with focus on Close. Available actions depend on package state.",
-      "check": "Esc or Close returns to the list. Viewing the card leaves permissions unchanged.",
+      "check": "Actions use the selected language when available. Esc or Close returns without changing permissions.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L160",
@@ -504,7 +504,7 @@
       "check": "Activating the control again collapses the section from its current height. Esc closes the card.",
       "keys": "Shift+Tab → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L334",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L341",
       "clips": [
         "settings-install.gif",
         "settings-technical.gif"
@@ -685,11 +685,11 @@
       "title": "Open the provider menu",
       "trigger": "The user presses Enter on a provider value.",
       "state": "Installed plugins.",
-      "response": "The menu opens over 180 ms and lists the default option and compatible enabled plugins.",
+      "response": "The menu opens over 180 ms with the default and compatible enabled plugins. Names follow the interface language.",
       "check": "A row requires an available interface or a saved choice. The player skips `honeyamp.playback`.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L334",
       "clips": [
         "settings-provider.gif"
       ]
@@ -705,7 +705,7 @@
       "check": "Esc cancels selection. Disabling the provider shows its status in the row.",
       "keys": "↑ ↓ → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L515",
       "see": [
         "service"
       ],
@@ -724,7 +724,7 @@
       "check": "Reset also works for an unavailable provider. The user reopens the menu to choose another.",
       "keys": "r",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L239",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L234",
       "see": [
         "library"
       ],
@@ -740,10 +740,10 @@
       "trigger": "The user selects a plugin name in the section list.",
       "state": "Settings sections.",
       "response": "Fields from the package description appear over 245 ms. The plugin's own settings remain available while disabled.",
-      "check": "The section stays hidden if the plugin has neither fields nor personal registration.",
+      "check": "The package supplies translated labels. Without fields or personal registration the section stays hidden.",
       "keys": "j · k",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L334",
       "clips": [
         "settings-plugin-field.gif"
       ]
@@ -758,7 +758,7 @@
       "check": "Saving may temporarily block further edits. The r key restores the default.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L339"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L334"
     },
     {
       "id": "P47",
@@ -767,10 +767,10 @@
       "trigger": "The user selects a value in a setting's menu.",
       "state": "Plugin settings.",
       "response": "The menu closes and the player checks the choice against the package's allowed values.",
-      "check": "Esc closes the menu without changes. A package change prevents the save.",
+      "check": "A translated choice saves its original value. Esc cancels. A package change prevents the save.",
       "keys": "↑ ↓ → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L494",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L500",
       "clips": [
         "settings-plugin-field.gif"
       ]
@@ -785,7 +785,7 @@
       "check": "The user corrects the number or presses Esc.",
       "keys": "Enter → Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L515"
     },
     {
       "id": "P49",
@@ -797,7 +797,7 @@
       "check": "Esc cancels input. The r key removes the override and restores the default.",
       "keys": "Enter → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L509"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L515"
     },
     {
       "id": "P50",
@@ -857,7 +857,7 @@
       "trigger": "The user selects the connected plugin's sign-in command in the palette.",
       "state": "Command palette.",
       "response": "The player checks the session. Unavailable storage shows an error. Otherwise a registration form, browser or code dialog opens.",
-      "check": "For device codes, Enter copies the code and another Enter opens the browser. Esc cancels the code request.",
+      "check": "Enter copies the code, then opens the browser. Esc cancels. If the device flow is missing, update the plugin.",
       "keys": "Enter",
       "commands": [
         "plugin"
@@ -917,7 +917,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L852",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L843",
       "clips": [
         "settings-plugin-action.gif"
       ]
@@ -937,7 +937,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L438",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L441",
       "see": [
         "library"
       ]
@@ -956,7 +956,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L828",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L819",
       "see": [
         "service"
       ]
@@ -975,7 +975,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L467"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L470"
     },
     {
       "id": "P61",
@@ -990,7 +990,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L467"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L470"
     },
     {
       "id": "P62",

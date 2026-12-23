@@ -3,22 +3,6 @@ use serde_json::{Value, json};
 
 const TTL: u64 = 300;
 
-// Keep account details, searches, radio and stream resolution off disk.
-pub(super) fn collection(path: &str) -> bool {
-    let route = path.split('?').next().unwrap_or_default();
-    let parts: Vec<_> = route.split('/').collect();
-    matches!(
-        parts.as_slice(),
-        ["", "users", _, "likes", "tracks" | "albums" | "artists" | "playlists"]
-            | ["", "users", _, "playlists", _]
-            | ["", "tracks" | "albums" | "artists"]
-            | ["", "tracks" | "albums" | "artists", _]
-            | ["", "albums", _, "with-tracks"]
-            | ["", "artists", _, "tracks" | "direct-albums" | "brief-info"]
-    ) && !route.contains(['%', '\\'])
-        && !parts.contains(&"..")
-}
-
 // The generation lives in the same bounded store as its pages. If it is evicted,
 // a new generation makes every orphaned page unreachable.
 pub(super) struct Pages {
@@ -81,13 +65,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn persist_only_collection_metadata() {
-        for path in ["/account/status", "/tracks/1/download-info", "/rotor/stations", "/users/1/likes/.."] {
-            assert!(!collection(path));
-        }
-        for path in ["/users/1/likes/tracks?page=1", "/users/1/playlists/list", "/tracks?track-ids=1,2"] {
-            assert!(collection(path));
-        }
+    fn disk_reads_and_writes_are_opt_in_for_each_request() {
+        use super::super::{ACCOUNTS, admit, lookup, remember};
+        use std::sync::{Arc, Mutex};
+
+        let root = tempfile::tempdir().unwrap();
+        let key = "metadata-opt-in";
+        let path = "/catalog/records";
+        let reply = json!({"status":200,"text":"records"});
+        let pages = Arc::new(Mutex::new(Pages::new(Store::metadata(root.path()), key)));
+        ACCOUNTS.lock().unwrap().entry(key.into()).or_default().pages = Some(pages.clone());
+        remember(key, 0, path, &reply, false);
+        assert!(pages.lock().unwrap().get(path, crate::net::unix_now()).is_none());
+        remember(key, 0, path, &reply, true);
+        ACCOUNTS.lock().unwrap().get_mut(key).unwrap().reads.clear();
+        drop(admit(key, path, true, false, false, &|| true).unwrap());
+        assert_eq!(lookup(key, path), None);
+        drop(admit(key, path, true, true, false, &|| true).unwrap());
+        assert_eq!(lookup(key, path), Some(reply));
+        ACCOUNTS.lock().unwrap().remove(key);
     }
 
     #[test]
@@ -95,11 +91,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let open = |account| Pages::new(Store::metadata(root.path()), account);
         let reply = json!({"status":200,"text":"tracks"});
-        let path = "/users/1/likes/tracks?page=1";
+        let path = "/catalog/records?page=1";
         open("a").put(path, &reply, 100);
         assert_eq!(open("a").get(path, 399), Some((reply, 400)));
         assert_eq!(open("b").get(path, 101), None);
-        assert_eq!(open("a").get("/users/1/likes/tracks?page=2", 101), None);
+        assert_eq!(open("a").get("/catalog/records?page=2", 101), None);
         assert_eq!(open("a").get(path, 400), None);
         assert_eq!(open("a").get(path, 99), None);
         open("a").invalidate();

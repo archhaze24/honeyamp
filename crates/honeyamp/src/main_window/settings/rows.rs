@@ -1,10 +1,10 @@
 //! A single list drives the sidebar, search, modified settings and keyboard order.
 
-use std::{cell::Cell, path::PathBuf, rc::Rc};
+use std::{cell::Cell, collections::BTreeMap, path::PathBuf, rc::Rc};
 
 use gpui::{Bounds, Pixels, SharedString};
 use honeyamp_core::config::{Config, Preference, PreferenceKind, SettingValue};
-use honeyamp_i18n::{Language, lookup, tr};
+use honeyamp_i18n::{Language, locale, lookup, tr};
 use honeyamp_plugins::{PathPicker, SettingKind, registry::Installed};
 use serde_json::Value;
 
@@ -97,6 +97,7 @@ pub(super) struct Field {
     pub default: SettingValue,
     unavailable_pin: bool,
     pub bounds: Rc<Cell<Bounds<Pixels>>>,
+    option_labels: BTreeMap<String, String>,
     search: String,
 }
 
@@ -120,6 +121,7 @@ impl Field {
             default,
             search: String::new(),
             unavailable_pin: false,
+            option_labels: BTreeMap::new(),
             bounds: Rc::default(),
         };
         field.translate();
@@ -186,14 +188,7 @@ impl Field {
     }
 
     fn option_label(&self, raw: &str) -> String {
-        if self.key == "plugin:honeyamp.yandex-music:start" {
-            match raw {
-                "home" => return tr("plugins-home").into(),
-                "library-albums" => return honeyamp_i18n::view_name("Albums").into(),
-                _ => {}
-            }
-        }
-        self.item.label(raw)
+        self.option_labels.get(raw).cloned().unwrap_or_else(|| self.item.label(raw))
     }
 }
 
@@ -313,7 +308,7 @@ impl Rows {
         if let Some(id) = section.strip_prefix("plugin:")
             && let Some(p) = self.installed.iter().find(|p| p.manifest.id == id)
         {
-            return crate::api::display_name(id, &p.manifest.name).to_owned();
+            return p.manifest.translated_name(locale()).to_owned();
         }
         lookup(&format!("settings-section-{section}")).unwrap_or(section).to_owned()
     }
@@ -403,6 +398,7 @@ impl Rows {
                 kind: PreferenceKind::Choice(&[]),
                 value: SettingValue::Text(current.to_owned()),
                 default: SettingValue::Text(default.to_owned()),
+                option_labels: BTreeMap::new(),
                 bounds: Rc::default(),
             });
             self.routes.push((interface, providers));
@@ -413,7 +409,7 @@ impl Rows {
                 continue;
             }
             let category = format!("plugin:{}", p.manifest.id);
-            let plugin_name = crate::api::display_name(&p.manifest.id, &p.manifest.name);
+            let plugin_name = p.manifest.translated_name(locale());
             self.sections.push(category.clone());
             if personal {
                 self.fields.push(Field {
@@ -428,6 +424,7 @@ impl Rows {
                     kind: PreferenceKind::Text,
                     value: SettingValue::Text(String::new()),
                     default: SettingValue::Text(String::new()),
+                    option_labels: BTreeMap::new(),
                     bounds: Rc::default(),
                 });
             }
@@ -446,22 +443,27 @@ impl Rows {
                     _ => SettingValue::Text(v.as_str().unwrap_or_default().to_owned()),
                 };
                 let path = format!("{category}:{key}");
-                let (name, info) = if path == "plugin:honeyamp.yandex-music:start" {
-                    (tr("plugins-start"), tr("plugins-start-info"))
-                } else {
-                    (setting.label.as_str(), setting.description.as_str())
-                };
+                let text = p.manifest.translated_setting(locale(), key);
+                let name = text.and_then(|t| t.label.as_deref()).unwrap_or(&setting.label);
+                let info = text.and_then(|t| t.description.as_deref()).unwrap_or(&setting.description);
+                let option_labels = text.map(|t| t.options.clone()).unwrap_or_default();
+                let mut search = format!("{plugin_name} {path} {name} {info}");
+                for label in option_labels.values() {
+                    search.push(' ');
+                    search.push_str(label);
+                }
                 self.fields.push(Field {
                     item: Item::PluginSetting(i, j),
                     unavailable_pin: false,
                     category: category.clone(),
-                    search: format!("{plugin_name} {path} {name} {info}").to_lowercase(),
+                    search: search.to_lowercase(),
                     key: path,
                     name: name.to_owned().into(),
                     info: info.to_owned().into(),
                     kind,
                     value: convert(p.settings.get(key).unwrap_or(&setting.default)),
                     default: convert(&setting.default),
+                    option_labels,
                     bounds: Rc::default(),
                 });
             }
@@ -479,8 +481,12 @@ impl Rows {
 
     pub fn provider_name(&self, id: &str) -> String {
         let Some(p) = self.installed.iter().find(|p| p.manifest.id == id) else { return id.into() };
-        let name = crate::api::display_name(id, &p.manifest.name);
-        if self.installed.iter().any(|other| other.manifest.id != id && other.manifest.name == *name) {
+        let name = p.manifest.translated_name(locale());
+        if self
+            .installed
+            .iter()
+            .any(|other| other.manifest.id != id && other.manifest.translated_name(locale()) == name)
+        {
             format!("{name} ({id})")
         } else {
             name.to_owned()
@@ -597,9 +603,7 @@ impl Rows {
             for (index, entry) in self.installed.iter().enumerate() {
                 if !query.is_empty()
                     && !entry.manifest.name.to_lowercase().contains(&query)
-                    && !crate::api::display_name(&entry.manifest.id, &entry.manifest.name)
-                        .to_lowercase()
-                        .contains(&query)
+                    && !entry.manifest.translated_name(locale()).to_lowercase().contains(&query)
                     && !entry.manifest.id.contains(&query)
                     && !entry.manifest.author.as_ref().is_some_and(|name| name.to_lowercase().contains(&query))
                 {
@@ -626,9 +630,7 @@ impl Rows {
                             let id = &source.releases[j].id;
                             matches
                                 || id.contains(&query)
-                                || crate::api::display_name(id, &super::catalog::release_name(id, &self.installed).0)
-                                    .to_lowercase()
-                                    .contains(&query)
+                                || super::catalog::release_name(id, &self.installed).0.to_lowercase().contains(&query)
                         })
                         .map(|j| Item::Release(n, j)),
                 );
@@ -659,17 +661,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn yandex_start_screen_translates_labels_without_changing_provider_values() {
+    fn plugin_translations_keep_provider_values_and_support_search() {
         let mut rows = Rows::new(&Config::default(), [false; 2], Vec::new());
+        let manifest = serde_json::json!({
+            "id":"example","version":"1.0.0","name":"Example","runtime":"wasm","api":1,
+            "settings":{"order":{"label":"Order","description":"Choose order","default":"date",
+                "kind":{"type":"choice","options":["date","name","artist"]}}},
+            "translations":{(locale()):{"name":"Music box","settings":{"order":{
+                "label":"Sort by","description":"Choose the sorting field",
+                "options":{"date":"Recently added","name":"Title"}
+            }}}}
+        });
         rows.set_plugins(vec![Installed {
-            manifest: honeyamp_plugins::Manifest::parse(
-                br#"{
-                "id":"honeyamp.yandex-music","version":"1.0.0","name":"Yandex Music","runtime":"wasm","api":1,
-                "settings":{"start":{"label":"Start","description":"Choose a screen","default":"home",
-                    "kind":{"type":"choice","options":["home","library-albums"]}}}
-            }"#,
-            )
-            .unwrap(),
+            manifest: honeyamp_plugins::Manifest::parse(&serde_json::to_vec(&manifest).unwrap()).unwrap(),
             digest: [2; 32],
             enabled: true,
             source: "local".into(),
@@ -678,12 +682,17 @@ mod tests {
         }]);
         let item = Item::PluginSetting(0, 0);
         let field = rows.get(item).unwrap();
-        assert_eq!(field.name.as_ref(), tr("plugins-start"));
-        assert_eq!(field.display(&field.default), tr("plugins-home"));
-        assert_eq!(rows.option_label(item, "library-albums"), tr("app-albums"));
-        assert_eq!(rows.choices(item, &[]), ["home", "library-albums"]);
-        assert!(rows.visible("plugins", tr("plugins-start")).contains(&item));
-        assert_eq!(rows.option_label(item, "future"), "future");
+        assert_eq!(field.name.as_ref(), "Sort by");
+        assert_eq!(field.info.as_ref(), "Choose the sorting field");
+        assert_eq!(field.display(&field.default), "Recently added");
+        assert_eq!(rows.option_label(item, "name"), "Title");
+        assert_eq!(rows.choices(item, &[]), ["date", "name", "artist"]);
+        assert_eq!(rows.option_label(item, "artist"), "artist");
+        assert_eq!(rows.title("plugin:example"), "Music box");
+        assert_eq!(rows.provider_name("example"), "Music box");
+        for query in ["Music box", "Sort by", "sorting field", "Recently added"] {
+            assert!(rows.visible("plugins", query).contains(&item));
+        }
     }
 
     #[test]

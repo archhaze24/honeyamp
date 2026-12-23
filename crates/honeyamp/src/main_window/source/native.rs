@@ -233,8 +233,9 @@ impl Location {
     fn group_playlists(&mut self, descriptor: &Descriptor) {
         use honeyamp_plugins::source::Section;
         let page = &mut self.page;
-        let owned = matches!(&self.request, Request::Browse {tab,..} if tab == "library-owned")
-            || matches!(&self.request,Request::Detail{id,..} if id == "tab:library-owned");
+        let Some(owned_id) = descriptor.roles.get("playlists") else { return };
+        let owned = matches!(&self.request, Request::Browse {tab,..} if tab == owned_id)
+            || matches!(&self.request,Request::Detail{id,..} if Some(id) == descriptor.playlists_detail.as_ref());
         if !owned
             || page.layout != Layout::Grid
             || !page.sections.is_empty()
@@ -242,8 +243,11 @@ impl Location {
         {
             return;
         }
-        let Some(tab) = descriptor.tabs.iter().find(|t| t.id == "library-owned") else { return };
-        let Some(index) = page.links.iter().position(|link| link.id == "tab:library-playlists") else { return };
+        let Some(tab) = descriptor.tabs.iter().find(|t| &t.id == owned_id) else { return };
+        let Some(index) = page.links.iter().position(|link| Some(&link.id) == descriptor.saved_playlists_link.as_ref())
+        else {
+            return;
+        };
         self.native.playlists = Some(Playlists { liked: page.links.remove(index), reading_liked: false });
         if !page.items.is_empty() {
             page.sections.push(Section {
@@ -1273,16 +1277,18 @@ mod tests {
     #[test]
     fn owned_and_liked_playlists_share_a_grid_page_but_not_pagination_tokens() {
         let mut descriptor = super::super::tests::browser().descriptor.unwrap();
-        descriptor.tabs.push(honeyamp_plugins::source::Tab { id: "library-owned".into(), title: "Мои".into() });
+        descriptor.roles.insert("playlists".into(), "mine".into());
+        descriptor.saved_playlists_link = Some("bookmarks".into());
+        descriptor.tabs.push(honeyamp_plugins::source::Tab { id: "mine".into(), title: "Мои".into() });
         let row = |id| json!({"kind":"playlist","id":id,"title":"Mix","open":true});
         let page = |id, cursor: Option<&str>| {
             serde_json::from_value(json!({
                 "items":[row(id)],"layout":"grid","next_cursor":cursor,
-                "links":[{"id":"tab:library-playlists","title":"Любимые"}]
+                "links":[{"id":"bookmarks","title":"Любимые"}]
             }))
             .unwrap()
         };
-        let request = Request::Browse { tab: "library-owned".into(), cursor: None };
+        let request = Request::Browse { tab: "mine".into(), cursor: None };
         let mut loc = Location { request, page: page("one", Some("2")), cursor: 0, native: View::default() };
         loc.group_playlists(&descriptor);
         assert!(loc.page.links.is_empty());

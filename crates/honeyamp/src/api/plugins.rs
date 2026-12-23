@@ -334,6 +334,7 @@ pub(super) fn answer(id: Value, method: String, input: Value, sender: SyncSender
 /// Cache discovery metadata only. Every invocation checks live grants in the registry.
 #[derive(Default)]
 struct Directory {
+    export_folders: BTreeMap<String, String>,
     loaded: bool,
     changes: rules::Changes,
     rules: Option<SourceId>,
@@ -382,6 +383,8 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     directory.batched.clear();
     directory.actions.clear();
     directory.names.clear();
+    directory.export_folders.clear();
+    let locale = honeyamp_i18n::locale();
     directory.sources.clear();
     directory.aliases.clear();
     directory.item_actions.clear();
@@ -392,7 +395,10 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     let previous_settings = std::mem::take(&mut directory.source_settings);
     for entry in list.iter().filter(|e| e.enabled) {
         let manifest = &entry.manifest;
-        directory.names.insert(manifest.id.clone(), manifest.name.clone());
+        directory.names.insert(manifest.id.clone(), manifest.translated_name(locale).to_owned());
+        if let Some(folder) = &manifest.mp3_export_folder {
+            directory.export_folders.insert(manifest.id.clone(), folder.clone());
+        }
         if selected.get(RULES) == Some(&manifest.id)
             && manifest.provides.get(RULES).is_some_and(|v| v.major == 1 && v.pre.is_empty())
         {
@@ -403,7 +409,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
             directory.batched.insert(manifest.id.clone());
         }
         if manifest.provides.get(source::SOURCE).is_some_and(|v| v.major == 1 && v.pre.is_empty()) {
-            directory.sources.insert(manifest.id.clone(), manifest.name.clone());
+            directory.sources.insert(manifest.id.clone(), manifest.translated_name(locale).to_owned());
             if selected.get(source::SOURCE) == Some(&manifest.id) {
                 directory.source = Some((manifest.id.clone(), entry.digest));
                 directory.source_settings.clone_from(&entry.settings);
@@ -416,7 +422,10 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
         }
         for (id, action) in &manifest.actions {
             if action.targets.contains(&honeyamp_plugins::manifest::ActionTarget::Item) {
-                directory.item_actions.insert((manifest.id.clone(), id.clone()), action.label.clone());
+                directory.item_actions.insert(
+                    (manifest.id.clone(), id.clone()),
+                    manifest.translated_action(locale, id, &action.label).to_owned(),
+                );
                 // The palette exposes a single toggle for these item actions.
                 if matches!(id.as_str(), "like" | "unlike") || selected.get(source::SOURCE) != Some(&manifest.id) {
                     continue;
@@ -427,8 +436,12 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
             }
             directory.actions.push((
                 format!("plugin {} {id}", manifest.id),
-                action.label.clone(),
-                action.description.clone(),
+                manifest.translated_action(locale, id, &action.label).to_owned(),
+                if locale != "en" && manifest.translations.get(locale).is_some_and(|t| t.actions.contains_key(id)) {
+                    String::new()
+                } else {
+                    action.description.clone()
+                },
             ));
         }
     }
@@ -500,31 +513,17 @@ pub(crate) fn stream_available(item: &honeyamp_core::net::playback::Remote, cx: 
         && cx.try_global::<Directory>().is_some_and(|d| d.approved.get(&item.provider) == Some(&item.digest))
 }
 
-pub(crate) fn display_name<'a>(id: &str, name: &'a str) -> &'a str {
-    if id == "honeyamp.yandex-music" && name == "Yandex Music" && honeyamp_i18n::locale() == "ru" {
-        "Яндекс Музыка"
-    } else {
-        name
+pub(crate) fn mp3_export_folder(source: &SourceId, cx: &App) -> Option<String> {
+    let directory = cx.try_global::<Directory>()?;
+    if !approved_source(source, cx) {
+        return None;
     }
-}
-
-pub(crate) fn action_label<'a>(id: &str, action: &str, label: &'a str) -> &'a str {
-    if id != "honeyamp.yandex-music" {
-        return label;
-    }
-    honeyamp_i18n::tr(match action {
-        "login" => "plugins-login",
-        "logout" => "plugins-logout",
-        "check" => "plugins-check",
-        "like" => "plugins-like",
-        "unlike" => "plugins-unlike",
-        _ => return label,
-    })
+    directory.export_folders.get(&source.0).cloned()
 }
 
 pub(crate) fn music_sources(cx: &App) -> BTreeMap<String, String> {
     let Some(directory) = cx.try_global::<Directory>() else { return BTreeMap::new() };
-    directory.sources.iter().map(|(id, name)| (id.clone(), display_name(id, name).to_owned())).collect()
+    directory.sources.clone()
 }
 
 impl Directory {
@@ -797,12 +796,12 @@ pub(crate) fn item_actions(source: &SourceId, cx: &App) -> Vec<(String, String)>
         .item_actions
         .iter()
         .filter(|((id, _), _)| id == &source.0)
-        .map(|((id, name), label)| (name.clone(), action_label(id, name, label).to_owned()))
+        .map(|((_, name), label)| (name.clone(), label.clone()))
         .collect()
 }
 
 pub(crate) fn plugin_name(id: &str, cx: &App) -> String {
-    display_name(id, cx.try_global::<Directory>().and_then(|d| d.names.get(id)).map_or(id, String::as_str)).to_owned()
+    cx.try_global::<Directory>().and_then(|d| d.names.get(id)).cloned().unwrap_or_else(|| id.to_owned())
 }
 
 pub(crate) fn plugin_aliases(cx: &App) -> BTreeMap<String, String> {
@@ -812,15 +811,7 @@ pub(crate) fn plugin_aliases(cx: &App) -> BTreeMap<String, String> {
 pub(crate) fn plugin_actions(cx: &App) -> Vec<(String, String, String)> {
     let Some(directory) = cx.try_global::<Directory>() else { return Vec::new() };
     let mut actions = directory.actions.clone();
-    for (line, label, description) in &mut actions {
-        if let Some(action @ ("login" | "logout" | "check")) = line.strip_prefix("plugin honeyamp.yandex-music ") {
-            *label = action_label("honeyamp.yandex-music", action, label).to_owned();
-            // The old logout description incorrectly promises to erase the app registration.
-            if action == "logout" || honeyamp_i18n::locale() != "en" {
-                description.clear();
-            }
-        }
-    }
+
     directory.background.label_running(&mut actions);
     actions
 }

@@ -1219,7 +1219,7 @@ mod tests {
         let mut palette = palette_for(text);
         let query = palette.source_query(text).unwrap();
         assert_eq!(query, "ya");
-        let sources = std::collections::BTreeMap::from([("music".into(), "Yandex Music".into())]);
+        let sources = std::collections::BTreeMap::from([("music".into(), "Yard Music".into())]);
         palette.list_sources(query, sources, None);
         assert_eq!(palette.take(text), Taken::Source(Some("music".into())));
         palette.list_sources("missing", Default::default(), None);

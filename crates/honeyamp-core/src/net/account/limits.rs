@@ -45,6 +45,7 @@ pub(super) fn admit<'a>(
     key: &'a str,
     path: &str,
     cache_read: bool,
+    cache_disk: bool,
     background: bool,
     allowed: &dyn Fn() -> bool,
 ) -> super::Result<Option<Permit<'a>>> {
@@ -69,9 +70,7 @@ pub(super) fn admit<'a>(
     if lookup(key, path).is_some() {
         return Ok(Some(permit));
     }
-    if pages::collection(path)
-        && let Some(pages) = pages(key)
-    {
+    if cache_disk && let Some(pages) = pages(key) {
         let mut pages = pages.lock().expect("account pages");
         let rev = revision(key);
         if let Some((reply, expires)) = pages.get(path, unix_now()) {
@@ -134,12 +133,10 @@ pub(super) fn lookup(key: &str, path: &str) -> Option<serde_json::Value> {
         .map(|(_, _, reply)| reply.clone())
 }
 
-pub(super) fn remember(key: &str, rev: u64, path: &str, reply: &serde_json::Value) {
+pub(super) fn remember(key: &str, rev: u64, path: &str, reply: &serde_json::Value, cache_disk: bool) {
     let now = unix_now();
     cache(key, rev, path, reply, now + 60);
-    if pages::collection(path)
-        && let Some(pages) = pages(key)
-    {
+    if cache_disk && let Some(pages) = pages(key) {
         let mut pages = pages.lock().expect("account pages");
         if revision(key) == rev {
             pages.put(path, reply, now);
@@ -182,19 +179,19 @@ mod tests {
     #[test]
     fn foreground_reuses_inflight_reply_and_playback_bypasses_the_queue() {
         let key = "inflight";
-        let path = "/users/1/likes/tracks";
-        let first = admit(key, path, true, true, &|| true).unwrap();
-        assert!(admit(key, "/tracks", true, true, &|| true).is_err());
-        assert!(admit(key, "/stream", false, false, &|| true).unwrap().is_none());
+        let path = "/my/songs";
+        let first = admit(key, path, true, false, true, &|| true).unwrap();
+        assert!(admit(key, "/tracks", true, false, true, &|| true).is_err());
+        assert!(admit(key, "/stream", false, false, false, &|| true).unwrap().is_none());
         let reply = serde_json::json!({"status":200,"text":"songs"});
         std::thread::scope(|scope| {
             let (started, ready) = std::sync::mpsc::channel();
             let next = scope.spawn(move || {
-                let _permit = admit(key, path, true, false, &|| started.send(()).is_ok()).unwrap();
+                let _permit = admit(key, path, true, false, false, &|| started.send(()).is_ok()).unwrap();
                 lookup(key, path)
             });
             ready.recv_timeout(Duration::from_secs(2)).unwrap();
-            remember(key, 0, path, &reply);
+            remember(key, 0, path, &reply, false);
             drop(first);
             assert_eq!(next.join().unwrap(), Some(reply));
         });
@@ -206,23 +203,23 @@ mod tests {
     fn speculative_reads_yield_between_misses_but_can_use_cached_pages() {
         let key = "spacing";
         let path = "/albums";
-        drop(admit(key, path, true, false, &|| true).unwrap());
-        assert!(admit(key, path, true, true, &|| true).is_err());
-        remember(key, 0, path, &serde_json::json!({"status":200,"text":"albums"}));
-        assert!(admit(key, path, true, true, &|| true).is_ok());
+        drop(admit(key, path, true, false, false, &|| true).unwrap());
+        assert!(admit(key, path, true, false, true, &|| true).is_err());
+        remember(key, 0, path, &serde_json::json!({"status":200,"text":"albums"}), false);
+        assert!(admit(key, path, true, false, true, &|| true).is_ok());
         defer(key, Duration::from_secs(30));
-        assert!(admit(key, "/tracks", true, false, &|| true).is_ok());
+        assert!(admit(key, "/tracks", true, false, false, &|| true).is_ok());
         assert_eq!(remaining(key), Some(30));
     }
 
     #[test]
     fn account_changes_discard_late_reads_and_cached_membership() {
         let reply = serde_json::json!({"status":200,"text":"songs"});
-        remember("music-test", 0, "/songs", &reply);
+        remember("music-test", 0, "/songs", &reply, false);
         assert_eq!(lookup("music-test", "/songs"), Some(reply.clone()));
         assert_eq!(lookup("other-test", "/songs"), None);
         changed("music-test");
-        remember("music-test", 0, "/songs", &reply);
+        remember("music-test", 0, "/songs", &reply, false);
         assert_eq!(lookup("music-test", "/songs"), None);
     }
 

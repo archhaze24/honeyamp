@@ -529,7 +529,6 @@ impl View<'_> {
                     let (name, details, action) = if let Item::Release(_, j) = item {
                         let release = &source.releases[j];
                         let (name, is_update) = super::catalog::release_name(&release.id, &state.rows.installed);
-                        let name = crate::api::display_name(&release.id, &name).to_owned();
                         let domain = honeyamp_core::net::plugin_http::domain(&release.url).unwrap_or_default();
                         (
                             format!("{name} · {}", release.version),
@@ -595,9 +594,11 @@ impl View<'_> {
                                     .flex_1()
                                     .min_w_0()
                                     .gap(px(3.0))
-                                    .child(bold().truncate().child(
-                                        crate::api::display_name(&entry.manifest.id, &entry.manifest.name).to_owned(),
-                                    ))
+                                    .child(
+                                        bold()
+                                            .truncate()
+                                            .child(entry.manifest.translated_name(honeyamp_i18n::locale()).to_owned()),
+                                    )
                                     .children(self.author(&entry.manifest, Some(index)))
                                     .child(small().truncate().child(format!(
                                         "{} · {} · {:?}",

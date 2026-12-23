@@ -106,7 +106,7 @@ impl Browser {
         loc.page.form.is_none()
             && (loc.page.sections.is_empty() || loc.grouped_playlists())
             && !loc.page.items.is_empty()
-            && (matches!(&loc.request, Request::Browse {tab, ..} if tab != "home")
+            && (matches!(&loc.request, Request::Browse {tab, ..} if self.descriptor.as_ref().and_then(|d| d.roles.get("home")) != Some(tab))
                 || matches!(loc.request, Request::Detail { .. }))
     }
 

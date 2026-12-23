@@ -15,11 +15,9 @@ use honeyamp_plugins::source::{Item, Kind, Reply, Request};
 use honeyamp_ui::context_menu::MenuItem;
 use std::collections::{HashMap, HashSet};
 
-const YANDEX: &str = "honeyamp.yandex-music";
-
 #[derive(Clone)]
 enum Selection {
-    Catalog(api::SourceId, String),
+    Catalog(String),
     Playlist(Arc<Playlist>),
 }
 
@@ -36,32 +34,39 @@ enum Row {
 }
 
 pub(crate) fn catalog(source: &api::SourceId, item: &Item, cx: &App) -> Vec<MenuItem> {
-    if source.0 != YANDEX || !api::approved_source(source, cx) {
-        return vec![];
-    }
     Batch {
         title: item.title.clone(),
         playlist: item.kind == Kind::Playlist,
-        selection: Selection::Catalog(source.clone(), item.id.clone()),
+        selection: Selection::Catalog(item.id.clone()),
     }
-    .actions(true, cx)
+    .actions(Some(source.clone()), cx)
 }
 
 pub(crate) fn playlist(list: &Playlist, cx: &App) -> Vec<MenuItem> {
-    let mut remote = false;
-    for entry in &list.entries {
-        match &entry.track {
-            PlaylistTrack::Local(_) => {}
-            PlaylistTrack::Provider { provider, .. } if provider == YANDEX => remote = true,
-            PlaylistTrack::Stream(t) if t.provider == YANDEX => remote = true,
-            _ => return vec![],
-        }
-    }
-    if remote && api::selected_source(cx).is_none_or(|s| s.0 != YANDEX || !api::approved_source(&s, cx)) {
-        return vec![];
-    }
+    let tracks = list.entries.iter().map(|e| &e.track);
+    let Ok(source) = playlist_source(tracks, api::selected_source(cx)) else { return vec![] };
     Batch { title: list.summary.name.clone(), playlist: true, selection: Selection::Playlist(Arc::new(list.clone())) }
-        .actions(remote, cx)
+        .actions(source, cx)
+}
+
+// A bare provider reference resolves against the selected package. A saved stream pins its own digest.
+fn playlist_source<'a>(
+    tracks: impl Iterator<Item = &'a PlaylistTrack>,
+    selected: Option<api::SourceId>,
+) -> io::Result<Option<api::SourceId>> {
+    let mut remote = false;
+    for track in tracks {
+        let (provider, digest) = match track {
+            PlaylistTrack::Local(_) => continue,
+            PlaylistTrack::Provider { provider, .. } => (provider, None),
+            PlaylistTrack::Stream(t) => (&t.provider, Some(t.digest)),
+        };
+        if selected.as_ref().is_none_or(|(id, hash)| provider != id || digest.is_some_and(|d| d != *hash)) {
+            return Err(failed());
+        }
+        remote = true;
+    }
+    Ok(if remote { selected } else { None })
 }
 
 fn failed() -> io::Error {
@@ -69,16 +74,19 @@ fn failed() -> io::Error {
 }
 
 impl Batch {
-    fn actions(self, remote: bool, cx: &App) -> Vec<MenuItem> {
+    fn actions(self, source: Option<api::SourceId>, cx: &App) -> Vec<MenuItem> {
         let copy = if self.playlist { "playlist-zip" } else { "app-album-zip" };
-        if remote {
-            yandex::menu(copy, move |root, w, cx| self.clone().start(root, w, cx), cx)
+        if let Some(source) = source {
+            if api::mp3_export_folder(&source, cx).is_none() {
+                return vec![];
+            }
+            remote::menu(copy, move |root, w, cx| self.clone().start(Some(source.clone()), root, w, cx), cx)
         } else {
-            vec![MenuItem::new(tr(copy), None, move |w, cx| self.clone().start(None, w, cx))]
+            vec![MenuItem::new(tr(copy), None, move |w, cx| self.clone().start(None, None, w, cx))]
         }
     }
 
-    fn start(self, root: Option<PathBuf>, w: &Window, cx: &mut App) {
+    fn start(self, source: Option<api::SourceId>, root: Option<PathBuf>, w: &Window, cx: &mut App) {
         let owner = w.window_handle();
         let cancel = Arc::new(AtomicBool::new(false));
         cx.global_mut::<FileShare>().item = None;
@@ -86,11 +94,8 @@ impl Batch {
         #[cfg(not(target_os = "linux"))]
         let generation = clipboard::generation();
         let online = setup::plugin_network(cx);
-        let source = match &self.selection {
-            Selection::Catalog(source, _) => Some(source.clone()),
-            Selection::Playlist(_) => api::selected_source(cx),
-        };
-        let mut job = Job { id, cancel, root, source, online, changed: false, skipped: 0 };
+        let require_selected = matches!(self.selection, Selection::Playlist(_));
+        let mut job = Job { id, cancel, root, source, require_selected, online, changed: false, skipped: 0 };
         cx.spawn(async move |cx| {
             let result = job.run(self, cx).await;
             cx.update(|cx| {
@@ -109,7 +114,7 @@ impl Batch {
                 }
                 let recipient = cx.global::<FileShare>().owner.unwrap_or(owner);
                 match result {
-                    Ok(None) => notice(recipient, ToastText::Note(summary(tr("yandex-saved")).into()), cx),
+                    Ok(None) => notice(recipient, ToastText::Note(summary(tr("source-export-saved")).into()), cx),
                     Ok(Some(file)) => {
                         #[cfg(not(target_os = "linux"))]
                         let mut file = file;
@@ -139,6 +144,7 @@ struct Job {
     cancel: Arc<AtomicBool>,
     root: Option<PathBuf>,
     source: Option<api::SourceId>,
+    require_selected: bool,
     online: setup::Online,
     changed: bool,
     skipped: usize,
@@ -150,31 +156,33 @@ fn rescan(cx: &mut App) -> bool {
 }
 
 impl Job {
-    fn check(&self, cx: &App) -> io::Result<()> {
+    fn check(&self, cx: &App) -> io::Result<Option<String>> {
         if self.cancel.load(Ordering::Acquire)
             || !is_working(self.id, cx)
             || self.root.as_ref().is_some_and(|p| !app::state(cx).config.library.roots.contains(p))
         {
             return Err(failed());
         }
-        Ok(())
+        let Some(source) = &self.source else { return Ok(None) };
+        if !self.online.allowed() || (self.require_selected && api::selected_source(cx).as_ref() != Some(source)) {
+            return Err(failed());
+        }
+        api::mp3_export_folder(source, cx).map(Some).ok_or_else(failed)
     }
 
     async fn rows(&mut self, selection: Selection, cx: &mut AsyncApp) -> io::Result<Vec<Row>> {
         let mut rows = Vec::new();
         match selection {
-            Selection::Catalog(source, id) => {
+            Selection::Catalog(id) => {
+                let source = self.source.as_ref().ok_or_else(failed)?;
                 let mut seen = HashSet::new();
                 let mut cursor = None;
                 loop {
                     let request = Request::Detail { id: id.clone(), cursor };
                     let fetch = cx.update(|cx| {
                         self.check(cx)?;
-                        if !self.online.allowed() || !api::approved_source(&source, cx) {
-                            return Err(failed());
-                        }
                         let task = api::source_job(source.clone(), request, None, cx);
-                        Ok(cx.background_spawn(async move { task() }))
+                        Ok::<_, io::Error>(cx.background_spawn(async move { task() }))
                     })?;
                     let Reply::Page(page) = fetch.await.map_err(|_| failed())? else { return Err(failed()) };
                     for row in page.items.into_iter().filter(|row| row.kind == Kind::Track) {
@@ -215,26 +223,23 @@ impl Job {
     }
 
     async fn run(&mut self, batch: Batch, cx: &mut AsyncApp) -> io::Result<Option<FileToShare>> {
+        cx.update(|cx| self.check(cx))?;
         let rows = self.rows(batch.selection, cx).await?;
         let cache = cx.update(|cx| player::with(cx, |p, _| p.media_cache()));
         let mut saved = Vec::new();
         let mut known = HashMap::<String, PathBuf>::new();
         let root = self.root.clone();
         let title = batch.title.clone();
-        let mut output = cx.background_spawn(async move { Output::new(root, &title, batch.playlist) }).await?;
+        let folder = cx.update(|cx| self.check(cx))?;
+        let mut output =
+            cx.background_spawn(async move { Output::new(root, folder.as_deref(), &title, batch.playlist) }).await?;
         let total = rows.len();
         for (index, row) in rows.into_iter().enumerate() {
             cx.update(|cx| {
                 self.check(cx)?;
-                if matches!(row, Row::Remote(..))
-                    && (!self.online.allowed()
-                        || self.source.as_ref().is_none_or(|s| s.0 != YANDEX || !api::approved_source(s, cx)))
-                {
-                    return Err(failed());
-                }
                 cx.global_mut::<FileShare>().message =
                     Some(Message::Working(format!("{}  {} / {total}", tr("collection-preparing"), index + 1).into()));
-                Ok(())
+                Ok::<_, io::Error>(())
             })?;
             if self.root.is_some()
                 && let Row::Remote(id, _) = &row
@@ -279,7 +284,7 @@ impl Job {
                                 Err(e) => return Err(e),
                             };
                             let t = transfer.track();
-                            let name = yandex::filename(&t.artist, &t.album, &t.title, t.number, t.disc, &t.id);
+                            let name = remote::filename(&t.artist, &t.album, &t.title, t.number, t.disc, &t.id);
                             match &mut output {
                                 Output::Library(base) => {
                                     if !base.symlink_metadata()?.is_dir() || base.canonicalize()? != *base {
@@ -290,7 +295,7 @@ impl Job {
                                         Ok(meta) if meta.is_file() && meta.len() > 0 => {}
                                         Ok(_) => return Err(failed()),
                                         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                                            yandex::save(base, &name, |out| transfer.write(out), &cancel)?
+                                            remote::save(base, &name, |out| transfer.write(out), &cancel)?
                                         }
                                         Err(e) => return Err(e),
                                     }
@@ -350,9 +355,9 @@ enum Output {
     Zip { archive: Box<CollectionZip>, path: PathBuf, dir: TempDir },
 }
 impl Output {
-    fn new(root: Option<PathBuf>, title: &str, playlist: bool) -> io::Result<Self> {
+    fn new(root: Option<PathBuf>, folder: Option<&str>, title: &str, playlist: bool) -> io::Result<Self> {
         if let Some(root) = root {
-            return yandex::library_folder(&root).map(Self::Library);
+            return remote::library_folder(&root, folder.ok_or_else(failed)?).map(Self::Library);
         }
         let base = archive_dir().ok_or_else(failed)?;
         fs::create_dir_all(&base)?;
@@ -444,6 +449,30 @@ fn save_playlist(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playlist_export_pins_one_package_and_keeps_local_copies_independent() {
+        use honeyamp_core::net::playback::Remote;
+        let local = PlaylistTrack::Local(honeyamp_core::library::TrackKey::from_names("Band", "Album", 1, None, "A"));
+        let reference = PlaylistTrack::Provider { provider: "music".into(), id: "two".into() };
+        let metadata =
+            serde_json::json!({"title":"Song","artist":"Sky","album":"Night","duration_ms":1000,"extension":"mp3"});
+        let stream = PlaylistTrack::Stream(Arc::new(Remote::from_metadata(
+            "music".into(),
+            [1; 32],
+            "three".into(),
+            serde_json::from_value(metadata).unwrap(),
+        )));
+        let selected = Some(("music".to_owned(), [1; 32]));
+        assert_eq!(playlist_source([&local].into_iter(), selected.clone()).unwrap(), None);
+        assert!(playlist_source([&reference].into_iter(), None).is_err());
+        let mixed = [&local, &reference, &stream];
+        assert_eq!(playlist_source(mixed.into_iter(), selected.clone()).unwrap(), selected);
+        assert!(playlist_source(mixed.into_iter(), Some(("music".into(), [2; 32]))).is_err());
+        let other = PlaylistTrack::Provider { provider: "other".into(), id: "two".into() };
+        assert!(playlist_source([&stream, &other].into_iter(), selected).is_err());
+    }
+
     #[test]
     fn playlist_import_keeps_repeats_and_never_replaces_an_existing_list() {
         let mut store = honeyamp_core::store::UserStore::open(":memory:").unwrap();

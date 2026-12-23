@@ -628,7 +628,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Copy a playlist as ZIP\n\nOpen the cover menu with M or right-click and choose Copy playlist as ZIP.\n\n**Response** The ZIP contains numbered audio files and Playlist.m3u8 in playlist order.\n\n[[playlists#L46|L46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L50)"
+      "text": "### Copy a playlist as ZIP\n\nOpen the cover menu with M or right-click and choose Copy playlist as ZIP.\n\n**Response** The ZIP contains numbered audio files and Playlist.m3u8 in playlist order.\n\n[[playlists#L46|L46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L45)"
     }
   ],
   "edges": [

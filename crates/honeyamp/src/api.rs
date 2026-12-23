@@ -7,10 +7,10 @@ pub(crate) use plugins::invalidate_collection;
 pub(crate) use plugins::notifications::stream_event;
 pub(crate) use plugins::radio::{retry_radio, start_radio_job};
 pub(crate) use plugins::{
-    PluginInput, SourceId, action_label, active_library, background_chip, browse_local, cached_playlist_tracks,
-    context_action, context_actions, directory_update, display_name, intercept_transport, item_actions,
-    library_changed, library_revision, load_directory, music_sources, playlist_preview, playlists_changed,
-    plugin_action, plugin_actions, plugin_aliases, plugin_focus, plugin_name, rule_job, rule_provider, select_source,
+    PluginInput, SourceId, active_library, background_chip, browse_local, cached_playlist_tracks, context_action,
+    context_actions, directory_update, intercept_transport, item_actions, library_changed, library_revision,
+    load_directory, mp3_export_folder, music_sources, playlist_preview, playlists_changed, plugin_action,
+    plugin_actions, plugin_aliases, plugin_focus, plugin_name, rule_job, rule_provider, select_source,
     select_source_then, selected_source, set_directory, source_job, source_login, stop_plugins, stream_like,
     stream_like_actions, subject_action, supports_likes, supports_playing_like,
 };
