@@ -234,7 +234,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** gq locates the playing row. Ctrl+L focuses the queue. The device queue uses the same album blocks and playlist rows. Its order is controlled by the device.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r02-a-6-Q07",
@@ -382,7 +382,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** gq locates the playing row. Ctrl+L focuses the queue. The device queue uses the same album blocks and playlist rows. Its order is controlled by the device.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r03-a-6-Q15",
@@ -442,7 +442,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** gq locates the playing row. Ctrl+L focuses the queue. The device queue uses the same album blocks and playlist rows. Its order is controlled by the device.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "area-04",
@@ -490,7 +490,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** gq locates the playing row. Ctrl+L focuses the queue. The device queue uses the same album blocks and playlist rows. Its order is controlled by the device.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r04-a-2-Q09",
@@ -590,7 +590,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** gq locates the playing row. Ctrl+L focuses the queue. The device queue uses the same album blocks and playlist rows. Its order is controlled by the device.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "area-05",
@@ -698,7 +698,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** gq locates the playing row. Ctrl+L focuses the queue. The device queue uses the same album blocks and playlist rows. Its order is controlled by the device.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Focus the queue\n\n`gq · Ctrl+L`\n\nThe user presses gq or Ctrl+L.\n\n**Response** Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif) · [[queue#Q04|Q04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [[routes#Route 02|↗02]] · [[routes#Route 03|↗03]] · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r05-b-0-L44",

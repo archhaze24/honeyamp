@@ -70,9 +70,9 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Event** The user presses gq or Ctrl+L.
 
-**Response** gq locates the playing row. Ctrl+L focuses the queue. The device queue uses the same album blocks and playlist rows. Its order is controlled by the device.
+**Response** Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.
 
-**Check** Esc clears marks first, then returns to the grid.
+**Check** When the device adds songs after an album, earlier tracks keep their numbers. Esc clears marks first, then returns to the grid.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967) · [focus](commands.md#focus) · [goto-queue](commands.md#goto-queue) · [Route 02](routes.md#route-02) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04) · [Route 05](routes.md#route-05)
 

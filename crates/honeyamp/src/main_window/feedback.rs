@@ -430,6 +430,7 @@ pub(crate) struct Watched {
 /// A key that waits for its toast.
 #[derive(Clone, Copy, Debug)]
 struct Armed {
+    device: bool,
     topic: Topic,
     at: Instant,
     /// Whether a toast has answered it yet.
@@ -459,8 +460,15 @@ impl Feedback {
             return topic.message(&self.state.clone().unwrap_or_default());
         }
         self.armed.retain(|armed| armed.topic != topic);
-        self.armed.push(Armed { topic, at: now, told: false });
+        self.armed.push(Armed { topic, at: now, told: false, device: false });
         None
+    }
+
+    // A remote device often takes longer than ANSWER_WAIT. Its previous
+    // volume or playback mode does not acknowledge the command.
+    pub(super) fn arm_device(&mut self, topic: Topic, now: Instant) {
+        self.armed.retain(|armed| armed.topic != topic);
+        self.armed.push(Armed { topic, at: now, told: true, device: true });
     }
 
     /// The player published `state` at `now`. Returns the toast of the latest key
@@ -468,8 +476,13 @@ impl Feedback {
     pub(crate) fn observe(&mut self, state: Watched, now: Instant) -> Option<ToastText> {
         self.forget_old(now);
         let old = self.state.replace(state.clone())?;
-        let armed = self.armed.iter_mut().rev().find(|armed| armed.topic.changed(&old, &state))?;
-        armed.told = true;
+        let index = self.armed.iter().rposition(|armed| armed.topic.changed(&old, &state))?;
+        let armed = self.armed[index];
+        if armed.device {
+            self.armed.remove(index);
+        } else {
+            self.armed[index].told = true;
+        }
         armed.topic.message(&state)
     }
 
@@ -492,7 +505,7 @@ impl Feedback {
     }
 
     fn forget_old(&mut self, now: Instant) {
-        self.armed.retain(|armed| now < armed.at + ARMED_FOR);
+        self.armed.retain(|armed| now < armed.at + if armed.device { Duration::from_secs(6) } else { ARMED_FOR });
     }
 }
 
@@ -548,6 +561,19 @@ mod tests {
         // Answered: the wait ends without a second toast.
         assert_eq!(feedback.tick(start + ms(300)), None);
         assert_eq!(feedback.next_tick(), None);
+    }
+
+    #[test]
+    fn device_waits_for_the_actual_volume_and_answers_once() {
+        let start = Instant::now();
+        let mut feedback = Feedback::default();
+        feedback.observe(Watched { volume: 100, ..state() }, start);
+        feedback.arm_device(Topic::Volume, start);
+        assert_eq!(feedback.next_tick(), None);
+        assert_eq!(feedback.tick(start + ANSWER_WAIT), None);
+        let reply = feedback.observe(Watched { volume: 12, ..state() }, start + ms(1500));
+        assert_eq!(text(reply).as_deref(), Some("Volume 12%"));
+        assert_eq!(feedback.observe(Watched { volume: 20, ..state() }, start + ms(2000)), None);
     }
 
     #[test]

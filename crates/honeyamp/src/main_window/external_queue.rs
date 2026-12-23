@@ -77,12 +77,10 @@ fn reconcile(queue: &mut DeviceQueue, source: &SourceId, state: &external::Snaps
             .filter(|(i, _)| list.rows[*i..].iter().zip(&report).all(|(item, track)| item.id == track.id))
             .min_by_key(|(i, _)| i.abs_diff(list.index))
             .map(|(i, _)| i);
-        if let Some(index) = index
-            && list.rows.len() - index >= report.len()
-        {
+        if let Some(index) = index {
             list.index = index;
             let context = list.context.clone().map(Arc::new);
-            let tracks = list
+            let mut tracks: Vec<_> = list
                 .rows
                 .iter()
                 .enumerate()
@@ -113,8 +111,14 @@ fn reconcile(queue: &mut DeviceQueue, source: &SourceId, state: &external::Snaps
                     Arc::new(remote)
                 })
                 .collect();
-            queue.view = QueueView::for_device(tracks, index, context.map(|c| c.name.clone()));
-            return true;
+            // A device can append recommendations after the last album track.
+            // Keep the played rows and their release numbers in that case.
+            let extra = report.into_iter().skip(list.rows.len() - index);
+            let complete = extra.len() == 0;
+            tracks.extend(extra.map(Arc::new));
+            let name = context.filter(|_| complete).map(|c| c.name.clone());
+            queue.view = QueueView::for_device(tracks, index, name);
+            return complete;
         }
     }
     // Shuffle can invalidate the order while the tracks still belong to the same release.
@@ -206,7 +210,7 @@ impl MainWindow {
             && let Some(remote) = row.remote.clone()
         {
             let source = (remote.provider.clone(), remote.digest);
-            let selection = queue.selection.as_ref().map(|s| {
+            let selection = queue.selection.as_ref().and_then(|s| {
                 let mut selection = s.clone();
                 selection.index = queue
                     .view
@@ -215,7 +219,7 @@ impl MainWindow {
                     .flat_map(|b| &b.tracks)
                     .position(|r| r.entry == row.entry)
                     .unwrap_or(s.index);
-                selection
+                (selection.index < selection.rows.len()).then_some(selection)
             });
             cx.defer(move |cx| {
                 if external::provider(cx).is_some_and(|(active, _)| *active == source) {
@@ -265,6 +269,25 @@ mod tests {
             let numbers: Vec<_> = queue.view.albums.iter().flat_map(|a| &a.tracks).map(|t| t.number).collect();
             assert_eq!(numbers, [Some(3), Some(4), Some(5), None]);
         }
+        state.upcoming.extend(
+            serde_json::from_value::<Vec<external::Upcoming>>(json!([
+                {"id":"d","title":"D","artist":"Band","album":"Album","duration_ms":1000},
+                {"id":"e","title":"E","artist":"Other","album":"Radio","duration_ms":1000}
+            ]))
+            .unwrap(),
+        );
+        assert!(!reconcile(&mut queue, &source, &state));
+        assert_eq!(queue.view.track_count, 5);
+        state.id = Some("c".into());
+        state.number = None;
+        state.upcoming.remove(0);
+        assert!(!reconcile(&mut queue, &source, &state));
+        let current = queue.view.albums.iter().flat_map(|a| &a.tracks).find(|t| t.current).unwrap();
+        assert_eq!(current.number, Some(5));
+        assert_eq!(queue.view.track_count, 5);
+        state.upcoming.truncate(1);
+        state.upcoming[0].id = "c".into();
+        state.number = Some(4);
         state.id = Some("unrelated".into());
         assert!(!reconcile(&mut queue, &source, &state));
         assert!(queue.selection.is_none());

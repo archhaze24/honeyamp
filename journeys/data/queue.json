@@ -98,8 +98,8 @@
       "title": "Focus the queue",
       "trigger": "The user presses gq or Ctrl+L.",
       "state": "Main window.",
-      "response": "gq locates the playing row. Ctrl+L focuses the queue. The device queue uses the same album blocks and playlist rows. Its order is controlled by the device.",
-      "check": "Esc clears marks first, then returns to the grid.",
+      "response": "Press g then q to jump to the current track. Ctrl+L focuses the queue. When a plugin controls another player, that player sets the order of the albums and songs.",
+      "check": "When the device adds songs after an album, earlier tracks keep their numbers. Esc clears marks first, then returns to the grid.",
       "keys": "gq · Ctrl+L",
       "commands": [
         "focus",

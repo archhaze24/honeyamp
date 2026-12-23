@@ -512,10 +512,11 @@ fn send(
         if background || (request.cache_read && current.refresh_token.is_none()) {
             drop(guard.take());
         }
-        let agent = plugin_http::agent(end.saturating_duration_since(Instant::now()));
+        let timeout = end.saturating_duration_since(Instant::now());
         let authorization = current.authorization(account.api_auth);
         let response = match request.method.as_deref() {
             Some(method @ ("POST" | "PUT")) => {
+                let agent = plugin_http::agent(timeout);
                 let builder = if method == "POST" { agent.post(uri.clone()) } else { agent.put(uri.clone()) };
                 let (content_type, body) = request.payload();
                 builder
@@ -523,7 +524,13 @@ fn send(
                     .header("Content-Type", content_type)
                     .send(body.as_bytes())
             }
-            _ => agent.get(uri.clone()).header("Authorization", authorization).call(),
+            _ => limits::reader(key)
+                .get(uri.clone())
+                .config()
+                .timeout_global(Some(timeout.min(super::REQUEST_TIMEOUT)))
+                .build()
+                .header("Authorization", authorization)
+                .call(),
         }
         .map_err(|_| "Account request failed.")?;
         let status = response.status().as_u16();

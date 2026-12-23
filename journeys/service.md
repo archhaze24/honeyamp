@@ -917,7 +917,7 @@ Motion without a recording · Tab moves
 
 **Response** An error or sign-in prompt replaces the loading indicator.
 
-**Check** The retry button or Enter requests the page again or starts sign-in.
+**Check** Click Try again or press Enter to retry or sign in. Turning on network access in Settings → Network retries a failed first page without repeating playback commands.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1939) · [activate](commands.md#activate) · [open](commands.md#open) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)
 

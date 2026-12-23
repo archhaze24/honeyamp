@@ -472,6 +472,12 @@ fn load_device_art(art: Rc<DeviceArt>, cx: &mut App) {
     let url = art.url.clone();
     let cached = art.cover.clone();
     let task = cx.background_spawn(async move {
+        if let Some(cover) = cached.as_ref()
+            && i32::from(cover.size(0).width) >= 320
+            && let Some(hero) = stream_art::faded_cover(cover)
+        {
+            return Some((cover.clone(), Some(hero)));
+        }
         let cover = url
             .as_ref()
             .and_then(|url| {

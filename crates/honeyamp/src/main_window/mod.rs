@@ -1846,7 +1846,11 @@ impl MainWindow {
     /// A key asked for a change whose toast follows the player's answer: shown once
     /// the state changes, or as it is after a short wait.
     pub(crate) fn expect_feedback(&mut self, topic: Topic, cx: &mut Context<Self>) {
-        if let Some(text) = self.feedback.arm(topic, Instant::now()) {
+        if matches!(topic, Topic::Volume | Topic::Mute | Topic::Shuffle | Topic::Repeat)
+            && crate::api::external::snapshot(cx).is_some()
+        {
+            self.feedback.arm_device(topic, Instant::now());
+        } else if let Some(text) = self.feedback.arm(topic, Instant::now()) {
             self.show_feedback(text, cx);
         }
         self.schedule_feedback_tick(cx);

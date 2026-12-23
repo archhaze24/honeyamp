@@ -1277,7 +1277,7 @@
       "trigger": "The service fails to return the requested page.",
       "state": "Service page.",
       "response": "An error or sign-in prompt replaces the loading indicator.",
-      "check": "The retry button or Enter requests the page again or starts sign-in.",
+      "check": "Click Try again or press Enter to retry or sign in. Turning on network access in Settings → Network retries a failed first page without repeating playback commands.",
       "commands": [
         "activate",
         "open"

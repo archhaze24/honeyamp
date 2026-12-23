@@ -776,6 +776,18 @@ impl MainWindow {
         }
     }
 
+    pub(super) fn resume_source_read(&mut self, cx: &mut Context<Self>) {
+        if self.source.active
+            && !self.source.busy
+            && !self.source.sign_in
+            && self.source.current.is_none()
+            && self.source.selected == api::selected_source(cx)
+            && matches!(self.source.retry, Some((Request::Describe | Request::Browse { cursor: None, .. }, None)))
+        {
+            self.retry_source(cx);
+        }
+    }
+
     pub(crate) fn sync_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let selected = api::selected_source(cx);
         if self.source.selected == selected {

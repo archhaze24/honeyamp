@@ -10,6 +10,7 @@ use std::{
 
 #[derive(Default)]
 struct State {
+    reader: Option<ureq::Agent>,
     revision: u64,
     cooldown: Option<(Instant, Duration)>,
     reads: std::collections::VecDeque<(String, u64, serde_json::Value)>,
@@ -109,12 +110,21 @@ pub fn invalidate_reads(key: &str) {
     changed(key);
 }
 
+// Keep TLS connections local to the grant. Credentials and deadlines belong to
+// each request, never to the pool.
+pub(super) fn reader(key: &str) -> ureq::Agent {
+    let mut accounts = ACCOUNTS.lock().expect("account limits");
+    let state = accounts.entry(key.into()).or_default();
+    state.reader.get_or_insert_with(|| super::plugin_http::agent(crate::net::REQUEST_TIMEOUT)).clone()
+}
+
 pub(super) fn changed(key: &str) {
     let pages = pages(key);
     let mut disk = pages.as_ref().map(|p| p.lock().expect("account pages"));
     let mut accounts = ACCOUNTS.lock().expect("account limits");
     let state = accounts.entry(key.into()).or_default();
     state.revision += 1;
+    state.reader = None;
     state.reads.clear();
     drop(accounts);
     if let Some(pages) = disk.as_mut() {
