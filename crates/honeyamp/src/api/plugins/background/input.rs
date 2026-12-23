@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Default)]
 pub(super) struct Session {
+    controller_hints: bool,
     focus_id: Option<u64>,
     last: Option<u64>,
 }
@@ -48,7 +49,8 @@ impl Session {
 
 enum Request {
     Focus,
-    Key(Keystroke),
+    Key(Keystroke, Option<crate::controller::Buttons>),
+    Controller(crate::controller::Buttons),
     Text(Text),
 }
 
@@ -79,14 +81,17 @@ pub(crate) struct PluginInput {
 
 impl PluginInput {
     pub(crate) fn apply(self, cx: &mut App) {
-        let result =
-            if self.stop.cancelled() || Instant::now() >= self.deadline { None } else { self.request.apply(cx) };
+        let result = if self.stop.cancelled() || Instant::now() >= self.deadline {
+            None
+        } else {
+            self.request.apply(&self.stop, cx)
+        };
         let _ = self.reply.send(result.unwrap_or(Reply::Rejected));
     }
 }
 
 impl Request {
-    fn apply(self, cx: &mut App) -> Option<Reply> {
+    fn apply(self, owner: &Arc<ActionStop>, cx: &mut App) -> Option<Reply> {
         let main = app::main_window(cx)?;
         let view = main.read(cx).ok()?;
         if crate::panels::active(cx) || !view.accepts_plugin_input() {
@@ -122,8 +127,15 @@ impl Request {
                             .commit_character(edit.focus_id, edit.replace_id, edit.text, window, cx)
                             .map(Reply::Inserted)
                     }),
-                    Self::Key(key) => {
-                        let accepted = window.dispatch_keystroke(key.clone(), cx);
+                    Self::Controller(buttons) => {
+                        crate::controller::use_buttons(owner, buttons, cx);
+                        Some(Reply::Accepted)
+                    }
+                    Self::Key(key, buttons) => {
+                        if let Some(buttons) = buttons {
+                            crate::controller::use_buttons(owner, buttons, cx);
+                        }
+                        let accepted = crate::controller::dispatch(cx, |cx| window.dispatch_keystroke(key.clone(), cx));
                         window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke: key }), cx);
                         accepted.then_some(Reply::Accepted)
                     }
@@ -146,6 +158,8 @@ impl Worker {
     }
 
     pub(super) fn input_context(&mut self, context: &mut Value) {
+        self.input.controller_hints = true;
+        context["controller_hints"] = true.into();
         let reply = self.request_input(Request::Focus).unwrap_or(Reply::Rejected);
         let (focus, blocked) = reply.context();
         context["input_blocked"] = blocked.into();
@@ -157,9 +171,23 @@ impl Worker {
         context["focus_id"] = focus.unwrap_or_default().into();
     }
 
-    pub(super) fn send_input(&mut self, method: &str, params: Value) -> Result<Value, String> {
+    pub(super) fn transport_hints(&self, params: &mut Value) {
+        if self.input.controller_hints
+            && let Some(map) = params.as_object_mut().and_then(|p| p.remove("controller"))
+            && let Some(buttons) = crate::controller::Buttons::parse(&map)
+        {
+            let _ = self.request_input(Request::Controller(buttons));
+        }
+    }
+
+    pub(super) fn send_input(&mut self, method: &str, mut params: Value) -> Result<Value, String> {
         let request = if method == "input.key" {
-            Request::Key(keystroke(params)?)
+            let buttons = params
+                .as_object_mut()
+                .and_then(|p| p.remove("controller"))
+                .as_ref()
+                .and_then(crate::controller::Buttons::parse);
+            Request::Key(keystroke(params)?, buttons)
         } else {
             let edit = Text::parse(params)?;
             if !self.input.allows(&edit) {
@@ -211,7 +239,7 @@ mod tests {
     #[test]
     fn replacement_is_scoped_to_the_worker_and_its_current_field() {
         let mut edit = Text { focus_id: 7, text: 'я', replace_id: None };
-        let mut listener = Session { focus_id: Some(7), last: None };
+        let mut listener = Session { focus_id: Some(7), ..Default::default() };
         assert!(listener.allows(&edit));
         edit.replace_id = Some(3);
         assert!(!listener.allows(&edit));

@@ -1931,11 +1931,21 @@ impl MainWindow {
         ToastSlot::show(self, |this| &mut this.toast, text, time, cx);
     }
 
-    /// Takes up a changed config: the views and the library folders.
-    pub(crate) fn config_changed(&mut self, window: &Window, cx: &mut Context<Self>) {
+    pub(crate) fn refresh_input_hints(&mut self, cx: &mut Context<Self>) {
+        if self.command_open {
+            self.show_palette(cx);
+        }
         if let Some(search) = &self.search {
             search.update(cx, |popup, cx| popup.refresh_shortcuts(cx));
         }
+        self.screen.update(cx, set_lyrics_back_shortcut);
+        self.queue.update(cx, set_queue_shortcut);
+        cx.notify();
+    }
+
+    /// Takes up a changed config: the views and the library folders.
+    pub(crate) fn config_changed(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.refresh_input_hints(cx);
         self.configure_panel_swipe(window, cx);
         self.sync_setup_folders(cx);
         let config = &app::state(cx).config;
@@ -1943,8 +1953,6 @@ impl MainWindow {
         let folders = config.library.roots.len();
         self.title.update(cx, |title, cx| title.set_views(views, cx));
         self.center.update(cx, |center, cx| center.set_folders(folders, cx));
-        self.screen.update(cx, set_lyrics_back_shortcut);
-        self.queue.update(cx, set_queue_shortcut);
         self.refresh_web_links(cx);
     }
 

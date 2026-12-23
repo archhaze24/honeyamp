@@ -116,7 +116,7 @@
       "box": [1280, 0, 452, 358],
       "color": "2",
       "title": "Leave an empty queue",
-      "trigger": "The user presses Enter in an empty queue.",
+      "trigger": "The user presses Enter or the gamepad button shown for Browse.",
       "state": "Empty queue.",
       "response": "Focus returns to the library grid.",
       "check": "With an album selected, p creates a queue and starts playback.",
@@ -295,7 +295,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L300"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L307"
     },
     {
       "id": "Q15",

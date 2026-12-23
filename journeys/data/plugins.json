@@ -74,11 +74,11 @@
       "title": "Open the catalog",
       "trigger": "The user presses ] on Installed.",
       "state": "Installed plugins.",
-      "response": "The list changes immediately. The catalog marks korg, Last.fm and Spotify as experimental before installation. The highlight moves to Catalog over 180 ms.",
-      "check": "An active search hides the tabs. After the user clears the query, [ goes back.",
+      "response": "The list changes immediately. The highlight moves over 180 ms. Rows show the package name, version, ID and domain. Signed plugin names take priority.",
+      "check": "Search hides the tabs. Clear the query and press [ to go back. Gamepad input hides the bracket hints.",
       "keys": "]",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L791",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L530",
       "clips": [
         "settings-tabs.gif"
       ]
@@ -123,7 +123,7 @@
       "trigger": "The user searches settings by name, ID, author or source address.",
       "state": "Settings sections.",
       "response": "Matching packages, fields, sources and cached versions appear. The tabs disappear.",
-      "check": "Translated plugin names and options match. Esc restores the previous page.",
+      "check": "Search matches catalog display names, translated plugin names and options. Esc restores the previous page.",
       "keys": "/",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L560",
@@ -280,11 +280,11 @@
       "title": "Check a source for updates",
       "trigger": "The user checks for updates.",
       "state": "Catalog sources.",
-      "response": "The label changes without moving the button. The package count updates and the player disables revoked versions.",
-      "check": "An expired catalog blocks package downloads until refresh. Does the player disable versions revoked by this source?",
+      "response": "The button stays in place. The package count updates and revoked versions stop working before optional names arrive.",
+      "check": "An expired catalog blocks downloads. Missing or invalid signed names leave the catalog usable.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L158"
     },
     {
       "id": "P16",
@@ -319,10 +319,10 @@
       "trigger": "The user selects a package or update in the catalog.",
       "state": "Plugin catalog.",
       "response": "The player checks size, hash, ID, version, platform and the signed release. Success opens the review card. Failure leaves the list visible.",
-      "check": "Each ID shows the highest available version from an eligible source. What does the list show after a download failure?",
+      "check": "Each ID shows the latest eligible release. A signed name must match the package ID and hash. Otherwise the player uses a local name or derives one from the ID.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L106"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L99"
     },
     {
       "id": "P19",
@@ -332,10 +332,10 @@
       "trigger": "The user presses / during a package download.",
       "state": "Plugin catalog.",
       "response": "Focus moves to search. When the download finishes, the card stays out of the way of the field.",
-      "check": "Selecting the package again opens it for review. Download errors may appear in settings.",
+      "check": "Search by display name or ID. Select the package again to review it. Download errors may appear in settings.",
       "keys": "/",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L158",
       "see": [
         "settings"
       ]
@@ -937,7 +937,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L445",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L449",
       "see": [
         "library"
       ]
@@ -975,7 +975,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L504"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L508"
     },
     {
       "id": "P61",
@@ -990,7 +990,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L504"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L508"
     },
     {
       "id": "P62",

@@ -100,7 +100,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Open the catalog\n\n`]`\n\nThe user presses ] on Installed.\n\n**Response** The list changes immediately. The catalog marks korg, Last.fm and Spotify as experimental before installation. The highlight moves to Catalog over 180 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L791) · [[routes#Route 10|↗10]]"
+      "text": "### Open the catalog\n\n`]`\n\nThe user presses ] on Installed.\n\n**Response** The list changes immediately. The highlight moves over 180 ms. Rows show the package name, version, ID and domain. Signed plugin names take priority.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tabs.gif) · [[plugins#P02|P02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L530) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "P03",
@@ -228,7 +228,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Check a source for updates\n\n`Enter`\n\nThe user checks for updates.\n\n**Response** The label changes without moving the button. The package count updates and the player disables revoked versions.\n\n[[plugins#P15|P15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154)"
+      "text": "### Check a source for updates\n\n`Enter`\n\nThe user checks for updates.\n\n**Response** The button stays in place. The package count updates and revoked versions stop working before optional names arrive.\n\n[[plugins#P15|P15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L158)"
     },
     {
       "id": "P16",
@@ -258,7 +258,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Download a package\n\n`Enter`\n\nThe user selects a package or update in the catalog.\n\n**Response** The player checks size, hash, ID, version, platform and the signed release. Success opens the review card. Failure leaves the list visible.\n\n[[plugins#P18|P18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L106) · [[routes#Route 10|↗10]]"
+      "text": "### Download a package\n\n`Enter`\n\nThe user selects a package or update in the catalog.\n\n**Response** The player checks size, hash, ID, version, platform and the signed release. Success opens the review card. Failure leaves the list visible.\n\n[[plugins#P18|P18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L99) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "P19",
@@ -268,7 +268,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Search during download\n\n`/`\n\nThe user presses / during a package download.\n\n**Response** Focus moves to search. When the download finishes, the card stays out of the way of the field.\n\n[[plugins#P19|P19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154) · [[settings.canvas|Settings]]"
+      "text": "### Search during download\n\n`/`\n\nThe user presses / during a package download.\n\n**Response** Focus moves to search. When the download finishes, the card stays out of the way of the field.\n\n[[plugins#P19|P19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L158) · [[settings.canvas|Settings]]"
     },
     {
       "id": "plugins-back",
@@ -658,7 +658,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Act on music\n\n`Right click → Enter`\n\nThe user selects a plugin action in an album or track context menu.\n\n**Response** The plugin receives the selected item. The menu shows only applicable actions that are idle.\n\n[[plugins#P58|P58]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L445) · [[library.canvas|Library]]"
+      "text": "### Act on music\n\n`Right click → Enter`\n\nThe user selects a plugin action in an album or track context menu.\n\n**Response** The plugin receives the selected item. The menu shows only applicable actions that are idle.\n\n[[plugins#P58|P58]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L449) · [[library.canvas|Library]]"
     },
     {
       "id": "P59",
@@ -678,7 +678,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Start a background task\n\n`Enter`\n\nThe user selects a background task in the palette or plays a selection through a source's external player.\n\n**Response** The command label changes. An indicator appears if the plugin reports progress.\n\n[[plugins#P60|P60]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L504)"
+      "text": "### Start a background task\n\n`Enter`\n\nThe user selects a background task in the palette or plays a selection through a source's external player.\n\n**Response** The command label changes. An indicator appears if the plugin reports progress.\n\n[[plugins#P60|P60]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L508)"
     },
     {
       "id": "P61",
@@ -688,7 +688,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Stop a task\n\nThe user clicks the active task indicator.\n\n**Response** The player requests cancellation. The indicator disappears when the task ends.\n\n[[plugins#P61|P61]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L504)"
+      "text": "### Stop a task\n\nThe user clicks the active task indicator.\n\n**Response** The player requests cancellation. The indicator disappears when the task ends.\n\n[[plugins#P61|P61]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L508)"
     },
     {
       "id": "P62",

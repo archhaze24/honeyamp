@@ -420,16 +420,13 @@ impl RenderOnce for CommandPalette {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let mut content = self.content;
-        // Keys mode handles Escape before command-line bindings, even when rebound.
-        let keys_escape = (content.mode == PaletteMode::Keys).then(|| {
-            content.shortcuts.close = None;
+        let keys_escape = if content.mode == PaletteMode::Keys {
             let searched = content.chord.is_some() || !self.input.read(cx).text().is_empty();
-            FooterHint::new(
-                7,
-                vec![HintKey::Text("esc".into())],
-                if searched { tr("ui-clear") } else { tr("ui-close") },
-            )
-        });
+            let label = if searched { tr("ui-clear") } else { tr("ui-close") };
+            content.shortcuts.close.take().map(|key| FooterHint::new(7, key.caps().collect(), label))
+        } else {
+            None
+        };
         let on_pick = self.on_pick.filter(|_| !content.preview);
         let scroll = content
             .scroll

@@ -49,17 +49,10 @@ fn bundled(id: &str) -> Option<&'static honeyamp_plugins::Manifest> {
     [false, true].into_iter().map(honeyamp_core::net::bundled_provider).find(|m| m.id == id)
 }
 
-pub(super) fn release_name(id: &str, installed: &[Installed]) -> (String, bool) {
+pub(super) fn release_name(id: &str, name: Option<&str>, installed: &[Installed]) -> (String, bool) {
     let installed = installed.iter().find(|p| p.manifest.id == id);
-    // Catalog v1 has no display name. An installed copy can predate the label.
-    let label = match id {
-        "honeyamp.korg" => Some("korg (experimental)"),
-        "honeyamp.lastfm" => Some("Last.fm (experimental)"),
-        "honeyamp.spotify" => Some("Spotify (experimental)"),
-        _ => None,
-    };
-    if let Some(label) = label {
-        return (label.to_owned(), installed.is_some());
+    if let Some(name) = name {
+        return (name.to_owned(), installed.is_some() || bundled(id).is_some());
     }
     if let Some(plugin) = installed {
         return (plugin.manifest.translated_name(honeyamp_i18n::locale()).to_owned(), true);
@@ -150,6 +143,17 @@ fn run(job: Job, online: setup::Online) -> Result<Option<Download>, String> {
     Ok(None)
 }
 
+fn cache_names(url: &str, online: setup::Online) -> Option<()> {
+    let host = domain(url).ok()?;
+    let allowed = || online.allowed();
+    let names = fetch(&format!("{url}.names"), &host, MAX_MESSAGE, allowed).ok()?;
+    let signature = fetch(&format!("{url}.names.sig"), &host, 64, allowed).ok()?;
+    if !allowed() {
+        return None;
+    }
+    registry().ok()?.cache_names(url, &names, &signature).ok()
+}
+
 impl MainWindow {
     pub(in crate::main_window) fn catalog_job(&mut self, job: Job, cx: &mut Context<Self>) {
         let Some(view) = self.settings.as_mut() else { return };
@@ -160,9 +164,13 @@ impl MainWindow {
         let handle = view.handle.clone();
         let generation = view.picker_generation;
         let online = setup::plugin_network(cx);
-        let work = cx.background_spawn(async move { run(job, online) });
+        let names_url = match &job {
+            Job::Connect(url, _) | Job::Refresh(_, url) => Some(url.clone()),
+            _ => None,
+        };
+        let work = cx.background_spawn(async move { (run(job, online.clone()), online) });
         cx.spawn(async move |this, cx| {
-            let result = work.await;
+            let (result, online) = work.await;
             let changed = matches!(result, Ok(None));
             let update = this.update(cx, |this, cx| {
                 let view = this.settings.as_mut().filter(|v| v.handle == handle);
@@ -195,6 +203,18 @@ impl MainWindow {
             if changed && update.is_err() {
                 cx.update(crate::api::load_directory);
             }
+            // Apply grants and revocations without waiting for optional names.
+            if changed
+                && let Some(url) = names_url
+                && cx.background_spawn(async move { cache_names(&url, online) }).await.is_some()
+            {
+                this.update(cx, |this, cx| {
+                    if this.settings.is_some() {
+                        this.reload_plugins(None, cx);
+                    }
+                })
+                .ok();
+            }
         })
         .detach();
     }
@@ -206,15 +226,12 @@ mod tests {
 
     #[test]
     fn catalog_preserves_spelling_before_installation() {
-        for (id, name) in [
-            ("honeyamp.korg", "korg (experimental)"),
-            ("honeyamp.lastfm", "Last.fm (experimental)"),
-            ("honeyamp.spotify", "Spotify (experimental)"),
-            ("honeyamp.gamepad", "Gamepad"),
-            ("other.korg", "Korg"),
-        ] {
-            assert_eq!(release_name(id, &[]), (name.to_owned(), false));
-        }
+        let id = "example.audio_tools";
+        let name = "AudioTools (preview)";
+        assert_eq!(release_name(id, Some(name), &[]), (name.to_owned(), false));
+        assert_eq!(release_name(id, None, &[]), ("Audio Tools".into(), false));
+        let bundled = honeyamp_core::net::bundled_provider(true);
+        assert_eq!(release_name(&bundled.id, Some(name), &[]), (name.to_owned(), true));
     }
 
     #[test]

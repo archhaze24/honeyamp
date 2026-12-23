@@ -38,7 +38,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Rapid repeats and reduced motion skip the transition. The last item opens the configuration file.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1241) · [Route 08](routes.md#route-08)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1271) · [Route 08](routes.md#route-08)
 
 - GIF · [Settings switches sections in both directions](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-panel.gif)
 - GIF · [Sections switch before the previous transition finishes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-quick.gif)
@@ -91,7 +91,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** The focus ring scrolls with the row and stays inside the list. Focus wraps to the first row after the last.
 
-**Check** Clicking a label remembers the row and returns keyboard focus to the sections.
+**Check** A label click remembers the row and focuses the sections. The footer shows only assigned gamepad buttons until the next keystroke.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903)
 
@@ -180,7 +180,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Arrow keys, `hjkl`, Tab and Shift+Tab cycle through options. Enter or a click saves the choice. Esc or a click outside cancels.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L893)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L921)
 
 - GIF · [The button resizes when the filter order changes and resets](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif)
 
@@ -236,7 +236,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** The comma shortcut also closes nested dialogs. Esc closes one level at a time.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1241) · [Window and focus](window.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1271) · [Window and focus](window.md)
 
 - GIF · [Settings opens, closes and opens again](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-open.gif)
 
@@ -1206,7 +1206,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Moving the pointer away or pressing an arrow key clears the highlight.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L133)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L134)
 
 - GIF · [The pointer takes over button highlighting after keyboard navigation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-hover.gif)
 
@@ -1222,6 +1222,6 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Check** Moving the pointer away hides the tooltip. Short button labels have no tooltip.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L380)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L381)
 
 - GIF · [A tooltip reveals the full value of a truncated setting](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tip.gif)

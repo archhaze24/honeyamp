@@ -109,7 +109,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Switch sections\n\n`j k · ↑ ↓ · Home · End`\n\nThe user selects another section with the arrow keys.\n\n**Response** The old page fades out over 125 ms and the new one fades in over 245 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-panel.gif) · [[settings#S02|S02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1241) · [[routes#Route 08|↗08]]"
+      "text": "### Switch sections\n\n`j k · ↑ ↓ · Home · End`\n\nThe user selects another section with the arrow keys.\n\n**Response** The old page fades out over 125 ms and the new one fades in over 245 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-panel.gif) · [[settings#S02|S02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1271) · [[routes#Route 08|↗08]]"
     },
     {
       "id": "S03",
@@ -187,7 +187,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Choose a value\n\n`Enter · → · l`\n\nThe user presses Enter on a setting with several options.\n\n**Response** The menu opens over 180 ms with the current option marked.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif) · [[settings#S10|S10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L893)"
+      "text": "### Choose a value\n\n`Enter · → · l`\n\nThe user presses Enter on a setting with several options.\n\n**Response** The menu opens over 180 ms with the current option marked.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-choice.gif) · [[settings#S10|S10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L921)"
     },
     {
       "id": "S11",
@@ -227,7 +227,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nThe user presses Esc in the section list.\n\n**Response** The card fades out over 150 ms. A new command interrupts the fade and goes in full to the previous pane.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1241) · [[window.canvas|Window and focus]]"
+      "text": "### Close settings\n\n`Esc · ⌘/Ctrl+,`\n\nThe user presses Esc in the section list.\n\n**Response** The card fades out over 150 ms. A new command interrupts the fade and goes in full to the previous pane.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-open.gif) · [[settings#S13|S13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1271) · [[window.canvas|Window and focus]]"
     },
     {
       "id": "S14",
@@ -823,7 +823,7 @@
       "y": 2160,
       "width": 452,
       "height": 358,
-      "text": "### Highlight a value\n\nThe user hovers over a value button.\n\n**Response** The highlight fades in over 180 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-hover.gif) · [[settings#S71|S71]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L133)"
+      "text": "### Highlight a value\n\nThe user hovers over a value button.\n\n**Response** The highlight fades in over 180 ms.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-hover.gif) · [[settings#S71|S71]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L134)"
     },
     {
       "id": "S72",
@@ -833,7 +833,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Value tooltip\n\nThe user holds the pointer over a truncated label.\n\n**Response** After a delay a tooltip shows the full text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tip.gif) · [[settings#S72|S72]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L380)"
+      "text": "### Value tooltip\n\nThe user holds the pointer over a truncated label.\n\n**Response** After a delay a tooltip shows the full text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tip.gif) · [[settings#S72|S72]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L381)"
     },
     {
       "id": "settings-choose",

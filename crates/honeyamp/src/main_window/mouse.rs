@@ -68,6 +68,13 @@ pub(crate) fn menu_key(
 
 pub(crate) fn shortcut_hint(cx: &App, context: KeyContext, command: &Command) -> Option<SharedString> {
     let keymap = &app::state(cx).config.keymap;
+    if crate::controller::active(cx) {
+        return keymap
+            .effective_bindings(context)
+            .filter(|(_, bound)| *bound == command)
+            .find_map(|(keys, _)| crate::controller::hint(cx, keys.strokes()))
+            .or_else(|| crate::controller::binding(cx, command.name()));
+    }
     let (keys, _) = keymap
         .effective_bindings(context)
         .filter(|(_, bound)| *bound == command)

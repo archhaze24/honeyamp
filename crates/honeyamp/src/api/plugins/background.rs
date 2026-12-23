@@ -283,7 +283,10 @@ impl Host for Worker {
     fn cancelled(&self) -> bool {
         self.stop.cancelled()
     }
-    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+    fn call(&mut self, method: &str, mut params: Value) -> Result<Value, String> {
+        if method == "playback.command" {
+            self.transport_hints(&mut params);
+        }
         if matches!(method, "input.key" | "input.text") {
             return self.send_input(method, params);
         }
@@ -608,6 +611,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
                 .filter(|s| !stopped && s.mode == ActionMode::Login)
                 .and_then(|s| s.client_endpoint.clone());
             super::external::finish(chip, cx);
+            crate::controller::finish(&run.stop, cx);
             crate::panels::finish(chip, cx);
             refresh(cx);
             if !current {

@@ -569,7 +569,8 @@ impl PopupWindow {
     /// Updates the search affordances from the same effective bindings that dispatch the keys.
     pub(crate) fn refresh_shortcuts(&mut self, cx: &mut Context<Self>) {
         let keymap = &app::state(cx).config.keymap;
-        let shortcut = |wanted| shortcut_hint(keymap, KeyContext::Search, wanted);
+        let controller = crate::controller::active(cx).then_some(&**cx);
+        let shortcut = |wanted| shortcut_hint(keymap, KeyContext::Search, wanted, controller);
         self.related = RELATED
             .into_iter()
             .filter_map(|(facet, label)| {
@@ -595,7 +596,8 @@ impl PopupWindow {
 
     fn refresh_result_hints(&mut self, cx: &mut Context<Self>) {
         let keymap = &app::state(cx).config.keymap;
-        let shortcut = |wanted| shortcut_hint(keymap, KeyContext::Search, wanted);
+        let controller = crate::controller::active(cx).then_some(&**cx);
+        let shortcut = |wanted| shortcut_hint(keymap, KeyContext::Search, wanted, controller);
         let selected = self.service_selection(cx);
         let alternate = selected.and_then(service::alternate);
         let queue =
@@ -606,7 +608,7 @@ impl PopupWindow {
         }
         self.result_actions = Some((alternate, queue, open));
         let hints = SearchShortcutHints {
-            field: field_shortcuts(keymap, KeyContext::Search),
+            field: field_shortcuts(keymap, KeyContext::Search, controller),
             play: shortcut(Command::Activate),
             enqueue: if queue { shortcut(Command::QueueAdd) } else { None },
             play_next: if queue { shortcut(Command::PlayNext) } else { None },
@@ -1073,11 +1075,24 @@ const RELATED: [(Facet, &str); 4] = [
     (Facet::Genre, "app-genre-label"),
 ];
 
-fn shortcut_hint(keymap: &Keymap, context: KeyContext, wanted: Command) -> Option<SearchShortcutHint> {
-    let (keys, _) = keymap
-        .effective_bindings(context)
-        .filter(|(_, command)| **command == wanted)
-        .min_by_key(|(keys, _)| keys.strokes().len())?;
+fn shortcut_hint(
+    keymap: &Keymap,
+    context: KeyContext,
+    wanted: Command,
+    controller: Option<&App>,
+) -> Option<SearchShortcutHint> {
+    let bindings = keymap.effective_bindings(context).filter(|(_, command)| **command == wanted);
+    let (keys, caps) = if let Some(cx) = controller {
+        bindings.filter_map(|(keys, _)| Some((keys, vec![crate::controller::hint(cx, keys.strokes())?]))).min_by_key(
+            |(keys, _)| {
+                let arrows = matches!(keys.strokes(), [stroke] if matches!(stroke.key, Key::Up | Key::Down));
+                (!arrows, keys.strokes().len())
+            },
+        )?
+    } else {
+        let (keys, _) = bindings.min_by_key(|(keys, _)| keys.strokes().len())?;
+        (keys, key_caps(keys.strokes()))
+    };
     let held = keys.strokes().first()?.modifiers;
     let modifiers = gpui::Modifiers {
         control: held.ctrl,
@@ -1086,16 +1101,29 @@ fn shortcut_hint(keymap: &Keymap, context: KeyContext, wanted: Command) -> Optio
         platform: held.cmd,
         ..gpui::Modifiers::default()
     };
-    Some(SearchShortcutHint { keys: key_caps(keys.strokes()), modifiers })
+    Some(SearchShortcutHint { keys: caps, modifiers })
 }
 
 /// Keep each direction on one key cap so a pair cannot look like one chord.
-pub(crate) fn field_shortcuts(keymap: &Keymap, context: KeyContext) -> search_popup::FieldShortcuts {
+pub(crate) fn field_shortcuts(
+    keymap: &Keymap,
+    context: KeyContext,
+    controller: Option<&App>,
+) -> search_popup::FieldShortcuts {
+    let shortcut = |wanted| shortcut_hint(keymap, context, wanted, controller);
     let mut hints = search_popup::FieldShortcuts {
-        activate: shortcut_hint(keymap, context, Command::Activate),
-        close: shortcut_hint(keymap, context, Command::Close),
+        activate: shortcut(Command::Activate),
+        close: shortcut(Command::Close),
         ..Default::default()
     };
+    if controller.is_some() {
+        for direction in [Direction::Up, Direction::Down] {
+            if let Some(hint) = shortcut(Command::Move(direction)) {
+                hints.select.extend(hint.keys);
+            }
+        }
+        return hints;
+    }
     let mut directions = [Vec::new(), Vec::new()];
     for (keys, command) in keymap.effective_bindings(context) {
         let Command::Move(direction @ (Direction::Up | Direction::Down)) = command else { continue };
@@ -1228,7 +1256,7 @@ mod tests {
         )
         .expect("custom keymap")
         .config;
-        let command = field_shortcuts(&config.keymap, KeyContext::CommandLine);
+        let command = field_shortcuts(&config.keymap, KeyContext::CommandLine, None);
         assert!(!command.tab);
         // macOS keeps Control-C as a second way out after unbinding Escape.
         if cfg!(target_os = "macos") {
@@ -1239,7 +1267,7 @@ mod tests {
             assert!(command.close.is_none());
         }
         assert_eq!(command.activate.expect("run").keys.last().expect("key").as_ref(), "Y");
-        let search = field_shortcuts(&config.keymap, KeyContext::Search);
+        let search = field_shortcuts(&config.keymap, KeyContext::Search, None);
         assert!(search.alternate.is_empty());
         assert_eq!(search.select.len(), 2);
         assert!(search.select[0].ends_with('P') && search.select[1].ends_with('N'));
@@ -1258,7 +1286,7 @@ mod tests {
         )
         .expect("custom keymap")
         .config;
-        let close = |context| field_shortcuts(&config.keymap, context).close.expect("close");
+        let close = |context| field_shortcuts(&config.keymap, context, None).close.expect("close");
         assert_eq!(close(KeyContext::CommandLine).keys, ["escape"]);
         assert!(close(KeyContext::Search).modifiers.control);
     }

@@ -289,6 +289,9 @@ impl Registry {
         CREATE TABLE IF NOT EXISTS sources(
             id TEXT PRIMARY KEY NOT NULL, url TEXT NOT NULL, trust BLOB NOT NULL,
             active INTEGER NOT NULL, metadata BLOB, signature BLOB
+        );
+        CREATE TABLE IF NOT EXISTS source_names(
+            id TEXT PRIMARY KEY NOT NULL REFERENCES sources(id), metadata BLOB NOT NULL, signature BLOB NOT NULL
         );",
         )?;
         migrate_history(&mut connection)?;

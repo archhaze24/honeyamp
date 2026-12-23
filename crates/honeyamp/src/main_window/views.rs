@@ -225,7 +225,17 @@ impl Render for TitleView {
             };
             let show_correction = width >= 900.0 && correction.is_some();
             let back_width = if reserve_back { HEADER_BUTTON + TITLE_GAP } else { 0. };
-            let tabs_room = title_tabs_room(width - back_width, actions_width, field, show_correction);
+            let mut tabs_room = title_tabs_room(width - back_width, actions_width, field, show_correction);
+            let bumpers = (crate::controller::active(cx) && tabs_room >= 400.0)
+                .then(|| {
+                    let cap = |command| super::mouse::shortcut_hint(cx, honeyamp_core::keymap::Context::Grid, &command);
+                    let pair = (cap(Command::PreviousView)?, cap(Command::NextView)?);
+                    (pair.0.len() <= 5 && pair.1.len() <= 5).then_some(pair)
+                })
+                .flatten();
+            if bumpers.is_some() {
+                tabs_room -= 2.0 * (28.0 + TITLE_GAP);
+            }
             let show_tabs = field.is_none() || tabs_room >= 300.0 || Tabs::fits(&views, current, tabs_room, window, cx);
             // In a narrow window the tabs and filter take turns in the same space.
             // Keep the search, menu and panel buttons steady through the swap.
@@ -374,7 +384,22 @@ impl Render for TitleView {
                         }),
                     )
                 })
-                .when(show_tabs, |row| row.child(div().flex_none().opacity(tabs_alpha * language).child(tabs)))
+                .when(show_tabs, |row| {
+                    let cap = |key| {
+                        div()
+                            .flex_none()
+                            .w(px(28.0))
+                            .text_center()
+                            .text_size(px(11.0))
+                            .rounded(px(5.0))
+                            .bg(palette.white(0.09))
+                            .text_color(palette.text)
+                            .child(key)
+                    };
+                    row.when_some(bumpers.as_ref(), |r, pair| r.child(cap(pair.0.clone())))
+                        .child(div().flex_none().opacity(tabs_alpha * language).child(tabs))
+                        .when_some(bumpers, |r, pair| r.child(cap(pair.1)))
+                })
                 .child(drag_area().flex_1().min_w(px(DRAG_MIN)))
                 .child(actions)
                 .into_any_element()

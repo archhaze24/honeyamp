@@ -150,7 +150,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The menu highlight follows the pointer or keyboard. Enter runs the command and Esc closes the menu.
 
-**Check** Shift+F10 also opens the menu in search results.
+**Check** Shift+F10 also works in search results. Gamepad input replaces shortcuts with mapped buttons. A keystroke restores the shortcuts.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [context-menu](commands.md#context-menu)
 
@@ -400,6 +400,6 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** An explicit tab in the command takes precedence. The `view` command numbers tabs starting at 1.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2991) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3027) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The Orbit demo service returns to Home when the window reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif)

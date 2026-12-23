@@ -2222,6 +2222,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 honeyamp_ui::debug::animate(window, cx, "source rows");
             }
             let subject_row = loc.subject_row();
+            let controller = crate::controller::active(cx);
             let mut row_at = |i: usize| {
                 let item = loc.page.items.get(i);
                 let featured = loc.featured_artist(i);
@@ -2444,7 +2445,12 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                     let pick = owner.clone();
                                     bar.child(
                                         honeyamp_ui::controls::Button::new(("source-all", i), tr("platform-show-all"))
-                                            .section_shortcut("A", show_all.is_some() && loc.scroll_index() == i)
+                                            .when(!controller, |button| {
+                                                button.section_shortcut(
+                                                    "A",
+                                                    show_all.is_some() && loc.scroll_index() == i,
+                                                )
+                                            })
                                             .on_click(move |_, w, cx| {
                                                 pick.update(cx, |m, cx| m.show_section(i, w, cx))
                                             }),

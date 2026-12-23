@@ -912,7 +912,7 @@ mod tests {
         let mut item = track("one");
         item.album_id = Some("album".into());
         filter_keys(&mut keys, Some(&item), false, false);
-        let hint = |command| shortcut_hint(&keys, KeyContext::Search, command);
+        let hint = |command| shortcut_hint(&keys, KeyContext::Search, command, None);
         let album = hint(Command::ShowInWindow(Some(Facet::Album))).unwrap();
         assert!(album.modifiers.control);
         assert!(hint(Command::ShowInWindow(Some(Facet::Artist))).is_none());

@@ -1587,7 +1587,7 @@ impl Render for SearchPopup {
 /// A popup footer with the live equalizer and shortcuts in display order.
 /// Each shortcut gives its priority (lowest rank stays longest), keys and label.
 pub fn shortcut_footer(
-    shortcuts: &[(u8, &'static str, &'static str)],
+    shortcuts: &[(u8, &str, &'static str)],
     palette: crate::tint::Palette,
     window: &Window,
     cx: &App,
@@ -1595,7 +1595,7 @@ pub fn shortcut_footer(
     let hints = shortcuts
         .iter()
         .map(|&(rank, keys, label)| {
-            let caps = keys.split_whitespace().map(|key| HintKey::cap(key.into())).collect();
+            let caps = keys.split_whitespace().map(|key| HintKey::cap(key.to_owned().into())).collect();
             FooterHint::new(rank, caps, label)
         })
         .collect();

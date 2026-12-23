@@ -26,7 +26,7 @@ use honeyamp_core::command::{
     self, Animation, Command, CommandUsage, EXACT_MATCH, FrameRate, FrameRates, Suggestion, SuggestionKind, Switch,
 };
 use honeyamp_core::keymap::{Context, Keymap};
-use honeyamp_core::keys::{Key, KeySequence};
+use honeyamp_core::keys::{Key, KeySequence, KeyStroke};
 use honeyamp_ui::command_palette::{PaletteContent, PaletteHint, PaletteMode, PaletteScroll, Suggestion as Item};
 
 use crate::app;
@@ -605,8 +605,9 @@ impl Palette {
     /// values, the line of help, what Return does and how many match.
     pub(crate) fn content(&self, text: &str, cx: &App) -> PaletteContent {
         let keymap = self.service_keys.as_ref().unwrap_or(&app::state(cx).config.keymap);
+        let controller = crate::controller::active(cx).then_some(cx);
+        let mut shortcuts = crate::popup::field_shortcuts(keymap, Context::CommandLine, controller);
         if let Some(dig) = &self.dig {
-            let mut shortcuts = crate::popup::field_shortcuts(keymap, Context::CommandLine);
             let items = dig.items();
             // Enter targets the first incoming result. Keep its highlight and footer steady.
             let selected = self.selected.or_else(|| (!items.is_empty()).then_some(0));
@@ -626,8 +627,17 @@ impl Palette {
             };
         }
         if self.mode == PaletteMode::Keys {
-            let mut content = self.keys_content(text);
-            content.shortcuts = crate::popup::field_shortcuts(keymap, honeyamp_core::keymap::Context::CommandLine);
+            let mut content = self.keys_content(text, controller);
+            // Keys mode handles Escape before command-line bindings, even when rebound.
+            let escape = match controller {
+                Some(cx) => crate::controller::hint(cx, &[KeyStroke::plain(Key::Escape)]),
+                None => Some("esc".into()),
+            };
+            shortcuts.close = escape.map(|key| honeyamp_ui::search_popup::SearchShortcutHint {
+                keys: vec![key],
+                modifiers: Default::default(),
+            });
+            content.shortcuts = shortcuts;
             if self.reference_only() {
                 content.shortcuts.activate = None;
             }
@@ -642,7 +652,7 @@ impl Palette {
             .suggestions
             .iter()
             .map(|suggestion| {
-                let keys = shortcuts(keymap, self.context, suggestion);
+                let keys = suggestion_shortcuts(keymap, self.context, suggestion, controller);
                 let mut item = item(suggestion, keys);
                 if let Some(description) = self.action_descriptions.get(&suggestion.line) {
                     item.description = description.clone().into();
@@ -686,16 +696,16 @@ impl Palette {
             selected: self.selected,
             hint,
             enter: enter.into(),
-            stay_open,
+            stay_open: stay_open && controller.is_none(),
             summary,
-            shortcuts: crate::popup::field_shortcuts(keymap, honeyamp_core::keymap::Context::CommandLine),
+            shortcuts,
             ..PaletteContent::default()
         }
     }
 
     /// What the keys mode shows: a row per command with its keys (those found lit and
     /// first) and where they work, unless everywhere.
-    fn keys_content(&self, text: &str) -> PaletteContent {
+    fn keys_content(&self, text: &str, controller: Option<&App>) -> PaletteContent {
         let items = self
             .rows
             .iter()
@@ -704,7 +714,9 @@ impl Palette {
                     .keys
                     .iter()
                     .enumerate()
-                    .map(|(index, strokes)| (keys_text(strokes), row.hits.contains(&index)))
+                    .filter_map(|(index, strokes)| {
+                        Some((shortcut_text(strokes, controller)?, row.hits.contains(&index)))
+                    })
                     .collect();
                 // The keys found first (the sort is stable), then the simplest.
                 keys.sort_by_key(|(_, lit)| !*lit);
@@ -735,7 +747,7 @@ impl Palette {
             selected: self.selected,
             hint: self.message.clone(),
             enter: enter.into(),
-            stay_open,
+            stay_open: stay_open && controller.is_none(),
             summary,
             shortcuts: Default::default(),
             mode: PaletteMode::Keys,
@@ -1024,7 +1036,12 @@ fn first_selected(text: &str, suggestions: &[Suggestion]) -> Option<usize> {
 /// any argument, each command once (`⇧→` and `⇧←` for `seek`, not two keys that
 /// both seek forward). The simplest keys come first: fewer keys in the sequence, fewer
 /// modifiers.
-fn shortcuts(keymap: &Keymap, context: Context, suggestion: &Suggestion) -> Vec<String> {
+fn suggestion_shortcuts(
+    keymap: &Keymap,
+    context: Context,
+    suggestion: &Suggestion,
+    controller: Option<&App>,
+) -> Vec<String> {
     let line = suggestion.line.trim();
     let exact = command::parse(line).ok();
     let name = line.split_whitespace().next().unwrap_or_default();
@@ -1035,18 +1052,26 @@ fn shortcuts(keymap: &Keymap, context: Context, suggestion: &Suggestion) -> Vec<
     let mut found: Vec<_> = keymap.effective_bindings(context).filter(|(_, bound)| wanted(bound)).collect();
     found.sort_by_key(|(keys, _)| effort(keys));
 
-    let mut shown: Vec<(&KeySequence, &Command)> = Vec::new();
+    let mut shown: Vec<(String, &Command)> = Vec::new();
     for (keys, bound) in found {
         // With an exact command every key runs the same; without, one key per command.
         if exact.is_none() && shown.iter().any(|(_, seen)| *seen == bound) {
             continue;
         }
-        shown.push((keys, bound));
+        let Some(label) = shortcut_text(keys.strokes(), controller) else { continue };
+        shown.push((label, bound));
         if shown.len() == KEYS_SHOWN {
             break;
         }
     }
-    shown.into_iter().map(|(keys, _)| keys_text(keys.strokes())).collect()
+    shown.into_iter().map(|(label, _)| label).collect()
+}
+
+fn shortcut_text(strokes: &[KeyStroke], controller: Option<&App>) -> Option<String> {
+    match controller {
+        Some(cx) => crate::controller::hint(cx, strokes).map(|label| label.to_string()),
+        None => Some(keys_text(strokes)),
+    }
 }
 
 /// How much typing a key sequence takes: its keys and the modifiers held, a shifted
@@ -1182,7 +1207,7 @@ mod tests {
     fn keys_of(keymap: &Keymap, context: Context, text: &str, label: &str) -> Vec<String> {
         let found = suggestions(text, &["Albums", "Artists"]);
         let suggestion = found.iter().find(|suggestion| suggestion.label == label).expect("suggested");
-        shortcuts(keymap, context, suggestion)
+        suggestion_shortcuts(keymap, context, suggestion, None)
     }
 
     /// A key as the palette names it on this system (`⌘→`, `Alt+→`).
@@ -1486,13 +1511,13 @@ mod tests {
             let find = |context| palette.rows.iter().position(|row| row.context == context).unwrap();
             palette.selected = Some(find(elsewhere));
             assert_eq!(palette.take(text), Taken::Invalid);
-            assert_eq!(palette.keys_content(text).summary.as_ref(), "Not available here");
+            assert_eq!(palette.keys_content(text, None).summary.as_ref(), "Not available here");
             palette.selected = palette.rows.iter().position(|row| row.context == here);
             assert_eq!(palette.take(text), Taken::Run(command::parse(text).unwrap()));
         }
         let done = PaletteHint::Done("Shuffle on".into());
         palette.set_message(done.clone());
-        assert_eq!(palette.keys_content("").hint, Some(done));
+        assert_eq!(palette.keys_content("", None).hint, Some(done));
     }
 
     #[test]

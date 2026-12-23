@@ -114,7 +114,7 @@ Search results, the command palette and the desktop popup.
 
 **Event** The user moves between rows.
 
-**Response** The highlight moves to the adjacent result. The list keeps the selected row visible.
+**Response** The highlight moves and the list keeps the selected row visible. The footer shows assigned gamepad buttons in either search window.
 
 **Check** If the selection is out of view, Enter reveals it first. A second press performs the action.
 
@@ -284,7 +284,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** The input field receives focus and frequent commands appear.
 
-**Check** Esc or a click outside closes the palette.
+**Check** Gamepad navigation leaves the field empty. Esc or a click outside closes the palette.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [command-palette](commands.md#command-palette)
 
@@ -302,7 +302,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** The palette filters commands and shows the current value. Tab and Shift+Tab move the selection.
 
-**Check** If an argument is required, Enter first fills in the name. Errors stay below the field.
+**Check** Gamepad hints follow button assignments. Enter fills in names that need arguments. Errors stay below the field.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line)
 
@@ -320,7 +320,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** Enter closes the palette. For playback commands, Shift+Enter runs the command, clears the field and keeps the palette open.
 
-**Check** The user runs :seek +1 with Shift+Enter, then types seek +1 without the colon. Enter advances another second. Esc before confirmation leaves the position unchanged.
+**Check** Gamepad hints omit Shift+Enter. Try :seek +1 with Shift+Enter, then seek +1 with Enter. Esc before confirmation cancels the seek.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [activate](commands.md#activate)
 
@@ -354,7 +354,7 @@ Search results, the command palette and the desktop popup.
 
 **Event** The user searches for an action or shortcut such as gp.
 
-**Response** The player lists alternatives and where the shortcut works.
+**Response** Help lists shortcuts by context. After gamepad input it shows assigned buttons. The next keystroke restores keyboard shortcuts.
 
 **Check** Unavailable commands explain why. Esc clears the field first, then closes help.
 

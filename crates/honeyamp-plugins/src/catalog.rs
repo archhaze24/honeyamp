@@ -1,7 +1,7 @@
 //! Detached Ed25519 signatures cover the exact JSON bytes. Only the local
 //! trust store may supply a source's pinned key and previous checkpoint.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ed25519_dalek::{Signature, VerifyingKey};
 use semver::Version;
@@ -30,6 +30,32 @@ struct Metadata {
     expires: u64,
     releases: Vec<Release>,
     revoked: Vec<[u8; 32]>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Names {
+    schema: u32,
+    source: String,
+    names: Vec<ReleaseName>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReleaseName {
+    id: String,
+    sha256: [u8; 32],
+    name: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ReleaseNames(BTreeMap<[u8; 32], (String, String)>);
+
+impl ReleaseNames {
+    pub fn get(&self, release: &Release) -> Option<&str> {
+        let (id, name) = self.0.get(&release.sha256)?;
+        (id == &release.id).then_some(name)
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -84,15 +110,39 @@ impl SourceTrust {
         self.verify(metadata, signature, 0)
     }
 
-    /// Times are Unix seconds. Persist the updated trust state before using
-    /// the result. A failed refresh leaves the previous checkpoint intact.
-    pub fn verify(&mut self, metadata: &[u8], signature: &[u8], now: u64) -> Result<VerifiedCatalog, String> {
+    fn verify_signature(&self, metadata: &[u8], signature: &[u8]) -> Result<(), String> {
         if metadata.len() > crate::MAX_MESSAGE || !metadata.trim_ascii_start().starts_with(b"{") {
             return Err("invalid catalog size or format".into());
         }
         let key = VerifyingKey::from_bytes(&self.public_key).map_err(|_| "invalid source key")?;
         let signature = Signature::from_slice(signature).map_err(|_| "invalid signature length")?;
-        key.verify_strict(metadata, &signature).map_err(|_| "invalid catalog signature")?;
+        key.verify_strict(metadata, &signature).map_err(|_| "invalid catalog signature".into())
+    }
+
+    pub(crate) fn names(&self, metadata: &[u8], signature: &[u8]) -> Result<ReleaseNames, String> {
+        self.verify_signature(metadata, signature)?;
+        let data: Names = serde_json::from_slice(metadata).map_err(|e| e.to_string())?;
+        if data.schema != 1 || data.source != self.source {
+            return Err("unsupported names schema or unexpected source".into());
+        }
+        let mut names = ReleaseNames::default();
+        for ReleaseName { id, sha256, name } in data.names {
+            if !identifier(&id)
+                || name.trim().is_empty()
+                || name.len() > 128
+                || name.contains(char::is_control)
+                || names.0.insert(sha256, (id, name)).is_some()
+            {
+                return Err("invalid or duplicate release name".into());
+            }
+        }
+        Ok(names)
+    }
+
+    /// Times are Unix seconds. Persist the updated trust state before using
+    /// the result. A failed refresh leaves the previous checkpoint intact.
+    pub fn verify(&mut self, metadata: &[u8], signature: &[u8], now: u64) -> Result<VerifiedCatalog, String> {
+        self.verify_signature(metadata, signature)?;
         let mut data: Metadata = serde_json::from_slice(metadata).map_err(|e| e.to_string())?;
         if data.schema != 1 || data.source != self.source {
             return Err("unsupported catalog schema or unexpected source".into());
@@ -186,6 +236,55 @@ mod tests {
     fn refresh(trust: &mut SourceTrust, signer: &SigningKey, data: &Value) -> Result<VerifiedCatalog, String> {
         let bytes = serde_json::to_vec(data).unwrap();
         trust.verify(&bytes, &signer.sign(&bytes).to_bytes(), 50)
+    }
+
+    #[test]
+    fn cached_names_require_the_source_signature_and_exact_release() {
+        let (key, trust, package, data) = fixture();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("plugins.sqlite");
+        let mut db = crate::registry::Registry::open(&path).unwrap();
+        let url = "https://example.org/plugins.json";
+        let catalog = serde_json::to_vec(&data).unwrap();
+        db.connect_source(url, trust.public_key, &catalog, &key.sign(&catalog).to_bytes(), 50).unwrap();
+        let mut release = db.sources().unwrap()[0].releases[0].clone();
+        let mut names = json!({
+            "schema": 1, "source": "example",
+            "names": [{"id": release.id, "sha256": package.digest(), "name": "A (preview)"}],
+        });
+        let bytes = serde_json::to_vec(&names).unwrap();
+        let sig = key.sign(&bytes).to_bytes();
+        assert!(db.cache_names(url, &bytes, &[0; 64]).is_err());
+        assert!(db.cache_names("https://example.org/other.json", &bytes, &sig).is_err());
+        db.cache_names(url, &bytes, &sig).unwrap();
+        drop(db);
+        let db = crate::registry::Registry::open(&path).unwrap();
+        let sources = db.sources().unwrap();
+        let cached = &sources[0].names;
+        assert_eq!(cached.get(&release), Some("A (preview)"));
+        release.id.push('b');
+        assert_eq!(cached.get(&release), None);
+        release.id.pop();
+        release.sha256[0] ^= 1;
+        assert_eq!(cached.get(&release), None);
+        rusqlite::Connection::open(path)
+            .unwrap()
+            .execute("UPDATE source_names SET signature=zeroblob(64)", [])
+            .unwrap();
+        let sources = db.sources().unwrap();
+        assert_eq!(sources[0].names.get(&sources[0].releases[0]), None);
+
+        let rejected = |names: &Value| {
+            let bytes = serde_json::to_vec(names).unwrap();
+            assert!(trust.names(&bytes, &key.sign(&bytes).to_bytes()).is_err());
+        };
+        names["source"] = json!("other");
+        rejected(&names);
+        names["source"] = json!("example");
+        for invalid in [" ", "a\nb", &"a".repeat(129)] {
+            names["names"][0]["name"] = json!(invalid);
+            rejected(&names);
+        }
     }
 
     #[test]

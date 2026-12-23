@@ -33,6 +33,7 @@ pub mod app;
 pub mod backend;
 mod build_info;
 pub mod cli;
+mod controller;
 pub mod covers;
 pub mod demo;
 pub mod dispatch;

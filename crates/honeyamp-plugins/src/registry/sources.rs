@@ -2,7 +2,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use super::{Error, Registry, Result, disable_dependents};
 use crate::Package;
-use crate::catalog::{Release, SourceTrust, VerifiedCatalog, download_url};
+use crate::catalog::{Release, ReleaseNames, SourceTrust, VerifiedCatalog, download_url};
 
 // Reserve the official identity even before its first publication. A manually
 // trusted third-party key must never become the official trust root.
@@ -30,6 +30,19 @@ pub struct Source {
     pub revision: u64,
     pub expires: u64,
     pub releases: Vec<Release>,
+    pub names: ReleaseNames,
+}
+
+fn source_id(metadata: &[u8]) -> Result<String> {
+    #[derive(serde::Deserialize)]
+    struct Header {
+        source: String,
+    }
+    if metadata.len() > crate::MAX_MESSAGE {
+        return Err(Error::Changed);
+    }
+    let header: Header = serde_json::from_slice(metadata).map_err(|e| Error::Invalid(e.to_string()))?;
+    Ok(header.source)
 }
 
 fn encode(trust: &SourceTrust) -> Result<Vec<u8>> {
@@ -98,17 +111,26 @@ impl Registry {
         signature: &[u8],
         now: u64,
     ) -> Result<()> {
-        #[derive(serde::Deserialize)]
-        struct Header {
-            source: String,
-        }
-        if metadata.len() > crate::MAX_MESSAGE {
-            return Err(Error::Changed);
-        }
-        let header: Header = serde_json::from_slice(metadata).map_err(|e| Error::Invalid(e.to_string()))?;
+        let id = source_id(metadata)?;
         let tx = self.0.transaction()?;
-        Self::pin(&tx, &header.source, url, public_key)?;
-        Self::refresh(tx, &header.source, metadata, signature, now)
+        Self::pin(&tx, &id, url, public_key)?;
+        Self::refresh(tx, &id, metadata, signature, now)
+    }
+
+    /// Optional display metadata never changes the catalog checkpoint.
+    pub fn cache_names(&self, url: &str, metadata: &[u8], signature: &[u8]) -> Result<()> {
+        let id = source_id(metadata)?;
+        let bytes: Vec<u8> = self.0.query_row(
+            "SELECT trust FROM sources WHERE id=?1 AND url=?2 AND active=1",
+            params![id, url],
+            |row| row.get(0),
+        )?;
+        decode(&id, &bytes)?.names(metadata, signature).map_err(Error::Invalid)?;
+        self.0.execute(
+            "INSERT OR REPLACE INTO source_names(id,metadata,signature) VALUES(?1,?2,?3)",
+            params![id, metadata, signature],
+        )?;
+        Ok(())
     }
 
     fn pin(tx: &Transaction<'_>, id: &str, url: &str, public_key: [u8; 32]) -> Result<()> {
@@ -145,7 +167,10 @@ impl Registry {
 
     /// Cached releases remain visible after expiry for offline browsing.
     pub fn sources(&self) -> Result<Vec<Source>> {
-        let mut statement = self.0.prepare("SELECT * FROM sources WHERE active=1 ORDER BY id")?;
+        let mut statement = self.0.prepare(
+            "SELECT s.*, n.metadata AS names, n.signature AS names_sig
+             FROM sources s LEFT JOIN source_names n USING(id) WHERE s.active=1 ORDER BY s.id",
+        )?;
         let mut rows = statement.query([])?;
         let mut sources = Vec::new();
         while let Some(row) = rows.next()? {
@@ -157,7 +182,12 @@ impl Registry {
                 let catalog = cached(&mut trust, row)?;
                 (catalog.expires, catalog.releases)
             };
+            let names = match (row.get::<_, Vec<u8>>("names"), row.get::<_, Vec<u8>>("names_sig")) {
+                (Ok(data), Ok(sig)) => trust.names(&data, &sig).unwrap_or_default(),
+                _ => ReleaseNames::default(),
+            };
             sources.push(Source {
+                names,
                 id,
                 url: row.get("url")?,
                 public_key: trust.public_key,

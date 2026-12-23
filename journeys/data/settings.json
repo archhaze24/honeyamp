@@ -83,7 +83,7 @@
       "check": "Rapid repeats and reduced motion skip the transition. The last item opens the configuration file.",
       "keys": "j k · ↑ ↓ · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1241",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1271",
       "clips": [
         "settings-panel.gif",
         "settings-quick.gif"
@@ -129,7 +129,7 @@
       "trigger": "The user presses `j` in the settings list.",
       "state": "Setting row.",
       "response": "The focus ring scrolls with the row and stays inside the list. Focus wraps to the first row after the last.",
-      "check": "Clicking a label remembers the row and returns keyboard focus to the sections.",
+      "check": "A label click remembers the row and focuses the sections. The footer shows only assigned gamepad buttons until the next keystroke.",
       "keys": "j k · Tab · Shift+Tab · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903",
@@ -207,7 +207,7 @@
       "check": "Arrow keys, `hjkl`, Tab and Shift+Tab cycle through options. Enter or a click saves the choice. Esc or a click outside cancels.",
       "keys": "Enter · → · l",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L893",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L921",
       "clips": [
         "settings-choice.gif"
       ]
@@ -263,7 +263,7 @@
       "check": "The comma shortcut also closes nested dialogs. Esc closes one level at a time.",
       "keys": "Esc · ⌘/Ctrl+,",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1241",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1271",
       "see": [
         "window"
       ],
@@ -1163,7 +1163,7 @@
       "response": "The highlight fades in over 180 ms.",
       "check": "Moving the pointer away or pressing an arrow key clears the highlight.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L133",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L134",
       "clips": [
         "settings-hover.gif"
       ]
@@ -1178,7 +1178,7 @@
       "response": "After a delay a tooltip shows the full text.",
       "check": "Moving the pointer away hides the tooltip. Short button labels have no tooltip.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L380",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L381",
       "clips": [
         "settings-tip.gif"
       ]

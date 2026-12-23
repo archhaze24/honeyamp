@@ -294,6 +294,13 @@ Use `honeyamp_plugin_sdk::run_session` to handle one JSON request and reply per 
   loss of focus, permission and credential dialogs, and text composition. During ordinary
   navigation, both `input_blocked` and `editing` are false. Older players omit `input_blocked`.
   In that case, use `context.focused` and stop on rejection. Wait for a new press before retrying.
+- If `context.controller_hints` is true, you can include a `controller` map in the parameters
+  of `input.key` or `playback.command`. For example, `{"layout":"ps","enter":"a","escape":"b","g t":"rb"}`
+  shows Cross for Enter, Circle for Escape and R1 for the next library tab. Use `xbox` for Xbox labels.
+  Use space-separated key names with modifiers in `cmd+ctrl+alt+shift+` order.
+  Buttons are `a b x y start back lb rb lt rt ls rs` or `up down left right`.
+  Prefix directions with `l-` or `r-` for sticks. Prefix a control with `with-` for Back or `hold-` for a long press.
+  Send the current bindings on each press. The next keyboard press restores keyboard hints.
 - To type into a specific field, wait for `context.editing` and send `input.text` with
   `{"focus_id":42,"text":"a"}`, using the current `context.focus_id`. Send one printable
   character per call. A successful reply includes `accepted:true` and a `replace_id`.
@@ -869,6 +876,15 @@ over its exact bytes at `https://example.org/plugins.json.sig` (64 raw bytes).
 Use direct HTTPS links without redirects. Catalog URLs must end in `.json` without a query string.
 A raw file URL from a public GitHub repository works.
 
+To show names before download, serve an optional `plugins.json.names` alongside the index.
+The [official catalog tool](https://github.com/archhaze24/honeyamp-plugins/blob/main/catalog/README.md)
+reads the names from the packages. Sign the file with the same key and serve the 64-byte signature
+at `plugins.json.names.sig`. The player checks the signature, source ID, plugin ID and package digest.
+Catalogs without this file still work.
+For your own catalog, copy `schema` and `source` from the index into a new JSON object.
+Add a `names` array with one object per release. Copy its `id` and `sha256` array exactly
+and add the package manifest's `name`. Omit all other fields.
+
 From the repository root, generate a one-package catalog valid for 30 days.
 Replace `example.music` with a lowercase ID unique among the listener’s sources,
 and use your package’s actual download URL. The example reads the package ID,
@@ -888,7 +904,9 @@ openssl pkey -in "$HOME/catalog-private.pem" -pubout -outform DER | tail -c 32 |
 ```
 
 [Sign](https://docs.openssl.org/3.5/man1/openssl-pkeyutl/) each new catalog with the same key.
-Publish only the JSON file, its signature and the packages.
+Publish the index, its signature and the packages. If you include display names,
+repeat the signing command with `-in plugins.json.names -out plugins.json.names.sig`
+and publish both files too.
 
 ```sh
 openssl pkeyutl -sign -rawin -inkey "$HOME/catalog-private.pem" -in plugins.json -out plugins.json.sig
@@ -896,7 +914,7 @@ openssl pkeyutl -sign -rawin -inkey "$HOME/catalog-private.pem" -in plugins.json
 
 For updates, keep the same source ID and increase `revision` (the `1` in the example).
 From the repository root, use `plugins-2.json` as the last argument to the generator.
-Sign with `-in plugins-2.json -out plugins-2.json.sig` and publish both files at the original URLs. Refresh the catalog before expiry even if no packages
+Sign with `-in plugins-2.json -out plugins-2.json.sig` and publish both files at the original URLs. If package hashes change, regenerate and sign the display names too. Refresh the catalog before expiry even if no packages
 changed. Expiry blocks installation and updates. Installed plugins keep running.
 
 To revoke a build, remove its release and append its entire `sha256` array as one

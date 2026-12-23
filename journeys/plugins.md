@@ -32,11 +32,11 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** The user presses ] on Installed.
 
-**Response** The list changes immediately. The catalog marks korg, Last.fm and Spotify as experimental before installation. The highlight moves to Catalog over 180 ms.
+**Response** The list changes immediately. The highlight moves over 180 ms. Rows show the package name, version, ID and domain. Signed plugin names take priority.
 
-**Check** An active search hides the tabs. After the user clears the query, [ goes back.
+**Check** Search hides the tabs. Clear the query and press [ to go back. Gamepad input hides the bracket hints.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L791) · [Route 10](routes.md#route-10)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L530) · [Route 10](routes.md#route-10)
 
 - GIF · [The selection wraps around the plugin tabs](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-tabs.gif)
 
@@ -88,7 +88,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** Matching packages, fields, sources and cached versions appear. The tabs disappear.
 
-**Check** Translated plugin names and options match. Esc restores the previous page.
+**Check** Search matches catalog display names, translated plugin names and options. Esc restores the previous page.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L560)
 
@@ -265,11 +265,11 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** The user checks for updates.
 
-**Response** The label changes without moving the button. The package count updates and the player disables revoked versions.
+**Response** The button stays in place. The package count updates and revoked versions stop working before optional names arrive.
 
-**Check** An expired catalog blocks package downloads until refresh. Does the player disable versions revoked by this source?
+**Check** An expired catalog blocks downloads. Missing or invalid signed names leave the catalog usable.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L158)
 
 ### P16
 
@@ -315,9 +315,9 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** The player checks size, hash, ID, version, platform and the signed release. Success opens the review card. Failure leaves the list visible.
 
-**Check** Each ID shows the highest available version from an eligible source. What does the list show after a download failure?
+**Check** Each ID shows the latest eligible release. A signed name must match the package ID and hash. Otherwise the player uses a local name or derives one from the ID.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L106) · [Route 10](routes.md#route-10)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L99) · [Route 10](routes.md#route-10)
 
 ### P19
 
@@ -331,9 +331,9 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** Focus moves to search. When the download finishes, the card stays out of the way of the field.
 
-**Check** Selecting the package again opens it for review. Download errors may appear in settings.
+**Check** Search by display name or ID. Select the package again to review it. Download errors may appear in settings.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L154) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L158) · [Settings](settings.md)
 
 ### P20
 
@@ -1004,7 +1004,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** If the package changed after the menu opened, the user repeats the selection.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L445) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L449) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
 
 ### P59
 
@@ -1036,7 +1036,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Targeted actions require a compatible selection. Local playback pauses before the device gets control. Check system artwork, queue numbers and device controls. Stop restores the paused local queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L504) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L508) · [plugin](commands.md#plugin)
 
 ### P61
 
@@ -1050,7 +1050,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Calling the action after completion starts a new task.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L504) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L508) · [plugin](commands.md#plugin)
 
 ### P62
 

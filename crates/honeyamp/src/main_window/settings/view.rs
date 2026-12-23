@@ -96,6 +96,7 @@ fn reset_icon(palette: Palette) -> Div {
 }
 
 struct View<'a> {
+    controller: bool,
     state: &'a Settings,
     section: &'a str,
     visible: &'a [Item],
@@ -528,7 +529,8 @@ impl View<'_> {
                     let source = &state.rows.sources[n];
                     let (name, details, action) = if let Item::Release(_, j) = item {
                         let release = &source.releases[j];
-                        let (name, is_update) = super::catalog::release_name(&release.id, &state.rows.installed);
+                        let (name, is_update) =
+                            super::catalog::release_name(&release.id, source.names.get(release), &state.rows.installed);
                         let domain = honeyamp_core::net::plugin_http::domain(&release.url).unwrap_or_default();
                         (
                             format!("{name} · {}", release.version),
@@ -814,7 +816,13 @@ impl View<'_> {
                 .text_size(px(12.0))
                 .child(key)
         };
-        row().mt(px(12.0)).gap(px(4.0)).flex_wrap().child(hint("[")).children(tabs).child(hint("]"))
+        row()
+            .mt(px(12.0))
+            .gap(px(4.0))
+            .flex_wrap()
+            .when(!self.controller, |r| r.child(hint("[")))
+            .children(tabs)
+            .when(!self.controller, |r| r.child(hint("]")))
     }
 
     fn body(&self, scan: Option<Div>, offset: f32) -> Div {
@@ -1345,6 +1353,7 @@ impl MainWindow {
         let width = super::card_width(viewport.0);
         let height = (viewport.1 - 20.0).clamp(1.0, 650.0);
         let view = View {
+            controller: crate::controller::active(cx),
             state,
             section: &state.section,
             visible: &state.visible,
@@ -1384,6 +1393,7 @@ impl MainWindow {
             .bg(white(0.012))
             .when_some(state.previous.as_ref().filter(|_| outgoing < 1.0), |pages, old| {
                 let previous = View {
+                    controller: view.controller,
                     state,
                     section: &old.section,
                     visible: &old.visible,
@@ -1409,6 +1419,37 @@ impl MainWindow {
             .when(view.narrow, |body| body.flex_col())
             .child(view.sidebar())
             .child(pages);
+        let shortcuts = [
+            (2, "j k", tr("welcome-move")),
+            if view.focused(Focus::Row) && state.has_path_picker() {
+                (1, "p", tr("ui-select"))
+            } else {
+                (4, "h l", tr("settings-panels"))
+            },
+            (0, "enter", tr("settings-edit")),
+            (6, "r", tr("settings-reset")),
+            (5, "/", tr("settings-search")),
+            (1, "escape", tr("platform-back")),
+        ];
+        let labels: Vec<_> = shortcuts
+            .iter()
+            .filter_map(|&(rank, keys, label)| {
+                let buttons = match keys {
+                    "j k" => "down up",
+                    "h l" => "left right",
+                    // In Settings, p is a path picker, not the playback action.
+                    "p" => return None,
+                    _ => keys,
+                };
+                let caps = buttons
+                    .split_whitespace()
+                    .filter_map(|name| crate::controller::binding(cx, name))
+                    .collect::<Vec<_>>();
+                (!caps.is_empty())
+                    .then(|| (rank, caps.iter().map(|s| s.as_ref()).collect::<Vec<&str>>().join(" "), label))
+            })
+            .collect();
+        let mapped: Vec<_> = labels.iter().map(|(rank, keys, label)| (*rank, keys.as_str(), *label)).collect();
         let card = column()
             .relative()
             .top(px((1.0 - amount) * 9.0))
@@ -1434,18 +1475,7 @@ impl MainWindow {
                 )
             })
             .child(honeyamp_ui::search_popup::shortcut_footer(
-                &[
-                    (2, "j k", tr("welcome-move")),
-                    if view.focused(Focus::Row) && state.has_path_picker() {
-                        (1, "p", tr("ui-select"))
-                    } else {
-                        (4, "h l", tr("settings-panels"))
-                    },
-                    (0, "enter", tr("settings-edit")),
-                    (6, "r", tr("settings-reset")),
-                    (5, "/", tr("settings-search")),
-                    (1, "escape", tr("platform-back")),
-                ],
+                if view.controller { &mapped } else { &shortcuts },
                 frame.palette,
                 window,
                 cx,

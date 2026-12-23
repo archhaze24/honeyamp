@@ -177,7 +177,7 @@
       "trigger": "The user presses Shift+F10 on a tile, row or heading.",
       "state": "Row, tile or heading.",
       "response": "The menu highlight follows the pointer or keyboard. Enter runs the command and Esc closes the menu.",
-      "check": "Shift+F10 also opens the menu in search results.",
+      "check": "Shift+F10 also works in search results. Gamepad input replaces shortcuts with mapped buttons. A keystroke restores the shortcuts.",
       "keys": "Shift+F10 → j k → Enter",
       "commands": [
         "context-menu"
@@ -432,7 +432,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2991",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3027",
       "see": [
         "yandex"
       ],

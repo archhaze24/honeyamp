@@ -86,7 +86,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Start** Empty queue.
 
-**Event** The user presses Enter in an empty queue.
+**Event** The user presses Enter or the gamepad button shown for Browse.
 
 **Response** Focus returns to the library grid.
 
@@ -247,7 +247,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Esc closes the menu. Clearing marks enables dragging.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L300) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L307) · [context-menu](commands.md#context-menu)
 
 ### Q15
 

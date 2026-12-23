@@ -70,7 +70,7 @@
       "trigger": "The user clicks a tab or presses gt or gT.",
       "state": "Service home.",
       "response": "The highlight slides to the label. Cached rows stay fully visible. Selection wraps at either end.",
-      "check": "Returning restores the query and position while the page is still current.",
+      "check": "Returning restores the query and position while the page is current. Wide headers show the gamepad buttons for switching tabs.",
       "keys": "gt · gT",
       "commands": [
         "next-view",
@@ -114,7 +114,7 @@
       "check": "Canceling resets the offset to zero.",
       "keys": "Swipe on Mac",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L804",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L178",
       "motion": "Tab moves"
     },
     {
@@ -215,7 +215,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2777"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1221"
     },
     {
       "id": "U62",
@@ -232,7 +232,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3037",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1237",
       "see": [
         "library"
       ],
@@ -387,7 +387,7 @@
       "trigger": "The user presses Shift+A in a section or clicks Show All.",
       "state": "Service page.",
       "response": "The list page fades in from 65% opacity. Back returns to the section.",
-      "check": "Sections without a link have no such action.",
+      "check": "Gamepad input hides the A shortcut. Sections without a link have no Show All button.",
       "keys": "Shift+A",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L132",

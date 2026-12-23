@@ -266,6 +266,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
         player::install(backend.player, cx);
         covers::install(backend.covers, cx);
         // The keys of the popup come from the keymap, ahead of its text field.
+        crate::controller::install(cx);
         cx.intercept_keystrokes(popup::intercept).detach();
         cx.intercept_keystrokes(MainWindow::intercept).detach();
         let tray = tray::create(events.clone(), tray::panel_is_light(cx))

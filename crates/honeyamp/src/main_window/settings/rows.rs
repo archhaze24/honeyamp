@@ -627,10 +627,13 @@ impl Rows {
                     super::catalog::available(source, &self.installed)
                         .into_iter()
                         .filter(|&j| {
-                            let id = &source.releases[j].id;
+                            let release = &source.releases[j];
                             matches
-                                || id.contains(&query)
-                                || super::catalog::release_name(id, &self.installed).0.to_lowercase().contains(&query)
+                                || release.id.contains(&query)
+                                || super::catalog::release_name(&release.id, source.names.get(release), &self.installed)
+                                    .0
+                                    .to_lowercase()
+                                    .contains(&query)
                         })
                         .map(|j| Item::Release(n, j)),
                 );
@@ -833,6 +836,7 @@ mod tests {
             revision: 1,
             expires: u64::MAX,
             public_key: [0; 32],
+            names: Default::default(),
             releases: vec![honeyamp_plugins::catalog::Release {
                 id: "example.cloud".into(),
                 version: "1.0.0".parse().unwrap(),

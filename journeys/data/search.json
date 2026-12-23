@@ -142,7 +142,7 @@
       "title": "Select a result",
       "trigger": "The user moves between rows.",
       "state": "Search results.",
-      "response": "The highlight moves to the adjacent result. The list keeps the selected row visible.",
+      "response": "The highlight moves and the list keeps the selected row visible. The footer shows assigned gamepad buttons in either search window.",
       "check": "If the selection is out of view, Enter reveals it first. A second press performs the action.",
       "keys": "↑ ↓ · Ctrl+N/P · Ctrl+J/K",
       "commands": [
@@ -329,7 +329,7 @@
       "trigger": "The user opens the palette from the main window or lyrics.",
       "state": "Main window, including lyrics.",
       "response": "The input field receives focus and frequent commands appear.",
-      "check": "Esc or a click outside closes the palette.",
+      "check": "Gamepad navigation leaves the field empty. Esc or a click outside closes the palette.",
       "keys": ": · ⌘/Alt+Shift+P",
       "commands": [
         "command-palette"
@@ -347,7 +347,7 @@
       "trigger": "The user types a name prefix, initials or description.",
       "state": "Palette field.",
       "response": "The palette filters commands and shows the current value. Tab and Shift+Tab move the selection.",
-      "check": "If an argument is required, Enter first fills in the name. Errors stay below the field.",
+      "check": "Gamepad hints follow button assignments. Enter fills in names that need arguments. Errors stay below the field.",
       "keys": "Tab · Shift+Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line",
       "clips": [
@@ -362,7 +362,7 @@
       "trigger": "The user presses Enter or Shift+Enter.",
       "state": "Selected command.",
       "response": "Enter closes the palette. For playback commands, Shift+Enter runs the command, clears the field and keeps the palette open.",
-      "check": "The user runs :seek +1 with Shift+Enter, then types seek +1 without the colon. Enter advances another second. Esc before confirmation leaves the position unchanged.",
+      "check": "Gamepad hints omit Shift+Enter. Try :seek +1 with Shift+Enter, then seek +1 with Enter. Esc before confirmation cancels the seek.",
       "keys": "Enter · Shift+Enter",
       "commands": [
         "activate"
@@ -398,7 +398,7 @@
       "title": "Find a shortcut",
       "trigger": "The user searches for an action or shortcut such as gp.",
       "state": "Any pane.",
-      "response": "The player lists alternatives and where the shortcut works.",
+      "response": "Help lists shortcuts by context. After gamepad input it shows assigned buttons. The next keystroke restores keyboard shortcuts.",
       "check": "Unavailable commands explain why. Esc clears the field first, then closes help.",
       "keys": "? · :help",
       "commands": [
