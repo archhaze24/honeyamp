@@ -295,6 +295,7 @@ fn sync_seek_bar(seek_bar: &Entity<Waveform>, seek: &mut PanelSeek, cx: &mut App
     let entry = now.as_ref().and_then(|now| now.track.as_ref()).map(|track| track.id);
     let peaks = now.as_ref().and_then(|now| now.peaks.clone()).unwrap_or_else(|| Arc::from(Vec::new()));
     let shape = now.as_ref().is_none_or(|now| now.waveform_shown);
+    let external = crate::api::external::snapshot(cx).is_some();
     let progress = now.as_ref().map_or(0.0, played_share);
     seek_bar.update(cx, |seek_bar, cx| {
         if seek.change_entry(entry) {
@@ -307,7 +308,7 @@ fn sync_seek_bar(seek_bar: &Entity<Waveform>, seek: &mut PanelSeek, cx: &mut App
             .and_then(|track| track.duration);
         seek_bar.set_seekable(duration.is_some_and(|length| !length.is_zero()), cx);
         seek_bar.set_peaks(peaks, cx);
-        seek_bar.set_shape_enabled(shape, cx);
+        seek_bar.set_style(honeyamp_ui::waveform::SeekStyle::for_playback(external, shape), cx);
         seek_bar.set_progress(progress, cx);
     });
 }

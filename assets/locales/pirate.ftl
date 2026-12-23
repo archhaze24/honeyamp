@@ -65,6 +65,7 @@ command-language = Pick yer tongue
 command-lyrics-bars = Hoist, furl or count the spars
 command-lyrics-visual = Change verse skies
 command-lyrics-sync = Light the shanty word by word or line by line
+command-force-instrumental = Hush the crew or bring back the shanty
 command-instrumental = Pick a dance for the fiddles
 command-toggle-waveform = Show or hide the swell
 command-toggle-spectrum = Hoist or drop the rigging

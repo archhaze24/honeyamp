@@ -58,7 +58,7 @@
 
 [S47 · Network access](settings.md#s47) → [P06 · Review LRCLIB access](plugins.md#p06) → [P07 · Change LRCLIB access](plugins.md#p07) → [T45 · Look up lyrics in LRCLIB](lyrics.md#t45) → [T51 · Select a lyrics version](lyrics.md#t51) → [T52 · Highlight a word or syllable](lyrics.md#t52) → [T21 · Open full screen lyrics](lyrics.md#t21) → [T32 · Return to the grid](lyrics.md#t32)
 
-**No timestamps** · [T45 · Look up lyrics in LRCLIB](lyrics.md#t45) → [T55 · Handle untimed lyrics](lyrics.md#t55) → [T44 · Read local lyrics](lyrics.md#t44) → [T46 · Use local lyrics](lyrics.md#t46) → [T47 · Choose lyrics automatically](lyrics.md#t47) → [T21 · Open full screen lyrics](lyrics.md#t21)
+**No timestamps** · [T45 · Look up lyrics in LRCLIB](lyrics.md#t45) → [T55 · Handle untimed lyrics](lyrics.md#t55) → [T44 · Read local lyrics](lyrics.md#t44) → [T46 · Use local lyrics](lyrics.md#t46) → [T47 · Choose lyrics automatically](lyrics.md#t47) → [T56 · Mark a track as instrumental](lyrics.md#t56) → [T21 · Open full screen lyrics](lyrics.md#t21)
 
 ## Route 08
 

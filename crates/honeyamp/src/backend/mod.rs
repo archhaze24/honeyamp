@@ -1281,7 +1281,7 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
 /// `.lrc` file.
 fn lyrics_credit(lyrics: Option<&CurrentLyrics>) -> Option<gpui::SharedString> {
     match lyrics?.source {
-        LyricsSource::File | LyricsSource::Embedded => None,
+        LyricsSource::File | LyricsSource::Embedded | LyricsSource::Instrumental => None,
         LyricsSource::Lrclib => {
             let credit = honeyamp_i18n::tr("app-lrclib");
             match lyrics?.language.as_deref() {

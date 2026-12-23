@@ -65,6 +65,7 @@ command-language = Elegir el idioma de la interfaz
 command-lyrics-bars = Mostrar u ocultar el espectro en la letra a pantalla completa o ajustar el número de barras
 command-lyrics-visual = Elegir o alternar la visualización de la letra a pantalla completa
 command-lyrics-sync = Resaltar la letra palabra por palabra o línea por línea
+command-force-instrumental = Marcar la pista actual como instrumental o restaurar la letra
 command-instrumental = Elegir la animación para temas instrumentales
 command-toggle-waveform = Mostrar u ocultar la forma de onda en la barra de progreso
 command-toggle-spectrum = Mostrar u ocultar el analizador de espectro

@@ -348,16 +348,17 @@ def main():
     parser.add_argument("--check", action="store_true", help="Report stale files without writing")
     parser.add_argument("--media", type=Path, help="Local honeyamp-media Git checkout to verify")
     parser.add_argument("--binary", type=Path, help="Player executable for checking the command list")
-    parser.add_argument("--plugin", type=Path, help="Rebuild the Yandex Music or Spotify map in this journey folder")
+    parser.add_argument("--plugin", type=Path, help="Rebuild the plugin map in this journey folder")
     args = parser.parse_args()
     boards = {p.stem: read(p) for p in sorted((ROOT / "data").glob("*.json"))}
     media = read(ROOT / "media.json")
     check_media(media, args.media)
     plugin_outputs = {}
     if args.plugin:
-        topics = [name for name in ("yandex", "spotify") if (args.plugin / (name + ".json")).is_file()]
+        topics = [path.stem for path in args.plugin.glob("*.json") if path.is_file()]
         require(len(topics) == 1, f"Expected one plugin map in {args.plugin}")
         topic = topics[0]
+        require(re.fullmatch(r"[a-z][a-z0-9-]*", topic) and topic not in boards, f"Invalid plugin topic: {topic}")
         board = read(args.plugin / (topic + ".json"))
         standalone = topic if topic not in boards["all"]["offsets"] else None
         if standalone:

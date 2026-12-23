@@ -566,6 +566,18 @@ impl UserStore {
         Ok(self.conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| row.get(0)).optional()?)
     }
 
+    pub(crate) fn instrumental_tracks(&self) -> Result<Vec<TrackKey>, StoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT key FROM settings WHERE key GLOB 'lyrics_source:*' AND value IN ('instrumental', 'instrumental-local')",
+        )?;
+        let keys = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        Ok(keys
+            .collect::<Result<Vec<_>, _>>()?
+            .iter()
+            .filter_map(|key| key.strip_prefix("lyrics_source:")?.parse().ok())
+            .collect())
+    }
+
     /// The frame of the main window saved last with
     /// [`set_window_frame`](UserStore::set_window_frame) or
     /// [`Request::SaveWindowFrame`](crate::player::Request::SaveWindowFrame), to restore

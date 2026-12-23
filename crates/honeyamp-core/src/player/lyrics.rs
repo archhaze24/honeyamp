@@ -50,6 +50,8 @@ pub enum LyricsSource {
     Embedded,
     /// LRCLIB.
     Lrclib,
+    /// The listener marked the track as instrumental.
+    Instrumental,
 }
 
 /// One line of [`CurrentLyrics`].

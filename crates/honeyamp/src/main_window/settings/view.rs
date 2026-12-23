@@ -211,7 +211,7 @@ impl View<'_> {
         Some(line)
     }
 
-    fn button_marker(&self) -> Div {
+    fn button_marker(&self, scrolling: bool) -> Div {
         // Absolute children start inside the 1 px button border.
         let edge = px(-4.0);
         let radius = px(8.0) - edge - px(1.0);
@@ -221,7 +221,7 @@ impl View<'_> {
             .top(edge)
             .right(edge)
             .bottom(edge)
-            .child(self.state.motion.marker_with_radius(radius))
+            .child(self.state.motion.marker_in_pane(radius, scrolling))
     }
 
     fn button(&self, id: &'static str, index: usize, event: Event, focused: bool) -> Stateful<Div> {
@@ -238,7 +238,7 @@ impl View<'_> {
             .when(primary, |button| button.text_color(mix(rgb(INK), self.palette.ink, amount)))
             .border_1()
             .border_color(white(0.09))
-            .when(focused, |button| button.child(self.button_marker()))
+            .when(focused, |button| button.child(self.button_marker(matches!(event, Event::Activate(_)))))
     }
 
     fn search(&self) -> Div {
@@ -442,7 +442,7 @@ impl View<'_> {
                 .border_1()
                 .border_color(white(0.09))
                 .text_size(px(12.0))
-                .child(state.motion.marker())
+                .child(state.motion.marker_in_pane(px(8.), true))
                 .child(state.input.clone());
         }
         let button = button.when(natural < text_width + if choice { 41. } else { 23. }, |button| {
@@ -563,7 +563,7 @@ impl View<'_> {
                             .p(px(12.0))
                             .rounded(px(12.0))
                             .bg(white(0.045))
-                            .when(focused, |row| row.child(state.motion.marker()))
+                            .when(focused, |row| row.child(state.motion.marker_in_pane(px(8.), true)))
                             .child(
                                 column()
                                     .flex_1()
@@ -588,7 +588,7 @@ impl View<'_> {
                             .p(px(12.0))
                             .rounded(px(12.0))
                             .bg(white(0.045))
-                            .when(focused, |row| row.child(state.motion.marker()))
+                            .when(focused, |row| row.child(state.motion.marker_in_pane(px(8.), true)))
                             .child(
                                 column()
                                     .flex_1()
@@ -751,7 +751,9 @@ impl View<'_> {
             .border_color(white(0.0))
             .rounded(px(9.0))
             .bg(white(0.025 * amount))
-            .when(focused, |line| line.child(state.motion.marker_with_radius(px(if first || last { 12. } else { 8. }))))
+            .when(focused, |line| {
+                line.child(state.motion.marker_in_pane(px(if first || last { 12. } else { 8. }), true))
+            })
             .when(first, |line| line.rounded_t(px(13.0)))
             .when(last, |line| line.rounded_b(px(13.0)))
             .when(!(self.focused(Focus::Edit) && state.index == index), |line| {
@@ -845,6 +847,28 @@ impl View<'_> {
         } else {
             Some(title)
         };
+        // Measure the new prefix before the list reads its scroll offset.
+        // Provider descriptions can wrap, so a row count cannot give its height.
+        if !self.outgoing
+            && let Some((index, top)) = self.scroll.take_anchor()
+        {
+            let pane = self.scroll.clone();
+            let width = pane.handle.bounds().size.width - padding * 2.;
+            let mut prefix = div()
+                .w(width)
+                .children(self.visible.iter().take(index).enumerate().map(|(i, item)| self.setting(i, *item)))
+                .into_any_element();
+            page = page.child(
+                gpui::canvas(
+                    move |_, window, cx| {
+                        let space = gpui::size(gpui::AvailableSpace::Definite(width), gpui::AvailableSpace::MinContent);
+                        pane.restore_row(top, prefix.layout_as_root(space, window, cx).height);
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute(),
+            );
+        }
         page.child(
             div()
                 .id(if self.outgoing { "settings-previous" } else { "settings-content" })
@@ -933,7 +957,7 @@ impl View<'_> {
                 .px(px(10.0))
                 .rounded(px(7.0))
                 .bg(white(0.08 * amount))
-                .when(focused, |button| button.child(state.motion.marker()))
+                .when(focused, |button| button.child(state.motion.marker_in_pane(px(8.), true)))
                 .child(div().flex_1().min_w_0().truncate().child(text))
                 .when(menu.selected_choice(option), |button| button.text_color(self.palette.accent_soft).child("✓"))
         });
@@ -1182,7 +1206,9 @@ impl View<'_> {
                         button.min_w(px(self.label_width(widest.into()) + 24.))
                     })
                     .when(remaining > 0, |button| {
-                        button.opacity(0.65).when(dialog.index > cancel, |button| button.child(self.button_marker()))
+                        button
+                            .opacity(0.65)
+                            .when(dialog.index > cancel, |button| button.child(self.button_marker(false)))
                     })
                     .child(if remaining > 0 {
                         format!("{} · {remaining} {}", tr(confirm), tr("plugins-seconds"))

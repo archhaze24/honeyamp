@@ -34,7 +34,7 @@
     },
     {
       "id": "lyrics-area-7",
-      "box": [-5155, 1052, 1802, 1494],
+      "box": [-5155, 512, 1802, 2034],
       "group": "7   Lyricsfile and two voices"
     },
     {
@@ -148,7 +148,7 @@
       "title": "Look up lyrics in LRCLIB",
       "trigger": "A track starts in Auto with network and LRCLIB access enabled.",
       "state": "New track.",
-      "response": "The player checks the current and next local tracks even with a .lrc file. For streams and external playback it checks only the current track.",
+      "response": "The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.",
       "check": "The missing lyrics message waits for a pending reply. A service may supply plain text for a stream.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1082",
@@ -204,7 +204,7 @@
       "title": "Retry a lyrics request",
       "trigger": "The user enters :lyrics-fetch.",
       "state": "Lyrics lookup.",
-      "response": "With network access, Auto retries the current song immediately. Local sends no request.",
+      "response": "Auto retries immediately with network access. Local and tracks you marked instrumental send no request.",
       "check": "After a failed request, automatic lookup skips that song for 15 minutes. Changing network permission resets the wait.",
       "keys": ":lyrics-fetch",
       "commands": [
@@ -1074,6 +1074,21 @@
       ]
     },
     {
+      "id": "T56",
+      "box": [-3840, 540, 452, 358],
+      "color": "5",
+      "title": "Mark a track as instrumental",
+      "state": "A track plays in honeyamp.",
+      "trigger": "Press ,i or run :force-instrumental.",
+      "response": "Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.",
+      "check": "Restart and press ,i again. The previous source returns. Files stay unchanged.",
+      "keys": ",i · :force-instrumental",
+      "commands": ["force-instrumental"],
+      "motion": "The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2997"
+    },
+    {
       "id": "lyrics-motion",
       "box": [878, -713, 520, 270],
       "color": "6",
@@ -1816,6 +1831,24 @@
       "toSide": "bottom",
       "color": "5",
       "label": "No marks"
+    },
+    {
+      "id": "e-T46-T56",
+      "fromNode": "T46",
+      "toNode": "T56",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": ",i",
+      "color": "5"
+    },
+    {
+      "id": "e-T56-T55",
+      "fromNode": "T56",
+      "toNode": "T55",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Strings",
+      "color": "5"
     },
     {
       "id": "e-T55-T46",

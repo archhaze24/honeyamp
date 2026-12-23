@@ -104,6 +104,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [T25 · Focus track links](lyrics.md#t25) · [W01 · Cycle focus](window.md#w01)
 
+### force-instrumental
+
+[T56 · Mark a track as instrumental](lyrics.md#t56)
+
 ### fps
 
 [R22 · Set animation frequency](playback.md#r22)

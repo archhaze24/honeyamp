@@ -195,6 +195,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "g h", "view Recently played"),
     // The leader: parts of the window and what is done seldom.
     (Context::Global, "<leader> h", "toggle-panel left"),
+    (Context::Global, "<leader> i", "force-instrumental"),
     (Context::Global, "<leader> l", "toggle-panel right"),
     (Context::Global, "<leader> w", "toggle-waveform"),
     (Context::Global, "<leader> v", "toggle-spectrum"),
@@ -1234,7 +1235,9 @@ mod tests {
         );
         assert!(labels.iter().all(|label| !label.is_empty() && label.len() <= 30), "{labels:?}");
         let leader = keymap.continuations(Context::Album, &keys("<leader>"));
-        assert_eq!(leader.len(), 13);
+        assert_eq!(leader.len(), 14);
+        let instrumental = leader.iter().find(|next| next.key.to_string() == "i").expect("i");
+        assert_eq!(instrumental.command, Some(&Command::ForceInstrumental));
         let details = leader.iter().find(|next| next.key.to_string() == "m").expect("m");
         assert_eq!(details.command, Some(&Command::ShowPlayingDetails));
         let rescan = leader.iter().find(|next| next.key.to_string() == "R").expect("R");

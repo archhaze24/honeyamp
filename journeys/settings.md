@@ -89,7 +89,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Event** The user presses `j` in the settings list.
 
-**Response** The focus ring follows the row as the list scrolls. Focus wraps to the first row after the last.
+**Response** The focus ring scrolls with the row and stays inside the list. Focus wraps to the first row after the last.
 
 **Check** Clicking a label remembers the row and returns keyboard focus to the sections.
 
@@ -108,7 +108,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** The wheel sets a smooth scrolling target. The list follows finger movements immediately.
 
-**Check** Reversing direction clears the old target. The next keyboard move brings the row back into view.
+**Check** Check both edges. The ring stops at the list boundary. Reversing clears the target. Press j or k to bring the row back into view.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L21)
 

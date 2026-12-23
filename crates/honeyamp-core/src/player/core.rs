@@ -275,6 +275,7 @@ struct Core {
     /// Only the currently displayed synced lyrics can be shifted.
     synced_track: Option<TrackKey>,
     lyrics_local_only: bool,
+    forced_instrumental: bool,
     /// Whether the network may be used.
     network: NetworkSwitch,
     /// Whether artist pictures are looked up.
@@ -435,6 +436,7 @@ impl Core {
             .unwrap_or((0, None));
         let view = arrange_tab(&config, view_index, catalog.clone(), &HashMap::new());
         let waiting = data.waiting_for_store();
+        data.restore_instrumentals(setup.gate.as_ref());
         let (volume, muted) = load_volume(&mut data);
         let repeat = load_repeat(&mut data);
         let (ui, file_preferences) = preferences::load(&mut data, &mut config, setup.config_file.as_deref(), &publish);
@@ -490,6 +492,7 @@ impl Core {
             playing_lyrics: None,
             synced_track: None,
             lyrics_local_only: false,
+            forced_instrumental: false,
             network: setup.network,
             artist_pictures: setup.artist_pictures,
             gate: setup.gate,
@@ -592,6 +595,7 @@ impl Core {
             return;
         }
         self.next_settings_try = None;
+        self.data.restore_instrumentals(self.gate.as_ref());
         self.restore_history_sync();
         let (volume, muted) = load_volume(&mut self.data);
         self.volume = volume;
@@ -817,6 +821,7 @@ impl Core {
         let result = report
             .map(|report| {
                 self.data.take_merged_data(revision);
+                self.data.restore_instrumentals(self.gate.as_ref());
                 self.refresh_history();
                 self.picks = Picks::new(self.data.search_picks());
                 self.search.set_picks(Arc::new(self.picks.clone()));
@@ -894,10 +899,11 @@ impl Core {
     fn build_state(&self) -> PlayerState {
         let current = self.shown_index();
         let now_playing = current.and_then(|index| self.now_playing(index));
-        let lyrics_fetching = now_playing.as_ref().is_some_and(|now| {
-            (self.lyrics.is_none() && self.reading_lyrics)
-                || self.online_lyrics.as_ref().is_some_and(|online| online.is_asking(&now.track))
-        });
+        let lyrics_fetching = !self.forced_instrumental
+            && now_playing.as_ref().is_some_and(|now| {
+                (self.lyrics.is_none() && self.reading_lyrics)
+                    || self.online_lyrics.as_ref().is_some_and(|online| online.is_asking(&now.track))
+            });
         PlayerState {
             external_session: self.external_session,
             playing_library: (!self.playing_library.is_empty()).then(|| self.playing_library.clone()),
@@ -905,7 +911,7 @@ impl Core {
             playback: self.playback(),
             now_playing,
             lyrics_fetching,
-            lyrics_local_only: self.lyrics_local_only,
+            lyrics_local_only: self.lyrics_local_only && !self.forced_instrumental,
             position: self.position().unwrap_or_default(),
             volume: self.volume,
             muted: self.muted,
@@ -1054,11 +1060,13 @@ impl Core {
     }
 
     fn publish_lyrics(&mut self) {
-        let local_only = self
+        let (local_only, forced) = self
             .shown_index()
             .and_then(|index| self.queue.track(index))
-            .is_some_and(|track| self.data.local_lyrics_only(&track.key));
-        if self.lyrics_local_only != local_only {
+            .map(|track| self.data.lyrics_preference(&track.key))
+            .unwrap_or_default();
+        if self.lyrics_local_only != local_only || self.forced_instrumental != forced {
+            self.forced_instrumental = forced;
             self.lyrics_local_only = local_only;
             self.state_dirty = true;
         }
@@ -1083,6 +1091,12 @@ impl Core {
         let index = self.shown_index()?;
         let entry = self.queue.entry_id(index)?;
         let queued = self.queue.track(index)?;
+        if self.forced_instrumental {
+            let mut lyrics = CurrentLyrics::plain_stream(entry, queued.key.parse().ok()?, "");
+            lyrics.source = super::LyricsSource::Instrumental;
+            lyrics.instrumental = true;
+            return Some(lyrics);
+        }
         if let Some(remote) = &queued.remote {
             if self.lyrics_local_only || !self.stream_enabled(remote) || !self.gate.as_ref()?.lyrics_allowed() {
                 return None;
@@ -1152,7 +1166,7 @@ impl Core {
         let Some(queued) = self.queue.track(index) else { return };
         let Some((_, track)) = self.catalog.queued(queued) else { return };
         let key = track.key;
-        if self.lyrics.is_none() || self.data.local_lyrics_only(&queued.key) {
+        if self.lyrics.is_none() || self.data.lyrics_preference(&queued.key) != (false, false) {
             return;
         }
         if let Some(online) = self.online_lyrics.as_mut() {
@@ -1173,6 +1187,10 @@ impl Core {
             return;
         };
         let Some(queued) = self.queue.track(index) else { return };
+        if self.forced_instrumental {
+            self.notice(tr("app-instrumental").into());
+            return;
+        }
         let (key, query) = if let Some(remote) = &queued.remote {
             if self.lyrics_local_only || !self.stream_enabled(remote) {
                 self.notice(tr("player-lyrics-offline").into());
@@ -2500,6 +2518,7 @@ impl Core {
             }
             Command::LyricsOffset(change) => self.lyrics_offset(change),
             Command::LyricsSource(choice) => self.lyrics_source(choice),
+            Command::ForceInstrumental => self.force_instrumental(),
             Command::OutputDelay(change) => self.output_delay_correction(change),
             Command::View(name) => {
                 if let Some(index) = self.config.resolve_tab(&name) {
@@ -2975,7 +2994,52 @@ impl Core {
         Duration::from_millis(ms.clamp(0, limit) as u64)
     }
 
+    fn force_instrumental(&mut self) {
+        let Some(track) =
+            self.shown_index().and_then(|index| self.queue.track(index)).filter(|_| self.external_session.is_none())
+        else {
+            self.notice(tr("player-lyrics-source-stopped").into());
+            return;
+        };
+        let value = match (self.forced_instrumental, self.lyrics_local_only) {
+            (false, false) => "instrumental",
+            (false, true) => "instrumental-local",
+            (true, false) => LyricsChoice::Auto.name(),
+            (true, true) => LyricsChoice::Local.name(),
+        };
+        let key = lyrics_source_setting(&track.key);
+        if let Err(error) = self.data.write(Write::Setting { key, value: value.into() }) {
+            self.error(honeyamp_i18n::format("player-lyrics-source-error", &[("error", error.to_string().into())]));
+            return;
+        }
+        if let Some(gate) = &self.gate
+            && let Ok(key) = track.key.parse::<TrackKey>()
+        {
+            let mut keys = gate.instrumental.lock().unwrap_or_else(PoisonError::into_inner);
+            if self.forced_instrumental {
+                keys.remove(&key);
+            } else {
+                keys.insert(key);
+            }
+        }
+        self.publish_lyrics();
+        self.notice(
+            tr(if self.forced_instrumental {
+                "app-instrumental"
+            } else if self.lyrics_local_only {
+                "player-lyrics-local"
+            } else {
+                "player-lyrics-auto"
+            })
+            .into(),
+        );
+    }
+
     fn lyrics_source(&mut self, choice: LyricsChoice) {
+        if self.forced_instrumental {
+            self.notice(tr("app-instrumental").into());
+            return;
+        }
         let Some(track) = self.shown_index().and_then(|index| self.queue.track(index)) else {
             self.notice(tr("player-lyrics-source-stopped").into());
             return;
@@ -3430,6 +3494,14 @@ impl Core {
             if let Some(time) = self.last_played.remove(old) {
                 let kept = self.last_played.entry(*new).or_insert(time);
                 *kept = (*kept).max(time);
+            }
+        }
+        if let Some(gate) = &self.gate {
+            let mut keys = gate.instrumental.lock().unwrap_or_else(PoisonError::into_inner);
+            for (old, new) in &moves.tracks {
+                if keys.remove(old) {
+                    keys.insert(*new);
+                }
             }
         }
         if let Err(error) = self.data.write(Write::MoveKeys(moves)) {

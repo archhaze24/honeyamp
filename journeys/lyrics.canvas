@@ -58,9 +58,9 @@
       "id": "lyrics-area-7",
       "type": "group",
       "x": -5155,
-      "y": 1052,
+      "y": 512,
       "width": 1802,
-      "height": 1494,
+      "height": 2034,
       "label": "7   Lyricsfile and two voices"
     },
     {
@@ -148,7 +148,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Look up lyrics in LRCLIB\n\nA track starts in Auto with network and LRCLIB access enabled.\n\n**Response** The player checks the current and next local tracks even with a .lrc file. For streams and external playback it checks only the current track.\n\n[[lyrics#T45|T45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1082) · [[settings.canvas|Settings]] · [[routes#Route 07|↗07]]"
+      "text": "### Look up lyrics in LRCLIB\n\nA track starts in Auto with network and LRCLIB access enabled.\n\n**Response** The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.\n\n[[lyrics#T45|T45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1082) · [[settings.canvas|Settings]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T46",
@@ -178,7 +178,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Retry a lyrics request\n\n`:lyrics-fetch`\n\nThe user enters :lyrics-fetch.\n\n**Response** With network access, Auto retries the current song immediately. Local sends no request.\n\n[[lyrics#T48|T48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1170)"
+      "text": "### Retry a lyrics request\n\n`:lyrics-fetch`\n\nThe user enters :lyrics-fetch.\n\n**Response** Auto retries immediately with network access. Local and tracks you marked instrumental send no request.\n\n[[lyrics#T48|T48]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1170)"
     },
     {
       "id": "T49",
@@ -644,6 +644,16 @@
       "height": 358,
       "color": "5",
       "text": "### Handle untimed lyrics\n\n`:instrumental · :instrumental pulse · :instrumental strings · :instrumental none`\n\nLyricsfile contains only plain text or an instrumental flag.\n\n**Response** Timed lyrics stay available. Otherwise plain text appears or Instrumental fades in. The LRCLIB label fades out.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-fallback.gif) · [[lyrics#T55|T55]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L461) · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "T56",
+      "type": "text",
+      "x": -3840,
+      "y": 540,
+      "width": 452,
+      "height": 358,
+      "color": "5",
+      "text": "### Mark a track as instrumental\n\n`,i · :force-instrumental`\n\nPress ,i or run :force-instrumental.\n\n**Response** Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.\n\n◌ The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion. · [[lyrics#T56|T56]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2997) · [[routes#Route 07|↗07]]"
     },
     {
       "id": "lyrics-motion",
@@ -1448,6 +1458,24 @@
       "toSide": "bottom",
       "color": "5",
       "label": "No marks"
+    },
+    {
+      "id": "e-T46-T56",
+      "fromNode": "T46",
+      "toNode": "T56",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": ",i",
+      "color": "5"
+    },
+    {
+      "id": "e-T56-T55",
+      "fromNode": "T56",
+      "toNode": "T55",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Strings",
+      "color": "5"
     },
     {
       "id": "e-T55-T46",

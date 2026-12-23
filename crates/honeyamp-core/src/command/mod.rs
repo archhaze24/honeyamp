@@ -779,6 +779,8 @@ pub enum Command {
     LyricsOffset(Change),
     /// Remember the lyrics source for the current track.
     LyricsSource(LyricsChoice),
+    /// Toggle a persistent instrumental override for the playing track.
+    ForceInstrumental,
     /// Set or change the correction of the output delay kept for the output device in
     /// use, in milliseconds: how much later than the system reports the sound is heard.
     OutputDelay(Change),
@@ -955,6 +957,7 @@ impl Command {
             Command::FilterOrder(_) => "filter-order",
             Command::LyricsOffset(_) => "lyrics-offset",
             Command::LyricsSource(_) => "lyrics-source",
+            Command::ForceInstrumental => "force-instrumental",
             Command::OutputDelay(_) => "output-delay",
             Command::LyricsFetch(_) => "lyrics-fetch",
             Command::Network(_) => "network",

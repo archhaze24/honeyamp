@@ -72,7 +72,10 @@ impl Jobs {
                 .take_while(|_| gate.lyrics_allowed())
                 .filter_map(|id| library.track(id))
                 .filter(|track| {
-                    seen.insert(track.key) && !track.title.trim().is_empty() && lyrics.needs_lyricsfile(&track.key, now)
+                    seen.insert(track.key)
+                        && !gate.instrumental(&track.key)
+                        && !track.title.trim().is_empty()
+                        && lyrics.needs_lyricsfile(&track.key, now)
                 })
                 .map(|track| (track.key, Query::for_track(library, track)))
                 .collect()
@@ -123,7 +126,7 @@ impl Jobs {
 }
 
 fn fetch_lyrics(gate: &Gate, cache: &LyricsCache, track: TrackKey, query: &Query) -> Result<bool, HttpError> {
-    if !cache.needs_lyricsfile(&track, unix_now()) {
+    if gate.instrumental(&track) || !cache.needs_lyricsfile(&track, unix_now()) {
         return Ok(false);
     }
     let found = lrclib::fetch(gate, query)?;

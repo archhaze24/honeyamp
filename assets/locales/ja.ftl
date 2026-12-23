@@ -65,6 +65,7 @@ command-language = 表示言語を選択
 command-lyrics-bars = 全画面の歌詞でスペクトラムの表示・非表示とバーの本数を設定
 command-lyrics-visual = フルスクリーン歌詞の視覚効果を選択または順に切り替え
 command-lyrics-sync = 歌詞の強調表示を単語単位または行単位に切り替え
+command-force-instrumental = 再生中の曲をインストゥルメンタルに設定するか歌詞を元に戻す
 command-instrumental = インストゥルメンタル曲のアニメーションを選択
 command-toggle-waveform = シークバーの波形を表示または非表示
 command-toggle-spectrum = スペクトラムを表示または非表示

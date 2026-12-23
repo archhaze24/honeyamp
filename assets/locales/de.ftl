@@ -65,6 +65,7 @@ command-language = Sprache der Oberfläche wählen
 command-lyrics-bars = Spektrumbalken im Liedtext-Vollbild ein- oder ausblenden oder ihre Anzahl ändern
 command-lyrics-visual = Visualisierung im Liedtext-Vollbild wählen oder wechseln
 command-lyrics-sync = Liedtext wortweise oder zeilenweise hervorheben
+command-force-instrumental = Aktuellen Titel als instrumental markieren oder den Liedtext wieder anzeigen
 command-instrumental = Animation für Instrumentalstücke auswählen
 command-toggle-waveform = Wellenform in der Zeitleiste ein- oder ausblenden
 command-toggle-spectrum = Spektrum ein- oder ausblenden

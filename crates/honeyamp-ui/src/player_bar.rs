@@ -534,9 +534,9 @@ impl PlayerBar {
         self.muted.target() > 0.0
     }
 
-    /// Shows the loudness of the track in the seek bar, or a solid progress bar.
-    pub fn set_waveform_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        self.waveform.update(cx, |waveform, cx| waveform.set_shape_enabled(enabled, cx));
+    /// Shows the loudness of the track in the seek bar, dots or external playback progress.
+    pub fn set_seek_style(&mut self, style: crate::waveform::SeekStyle, cx: &mut Context<Self>) {
+        self.waveform.update(cx, |waveform, cx| waveform.set_style(style, cx));
     }
 
     /// Switches the spectrum on or off.

@@ -153,7 +153,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Change the timeline\n\n`,w`\n\nThe user presses ,w.\n\n**Response** A solid progress bar replaces the waveform. Hover to preview a time or drag to seek. Press again to restore the waveform.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif) · [[playback#R09|R09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L527)"
+      "text": "### Change the timeline\n\n`,w`\n\nThe user presses ,w.\n\n**Response** Dots replace the waveform. Hover to preview a time or drag to seek. Press again to restore the waveform.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif) · [[playback#R09|R09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L527)"
     },
     {
       "id": "R10",

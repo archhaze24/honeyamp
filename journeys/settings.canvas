@@ -139,7 +139,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Move between settings\n\n`j k · Tab · Shift+Tab · Home · End`\n\nThe user presses `j` in the settings list.\n\n**Response** The focus ring follows the row as the list scrolls. Focus wraps to the first row after the last.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-cursor.gif) · [[settings#S05|S05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903)"
+      "text": "### Move between settings\n\n`j k · Tab · Shift+Tab · Home · End`\n\nThe user presses `j` in the settings list.\n\n**Response** The focus ring scrolls with the row and stays inside the list. Focus wraps to the first row after the last.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-cursor.gif) · [[settings#S05|S05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903)"
     },
     {
       "id": "S06",

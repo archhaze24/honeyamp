@@ -315,6 +315,7 @@ pub(crate) struct Gate {
     server: Option<plugin_http::PrivateServer>,
     server_revoked: Arc<AtomicBool>,
     timing: Arc<Mutex<HashMap<Service, ServiceTiming>>>,
+    pub(crate) instrumental: Arc<Mutex<std::collections::HashSet<honeyamp_library::TrackKey>>>,
     /// A build stays stopped after any network switch, even if it is switched back on.
     build: Option<(u64, Arc<AtomicBool>)>,
     /// An artist lookup belongs to one generation of the artist pictures setting.
@@ -334,6 +335,7 @@ impl Gate {
             server: None,
             server_revoked: Arc::default(),
             timing: Arc::default(),
+            instrumental: Arc::default(),
             build: None,
             pictures: None,
             spaced: true,
@@ -356,6 +358,10 @@ impl Gate {
 
     pub(crate) fn lyrics_allowed(&self) -> bool {
         self.is_on() && self.permissions.lyrics()
+    }
+
+    pub(crate) fn instrumental(&self, key: &honeyamp_library::TrackKey) -> bool {
+        self.instrumental.lock().unwrap_or_else(PoisonError::into_inner).contains(key)
     }
 
     pub(crate) fn pictures_allowed(&self) -> bool {

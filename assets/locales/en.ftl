@@ -65,6 +65,7 @@ command-language = Choose the interface language
 command-lyrics-bars = Show, hide or set the number of spectrum bars in full-screen lyrics
 command-lyrics-visual = Choose or cycle the full-screen lyrics visual
 command-lyrics-sync = Highlight lyrics by word or by line
+command-force-instrumental = Mark the playing track as instrumental or restore its lyrics
 command-instrumental = Choose the animation for instrumental tracks
 command-toggle-waveform = Show or hide the waveform in the seek bar
 command-toggle-spectrum = Show or hide the spectrum visualiser

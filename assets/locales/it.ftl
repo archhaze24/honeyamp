@@ -65,6 +65,7 @@ command-language = Scegli la lingua dell’interfaccia
 command-lyrics-bars = Mostra o nascondi lo spettro nel testo a tutto schermo o imposta il numero di barre
 command-lyrics-visual = Scegli o cambia l’effetto visivo del testo a tutto schermo
 command-lyrics-sync = Evidenzia il testo parola per parola o riga per riga
+command-force-instrumental = Segna il brano in riproduzione come strumentale o ripristina il testo
 command-instrumental = Scegli l’animazione per i brani strumentali
 command-toggle-waveform = Mostra o nascondi la forma d’onda nella barra di avanzamento
 command-toggle-spectrum = Mostra o nascondi lo spettro

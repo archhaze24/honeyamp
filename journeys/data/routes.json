@@ -617,6 +617,12 @@
       "event": "T47"
     },
     {
+      "id": "r07-b-4-T56",
+      "box": [4970, 7992, 480, 410],
+      "color": "2",
+      "event": "T56"
+    },
+    {
       "id": "area-08",
       "box": [-788, 8616, 6322, 1096],
       "group": "08 / Test a setting"
@@ -2350,10 +2356,19 @@
     {
       "id": "link-102",
       "fromNode": "r07-b-3-T47",
+      "toNode": "r07-b-4-T56",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": ",i",
+      "color": "2"
+    },
+    {
+      "id": "link-T56-return",
+      "fromNode": "r07-b-4-T56",
       "toNode": "r07-a-6-T21",
       "fromSide": "top",
       "toSide": "bottom",
-      "label": "f",
+      "label": ",i then f",
       "color": "4"
     },
     {
@@ -3933,6 +3948,7 @@
         "T44",
         "T46",
         "T47",
+        "T56",
         "T21"
       ]
     },

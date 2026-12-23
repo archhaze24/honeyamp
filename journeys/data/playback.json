@@ -210,8 +210,8 @@
       "title": "Change the timeline",
       "trigger": "The user presses ,w.",
       "state": "Track playing.",
-      "response": "A solid progress bar replaces the waveform. Hover to preview a time or drag to seek. Press again to restore the waveform.",
-      "check": "External playback keeps the solid bar. Check the rounded edge at the first seconds and after seeking.",
+      "response": "Dots replace the waveform. Hover to preview a time or drag to seek. Press again to restore the waveform.",
+      "check": "Dots grow into the waveform as peaks arrive. Only external playback uses a solid bar. Check the rounded edge after seeking.",
       "keys": ",w",
       "commands": [
         "toggle-waveform"

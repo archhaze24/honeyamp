@@ -204,6 +204,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:lyrics-sync · :lyrics-sync lines · :lyrics-sync words`   [T51 · Select a lyrics version](lyrics.md#t51)
 - `Space`   [T54 · Pause and seek](lyrics.md#t54)
 - `:instrumental · :instrumental pulse · :instrumental strings · :instrumental none`   [T55 · Handle untimed lyrics](lyrics.md#t55)
+- `,i · :force-instrumental`   [T56 · Mark a track as instrumental](lyrics.md#t56)
 
 ## Window and focus
 
@@ -529,6 +530,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | `gd` | `gd` | [view Recently added](commands.md#view) |
 | `gh` | `gh` | [view Recently played](commands.md#view) |
 | `,h` | `,h` | [toggle-panel left](commands.md#toggle-panel) |
+| `,i` | `,i` | [force-instrumental](commands.md#force-instrumental) |
 | `,l` | `,l` | [toggle-panel right](commands.md#toggle-panel) |
 | `,w` | `,w` | [toggle-waveform](commands.md#toggle-waveform) |
 | `,v` | `,v` | [toggle-spectrum](commands.md#toggle-spectrum) |

@@ -954,7 +954,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Look up lyrics in LRCLIB\n\nA track starts in Auto with network and LRCLIB access enabled.\n\n**Response** The player checks the current and next local tracks even with a .lrc file. For streams and external playback it checks only the current track.\n\n[[lyrics#T45|T45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1082) · [[settings.canvas|Settings]] · [[routes#Route 07|↗07]]"
+      "text": "### Look up lyrics in LRCLIB\n\nA track starts in Auto with network and LRCLIB access enabled.\n\n**Response** The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.\n\n[[lyrics#T45|T45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1082) · [[settings.canvas|Settings]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "r07-a-4-T51",
@@ -1035,6 +1035,16 @@
       "height": 410,
       "color": "2",
       "text": "### Choose lyrics automatically\n\n`:lyrics-source auto`\n\nThe user chooses Use automatic lyrics.\n\n**Response** Words mode prefers timed Lyricsfile, then timed local lyrics, then online LRC. Lines mode prefers synced local lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-choice.gif) · [[lyrics#T47|T47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2978) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+    },
+    {
+      "id": "r07-b-4-T56",
+      "type": "text",
+      "x": 4970,
+      "y": 7992,
+      "width": 480,
+      "height": 410,
+      "color": "2",
+      "text": "### Mark a track as instrumental\n\n`,i · :force-instrumental`\n\nPress ,i or run :force-instrumental.\n\n**Response** Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.\n\n◌ The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion. · [[lyrics#T56|T56]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2997) · [[routes#Route 07|↗07]]"
     },
     {
       "id": "area-08",
@@ -3310,10 +3320,19 @@
     {
       "id": "link-102",
       "fromNode": "r07-b-3-T47",
+      "toNode": "r07-b-4-T56",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": ",i",
+      "color": "2"
+    },
+    {
+      "id": "link-T56-return",
+      "fromNode": "r07-b-4-T56",
       "toNode": "r07-a-6-T21",
       "fromSide": "top",
       "toSide": "bottom",
-      "label": "f",
+      "label": ",i then f",
       "color": "4"
     },
     {

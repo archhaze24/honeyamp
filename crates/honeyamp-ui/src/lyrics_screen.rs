@@ -637,9 +637,9 @@ impl LyricsScreen {
         self.waveform.update(cx, |waveform, cx| waveform.set_peaks(peaks, cx));
     }
 
-    /// Shows the loudness of the track in the waveform, or a solid progress bar.
-    pub fn set_waveform_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        self.waveform.update(cx, |waveform, cx| waveform.set_shape_enabled(enabled, cx));
+    /// Shows the loudness of the track in the waveform, dots or external playback progress.
+    pub fn set_seek_style(&mut self, style: crate::waveform::SeekStyle, cx: &mut Context<Self>) {
+        self.waveform.update(cx, |waveform, cx| waveform.set_style(style, cx));
     }
 
     /// Toggle the spectrum independently of the background.

@@ -216,6 +216,30 @@ fn retarget(motions: &mut [BarMotion], targets: &[f32], now: Time, seconds: f32)
     }
 }
 
+/// External playback has no audio samples to draw.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SeekStyle {
+    /// Animate from dots as peaks arrive.
+    Waveform,
+    /// The listener switched the waveform off.
+    Dots,
+    /// Continuous progress for an external device.
+    External,
+}
+
+impl SeekStyle {
+    /// Choose a seek bar without depending on the state of the waveform cache.
+    pub fn for_playback(external: bool, enabled: bool) -> Self {
+        if external {
+            Self::External
+        } else if enabled {
+            Self::Waveform
+        } else {
+            Self::Dots
+        }
+    }
+}
+
 /// The waveform seek bar view.
 pub struct Waveform {
     peaks: Arc<[f32]>,
@@ -235,14 +259,13 @@ pub struct Waveform {
     // ticks can arrive until the requested range has been read.
     seeking: Option<(f32, std::time::Instant)>,
     seekable: bool,
-    /// Whether the bars follow the peaks; off, the seek bar is a solid bar.
-    shape: bool,
+    style: SeekStyle,
 }
 
 impl EventEmitter<WaveformEvent> for Waveform {}
 
 impl Waveform {
-    /// A seek bar without peaks: a solid bar until they arrive.
+    /// A seek bar without peaks: a row of dots until they arrive.
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self::empty()
@@ -260,12 +283,8 @@ impl Waveform {
             drag: None,
             seeking: None,
             seekable: false,
-            shape: true,
+            style: SeekStyle::Waveform,
         }
-    }
-
-    fn plain(&self) -> bool {
-        !self.shape || self.peaks.is_empty()
     }
 
     /// With no track or no duration the bar is just a placeholder.
@@ -281,8 +300,7 @@ impl Waveform {
 
     /// Sets the loudness of the track over its length: levels from 0 (its quiet end)
     /// to 1 (its loud end) on a perceptual scale fitted to the track (see the module's
-    /// introduction). The bars grow to it, or give way to a progress bar for a
-    /// new track until its peaks arrive.
+    /// introduction). The bars grow to it, or shrink back to dots until the next track’s peaks arrive.
     pub fn set_peaks(&mut self, peaks: Arc<[f32]>, cx: &mut Context<Self>) {
         if !Arc::ptr_eq(&self.peaks, &peaks) && *self.peaks != *peaks {
             self.heights = peaks.iter().map(|level| bar_height(if level.is_finite() { *level } else { 0.0 })).collect();
@@ -292,11 +310,10 @@ impl Waveform {
         }
     }
 
-    /// Shows the loudness of the track (`true`, the default), or a solid progress bar
-    /// that seeks all the same. The peaks are kept either way.
-    pub fn set_shape_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        if self.shape != enabled {
-            self.shape = enabled;
+    /// Switch the seek bar without discarding the track's peaks.
+    pub fn set_style(&mut self, style: SeekStyle, cx: &mut Context<Self>) {
+        if self.style != style {
+            self.style = style;
             self.stale = true;
             cx.notify();
         }
@@ -304,7 +321,7 @@ impl Waveform {
 
     /// The height of each bar for the peaks and the shape, as shares of the height.
     fn targets(&self, count: usize) -> Vec<f32> {
-        if self.shape {
+        if self.style == SeekStyle::Waveform {
             resample(&self.heights, count).into_iter().map(|height| height.max(FLOOR)).collect()
         } else {
             vec![FLOOR; count]
@@ -424,7 +441,7 @@ impl Waveform {
         if self.bars.iter().any(|bar| !bar.done(now)) || (count > 0 && self.preview.animating(now, progress)) {
             crate::debug::animate(window, cx, "waveform");
         }
-        let plain = self.plain();
+        let plain = self.style == SeekStyle::External;
         let accent = if plain && Theme::global(cx).tint_enabled() {
             Theme::global(cx).tint().map_or(palette.accent, |colors| {
                 if colors.primary.chroma() < 0.1 && colors.secondary.chroma() > colors.primary.chroma() {
@@ -634,6 +651,20 @@ mod tests {
             assert_eq!(waveform.handle_pointer(release), Some(WaveformEvent::Seek(0.75)));
             assert_eq!(waveform.pointer_position(), inside.then_some(0.75));
             assert_eq!(waveform.handle_pointer(release), None);
+        }
+    }
+
+    #[test]
+    fn only_external_devices_use_a_solid_seek_bar() {
+        let mut bar = Waveform::empty();
+        assert!(bar.style == SeekStyle::Waveform);
+        assert_eq!(bar.targets(3), vec![FLOOR; 3]);
+        bar.heights = vec![0.4, 0.6, 0.8];
+        assert_eq!(bar.targets(3), bar.heights);
+        bar.style = SeekStyle::for_playback(false, false);
+        assert_eq!(bar.targets(3), vec![FLOOR; 3]);
+        for enabled in [true, false] {
+            assert!(SeekStyle::for_playback(true, enabled) == SeekStyle::External);
         }
     }
 

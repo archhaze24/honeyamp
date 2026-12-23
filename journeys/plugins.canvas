@@ -424,7 +424,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Disable a plugin\n\n`→ then Enter`\n\nThe user confirms disabling the plugin.\n\n**Response** The player disables the package and dependent plugins and revokes access to sign-in data.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-disable.gif) · [[plugins#P34|P34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339)"
+      "text": "### Disable a plugin\n\n`→ then Enter`\n\nThe user confirms disabling the plugin.\n\n**Response** The player disables the plugin and its dependents and revokes sign-in access. The row stays in place without flashing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-disable.gif) · [[plugins#P34|P34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339)"
     },
     {
       "id": "P35",

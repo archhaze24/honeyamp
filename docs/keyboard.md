@@ -120,6 +120,7 @@ If this switches sources, Esc takes you back. Use `gP` to open the track directl
 | `I` | `toggle-format-info` | Format of the playing track in the player bar |
 | `<leader>m` | `show-playing-details` | Show the full playing track title, artist and album above the player bar |
 | `<leader>h`, `<leader>l` | `toggle-panel left`, `right` | Hide or show the left panel, the queue |
+| `<leader>i` | `force-instrumental` | Mark the playing track as instrumental or restore its lyrics |
 | `<leader>w` | `toggle-waveform` | Waveform in the seek bar |
 | `<leader>v` | `toggle-spectrum` | Spectrum in the player bar |
 | `<D-S-f>` | `search` | Search the local library or the entire service catalog |

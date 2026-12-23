@@ -543,7 +543,8 @@ impl MainWindow {
                             Ok(sources) => view.rows.sources = sources,
                             Err(e) => view.error = Some(e),
                         }
-                        let cursor = view.rows.replace_plugins(list, view.visible.get(view.index).copied());
+                        let old_index = view.index;
+                        let cursor = view.rows.replace_plugins(list, view.visible.get(old_index).copied());
                         view.check_saved_clients(clients, cx);
                         if let Some(super::Dialog { prompt: Prompt::Plugin(review), .. }) = &mut view.dialog {
                             review.refresh(&view.rows);
@@ -562,6 +563,13 @@ impl MainWindow {
                             )
                         {
                             view.select(index);
+                            if old_index != index
+                                && view.section == "plugins"
+                                && view.query.trim().is_empty()
+                                && cursor == Some(view.visible[index])
+                            {
+                                view.scroll.preserve_row(old_index, index);
+                            }
                         }
                     }
                     Err(e) => view.error = Some(e),

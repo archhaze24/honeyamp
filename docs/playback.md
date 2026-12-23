@@ -142,8 +142,8 @@ that were waiting for the folder, enable sync again with that same folder.
 ## The seek bar and the spectrum
 
 The seek bar shows the track's waveform: its loudness from start to end as a row of bars, the played part lit, so you
-can see the quiet intro and the loud chorus. Click or drag on it to seek. The waveform is computed in the background
-when a track starts and kept in the cache. `,w` switches it off and on. When the waveform is off or unavailable, a solid bar shows progress. Hover over the bar to preview the time, then click or drag to seek.
+can see the quiet intro and the loud chorus. The waveform is computed in the background
+when a track starts and kept in the cache. `,w` switches it off and on. Dots show progress while the waveform loads or when you turn it off. When another player such as Spotify plays the audio, honeyamp shows a solid bar. Hover over the bar to preview the time, then click or drag to seek.
 
 The small spectrum in the player bar follows the music; `,v` (`toggle-spectrum`) switches it off and on. Each bar
 follows its band against the band's own loudness of the last few seconds, so quiet passages move as much as loud
@@ -268,8 +268,12 @@ Lyrics early or late? In the grid, an open album or the lyrics, press `>` to sho
 or `<` to show them 0.1 seconds earlier. For a larger change, `:lyrics-offset +0.5` adds half a second to the current delay.
 Honeyamp saves the adjustment per track. Backspace in the lyrics clears it. The file’s `[offset:]` tag still applies.
 
+Press `,i` or run `:force-instrumental` to mark the playing track as **Instrumental**. Honeyamp remembers the
+mark after a restart. It hides all lyrics and skips LRCLIB even during album lookups and cache builds.
+Press `,i` again to restore the previous lyrics source. Your files stay unchanged.
+
 Both views show three moving strings by default with **No lyrics** or **Instrumental**.
-**Instrumental** means LRCLIB marked the track as instrumental. **No lyrics** means honeyamp found no text.
+LRCLIB can also mark a track as instrumental. **No lyrics** means honeyamp found no text.
 The strings widen as they speed up with the music.
 Use `:instrumental pulse` for bars, `:instrumental none` for the label alone or `:instrumental strings` to restore the default.
 `:instrumental` switches between bars and strings. From `none`, it turns the bars back on.

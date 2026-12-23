@@ -128,7 +128,7 @@
       "title": "Move between settings",
       "trigger": "The user presses `j` in the settings list.",
       "state": "Setting row.",
-      "response": "The focus ring follows the row as the list scrolls. Focus wraps to the first row after the last.",
+      "response": "The focus ring scrolls with the row and stays inside the list. Focus wraps to the first row after the last.",
       "check": "Clicking a label remembers the row and returns keyboard focus to the sections.",
       "keys": "j k · Tab · Shift+Tab · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
@@ -145,7 +145,7 @@
       "trigger": "The user scrolls a column with a mouse wheel or trackpad.",
       "state": "Selected section.",
       "response": "The wheel sets a smooth scrolling target. The list follows finger movements immediately.",
-      "check": "Reversing direction clears the old target. The next keyboard move brings the row back into view.",
+      "check": "Check both edges. The ring stops at the list boundary. Reversing clears the target. Press j or k to bring the row back into view.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/scroll.rs#L21"
     },

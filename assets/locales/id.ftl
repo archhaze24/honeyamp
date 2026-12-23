@@ -65,6 +65,7 @@ command-language = Pilih bahasa antarmuka
 command-lyrics-bars = Tampilkan atau sembunyikan spektrum di lirik layar penuh atau atur jumlah batang
 command-lyrics-visual = Pilih atau ganti efek visual lirik layar penuh
 command-lyrics-sync = Sorot lirik per kata atau per baris
+command-force-instrumental = Tandai lagu yang diputar sebagai instrumental atau tampilkan kembali liriknya
 command-instrumental = Pilih animasi untuk lagu instrumental
 command-toggle-waveform = Tampilkan atau sembunyikan bentuk gelombang di bilah progres
 command-toggle-spectrum = Tampilkan atau sembunyikan spektrum

@@ -65,6 +65,7 @@ command-language = 选择界面语言
 command-lyrics-bars = 在全屏歌词中显示或隐藏频谱，或设置频谱柱数量
 command-lyrics-visual = 选择或循环切换全屏歌词的视觉效果
 command-lyrics-sync = 逐词或逐行高亮歌词
+command-force-instrumental = 将当前曲目标记为纯音乐或恢复歌词
 command-instrumental = 选择纯音乐曲目的动画
 command-toggle-waveform = 在进度条中显示或隐藏波形
 command-toggle-spectrum = 显示或隐藏频谱

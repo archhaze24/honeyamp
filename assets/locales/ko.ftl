@@ -65,6 +65,7 @@ command-language = 인터페이스 언어 선택
 command-lyrics-bars = 전체 화면 가사에서 스펙트럼 표시 여부와 막대 수 설정
 command-lyrics-visual = 전체 화면 가사의 시각 효과 선택 또는 순서대로 전환
 command-lyrics-sync = 가사를 단어별 또는 줄별로 강조 표시
+command-force-instrumental = 현재 곡을 연주곡으로 표시하거나 가사 복원
 command-instrumental = 연주곡 애니메이션 선택
 command-toggle-waveform = 탐색 막대에서 파형 보기 또는 숨기기
 command-toggle-spectrum = 스펙트럼 보기 또는 숨기기

@@ -561,6 +561,7 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::QueueClear
             | Command::Undo
             | Command::LyricsOffset(_)
+            | Command::ForceInstrumental
             | Command::LyricsSource(_)
             | Command::OutputDelay(_)
             | Command::View(_)

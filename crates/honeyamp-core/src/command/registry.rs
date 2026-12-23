@@ -659,6 +659,14 @@ static COMMANDS: &[CommandSpec] = &[
         |a| a.required(args::delay).map(Command::OutputDelay),
     ),
     spec(
+        "force-instrumental",
+        &[],
+        SearchAndLyrics,
+        NO_ARGS,
+        "Mark the playing track as instrumental or restore its lyrics",
+        |_| Ok(Command::ForceInstrumental),
+    ),
+    spec(
         "lyrics-source",
         &[],
         SearchAndLyrics,
@@ -1262,6 +1270,7 @@ mod tests {
             Command::LyricsFetch(LyricsFetchScope::Current),
             Command::LyricsFetch(LyricsFetchScope::Album),
             Command::LyricsSource(LyricsChoice::Auto),
+            Command::ForceInstrumental,
             Command::LyricsSource(LyricsChoice::Local),
             Command::Network(Switch::Off),
             Command::Network(Switch::Toggle),

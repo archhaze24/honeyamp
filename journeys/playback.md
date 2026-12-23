@@ -163,9 +163,9 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Event** The user presses ,w.
 
-**Response** A solid progress bar replaces the waveform. Hover to preview a time or drag to seek. Press again to restore the waveform.
+**Response** Dots replace the waveform. Hover to preview a time or drag to seek. Press again to restore the waveform.
 
-**Check** External playback keeps the solid bar. Check the rounded edge at the first seconds and after seeking.
+**Check** Dots grow into the waveform as peaks arrive. Only external playback uses a solid bar. Check the rounded edge after seeking.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L527) · [toggle-waveform](commands.md#toggle-waveform)
 

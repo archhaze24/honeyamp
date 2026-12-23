@@ -65,6 +65,7 @@ command-language = Choisir la langue de l’interface
 command-lyrics-bars = Afficher ou masquer le spectre avec les paroles en plein écran ou régler le nombre de barres
 command-lyrics-visual = Choisir ou faire défiler les effets visuels des paroles en plein écran
 command-lyrics-sync = Surligner les paroles mot par mot ou ligne par ligne
+command-force-instrumental = Marquer le morceau en cours comme instrumental ou rétablir les paroles
 command-instrumental = Choisir l’animation des morceaux instrumentaux
 command-toggle-waveform = Afficher ou masquer la forme d’onde dans la barre de progression
 command-toggle-spectrum = Afficher ou masquer l’analyseur de spectre

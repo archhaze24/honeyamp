@@ -184,8 +184,30 @@ impl UserData {
         self.reader().and_then(|store| store.lyric_offset(track).ok()).unwrap_or(0)
     }
 
-    pub(crate) fn local_lyrics_only(&mut self, track: &str) -> bool {
-        self.setting(&lyrics_source_setting(track)).as_deref() == Some(LyricsChoice::Local.name())
+    pub(crate) fn restore_instrumentals(&mut self, gate: Option<&crate::net::Gate>) {
+        let Some(gate) = gate else { return };
+        let Some(saved) = self.reader().and_then(|store| store.instrumental_tracks().ok()) else { return };
+        let mut keys = gate.instrumental.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        keys.clear();
+        keys.extend(saved);
+        for (setting, (value, _)) in &self.settings {
+            if let Some(key) = setting.strip_prefix("lyrics_source:").and_then(|key| key.parse().ok()) {
+                if matches!(value.as_str(), "instrumental" | "instrumental-local") {
+                    keys.insert(key);
+                } else {
+                    keys.remove(&key);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn lyrics_preference(&mut self, track: &str) -> (bool, bool) {
+        match self.setting(&lyrics_source_setting(track)).as_deref() {
+            Some("instrumental") => (false, true),
+            Some("instrumental-local") => (true, true),
+            Some(value) => (value == LyricsChoice::Local.name(), false),
+            None => (false, false),
+        }
     }
 
     /// The output delay correction of a device, in milliseconds; 0 when none was set or the

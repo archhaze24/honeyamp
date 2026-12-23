@@ -785,7 +785,7 @@ Motion without a recording · Track change
 
 **Event** A track starts in Auto with network and LRCLIB access enabled.
 
-**Response** The player checks the current and next local tracks even with a .lrc file. For streams and external playback it checks only the current track.
+**Response** The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.
 
 **Check** The missing lyrics message waits for a pending reply. A service may supply plain text for a stream.
 
@@ -840,7 +840,7 @@ Motion without a recording · Track change
 
 **Event** The user enters :lyrics-fetch.
 
-**Response** With network access, Auto retries the current song immediately. Local sends no request.
+**Response** Auto retries immediately with network access. Local and tracks you marked instrumental send no request.
 
 **Check** After a failed request, automatic lookup skips that song for 15 minutes. Changing network permission resets the wait.
 
@@ -973,3 +973,21 @@ Motion without a recording · Track change
 
 - GIF · [Local LRC lyrics stay visible when the response lacks timestamps](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-fallback.gif)
 - GIF · [Instrumental and the source credit switch as tracks change and switch back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-instrumental.gif)
+
+### T56
+
+**Mark a track as instrumental**
+
+`,i · :force-instrumental`
+
+**Start** A track plays in honeyamp.
+
+**Event** Press ,i or run :force-instrumental.
+
+**Response** Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.
+
+**Check** Restart and press ,i again. The previous source returns. Files stay unchanged.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2997) · [force-instrumental](commands.md#force-instrumental) · [Route 07](routes.md#route-07)
+
+Motion without a recording · The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion.

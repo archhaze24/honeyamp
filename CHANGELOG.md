@@ -14,6 +14,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Added
 
+- Press `,i` or run `:force-instrumental` to hide lyrics and skip LRCLIB for the playing track. Press it again to restore the previous lyrics source.
 - [Save Yandex Music tracks, albums and playlists](docs/library.md#yandex-music) as tagged MP3s in your local library. Copy a track as an MP3 or an album or playlist as a ZIP.
 - [Copy a local playlist](docs/browsing.md#playlists) as a ZIP with its audio files and an M3U8 playlist.
 
@@ -108,6 +109,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- The focus ring stays inside the settings list as you scroll. Turning a plugin on or off keeps its row in place.
 - Reopening the window restores the music service tab you were browsing.
 - The left panel shows the bottoms of letters such as g and y in long track titles, even while the title scrolls.
 - Album titles fade out of the way when covers cross rows as you resize the grid.

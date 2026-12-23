@@ -280,13 +280,13 @@ impl MainWindow {
             self.player_bar.update(cx, |bar, cx| bar.set_external(None, cx));
         }
         if external {
-            ui.waveform = false;
             ui.spectrum = false;
             ui.lyrics_visual = CoreVisual::Off;
             ui.lyrics_bars = false;
             ui.instrumental = honeyamp_core::command::Instrumental::None;
             ui.format_info = false;
         }
+        let seek_style = honeyamp_ui::waveform::SeekStyle::for_playback(external, ui.waveform);
         if self.instrumental != ui.instrumental {
             self.instrumental = ui.instrumental;
             if self.now_playing.read(cx).no_lyrics() {
@@ -295,7 +295,7 @@ impl MainWindow {
         }
         self.player_bar.update(cx, |bar, cx| {
             bar.set_format_shown(ui.format_info, cx);
-            bar.set_waveform_enabled(ui.waveform, cx);
+            bar.set_seek_style(seek_style, cx);
             bar.set_spectrum_enabled(ui.spectrum, cx);
         });
         self.now_playing.update(cx, |view, cx| view.set_format_shown(ui.format_info, cx));
@@ -307,7 +307,7 @@ impl MainWindow {
             CoreVisual::Drift => LyricsVisual::Drift,
         };
         self.screen.update(cx, |screen, cx| {
-            screen.set_waveform_enabled(ui.waveform, cx);
+            screen.set_seek_style(seek_style, cx);
             screen.set_format_shown(ui.format_info, cx);
             screen.set_visual(visual, cx);
             screen.set_bars(ui.lyrics_bars, ui.lyrics_bar_count, cx);

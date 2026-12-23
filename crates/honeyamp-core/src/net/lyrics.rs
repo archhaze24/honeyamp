@@ -312,6 +312,10 @@ fn fetch_loop(gate: &Gate, cache: &LyricsCache, receiver: &Receiver<Message>, do
             continue;
         };
         let job = waiting.remove(at);
+        if gate.instrumental(&job.track) {
+            done(LyricsDone { track: job.track, batch: job.batch, synced: None });
+            continue;
+        }
         let now = unix_now();
         if !job.force
             && let Some(cached) = cache.read(&job.track)
@@ -397,6 +401,7 @@ impl OnlineLyrics {
     /// network is off.
     pub(crate) fn want(&mut self, track: TrackKey, query: impl FnOnce() -> Option<Query>, urgency: Urgency) {
         if !self.gate.lyrics_allowed()
+            || self.gate.instrumental(&track)
             || self.asked.get(&track).is_some_and(|asked| *asked >= urgency)
             || self.failed.get(&track).is_some_and(|at| at.elapsed() < RETRY_FAILED)
             || self.cached(&track).is_some_and(|cached| cached.stands(unix_now()))
@@ -432,6 +437,7 @@ impl OnlineLyrics {
         }
         let tracks: Vec<(TrackKey, Query)> = tracks
             .into_iter()
+            .filter(|(track, _)| !self.gate.instrumental(track))
             .filter(|(track, _)| !self.cache.read(track).is_some_and(|c| c.found.synced() && c.checked_lyricsfile))
             .collect();
         let total = tracks.len();

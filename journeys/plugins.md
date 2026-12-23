@@ -558,7 +558,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** The player checks the version and dependencies. The indicator changes color and plugin commands become available.
 
-**Check** A changed package needs another review. The user may need to sign in again.
+**Check** The same row stays focused and in place as music sources appear above it. A changed package needs another review.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339) · [Route 10](routes.md#route-10)
 
@@ -592,9 +592,9 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** The user confirms disabling the plugin.
 
-**Response** The player disables the package and dependent plugins and revokes access to sign-in data.
+**Response** The player disables the plugin and its dependents and revokes sign-in access. The row stays in place without flashing.
 
-**Check** The local library replaces the selected service. Enabling the plugin restores the selection unless the user changed it.
+**Check** Local replaces the service. Enabling restores it unless you chose another source. You may need to sign in again.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339)
 

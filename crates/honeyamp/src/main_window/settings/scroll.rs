@@ -9,6 +9,7 @@ pub(super) struct Pane {
     pub handle: ScrollHandle,
     motion: Rc<Cell<Motion>>,
     painted: Rc<Cell<Pixels>>,
+    anchor: Rc<Cell<Option<(usize, Pixels)>>>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -59,6 +60,7 @@ impl Pane {
     }
 
     pub fn follow(&self, index: usize) {
+        self.anchor.set(None);
         if self.handle.bounds_for_item(index).is_none() {
             // A new menu or page has no measured rows until prepaint.
             self.handle.scroll_to_item(index);
@@ -67,15 +69,41 @@ impl Pane {
     }
 
     pub fn manual(&self) {
+        self.anchor.set(None);
         self.motion.set(Motion::default());
     }
 
+    // A provider can appear or disappear above Installed. The handle still
+    // describes the old rows until GPUI prepaints the updated list.
+    pub fn preserve_row(&self, old: usize, new: usize) {
+        if let Some(bounds) = self.handle.bounds_for_item(old) {
+            let top = bounds.top() - self.handle.bounds().top() + self.handle.offset().y;
+            self.anchor.set(Some((new, top)));
+            self.motion.set(Motion { row: Some(new), spring: None });
+        }
+    }
+
+    pub fn take_anchor(&self) -> Option<(usize, Pixels)> {
+        self.anchor.take()
+    }
+
+    pub fn restore_row(&self, top: Pixels, prefix: Pixels) {
+        let offset = (top - prefix).min(px(0.));
+        self.handle.set_offset(point(px(0.), offset));
+        // The layout shift cancels the scroll. The ring stays in window coordinates.
+        self.painted.set(offset);
+    }
+
     pub fn by(&self, delta: f32, painted: f32, clock: &Clock) {
+        self.anchor.set(None);
         let max = f32::from(self.handle.max_offset().y);
         self.motion.set(self.motion.get().scroll_by(delta, painted, max, clock));
     }
 
     pub fn advance(&self, clock: &Clock, now: Time) -> bool {
+        if self.anchor.get().is_some() {
+            return true;
+        }
         let mut motion = self.motion.get();
         let at = -f32::from(self.handle.offset().y);
         let max = f32::from(self.handle.max_offset().y);
@@ -105,6 +133,29 @@ impl Pane {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_changes_move_the_scroll_offset_without_moving_the_ring() {
+        let pane = Pane::default();
+        for prefix in [540., 457., 540.] {
+            pane.restore_row(px(20.), px(prefix));
+            assert_eq!(pane.handle.offset().y + px(prefix), px(20.));
+            assert_eq!(pane.record_offset(), px(0.));
+        }
+        pane.restore_row(px(100.), px(60.));
+        assert_eq!(pane.handle.offset().y, px(0.));
+    }
+
+    #[test]
+    fn new_input_cancels_pending_restoration_before_the_next_frame() {
+        let pane = Pane::default();
+        pane.anchor.set(Some((4, px(20.))));
+        pane.follow(5);
+        assert!(pane.take_anchor().is_none());
+        pane.anchor.set(Some((4, px(20.))));
+        pane.by(44., 0., &Clock::new());
+        assert!(pane.take_anchor().is_none());
+    }
 
     #[test]
     fn offset_delta_includes_input_received_between_frames() {

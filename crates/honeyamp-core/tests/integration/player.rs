@@ -1115,6 +1115,19 @@ fn lyrics_source_survives_restart_and_can_restore_the_cached_version() {
 
     let (mut h, _) = start();
     h.wait("restored local lyrics", local);
+    let forced = |h: &Harness| {
+        h.lyrics
+            .as_ref()
+            .is_some_and(|l| l.source == LyricsSource::Instrumental && l.instrumental && l.lines.is_empty())
+    };
+    h.player.command(Command::ForceInstrumental).unwrap();
+    h.wait("ignore local and cached lyrics", forced);
+    h.player.shutdown();
+    let (mut h, _) = start();
+    h.wait("restored instrumental", forced);
+    h.player.command(Command::LyricsFetch(LyricsFetchScope::Current)).unwrap();
+    h.player.command(Command::ForceInstrumental).unwrap();
+    h.wait("previous local choice", local);
     h.player.command(Command::LyricsSource(LyricsChoice::Auto)).expect("auto");
     h.wait("back to synced lyrics", |h| {
         !h.state.lyrics_local_only
@@ -1183,6 +1196,38 @@ fn local_lyrics_source_blocks_playback_and_preview_lookups_even_if_the_file_empt
         h.events.iter().any(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("no local lyrics")))
     });
     assert!(!h.state.lyrics_local_only);
+}
+
+#[test]
+fn forced_instrumental_skips_album_cache_and_next_track_lookups() {
+    require_encoders!();
+    let fixture = Fixture::with_copper_lyrics(1_500, [None, Some("A short refrain")]);
+    let http = Arc::new(FakeLrclib::default());
+    let mut config = fixture.config();
+    config.network.enabled = false;
+    let (mut options, mut audio) = fixture.manual_options(config);
+    options.http = Some(http.clone());
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Track(h.track("Charlie 2"))));
+    audio.advance(&mut h, 1);
+    h.wait("embedded", |h| h.lyrics.is_some());
+    h.player.command(Command::ForceInstrumental).unwrap();
+    h.wait("forced", |h| h.lyrics.as_ref().is_some_and(|l| l.instrumental));
+    h.player.command(Command::Network(Switch::On)).unwrap();
+    h.player.send(Request::EstimateCaches);
+    h.wait("estimate", |h| h.estimate.is_some());
+    assert_eq!(h.estimate.as_ref().unwrap().lyrics_missing, 6);
+    h.player.command(Command::LyricsFetch(LyricsFetchScope::Current)).unwrap();
+    h.player.send(Request::FetchAlbumLyrics(h.album("Copper Lake")));
+    h.player.send(Request::Play(Target::Album(h.album("Copper Lake"))));
+    audio.advance(&mut h, 1);
+    h.wait("other track", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::Lrclib));
+    h.player.command(Command::Next).unwrap();
+    audio.advance(&mut h, 1);
+    h.wait("forced again", |h| h.now() == Some("Charlie 2") && h.lyrics.as_ref().is_some_and(|l| l.instrumental));
+    h.player.shutdown();
+    assert!(!http.asked.lock().unwrap().iter().any(|url| url.contains("Charlie%202")));
 }
 
 #[test]
