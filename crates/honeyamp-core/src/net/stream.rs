@@ -51,6 +51,8 @@ pub(super) struct Targets {
     pub(super) cache: Option<RangeCache>,
     pub(super) renew: Option<Renew>,
     pub(super) redirects: Vec<String>,
+    redirect_parents: Vec<String>,
+    excluded: Option<plugin_http::PrivateServer>,
     server: Option<plugin_http::PrivateServer>,
 }
 
@@ -59,7 +61,20 @@ impl Targets {
         self.server.is_none()
     }
 
-    pub(super) fn new(origin: &str, mut redirects: Vec<String>, server: Option<plugin_http::PrivateServer>) -> Self {
+    fn allows_redirect(&self, host: &str) -> bool {
+        if self.excluded.as_ref().is_some_and(|pin| pin.matches(host)) {
+            return false;
+        }
+        self.redirects.iter().any(|exact| exact == host)
+            || host.split_once('.').is_some_and(|(_, parent)| self.redirect_parents.iter().any(|p| p == parent))
+    }
+
+    pub(super) fn new(
+        origin: &str,
+        mut redirects: Vec<String>,
+        redirect_parents: Vec<String>,
+        server: Option<plugin_http::PrivateServer>,
+    ) -> Self {
         // A private pin applies only to a direct request. Neither side can redirect to the other.
         if let Some(pin) = &server {
             if pin.matches(origin) {
@@ -67,7 +82,7 @@ impl Targets {
             }
             redirects.retain(|host| !pin.matches(host));
         }
-        Self { redirects, ..Self::default() }
+        Self { redirects, redirect_parents, excluded: server, ..Self::default() }
     }
 }
 
@@ -193,7 +208,7 @@ fn load_range(
 // resolve it once more within the same deadline and keep the original ETag.
 fn range_request(
     origin: &Uri,
-    hosts: &[String],
+    targets: &Targets,
     cached: &mut Option<Uri>,
     mut send: impl FnMut(&Uri) -> io::Result<Response<Body>>,
 ) -> io::Result<Response<Body>> {
@@ -207,7 +222,7 @@ fn range_request(
             return Ok(response);
         }
     }
-    follow(origin, hosts, |target| {
+    follow(origin, targets, |target| {
         let response = send(target)?;
         if target != origin && response.status() == 206 {
             *cached = Some(target.clone());
@@ -220,7 +235,7 @@ fn range_request(
 // server-supplied headers. The original resolver checks public IPs at connect.
 fn follow(
     origin: &Uri,
-    hosts: &[String],
+    targets: &Targets,
     mut send: impl FnMut(&Uri) -> io::Result<Response<Body>>,
 ) -> io::Result<Response<Body>> {
     let mut seen = vec![origin.clone()];
@@ -234,7 +249,7 @@ fn follow(
             return Err(invalid());
         }
         let (next, host) = plugin_http::target(location).map_err(|_| invalid())?;
-        if !hosts.contains(&host) {
+        if !targets.allows_redirect(&host) {
             return Err(ErrorKind::PermissionDenied.into());
         }
         if seen.contains(&next) {
@@ -257,7 +272,7 @@ impl RangeLocation {
         deadline: Instant,
         mut send: impl FnMut(&Uri) -> io::Result<Response<Body>>,
     ) -> io::Result<Response<Body>> {
-        let response = range_request(&self.origin, &targets.redirects, &mut self.cached, &mut send)?;
+        let response = range_request(&self.origin, targets, &mut self.cached, &mut send)?;
         let Some(renew) = &targets.renew else { return Ok(response) };
         if !matches!(response.status().as_u16(), 403 | 410) {
             return Ok(response);
@@ -273,7 +288,7 @@ impl RangeLocation {
         }
         self.origin = next;
         self.cached = None;
-        range_request(&self.origin, &targets.redirects, &mut self.cached, send)
+        range_request(&self.origin, targets, &mut self.cached, send)
     }
 }
 
@@ -631,7 +646,8 @@ mod tests {
         let mut cached = None;
         let mut requests = Vec::new();
         for _ in 0..3 {
-            range_request(&origin, &["cdn.example.org".into()], &mut cached, |uri| {
+            let targets = Targets::new("", vec!["cdn.example.org".into()], vec![], None);
+            range_request(&origin, &targets, &mut cached, |uri| {
                 requests.push(uri.path().to_owned());
                 Ok(match requests.len() {
                     1 => redirect("https://cdn.example.org/one"),
@@ -652,18 +668,41 @@ mod tests {
         }))
         .unwrap();
         let hosts = vec!["music.example.org".into(), "cdn.example.org".into()];
-        let direct = Targets::new("music.example.org", hosts.clone(), Some(pin.clone()));
+        let parents = vec!["example.org".into()];
+        let direct = Targets::new("music.example.org", hosts.clone(), parents.clone(), Some(pin.clone()));
+        assert!(!direct.allows_redirect("cdn.example.org"));
         assert!(direct.redirects.is_empty());
         assert_eq!(direct.server.as_ref(), Some(&pin));
-        let public = Targets::new("cdn.example.org", hosts, Some(pin));
+        let public = Targets::new("cdn.example.org", hosts, parents, Some(pin));
+        assert!(!public.allows_redirect("music.example.org"));
         assert_eq!(public.redirects, ["cdn.example.org"]);
         assert!(public.server.is_none());
     }
 
     #[test]
+    fn audio_redirects_match_one_label_and_check_each_hop() {
+        let targets = Targets::new("", vec![], vec!["cdn.example.org".into()], None);
+        let origin = "https://music.example.org/play".parse().unwrap();
+        for denied in ["cdn.example.org", "deep.one.cdn.example.org", "badcdn.example.org", "one.cdn.example.org.evil"]
+        {
+            let mut calls = 0;
+            let result = follow(&origin, &targets, |_| {
+                calls += 1;
+                Ok(if calls == 1 {
+                    redirect("https://one.cdn.example.org/file")
+                } else {
+                    redirect(&format!("https://{denied}/file"))
+                })
+            });
+            assert_eq!(result.unwrap_err().kind(), ErrorKind::PermissionDenied);
+            assert_eq!(calls, 2);
+        }
+    }
+
+    #[test]
     fn audio_redirects_require_an_exact_grant_on_every_hop() {
         let origin = "https://music.example.org/play".parse().unwrap();
-        let hosts = ["node.example.org".into(), "cdn.example.org".into()];
+        let hosts = Targets::new("", vec!["node.example.org".into(), "cdn.example.org".into()], vec![], None);
         let mut calls = 0;
         let response = follow(&origin, &hosts, |uri| {
             calls += 1;
@@ -718,7 +757,7 @@ mod tests {
                 url.clone(),
                 Arc::new(|| true),
                 Arc::default(),
-                Targets::new("", hosts.clone(), None),
+                Targets::new("", hosts.clone(), vec![], None),
             )
             .unwrap()
         };

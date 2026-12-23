@@ -39,6 +39,7 @@ struct Access {
     player: Vec<String>,
     library: Vec<String>,
     network: Vec<String>,
+    redirects: Vec<String>,
     links: Vec<String>,
     account_changed: bool,
     radio_added: bool,
@@ -60,6 +61,7 @@ fn access(manifest: &Manifest, previous: Option<&Manifest>) -> Access {
             PlaylistRead => (&mut groups.library, tr("plugins-playlist-read").to_owned()),
             PlaylistWrite => (&mut groups.library, tr("plugins-playlist-write").to_owned()),
             Network(host) => (&mut groups.network, host.clone()),
+            AudioRedirect(parent) => (&mut groups.redirects, format!("*.{parent}")),
             OpenUrl(host) => (&mut groups.links, host.clone()),
             NativeCode => {
                 if previous.is_some_and(|p| !p.permissions.contains(permission)) {
@@ -71,6 +73,7 @@ fn access(manifest: &Manifest, previous: Option<&Manifest>) -> Access {
         if previous.is_some_and(|p| !p.permissions.contains(permission)) {
             groups.new.push(match permission {
                 Network(host) => format!("{} {host}", tr("plugins-network")),
+                AudioRedirect(_) => format!("{} {label}", tr("plugins-audio-redirect")),
                 OpenUrl(host) => format!("{} {host}", tr("plugins-open-url")),
                 _ => label,
             });
@@ -286,6 +289,9 @@ impl View<'_> {
         if !groups.network.is_empty() {
             body = body.child(group("network", "plugins-network", pills(groups.network), false));
         }
+        if !groups.redirects.is_empty() {
+            body = body.child(group("redirects", "plugins-audio-redirect", pills(groups.redirects), false));
+        }
         if !groups.links.is_empty() {
             body = body.child(group("links", "plugins-open-url", pills(groups.links), false));
         }
@@ -439,8 +445,11 @@ mod tests {
         let mut next = old.clone();
         next.permissions.insert(Permission::Network("images.example.org".into()));
         next.permissions.insert(Permission::HistoryRead);
+        next.permissions.insert(Permission::AudioRedirect("cdn.example.org".into()));
         let groups = access(&next, Some(&old));
-        assert_eq!(groups.new.len(), 2);
+        assert_eq!(groups.new.len(), 3);
+        assert!(groups.new.iter().any(|label| label.contains("*.cdn.example.org")));
+        assert_eq!(access(&next, None).redirects, ["*.cdn.example.org"]);
         assert!(groups.new.iter().any(|label| label.contains("images.example.org")));
         assert_eq!(groups.network.len(), 1);
         assert!(groups.network[0].contains("music.example.org"));

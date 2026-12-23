@@ -630,6 +630,7 @@ plugins-action-stopped = Dropped anchor
 plugins-playlist-read = Read playlists
 plugins-playlist-write = Edit and delete playlists
 plugins-network = Connect to
+plugins-audio-redirect = Follow audio redirects to
 plugins-open-url = Make port at
 plugins-account-title = Yer colours
 plugins-radio-title = Shanties

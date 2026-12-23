@@ -278,7 +278,8 @@ fn queued_streams_require_the_original_approval_and_exact_host_even_after_switch
     let request = Request::Resolve { id: "t".into() };
     for (id, domain) in [("music", "audio.example.org"), ("other", "example.org")] {
         let manifest = json!({
-            "id":id, "provides":{(SOURCE):"1.0.0",(PLAYBACK):"1.0.0"}, "permissions":[{"network":domain}]
+            "id":id, "provides":{(SOURCE):"1.0.0",(PLAYBACK):"1.0.0"},
+            "permissions":[{"network":domain},{"audio_redirect":"example.org"}]
         });
         install(&mut registry, manifest, &module);
         registry.select(SOURCE, Some(id)).unwrap();

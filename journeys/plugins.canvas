@@ -454,7 +454,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Transfer an account\n\n`Enter · Space`\n\nThe user reviews a catalog update for an enabled native or Wasm plugin.\n\n**Response** Compatible updates from the same signed catalog keep access by default. Only Wasm files offer manual transfer.\n\n[[plugins#P37|P37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L214)"
+      "text": "### Transfer an account\n\n`Enter · Space`\n\nThe user reviews a catalog update for an enabled native or Wasm plugin.\n\n**Response** Compatible updates keep access by default. For a Wasm update adding only audio redirects, check the box to keep the account.\n\n[[plugins#P37|P37]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L214)"
     },
     {
       "id": "P38",

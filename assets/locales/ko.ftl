@@ -627,6 +627,7 @@ plugins-action-stopped = 중지됨
 plugins-playlist-read = 플레이리스트 읽기
 plugins-playlist-write = 플레이리스트 편집 및 삭제
 plugins-network = 연결 대상
+plugins-audio-redirect = 오디오 리디렉션 대상
 plugins-open-url = 링크를 열 사이트
 plugins-account-title = 계정
 plugins-radio-title = 라디오

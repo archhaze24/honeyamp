@@ -630,6 +630,7 @@ plugins-action-stopped = Gestoppt
 plugins-playlist-read = Wiedergabelisten lesen
 plugins-playlist-write = Wiedergabelisten bearbeiten und löschen
 plugins-network = Verbindung herstellen mit
+plugins-audio-redirect = Audio-Weiterleitungen an
 plugins-open-url = Links öffnen auf
 plugins-account-title = Konto
 plugins-radio-title = Radio

@@ -627,6 +627,7 @@ plugins-action-stopped = Dihentikan
 plugins-playlist-read = Membaca daftar putar
 plugins-playlist-write = Mengedit dan menghapus daftar putar
 plugins-network = Terhubung ke
+plugins-audio-redirect = Pengalihan audio ke
 plugins-open-url = Buka tautan di
 plugins-account-title = Akun
 plugins-radio-title = Radio

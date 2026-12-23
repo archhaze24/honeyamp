@@ -630,6 +630,7 @@ plugins-action-stopped = Durduruldu
 plugins-playlist-read = Çalma listelerini okuma
 plugins-playlist-write = Çalma listelerini düzenleme ve silme
 plugins-network = Bağlantı hedefi
+plugins-audio-redirect = Ses yönlendirmeleri
 plugins-open-url = Bağlantıların açılacağı site
 plugins-account-title = Hesap
 plugins-radio-title = Radyo

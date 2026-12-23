@@ -141,6 +141,15 @@ fn check_catalog_grant(runtime: Runtime) -> Result<(), Error> {
         assert!(db.review_catalog_update(&candidate, "example", &release, 50)?.is_none());
     }
     let new = music("1.4.0", "read", false);
+    if runtime == Runtime::Wasm {
+        let mut m = new.manifest().clone();
+        m.permissions.insert(Permission::AudioRedirect("cdn.example.org".into()));
+        let expanded = Package::build(&m, new.payload()).unwrap();
+        refresh(&mut db, &signer, 4, &expanded, &[])?;
+        let release = db.sources()?.remove(0).releases.remove(0);
+        let review = db.review_catalog_update(&expanded, "example", &release, 50)?.unwrap();
+        assert!(!review.keep_by_default());
+    }
     if runtime == Runtime::Native {
         let mut local = Registry::open(":memory:".as_ref())?;
         local.install_reviewed(&old, "local", None, true)?;
@@ -160,6 +169,7 @@ fn check_catalog_grant(runtime: Runtime) -> Result<(), Error> {
     refresh(&mut db, &signer, 5, &new, &[])?;
     let release = db.sources()?.remove(0).releases.remove(0);
     let review = db.review_catalog_update(&new, "example", &release, 50)?.unwrap();
+    assert!(review.keep_by_default());
     assert!(db.install_catalog_update(&new, "example", &release, 100, review.clone()).is_err());
     db.revoke("music")?;
     assert!(db.review_catalog_update(&new, "example", &release, 50)?.is_none());

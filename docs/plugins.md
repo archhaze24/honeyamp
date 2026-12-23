@@ -179,6 +179,7 @@ operation gets 256 instead. Both limits allow up to 8 plugins on the call stack.
 | `playlist_read` | `playlists.list`, `playlists.get`, `playlists.rule` for [smart playlists](#smart-playlists) |
 | `playlist_write` | `playlists.create`, `playlists.rename`, `playlists.replace`, `playlists.splice`, `playlists.set_cover`, `playlists.delete`, `playlists.stage` for [smart playlists](#smart-playlists) |
 | `{"network":"api.example.org"}` | `http.get` with that exact lowercase `params.host` |
+| `{"audio_redirect":"cdn.example.org"}` | Follow audio redirects to direct subdomains such as `one.cdn.example.org` |
 
 Every plugin in a call chain needs permission for the operation. For `http.get`, pass
 `{"host":"api.example.org","path":"/tracks?q=night"}`. Enable network access in Settings.
@@ -601,7 +602,10 @@ resolver. The queue and playlists store the ID and display metadata. The player 
 saved sessions and `source.resolve` replies. Keep credentials out of IDs and display fields.
 
 Serve the file over HTTPS. Audio requests can follow up to three redirects to absolute
-HTTPS URLs. Declare the original host and every destination as separate `network` permissions.
+HTTPS URLs. Declare the original host with `network`. For each destination, use an exact
+`network` permission or, for rotating servers, `{"audio_redirect":"cdn.example.org"}`.
+This allows one label before the domain, such as `one.cdn.example.org`. It grants no
+direct requests, artwork downloads or access to private addresses.
 The player reuses the final URL while the track is open. Each byte range must return HTTP 206 with
 `Content-Range` and `Content-Length`. For files larger than 256 KiB, return a strong ETag
 (the same quoted identifier for every range of that file) and honor `If-Match`. Supported
@@ -760,7 +764,10 @@ Sign-out and disabling a plugin revoke local access. To revoke the service's gra
 
 **From a catalog.** For an enabled native or WebAssembly plugin, leave the checkbox selected to keep access.
 The same signed catalog must supply the update. It must keep all `account` fields, the plugin API,
-`provides` and `requires` including versions, and MP3 export folder unchanged. It must keep the same runtime and cannot request new permissions or add automatic startup triggers. If the box is missing or you clear it,
+`provides` and `requires` including versions, runtime and MP3 export folder unchanged.
+New permissions or automatic startup triggers prevent automatic transfer. If a WebAssembly
+plugin adds only audio redirects, review the new destinations and check the box yourself.
+If the box is missing or you clear it,
 the update starts disabled. Enabling it again requires a new sign-in and may require your app credentials.
 
 **From a file.** A file can only update another file installation. The checkbox starts unchecked because the player cannot verify the publisher.

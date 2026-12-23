@@ -31,6 +31,7 @@ pub enum Permission {
     PlaylistRead,
     PlaylistWrite,
     Network(String),
+    AudioRedirect(String),
     Interface(String),
     NativeCode,
 }
@@ -399,6 +400,11 @@ impl Manifest {
                 Permission::Input if self.runtime != Runtime::Native => {
                     return Err("only native plugins can send input".into());
                 }
+                Permission::AudioRedirect(parent)
+                    if !domain(parent) || !self.provides.contains_key(crate::source::PLAYBACK) =>
+                {
+                    return Err("audio redirects require a playback provider and a lowercase parent domain".into());
+                }
                 Permission::Network(host) if !domain(host) => {
                     return Err("expected an exact lowercase host name".into());
                 }
@@ -416,6 +422,21 @@ impl Manifest {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn audio_redirects_are_separate_from_network_grants() {
+        let mut m = Manifest::parse(include_bytes!("../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
+        m.permissions.insert(Permission::AudioRedirect("cdn.example.org".into()));
+        assert!(m.validate().is_err());
+        m.provides.insert(crate::source::PLAYBACK.into(), Version::new(1, 0, 0));
+        m.validate().unwrap();
+        assert!(!m.permissions.contains(&Permission::Network("one.cdn.example.org".into())));
+        for bad in ["org", "*.example.org", "A.example.org", "a.example.org:443", "127.0.0.1"] {
+            let mut invalid = m.clone();
+            invalid.permissions.insert(Permission::AudioRedirect(bad.into()));
+            assert!(invalid.validate().is_err());
+        }
+    }
 
     #[test]
     fn export_requires_playable_music_and_one_portable_directory() {

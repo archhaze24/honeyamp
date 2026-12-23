@@ -18,7 +18,7 @@ pub(in crate::net) fn open(
     let agent = plugin_http::agent_for(RANGE_TIMEOUT, targets.server.as_ref());
     let access = Access { allowed, cancelled };
     let deadline = Instant::now() + RANGE_TIMEOUT;
-    let response = follow(&origin, &targets.redirects, |target| {
+    let response = follow(&origin, targets, |target| {
         access.check()?;
         let left = deadline.checked_duration_since(Instant::now()).ok_or(ErrorKind::TimedOut)?;
         // Do not charge time spent playing or paused to the network timeout.

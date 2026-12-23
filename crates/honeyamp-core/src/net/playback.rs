@@ -724,16 +724,16 @@ impl StreamRequest {
         };
         let domain = plugin_http::domain(&stream.url).map_err(|_| denied())?;
         // The live check below pins the entire manifest, including all redirect hosts.
-        let hosts = installed
-            .manifest
-            .permissions
-            .into_iter()
-            .filter_map(|permission| match permission {
-                honeyamp_plugins::Permission::Network(name) => Some(name),
-                _ => None,
-            })
-            .collect();
-        let mut targets = super::stream::Targets::new(&domain, hosts, server);
+        let mut hosts = Vec::new();
+        let mut parents = Vec::new();
+        for permission in installed.manifest.permissions {
+            match permission {
+                honeyamp_plugins::Permission::Network(name) => hosts.push(name),
+                honeyamp_plugins::Permission::AudioRedirect(name) => parents.push(name),
+                _ => {}
+            }
+        }
+        let mut targets = super::stream::Targets::new(&domain, hosts, parents, server);
         // Likes, actions and refreshed URLs do not change the audio representation.
         if targets.cacheable()
             && let Some(epoch) = session

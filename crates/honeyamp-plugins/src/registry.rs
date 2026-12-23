@@ -48,6 +48,14 @@ pub struct AccountUpdate {
     replacement: [u8; 32],
     catalog: Option<String>,
     grant: Option<String>,
+    keep_by_default: bool,
+}
+
+impl AccountUpdate {
+    /// Only a catalog update without additional access may start checked.
+    pub fn keep_by_default(&self) -> bool {
+        self.keep_by_default
+    }
 }
 
 fn account_update(conn: &Connection, package: &Package, previous: [u8; 32]) -> Result<Option<AccountUpdate>> {
@@ -78,7 +86,13 @@ fn account_update(conn: &Connection, package: &Package, previous: [u8; 32]) -> R
             |row| row.get(0),
         )
         .optional()?;
-    Ok(grant.map(|grant| AccountUpdate { previous, replacement: package.digest(), catalog: None, grant: Some(grant) }))
+    Ok(grant.map(|grant| AccountUpdate {
+        previous,
+        replacement: package.digest(),
+        catalog: None,
+        grant: Some(grant),
+        keep_by_default: false,
+    }))
 }
 
 fn catalog_update(conn: &Connection, package: &Package, source: &str) -> Result<Option<AccountUpdate>> {
@@ -94,7 +108,11 @@ fn catalog_update(conn: &Connection, package: &Package, source: &str) -> Result<
         || m.runtime != before.runtime
         || m.api != before.api
         || m.version.cmp_precedence(&before.version).is_le()
-        || !m.permissions.is_subset(&before.permissions)
+        || m.permissions.difference(&before.permissions).any(|p| {
+            m.runtime != crate::manifest::Runtime::Wasm
+                || m.account.is_none()
+                || !matches!(p, crate::Permission::AudioRedirect(_))
+        })
         || m.account != before.account
         || m.provides != before.provides
         || m.requires != before.requires
@@ -111,6 +129,7 @@ fn catalog_update(conn: &Connection, package: &Package, source: &str) -> Result<
         previous: old.digest,
         replacement: package.digest(),
         catalog: Some(source.to_owned()),
+        keep_by_default: m.permissions.is_subset(&before.permissions),
         grant,
     }))
 }

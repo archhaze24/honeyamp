@@ -633,6 +633,7 @@ plugins-action-stopped = Interrotto
 plugins-playlist-read = Leggere le playlist
 plugins-playlist-write = Modificare ed eliminare le playlist
 plugins-network = Connettersi a
+plugins-audio-redirect = Reindirizzamenti audio a
 plugins-open-url = Aprire link su
 plugins-account-title = Account
 plugins-radio-title = Radio

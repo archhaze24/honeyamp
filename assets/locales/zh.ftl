@@ -627,6 +627,7 @@ plugins-action-stopped = 已停止
 plugins-playlist-read = 读取播放列表
 plugins-playlist-write = 编辑和删除播放列表
 plugins-network = 连接到
+plugins-audio-redirect = 音频重定向目标
 plugins-open-url = 打开以下网站的链接
 plugins-account-title = 账号
 plugins-radio-title = 电台

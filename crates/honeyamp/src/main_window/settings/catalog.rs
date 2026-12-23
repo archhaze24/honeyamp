@@ -172,7 +172,7 @@ impl MainWindow {
                         let mut review = Review::install(package, &view.rows.installed);
                         review.source = id;
                         review.release = Some(release);
-                        review.keep_account = update.is_some();
+                        review.keep_account = update.as_ref().is_some_and(|grant| grant.keep_by_default());
                         review.account_update = update;
                         Self::present_package(view, review, cx);
                     }

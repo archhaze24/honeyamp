@@ -641,6 +641,7 @@ plugins-action-stopped = Остановлено
 plugins-playlist-read = Читать плейлисты
 plugins-playlist-write = Изменять и удалять плейлисты
 plugins-network = Подключаться к
+plugins-audio-redirect = Переходы за аудио на
 plugins-open-url = Открывать ссылки на сайте
 plugins-account-title = Аккаунт
 plugins-radio-title = Радио

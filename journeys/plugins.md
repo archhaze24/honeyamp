@@ -416,7 +416,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** Each step scrolls 44 px to reveal more permissions and native code warnings.
 
-**Check** Check the package ID alongside the translated name. Tab, h or l moves focus to the buttons.
+**Check** Audio redirects appear separately from direct connections. Tab, h or l moves focus to the buttons.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903) · [Route 10](routes.md#route-10)
 
@@ -644,7 +644,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** The user reviews a catalog update for an enabled native or Wasm plugin.
 
-**Response** Compatible updates from the same signed catalog keep access by default. Only Wasm files offer manual transfer.
+**Response** Compatible updates keep access by default. For a Wasm update adding only audio redirects, check the box to keep the account.
 
 **Check** Clear the box to drop local access. A changed sign-in or new catalog permissions must prevent automatic transfer.
 

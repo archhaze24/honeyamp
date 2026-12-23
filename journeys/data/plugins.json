@@ -411,7 +411,7 @@
       "trigger": "The user presses j to scroll a long permission list.",
       "state": "Package review.",
       "response": "Each step scrolls 44 px to reveal more permissions and native code warnings.",
-      "check": "Check the package ID alongside the translated name. Tab, h or l moves focus to the buttons.",
+      "check": "Audio redirects appear separately from direct connections. Tab, h or l moves focus to the buttons.",
       "keys": "↑ ↓ · j k · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L903"
@@ -610,7 +610,7 @@
       "title": "Transfer an account",
       "trigger": "The user reviews a catalog update for an enabled native or Wasm plugin.",
       "state": "Package review.",
-      "response": "Compatible updates from the same signed catalog keep access by default. Only Wasm files offer manual transfer.",
+      "response": "Compatible updates keep access by default. For a Wasm update adding only audio redirects, check the box to keep the account.",
       "check": "Clear the box to drop local access. A changed sign-in or new catalog permissions must prevent automatic transfer.",
       "keys": "Enter · Space",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
