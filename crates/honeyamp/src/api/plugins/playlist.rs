@@ -100,6 +100,7 @@ impl Lookup {
                 } else {
                     db.resolve_queued(&provider, digest, &batch[0], &mut self.host).map(|reply| {
                         vec![Some(match reply {
+                            source::Playback::Unavailable { .. } => return vec![None],
                             source::Playback::Local { track_key } => source::TrackMetadata::Local { track_key },
                             source::Playback::Remote { stream } => {
                                 source::TrackMetadata::Remote { stream: stream.as_ref().into() }

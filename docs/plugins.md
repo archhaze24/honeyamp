@@ -447,8 +447,10 @@ For localized tabs and results, declare version `1.1.0` or later in the 1.x seri
 `params.locale` (for example, `"ru"`) for `describe`, `browse`, `detail`, `search` and `submit`.
 Older players that accept version 1.x omit this field. Use a default language in that case. Version `1.0.0` receives no locale.
 
-Use `honeyamp_plugin_sdk::source::Navigation::apply` with the request parameters and your `describe` reply to add supported navigation fields.
-To offer copying and saving MP3s, declare both music source and playback interfaces and add `"mp3_export_folder":"Orbit Music"` to the manifest. Use one folder name of up to 80 ASCII letters, digits, spaces, underscores or hyphens. The player writes files only when the listener requests a copy or save.
+Use `honeyamp_plugin_sdk::source::Navigation::apply` with the request parameters and your `describe` reply to add roles, playlist links, the collection query and release separator when supported.
+To offer copying and saving MP3s, declare both music source and playback interfaces and add `"mp3_export_folder":"Orbit Music"` to the manifest. Use one folder name of up to 80 ASCII letters, digits, spaces, underscores or hyphens. Avoid leading or trailing spaces and reserved names such as `AUX`, `CON`, `NUL`, `PRN`, `COM1` through `COM9` and `LPT1` through `LPT9`.
+
+Export sends the same `resolve` request and flags as playback. Enable export only if you return a complete, seekable MP3 for playback too. You cannot select a different format for export. Other formats stop the export. The player does not transcode. For album and playlist covers, the player follows every `detail` page and resolves playable tracks in order. It skips nonplayable tracks and needs no `queue_ids` list.
 
 For translated plugin names, actions and settings, add a top-level `translations` object to the manifest.
 For example, `"translations":{"fr":{"name":"Orbite","actions":{"login":"Connexion"},"settings":{"start":{"label":"Accueil","options":{"recent":"Récents"}}}}}` uses the existing action ID, setting ID and option value. Missing translations use the original text.
@@ -457,18 +459,20 @@ Version `1.3.0` lets the player show navigation above the results. Check each re
 
 - When `describe` receives `params.links: true`, you can move secondary tabs into page links. On `browse` or `detail` with that flag, the page can include up to eight `links` such as `[{"id":"songs:42","title":"All tracks"}]`. Each link on the page needs a distinct ID. Selecting it calls `detail` with that ID. The same flag enables a page `heading` with a required `title` and optional `subtitle` and `artwork`.
 - On `search` with `params.links: true`, you can group results into sections. Give each link the title of its section to show **Show All** beside it. Selecting a link calls `detail` with its ID only. Include the query in that ID if you need it. Omit `categories` when returning links.
-- With `params.roles: true`, map navigation roles to your tab IDs in `describe`, for example `"roles":{"home":"start","favorites":"stars","discover":"mixes"}`. These open with `g o`, `g f` and `g u`. The roles `albums`, `artists` and `playlists` connect the corresponding library shortcuts. With links enabled, set `saved_playlists_link` to the detail link ID for saved playlists to append them below your own playlist grid. Set `playlists_detail` if a detail link also opens that grid.
+- With `params.roles: true`, map navigation roles to your tab IDs in `describe`, for example `"roles":{"home":"start","favorites":"stars","discover":"mixes"}`. These open with `g o`, `g f` and `g u`. The roles `albums`, `artists` and `playlists` connect the corresponding library shortcuts. With links enabled, set `saved_playlists_link` to the detail link ID for saved playlists to append them below your own playlist grid. The grid must contain only playlists and have no sections. Otherwise the link stays separate. The SDK builds this grid with `Page::playlist_grid(items, Some(("saved", "Saved playlists")), None)` when the saved link ID is `saved`. Set `playlists_detail` if a detail link also opens that grid.
 - With `params.collection_query: true`, return `"search":true,"collection_query":"saved"` to load saved items in the search popup. Choose your own query string and handle it in `search`. Return paged items for local filtering or an empty page when signed out.
 - With `params.release_separator: true`, return `"release_separator":":"` to open an album on its artist's page. The player joins the stream's `artist_id` and `album_id` with your separator and calls `detail` with the result. Include the album on the first page so the player can select it.
 - On `search` with `params.categories: true`, you can return up to eight categories with distinct prefixes and the selected prefix, even for an empty result. For example, return `{"categories":[{"title":"Tracks","prefix":"track:"},{"title":"Albums","prefix":"album:"}],"selected_category":"track:","items":[]}`. Choosing Albums for `rain` sends `album:rain`. Switching back sends `track:rain`. Both start without a cursor. Keep navigation out of `items`.
 - On `detail` with `params.subject: true`, a page with a heading can also include a `subject`. Pass the item you opened, with the same ID as the request. Only tracks can be playable subjects. The first entry in its `actions` appears above the tracks. Right-click the heading to see all its actions.
 - With `params.explicit: true`, set `explicit` to true on tracks marked as explicit by the service. This version also accepts `prefetch_albums: true` on browse and detail pages to load album track lists in advance. On a home page that starts with a single station and has no further pages, supply a translated `recent_title` to show tracks played during this session below the station.
 - With `params.action_labels: true`, supply localized labels for declared item actions in the page, for example `"action_labels":{"like":"Me gusta"}`.
-- With `params.likes: true`, you can request the user's favorites to fill in missing `liked` values. The player sends this hint after a successful sign-in or authenticated request. Check account access on every request.
+- On `browse`, `detail` or `search` with `params.likes: true`, you can ask the service for the user's favorites to fill in missing `liked` values. The player sends this hint after a successful sign-in or authenticated request. Check account access on every request.
 - On `browse` or `detail` with `params.liked_collection: true`, return `"liked_collection":true` for a page of favorites. Its tiles show hearts only on hover or keyboard focus. Keep each item's `liked` and `actions` fields.
 - With `params.liked_sections: true`, set `"liked_collection":true` on individual sections of favorites, such as liked albums on a home page. Other sections keep their usual heart indicators.
 - When `params.rank` is true, add a positive integer `rank` to each chart item. Keep the chart positions across pages.
 - With `params.queue_metadata: true`, a playable track can include `queue_metadata` with the same fields as the `stream` object in a playback metadata reply. This saves a second lookup when queuing a list. Never include a playback URL.
+- Every initial `browse` gets `params.queue_ids: true` regardless of tab role. For a list of liked tracks you can return `"liked_collection":true,"queue_ids":["t1","t2","t3"]`. List every track ID in playback order, including repeats, even if only the first page has metadata. Omit the list on later pages, when incomplete or above 10,000 entries. Keep IDs stable across requests and distinct for different editions.
+- With `params.release_metadata: true`, you can include positive integers `year`, `disc` and `number` in a track's `queue_metadata` or playback `stream`. Keep the selected edition when resolving its ID.
 
 Handle `interface.call` with these methods. You can [try them from the command line](api.md#music-sources).
 
@@ -523,6 +527,8 @@ or `null` for an unavailable track.
 ]
 ```
 
+With playback 1.2, `params.known_liked: true` on a metadata request means the IDs came from favorites. When `stream_details` and `item_actions` are also true, you can set `liked` and offer `unlike` without fetching the list again.
+
 The player restores duplicate rows. It calls `resolve` for the stream URL when opening the audio.
 If any requested row is unavailable, playback leaves the current queue intact.
 
@@ -536,10 +542,13 @@ Request permission for the audio file's exact host in the manifest, for example
 {"stream":{"url":"https://audio.example.org/42.flac","title":"Rain","artist":"Cloud","album":"Sky","duration_ms":182000,"extension":"flac"}}
 ```
 
+When a track has no playable version, return `{"unavailable":true}` from `resolve`. A collection export skips that entry. Report network, sign-in and permission failures as errors so the export stops. For a missing row in `metadata`, use `null` instead.
+
 Playback 1.2 adds `params.stream_details` to `resolve` and `metadata`. Radio 1.1 sends the same flag in `next`.
 When true, you can include `artwork`, `artist_id`, `album_id` and a positive `bitrate_kbps` in each `stream`.
 Use an HTTPS image URL on an approved host and IDs that your `detail` method accepts.
-When `params.item_actions` is also true, include `"liked":false,"actions":["like"]` for a track
+For an unknown like status, omit `liked` and offer `"actions":["like"]` if allowed.
+When `params.item_actions` is also true and the status is known, include `"liked":false,"actions":["like"]` for a track
 the listener can like, or `"liked":true,"actions":["unlike"]` for one they already like.
 Declare both actions in the manifest and return `item_state` after the service confirms a change.
 
@@ -697,7 +706,7 @@ Call `account.request` with a path on `api_host`, for example `{"path":"/me"}` f
 `method` as `POST` or `PUT` with a JSON `body`. For a POST with form data, replace `body` with a `form` object
 whose values are strings, for example `{"method":"POST","path":"/likes","form":{"track-ids":"123"}}`.
 The player URL-encodes the fields. Read `status` and, on success, `text` (up to 512 KiB).
-When the player sends `params.cache_reads: true`, add `"cache_read":true` to a GET for reusable metadata such as a favorites list. The player can reuse the response in memory for one minute for the same account. Add `"cache_disk":true` alongside `cache_read` only for collection metadata safe to keep on disk for five minutes. Keep account details, searches and audio links off disk. Never cache playback URLs.
+When the player sends `params.cache_reads: true`, add `"cache_read":true` to a GET for reusable metadata such as a favorites list. The player can reuse the response in memory for one minute for the same account. Add `"cache_disk":true` alongside `cache_read` only for collection metadata safe to keep on disk for five minutes. Keep account details, searches and audio links off disk. Never cache playback URLs. Successful account POST and PUT requests invalidate cached reads except for declared radio posts.
 Sign-out and disabling a plugin revoke local access. To revoke the service's grant, use its account settings.
 
 ### Updating a plugin with a saved account

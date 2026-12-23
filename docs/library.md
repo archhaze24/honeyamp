@@ -167,7 +167,8 @@ If a **Copy** button appears, click it when the file is ready. Paste the file in
 If you skipped folder setup, switch to **Local library**, open **⋯ → Add music folder…**, then return to Yandex Music.
 Choose **Save to local library** on a track, album or playlist. If you have several music folders,
 choose the entry for the folder you want. Honeyamp saves tagged MP3s in the `Yandex Music` subfolder
-and rescans. It reuses existing files without overwriting them. For playlists it also creates a
+and rescans. When saving an album or playlist, honeyamp compares each existing file with the new copy.
+If the contents differ, the save stops and the original stays intact. For playlists it also creates a
 [local playlist](browsing.md#playlists) in the original order, including repeats.
 
 Honeyamp skips tracks marked unavailable. Press Esc to cancel. Cancelling a save keeps completed MP3s.

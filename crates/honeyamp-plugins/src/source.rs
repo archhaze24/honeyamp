@@ -345,6 +345,10 @@ pub enum Kind {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Playback {
+    /// The provider has no playable copy of this entry.
+    Unavailable {
+        unavailable: bool,
+    },
     /// The host must look up this key in its current library before playing.
     Local {
         track_key: String,
@@ -669,7 +673,8 @@ impl Request {
                             return Err(error.into());
                         }
                     }
-                    Playback::Local { .. } => {}
+                    Playback::Unavailable { unavailable: false } => return Err(error.into()),
+                    Playback::Unavailable { unavailable: true } | Playback::Local { .. } => {}
                 }
                 Ok(Reply::Playback(playback))
             }
@@ -841,6 +846,18 @@ mod tests {
             assert!(Request::parse(SOURCE, method, params).is_err());
         }
         assert!(Request::Resolve { id: "x".repeat(257) }.params().is_err());
+    }
+
+    #[test]
+    fn unavailable_is_an_explicit_resolve_result() {
+        let request = Request::Resolve { id: "song".into() };
+        let result = json!({"unavailable":true});
+        assert_eq!(request.reply(result.clone()).unwrap().into_value(), result);
+        for bad in
+            [json!({"unavailable":false}), json!({"unavailable":"true"}), json!({"unavailable":true,"stream":{}})]
+        {
+            assert!(request.reply(bad).is_err());
+        }
     }
 
     #[test]

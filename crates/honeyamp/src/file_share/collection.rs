@@ -131,6 +131,9 @@ impl Batch {
                             *label = summary(label).into();
                         }
                     }
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                        notice(recipient, ToastText::Error(summary(tr("source-export-exists")).into()), cx)
+                    }
                     Err(_) => notice(recipient, ToastText::Error(summary(tr("collection-failed")).into()), cx),
                 }
             });
@@ -292,7 +295,9 @@ impl Job {
                                     }
                                     let target = base.join(&name);
                                     match target.symlink_metadata() {
-                                        Ok(meta) if meta.is_file() && meta.len() > 0 => {}
+                                        Ok(meta) if meta.is_file() && meta.len() > 0 => {
+                                            verify_existing(&target, |out| transfer.write(out))?;
+                                        }
                                         Ok(_) => return Err(failed()),
                                         Err(e) if e.kind() == io::ErrorKind::NotFound => {
                                             remote::save(base, &name, |out| transfer.write(out), &cancel)?
@@ -350,6 +355,37 @@ impl Job {
     }
 }
 
+// A matching filename does not establish that the playlist refers to this recording.
+// Compare the complete tagged export without buffering a second track or overwriting the first.
+struct Existing(io::BufReader<fs::File>);
+
+impl io::Write for Existing {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        use io::BufRead;
+        let bytes = self.0.fill_buf()?;
+        let n = bytes.len().min(data.len());
+        if (n == 0 && !data.is_empty()) || data[..n] != bytes[..n] {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        self.0.consume(n);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn verify_existing(path: &Path, write: impl FnOnce(&mut Existing) -> io::Result<()>) -> io::Result<()> {
+    use io::BufRead;
+    let mut existing = Existing(io::BufReader::new(fs::File::open(path)?));
+    write(&mut existing)?;
+    if !existing.0.fill_buf()?.is_empty() {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    Ok(())
+}
+
 enum Output {
     Library(PathBuf),
     Zip { archive: Box<CollectionZip>, path: PathBuf, dir: TempDir },
@@ -393,13 +429,22 @@ impl Job {
                             if let Some(path) = library.track_path(id)
                                 && wanted.contains(&path)
                             {
-                                keys.insert(path, library.track(id)?.key);
+                                let key = library.track(id)?.key;
+                                if library.track_by_key(key) != Some(id) {
+                                    return Some(Err(failed()));
+                                }
+                                keys.insert(path, key);
                             }
                         }
-                        paths.iter().map(|p| keys.get(p).copied().map(PlaylistTrack::Local)).collect::<Option<Vec<_>>>()
+                        paths
+                            .iter()
+                            .map(|p| keys.get(p).copied().map(PlaylistTrack::Local))
+                            .collect::<Option<Vec<_>>>()
+                            .map(Ok)
                     })
                     .await;
                 if let Some(tracks) = tracks {
+                    let tracks = tracks?;
                     cx.update(|cx| self.check(cx))?;
                     let cancel = self.cancel.clone();
                     cx.background_spawn(async move {
@@ -449,6 +494,22 @@ fn save_playlist(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identical_export_names_cannot_substitute_another_recording() {
+        use io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let name = remote::filename("Band", "Record", "Song", None, None, "same-id");
+        let target = root.path().join(name);
+        let original = vec![42u8; 20_000];
+        fs::write(&target, &original).unwrap();
+        verify_existing(&target, |out| out.write_all(&original)).unwrap();
+        for other in [vec![1u8; 20_000], vec![42; 19_999], vec![42; 20_001]] {
+            let error = verify_existing(&target, |out| out.write_all(&other)).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        }
+        assert_eq!(fs::read(target).unwrap(), original);
+    }
 
     #[test]
     fn playlist_export_pins_one_package_and_keeps_local_copies_independent() {

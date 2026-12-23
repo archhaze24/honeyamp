@@ -77,6 +77,21 @@ pub struct Page {
 }
 
 impl Page {
+    /// Build an unsectioned playlist grid. Pass the saved playlists link on the first page.
+    pub fn playlist_grid(
+        items: impl IntoIterator<Item = Value>,
+        saved: Option<(&str, &str)>,
+        next_cursor: Option<&str>,
+    ) -> Value {
+        let mut page = Self { items: items.into_iter().collect(), ..Self::default() };
+        if let Some((id, title)) = saved {
+            page.link(id, title);
+        }
+        let mut reply = page.finish(next_cursor);
+        reply["layout"] = json!("grid");
+        reply
+    }
+
     /// Mark a browse or detail page of favorites when the host sends `liked_collection`.
     pub fn liked_collection(&mut self) {
         self.liked_collection = true;
@@ -170,6 +185,17 @@ pub fn form(id: &str, title: &str, fields: &[(&str, &str)], submit: &str) -> Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn playlist_grid_keeps_the_saved_link_outside_the_items() {
+        let playlist = json!({"id":"one","kind":"playlist","title":"One","open":true});
+        let page = Page::playlist_grid([playlist.clone()], Some(("stars", "Saved")), Some("next"));
+        assert_eq!(page["items"], json!([playlist]));
+        assert_eq!(page["layout"], "grid");
+        assert_eq!(page["sections"], json!([]));
+        assert_eq!(page["links"][0]["id"], "stars");
+        assert_eq!(page["next_cursor"], "next");
+    }
+
     #[test]
     fn navigation_respects_host_flags() {
         let nav =

@@ -1002,6 +1002,10 @@ impl MainWindow {
                             };
                             let add = matches!(action, Some(Command::AddToPlaylist));
                             let request = match playback {
+                                Playback::Unavailable { .. } => {
+                                    this.notify_error(tr("playlist-unavailable").to_owned(), cx);
+                                    return;
+                                }
                                 Playback::Local { track_key } => {
                                     let Ok(key) = track_key.parse() else { return };
                                     if !player::with(cx, |p, _| p.snapshot()).is_some_and(|s| {

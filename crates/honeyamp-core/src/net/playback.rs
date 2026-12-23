@@ -687,28 +687,16 @@ impl StreamRequest {
             allowed: &|| online() && !cancelled.load(Ordering::Acquire),
             end,
         };
-        let Playback::Remote { stream } = db
-            .resolve_queued(&item.provider, item.digest, &item.id, &mut host)
-            // Report only a status observed by the host. Never forward a plugin's raw error.
-            .map_err(|message| {
-                host.throttled.or(host.failure).unwrap_or_else(|| {
-                    // Older providers report unplayable catalog entries as plain text.
-                    // A network or permission failure must still stop the entire transfer.
-                    if matches!(
-                        message.as_str(),
-                        "Track unavailable" | "No supported full track is available for this account."
-                    ) {
-                        io::Error::new(
-                            io::ErrorKind::Unsupported,
-                            honeyamp_i18n::tr("playlist-unavailable").to_string(),
-                        )
-                    } else {
-                        lookup_error(&message)
-                    }
-                })
-            })?
-        else {
-            return Err(denied());
+        let result = db.resolve_queued(&item.provider, item.digest, &item.id, &mut host);
+        let stream = match result {
+            Ok(Playback::Remote { stream }) => stream,
+            Ok(Playback::Local { .. }) => return Err(denied()),
+            Ok(Playback::Unavailable { .. }) => {
+                return Err(host.throttled.or(host.failure).unwrap_or_else(|| {
+                    io::Error::new(io::ErrorKind::Unsupported, honeyamp_i18n::tr("playlist-unavailable").to_string())
+                }));
+            }
+            Err(message) => return Err(host.throttled.or(host.failure).unwrap_or_else(|| lookup_error(&message))),
         };
         let domain = plugin_http::domain(&stream.url).map_err(|_| denied())?;
         // The live check below pins the entire manifest, including all redirect hosts.
