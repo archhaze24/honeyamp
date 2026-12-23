@@ -66,7 +66,7 @@ pub(super) fn menu(
         let label = if roots.len() == 1 {
             tr("source-export-save").to_owned()
         } else {
-            format!("{} · {}", tr("source-export-save"), root.display())
+            format!("{} · {}", folder_label(root, roots), tr("source-export-save"))
         };
         items.push(action(label, Some(root.clone())));
     }
@@ -225,10 +225,29 @@ pub(super) fn filename(
     format!("{label} [{id}].mp3")
 }
 
+// Menus truncate the right edge. Start with the shortest unique path suffix.
+fn folder_label<'a>(root: &'a Path, roots: &[PathBuf]) -> std::path::Display<'a> {
+    for parent in root.ancestors().skip(1) {
+        let suffix = root.strip_prefix(parent).expect("ancestor of the library folder");
+        if !roots.iter().any(|other| other != root && other.ends_with(suffix)) {
+            return suffix.display();
+        }
+    }
+    root.display()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn menu_distinguishes_matching_music_folders() {
+        let roots = ["Local/Music", "Drive/Music", "Drive/Other"].map(PathBuf::from);
+        assert_eq!(folder_label(&roots[0], &roots).to_string(), roots[0].display().to_string());
+        assert_eq!(folder_label(&roots[1], &roots).to_string(), roots[1].display().to_string());
+        assert_eq!(folder_label(&roots[2], &roots).to_string(), "Other");
+    }
 
     #[test]
     fn downloads_group_guests_by_release_and_preserve_disc_numbers() {

@@ -363,7 +363,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Event** Select a track, album or playlist and press ⌘/Ctrl+Shift+D.
 
-**Response** Choose a folder if prompted. The player groups tracks by artist and release, then rescans.
+**Response** Choose a destination by folder name. Matching names include parent folders. The player groups tracks by release and rescans.
 
 **Check** Esc keeps completed files. Existing files are never overwritten.
 
