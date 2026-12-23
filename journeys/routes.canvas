@@ -1388,7 +1388,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Download a package\n\n`Enter`\n\nThe user selects a package or update in the catalog.\n\n**Response** The player checks size, hash, ID, version and platform. Success opens the review card. Failure leaves the list visible.\n\n[[plugins#P18|P18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L88) · [[routes#Route 10|↗10]]"
+      "text": "### Download a package\n\n`Enter`\n\nThe user selects a package or update in the catalog.\n\n**Response** The player checks size, hash, ID, version, platform and the signed release. Success opens the review card. Failure leaves the list visible.\n\n[[plugins#P18|P18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L95) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "r10-a-4-P24",
@@ -1408,7 +1408,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Install a package\n\n`→ or Tab × 2, then Enter`\n\nThe user confirms installation after five seconds.\n\n**Response** The dialog closes and the package appears under Installed. Confirmation stays unavailable during the countdown.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338) · [[routes#Route 10|↗10]]"
+      "text": "### Install a package\n\n`→ or Tab × 2, then Enter`\n\nThe user confirms installation after five seconds.\n\n**Response** The dialog closes and the package appears under Installed. Confirmation stays unavailable during the countdown.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "r10-a-6-P43",
@@ -1448,7 +1448,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Install from a file\n\n`Enter`\n\nThe user clicks the button to install from a file.\n\n**Response** The system file picker opens for a single file.\n\n[[plugins#P20|P20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L657) · [[routes#Route 10|↗10]]"
+      "text": "### Install from a file\n\n`Enter`\n\nThe user clicks the button to install from a file.\n\n**Response** The system file picker opens for a single file.\n\n[[plugins#P20|P20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L663) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "r10-b-2-P21",
@@ -1458,7 +1458,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Open a local package\n\n`Enter`\n\nThe user double-clicks a `.hamp` file in the picker.\n\n**Response** The player checks the format and platform, then shows the review card.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-package.gif) · [[plugins#P21|P21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L657) · [[routes#Route 10|↗10]]"
+      "text": "### Open a local package\n\n`Enter`\n\nThe user double-clicks a `.hamp` file in the picker.\n\n**Response** The player checks the format and platform, then shows the review card.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-package.gif) · [[plugins#P21|P21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L663) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "r10-b-3-P26",
@@ -1478,7 +1478,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Install a package\n\n`→ or Tab × 2, then Enter`\n\nThe user confirms installation after five seconds.\n\n**Response** The dialog closes and the package appears under Installed. Confirmation stays unavailable during the countdown.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338) · [[routes#Route 10|↗10]]"
+      "text": "### Install a package\n\n`→ or Tab × 2, then Enter`\n\nThe user confirms installation after five seconds.\n\n**Response** The dialog closes and the package appears under Installed. Confirmation stays unavailable during the countdown.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-install.gif) · [[plugins#P27|P27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "r10-b-5-P31",
@@ -1498,7 +1498,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Enable a plugin\n\n`→ then Enter`\n\nThe user chooses Allow and enable.\n\n**Response** The player checks the version and dependencies. The indicator changes color and plugin commands become available.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-enable.gif) · [[plugins#P32|P32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338) · [[routes#Route 10|↗10]]"
+      "text": "### Enable a plugin\n\n`→ then Enter`\n\nThe user chooses Allow and enable.\n\n**Response** The player checks the version and dependencies. The indicator changes color and plugin commands become available.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-enable.gif) · [[plugins#P32|P32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339) · [[routes#Route 10|↗10]]"
     },
     {
       "id": "area-11",

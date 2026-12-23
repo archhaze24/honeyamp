@@ -297,7 +297,7 @@ Motion without a recording · Tab moves
 
 **Event** The user presses l or → on a linked track.
 
-**Response** The track opens with focus on its row. An error or Esc before the response keeps the list open.
+**Response** The track opens with focus on its row. The heading uses a larger cover even if the list already shows its thumbnail. An error or Esc before the response keeps the list open.
 
 **Check** After Esc and k, a late response must leave the list open. The user presses a to queue the adjacent track. After a failure, the user tries another row.
 
@@ -350,7 +350,7 @@ Motion without a recording · Tab moves
 
 **Event** The user clicks the name or presses Enter on the link.
 
-**Response** The profile appears. Esc cancels a pending request or returns to the track after the profile opens.
+**Response** The profile uses a full cover even after a thumbnail loaded. Esc cancels a pending request or returns to the track after the profile opens.
 
 **Check** The user cancels a delayed request. After the response arrives, the user presses ↑ on the first row and then a to queue the track itself.
 
@@ -685,9 +685,9 @@ Motion without a recording · Tab moves
 
 **Response** Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.
 
-**Check** Try bjork for Björk and tkrf for Ёлка in saved tracks. The catalog receives the original query. An exact album match moves its group up.
+**Check** Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L425)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L536)
 
 - Demo · [The selection moves through search results inside the player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup.gif)
 
@@ -742,7 +742,7 @@ Motion without a recording · Tab moves
 
 **Check** Enter on a playlist opens its page.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L678) · [activate](commands.md#activate) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L790) · [activate](commands.md#activate) · [Playback and audio](playback.md)
 
 - Demo · [Enter starts the selected track and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-play.gif)
 
@@ -760,7 +760,7 @@ Motion without a recording · Tab moves
 
 **Check** How does the action change when no link is available?
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L128) · [play-from-line](commands.md#play-from-line)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L173) · [play-from-line](commands.md#play-from-line)
 
 - Demo · [Alt+Enter opens the third track's page from search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-alt.gif)
 
@@ -778,7 +778,7 @@ Motion without a recording · Tab moves
 
 **Check** In the main window these keys select tabs.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L602) · [open-in-window](commands.md#open-in-window)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L714) · [open-in-window](commands.md#open-in-window)
 
 - Demo · [Alt+2 opens the artist page for a search result](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif)
 
@@ -796,7 +796,7 @@ Motion without a recording · Tab moves
 
 **Check** Available actions depend on the result type.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L84) · [play-next](commands.md#play-next) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L129) · [play-next](commands.md#play-next) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
 
 - Demo · [Shift+Enter appends the track to the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-queue.gif)
 - Demo · [Ctrl+Enter queues the selected track next](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-next.gif)
@@ -813,9 +813,9 @@ Motion without a recording · Tab moves
 
 **Response** Search waits 550 ms. Only the first collection page gets priority.
 
-**Check** Turning data saver off restores normal preloading.
+**Check** Check that a saved index cannot bypass the first-page limit. Turning data saver off restores normal preloading.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L425) · [data-saver](commands.md#data-saver) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L536) · [data-saver](commands.md#data-saver) · [Settings](settings.md)
 
 - Demo · [The command palette turns on data saver](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif)
 

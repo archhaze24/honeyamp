@@ -35,7 +35,7 @@ pub enum Permission {
     NativeCode,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Dependency {
     pub version: VersionReq,

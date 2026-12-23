@@ -87,6 +87,82 @@ fn failed_connection_leaves_no_new_pin_or_reactivation() -> Result<(), Error> {
 }
 
 #[test]
+fn reviewed_catalog_update_keeps_access_only_for_the_same_grant() -> Result<(), Error> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut db = Registry::open(&path)?;
+    let signer = SigningKey::from_bytes(&[2; 32]);
+    db.pin_source("example", URL, signer.verifying_key().to_bytes())?;
+    let music = |version: &str, scope: &str, extra: bool| {
+        let mut m = json!({
+            "id":"music", "api":1, "name":"Music", "version":version, "runtime":"wasm",
+            "permissions":[{"network":"auth.example.org"},{"network":"music.example.org"}],
+            "provides":{"catalog":"1.0.0"},
+            "account":{
+                "authorization":"https://auth.example.org/authorize",
+                "token_url":"https://auth.example.org/token", "api_host":"music.example.org", "scope":scope
+            },
+            "actions":{
+                "connect":{"label":"Sign in","description":"Connect account","mode":"login"},
+                "disconnect":{"label":"Sign out","description":"Disconnect account","mode":"logout"}
+            }
+        });
+        if extra {
+            m["permissions"].as_array_mut().unwrap().push(json!("player_read"));
+        }
+        let manifest = Manifest::parse(&serde_json::to_vec(&m).unwrap()).unwrap();
+        Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap()
+    };
+    let old = music("1.0.0", "read", false);
+    refresh(&mut db, &signer, 1, &old, &[])?;
+    let release = db.sources()?.remove(0).releases.remove(0);
+    db.install_reviewed(&old, "example", Some((&release, 50)), true)?;
+    db.select("catalog", Some("music"))?;
+    for (revision, candidate) in [(2, music("1.1.0", "write", false)), (3, music("1.2.0", "read", true))] {
+        refresh(&mut db, &signer, revision, &candidate, &[])?;
+        let release = db.sources()?.remove(0).releases.remove(0);
+        assert!(db.review_catalog_update(&candidate, "example", &release, 50)?.is_none());
+    }
+    let new = music("1.3.0", "read", false);
+    refresh(&mut db, &signer, 4, &new, &[])?;
+    let release = db.sources()?.remove(0).releases.remove(0);
+    let review = db.review_catalog_update(&new, "example", &release, 50)?.unwrap();
+    assert!(db.install_catalog_update(&new, "example", &release, 100, review.clone()).is_err());
+    db.revoke("music")?;
+    assert!(db.review_catalog_update(&new, "example", &release, 50)?.is_none());
+    db.approve("music", old.digest())?;
+    assert!(matches!(db.install_catalog_update(&new, "example", &release, 50, review), Err(Error::Changed)));
+    let key = db.account_key("music", old.digest())?;
+    let review = db.review_catalog_update(&new, "example", &release, 50)?.unwrap();
+    db.install_catalog_update(&new, "example", &release, 50, review)?;
+    drop(db);
+    let db = Registry::open(&path)?;
+    assert!(db.get("music")?.enabled);
+    assert!(db.account_key("music", new.digest())? == key);
+    assert!(db.account_key("music", old.digest()).is_err());
+    assert_eq!(db.selections()?["catalog"], "music");
+    Ok(())
+}
+
+#[test]
+fn signed_updates_preserve_enabled_state_without_an_account() -> Result<(), Error> {
+    let mut db = Registry::open(":memory:".as_ref())?;
+    let signer = SigningKey::from_bytes(&[3; 32]);
+    db.pin_source("example", URL, signer.verifying_key().to_bytes())?;
+    let old = package("1.0.0");
+    refresh(&mut db, &signer, 1, &old, &[])?;
+    let release = db.sources()?.remove(0).releases.remove(0);
+    db.install_reviewed(&old, "example", Some((&release, 50)), true)?;
+    let new = package("1.1.0");
+    refresh(&mut db, &signer, 2, &new, &[])?;
+    let release = db.sources()?.remove(0).releases.remove(0);
+    let review = db.review_catalog_update(&new, "example", &release, 50)?.unwrap();
+    db.install_catalog_update(&new, "example", &release, 50, review)?;
+    assert!(db.get("one")?.enabled);
+    Ok(())
+}
+
+#[test]
 fn checks_current_signed_metadata_at_install_even_after_restart() -> Result<(), Error> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("plugins.db");

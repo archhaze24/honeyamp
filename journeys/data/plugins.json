@@ -284,7 +284,7 @@
       "check": "An expired catalog blocks package downloads until refresh. Does the player disable versions revoked by this source?",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L135"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L143"
     },
     {
       "id": "P16",
@@ -318,11 +318,11 @@
       "title": "Download a package",
       "trigger": "The user selects a package or update in the catalog.",
       "state": "Plugin catalog.",
-      "response": "The player checks size, hash, ID, version and platform. Success opens the review card. Failure leaves the list visible.",
+      "response": "The player checks size, hash, ID, version, platform and the signed release. Success opens the review card. Failure leaves the list visible.",
       "check": "Each ID shows the highest available version from an eligible source. What does the list show after a download failure?",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L88"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L95"
     },
     {
       "id": "P19",
@@ -335,7 +335,7 @@
       "check": "Selecting the package again opens it for review. Download errors may appear in settings.",
       "keys": "/",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L135",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L143",
       "see": [
         "settings"
       ]
@@ -357,7 +357,7 @@
       "check": "Cancel returns to the list without installing anything.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L657"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L663"
     },
     {
       "id": "P21",
@@ -369,7 +369,7 @@
       "check": "A different source, the installed version or an older version causes an error. Moving to another row may discard the response.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L657",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L663",
       "clips": [
         "interrupt-package.gif"
       ]
@@ -384,7 +384,7 @@
       "check": "An open menu, dialog or busy player blocks drops. One file can wait during setup.",
       "keys": "Drag and drop",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L621",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L627",
       "clips": [
         "interrupt-drop.gif"
       ]
@@ -437,7 +437,7 @@
       "trigger": "The user clears Allow and enable.",
       "state": "Package review.",
       "response": "The check mark and fill fade over 180 ms. The plugin stays disabled after installation.",
-      "check": "Focus starts on Cancel. Space toggles the checkbox. From there, Tab reaches Cancel and another Tab reaches Install. Regular updates omit the checkbox.",
+      "check": "Focus starts on Cancel. Space toggles the checkbox. From there, Tab reaches Cancel and another Tab reaches Install.",
       "keys": "← from Cancel · Space or Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L314",
@@ -456,7 +456,7 @@
       "check": "The user presses → from Cancel or Tab twice from the checkbox. Enter during the countdown leaves the package uninstalled.",
       "keys": "→ or Tab × 2, then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339",
       "clips": [
         "settings-install.gif"
       ]
@@ -537,7 +537,7 @@
       "check": "A changed package needs another review. The user may need to sign in again.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339",
       "clips": [
         "settings-enable.gif"
       ]
@@ -553,7 +553,7 @@
       "check": "Only enabled packages offer Disable. Esc returns to the card without changes.",
       "keys": "Tab → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L257",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L258",
       "clips": [
         "settings-disable.gif"
       ]
@@ -569,7 +569,7 @@
       "check": "The local library replaces the selected service. Enabling the plugin restores the selection unless the user changed it.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339",
       "clips": [
         "settings-disable.gif"
       ]
@@ -601,17 +601,17 @@
       "check": "The user reinstalls the package after migrating only one of two playlists. Only migrated rules return. Both song lists remain.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339"
     },
     {
       "id": "P37",
       "box": [640, 2700, 452, 358],
       "color": "6",
       "title": "Transfer an account",
-      "trigger": "The user checks the transfer box for a local Wasm update.",
+      "trigger": "The user reviews an update for an enabled Wasm plugin.",
       "state": "Package review.",
-      "response": "The check mark appears over 180 ms. Transfer requires an enabled package with a compatible registration.",
-      "check": "Clearing the checkbox cancels transfer. Catalog updates omit the choice.",
+      "response": "Compatible updates from the same signed catalog keep access by default. Local packages require an explicit choice.",
+      "check": "Clear the box to revoke access. A changed sign-in or new catalog permissions must prevent automatic transfer.",
       "keys": "Enter · Space",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L214"
@@ -623,7 +623,7 @@
       "title": "Update a package",
       "trigger": "The user clicks Update after the five-second countdown.",
       "state": "Package review.",
-      "response": "An account transfer enables the package. Otherwise the user enables it again. In-place updates preserve package data.",
+      "response": "A compatible catalog update keeps the plugin enabled unless the user clears the box. Disabled plugins stay disabled. Package data stays in place.",
       "check": "Esc before confirmation keeps the old version. After enabling Playlist Rules 1.2.0, the user opens and saves each older smart playlist. Only saved rules refresh playlists after a scan.",
       "keys": "Tab → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
@@ -658,7 +658,7 @@
       "check": "Incompatible settings do not carry over.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L338",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339",
       "clips": [
         "settings-rollback.gif"
       ]
@@ -673,7 +673,7 @@
       "response": "Focus stays in the same field when the list refreshes. If the section disappears, Plugins opens.",
       "check": "Which section opens if the current one disappears? Do any errors appear in settings?",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L453",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L459",
       "see": [
         "settings"
       ]
@@ -1037,7 +1037,7 @@
       "id": "plugins-confirm",
       "box": [0, 2700, 452, 358],
       "color": "5",
-      "text": "### Install type\n\nThe player checks for an installed package with this ID.\n\n**Response**　New packages show an enable checkbox. Local updates may allow account migration."
+      "text": "### Install type\n\nThe player checks for an installed package with this ID.\n\n**Response**　New packages show an enable checkbox. Compatible catalog updates start checked. Local account transfers start unchecked."
     },
     {
       "id": "plugins-packages",

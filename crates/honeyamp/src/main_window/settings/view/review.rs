@@ -175,7 +175,7 @@ impl View<'_> {
         let group = |symbol: &str, label: &'static str, content: Div, highlight: bool| {
             let stacked = self.viewport.0 < 545.;
             let amount = if label == "plugins-unchecked" {
-                1.0 - self.effects.value("plugins-account-update", review.keep_account)
+                review.install_choice().map_or(0., |(key, checked)| 1.0 - self.effects.value(key, checked))
             } else {
                 f32::from(highlight)
             };
@@ -234,7 +234,7 @@ impl View<'_> {
             {
                 effects.push(format!("{} · {}", account.api_host, tr("plugins-sign-in-again")));
             }
-            if review.account_update.is_some() {
+            if review.account_update.is_some() && (!effects.is_empty() || !review.affected.is_empty()) {
                 // Keep the checkbox stationary when the user changes their mind.
                 let mut consequences = list(effects);
                 if !review.affected.is_empty() {

@@ -366,7 +366,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Open a track page\n\n`l · → · Esc`\n\nThe user presses l or → on a linked track.\n\n**Response** The track opens with focus on its row. An error or Esc before the response keeps the list open.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track.gif) · [[service#U17|U17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views)"
+      "text": "### Open a track page\n\n`l · → · Esc`\n\nThe user presses l or → on a linked track.\n\n**Response** The track opens with focus on its row. The heading uses a larger cover even if the list already shows its thumbnail. An error or Esc before the response keeps the list open.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track.gif) · [[service#U17|U17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views)"
     },
     {
       "id": "U53",
@@ -405,7 +405,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Open an artist profile\n\n`Enter · Esc`\n\nThe user clicks the name or presses Enter on the link.\n\n**Response** The profile appears. Esc cancels a pending request or returns to the track after the profile opens.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist.gif) · [[service#U20|U20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L238)"
+      "text": "### Open an artist profile\n\n`Enter · Esc`\n\nThe user clicks the name or presses Enter on the link.\n\n**Response** The profile uses a full cover even after a thumbnail loaded. Esc cancels a pending request or returns to the track after the profile opens.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist.gif) · [[service#U20|U20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L238)"
     },
     {
       "id": "U64",
@@ -621,7 +621,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Group search results\n\nThe user types a query with a service selected.\n\n**Response** Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup.gif) · [[service#U39|U39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L425)"
+      "text": "### Group search results\n\nThe user types a query with a service selected.\n\n**Response** Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup.gif) · [[service#U39|U39]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L536)"
     },
     {
       "id": "U46",
@@ -631,7 +631,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Save data\n\n`:data-saver on`\n\nThe user enables data saver in network settings.\n\n**Response** Search waits 550 ms. Only the first collection page gets priority.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif) · [[service#U46|U46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L425) · [[settings.canvas|Settings]]"
+      "text": "### Save data\n\n`:data-saver on`\n\nThe user enables data saver in network settings.\n\n**Response** Search waits 550 ms. Only the first collection page gets priority.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif) · [[service#U46|U46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L536) · [[settings.canvas|Settings]]"
     },
     {
       "id": "U40",
@@ -660,7 +660,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play a search result\n\n`Enter · Esc`\n\nThe user presses Enter on a search result.\n\n**Response** For tracks, albums and artists, the window closes and playback starts.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-play.gif) · [[service#U42|U42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L678) · [[playback.canvas|Playback and audio]]"
+      "text": "### Play a search result\n\n`Enter · Esc`\n\nThe user presses Enter on a search result.\n\n**Response** For tracks, albums and artists, the window closes and playback starts.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-play.gif) · [[service#U42|U42]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L790) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "U43",
@@ -670,7 +670,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Open a result page\n\n`⌘/Alt+Enter`\n\nThe user presses ⌘+Enter on Mac or Alt+Enter on Windows and Linux.\n\n**Response** The track, album or artist page opens. A playlist starts playing.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-alt.gif) · [[service#U43|U43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L128)"
+      "text": "### Open a result page\n\n`⌘/Alt+Enter`\n\nThe user presses ⌘+Enter on Mac or Alt+Enter on Windows and Linux.\n\n**Response** The track, album or artist page opens. A playlist starts playing.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-alt.gif) · [[service#U43|U43]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L173)"
     },
     {
       "id": "U44",
@@ -680,7 +680,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Follow a result link\n\n`⌘/Alt+1 · ⌘/Alt+2`\n\nThe user presses 1 or 2 with ⌘ on Mac or Alt on Windows and Linux.\n\n**Response** If the corresponding link exists, the album or artist opens in the main window.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif) · [[service#U44|U44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L602)"
+      "text": "### Follow a result link\n\n`⌘/Alt+1 · ⌘/Alt+2`\n\nThe user presses 1 or 2 with ⌘ on Mac or Alt on Windows and Linux.\n\n**Response** If the corresponding link exists, the album or artist opens in the main window.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif) · [[service#U44|U44]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L714)"
     },
     {
       "id": "U45",
@@ -690,7 +690,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Queue a search result\n\n`Shift+Enter · Ctrl+Enter`\n\nThe user presses Shift+Enter or Ctrl+Enter on a result.\n\n**Response** Shift appends the item. Ctrl inserts it immediately after the current track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-queue.gif) · [[service#U45|U45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L84) · [[queue.canvas|Queue]]"
+      "text": "### Queue a search result\n\n`Shift+Enter · Ctrl+Enter`\n\nThe user presses Shift+Enter or Ctrl+Enter on a result.\n\n**Response** Shift appends the item. Ctrl inserts it immediately after the current track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-queue.gif) · [[service#U45|U45]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L129) · [[queue.canvas|Queue]]"
     },
     {
       "id": "U52",

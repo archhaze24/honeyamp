@@ -4,7 +4,7 @@ use crate::api::{self, SourceId};
 pub(super) use crate::main_window::source::shortcuts::related;
 use crate::main_window::source::shortcuts::{export_menu, export_shortcut, exportable};
 use honeyamp_i18n::tr;
-use honeyamp_plugins::source::{Item, Kind, Reply, Request};
+use honeyamp_plugins::source::{Item, Kind, Page, Reply, Request};
 use honeyamp_search::{fold, list_readings};
 use search_popup::{SearchMeta, SearchRow, SearchSection};
 use std::collections::HashSet;
@@ -12,6 +12,51 @@ use std::time::Duration;
 
 const COLLECTION_LIMIT: usize = 12;
 const PAGE_LIMIT: usize = 128;
+
+#[derive(PartialEq, Eq)]
+enum Update {
+    Query,
+    Collection,
+    Catalog,
+}
+
+struct Collection {
+    next: Option<Request>,
+    seen: HashSet<String>,
+    liked: Option<Box<Page>>,
+}
+
+impl Collection {
+    fn new(request: Request) -> Self {
+        Self { next: Some(request), seen: HashSet::new(), liked: None }
+    }
+
+    fn advance(&mut self, page: &Page) {
+        if let Some(liked) = &mut self.liked {
+            liked.items.extend_from_slice(&page.items);
+            liked.next_cursor.clone_from(&page.next_cursor);
+        }
+        let Some(token) = page.next_cursor.as_ref().filter(|token| self.seen.insert((*token).clone())) else {
+            self.next = None;
+            return;
+        };
+        if let Some(Request::Search { cursor, .. } | Request::Browse { cursor, .. }) = &mut self.next {
+            *cursor = Some(token.clone());
+        }
+    }
+
+    fn cached(&mut self, pages: Vec<(Request, Box<Page>)>) -> Vec<Indexed> {
+        let mut batch = Vec::new();
+        for (req, page) in pages {
+            if self.next.as_ref() != Some(&req) {
+                break;
+            }
+            self.advance(&page);
+            batch.extend(page.items.into_iter().filter(accessible).map(Indexed::new));
+        }
+        batch
+    }
+}
 
 pub(super) struct Service {
     source: SourceId,
@@ -184,10 +229,16 @@ fn kind_label(kind: Kind) -> &'static str {
 fn append_catalog(hits: &mut Vec<Item>, items: impl IntoIterator<Item = Item>) -> Vec<usize> {
     let mut catalog = Vec::new();
     for item in items.into_iter().filter(accessible) {
-        let index = hits.iter().position(|old| old.kind == item.kind && old.id == item.id).unwrap_or_else(|| {
+        let index = if let Some(index) = hits.iter().position(|old| old.kind == item.kind && old.id == item.id) {
+            // The on-disk liked index deliberately omits artwork URLs.
+            if hits[index].artwork.is_none() {
+                hits[index].artwork = item.artwork;
+            }
+            index
+        } else {
             hits.push(item);
             hits.len() - 1
-        });
+        };
         if !catalog.contains(&index) {
             catalog.push(index);
         }
@@ -274,43 +325,97 @@ impl Service {
                 }
             });
             drop(described);
-            let query = match descriptor {
-                Some(Reply::Descriptor(d)) => d.collection_query,
-                _ => None,
-            };
-            let mut more = query.is_some();
-            let mut seen = HashSet::new();
-            let mut cursor = None;
-            while more {
-                let Ok(Some(job)) = this.update(cx, |this, cx| {
-                    let service = this.current_service(cx)?;
-                    let req =
-                        Request::Search { query: query.clone().expect("collection query"), cursor: cursor.take() };
-                    Some(request(&service.source, req, cx))
-                }) else {
-                    return;
-                };
-                let Some(Reply::Page(page)) = job.await else { break };
-                let page = *page;
-                cursor = page.next_cursor;
-                let limit = if cx.update(|cx| app::state(cx).config.network.data_saver) { 1 } else { PAGE_LIMIT };
-                more = cursor.as_ref().is_some_and(|c| seen.insert(c.clone()) && seen.len() < limit);
-                if this
-                    .update(cx, |this, cx| {
-                        let Some(service) = this.service.as_mut() else { return };
-                        service.index.extend(page.items.into_iter().filter(accessible).map(Indexed::new));
-                        this.publish_service(false, cx);
-                    })
-                    .is_err()
+            let mut scans = std::collections::VecDeque::new();
+            if let Some(Reply::Descriptor(mut d)) = descriptor
+                && let Some(query) = d.collection_query
+            {
+                scans.push_back(Collection::new(Request::Search { query, cursor: None }));
+                if let Some(tab) = d.roles.remove("collection_tracks") {
+                    let tracks = Collection::new(Request::Browse { tab, cursor: None });
+                    // Validate the saved track index before waiting for albums and playlists.
+                    if cx.update(|cx| app::state(cx).config.network.data_saver) {
+                        scans.push_back(tracks);
+                    } else {
+                        scans.push_front(tracks);
+                    }
+                }
+            }
+            let mut remaining = PAGE_LIMIT;
+            let mut save = None;
+            'scans: while let Some(mut scan) = scans.pop_front() {
+                while let Some(req) = scan.next.clone() {
+                    if remaining == 0 {
+                        break;
+                    }
+                    remaining -= 1;
+                    let first = scan.seen.is_empty();
+                    let tracks = matches!(req, Request::Browse { .. });
+                    let Ok(Some(job)) = this.update(cx, |this, cx| {
+                        let source = this.current_service(cx)?.source.clone();
+                        Some(request(&source, req, cx))
+                    }) else {
+                        return;
+                    };
+                    let Some(Reply::Page(page)) = job.await else { break 'scans };
+                    let Ok(Some(read)) = this.update(cx, |this, cx| {
+                        let source = this.current_service(cx)?.source.clone();
+                        scan.advance(&page);
+                        if app::state(cx).config.network.data_saver && !page.items.is_empty() {
+                            remaining = 0;
+                        }
+                        let read = scan
+                            .next
+                            .clone()
+                            .filter(|_| first && remaining > 0)
+                            .map(|req| api::cached_list(source, req, &page, cx));
+                        if read.is_some() && !page.queue_ids.is_empty() {
+                            scan.liked = Some(page.clone());
+                        }
+                        this.extend_collection(page.items.into_iter().filter(accessible).map(Indexed::new), cx);
+                        Some(read)
+                    }) else {
+                        return;
+                    };
+                    if let Some(read) = read {
+                        let (updated, batch, writer, count) = cx
+                            .background_spawn(async move {
+                                let (mut pages, writer) = read();
+                                pages.truncate(remaining);
+                                if writer.is_none() {
+                                    scan.liked = None;
+                                }
+                                let count = pages.len();
+                                let batch = scan.cached(pages);
+                                (scan, batch, writer, count)
+                            })
+                            .await;
+                        scan = updated;
+                        remaining -= count;
+                        if tracks {
+                            save = writer;
+                        }
+                        if !batch.is_empty() {
+                            let _ = this.update(cx, |this, cx| this.extend_collection(batch, cx));
+                        }
+                    }
+                    // Alternate cold pages so a large collection cannot starve the other results.
+                    if scan.next.is_some() && !scans.is_empty() && remaining > 0 {
+                        scans.push_back(scan);
+                        continue 'scans;
+                    }
+                }
+                if let Some(page) = scan.liked
+                    && page.next_cursor.is_none()
+                    && let Some(write) = save.take()
                 {
-                    return;
+                    cx.background_spawn(async move { write(*page) }).detach();
                 }
             }
             let _ = this.update(cx, |this, cx| {
                 if let Some(service) = &mut this.service {
                     service.indexing = false;
                 }
-                this.publish_service(false, cx);
+                this.publish_service(Update::Collection, cx);
             });
         });
         Self {
@@ -418,6 +523,12 @@ impl Service {
 }
 
 impl PopupWindow {
+    fn extend_collection(&mut self, batch: impl IntoIterator<Item = Indexed>, cx: &mut Context<Self>) {
+        let Some(service) = self.service.as_mut() else { return };
+        service.index.extend(batch);
+        self.publish_service(Update::Collection, cx);
+    }
+
     pub(super) fn current_service(&self, cx: &App) -> Option<&Service> {
         self.service.as_ref().filter(|s| s.index_job.is_some() && Some(&s.source) == api::active_library(cx).as_ref())
     }
@@ -479,14 +590,14 @@ impl PopupWindow {
                     } else {
                         service.catalog_error = true;
                     }
-                    this.publish_service(false, cx);
+                    this.publish_service(Update::Catalog, cx);
                 });
             }));
         }
-        self.publish_service(true, cx);
+        self.publish_service(Update::Query, cx);
     }
 
-    fn publish_service(&mut self, reset: bool, cx: &mut Context<Self>) {
+    fn publish_service(&mut self, update: Update, cx: &mut Context<Self>) {
         if self.current_service(cx).is_none() || self.palette.is_some() || self.is_hiding() {
             return;
         }
@@ -495,7 +606,8 @@ impl PopupWindow {
         service.collect(&self.query);
         // Most collection pages add no visible matches. Leave the current
         // highlight, cover requests and scroll animation alone in that case.
-        if !reset && !service.catalog_error && !previous.is_empty() && previous == service.groups {
+        if update == Update::Collection && !service.catalog_error && !previous.is_empty() && previous == service.groups
+        {
             return;
         }
         let unavailable = service.ready.is_closed() && !service.searchable;
@@ -514,7 +626,7 @@ impl PopupWindow {
             if pending {
                 popup.set_results_pending(true, cx);
             } else {
-                popup.service_results(sections, summary, reset, cx);
+                popup.service_results(sections, summary, update == Update::Query, cx);
             }
         });
         self.refresh_related(cx);
@@ -714,6 +826,24 @@ mod tests {
     }
 
     #[test]
+    fn cached_collection_stops_at_the_end_or_a_repeated_cursor() {
+        let page = |cursor: Option<&str>| -> Page {
+            serde_json::from_value(json!({"items":[track("one")],"next_cursor":cursor})).unwrap()
+        };
+        let mut collection = Collection::new(Request::Search { query: "saved".into(), cursor: None });
+        collection.advance(&page(Some("a")));
+        let req = Request::Search { query: "saved".into(), cursor: Some("a".into()) };
+        let hits = collection.cached(vec![(req, Box::new(page(None)))]);
+        assert_eq!(hits.len(), 1);
+        assert!(collection.next.is_none());
+        let mut tracks = Collection::new(Request::Browse { tab: "liked".into(), cursor: None });
+        tracks.advance(&page(Some("a")));
+        assert_eq!(tracks.next, Some(Request::Browse { tab: "liked".into(), cursor: Some("a".into()) }));
+        tracks.advance(&page(Some("a")));
+        assert!(tracks.next.is_none());
+    }
+
+    #[test]
     fn service_facets_require_a_page_or_a_link() {
         let mut item = track("one");
         let available = |i: &Item, facet| supports(Some(i), &Command::ShowInWindow(Some(facet)));
@@ -888,6 +1018,17 @@ mod tests {
         assert_eq!(titles("кфвшщруфв", false), ["Radiohead"]);
         assert_eq!(titles("!!!", false), ["!!!"]);
         assert!(titles("???", false).is_empty());
+    }
+
+    #[test]
+    fn catalog_restores_artwork_without_replacing_saved_metadata() {
+        let mut hits = vec![track("one")];
+        let mut item = hits[0].clone();
+        item.title = "Catalog".into();
+        item.artwork = Some(serde_json::from_value(json!("https://example.org/a")).unwrap());
+        assert_eq!(append_catalog(&mut hits, [item]), [0]);
+        assert_eq!(hits[0].title, track("one").title);
+        assert!(hits[0].artwork.is_some());
     }
 
     #[test]

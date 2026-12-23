@@ -9,7 +9,7 @@ use honeyamp_i18n::tr;
 use honeyamp_plugins::{
     MAX_MESSAGE, Package,
     catalog::{Release, SourceTrust},
-    registry::{Installed, Source},
+    registry::{AccountUpdate, Installed, Source},
 };
 
 use super::{MainWindow, Review, plugins::registry};
@@ -85,7 +85,14 @@ pub(super) fn available(source: &Source, installed: &[Installed]) -> Vec<usize> 
     latest.into_values().collect()
 }
 
-fn run(job: Job, online: setup::Online) -> Result<Option<(String, Release, Package)>, String> {
+struct Download {
+    id: String,
+    release: Release,
+    package: Package,
+    update: Option<AccountUpdate>,
+}
+
+fn run(job: Job, online: setup::Online) -> Result<Option<Download>, String> {
     let failed = |_| tr("plugins-source-error").to_owned();
     if let Job::Remove(id) = job {
         registry()?.remove_source(&id).map_err(|e| e.to_string())?;
@@ -109,7 +116,8 @@ fn run(job: Job, online: setup::Online) -> Result<Option<(String, Release, Packa
             return Err(error());
         }
         package.check_platform()?;
-        return Ok(Some((id, release, package)));
+        let update = registry()?.review_catalog_update(&package, &id, &release, now()).map_err(|e| e.to_string())?;
+        return Ok(Some(Download { id, release, package, update }));
     }
     let url = match &job {
         Job::Connect(url, _) | Job::Refresh(_, url) => url,
@@ -158,12 +166,14 @@ impl MainWindow {
                 let Some(view) = view.filter(|v| v.closing.is_none()) else { return };
                 view.plugin_job_finished();
                 match result {
-                    Ok(Some((id, release, package)))
+                    Ok(Some(Download { id, release, package, update }))
                         if view.picker_generation == generation && view.dialog.is_none() && view.menu.is_none() =>
                     {
                         let mut review = Review::install(package, &view.rows.installed);
                         review.source = id;
                         review.release = Some(release);
+                        review.keep_account = update.is_some();
+                        review.account_update = update;
                         Self::present_package(view, review, cx);
                     }
                     Ok(_) => {}

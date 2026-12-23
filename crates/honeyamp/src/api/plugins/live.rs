@@ -134,7 +134,7 @@ impl Pages {
             count += page.items.len();
             let next = page.next_cursor.clone();
             pages.push((request.clone(), page));
-            let Request::Browse { cursor, .. } = &mut request else { break };
+            let (Request::Browse { cursor, .. } | Request::Search { cursor, .. }) = &mut request else { break };
             *cursor = next;
             if cursor.is_none() || pages.iter().any(|(old, _)| old == &request) {
                 break;
@@ -159,7 +159,7 @@ impl Pages {
 }
 
 // Read the whole warm prefix under one grant check. Never start a network
-// request here: the normal filter task owns pacing and failure recovery.
+// request here: the caller owns pacing and failure recovery.
 type SaveIndex = Box<dyn FnOnce(Page) + Send>;
 
 pub(crate) fn cached_list(
@@ -236,6 +236,29 @@ pub(crate) fn cached_list(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn cached_collection_search_keeps_queries_and_scopes_separate() {
+        let scope = Scope { source: ("music".into(), [1; 32]), locale: "en", epoch: 1, account: Some(("a".into(), 1)) };
+        let pages = Pages::default();
+        let search = |q: &str, cursor: &str| Request::Search { query: q.into(), cursor: Some(cursor.into()) };
+        for (q, cursor, next) in [("saved", "a", "b"), ("saved", "b", "c"), ("other", "c", "d")] {
+            let req = search(q, cursor);
+            pages
+                .cache
+                .load((scope.clone(), req.clone()), || {
+                    req.reply(json!({"items":[{"kind":"track","id":"a","title":"Sky"}],"next_cursor":next}))
+                })
+                .unwrap();
+        }
+        assert_eq!(pages.consecutive(&scope, search("saved", "a")).len(), 2);
+        let mut changed = scope.clone();
+        changed.epoch += 1;
+        assert!(pages.consecutive(&changed, search("saved", "a")).is_empty());
+        changed = scope;
+        changed.account = Some(("a".into(), 2));
+        assert!(pages.consecutive(&changed, search("saved", "a")).is_empty());
+    }
 
     #[test]
     fn cached_scan_follows_only_contiguous_pages_of_the_current_account() {

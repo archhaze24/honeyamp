@@ -596,7 +596,7 @@
       "title": "Open a track page",
       "trigger": "The user presses l or → on a linked track.",
       "state": "Full list.",
-      "response": "The track opens with focus on its row. An error or Esc before the response keeps the list open.",
+      "response": "The track opens with focus on its row. The heading uses a larger cover even if the list already shows its thumbnail. An error or Esc before the response keeps the list open.",
       "check": "After Esc and k, a late response must leave the list open. The user presses a to queue the adjacent track. After a failure, the user tries another row.",
       "keys": "l · → · Esc",
       "commands": [
@@ -673,7 +673,7 @@
       "title": "Open an artist profile",
       "trigger": "The user clicks the name or presses Enter on the link.",
       "state": "Artist link.",
-      "response": "The profile appears. Esc cancels a pending request or returns to the track after the profile opens.",
+      "response": "The profile uses a full cover even after a thumbnail loaded. Esc cancels a pending request or returns to the track after the profile opens.",
       "check": "The user cancels a delayed request. After the response arrives, the user presses ↑ on the first row and then a to queue the track itself.",
       "keys": "Enter · Esc",
       "commands": [
@@ -1111,9 +1111,9 @@
       "trigger": "The user types a query with a service selected.",
       "state": "In-player search.",
       "response": "Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.",
-      "check": "Try bjork for Björk and tkrf for Ёлка in saved tracks. The catalog receives the original query. An exact album match moves its group up.",
+      "check": "Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L425",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L536",
       "clips": [
         "svc-popup.gif"
       ],
@@ -1127,13 +1127,13 @@
       "trigger": "The user enables data saver in network settings.",
       "state": "Network settings.",
       "response": "Search waits 550 ms. Only the first collection page gets priority.",
-      "check": "Turning data saver off restores normal preloading.",
+      "check": "Check that a saved index cannot bypass the first-page limit. Turning data saver off restores normal preloading.",
       "keys": ":data-saver on",
       "commands": [
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L425",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L536",
       "see": [
         "settings"
       ],
@@ -1195,7 +1195,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L678",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L790",
       "see": [
         "playback"
       ],
@@ -1218,7 +1218,7 @@
         "play-from-line"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L128",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L173",
       "clips": [
         "svc-popup-alt.gif"
       ],
@@ -1238,7 +1238,7 @@
         "open-in-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L602",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L714",
       "clips": [
         "svc-popup-link.gif"
       ],
@@ -1259,7 +1259,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L84",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L129",
       "see": [
         "queue"
       ],

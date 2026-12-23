@@ -105,7 +105,7 @@ Run `honeyamp api plugins.call '{"id":"example.echo","method":"echo","params":{"
 You should see `"result":{"id":7}` in the reply.
 For your own crate, substitute `demo.hamp` and `example.demo` in the same steps.
 For a local update, increase `version` and select the new file from any folder. Keep `id` unchanged.
-Updates and disabling a plugin clear approval.
+Disabling a plugin clears approval. For updates, see [how to keep a saved account](#updating-a-plugin-with-a-saved-account).
 
 Wasm modules must have no imports. Each invocation gets a fresh instance with up to 32 MiB
 of linear memory and a limited execution budget.
@@ -455,13 +455,14 @@ Export sends the same `resolve` request and flags as playback. Enable export onl
 For translated plugin names, actions and settings, add a top-level `translations` object to the manifest.
 For example, `"translations":{"fr":{"name":"Orbite","actions":{"login":"Connexion"},"settings":{"start":{"label":"Accueil","options":{"recent":"Récents"}}}}}` uses the existing action ID, setting ID and option value. Missing translations use the original text.
 
-Version `1.3.0` lets the player show navigation above the results. Check each request flag before returning the corresponding fields, including on cached pages.
+Version `1.3.0` enables navigation and the `collection_query` and `collection_tracks` flags. Here `params` means `request.params.params` inside `interface.call`. Check each request flag before returning the corresponding fields, including on cached pages.
 
 - When `describe` receives `params.links: true`, you can move secondary tabs into page links. On `browse` or `detail` with that flag, the page can include up to eight `links` such as `[{"id":"songs:42","title":"All tracks"}]`. Each link on the page needs a distinct ID. Selecting it calls `detail` with that ID. The same flag enables a page `heading` with a required `title` and optional `subtitle` and `artwork`.
 - On `search` with `params.links: true`, you can group results into sections. Give each link the title of its section to show **Show All** beside it. Selecting a link calls `detail` with its ID only. Link IDs allow 256 characters. For longer queries (up to 512 characters), use a short ID that lets your plugin recover the query. Omit `categories` when returning links.
 - With `params.roles: true`, map navigation roles to your tab IDs in `describe`, for example `"roles":{"home":"start","favorites":"stars","discover":"mixes"}`. These open with `g o`, `g f` and `g u`. The roles `albums`, `artists` and `playlists` connect the corresponding library shortcuts. With links enabled, set `saved_playlists_link` to the detail link ID for saved playlists to append them below your own playlist grid. The grid must contain only playlists and have no sections. Otherwise the link stays separate. The SDK builds this grid with `Page::playlist_grid(items, Some(("saved", "Saved playlists")), None)` when the saved link ID is `saved`. Set `playlists_detail` if a detail link also opens that grid.
-- With `params.collection_query: true`, return `"search":true,"collection_query":"saved"` to load saved items in the search popup. Choose your own query string and handle it in `search`. Return paged items for local filtering or an empty page when signed out.
-- With `params.release_separator: true`, return `"release_separator":":"` to open an album on its artist's page. The player joins the stream's `artist_id` and `album_id` with your separator and calls `detail` with the result. Include the album on the first page so the player can select it.
+- On `describe` with `params.collection_query: true`, return `"search":true,"collection_query":"saved"` to load saved items in the search popup. Reserve a distinct string for this query. A listener typing the same text also triggers it. On `search`, read `params.query` and return paged items for local filtering. Set `on_error` on the `account.request` call and return an empty page for `params.error.code` of `sign_in_required` on `resume`. Handle the same error when browsing saved tracks.
+- If the player also sends `params.collection_tracks: true`, you can add `"collection_tracks":"likes"` to `roles`, where `likes` is the ID of your saved tracks tab. Omit those tracks from `collection_query` results. The popup browses that tab separately and can reuse its index if you supply `queue_ids` and `liked_collection` on the first page. Without IDs or when a new ID is missing from the index, the player loads more pages. The index lasts up to 24 hours. To test it, add a track on another device and reopen search once the service returns fresh IDs. Without the flag, include tracks in the query results. The SDK handles both cases with `nav.apply_with_tracks(params, &mut descriptor, "likes", "other")` when `nav.collection_query` names the full query and `other` selects everything except tracks.
+- With `params.release_separator: true`, return `"release_separator":":"` to open an album on its artist's page. Use a single line of up to 16 characters with at least one nonspace character. The player joins the stream's `artist_id` and `album_id` with your separator and calls `detail` with the result. Include the album on the first page so the player can select it.
 - On `search` with `params.categories: true`, you can return up to eight categories with distinct prefixes and the selected prefix, even for an empty result. For example, return `{"categories":[{"title":"Tracks","prefix":"track:"},{"title":"Albums","prefix":"album:"}],"selected_category":"track:","items":[]}`. Choosing Albums for `rain` sends `album:rain`. Switching back sends `track:rain`. Both start without a cursor. Keep navigation out of `items`.
 - On `detail` with `params.subject: true`, a page with a heading can also include a `subject`. Pass the item you opened, with the same ID as the request. Only tracks can be playable subjects. The first entry in its `actions` appears above the tracks. Right-click the heading to see all its actions.
 - With `params.explicit: true`, set `explicit` to true on tracks marked as explicit by the service. This version also accepts `prefetch_albums: true` on browse and detail pages to load album track lists in advance. On a home page that starts with a single station and has no further pages, supply a translated `recent_title` to show tracks played during this session below the station.
@@ -647,6 +648,7 @@ Register a desktop client that supports the OAuth authorization code flow with P
 For the example below, register exactly `http://127.0.0.1:8391/callback`. Only the port can change.
 Use the same port in both places. Substitute your client ID, endpoints and scope in the manifest.
 Add a `network` permission for each distinct host in `authorization`, `token_url` and `api_host`.
+For listener-supplied browser credentials, omit `client_id`. Browser sign-in needs no device form mappings.
 
 ```json
 {
@@ -683,6 +685,10 @@ Use `codes` or `tokens` inside `device_flow` to map response fields, for example
 `"codes":{"user_code":"pin"}` or `"tokens":{"access_token":"access"}`. Use `"error":"reason"` in `device_flow`
 if errors arrive in `reason`. For a custom refresh form, map `client_id`, `grant_type` and `refresh_token`
 in `refresh`. You can include `client_secret` and `scope`.
+Use 1 to 64 ASCII letters, digits, dots, underscores or hyphens for each service field name.
+Names must be unique within each form or response. In responses, count the error field and
+any default names you keep. For example, mapping `user_code` to `device_code` conflicts with
+the default `device_code` field.
 
 If the service needs a challenge first, add
 `"preflight":{"path":"/challenge","request":{"client_id":"app"},"field":"nonce"}`
@@ -695,7 +701,7 @@ Use `"scope":""` only if the service uses the permissions selected at registrati
 Keep secrets out of the manifest and ordinary text settings.
 
 The player opens the system browser and keeps credentials and tokens in the system credential store.
-Only the token endpoint receives the secret, during code exchange and refresh. Saving new credentials
+Only the token endpoint receives the secret, during code exchange and refresh. If the listener leaves it blank, the player omits the field. Saving new credentials
 signs the listener out. Signing out removes the account tokens but keeps the app ID and secret for the next sign-in.
 Revoking plugin approval removes the saved app credentials too.
 The token endpoint must return `"token_type":"bearer"` (case insensitive) for PKCE.
@@ -712,13 +718,19 @@ Sign-out and disabling a plugin revoke local access. To revoke the service's gra
 
 ### Updating a plugin with a saved account
 
+**From a catalog.** For an enabled WebAssembly plugin, leave the checkbox selected to keep access.
+The same signed catalog must supply the update. It must keep all `account` fields, the plugin API,
+`provides` and `requires` including versions, and MP3 export folder unchanged. It cannot request new permissions. If the box is missing or you clear it,
+the update starts disabled. Enabling it again requires a new sign-in and may require your app credentials.
+
+**From a file.** A file can only update another file installation. The checkbox starts unchecked because the player cannot verify the publisher.
 In Settings → Plugins → Installed, choose **Install from file…** and open the newer `.hamp` file.
-If the enabled plugin and its replacement both use WebAssembly and the same sign-in registration,
+If both builds use WebAssembly, the installed plugin is enabled and all `account` fields except `radio_post` match,
 a checkbox appears below the permissions. Review the sites the plugin can contact. Radio access
 lets it start and resume stations and report plays and skips of its tracks to the service.
 If you check the box, choosing **Update** grants all listed permissions, enables the plugin and lets it use your saved account.
 Otherwise the update starts disabled. Enable it in Settings → Plugins → Installed and sign in
-again. Catalog updates and rollbacks also require you to enable the plugin and sign in again.
+again.
 
 ## Build the bundled providers
 
@@ -794,7 +806,8 @@ Under **Sources**, use **Check for updates** beside a source to refresh its list
 press `l` to enter the list, move with `j` and `k`, then press Enter to download and review a package.
 New plugins start enabled. To install one without granting access, clear **Allow and enable**.
 After five seconds, press `l` from Cancel and then Enter to **Install** or **Update**.
-After a catalog update or rollback, enable the plugin again. Switch to **Installed** with `[`,
+Compatible [catalog updates](#updating-a-plugin-with-a-saved-account) keep enabled plugins active by default.
+Rollbacks start disabled. To enable a disabled plugin, switch to **Installed** with `[`,
 select the plugin and press Enter. Choose **Enable**, review the permissions and confirm
 with **Allow and enable**. If the plugin uses an account, sign in again.
 To roll back, open the plugin under **Installed** and choose **Restore previous version**. Review the version before confirming. You cannot restore a version the catalog has revoked.

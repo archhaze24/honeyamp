@@ -26,6 +26,14 @@ pub(super) const ROW_HEIGHT: f32 = 48.;
 // A 320 px grid cover takes at most 400 KiB. Keep up to 25 MiB beyond
 // the active viewport. A small row thumbnail cannot replace a grid cover.
 const RECENT: usize = 64;
+const THUMBNAIL: u32 = 96;
+const COVER: u32 = 320;
+
+// A heading can reach 144 logical pixels (288 on Retina). Share the grid
+// resolution across displays, even when a row also uses the heading URL.
+fn decode_side(grid: bool, heading: Option<&ArtworkUrl>, url: &ArtworkUrl) -> u32 {
+    if grid || heading == Some(url) { COVER } else { THUMBNAIL }
+}
 
 pub(super) struct Picture {
     pub image: Arc<RenderImage>,
@@ -52,9 +60,9 @@ pub(super) struct Artwork {
     viewport: Option<(u64, Range<usize>)>,
     settled: bool,
     // At most one page, including failed lookups so redraws do not retry them.
-    ready: HashMap<ArtworkUrl, Option<Picture>>,
-    recent: VecDeque<(bool, ArtworkUrl, Picture)>,
-    pending: HashMap<ArtworkUrl, Arc<AtomicBool>>,
+    ready: HashMap<ArtworkUrl, (u32, Option<Picture>)>,
+    recent: VecDeque<(u32, ArtworkUrl, Picture)>,
+    pending: HashMap<ArtworkUrl, (u32, Arc<AtomicBool>)>,
     retry_after: Option<Instant>,
 }
 
@@ -77,20 +85,20 @@ impl Artwork {
         self.suspend();
     }
 
-    fn retain(&mut self, keep: impl Fn(&ArtworkUrl) -> bool) {
-        for (url, picture) in self.ready.extract_if(|url, _| !keep(url)) {
+    fn retain(&mut self, keep: impl Fn(&ArtworkUrl, u32) -> bool) {
+        for (url, (side, picture)) in self.ready.extract_if(|url, (side, _)| !keep(url, *side)) {
             if let Some(picture) = picture {
-                self.recent.push_front((self.grid, url, picture));
+                self.recent.push_front((side, url, picture));
             }
         }
         self.recent.truncate(RECENT);
     }
 
-    fn restore(&mut self, url: &ArtworkUrl) {
-        if let Some(index) = self.recent.iter().position(|(grid, key, _)| *grid == self.grid && key == url)
-            && let Some((_, key, picture)) = self.recent.remove(index)
+    fn restore(&mut self, url: &ArtworkUrl, required: u32) {
+        if let Some(index) = self.recent.iter().position(|(side, key, _)| *side >= required && key == url)
+            && let Some((side, key, picture)) = self.recent.remove(index)
         {
-            self.ready.insert(key, Some(picture));
+            self.ready.insert(key, (side, Some(picture)));
         }
     }
 
@@ -103,9 +111,9 @@ impl Artwork {
         self.history_attempted.clear();
         self.viewport = None;
         self.settled = false;
-        self.retain(|_| false);
+        self.retain(|_, _| false);
         // Keep cancelled jobs in the limit until the workers actually return.
-        for cancel in self.pending.values() {
+        for (_, cancel) in self.pending.values() {
             cancel.store(true, Ordering::Release);
         }
     }
@@ -212,16 +220,15 @@ impl Artwork {
         if unchanged && (self.settled || self.pending.len() >= WORKERS) {
             return;
         }
-        let wanted = page
-            .heading
-            .iter()
-            .filter_map(|h| h.artwork.as_ref())
+        let heading = page.heading.as_ref().and_then(|h| h.artwork.as_ref());
+        let wanted = heading
+            .into_iter()
             .chain(tracks.iter().map(|(_, url)| *url))
             .chain(page.items[rows].iter().filter_map(|row| row.artwork.as_ref()));
         if !unchanged {
             self.viewport = viewport;
             self.settled = false;
-            self.reconcile(wanted.clone());
+            self.reconcile(wanted.clone(), heading);
         }
         if self.retry_after.is_some_and(|until| Instant::now() < until) {
             return;
@@ -234,16 +241,16 @@ impl Artwork {
                 continue;
             }
             let cancel = Arc::new(AtomicBool::new(false));
-            self.pending.insert(url.clone(), cancel.clone());
+            let side = decode_side(self.grid, heading, url);
+            self.pending.insert(url.clone(), (side, cancel.clone()));
             let source = source.clone();
             let url = url.clone();
             let online = online.clone();
-            let side = if self.grid { 320 } else { 96 };
             let job = cx.background_spawn(async move {
                 let active = || online.allowed() && !cancel.load(Ordering::Acquire);
                 let result = fetch(&source, &url, side, active, online.server(&source.0)).map(|image| {
                     image.map(|image| {
-                        let colors = if side == 320 { measure(&image) } else { None };
+                        let colors = if side == COVER { measure(&image) } else { None };
                         (image, colors)
                     })
                 });
@@ -253,10 +260,13 @@ impl Artwork {
                 let (source, url, online, result) = job.await;
                 let _ = this.update(cx, |main, cx| {
                     let art = &mut main.source.artwork;
-                    let Some(cancel) = art.pending.remove(&url) else { return };
+                    let Some((required, cancel)) = art.pending.remove(&url) else { return };
                     if !cancel.load(Ordering::Acquire) && online.allowed() && api::selected_source(cx) == Some(source) {
                         match result {
                             Err(delay) => art.retry_after = Instant::now().checked_add(delay),
+                            // A row became a heading during the download. Decode
+                            // the cached original at the new size on the next pass.
+                            Ok(Some(_)) if side < required => {}
                             Ok(image) => {
                                 let clock = Clock::global(cx);
                                 let fade = clock.tween_at(clock.now(), 0., 1., Motion::COVER);
@@ -271,7 +281,7 @@ impl Artwork {
                                 main.source
                                     .artwork
                                     .ready
-                                    .insert(url, image.map(|(image, colors)| Picture { image, colors, fade }));
+                                    .insert(url, (side, image.map(|(image, colors)| Picture { image, colors, fade })));
                             }
                         }
                     }
@@ -283,24 +293,27 @@ impl Artwork {
         self.settled = self.pending.is_empty();
     }
 
-    fn reconcile<'a>(&mut self, wanted: impl Iterator<Item = &'a ArtworkUrl> + Clone) {
+    fn reconcile<'a>(&mut self, wanted: impl Iterator<Item = &'a ArtworkUrl> + Clone, heading: Option<&ArtworkUrl>) {
         let urls: HashSet<_> = wanted.clone().collect();
-        for (url, cancel) in &self.pending {
-            if !urls.contains(url) {
+        let grid = self.grid;
+        for (url, (required, cancel)) in &mut self.pending {
+            if urls.contains(url) {
+                *required = decode_side(grid, heading, url);
+            } else {
                 cancel.store(true, Ordering::Release);
             }
         }
-        self.retain(|url| urls.contains(url));
+        self.retain(|url, side| urls.contains(url) && side >= decode_side(grid, heading, url));
         // Keep request priority even while downloads are throttled.
         for url in wanted {
             if !self.ready.contains_key(url) {
-                self.restore(url);
+                self.restore(url, decode_side(grid, heading, url));
             }
         }
     }
 
     pub(super) fn cover(&self, url: &ArtworkUrl) -> Option<&Picture> {
-        self.ready.get(url)?.as_ref()
+        self.ready.get(url)?.1.as_ref()
     }
 
     pub(super) fn image(&self, url: &ArtworkUrl, window: &Window, cx: &App) -> Option<(Arc<RenderImage>, f32)> {
@@ -330,7 +343,7 @@ pub(crate) fn fetch_queue(
     active: impl Fn() -> bool,
     server: Option<&plugin_http::PrivateServer>,
 ) -> Result<Option<Arc<RenderImage>>, Duration> {
-    fetch_image(source, url, 320, active, server, true)
+    fetch_image(source, url, COVER, active, server, true)
 }
 
 fn queue_allowed(registry: &Registry, source: &api::SourceId, host: &str, session: u64) -> bool {
@@ -469,17 +482,16 @@ mod tests {
         assert!(colors.unwrap().primary.b > 150);
         let url = |i| serde_json::from_str::<ArtworkUrl>(&format!(r#""https://art.example.org/{i}""#)).unwrap();
         for i in 0..=RECENT {
-            art.ready.insert(url(i), Some(Picture { image: image.clone(), colors, fade: Tween::fixed(1.) }));
+            let picture = Picture { image: image.clone(), colors, fade: Tween::fixed(1.) };
+            art.ready.insert(url(i), (THUMBNAIL, Some(picture)));
             art.suspend();
         }
         assert_eq!(art.recent.len(), RECENT);
-        art.restore(&url(0));
+        art.restore(&url(0), THUMBNAIL);
         assert!(art.ready.is_empty());
-        art.grid = true;
-        art.restore(&url(RECENT));
+        art.restore(&url(RECENT), COVER);
         assert!(art.ready.is_empty());
-        art.grid = false;
-        art.restore(&url(RECENT));
+        art.restore(&url(RECENT), THUMBNAIL);
         assert!(Arc::ptr_eq(&art.cover(&url(RECENT)).unwrap().image, &image));
         art.viewport = Some((1, 0..1));
         art.settled = true;
@@ -489,16 +501,50 @@ mod tests {
     }
 
     #[test]
+    fn heading_upgrades_a_shared_row_and_reuses_the_cover_on_return() {
+        let mut art = Artwork::default();
+        let url: ArtworkUrl = serde_json::from_str(r#""https://art.example.org/song""#).unwrap();
+        let other: ArtworkUrl = serde_json::from_str(r#""https://art.example.org/other""#).unwrap();
+        let heading = Some(&url);
+        assert!(decode_side(false, heading, &url) >= 144 * 2);
+        assert_eq!(decode_side(false, heading, &other), 96);
+        let picture = || Picture {
+            image: honeyamp_ui::images::render_image(4, 4, [20, 50, 180, 255].repeat(16)).unwrap(),
+            colors: None,
+            fade: Tween::fixed(1.),
+        };
+        let wanted = [&url, &url, &other];
+        art.ready.insert(url.clone(), (THUMBNAIL, Some(picture())));
+        art.reconcile(wanted.into_iter(), heading);
+        assert!(!art.ready.contains_key(&url));
+        let image = picture();
+        let cover = image.image.clone();
+        art.ready.insert(url.clone(), (COVER, Some(image)));
+        art.reconcile([&url].into_iter(), None);
+        assert!(Arc::ptr_eq(&art.cover(&url).unwrap().image, &cover));
+        art.suspend();
+        art.reconcile(wanted.into_iter(), heading);
+        assert!(Arc::ptr_eq(&art.cover(&url).unwrap().image, &cover));
+
+        art.clear();
+        let cancel = Arc::new(AtomicBool::new(false));
+        art.pending.insert(url.clone(), (THUMBNAIL, cancel.clone()));
+        art.reconcile(wanted.into_iter(), heading);
+        assert_eq!(art.pending[&url].0, COVER);
+        assert!(!cancel.load(Ordering::Acquire));
+    }
+
+    #[test]
     fn changing_rows_preserves_shared_artwork_and_cancels_only_obsolete_work() {
         let mut art = Artwork::default();
         let url = |i| serde_json::from_str::<ArtworkUrl>(&format!(r#""https://art.example.org/{i}""#)).unwrap();
         let keep = Arc::new(AtomicBool::new(false));
         let cancel = Arc::new(AtomicBool::new(false));
-        art.pending.insert(url(1), keep.clone());
-        art.pending.insert(url(2), cancel.clone());
-        art.ready.insert(url(3), None);
-        art.ready.insert(url(4), None);
-        art.reconcile([url(1), url(3), url(1)].iter());
+        art.pending.insert(url(1), (THUMBNAIL, keep.clone()));
+        art.pending.insert(url(2), (THUMBNAIL, cancel.clone()));
+        art.ready.insert(url(3), (THUMBNAIL, None));
+        art.ready.insert(url(4), (THUMBNAIL, None));
+        art.reconcile([url(1), url(3), url(1)].iter(), None);
         assert!(cancel.load(Ordering::Acquire));
         assert!(!keep.load(Ordering::Acquire));
         assert!(art.ready.contains_key(&url(3)));
@@ -511,8 +557,8 @@ mod tests {
         let mut art = Artwork::default();
         let url: ArtworkUrl = serde_json::from_str(r#""https://art.example.org/a""#).unwrap();
         let cancel = Arc::new(AtomicBool::new(false));
-        art.pending.insert(url.clone(), cancel.clone());
-        art.ready.insert(url, None);
+        art.pending.insert(url.clone(), (THUMBNAIL, cancel.clone()));
+        art.ready.insert(url, (THUMBNAIL, None));
         art.clear();
         assert!(art.ready.is_empty());
         assert!(cancel.load(Ordering::Acquire));

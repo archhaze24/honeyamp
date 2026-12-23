@@ -600,6 +600,7 @@ impl Request {
         if minor >= 3 && matches!(self, Self::Describe) {
             params["links"] = json!(true);
             params["collection_query"] = json!(true);
+            params["collection_tracks"] = json!(true);
             params["roles"] = json!(true);
             params["release_separator"] = json!(true);
         }
@@ -654,7 +655,16 @@ impl Request {
                     || descriptor.release_separator.as_ref().is_some_and(|s| !valid_text(s, 16))
                     || descriptor.collection_query.as_ref().is_some_and(|q| !descriptor.search || !valid_text(q, 512))
                     || descriptor.roles.iter().any(|(role, id)| {
-                        !matches!(role.as_str(), "home" | "albums" | "artists" | "playlists" | "favorites" | "discover")
+                        !matches!(
+                            role.as_str(),
+                            "home"
+                                | "albums"
+                                | "artists"
+                                | "playlists"
+                                | "favorites"
+                                | "discover"
+                                | "collection_tracks"
+                        ) || (role == "collection_tracks" && descriptor.collection_query.is_none())
                             || !descriptor.tabs.iter().any(|t| t.id == *id)
                     })
                     || [descriptor.playlists_detail.as_ref(), descriptor.saved_playlists_link.as_ref()]
@@ -871,6 +881,19 @@ mod tests {
         {
             assert!(request.reply(bad).is_err());
         }
+    }
+
+    #[test]
+    fn collection_tracks_extend_only_a_negotiated_collection_query() {
+        assert_eq!(Request::Describe.localized_params(3, None).unwrap()["collection_tracks"], true);
+        assert!(Request::Describe.localized_params(2, None).unwrap().get("collection_tracks").is_none());
+        let mut d = json!({"name":"Orbit","tabs":[{"title":"Orbit","id":"a"}],"search":true,
+            "roles":{"collection_tracks":"a"}});
+        assert!(Request::Describe.reply(d.clone()).is_err());
+        d["collection_query"] = json!("shelves");
+        assert!(Request::Describe.reply(d.clone()).is_ok());
+        d["roles"]["collection_tracks"] = json!("b");
+        assert!(Request::Describe.reply(d).is_err());
     }
 
     #[test]

@@ -213,7 +213,8 @@ impl Review {
 
     pub(super) fn install_choice(&self) -> Option<(&'static str, bool)> {
         if self.account_update.is_some() {
-            Some(("plugins-account-update", self.keep_account))
+            let label = if self.manifest.account.is_some() { "plugins-account-update" } else { "plugins-approve" };
+            Some((label, self.keep_account))
         } else if matches!(self.operation, Operation::Install(_)) && !self.update {
             Some(("plugins-approve", self.enable_after_install))
         } else {
@@ -347,8 +348,13 @@ fn apply(registry: &mut Registry, review: Review) -> Result<Vec<Installed>, Stri
     }
     match review.operation {
         Operation::Details { .. } => return Err("Choose a plugin action first.".into()),
-        Operation::Install(package) if review.keep_account && review.release.is_none() => {
-            registry.install_with_account(&package, review.account_update.ok_or("Account unavailable.")?)
+        Operation::Install(package) if review.keep_account => {
+            let consent = review.account_update.ok_or("Approval unavailable.")?;
+            if let Some(release) = &review.release {
+                registry.install_catalog_update(&package, &review.source, release, super::catalog::now(), consent)
+            } else {
+                registry.install_with_account(&package, consent)
+            }
         }
         Operation::Install(package) => registry.install_reviewed(
             &package,

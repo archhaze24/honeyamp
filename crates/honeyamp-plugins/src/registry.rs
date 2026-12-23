@@ -40,13 +40,14 @@ enum Approval {
     KeepAccount(AccountUpdate),
 }
 
-/// A review of two specific local builds and the current profile's grant.
+/// A review of two specific builds and the current profile's grant.
 /// The opaque address is not proof of a live session in the system keychain.
 #[derive(Clone, PartialEq)]
 pub struct AccountUpdate {
     previous: [u8; 32],
     replacement: [u8; 32],
-    grant: String,
+    catalog: Option<String>,
+    grant: Option<String>,
 }
 
 fn account_update(conn: &Connection, package: &Package, previous: [u8; 32]) -> Result<Option<AccountUpdate>> {
@@ -77,7 +78,41 @@ fn account_update(conn: &Connection, package: &Package, previous: [u8; 32]) -> R
             |row| row.get(0),
         )
         .optional()?;
-    Ok(grant.map(|grant| AccountUpdate { previous, replacement: package.digest(), grant }))
+    Ok(grant.map(|grant| AccountUpdate { previous, replacement: package.digest(), catalog: None, grant: Some(grant) }))
+}
+
+fn catalog_update(conn: &Connection, package: &Package, source: &str) -> Result<Option<AccountUpdate>> {
+    let m = package.manifest();
+    let old = match get(conn, &m.id) {
+        Ok(old) => old,
+        Err(Error::Missing) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let before = &old.manifest;
+    if !old.enabled
+        || old.source != source
+        || before.runtime != crate::manifest::Runtime::Wasm
+        || m.runtime != before.runtime
+        || m.api != before.api
+        || m.version.cmp_precedence(&before.version).is_le()
+        || !m.permissions.is_subset(&before.permissions)
+        || m.account != before.account
+        || m.provides != before.provides
+        || m.requires != before.requires
+        || m.mp3_export_folder != before.mp3_export_folder
+    {
+        return Ok(None);
+    }
+    let grant = conn.query_row("SELECT key FROM account_keys WHERE id=?1", [&m.id], |row| row.get(0)).optional()?;
+    if grant.is_some() != m.account.is_some() {
+        return Err(Error::Changed);
+    }
+    Ok(Some(AccountUpdate {
+        previous: old.digest,
+        replacement: package.digest(),
+        catalog: Some(source.to_owned()),
+        grant,
+    }))
 }
 
 #[derive(Clone, Debug)]
@@ -245,6 +280,35 @@ impl Registry {
             return Err(Error::Conflict);
         }
         Self::store(tx, package, source, if enable { Approval::Fresh } else { Approval::Disabled })
+    }
+
+    /// Only a signed release from the same pin with no additional access can keep approval by default.
+    pub fn review_catalog_update(
+        &self,
+        package: &Package,
+        source: &str,
+        release: &crate::catalog::Release,
+        now: u64,
+    ) -> Result<Option<AccountUpdate>> {
+        sources::check_release(&self.0, source, release, package, now)?;
+        catalog_update(&self.0, package, source)
+    }
+
+    /// Recheck both the signed release and the grant the user saw before replacing either build.
+    pub fn install_catalog_update(
+        &mut self,
+        package: &Package,
+        source: &str,
+        release: &crate::catalog::Release,
+        now: u64,
+        consent: AccountUpdate,
+    ) -> Result<()> {
+        let tx = self.0.transaction()?;
+        sources::check_release(&tx, source, release, package, now)?;
+        if catalog_update(&tx, package, source)?.as_ref() != Some(&consent) {
+            return Err(Error::Changed);
+        }
+        Self::store(tx, package, source, Approval::KeepAccount(consent))
     }
 
     /// Check eligibility before asking whether to grant the replacement access to the saved account.

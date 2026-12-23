@@ -25,6 +25,16 @@ pub struct Navigation<'a> {
 }
 
 impl Navigation<'_> {
+    /// Use a separate saved tracks tab when supported. Older players get the complete collection query.
+    pub fn apply_with_tracks(&self, params: &Value, descriptor: &mut Value, tab: &str, other_items_query: &str) {
+        self.apply(params, descriptor);
+        if params["roles"] == true && params["collection_tracks"] == true && descriptor["collection_query"].is_string()
+        {
+            descriptor["roles"]["collection_tracks"] = json!(tab);
+            descriptor["collection_query"] = json!(other_items_query);
+        }
+    }
+
     /// Add supported navigation fields to a music source's describe reply.
     pub fn apply(&self, params: &Value, descriptor: &mut Value) {
         if params["roles"] == true {
@@ -203,8 +213,16 @@ mod tests {
         let mut d = json!({"search":true});
         nav.apply(&json!({}), &mut d);
         assert_eq!(d, json!({"search":true}));
-        nav.apply(&json!({"roles":true,"collection_query":true}), &mut d);
+        nav.apply_with_tracks(&json!({"roles":true,"collection_query":true}), &mut d, "starred", "other");
         assert_eq!(d, json!({"search":true,"roles":{"favorites":"starred"},"collection_query":"saved"}));
+        nav.apply_with_tracks(
+            &json!({"roles":true,"collection_query":true,"collection_tracks":true}),
+            &mut d,
+            "starred",
+            "other",
+        );
+        assert_eq!(d["roles"]["collection_tracks"], "starred");
+        assert_eq!(d["collection_query"], "other");
     }
 
     #[test]
