@@ -44,12 +44,12 @@ type Row = (Scope, usize);
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct TrackList {
     album: Row,
-    tracks: Arc<[(u128, SharedString)]>,
+    tracks: Arc<Vec<(u128, SharedString)>>,
 }
 
 impl TrackList {
     fn new(album: Row, details: &AlbumDetails) -> Self {
-        Self { album, tracks: details.tracks.iter().map(|t| (t.id, t.title.clone())).collect() }
+        Self { album, tracks: Arc::new(details.tracks.iter().map(|t| (t.id, t.title.clone())).collect()) }
     }
 }
 
@@ -759,6 +759,13 @@ impl AlbumGrid {
         s.lists.keys().copied().filter(|&key| Some(key) != open).collect()
     }
 
+    pub(super) fn append_visual_tracks(&mut self, key: AlbumKey) {
+        let Some(list) = self.visual.selection.as_mut().and_then(|s| s.lists.get_mut(&key)) else { return };
+        let Some(body) = self.model.open_panel().and_then(Panel::album_body) else { return };
+        let added = body.details.tracks.iter().skip(list.tracks.len());
+        Arc::make_mut(&mut list.tracks).extend(added.map(|t| (t.id, t.title.clone())));
+    }
+
     /// Refresh the saved IDs and labels of individually selected tracks.
     pub fn refresh_visual_tracks(&mut self, album: AlbumKey, details: Option<&AlbumDetails>, cx: &mut Context<Self>) {
         let Some(old) = self.visual.selection.as_ref().and_then(|s| s.lists.get(&album)) else { return };
@@ -1060,10 +1067,7 @@ mod tests {
             let key = AlbumKey(12);
             let tracks = Scope::Tracks(key);
             s.scope = tracks;
-            s.lists.insert(
-                key,
-                TrackList { album: (root, 2), tracks: (0..3).map(|i| (i, SharedString::default())).collect() },
-            );
+            s.lists.insert(key, TrackList { album: (root, 2), tracks: self::tracks(&[0, 1, 2]).into() });
             s.range = Some(Span { scope: tracks, anchor: 0, end: 2 });
             assert_eq!(s.count(), 2);
             s.toggle(1);
@@ -1116,13 +1120,7 @@ mod tests {
         let b = Scope::Tracks(AlbumKey(2));
         let mut s = Selection::new(a);
         for i in 0..2 {
-            s.lists.insert(
-                AlbumKey(i + 1),
-                TrackList {
-                    album: (root, i as usize),
-                    tracks: (0..3).map(|id| (id, SharedString::default())).collect(),
-                },
-            );
+            s.lists.insert(AlbumKey(i + 1), TrackList { album: (root, i as usize), tracks: tracks(&[0, 1, 2]).into() });
         }
         s.toggle(1);
         s.scope = root;

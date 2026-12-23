@@ -52,6 +52,7 @@ pub(super) struct View {
     playlists: Option<Playlists>,
     pub(super) after_load: Option<(usize, Command)>,
     pub panel: Option<(AlbumKey, Page)>,
+    playlist: bool,
     artist: Option<Launch>,
 }
 
@@ -130,12 +131,11 @@ fn track_key(panel: AlbumKey, row: usize) -> AlbumKey {
     AlbumKey((1_u64 << 63) | (panel.0 << 32) | row as u64)
 }
 
-fn details(key: AlbumKey, item: &Item, page: &Page) -> AlbumDetails {
-    let tracks = page
-        .items
+fn panel_tracks(items: &[Item], start: usize) -> Vec<AlbumTrack> {
+    items
         .iter()
-        .enumerate()
-        .map(|(i, track)| AlbumTrack {
+        .zip(start..)
+        .map(|(track, i)| AlbumTrack {
             id: i as u128,
             disc: track.disc.unwrap_or(1),
             number: track.number.map_or_else(|| (i + 1).to_string(), |n| n.to_string()).into(),
@@ -144,19 +144,25 @@ fn details(key: AlbumKey, item: &Item, page: &Page) -> AlbumDetails {
             duration: track.duration_ms.map(|ms| duration_seconds(ms / 1000)).unwrap_or_default().into(),
             mark: Default::default(),
         })
-        .collect();
+        .collect()
+}
+
+fn playlist_sources(key: AlbumKey, items: &[Item], start: usize) -> Vec<TrackSource> {
+    items
+        .iter()
+        .zip(start..)
+        .map(|(track, index)| TrackSource {
+            artist: track.subtitle.clone().unwrap_or_default().into(),
+            album: "".into(),
+            cover: track.artwork.as_ref().map(|_| track_key(key, index)),
+        })
+        .collect()
+}
+
+fn details(key: AlbumKey, item: &Item, page: &Page) -> AlbumDetails {
+    let tracks = panel_tracks(&page.items, 0);
     let layout = if item.kind == Kind::Playlist {
-        PanelLayout::Playlist(
-            page.items
-                .iter()
-                .enumerate()
-                .map(|(index, track)| TrackSource {
-                    artist: track.subtitle.clone().unwrap_or_default().into(),
-                    album: "".into(),
-                    cover: track.artwork.as_ref().map(|_| track_key(key, index)),
-                })
-                .collect(),
-        )
+        PanelLayout::Playlist(playlist_sources(key, &page.items, 0))
     } else {
         PanelLayout::Album
     };
@@ -316,7 +322,8 @@ impl Location {
     }
 
     pub(super) fn append_panel(&mut self, id: &str, cursor: &str, page: Page, cx: &mut Context<MainWindow>) -> bool {
-        let Some(grid) = &self.native.grid else { return false };
+        let Some((key, _)) = &self.native.panel else { return false };
+        let Some(grid) = self.native.grid_for(key.0 as usize).cloned() else { return false };
         let Some((key, panel)) = &mut self.native.panel else { return false };
         if grid.read(cx).open_album() != Some(*key) || !page.items.iter().all(|i| i.kind == Kind::Track) {
             return false;
@@ -325,15 +332,29 @@ impl Location {
         if item.id != id {
             return false;
         }
+        if item.kind == Kind::Playlist {
+            let start = panel.items.len();
+            let tracks = panel_tracks(&page.items, start);
+            let sources = playlist_sources(*key, &page.items, start);
+            let likes =
+                page.items.iter().zip(start..).filter_map(|(row, i)| likes::heart(row).map(|v| (i, v))).collect();
+            if !grid.update(cx, |g, cx| g.append_playlist_tracks(*key, tracks, sources, likes, cx)) {
+                return false;
+            }
+        }
         self.native.panel_seen.insert(cursor.to_owned());
         panel.items.extend(page.items);
         panel.action_labels.extend(page.action_labels);
         panel.next_cursor = page.next_cursor.filter(|c| !self.native.panel_seen.contains(c));
         grid.update(cx, |g, cx| {
             g.watch_panel_end(panel.next_cursor.is_some());
-            g.refresh(*key, details(*key, item, panel), cx);
+            if item.kind != Kind::Playlist {
+                g.refresh(*key, details(*key, item, panel), cx);
+            }
         });
-        self.sync_likes(cx);
+        if item.kind != Kind::Playlist {
+            self.sync_likes(cx);
+        }
         true
     }
 
@@ -392,6 +413,28 @@ impl Location {
         let (key, panel) = self.native.panel.as_ref()?;
         let cursor = panel.next_cursor.clone()?;
         Some(Request::Detail { id: self.page.items.get(key.0 as usize)?.id.clone(), cursor: Some(cursor) })
+    }
+
+    fn eager_rows(&self, data_saver: bool) -> bool {
+        !data_saver
+            && self.native.filter.is_none()
+            && self.page.sections.is_empty()
+            && self.page.layout == Layout::Rows
+            && self.page.items.first().is_some_and(|row| row.kind == Kind::Track)
+            && (self.page.liked_collection
+                || self.native.playlist
+                || self.page.subject.as_ref().is_some_and(|item| item.kind == Kind::Playlist))
+    }
+
+    fn panel_page(&self, data_saver: bool, cx: &App) -> Option<Request> {
+        let (key, panel) = self.native.panel.as_ref()?;
+        panel.next_cursor.as_ref()?;
+        let grid = self.native.grid_for(key.0 as usize)?.read(cx);
+        let playlist = self.page.items.get(key.0 as usize)?.kind == Kind::Playlist;
+        if grid.open_album() == Some(*key) && ((!data_saver && playlist) || grid.near_panel_end()) {
+            return self.more_tracks();
+        }
+        None
     }
 
     pub(super) fn sync_grids(
@@ -511,20 +554,12 @@ impl MainWindow {
     ) {
         let s = &mut self.source;
         if let Some(loc) = &mut s.current {
-            if let Some(subject) = page.subject.as_deref_mut()
-                && let Some(item) =
-                    loc.page.items.iter().find(|i| i.kind == subject.kind && i.id == subject.id && i.liked.is_some())
-            {
-                subject.liked = item.liked;
-                subject.actions.clone_from(&item.actions);
-            }
             if loc.next().as_ref() == Some(&req) {
                 let first = loc.page.items.len();
                 loc.append(page);
                 loc.fade_appended_rows(first, Clock::global(cx));
                 loc.sync_grids(&self.grid, window, cx);
-                if matches!(action, Some(Command::Activate))
-                    && let Some((index, _)) = loc.native.after_load.take()
+                if let Some((index, Command::Activate)) = loc.native.after_load.take()
                     && let Some(range) = loc.track_list(index)
                 {
                     self.play_source_list(range, index, cx);
@@ -536,12 +571,23 @@ impl MainWindow {
                     return;
                 }
                 if !loc.append_panel(id, cursor, page, cx) {
+                    if let Some((_, panel)) = &mut loc.native.panel {
+                        panel.next_cursor = None;
+                    }
+                    loc.native.after_load = None;
                     return;
                 }
                 if let Some((index, cmd)) = loc.native.after_load.take() {
                     self.play_source_row(index, cmd, cx);
                 }
                 return;
+            }
+            if let Some(subject) = page.subject.as_deref_mut()
+                && let Some(item) =
+                    loc.page.items.iter().find(|i| i.kind == subject.kind && i.id == subject.id && i.liked.is_some())
+            {
+                subject.liked = item.liked;
+                subject.actions.clone_from(&item.actions);
             }
             if let Request::Detail { id, .. } = &req
                 && let Some(grid) = &loc.native.grid
@@ -579,6 +625,12 @@ impl MainWindow {
                 return;
             }
         }
+        // Providers can omit the subject on a playlist opened from a row.
+        let playlist = s.current.as_ref().is_some_and(|loc| {
+            matches!(&req, Request::Detail { id, .. } if
+                (loc.request == req && loc.native.playlist)
+                || loc.page.items.iter().any(|i| i.kind == Kind::Playlist && i.id == *id))
+        });
         // A provider can link to a paged list without repeating the artist heading.
         let artist = s.current.as_ref().and_then(|loc| {
             let Request::Detail { id, .. } = &req else { return None };
@@ -595,7 +647,7 @@ impl MainWindow {
             && s.current.as_ref().is_none_or(|old| old.request != req))
         .then(|| Clock::global(cx).tween(0.65, 1., Motion::REFLOW));
         s.leave_page(&req);
-        let mut native = View { revision: s.generation, artist, reveal, ..Default::default() };
+        let mut native = View { revision: s.generation, artist, playlist, reveal, ..Default::default() };
         if let Some(form) = &page.form {
             native.fields = super::form::inputs(form, window, cx);
         }
@@ -690,23 +742,27 @@ impl MainWindow {
             let bottom = f32::from(loc.native.scroll.bounds().size.height) - f32::from(loc.native.scroll.offset().y);
             loc.cursor + 5 >= count || bottom >= count.saturating_sub(5) as f32 * artwork::ROW_HEIGHT
         };
-        let tracks = loc.native.grid.as_ref().filter(|g| g.read(cx).near_panel_end()).and_then(|_| loc.more_tracks());
-        if (near_end || s.position.is_some() || tracks.is_some())
-            && !s.busy
+        let data_saver = app::state(cx).config.network.data_saver;
+        if !s.busy
             && !s.resolving
             && s.retry.is_none()
-            && let Some(next) = tracks.or_else(|| loc.next())
+            && let Some(next) = loc.panel_page(data_saver, cx).or_else(|| {
+                (near_end || s.position.is_some() || loc.eager_rows(data_saver)).then(|| loc.next()).flatten()
+            })
         {
+            let generation = s.generation;
             let owner = cx.weak_entity();
             cx.defer(move |cx| {
                 let _ = owner.update(cx, |this, cx| {
                     let s = &this.source;
                     if s.active
+                        && s.generation == generation
+                        && app::state(cx).config.network.data_saver == data_saver
                         && !s.busy
                         && !s.resolving
                         && s.retry.is_none()
                         && s.current.as_ref().is_some_and(|l| {
-                            l.next().as_ref() == Some(&next) || l.more_tracks().as_ref() == Some(&next)
+                            l.next().as_ref() == Some(&next) || l.panel_page(data_saver, cx).as_ref() == Some(&next)
                         })
                     {
                         this.fetch_source(next, cx);
@@ -1313,6 +1369,29 @@ mod tests {
     }
 
     #[test]
+    fn eager_pages_are_limited_to_playlist_tracks_outside_data_saver() {
+        let mut loc = Location {
+            request: Request::Detail { id: "list".into(), cursor: None },
+            page: serde_json::from_value(json!({
+                "items":[{"kind":"track","id":"one","title":"Song","play":true}],
+                "subject":{"kind":"playlist","id":"list","title":"Mix"},
+                "next_cursor":"page2"
+            }))
+            .unwrap(),
+            cursor: 0,
+            native: View::default(),
+        };
+        assert!(loc.eager_rows(false));
+        assert!(!loc.eager_rows(true));
+        loc.page.subject = None;
+        assert!(!loc.eager_rows(false));
+        loc.native.playlist = true;
+        assert!(loc.eager_rows(false));
+        loc.native.filter = Some(Default::default());
+        assert!(!loc.eager_rows(false));
+    }
+
+    #[test]
     fn liked_tracks_keep_the_selected_occurrence_between_pages() {
         let request = Request::Browse { tab: "likes".into(), cursor: None };
         let row = |id| json!({"kind":"track","id":id,"title":"Song","play":true});
@@ -1326,6 +1405,8 @@ mod tests {
         };
         let first = page(vec![row("first"), row("same")], Some("second"));
         let mut loc = Location { request: request.clone(), page: first, cursor: 0, native: View::default() };
+        assert!(loc.eager_rows(false));
+        assert!(!loc.eager_rows(true));
         assert_eq!(loc.track_list(1), Some(0..2));
         loc.append(page(vec![json!({"kind":"track","id":"missing","title":"Unavailable"}), row("same")], Some("last")));
         loc.cursor = 3;

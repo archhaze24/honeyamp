@@ -219,7 +219,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1577",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1596",
       "clips": [
         "interrupt-cursor.gif"
       ]
@@ -237,7 +237,7 @@
         "zoom"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2820",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2839",
       "clips": [
         "grid-zoom.gif",
         "zoom-reversal.gif"
@@ -285,7 +285,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3434",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3453",
       "clips": [
         "grid-other.gif",
         "replay-pointer-albums.gif",
@@ -351,7 +351,7 @@
         "tag-warnings"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1453",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1472",
       "see": [
         "files"
       ],

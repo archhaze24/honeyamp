@@ -109,7 +109,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Mark a track\n\n`v`\n\nThe user presses v on an album track.\n\n**Response** The row highlight and count change. If the whole album was marked, the track leaves the selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-single.gif) · [[playlists#L04|L04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L781)"
+      "text": "### Mark a track\n\n`v`\n\nThe user presses v on an album track.\n\n**Response** The row highlight and count change. If the whole album was marked, the track leaves the selection.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-single.gif) · [[playlists#L04|L04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L788)"
     },
     {
       "id": "L05",
@@ -118,7 +118,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Mark a range\n\n`V → ↑ ↓ · Shift + click`\n\nThe user presses V and moves the cursor or clicks a row with Shift held.\n\n**Response** The outline moves and rows light up in display order, even when moving backward.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-range.gif) · [[playlists#L05|L05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L1031)"
+      "text": "### Mark a range\n\n`V → ↑ ↓ · Shift + click`\n\nThe user presses V and moves the cursor or clicks a row with Shift held.\n\n**Response** The outline moves and rows light up in display order, even when moving backward.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-range.gif) · [[playlists#L05|L05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L1038)"
     },
     {
       "id": "L06",
@@ -374,7 +374,7 @@
       "y": 0,
       "width": 452,
       "height": 358,
-      "text": "### Switch playlist covers\n\nThe user opens another playlist in the same row.\n\n**Response** The panel changes height and its top pointer moves to the new cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-switch.gif) · [[playlists#L29|L29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2485)"
+      "text": "### Switch playlist covers\n\nThe user opens another playlist in the same row.\n\n**Response** The panel changes height and its top pointer moves to the new cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-switch.gif) · [[playlists#L29|L29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2504)"
     },
     {
       "id": "L30",

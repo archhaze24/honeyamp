@@ -404,6 +404,11 @@ struct Location {
 }
 
 impl Location {
+    fn pending_track(&self) -> Option<(AlbumKey, Option<usize>)> {
+        let (index, _) = self.native.after_load.as_ref()?;
+        Some(self.native.panel.as_ref().map_or((AlbumKey(*index as u64), None), |(key, _)| (*key, Some(*index))))
+    }
+
     // Only a live, unchanged tab can keep its grid. A nested panel may have stale tracks.
     fn reusable(&self, request: &Request, page: &Page) -> bool {
         matches!(request, Request::Browse { cursor: None, .. })
@@ -834,6 +839,16 @@ impl MainWindow {
     }
 
     fn fetch_source_at(&mut self, req: Request, action: Option<Command>, cx: &mut Context<Self>) {
+        // Playback can wait on the page already in flight. Keep its generation
+        // and cursor so even a failed request reaches the normal retry path.
+        if self.source.pending.is_none()
+            && self.source.prefetch_page.as_ref().is_some_and(|(page, _)| page == &req)
+            && let Some(target) = self.source.current.as_ref().and_then(Location::pending_track)
+        {
+            self.source.show_loading(Some(target), false, cx);
+            self.center.update(cx, |_, cx| cx.notify());
+            return;
+        }
         if self.source.preview.as_ref().is_some_and(|p| p.request != req) {
             self.source.preview = None;
         }
@@ -876,12 +891,11 @@ impl MainWindow {
             .current
             .as_ref()
             .is_some_and(|l| l.next().as_ref() == Some(&req) || l.more_tracks().as_ref() == Some(&req));
+        let panel_page = self.source.current.as_ref().is_some_and(|l| l.more_tracks().as_ref() == Some(&req));
         self.source.busy = true;
         let target = self.source.current.as_ref().and_then(|loc| {
-            if let Some((index, _)) = &loc.native.after_load {
-                return Some(
-                    loc.native.panel.as_ref().map_or((AlbumKey(*index as u64), None), |(key, _)| (*key, Some(*index))),
-                );
+            if let Some(target) = loc.pending_track() {
+                return Some(target);
             }
             let key = AlbumKey(loc.cursor as u64);
             match &req {
@@ -915,6 +929,7 @@ impl MainWindow {
             self.source.catalog_pending = false;
             self.source.prefetch_page = None;
             self.source.prefetch = false;
+            self.source.retry = Some((req, action));
             self.notify_error(e.to_string(), cx);
             return;
         }
@@ -933,7 +948,9 @@ impl MainWindow {
                         return;
                     }
                     let same_source = api::selected_source(cx).as_ref() == Some(&id);
-                    if this.source.generation != generation || !same_source {
+                    let panel_closed = panel_page
+                        && !this.source.current.as_ref().is_some_and(|l| l.more_tracks().as_ref() == Some(&req));
+                    if this.source.generation != generation || !same_source || panel_closed {
                         // Only the filter that claimed this request still holds a receiver.
                         if same_source && let Some(send) = forward {
                             let _ = send.try_send(result);

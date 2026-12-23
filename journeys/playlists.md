@@ -73,7 +73,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** On a partially marked cover, v restores the whole album at its first mark's position.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L781) · [visual](commands.md#visual)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L788) · [visual](commands.md#visual)
 
 - GIF · [Two tracks receive marks in the open album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-single.gif)
 
@@ -91,7 +91,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Moving backward adds tracks in display order without duplicate marks.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L1031) · [move](commands.md#move) · [visual-range](commands.md#visual-range)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/visual.rs#L1038) · [move](commands.md#move) · [visual-range](commands.md#visual-range)
 
 - GIF · [The marked range expands before the marks become fixed](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-range.gif)
 
@@ -493,7 +493,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Buttons in the closing panel cannot control the new playlist.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2485) · [move](commands.md#move) · [open](commands.md#open)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2504) · [move](commands.md#move) · [open](commands.md#open)
 
 - GIF · [The panel switches quickly between two playlists](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-switch.gif)
 

@@ -851,7 +851,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Event** The user enables data saver.
 
-**Response** The player stops preloading upcoming tracks. The delay before service searches increases from 180 to 550 ms.
+**Response** The player stops preloading upcoming audio. Playlist pages and liked tracks load as you scroll. The delay before service searches increases from 180 to 550 ms.
 
 **Check** The player can still download the current track for the waveform. Stream analysis controls this separately.
 

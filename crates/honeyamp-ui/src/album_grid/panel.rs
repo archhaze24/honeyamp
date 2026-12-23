@@ -263,17 +263,23 @@ pub(crate) enum PanelLine {
 /// The lines of a track list: the tracks, with a separator before each disc of an
 /// album that has more than one.
 pub(crate) fn lines(tracks: &[AlbumTrack]) -> Vec<PanelLine> {
-    let multi_disc = tracks.first().is_some_and(|first| tracks.iter().any(|track| track.disc != first.disc));
     let mut lines = Vec::with_capacity(tracks.len() + 2);
-    let mut disc = None;
-    for (index, track) in tracks.iter().enumerate() {
-        if multi_disc && disc != Some(track.disc) {
-            disc = Some(track.disc);
-            lines.push(PanelLine::Disc(honeyamp_i18n::format("ui-disc", &[("number", track.disc.into())]).into()));
+    append_lines(&mut lines, tracks, 0);
+    lines
+}
+
+pub(super) fn append_lines(lines: &mut Vec<PanelLine>, tracks: &[AlbumTrack], start: usize) {
+    let heading = |disc: u32| PanelLine::Disc(honeyamp_i18n::format("ui-disc", &[("number", disc.into())]).into());
+    for (index, track) in tracks.iter().enumerate().skip(start) {
+        if index > 0 && track.disc != tracks[index - 1].disc {
+            // The first disc only needs a heading once a second disc arrives.
+            if lines.len() == index {
+                lines.insert(0, heading(tracks[0].disc));
+            }
+            lines.push(heading(track.disc));
         }
         lines.push(PanelLine::Track(index));
     }
-    lines
 }
 
 /// Padding inside the panel.
@@ -715,6 +721,11 @@ mod tests {
         assert_eq!(double[0], PanelLine::Disc("Disc 1".into()));
         assert_eq!(double[2], PanelLine::Disc("Disc 2".into()));
         assert_eq!(double[4], PanelLine::Track(2));
+        let tracks = [track(1, 1), track(2, 1), track(2, 2)];
+        let mut paged = lines(&tracks[..1]);
+        append_lines(&mut paged, &tracks[..2], 1);
+        append_lines(&mut paged, &tracks, 2);
+        assert_eq!(paged, double);
         assert!(lines(&[]).is_empty());
     }
 

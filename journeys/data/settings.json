@@ -829,7 +829,7 @@
       "title": "Data saver",
       "trigger": "The user enables data saver.",
       "state": "Network section.",
-      "response": "The player stops preloading upcoming tracks. The delay before service searches increases from 180 to 550 ms.",
+      "response": "The player stops preloading upcoming audio. Playlist pages and liked tracks load as you scroll. The delay before service searches increases from 180 to 550 ms.",
       "check": "The player can still download the current track for the waveform. Stream analysis controls this separately.",
       "keys": "Enter",
       "commands": [

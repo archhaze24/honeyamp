@@ -38,7 +38,6 @@ impl Target {
             (Self::Track(old, _), Self::Track(new, _)) => {
                 (old == new).then_some(Motion { seconds: 0.16, easing: Easing::OutCubic, moves: true })
             }
-            (Self::Tiles, Self::Track(..)) | (Self::Track(..), Self::Tiles) => Some(Motion::TRACK_CHANGE),
             _ => Some(Motion::REFLOW),
         }
     }
@@ -242,7 +241,7 @@ mod tests {
         assert_eq!(up.at(&row, start), tile);
         let early = start.after(1. / 30.);
         let frame = up.at(&row, early);
-        assert!(frame.glow_alpha > 0.29);
+        assert_eq!(frame, tile.towards(&row, clock.tween_at(start, 0., 1., Motion::REFLOW).value(early)));
         let down = Morph::retarget(Some(up), track, Target::Tiles, row, &clock, early).unwrap();
         assert_eq!(down.at(&tile, early), frame);
         assert_eq!(down.at(&tile, early.after(1.)), tile);

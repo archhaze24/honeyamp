@@ -2480,6 +2480,25 @@ impl Model {
         true
     }
 
+    pub fn append_playlist_tracks(
+        &mut self,
+        key: AlbumKey,
+        tracks: Vec<panel::AlbumTrack>,
+        sources: Vec<panel::TrackSource>,
+    ) -> bool {
+        let Some(body) = self.open_panel_mut().and_then(Panel::album_body_mut) else { return false };
+        let panel::PanelLayout::Playlist(rows) = &mut body.details.layout else { return false };
+        if body.key != key || tracks.len() != sources.len() {
+            return false;
+        }
+        let start = body.details.tracks.len();
+        body.details.tracks.extend(tracks);
+        rows.extend(sources);
+        panel::append_lines(&mut body.lines, &body.details.tracks, start);
+        self.ranges = None;
+        true
+    }
+
     /// Gives an open album new details (a new filter marks other tracks, say)
     /// without opening it again. Returns whether the album is open.
     pub fn refresh(&mut self, album: AlbumKey, details: AlbumDetails, clock: &Clock) -> bool {
@@ -4003,18 +4022,19 @@ mod tests {
     #[test]
     fn held_down_stays_on_the_playlist_until_more_tracks_arrive() {
         let (mut model, clock) = grid();
-        let playlist = |count| {
-            let mut page = details(count);
-            page.layout = panel::PanelLayout::Playlist(Vec::new());
-            page
-        };
-        model.open(AlbumKey(0), playlist(5), &clock, Time(1.));
+        let sources = vec![panel::TrackSource { artist: "Artist".into(), album: "".into(), cover: None }; 5];
+        let mut page = details(10);
+        let tracks = page.tracks.split_off(5);
+        page.layout = panel::PanelLayout::Playlist(sources.clone());
+        model.open(AlbumKey(0), page, &clock, Time(1.));
         model.put_track_cursor(4, &clock, Time(2.));
         for _ in 0..10 {
             assert!(!model.move_track_cursor(1, &clock, Time(2.)));
             assert!(model.in_tracks());
         }
-        model.refresh(AlbumKey(0), playlist(10), &clock);
+        assert!(!model.append_playlist_tracks(AlbumKey(1), tracks.clone(), sources.clone()));
+        assert!(model.append_playlist_tracks(AlbumKey(0), tracks, sources));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(0), 4)));
         assert!(model.move_track_cursor(1, &clock, Time(3.)));
         assert_eq!(model.track_cursor(), Some((AlbumKey(0), 5)));
     }

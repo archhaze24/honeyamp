@@ -1422,6 +1422,25 @@ impl AlbumGrid {
         self.apply(cx, |model, clock| model.refresh(album, details, clock));
     }
 
+    /// Append a provider page to the open playlist. Like indices refer to the
+    /// entire playlist. Ignore a late page after the panel has changed.
+    pub fn append_playlist_tracks(
+        &mut self,
+        key: AlbumKey,
+        tracks: Vec<AlbumTrack>,
+        sources: Vec<TrackSource>,
+        likes: Vec<(usize, bool)>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.model.append_playlist_tracks(key, tracks, sources) {
+            return false;
+        }
+        self.likes.extend(likes.into_iter().map(|(index, liked)| ((key, Some(index)), liked)));
+        self.append_visual_tracks(key);
+        cx.notify();
+        true
+    }
+
     /// Closes the open panel.
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.apply(cx, |model, clock| model.close(clock, clock.now()));
