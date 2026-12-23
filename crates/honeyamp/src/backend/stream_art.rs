@@ -46,11 +46,11 @@ impl Key {
     }
 }
 
-pub(super) struct Hero {
+pub(crate) struct Hero {
     file: Option<tempfile::NamedTempFile>,
-    pub(super) image: Arc<RenderImage>,
-    pub(super) colors: Option<CoverColors>,
-    pub(super) backdrop: Option<Arc<RenderImage>>,
+    pub(crate) image: Arc<RenderImage>,
+    pub(crate) colors: Option<CoverColors>,
+    pub(crate) backdrop: Option<Arc<RenderImage>>,
 }
 
 struct Row {
@@ -309,7 +309,7 @@ fn prepare_hero(shared: &Rc<RefCell<Shared>>, key: Key, image: Arc<RenderImage>,
     .detach();
 }
 
-fn faded_cover(image: &RenderImage) -> Option<Hero> {
+pub(crate) fn faded_cover(image: &RenderImage) -> Option<Hero> {
     let size = image.size(0);
     let mut rgba = image.as_bytes(0)?.to_vec();
     for pixel in rgba.as_chunks_mut::<4>().0 {

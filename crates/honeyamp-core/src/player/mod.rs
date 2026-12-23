@@ -191,6 +191,19 @@ pub enum Request {
     /// Pause the queue and reserve playback for an external session. Release
     /// with None. The queue stays paused until the listener resumes it.
     ExternalSession(Option<u64>),
+    /// Resolve lyrics from display metadata without opening a stream or changing the queue.
+    ExternalLyrics {
+        /// Identity of the approved source and its track.
+        track: honeyamp_library::TrackKey,
+        /// Display artist.
+        artist: String,
+        /// Display title.
+        title: String,
+        /// Release name.
+        album: String,
+        /// Track length in milliseconds.
+        duration_ms: u64,
+    },
     /// A command of the registry; the player ignores the ones that are not its own.
     Command(Command),
     /// A single key binding with a count. Only track steps, previous view
@@ -367,6 +380,8 @@ pub enum Update {
     View(Arc<ArrangedView>),
     /// The lyrics of the current track; `None` when it has none.
     Lyrics(Option<Arc<CurrentLyrics>>),
+    /// Lyrics for the active device track, separate from the paused local entry.
+    ExternalLyrics(honeyamp_library::TrackKey, Option<Arc<CurrentLyrics>>, bool),
     /// The waveform of the current track.
     Waveform(Arc<Waveform>),
     /// The results of a query.

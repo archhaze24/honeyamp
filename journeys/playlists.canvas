@@ -100,7 +100,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Open another album\n\n`Enter · Click`\n\nThe user opens another album with marks active.\n\n**Response** The panel opens with marks intact. Enter on a track or Esc closes it and keeps marks. Clicking plays the track and clears marks.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/marked-album.gif) · [[playlists#L03|L03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1065)"
+      "text": "### Open another album\n\n`Enter · Click`\n\nThe user opens another album with marks active.\n\n**Response** The panel opens with marks intact. Enter on a track or Esc closes it and keeps marks. Clicking plays the track and clears marks.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/marked-album.gif) · [[playlists#L03|L03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1078)"
     },
     {
       "id": "L04",
@@ -245,7 +245,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play marked items\n\n`p · Shift+Enter`\n\nThe user presses p with marks active.\n\n**Response** The selection replaces the queue. Playback starts at the first track in selection order.\n\n[[playlists#L16|L16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1696) · [[playback.canvas|Playback and audio]]"
+      "text": "### Play marked items\n\n`p · Shift+Enter`\n\nThe user presses p with marks active.\n\n**Response** The selection replaces the queue. Playback starts at the first track in selection order.\n\n[[playlists#L16|L16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1712) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "L17",
@@ -255,7 +255,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play marked tracks next\n\n`i`\n\nThe user chooses Play next.\n\n**Response** Marked tracks follow the current track in selection order. Playback continues.\n\n[[playlists#L17|L17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1696) · [[queue.canvas|Queue]]"
+      "text": "### Play marked tracks next\n\n`i`\n\nThe user chooses Play next.\n\n**Response** Marked tracks follow the current track in selection order. Playback continues.\n\n[[playlists#L17|L17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1712) · [[queue.canvas|Queue]]"
     },
     {
       "id": "L18",
@@ -265,7 +265,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Append marked tracks\n\n`a`\n\nThe user chooses Add to queue.\n\n**Response** The player appends the selection to the queue.\n\n[[playlists#L18|L18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1696) · [[queue.canvas|Queue]]"
+      "text": "### Append marked tracks\n\n`a`\n\nThe user chooses Add to queue.\n\n**Response** The player appends the selection to the queue.\n\n[[playlists#L18|L18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1712) · [[queue.canvas|Queue]]"
     },
     {
       "id": "L19",
@@ -345,7 +345,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Browse playlists\n\n`gs · ⌘/Alt+5`\n\nThe user selects Playlists or presses gs.\n\n**Response** The center pane shows saved playlists and a tile for creating one.\n\n[[playlists#L26|L26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L557) · [[routes#Route 05|↗05]]"
+      "text": "### Browse playlists\n\n`gs · ⌘/Alt+5`\n\nThe user selects Playlists or presses gs.\n\n**Response** The center pane shows saved playlists and a tile for creating one.\n\n[[playlists#L26|L26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L567) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "L27",

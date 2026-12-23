@@ -274,7 +274,17 @@ impl MainWindow {
 
     /// Follows the settings of the window the player keeps: the format info, the
     /// waveform, the spectrum and the size of the covers.
-    pub fn set_ui_settings(&mut self, ui: UiSettings, cx: &mut Context<Self>) {
+    pub fn set_ui_settings(&mut self, mut ui: UiSettings, cx: &mut Context<Self>) {
+        let external = crate::api::external::snapshot(cx).is_some();
+        self.player_bar.update(cx, |bar, cx| bar.set_external(external, cx));
+        if external {
+            ui.waveform = false;
+            ui.spectrum = false;
+            ui.lyrics_visual = CoreVisual::Off;
+            ui.lyrics_bars = false;
+            ui.instrumental = honeyamp_core::command::Instrumental::None;
+            ui.format_info = false;
+        }
         if self.instrumental != ui.instrumental {
             self.instrumental = ui.instrumental;
             if self.now_playing.read(cx).no_lyrics() {

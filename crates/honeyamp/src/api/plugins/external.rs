@@ -18,9 +18,30 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Upcoming {
+    pub album_id: Option<String>,
+    pub number: Option<u16>,
+    pub disc: Option<u16>,
+    pub year: Option<u16>,
+    pub artwork_url: Option<honeyamp_plugins::source::ArtworkUrl>,
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration_ms: u64,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Snapshot {
+    #[serde(skip_serializing)]
+    pub number: Option<u16>,
+    #[serde(skip_serializing)]
+    pub disc: Option<u16>,
+    #[serde(skip_serializing)]
+    pub year: Option<u16>,
     pub playing: bool,
     pub title: String,
     #[serde(default)]
@@ -31,15 +52,37 @@ pub(crate) struct Snapshot {
     pub position_ms: u64,
     pub duration_ms: Option<u64>,
     pub id: Option<String>,
+    #[serde(skip_serializing)]
+    pub artwork_url: Option<honeyamp_plugins::source::ArtworkUrl>,
+    #[serde(skip_serializing)]
+    pub album_id: Option<String>,
+    #[serde(skip_serializing)]
+    pub artist_id: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub upcoming: Vec<Upcoming>,
 }
 
 impl Snapshot {
     fn parse(value: Value) -> Result<Self, String> {
         let state: Self = serde_json::from_value(value).map_err(|_| "Invalid external playback state.")?;
         if state.title.trim().is_empty()
+            || state.upcoming.len() > 20
+            || state.upcoming.iter().any(|t| t.artwork_url.as_ref().is_some_and(|url| url.as_str().len() > 8192))
+            || state.upcoming.iter().any(|t| {
+                t.title.trim().is_empty()
+                    || t.id.is_empty()
+                    || !(1..=604_800_000).contains(&t.duration_ms)
+                    || [&t.id, &t.title, &t.album, &t.artist]
+                        .into_iter()
+                        .chain(&t.album_id)
+                        .any(|s| s.len() > 1024 || s.contains(char::is_control))
+            })
+            || state.artwork_url.as_ref().is_some_and(|url| url.as_str().len() > 8192)
             || [&state.title, &state.artist, &state.album]
                 .into_iter()
                 .chain(&state.id)
+                .chain(&state.album_id)
+                .chain(&state.artist_id)
                 .any(|s| s.len() > 1024 || s.contains(char::is_control))
             || state.duration_ms.is_some_and(|d| d == 0 || state.position_ms > d)
             || state.duration_ms.unwrap_or(state.position_ms) > 604_800_000
@@ -68,6 +111,23 @@ impl Snapshot {
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct Selection {
+    pub source: crate::api::SourceId,
+    pub rows: Vec<honeyamp_plugins::source::Item>,
+    pub index: usize,
+    pub context: Option<honeyamp_core::net::playback::QueueContext>,
+    pub collection: Option<honeyamp_core::net::playback::CollectionArt>,
+}
+
+#[derive(Default)]
+pub(crate) struct DeviceQueue {
+    pub view: honeyamp_core::player::QueueView,
+    pub selection: Option<Selection>,
+    pub pending: Option<Selection>,
+}
+impl Global for DeviceQueue {}
+
 struct Transport {
     playing: bool,
     position_ms: u64,
@@ -76,7 +136,13 @@ struct Transport {
 
 #[derive(Clone)]
 enum Control {
-    Item { queue: bool, kind: honeyamp_plugins::source::Kind, id: String },
+    Item {
+        queue: bool,
+        kind: honeyamp_plugins::source::Kind,
+        id: String,
+        context: Option<String>,
+        following: Vec<String>,
+    },
     Named(&'static str),
     Toggle,
     Seek(Change),
@@ -85,10 +151,17 @@ enum Control {
 impl Control {
     fn resolve(self, state: &Transport) -> Option<Value> {
         let name = match self {
-            Self::Item { queue, kind, id } => {
-                return Some(json!({
+            Self::Item { queue, kind, id, context, following } => {
+                let mut control = json!({
                     "command": if queue { "queue_item" } else { "play_item" }, "kind":kind, "id":id
-                }));
+                });
+                if let Some(context) = context {
+                    control["event_context"] = context.into();
+                }
+                if !following.is_empty() {
+                    control["following"] = following.into();
+                }
+                return Some(control);
             }
             Self::Named(name) => name,
             Self::Toggle if state.playing => "pause",
@@ -118,11 +191,21 @@ pub(super) struct Controls {
 }
 
 impl Controls {
-    pub(super) fn select(&mut self, kind: honeyamp_plugins::source::Kind, id: &str, queue: bool) -> Result<(), String> {
+    pub(super) fn select(
+        &mut self,
+        kind: honeyamp_plugins::source::Kind,
+        id: &str,
+        context: Option<&str>,
+        queue: bool,
+        following: Vec<String>,
+    ) -> Result<(), String> {
         if !queue && matches!(self.pending.back(), Some(Control::Item { queue: false, .. })) {
             self.pending.pop_back();
         }
-        self.enqueue(Control::Item { kind, id: id.to_owned(), queue }, 1)?;
+        self.enqueue(
+            Control::Item { kind, id: id.to_owned(), context: context.map(str::to_owned), queue, following },
+            1,
+        )?;
         self.action.request_tick();
         Ok(())
     }
@@ -207,6 +290,8 @@ struct Slot(Option<Session>);
 impl Global for Slot {}
 
 struct Session {
+    source: crate::api::SourceId,
+    name: String,
     chip: u64,
     grant: SyncSender<bool>,
     commands: Arc<Mutex<Controls>>,
@@ -235,7 +320,18 @@ pub(crate) fn snapshot(cx: &App) -> Option<&Snapshot> {
     session.acquired.then_some(&session.state)
 }
 
-pub(super) fn start(chip: u64, stopped: Arc<ActionStop>, cx: &mut App) -> Worker {
+pub(crate) fn provider(cx: &App) -> Option<(&crate::api::SourceId, &str)> {
+    let session = cx.try_global::<Slot>()?.0.as_ref()?;
+    session.acquired.then_some((&session.source, &session.name))
+}
+
+pub(super) fn start(
+    chip: u64,
+    source: crate::api::SourceId,
+    name: String,
+    stopped: Arc<ActionStop>,
+    cx: &mut App,
+) -> Worker {
     let (reports, rx) = async_channel::bounded::<Snapshot>(2);
     let (tx, grant) = mpsc::sync_channel(1);
     let commands = Arc::new(Mutex::new(Controls { action: stopped.clone(), ..Controls::default() }));
@@ -249,6 +345,8 @@ pub(super) fn start(chip: u64, stopped: Arc<ActionStop>, cx: &mut App) -> Worker
                 let slot = cx.default_global::<Slot>();
                 let Some(session) = slot.0.as_mut() else {
                     slot.0 = Some(Session {
+                        source: source.clone(),
+                        name: name.clone(),
                         chip,
                         grant: tx.clone(),
                         commands: commands.clone(),
@@ -321,6 +419,7 @@ pub(super) fn finish(chip: u64, cx: &mut App) {
     let slot = cx.default_global::<Slot>();
     if slot.0.as_ref().is_some_and(|s| s.chip == chip) {
         slot.0 = None;
+        cx.set_global(DeviceQueue::default());
         player::with(cx, |p, _| p.source_request(Request::ExternalSession(None)));
         media::external(cx);
         cx.refresh_windows();
@@ -333,6 +432,23 @@ mod tests {
 
     fn track() -> Value {
         json!({"title":"Drone","playing":false,"position_ms":2500,"duration_ms":10000})
+    }
+
+    #[test]
+    fn queue_preview_is_bounded_and_stays_out_of_public_transport() {
+        let row = json!({"title":"Drone","artist":"Artist","album":"Album","id":"track:42","duration_ms":10000,
+            "artwork_url":"https://example.com/image.jpg"});
+        let mut state = json!({"title":"Drone","playing":false,"album_id":"album:1","upcoming": vec![row.clone();20]});
+        let parsed = Snapshot::parse(state.clone()).unwrap();
+        assert_eq!(parsed.upcoming.len(), 20);
+        let public = serde_json::to_value(parsed).unwrap();
+        assert!(public.get("upcoming").is_none());
+        assert!(public.get("album_id").is_none());
+        state["upcoming"].as_array_mut().unwrap().push(row);
+        assert!(Snapshot::parse(state.clone()).is_err());
+        state["upcoming"].as_array_mut().unwrap().truncate(1);
+        state["upcoming"][0]["duration_ms"] = 0.into();
+        assert!(Snapshot::parse(state).is_err());
     }
 
     #[test]
@@ -424,6 +540,8 @@ mod tests {
         assert!(worker.report(&json!({"next_ms":"invalid","external":track()}), true).is_err());
         assert!(rx.try_recv().is_err());
         let mut session = Session {
+            source: ("test".into(), [0; 32]),
+            name: "Test".into(),
             chip: 2,
             grant: tx,
             commands,
@@ -438,7 +556,12 @@ mod tests {
         assert!(!session.confirm(&local));
         local.playback = Playback::Paused;
         for id in ["first", "last"] {
-            session.commands.lock().unwrap().select(honeyamp_plugins::source::Kind::Track, id, false).unwrap();
+            session
+                .commands
+                .lock()
+                .unwrap()
+                .select(honeyamp_plugins::source::Kind::Track, id, None, false, vec![])
+                .unwrap();
         }
         let mut early = json!({});
         worker.context(&mut early);

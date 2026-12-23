@@ -645,7 +645,20 @@ pub(crate) fn external_item(
     source: &SourceId,
     kind: source::Kind,
     id: &str,
+    context: Option<&str>,
     placement: Option<super::Placement>,
+    cx: &mut App,
+) -> bool {
+    external_selection(source, kind, id, context, placement, None, cx)
+}
+
+pub(crate) fn external_selection(
+    source: &SourceId,
+    kind: source::Kind,
+    id: &str,
+    context: Option<&str>,
+    placement: Option<super::Placement>,
+    mut selection: Option<external::Selection>,
     cx: &mut App,
 ) -> bool {
     let directory = cx.default_global::<Directory>();
@@ -653,15 +666,30 @@ pub(crate) fn external_item(
         return false;
     }
     let Some(action) = directory.external_service.get().cloned().flatten() else { return false };
+    if let Some(list) = &mut selection
+        && context.is_none()
+    {
+        // A context-free selection sends a bounded list to the device.
+        list.rows.truncate(list.index.saturating_add(100));
+    }
     let result = match placement {
         Some(super::Placement::Next) => Err("The external player does not support Play next.".into()),
         Some(super::Placement::End) if kind != source::Kind::Track => {
             Err("Only tracks can be queued in the external player.".into())
         }
-        _ => background::select_item(source, &action, kind, id, placement.is_some(), cx),
+        _ => {
+            let following = selection
+                .as_ref()
+                .filter(|_| context.is_none() && kind == source::Kind::Track && placement.is_none())
+                .map(|s| s.rows.iter().skip(s.index + 1).take(99).map(|row| row.id.clone()).collect())
+                .unwrap_or_default();
+            background::select_item(source, &action, kind, (id, context, following), placement.is_some(), cx)
+        }
     };
     if let Err(message) = result {
         crate::app::notify_main_window(message, cx);
+    } else if placement.is_none() {
+        cx.default_global::<external::DeviceQueue>().pending = selection;
     }
     true
 }

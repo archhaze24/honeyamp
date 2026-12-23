@@ -917,7 +917,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L894",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L922",
       "clips": [
         "settings-plugin-action.gif"
       ]
@@ -937,7 +937,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L442",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L445",
       "see": [
         "library"
       ]
@@ -956,7 +956,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L870",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L898",
       "see": [
         "service"
       ]
@@ -969,13 +969,13 @@
       "trigger": "The user selects a background task in the palette or plays a selection through a source's external player.",
       "state": "Action list.",
       "response": "The command label changes. An indicator appears if the plugin reports progress.",
-      "check": "Targeted actions require a compatible selection. An external player receives the selected item only after local playback pauses and the player grants control.",
+      "check": "Targeted actions require a compatible selection. Local playback pauses before the device gets control. Check its cover, progress and queue in the usual panels. Stop restores the paused local queue.",
       "keys": "Enter",
       "commands": [
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L501"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L504"
     },
     {
       "id": "P61",
@@ -990,7 +990,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L501"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L504"
     },
     {
       "id": "P62",

@@ -48,7 +48,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3169",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3208",
       "clips": [
         "queue-append.gif"
       ]
@@ -67,7 +67,7 @@
         "play-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1065",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1078",
       "clips": [
         "queue-append.gif"
       ]
@@ -86,7 +86,7 @@
         "queue-random-album"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2043",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2067",
       "clips": [
         "queue-random.gif"
       ]
@@ -98,7 +98,7 @@
       "title": "Focus the queue",
       "trigger": "The user presses gq or Ctrl+L.",
       "state": "Main window.",
-      "response": "gq locates the playing row. Ctrl+L moves focus to the queue.",
+      "response": "gq locates the playing row. Ctrl+L focuses the queue. The device queue uses the same album blocks and playlist rows. Its order is controlled by the device.",
       "check": "Esc clears marks first, then returns to the grid.",
       "keys": "gq · Ctrl+L",
       "commands": [
@@ -158,7 +158,7 @@
       "trigger": "The user clicks a track with or without marks, or presses Enter without marks.",
       "state": "Expanded block.",
       "response": "The bars move to the selected track and change height up to 30 times per second. The rest of the queue stays intact.",
-      "check": "A plain click clears the marks and plays the clicked track. The u key restores the previously playing track. Automatic track changes leave the keyboard cursor in place.",
+      "check": "Click or press Enter to request the track from the device. In the local queue, a click clears marks and plays the track. Press u there to restore the previous track. Automatic track changes leave the keyboard cursor in place.",
       "keys": "Enter · Click",
       "commands": [
         "activate"
@@ -240,7 +240,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1665",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1681",
       "see": [
         "playback"
       ]
@@ -311,7 +311,7 @@
         "queue-remove"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3205",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3244",
       "clips": [
         "queue-single.gif",
         "queue-marks.gif",
@@ -351,7 +351,7 @@
         "queue-clear"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2391",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2430",
       "clips": [
         "queue-clear.gif"
       ]
@@ -370,7 +370,7 @@
         "undo"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2294",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2333",
       "clips": [
         "replay-queue-range-after.gif",
         "queue-clear.gif",
@@ -388,7 +388,7 @@
       "response": "The queue returns paused at its saved position. Undo history resets. The player waits for a disconnected drive.",
       "check": "After P38 with the plugin still enabled, restart and check the covers and playback position. Cached tracks remain visible offline. Without a cache, if most tracks are missing, the queue waits for a scan. Reconnecting the drive requires manual playback.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3546",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3585",
       "see": [
         "start"
       ]

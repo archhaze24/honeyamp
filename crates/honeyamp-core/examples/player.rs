@@ -235,6 +235,7 @@ impl App {
                 self.start_playing();
             }
             Update::Lyrics(lyrics) => self.lyrics = lyrics,
+            Update::ExternalLyrics(..) => {}
             Update::Waveform(_) => {}
             Update::Search(response) => self.results(&response),
             Update::Filter(_) => {}

@@ -1048,6 +1048,7 @@ impl Gallery {
         match event {
             PlayerBarEvent::ShowTrack
             | PlayerBarEvent::ShowScreen
+            | PlayerBarEvent::StopExternal
             | PlayerBarEvent::Shuffle
             | PlayerBarEvent::Repeat => {}
             PlayerBarEvent::PlayPause => self.set_playing(!self.playing, cx),

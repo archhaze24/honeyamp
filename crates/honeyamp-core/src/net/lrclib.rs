@@ -19,7 +19,7 @@ impl Query {
         Self::from_display(&track.artist, &track.title, &track.album, track.duration_ms)
     }
 
-    fn from_display(artist: &str, title: &str, album: &str, ms: u64) -> Option<Self> {
+    pub(crate) fn from_display(artist: &str, title: &str, album: &str, ms: u64) -> Option<Self> {
         // A provider can supply arbitrary display strings. Never forward a link,
         // query string or authorization header as a search term.
         let safe = |s: &str| {

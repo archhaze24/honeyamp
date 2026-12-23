@@ -15,7 +15,17 @@ mod convert;
 pub(crate) mod keys;
 mod search_pictures;
 pub(crate) mod spectrum;
-mod stream_art;
+pub(crate) mod stream_art;
+pub(crate) use convert::colors;
+pub(crate) fn device_queue(
+    view: &honeyamp_core::player::QueueView,
+) -> (Vec<honeyamp_ui::queue::QueueAlbum>, Option<(u64, usize)>, convert::QueueTime) {
+    let next: Vec<_> =
+        view.albums.iter().flat_map(|b| &b.tracks).skip_while(|t| !t.current).skip(1).map(|t| t.entry).collect();
+    convert::queue(view, &next, &mut convert::QueueRows::default())
+}
+pub(crate) use convert::Link as PlaybackLink;
+pub(crate) use convert::QueueTime;
 mod thumbs;
 
 pub(crate) use art::playlist_image;
@@ -787,6 +797,23 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
         Event::Update(Update::State(state)) => show_state(shared, state, cx),
         Event::Update(Update::Position { entry, position }) => show_position(shared, entry, position, cx),
         Event::Update(Update::Lyrics(lyrics)) => show_lyrics(shared, lyrics, cx),
+        Event::Update(Update::ExternalLyrics(track, lyrics, fetching)) => with_window(shared, cx, |window, cx| {
+            if window.external_lyrics_key() == Some(track)
+                && let Some(state) = crate::api::external::snapshot(cx)
+            {
+                let position = state.position_ms as f32 / 1000.;
+                let lines = lyrics.as_deref().map(convert::lyrics).unwrap_or_default();
+                window.set_lyrics_fetching(fetching, cx);
+                window.set_lyrics_credit(lyrics_credit(lyrics.as_deref()), cx);
+                window.set_lyrics(
+                    lines,
+                    position,
+                    lyrics.as_ref().is_some_and(|l| !l.is_synced()),
+                    lyrics.as_ref().is_some_and(|l| l.instrumental),
+                    cx,
+                );
+            }
+        }),
         Event::Update(Update::Waveform(waveform)) => show_waveform(shared, waveform, cx),
         Event::Update(Update::Filter(filter)) => show_filter(shared, filter, cx),
         Event::Update(Update::Search(response)) => search_pictures::show(shared, response, cx),
@@ -1081,7 +1108,10 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         let network_on = state.ui.network
             && shared.state.as_ref().is_none_or(|previous| !previous.ui.network || previous.setup != state.setup);
         // Tags, format and gain warnings can change without replacing the queue entry.
-        let changed = shared.shown_entry != entry
+        let returning =
+            shared.state.as_ref().is_some_and(|old| old.external_session.is_some() && state.external_session.is_none());
+        let changed = returning
+            || shared.shown_entry != entry
             || shared.state.as_ref().is_none_or(|old| {
                 old.now_playing != state.now_playing
                     || old.gain.is_some_and(|gain| gain.missing_tags)
@@ -1099,15 +1129,17 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             .map(|w| convert::peaks(w));
         let shown_lyrics = shared.lyrics.as_ref().filter(|lyrics| changed && Some(lyrics.entry) == entry);
         let lyrics = shown_lyrics.map(|l| (convert::lyrics(l), lyrics_credit(Some(l)), !l.is_synced(), l.instrumental));
-        let albums =
-            if !language_changed && shared.shown_queue.as_ref().is_some_and(|queue| Arc::ptr_eq(queue, &state.queue)) {
-                None
-            } else {
-                shared.shown_queue = Some(state.queue.clone());
-                let albums = shared.queue_albums(&state.queue, &state.up_next);
-                shared.request_thumbs();
-                Some(albums)
-            };
+        let albums = if !returning
+            && !language_changed
+            && shared.shown_queue.as_ref().is_some_and(|queue| Arc::ptr_eq(queue, &state.queue))
+        {
+            None
+        } else {
+            shared.shown_queue = Some(state.queue.clone());
+            let albums = shared.queue_albums(&state.queue, &state.up_next);
+            shared.request_thumbs();
+            Some(albums)
+        };
         let playback_changed = shared.analysing != playing_now;
         shared.analysing = playing_now;
         let views = link_views(cx);
@@ -1135,33 +1167,37 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     honeyamp_ui::set_ui_scale(state.ui.ui_scale, cx);
     let position = convert::seconds(state.position);
     with_window(shared, cx, |window, cx| {
-        window.set_transport(media::transport(&state), cx);
-        window.set_queue_mode(convert::shuffle_mode(state.shuffle), cx);
-        if albums.is_some() || changed {
-            window.set_stream_likes(&state, cx);
-        } else if playback_changed {
-            window.remember_stream(&state, cx);
-        }
-        if let Some((albums, playing)) = albums {
-            window.set_queue(albums, playing, remaining, cx);
-            window.set_playlist_blocks(&state.queue, cx);
-        } else {
-            window.set_queue_remaining(remaining, cx);
-        }
-        window.set_lyrics_fetching(state.lyrics_fetching, cx);
-        if changed {
-            window.set_now_playing(now, cx);
-            if let Some(peaks) = peaks {
-                window.set_peaks(peaks, cx);
+        if crate::api::external::snapshot(cx).is_none() {
+            window.set_transport(media::transport(&state), cx);
+            window.set_queue_mode(convert::shuffle_mode(state.shuffle), cx);
+            if albums.is_some() || changed {
+                window.set_stream_likes(&state, cx);
+            } else if playback_changed {
+                window.remember_stream(&state, cx);
             }
-            let (lines, credit, plain, instrumental) = lyrics.unwrap_or_default();
-            window.set_lyrics_credit(credit, cx);
-            window.set_lyrics(lines, position, plain, instrumental, cx);
+            if let Some((albums, playing)) = albums {
+                window.set_queue(albums, playing, remaining, cx);
+                window.set_playlist_blocks(&state.queue, cx);
+            } else {
+                window.set_queue_remaining(remaining, cx);
+            }
+            window.set_lyrics_fetching(state.lyrics_fetching, cx);
+            if changed {
+                window.set_now_playing(now, cx);
+                if let Some(peaks) = peaks {
+                    window.set_peaks(peaks, cx);
+                }
+                let (lines, credit, plain, instrumental) = lyrics.unwrap_or_default();
+                window.set_lyrics_credit(credit, cx);
+                window.set_lyrics(lines, position, plain, instrumental, cx);
+            }
+            window.set_playing(state.playback == Playback::Playing, cx);
+            window.set_volume(f32::from(state.volume) / 100.0, state.muted, cx);
+            window.set_position(position, cx);
+        } else if albums.is_some() {
+            window.set_playlist_blocks(&state.queue, cx);
         }
-        window.set_playing(state.playback == Playback::Playing, cx);
         window.set_ui_settings(state.ui, cx);
-        window.set_volume(f32::from(state.volume) / 100.0, state.muted, cx);
-        window.set_position(position, cx);
         window.show_view(&state.view, cx);
         if let Some(watched) = watched {
             window.set_watched(watched, cx);
@@ -1198,7 +1234,9 @@ fn show_position(shared: &Rc<RefCell<Shared>>, entry: EntryId, position: Duratio
         new_second.then(|| shared.queue_time.remaining(position))
     };
     with_window(shared, cx, |window, cx| {
-        window.follow_position(convert::seconds(position), remaining, cx);
+        if crate::api::external::snapshot(cx).is_none() {
+            window.follow_position(convert::seconds(position), remaining, cx);
+        }
     });
 }
 
@@ -1222,8 +1260,10 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
         palette::publish_state(watched.clone(), cx);
     }
     with_window(shared, cx, |window, cx| {
-        window.set_lyrics_credit(credit, cx);
-        window.set_lyrics(lines, position, plain, instrumental, cx);
+        if crate::api::external::snapshot(cx).is_none() {
+            window.set_lyrics_credit(credit, cx);
+            window.set_lyrics(lines, position, plain, instrumental, cx);
+        }
         if let Some(watched) = watched {
             window.set_watched(watched, cx);
         }
@@ -1259,7 +1299,7 @@ fn show_waveform(shared: &Rc<RefCell<Shared>>, waveform: Arc<Waveform>, cx: &mut
     };
     // The menu bar panel shows it too, while that entry plays.
     media::waveform(entry, peaks.clone(), cx);
-    if current {
+    if current && crate::api::external::snapshot(cx).is_none() {
         with_window(shared, cx, |window, cx| window.set_peaks(peaks, cx));
     }
 }
@@ -1523,6 +1563,9 @@ fn show_art(shared: &Rc<RefCell<Shared>>, album: LibraryKey, file: Option<PathBu
     let image = now.as_ref().and_then(|now| now.cover.clone());
     let file = file.filter(|_| image.is_some());
     media::artwork(album, image, file, cx);
+    if crate::api::external::snapshot(cx).is_some() {
+        return;
+    }
     with_window(shared, cx, |window, cx| {
         window.set_now_playing(now, cx);
         if let Some(peaks) = peaks {
@@ -2053,11 +2096,30 @@ impl Player for LivePlayer {
     }
 
     fn follow_link(&mut self, link: u64, cx: &mut App) -> Option<LinkTarget> {
+        if let Some(state) = crate::api::external::snapshot(cx)
+            && let Some((source, _)) = crate::api::external::provider(cx)
+        {
+            for id in [&state.artist_id, &state.album_id].into_iter().flatten() {
+                let target = convert::Link::Source(source.clone(), id.clone(), None);
+                if target.id() == link {
+                    return convert::link_target(&target, &app::state(cx).config.views);
+                }
+            }
+        }
         let target = self.shared.borrow().links.get(&link).cloned()?;
         convert::link_target(&target, &app::state(cx).config.views)
     }
 
     fn playing_target(&mut self, facet: Facet, cx: &mut App) -> Option<LinkTarget> {
+        if let Some(state) = crate::api::external::snapshot(cx) {
+            let (source, _) = crate::api::external::provider(cx)?;
+            let id = match facet {
+                Facet::Album => state.album_id.as_ref().or(state.id.as_ref()),
+                Facet::Artist => state.artist_id.as_ref(),
+                _ => None,
+            }?;
+            return Some(LinkTarget::Source(source.clone(), id.clone(), None));
+        }
         let shared = self.shared.borrow();
         let now = shared.state.as_ref()?.now_playing.as_ref()?;
         if let Some(remote) = &now.remote {
@@ -2239,6 +2301,14 @@ impl CoverProvider for LiveCovers {
         cx: &mut App,
     ) -> Option<Vec<QueueCover>> {
         let mut shared = self.shared.borrow_mut();
+        if crate::api::external::snapshot(cx).is_some() {
+            let queue = cx.try_global::<crate::api::external::DeviceQueue>()?;
+            shared.stream_art.set_rows(&queue.view, range, &rows);
+            let ready = shared.stream_art.ready_rows();
+            drop(shared);
+            stream_art::request(&self.shared, cx);
+            return Some(ready);
+        }
         let queue = shared.shown_queue.clone()?;
         if shared.queue_window == range && shared.playlist_rows.is_empty() && rows.is_empty() {
             return Some(Vec::new());

@@ -63,6 +63,9 @@ pub(super) struct Artwork {
     ready: HashMap<ArtworkUrl, (u32, Option<Picture>)>,
     recent: VecDeque<(u32, ArtworkUrl, Picture)>,
     pending: HashMap<ArtworkUrl, (u32, Arc<AtomicBool>)>,
+    // Keep the first failure until the URL leaves the viewport. Redraws
+    // must not start another retry or shorten a server's delay.
+    retries: HashMap<ArtworkUrl, Instant>,
     retry_after: Option<Instant>,
 }
 
@@ -76,6 +79,15 @@ fn nearby(offset: f32, height: f32, count: usize) -> Range<usize> {
     let first = (offset / ROW_HEIGHT).floor() as usize;
     let last = ((offset + height.max(ROW_HEIGHT)) / ROW_HEIGHT).ceil() as usize;
     first.saturating_sub(2).min(count)..last.saturating_add(2).min(count)
+}
+
+fn tile_order(rows: Range<usize>, visible: Range<usize>, panel: Option<usize>) -> impl Iterator<Item = usize> + Clone {
+    let first = visible.start.clamp(rows.start, rows.end);
+    let end = visible.end.clamp(first, rows.end);
+    panel
+        .filter(|i| rows.contains(i))
+        .into_iter()
+        .chain((first..end).chain(rows.start..first).chain(end..rows.end).filter(move |&i| Some(i) != panel))
 }
 
 impl Artwork {
@@ -109,6 +121,7 @@ impl Artwork {
     pub(super) fn suspend(&mut self) {
         self.history_lookup = None;
         self.history_attempted.clear();
+        self.retries.clear();
         self.viewport = None;
         self.settled = false;
         self.retain(|_, _| false);
@@ -221,23 +234,29 @@ impl Artwork {
             return;
         }
         let heading = page.heading.as_ref().and_then(|h| h.artwork.as_ref());
+        let panel = loc.native.panel.as_ref().map(|(key, _)| key.0 as usize);
+        let order = tile_order(rows, loc.native.visible.clone(), panel);
         let wanted = heading
             .into_iter()
             .chain(tracks.iter().map(|(_, url)| *url))
-            .chain(page.items[rows].iter().filter_map(|row| row.artwork.as_ref()));
+            .chain(order.filter_map(|index| page.items[index].artwork.as_ref()));
         if !unchanged {
             self.viewport = viewport;
             self.settled = false;
             self.reconcile(wanted.clone(), heading);
         }
-        if self.retry_after.is_some_and(|until| Instant::now() < until) {
+        let now = Instant::now();
+        if self.retry_after.is_some_and(|until| now < until) {
             return;
         }
         for url in wanted {
             if self.pending.len() >= WORKERS {
                 break;
             }
-            if self.ready.contains_key(url) || self.pending.contains_key(url) {
+            if self.ready.contains_key(url)
+                || self.pending.contains_key(url)
+                || self.retries.get(url).is_some_and(|until| now < *until)
+            {
                 continue;
             }
             let cancel = Arc::new(AtomicBool::new(false));
@@ -248,7 +267,7 @@ impl Artwork {
             let online = online.clone();
             let job = cx.background_spawn(async move {
                 let active = || online.allowed() && !cancel.load(Ordering::Acquire);
-                let result = fetch(&source, &url, side, active, online.server(&source.0)).map(|image| {
+                let result = fetch_image(&source, &url, side, active, online.server(&source.0), false).map(|image| {
                     image.map(|image| {
                         let colors = if side == COVER { measure(&image) } else { None };
                         (image, colors)
@@ -263,7 +282,20 @@ impl Artwork {
                     let Some((required, cancel)) = art.pending.remove(&url) else { return };
                     if !cancel.load(Ordering::Acquire) && online.allowed() && api::selected_source(cx) == Some(source) {
                         match result {
-                            Err(delay) => art.retry_after = Instant::now().checked_add(delay),
+                            Err(failure) => {
+                                if let Some(delay) = art.retry(&url, side, failure, Instant::now()) {
+                                    cx.spawn(async move |this, cx| {
+                                        cx.background_executor().timer(delay).await;
+                                        let _ = this.update(cx, |main, cx| {
+                                            main.source.artwork.settled = false;
+                                            if main.source.active {
+                                                main.center.update(cx, |_, cx| cx.notify());
+                                            }
+                                        });
+                                    })
+                                    .detach();
+                                }
+                            }
                             // A row became a heading during the download. Decode
                             // the cached original at the new size on the next pass.
                             Ok(Some(_)) if side < required => {}
@@ -293,8 +325,31 @@ impl Artwork {
         self.settled = self.pending.is_empty();
     }
 
+    fn retry(&mut self, url: &ArtworkUrl, side: u32, failure: Failure, now: Instant) -> Option<Duration> {
+        let delay = match failure {
+            Failure::Transient => Duration::from_secs(2),
+            Failure::Throttled(delay) => delay,
+        };
+        let Some(until) = now.checked_add(delay) else {
+            self.ready.insert(url.clone(), (side, None));
+            return None;
+        };
+        if matches!(failure, Failure::Throttled(_)) {
+            self.retry_after = self.retry_after.max(Some(until));
+        }
+        if self.retries.insert(url.clone(), until).is_some() {
+            self.ready.insert(url.clone(), (side, None));
+            // A second 429 still pauses requests for other covers.
+            if matches!(failure, Failure::Transient) {
+                return None;
+            }
+        }
+        Some(delay)
+    }
+
     fn reconcile<'a>(&mut self, wanted: impl Iterator<Item = &'a ArtworkUrl> + Clone, heading: Option<&ArtworkUrl>) {
         let urls: HashSet<_> = wanted.clone().collect();
+        self.retries.retain(|url, _| urls.contains(url));
         let grid = self.grid;
         for (url, (required, cancel)) in &mut self.pending {
             if urls.contains(url) {
@@ -327,6 +382,21 @@ impl Artwork {
     }
 }
 
+#[derive(Debug)]
+enum Failure {
+    Transient,
+    Throttled(Duration),
+}
+
+// Popup and queue callers make a single attempt and handle server delays.
+fn single_attempt(result: Result<Option<Arc<RenderImage>>, Failure>) -> Result<Option<Arc<RenderImage>>, Duration> {
+    match result {
+        Ok(image) => Ok(image),
+        Err(Failure::Transient) => Ok(None),
+        Err(Failure::Throttled(delay)) => Err(delay),
+    }
+}
+
 pub(crate) fn fetch(
     source: &api::SourceId,
     url: &ArtworkUrl,
@@ -334,7 +404,7 @@ pub(crate) fn fetch(
     active: impl Fn() -> bool,
     server: Option<&plugin_http::PrivateServer>,
 ) -> Result<Option<Arc<RenderImage>>, Duration> {
-    fetch_image(source, url, side, active, server, false)
+    single_attempt(fetch_image(source, url, side, active, server, false))
 }
 
 pub(crate) fn fetch_queue(
@@ -343,7 +413,11 @@ pub(crate) fn fetch_queue(
     active: impl Fn() -> bool,
     server: Option<&plugin_http::PrivateServer>,
 ) -> Result<Option<Arc<RenderImage>>, Duration> {
-    fetch_image(source, url, COVER, active, server, true)
+    let result = fetch_image(source, url, COVER, &active, server, true);
+    if matches!(result, Err(Failure::Transient)) && active() {
+        return single_attempt(fetch_image(source, url, COVER, active, server, true));
+    }
+    single_attempt(result)
 }
 
 fn queue_allowed(registry: &Registry, source: &api::SourceId, host: &str, session: u64) -> bool {
@@ -362,7 +436,7 @@ fn fetch_image(
     active: impl Fn() -> bool,
     server: Option<&plugin_http::PrivateServer>,
     queued: bool,
-) -> Result<Option<Arc<RenderImage>>, Duration> {
+) -> Result<Option<Arc<RenderImage>>, Failure> {
     let Some(dir) = honeyamp_core::paths::data_dir().filter(|_| active()) else { return Ok(None) };
     let Ok(registry) = Registry::open(&dir.join("plugins.sqlite")) else { return Ok(None) };
     let Ok(host) = plugin_http::domain(url.as_str()) else { return Ok(None) };
@@ -387,11 +461,12 @@ fn fetch_image(
     {
         return Ok(allowed().then_some(image));
     }
-    let Ok((response, retry, lifetime)) =
-        plugin_http::fetch_media(url.as_str(), &host, MAX_BYTES, Duration::from_secs(5), allowed, server)
-    else {
-        return Ok(None);
-    };
+    let (response, retry, lifetime) =
+        match plugin_http::fetch_media(url.as_str(), &host, MAX_BYTES, Duration::from_secs(5), allowed, server) {
+            Ok(response) => response,
+            Err(_) if !allowed() => return Ok(None),
+            Err(_) => return Err(Failure::Transient),
+        };
     let image = decode(&response, retry, side, allowed)?;
     if image.is_some()
         && let (Some(cache), Some(ttl)) = (&cache, lifetime)
@@ -407,9 +482,12 @@ fn decode(
     retry: Option<Duration>,
     side: u32,
     allowed: impl Fn() -> bool,
-) -> Result<Option<Arc<RenderImage>>, Duration> {
+) -> Result<Option<Arc<RenderImage>>, Failure> {
     if response.status == 429 {
-        return Err(retry.unwrap_or(Duration::from_secs(60)).max(Duration::from_secs(1)));
+        return Err(Failure::Throttled(retry.unwrap_or(Duration::from_secs(60)).max(Duration::from_secs(1))));
+    }
+    if matches!(response.status, 408 | 500 | 502..=504) {
+        return Err(Failure::Transient);
     }
     if response.status != 200 || response.body.len() > MAX_BYTES || !allowed() {
         return Ok(None);
@@ -421,6 +499,38 @@ fn decode(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expanded_album_and_visible_tiles_lead_after_paging() {
+        let order: Vec<_> = tile_order(36..68, 40..64, Some(59)).collect();
+        assert_eq!(order[0], 59);
+        assert!(order[..24].iter().all(|i| (40..64).contains(i)));
+        assert_eq!(&order[24..], &[36, 37, 38, 39, 64, 65, 66, 67]);
+        assert_eq!(order.into_iter().collect::<HashSet<_>>().len(), 32);
+        assert!(tile_order(0..4, 0..0, None).eq(0..4));
+        assert!(tile_order(6..8, 8..24, Some(9)).eq(6..8));
+    }
+
+    #[test]
+    fn artwork_retries_once_per_view_and_honors_the_longest_server_delay() {
+        let mut art = Artwork::default();
+        let url: ArtworkUrl = serde_json::from_str(r#""https://art.example.org/a""#).unwrap();
+        let now = Instant::now();
+        let wait = art.retry(&url, COVER, Failure::Transient, now).unwrap();
+        assert_eq!(art.retries[&url], now + wait);
+        assert!(art.retry_after.is_none() && art.ready.is_empty());
+        art.reconcile([&url].into_iter(), None);
+        assert!(art.retry(&url, COVER, Failure::Transient, now + wait).is_none());
+        assert!(art.ready.contains_key(&url));
+        art.reconcile(std::iter::empty(), None);
+        assert!(art.retries.is_empty() && art.ready.is_empty());
+
+        let delay = Duration::from_secs(60);
+        assert_eq!(art.retry(&url, COVER, Failure::Throttled(delay), now), Some(delay));
+        let other: ArtworkUrl = serde_json::from_str(r#""https://art.example.org/b""#).unwrap();
+        art.retry(&other, COVER, Failure::Throttled(wait), now);
+        assert_eq!(art.retry_after, Some(now + delay));
+    }
 
     #[test]
     fn queued_art_requires_live_grants_even_when_the_browser_is_elsewhere() {
@@ -462,7 +572,9 @@ mod tests {
         let svg = HttpResponse { status: 200, body: b"<svg/>".to_vec() };
         assert!(decode(&svg, None, 96, || true).unwrap().is_none());
         let delay = Duration::from_secs(100);
-        assert_eq!(decode(&response(429), Some(delay), 96, || true).err(), Some(delay));
+        assert!(decode(&response(404), None, 96, || true).unwrap().is_none());
+        assert!(matches!(decode(&response(503), None, 96, || true), Err(Failure::Transient)));
+        assert_eq!(single_attempt(decode(&response(429), Some(delay), 96, || true)).err(), Some(delay));
     }
 
     #[test]

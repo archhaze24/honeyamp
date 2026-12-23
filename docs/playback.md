@@ -143,7 +143,7 @@ that were waiting for the folder, enable sync again with that same folder.
 
 The seek bar shows the track's waveform: its loudness from start to end as a row of bars, the played part lit, so you
 can see the quiet intro and the loud chorus. Click or drag on it to seek. The waveform is computed in the background
-when a track starts and kept in the cache. `,w` switches it off and on; without it the bar is a plain row of dots.
+when a track starts and kept in the cache. `,w` switches it off and on. When the waveform is off or unavailable, a solid bar shows progress. Hover over the bar to preview the time, then click or drag to seek.
 
 The small spectrum in the player bar follows the music; `,v` (`toggle-spectrum`) switches it off and on. Each bar
 follows its band against the band's own loudness of the last few seconds, so quiet passages move as much as loud

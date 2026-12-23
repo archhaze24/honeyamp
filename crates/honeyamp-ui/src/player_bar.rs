@@ -80,6 +80,8 @@ pub struct PlayerTrack {
 /// What the user asked for in the player bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PlayerBarEvent {
+    /// End control of the external playback device.
+    StopExternal,
     /// Open the full-screen lyrics.
     ShowScreen,
     /// Reveal the current track in its album.
@@ -140,6 +142,7 @@ pub struct PlayerBar {
     play_glow: Rc<transport::PlayGlow>,
     meter_bounds: Option<Rc<Cell<Option<Bounds<Pixels>>>>>,
     spectrum_enabled: bool,
+    external: bool,
     /// Whether the last frame had room for the spectrum.
     spectrum_shown: bool,
     like: Option<bool>,
@@ -274,6 +277,15 @@ impl EventEmitter<PlayerBarEvent> for PlayerBar {}
 impl EventEmitter<PlayerBarLink> for PlayerBar {}
 
 impl PlayerBar {
+    /// External devices provide transport but own their audio output and playback modes.
+    pub fn set_external(&mut self, external: bool, cx: &mut Context<Self>) {
+        if self.external != external {
+            self.external = external;
+            self.cancel_pointer(cx);
+            cx.notify();
+        }
+    }
+
     /// Full text of the track shown by the bar.
     pub fn track(&self) -> Option<&PlayerTrack> {
         self.track.as_ref()
@@ -317,6 +329,7 @@ impl PlayerBar {
             play_glow: Rc::default(),
             meter_bounds: None,
             spectrum_enabled: true,
+            external: false,
             spectrum_shown: false,
             like: None,
             format_shown: false,
@@ -510,7 +523,7 @@ impl PlayerBar {
         self.muted.target() > 0.0
     }
 
-    /// Shows the loudness of the track in the seek bar, or a plain row of dots.
+    /// Shows the loudness of the track in the seek bar, or a solid progress bar.
     pub fn set_waveform_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.waveform.update(cx, |waveform, cx| waveform.set_shape_enabled(enabled, cx));
     }
@@ -929,63 +942,87 @@ impl PlayerBar {
                 ),
             );
         }
-        if !self.muted.done(now) || (show_slider && !self.volume.level.done(now)) {
-            crate::debug::animate(window, cx, "volume");
-        }
-        let mute = self.muted.value(now);
-        let speaker = crate::controls::button_surface("mute", palette.white(0.0), palette.white(0.1), window, cx)
-            .size(px(28.0))
-            .rounded(px(radius::ROW))
-            .flex()
-            .items_center()
-            .justify_center()
-            .tooltip({
-                let bar = entity.clone();
-                move |_, cx| {
-                    Tooltip::observing(&bar, |bar| if bar.muted() { tr("ui-unmute") } else { tr("ui-mute") }.into(), cx)
-                }
-            })
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ToggleMute)))
-            .child(speaker_icon(mute, palette.text_2));
-        let mut volume_control = div().flex().flex_none().items_center().gap(px(1.0)).ml(px(-6.0));
-        // Reserve room before revealing the buttons so the seek bar and
-        // background task stay usable at the minimum window width.
-        let modes_room = span(width, 460.0, 520.0);
-        if modes_room > 0.0 {
-            volume_control = volume_control.child(
-                div()
-                    .w(px(58.0 * modes_room))
-                    .opacity(span(width, 520.0, 550.0))
-                    .when(width > 520.0, |row| row.child(self.modes.row(now, &palette, window, cx))),
-            );
-        }
-        volume_control = volume_control.child(speaker);
-        if show_slider {
-            let (volume, filled, empty) = (self.volume.level.value(now), palette.text, palette.white(0.2));
-            let slider = canvas(
-                |bounds, window, _| pointer::hitbox(bounds, window),
-                move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
-                    // A 4 px line in a taller area that is easier to hit.
-                    let line = Bounds {
-                        origin: gpui::point(bounds.origin.x, bounds.origin.y + (bounds.size.height - px(4.0)) / 2.0),
-                        size: gpui::size(bounds.size.width, px(4.0)),
-                    };
-                    window.paint_quad(fill(line, empty).corner_radii(px(2.0)));
-                    let mut played = line;
-                    played.size.width = line.size.width * volume;
-                    window.paint_quad(fill(played, filled).corner_radii(px(2.0)));
-                    pointer::track(&hitbox, window, move |pointer, _, cx| {
-                        entity.update(cx, |this, cx| this.volume_pointer(pointer, cx));
-                    });
-                },
-            )
-            .w(px(59.0 * slider_room - 1.0))
-            .h(px(20.0));
-            volume_control =
-                volume_control.child(div().cursor_pointer().opacity((1.0 - 0.6 * mute) * slider_alpha).child(slider));
+        let output = if self.external {
+            div()
+                .id("stop-external")
+                .size(px(30.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(move |s| s.bg(palette.white(0.1)))
+                .tooltip(|_, cx| Tooltip::view(tr("command-stop"), cx))
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::StopExternal)))
+                .child(icon(Icon::Close, 16., palette.text_2))
+                .into_any_element()
         } else {
-            volume_control = volume_control.pr(px(59.0 * slider_room));
-        }
+            if !self.muted.done(now) || (show_slider && !self.volume.level.done(now)) {
+                crate::debug::animate(window, cx, "volume");
+            }
+            let mute = self.muted.value(now);
+            let speaker = crate::controls::button_surface("mute", palette.white(0.0), palette.white(0.1), window, cx)
+                .size(px(28.0))
+                .rounded(px(radius::ROW))
+                .flex()
+                .items_center()
+                .justify_center()
+                .tooltip({
+                    let bar = entity.clone();
+                    move |_, cx| {
+                        Tooltip::observing(
+                            &bar,
+                            |bar| if bar.muted() { tr("ui-unmute") } else { tr("ui-mute") }.into(),
+                            cx,
+                        )
+                    }
+                })
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ToggleMute)))
+                .child(speaker_icon(mute, palette.text_2));
+            let mut volume_control = div().flex().flex_none().items_center().gap(px(1.0)).ml(px(-6.0));
+            // Reserve room before revealing the buttons so the seek bar and
+            // background task stay usable at the minimum window width.
+            let modes_room = span(width, 460.0, 520.0);
+            if modes_room > 0.0 {
+                volume_control = volume_control.child(
+                    div()
+                        .w(px(58.0 * modes_room))
+                        .opacity(span(width, 520.0, 550.0))
+                        .when(width > 520.0, |row| row.child(self.modes.row(now, &palette, window, cx))),
+                );
+            }
+            volume_control = volume_control.child(speaker);
+            if show_slider {
+                let (volume, filled, empty) = (self.volume.level.value(now), palette.text, palette.white(0.2));
+                let slider = canvas(
+                    |bounds, window, _| pointer::hitbox(bounds, window),
+                    move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
+                        // A 4 px line in a taller area that is easier to hit.
+                        let line = Bounds {
+                            origin: gpui::point(
+                                bounds.origin.x,
+                                bounds.origin.y + (bounds.size.height - px(4.0)) / 2.0,
+                            ),
+                            size: gpui::size(bounds.size.width, px(4.0)),
+                        };
+                        window.paint_quad(fill(line, empty).corner_radii(px(2.0)));
+                        let mut played = line;
+                        played.size.width = line.size.width * volume;
+                        window.paint_quad(fill(played, filled).corner_radii(px(2.0)));
+                        pointer::track(&hitbox, window, move |pointer, _, cx| {
+                            entity.update(cx, |this, cx| this.volume_pointer(pointer, cx));
+                        });
+                    },
+                )
+                .w(px(59.0 * slider_room - 1.0))
+                .h(px(20.0));
+                volume_control = volume_control
+                    .child(div().cursor_pointer().opacity((1.0 - 0.6 * mute) * slider_alpha).child(slider));
+            } else {
+                volume_control = volume_control.pr(px(59.0 * slider_room));
+            }
+            volume_control.into_any_element()
+        };
 
         div()
             .w(bounds.size.width)
@@ -999,7 +1036,7 @@ impl PlayerBar {
             .child(now_playing)
             .child(transport.ml(px(18.0)))
             .child(seek)
-            .child(aux.child(volume_control))
+            .child(aux.child(output))
             .into_any_element()
     }
 }

@@ -235,14 +235,14 @@ pub struct Waveform {
     // ticks can arrive until the requested range has been read.
     seeking: Option<(f32, std::time::Instant)>,
     seekable: bool,
-    /// Whether the bars follow the peaks; off, the seek bar is a row of dots.
+    /// Whether the bars follow the peaks; off, the seek bar is a solid bar.
     shape: bool,
 }
 
 impl EventEmitter<WaveformEvent> for Waveform {}
 
 impl Waveform {
-    /// A seek bar without peaks: a row of dots until they arrive.
+    /// A seek bar without peaks: a solid bar until they arrive.
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self::empty()
@@ -264,7 +264,11 @@ impl Waveform {
         }
     }
 
-    /// With no track or no duration the dots are just a placeholder.
+    fn plain(&self) -> bool {
+        !self.shape || self.peaks.is_empty()
+    }
+
+    /// With no track or no duration the bar is just a placeholder.
     pub fn set_seekable(&mut self, seekable: bool, cx: &mut Context<Self>) {
         if self.seekable != seekable {
             self.seekable = seekable;
@@ -277,8 +281,8 @@ impl Waveform {
 
     /// Sets the loudness of the track over its length: levels from 0 (its quiet end)
     /// to 1 (its loud end) on a perceptual scale fitted to the track (see the module's
-    /// introduction). The bars grow to it, or shrink back to dots when there is none (a
-    /// new track until it is known).
+    /// introduction). The bars grow to it, or give way to a progress bar for a
+    /// new track until its peaks arrive.
     pub fn set_peaks(&mut self, peaks: Arc<[f32]>, cx: &mut Context<Self>) {
         if !Arc::ptr_eq(&self.peaks, &peaks) && *self.peaks != *peaks {
             self.heights = peaks.iter().map(|level| bar_height(if level.is_finite() { *level } else { 0.0 })).collect();
@@ -288,7 +292,7 @@ impl Waveform {
         }
     }
 
-    /// Shows the loudness of the track (`true`, the default), or a plain row of dots
+    /// Shows the loudness of the track (`true`, the default), or a solid progress bar
     /// that seeks all the same. The peaks are kept either way.
     pub fn set_shape_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
         if self.shape != enabled {
@@ -420,7 +424,19 @@ impl Waveform {
         if self.bars.iter().any(|bar| !bar.done(now)) || (count > 0 && self.preview.animating(now, progress)) {
             crate::debug::animate(window, cx, "waveform");
         }
-        let bars: Rc<[f32]> = self.bars.iter().map(|bar| bar.value(now)).collect();
+        let plain = self.plain();
+        let accent = if plain && Theme::global(cx).tint_enabled() {
+            Theme::global(cx).tint().map_or(palette.accent, |colors| {
+                if colors.primary.chroma() < 0.1 && colors.secondary.chroma() > colors.primary.chroma() {
+                    crate::tint::Palette::tinted(crate::tint::CoverColors::single(colors.secondary)).accent
+                } else {
+                    palette.accent
+                }
+            })
+        } else {
+            palette.accent
+        };
+        let bars: Rc<[f32]> = if plain { Rc::from([]) } else { self.bars.iter().map(|bar| bar.value(now)).collect() };
         let strength = self.preview.strength.value(now);
         let destination = (strength > 0.0).then_some(self.preview.at);
         let entity: Entity<Self> = cx.entity();
@@ -438,6 +454,33 @@ impl Waveform {
                 // One layer for all the bars: the scene orders them as one shape instead
                 // of placing each of hundreds of quads among the rest, every frame.
                 window.paint_layer(|window| {
+                    if plain {
+                        let width = f32::from(bounds.size.width);
+                        let thickness = 40.0_f32.min(height);
+                        let mut segment = |fraction: f32, color: gpui::Background| {
+                            let w = width * fraction;
+                            if w > 0.0 {
+                                let origin = bounds.origin + point(px(0.), px((height - thickness) / 2.));
+                                window.paint_quad(
+                                    fill(Bounds::new(origin, size(px(w), px(thickness))), color)
+                                        .corner_radii(px(9.0_f32.min(thickness.min(w) / 2.))),
+                                );
+                            }
+                        };
+                        segment(1., mix(palette.white(0.10), accent, 0.06).into());
+                        segment(
+                            progress,
+                            gpui::linear_gradient(
+                                95.,
+                                gpui::linear_color_stop(mix(accent, palette.glass_dense, 0.32), 0.),
+                                gpui::linear_color_stop(accent, 1.),
+                            ),
+                        );
+                        if let Some(at) = destination {
+                            segment(at, palette.white(0.16 * strength).into());
+                        }
+                        return;
+                    }
                     for (index, share) in bars.iter().enumerate() {
                         let bar_height = (share * height).max(BAR);
                         let x = index as f32 / count.max(1) as f32;
@@ -591,7 +634,7 @@ mod tests {
     }
 
     #[test]
-    fn placeholder_dots_do_not_preview_or_commit_a_seek() {
+    fn placeholder_does_not_preview_or_commit_a_seek() {
         let mut waveform = Waveform::empty();
         assert_eq!(waveform.handle_pointer(Pointer::Move { inside: true, at: 0.1 }), None);
         assert_eq!(waveform.handle_pointer(Pointer::Down(0.7)), None);

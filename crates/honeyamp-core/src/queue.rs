@@ -363,6 +363,10 @@ impl Default for Queue {
 }
 
 impl Queue {
+    pub(crate) fn for_device() -> Self {
+        Self { next_entry: 1 << 63, ..Self::new() }
+    }
+
     /// An empty queue with a randomly seeded generator for shuffling.
     pub fn new() -> Queue {
         Queue::with_rng(fastrand::Rng::new())

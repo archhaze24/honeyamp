@@ -669,6 +669,7 @@ pub struct AlbumGrid {
     liked_collection: bool,
     model: Model,
     portraits: bool,
+    album_queue_actions: bool,
     cursor_enabled: bool,
     page_viewport: Option<Bounds<Pixels>>,
     page_morph: bool,
@@ -798,6 +799,7 @@ impl AlbumGrid {
         Self {
             model: Model::new(albums),
             portraits: false,
+            album_queue_actions: true,
             loading: Default::default(),
             cursor_enabled: true,
             page_viewport: None,
@@ -1232,6 +1234,14 @@ impl AlbumGrid {
     /// The track named by a pointer action.
     pub fn menu_track(&self, album: AlbumKey, track: usize) -> Option<&AlbumTrack> {
         self.model.panels.iter().filter_map(Panel::album_body).find(|body| body.key == album)?.details.tracks.get(track)
+    }
+
+    /// Shows Play Next and Queue only for sources that can enqueue an entire album.
+    pub fn set_album_queue_actions(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.album_queue_actions != enabled {
+            self.album_queue_actions = enabled;
+            cx.notify();
+        }
     }
 
     /// Marks the playing album, and the tile of the group it belongs to in a view of
@@ -2565,7 +2575,7 @@ impl AlbumGrid {
                     .style(ButtonStyle::Primary)
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Play(key)))),
             );
-            if geometry.all_actions {
+            if geometry.all_actions && self.album_queue_actions {
                 actions = actions
                     .child(
                         Button::new(("next", id_base), tr("ui-play-next-short"))

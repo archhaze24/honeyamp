@@ -339,6 +339,26 @@ pub struct QueueTrack {
 }
 
 impl QueueView {
+    /// Apply the regular grouping rules to a device queue without changing the saved queue.
+    pub fn for_device(
+        tracks: Vec<Arc<crate::net::playback::Remote>>,
+        current: usize,
+        playlist: Option<String>,
+    ) -> Self {
+        use crate::queue::Selection;
+        if current >= tracks.len() {
+            return Self::default();
+        }
+        let tracks = tracks.into_iter().map(|t| t.queued());
+        let selection = match playlist {
+            Some(name) => vec![Selection::Playlist(name, tracks.map(|track| (None, track)).collect())],
+            None => tracks.map(Selection::Track).collect(),
+        };
+        let mut queue = Queue::for_device();
+        queue.apply_selection(selection, None);
+        Self::new(&queue, &Catalog::new(Arc::default()), Some(current))
+    }
+
     /// Find a saved row in the playing insertion, including across a Play Next
     /// split. Another queued copy can have exactly the same saved row IDs.
     pub fn current_playlist_entry(&self, origin: crate::queue::PlaylistOrigin) -> Option<EntryId> {

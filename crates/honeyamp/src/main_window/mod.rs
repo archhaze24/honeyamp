@@ -37,6 +37,8 @@
 
 mod about;
 mod details;
+mod external_playback;
+mod external_queue;
 pub(crate) mod feedback;
 mod gesture;
 mod history_sync;
@@ -316,6 +318,8 @@ pub struct MainWindow {
     palette_return: Option<gpui::FocusHandle>,
     /// The track shown as playing: its album, its place and its title.
     shown_track: Option<(AlbumKey, usize, SharedString)>,
+    external_playback: Option<external_playback::Display>,
+    external_time: Option<crate::backend::QueueTime>,
     /// The track shown when the lyrics last came, as `shown_track` names it.
     lyrics_track: Option<(AlbumKey, usize, SharedString)>,
     /// Shows that the track has no lyrics after a moment; replaced by new lyrics.
@@ -498,6 +502,9 @@ impl MainWindow {
         .detach();
         shell.update(cx, |shell, cx| shell.connect_cover(&player_bar, &screen, cx));
         cx.subscribe(&queue, |_, _, movement: &honeyamp_ui::queue::QueueMove, cx| {
+            if crate::api::external::snapshot(cx).is_some() {
+                return;
+            }
             player::with(cx, |player, _| player.move_queue(movement));
         })
         .detach();
@@ -506,6 +513,9 @@ impl MainWindow {
         })
         .detach();
         cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
+            if this.external_queue_event(event, cx) {
+                return;
+            }
             let action = match *event {
                 QueueEvent::Like(entry, row) => {
                     this.toggle_stream_like(Some((entry, row)), cx);
@@ -657,6 +667,8 @@ impl MainWindow {
             feedback_timer: None,
             palette_return: None,
             shown_track: None,
+            external_playback: None,
+            external_time: None,
             lyrics_track: None,
             lyrics_note_timer: None,
             lyrics_instrumental: false,
@@ -1041,6 +1053,7 @@ impl MainWindow {
             PlayerBarEvent::Shuffle => Command::Shuffle(None),
             PlayerBarEvent::Repeat => Command::Repeat(None),
             PlayerBarEvent::PlayPause => Command::PlayPause,
+            PlayerBarEvent::StopExternal => Command::Stop,
             PlayerBarEvent::Previous => Command::Previous,
             PlayerBarEvent::Next => Command::Next,
             PlayerBarEvent::Seek(seconds) => Command::Seek(Change::To((f64::from(seconds) * 1000.0) as i64)),
@@ -1090,6 +1103,9 @@ impl MainWindow {
         // Acting on an existing selection is intentional, even off screen.
         // Toggling a mark still targets the cursor and needs a visible item.
         let marking = matches!(command, Command::Visual | Command::VisualRange);
+        if area == Area::Queue && Self::external_queue_unavailable(&command, cx) {
+            return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+        }
         if area == Area::Grid
             && screen == BrowseScreen::Library
             && matches!(self.key_context(window, cx), KeyContext::Grid | KeyContext::Album)
@@ -1206,7 +1222,7 @@ impl MainWindow {
             && (self.source.active || playlists::playing_origin(cx).is_none())
             && let Some(target @ LinkTarget::Source(..)) = player::with(cx, |p, cx| p.playing_target(Facet::Album, cx))
         {
-            let track = (command == Command::GotoPlayingTrack)
+            let track = (command == Command::GotoPlayingTrack && crate::api::external::snapshot(cx).is_none())
                 .then(|| {
                     player::with(cx, |p, _| {
                         let state = p.snapshot()?.state;
@@ -1694,6 +1710,9 @@ impl MainWindow {
     }
 
     fn apply_visual(&mut self, placement: Option<Placement>, cx: &mut Context<Self>) -> Outcome {
+        if placement.is_some() && crate::api::external::snapshot(cx).is_some() {
+            return Err(DispatchError::NotHere(honeyamp_i18n::tr("external-stop-first")));
+        }
         let grid = self.grid.read(cx);
         let count = grid.visual_count().ok_or(DispatchError::NothingSelected)?;
         let picks = grid
@@ -1778,6 +1797,7 @@ impl MainWindow {
                 Some(Pick::AlbumTrack { album, track })
             }
             Area::Grid => self.cursor_pick(cx),
+            Area::Queue if crate::api::external::snapshot(cx).is_some() => None,
             Area::Queue => {
                 let (entry, track) = self.queue.read(cx).cursor()?;
                 Some(match track {
@@ -1850,7 +1870,9 @@ impl MainWindow {
         };
         self.player_bar.update(cx, |bar, cx| bar.set_modes(shuffle, repeat, cx));
         self.update_history_card(&watched.history_sync, cx);
-        self.queue.update(cx, |queue, cx| queue.set_reorder(watched.shuffle == honeyamp_core::queue::Shuffle::Off, cx));
+        let reorder =
+            watched.shuffle == honeyamp_core::queue::Shuffle::Off && crate::api::external::snapshot(cx).is_none();
+        self.queue.update(cx, |queue, cx| queue.set_reorder(reorder, cx));
         if let Some(text) = self.feedback.observe(watched, Instant::now()) {
             self.show_feedback(text, cx);
         }
@@ -3743,6 +3765,7 @@ impl MainWindow {
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_external_playback(cx);
         #[cfg(target_os = "macos")]
         {
             let notch = crate::platform::macos::chrome::notch(window);
@@ -3868,7 +3891,6 @@ impl Render for MainWindow {
                 |content| content.child(self.zoom_gestures(cx)),
             )
             .child(self.shell.clone())
-            .children(crate::panels::transport(window, cx))
             .children(playing_details)
             .children(share)
             .children(toast)

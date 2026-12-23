@@ -227,6 +227,7 @@ struct Undo {
 
 struct Core {
     external_session: Option<u64>,
+    external_lyrics: Option<honeyamp_library::TrackKey>,
     config: Config,
     config_file: Option<PathBuf>,
     file_preferences: bool,
@@ -395,26 +396,27 @@ fn arrange_tab(
     Arc::new(albums)
 }
 
-fn starts_playback(request: &Request) -> bool {
+fn local_transport(request: &Request) -> bool {
     use Command::*;
-    matches!(
-        request,
-        Request::Command(Play | PlayPause | Next | Previous | NextAlbum | PreviousAlbum | Undo)
-            | Request::Counted(Play | PlayPause | Next | Previous | NextAlbum | PreviousAlbum | Undo, _)
-            | Request::Play(_)
-            | Request::PlayTracks(_)
-            | Request::PlayFromLine(_)
-            | Request::JumpTo(_)
-            | Request::ResumeLibrary(_)
-            | Request::Playlist(_, _, None)
-            | Request::SavedPlaylist(_, _, _, None)
-            | Request::LibraryPlaylist(_, _, _, _, None)
-            | Request::SourceTracks(_, _, _, _, None)
-            | Request::Stream(_, None)
-            | Request::Selection(_, None)
-            | Request::LibrarySelection(_, _, None)
-            | Request::SelectionAtFiles(_, None)
-    )
+    match request {
+        Request::Command(command) | Request::Counted(command, _) => matches!(
+            command,
+            Play | PlayPause
+                | Pause
+                | Stop
+                | Next
+                | Previous
+                | NextAlbum
+                | PreviousAlbum
+                | Undo
+                | Seek(_)
+                | SeekLine(_)
+                | Repeat(_)
+                | Shuffle(_)
+        ),
+        Request::ResumeLibrary(_) => true,
+        _ => false,
+    }
 }
 
 impl Core {
@@ -498,6 +500,7 @@ impl Core {
             view,
             last_played: HashMap::new(),
             external_session: None,
+            external_lyrics: None,
             engine_active: false,
             listening: None,
             carried: None,
@@ -1215,11 +1218,32 @@ impl Core {
         }
     }
 
+    fn publish_external_lyrics(&mut self, track: honeyamp_library::TrackKey) {
+        let Some(session) = self.external_session else { return };
+        let mut fetching = false;
+        let mut lyrics = None;
+        if self.gate.as_ref().is_some_and(Gate::lyrics_allowed)
+            && let Some(online) = self.online_lyrics.as_mut()
+        {
+            fetching = online.is_asking(&track);
+            if let Some(cached) = online.cached(&track) {
+                let offset = self.data.lyric_offset(&track.to_string());
+                lyrics =
+                    CurrentLyrics::online(EntryId(session), track, &cached.found, offset, None, self.ui.lyrics_sync)
+                        .map(Arc::new);
+            }
+        }
+        self.send(Update::ExternalLyrics(track, lyrics, fetching));
+    }
+
     /// LRCLIB answered for a track: the lyrics shown change when it is the one playing.
     fn lyrics_fetched(&mut self, done: &LyricsDone) {
         let Some(online) = self.online_lyrics.as_mut() else { return };
         if let Some(text) = online.done(done) {
             self.notice(text);
+        }
+        if self.external_lyrics == Some(done.track) {
+            self.publish_external_lyrics(done.track);
         }
         self.state_dirty = true;
         if done.synced.is_some() {
@@ -2050,15 +2074,36 @@ impl Core {
     // Requests.
 
     fn request(&mut self, request: Request) {
+        let edits_queue = matches!(
+            &request,
+            Request::Play(_)
+                | Request::PlayTracks(_)
+                | Request::Playlist(..)
+                | Request::SavedPlaylist(..)
+                | Request::LibraryPlaylist(..)
+                | Request::SourceTracks(..)
+                | Request::Stream(..)
+                | Request::PlayFromLine(_)
+                | Request::JumpTo(_)
+                | Request::Selection(..)
+                | Request::LibrarySelection(..)
+                | Request::SelectionAtFiles(..)
+                | Request::Enqueue(..)
+                | Request::Remove(_)
+                | Request::MoveQueue { .. }
+                | Request::Command(Command::QueueRandomAlbum | Command::QueueClear)
+                | Request::Counted(Command::QueueRandomAlbum | Command::QueueClear, _)
+        );
         // This also covers late stream resolutions and playlist lookups.
-        if self.external_session.is_some() && starts_playback(&request) {
+        if self.external_session.is_some() && (edits_queue || local_transport(&request)) {
             self.error(tr("external-stop-first").into());
             return;
         }
         // A late radio reply must not publish a new state that triggers another
         // lookup. Entry IDs change even when a replacement ends in the same song.
         if let Request::ContinueLibrary { provider, digest, tail, tracks } = &request
-            && (provider.is_empty()
+            && (self.external_session.is_some()
+                || provider.is_empty()
                 || self.playing_library != *provider
                 || match tracks.first().and_then(|t| t.queue_context.as_ref()) {
                     Some(group) => self
@@ -2097,27 +2142,7 @@ impl Core {
             other => other,
         };
         let previous_library = self.playing_library.clone();
-        let undo = matches!(
-            &request,
-            Request::Play(_)
-                | Request::PlayTracks(_)
-                | Request::Playlist(..)
-                | Request::SavedPlaylist(..)
-                | Request::LibraryPlaylist(..)
-                | Request::SourceTracks(..)
-                | Request::Stream(..)
-                | Request::PlayFromLine(_)
-                | Request::JumpTo(_)
-                | Request::Selection(..)
-                | Request::LibrarySelection(..)
-                | Request::SelectionAtFiles(..)
-                | Request::Enqueue(..)
-                | Request::Remove(_)
-                | Request::MoveQueue { .. }
-                | Request::Command(Command::QueueRandomAlbum | Command::QueueClear)
-                | Request::Counted(Command::QueueRandomAlbum | Command::QueueClear, _)
-        )
-        .then(|| self.before_edit());
+        let undo = edits_queue.then(|| self.before_edit());
         let generation = self.start_generation;
         self.state_dirty = true;
         // Only the volume keeps saying that it paused the track: anything else the listener
@@ -2136,9 +2161,23 @@ impl Core {
         match request {
             Request::ExternalSession(session) => {
                 self.external_session = session;
+                self.external_lyrics = None;
                 if session.is_some() {
                     self.paused_at_zero_volume = false;
                     self.command(Command::Pause, 1);
+                }
+            }
+            Request::ExternalLyrics { track, artist, title, album, duration_ms } => {
+                if self.external_session.is_some() {
+                    self.external_lyrics = Some(track);
+                    if let Some(online) = self.online_lyrics.as_mut() {
+                        online.want(
+                            track,
+                            || LyricsQuery::from_display(&artist, &title, &album, duration_ms),
+                            Urgency::Now,
+                        );
+                    }
+                    self.publish_external_lyrics(track);
                 }
             }
             Request::Command(command) => self.command(command, 1),

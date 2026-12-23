@@ -77,8 +77,11 @@ fn external_session_pauses_the_queue_until_explicit_resume() {
     h.player.send(Request::ResumeLibrary(None));
     h.player.send(Request::Counted(Command::Next, 2));
     h.player.send(Request::Command(Command::Play));
-    h.wait("refused local playback", |h| {
-        h.events[errors..].iter().filter(|e| matches!(e, PlayerEvent::Error(_))).count() >= 4
+    h.player.send(Request::Enqueue(Target::Album(h.album("Blue Harbor")), Placement::End));
+    h.player.send(Request::Command(Command::QueueClear));
+    h.player.send(Request::Command(Command::Shuffle(Some(Shuffle::Tracks))));
+    h.wait("refused local playback and edits", |h| {
+        h.events[errors..].iter().filter(|e| matches!(e, PlayerEvent::Error(_))).count() >= 7
     });
     h.player.send(Request::ExternalSession(None));
     h.wait("released", |h| h.state.external_session.is_none());

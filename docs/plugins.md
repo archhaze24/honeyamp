@@ -330,6 +330,12 @@ Honeyamp grants control on a later `action.tick` with
 Wait for `play` or `play_item` to start a paused device. Idle ticks omit `external_control`.
 Honeyamp pauses the local player and routes playback buttons and media keys to the service.
 
+When `context.external_artwork` is true, the `external` report can include an HTTPS
+`artwork_url` from an approved host, source IDs `album_id` and `artist_id` for navigation,
+and up to 20 tracks in `upcoming`. Each track needs `id`, `title`, `artist`, `album` and
+`duration_ms`. Its `artwork_url` is optional. Send the current track separately in
+`external`. The queue panel shows it above the upcoming tracks.
+
 To play selections from a music source, declare `honeyamp.music-source` 1.3 or later.
 In `describe`, call `honeyamp_plugin_sdk::source::external_service(params, &mut descriptor, "device")`
 with your service action ID. Omit `targets` on that service. Mark playable tracks with `"play":true`
@@ -338,8 +344,13 @@ Set `"open":true` and omit `play` for albums and playlists. Return their playabl
 so the listener can choose Play in the expanded grid. Choosing Play starts the service
 if needed. After `acquired`, the next tick can include
 `{"external_control":{"command":"play_item","kind":"track","id":"track:42"}}` in `context`.
-Use the source's item ID to play a track, album or playlist. Handle `queue_item`
-to append a track. Play next is unavailable for external players.
+Playing a closed tile sends its `kind` (`album` or `playlist`) and `id`.
+Play in an expanded album sends the first playable track. Each playable row can carry its own
+`event_context`, for example `album_42_3` for the fourth track of album 42.
+Choose your own format and read it back from `context.external_control.event_context`.
+Without a context, `play_item` can include `following`, up to 99 more track IDs
+in playback order. After `acquired`, handle `{"command":"queue_item","kind":"track","id":"track:42"}`
+to append a track without starting playback. Play next is unavailable for external players.
 
 Handle `play`, `pause`, `next`, `previous` and `seek` through the same field.
 For `seek`, read the absolute position from `context.external_control.position_ms`.

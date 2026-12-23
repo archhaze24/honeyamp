@@ -406,6 +406,7 @@ impl Harness {
             Update::Position { entry, position } => self.position = Some((entry, position)),
             Update::View(view) => self.view = Some(view),
             Update::Lyrics(lyrics) => self.lyrics = lyrics,
+            Update::ExternalLyrics(..) => {}
             Update::Waveform(_) => self.waveforms += 1,
             Update::Search(response) => self.search = Some(response),
             Update::Filter(filter) => self.filter = Some(filter),

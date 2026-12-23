@@ -582,6 +582,7 @@ impl Render for TrayPanel {
                 PlayerBarEvent::Shuffle => post(Command::Shuffle(None), cx),
                 PlayerBarEvent::Repeat => post(Command::Repeat(None), cx),
                 PlayerBarEvent::PlayPause => post(Command::PlayPause, cx),
+                PlayerBarEvent::StopExternal => post(Command::Stop, cx),
                 PlayerBarEvent::Previous => post(Command::Previous, cx),
                 PlayerBarEvent::Next => post(Command::Next, cx),
                 PlayerBarEvent::Seek(_)

@@ -205,6 +205,22 @@ struct Saved {
 }
 
 impl Browser {
+    pub(super) fn cached_art(
+        &self,
+        source: &api::SourceId,
+        state: &api::external::Snapshot,
+    ) -> Option<Arc<gpui::RenderImage>> {
+        if self.selected.as_ref() != Some(source) {
+            return None;
+        }
+        let loc = self.current.as_ref()?;
+        loc.page
+            .items
+            .iter()
+            .filter(|item| Some(&item.id) == state.album_id.as_ref() || Some(&item.id) == state.id.as_ref())
+            .find_map(|item| self.artwork.cover(item.artwork.as_ref()?).map(|p| p.image.clone()))
+    }
+
     pub(super) fn can_go_back(&self) -> bool {
         self.return_source.is_some() || !self.history.is_empty()
     }
@@ -848,7 +864,7 @@ impl MainWindow {
                 Some(Command::PlayNext) => Some(Placement::Next),
                 _ => None,
             };
-            if api::external_item(source, Kind::Track, id, placement, cx) {
+            if api::external_item(source, Kind::Track, id, None, placement, cx) {
                 return;
             }
         }

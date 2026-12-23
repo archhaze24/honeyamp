@@ -46,7 +46,7 @@ pub(super) struct View {
     pub fields: Vec<Entity<honeyamp_ui::text_input::TextInput>>,
     pub sections: Vec<(Range<usize>, Entity<AlbumGrid>)>,
     nearby_tracks: Vec<AlbumKey>,
-    visible: Range<usize>,
+    pub(super) visible: Range<usize>,
     seen: HashSet<String>,
     panel_seen: HashSet<String>,
     playlists: Option<Playlists>,
@@ -524,6 +524,11 @@ impl Location {
             section.start += offset;
         }
         self.page.sections.extend(page.sections);
+        for link in page.links {
+            if self.page.links.len() < 8 && !self.page.links.iter().any(|old| old.id == link.id) {
+                self.page.links.push(link);
+            }
+        }
         self.page.action_labels.extend(page.action_labels);
         self.page.items.extend(page.items);
     }
@@ -670,8 +675,28 @@ impl MainWindow {
         let Some(loc) = &s.current else { return };
         let count = loc.page.items.len();
         let metrics = source_metrics(self.grid.read(cx).metrics(), &loc.page);
+        let device = s.descriptor.as_ref().is_some_and(|d| d.external_service.is_some());
+        let active = crate::api::external::provider(cx)
+            .filter(|(id, _)| Some(*id) == s.selected.as_ref())
+            .and_then(|_| crate::api::external::snapshot(cx));
+        let playing = active.and_then(|state| {
+            let id = state.album_id.as_ref()?;
+            loc.page.items.iter().position(|item| item.id == *id).map(|i| AlbumKey(i as u64))
+        });
+        let panel_track = loc.native.panel.as_ref().map(|(key, panel)| {
+            (*key, active.and_then(|state| panel.items.iter().position(|row| Some(&row.id) == state.id.as_ref())))
+        });
         for grid in loc.native.grid.iter().chain(loc.native.sections.iter().map(|(_, grid)| grid)) {
-            grid.update(cx, |g, cx| g.set_loading(&s.loading, cx));
+            grid.update(cx, |g, cx| {
+                g.set_loading(&s.loading, cx);
+                g.set_album_queue_actions(!device, cx);
+                if device {
+                    g.set_playing(playing, None, cx);
+                    if let Some((key, index)) = panel_track {
+                        g.set_playing_track(key, index, cx);
+                    }
+                }
+            });
             if loc.native.sections.is_empty() && grid.read(cx).metrics() != metrics {
                 grid.update(cx, |g, cx| g.set_metrics(metrics, cx));
             }
@@ -743,11 +768,17 @@ impl MainWindow {
             loc.cursor + 5 >= count || bottom >= count.saturating_sub(5) as f32 * artwork::ROW_HEIGHT
         };
         let data_saver = app::state(cx).config.network.data_saver;
+        let more_shelves = !data_saver
+            && !loc.page.sections.is_empty()
+            && loc.page.sections.len() < 8
+            && matches!(&loc.request, Request::Browse {tab,..} if s.descriptor.as_ref().and_then(|d| d.roles.get("home")) == Some(tab));
         if !s.busy
             && !s.resolving
             && s.retry.is_none()
             && let Some(next) = loc.panel_page(data_saver, cx).or_else(|| {
-                (near_end || s.position.is_some() || loc.eager_rows(data_saver)).then(|| loc.next()).flatten()
+                (near_end || more_shelves || s.position.is_some() || loc.eager_rows(data_saver))
+                    .then(|| loc.next())
+                    .flatten()
             })
         {
             let generation = s.generation;
@@ -878,12 +909,6 @@ impl MainWindow {
 
     pub(super) fn play_source_list(&mut self, range: Range<usize>, index: usize, cx: &mut Context<Self>) {
         let Some(loc) = &mut self.source.current else { return };
-        if let Some(source) = &self.source.selected
-            && let Some(item) = loc.page.items.get(index)
-            && api::external_item(source, item.kind, &item.id, None, cx)
-        {
-            return;
-        }
         let list = loc.queue_list(self.source.listened.session, index);
         if let (Some(list), Some(source)) = (&list, &self.source.selected)
             && let Some(entry) =
@@ -893,7 +918,8 @@ impl MainWindow {
             api::jump_playlist(entry, cx);
             return;
         }
-        if loc.page.sections.is_empty()
+        if !self.source.descriptor.as_ref().is_some_and(|d| d.external_service.is_some())
+            && loc.page.sections.is_empty()
             && loc.page.queue_ids.is_empty()
             && let Some(next) = loc.next()
         {
@@ -915,14 +941,9 @@ impl MainWindow {
             Command::PlayNext => Some(Placement::Next),
             _ => None,
         };
-        let selection = if cmd == Command::PlayAlbum {
-            self.source.current.as_ref().and_then(|loc| loc.page.items.get(key.0 as usize)).unwrap_or(item)
-        } else {
-            item
-        };
-        if cmd != Command::AddToPlaylist
+        if placement.is_some()
             && let Some(source) = &self.source.selected
-            && api::external_item(source, selection.kind, &selection.id, placement, cx)
+            && api::external_item(source, item.kind, &item.id, item.event_context.as_deref(), placement, cx)
         {
             return;
         }
@@ -971,6 +992,32 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) {
         use honeyamp_core::store::PlaylistTrack;
+        if placement.is_none()
+            && cmd != Command::AddToPlaylist
+            && self.source.descriptor.as_ref().is_some_and(|d| d.external_service.is_some())
+            && let Some(source) = self.source.selected.clone()
+            && let Some((item, _)) = rows.get(start)
+        {
+            let item = item.clone();
+            let selection = api::external::Selection {
+                source: source.clone(),
+                rows: rows.into_iter().map(|(row, _)| row).collect(),
+                index: start,
+                context,
+                collection: list.and_then(|l| l.collection),
+            };
+            api::external_selection(
+                &source,
+                item.kind,
+                &item.id,
+                item.event_context.as_deref(),
+                None,
+                Some(selection),
+                cx,
+            );
+            self.source.show_loading(None, false, cx);
+            return;
+        }
         let (mut rows, occurrences): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
         let list = list.filter(|_| placement.is_none()).map(Arc::new);
         let Some(id) = self.source.selected.clone() else { return };

@@ -666,6 +666,18 @@ pub(crate) fn dispatch_with_activation(
 }
 
 fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>, steps: u32, cx: &mut App) -> Outcome {
+    // Reject local edits before showing a success toast. Source actions can
+    // still ask the device to append a track through its own service.
+    if crate::api::external::snapshot(cx).is_some()
+        && matches!(
+            action,
+            Action::Enqueue(..)
+                | Action::Remove(_)
+                | Action::Command(Command::QueueRandomAlbum | Command::QueueClear | Command::Undo)
+        )
+    {
+        return Err(DispatchError::NotHere(honeyamp_i18n::tr("external-stop-first")));
+    }
     if let Action::Command(command) = &action {
         let streaming = crate::api::active_library(cx).is_some();
         if (streaming && local_library_command(command.name())) || (!streaming && *command == Command::Sync) {

@@ -414,6 +414,9 @@ impl Worker {
             if spec.input {
                 self.input_context(&mut context);
             }
+            if spec.external {
+                context["external_artwork"] = true.into();
+            }
             self.external.context(&mut context);
             self.panel.context(&mut context);
             let start = Instant::now();
@@ -472,7 +475,7 @@ pub(super) fn select_item(
     source: &super::SourceId,
     action: &str,
     kind: honeyamp_plugins::source::Kind,
-    id: &str,
+    (id, context, following): (&str, Option<&str>, Vec<String>),
     queue: bool,
     cx: &mut App,
 ) -> Result<(), String> {
@@ -495,7 +498,7 @@ pub(super) fn select_item(
         .get(&key)
         .filter(|r| r.digest == source.1 && !r.stop.cancelled())
         .ok_or("External player unavailable.")?;
-    run.controls.lock().expect("external controls").select(kind, id, queue)
+    run.controls.lock().expect("external controls").select(kind, id, context, queue, following)
 }
 
 pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mut App) -> Result<(), String> {
@@ -526,7 +529,13 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     let focused = actions.focused.clone();
     let changes = directory.changes.revisions.clone();
     let mut worker = Worker {
-        external: super::external::start(chip, stop.clone(), cx),
+        external: super::external::start(
+            chip,
+            (id.to_owned(), spec.digest),
+            spec.plugin_name.clone(),
+            stop.clone(),
+            cx,
+        ),
         panel: crate::panels::Worker::new(chip, stop.clone(), &spec.plugin_name, cx),
         input: input::Session::default(),
         stop: stop.clone(),
