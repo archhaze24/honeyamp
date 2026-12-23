@@ -1109,6 +1109,7 @@ impl MainWindow {
                     | Command::Like
                     | Command::ContextMenu
                     | Command::CopyFile
+                    | Command::Download
                     | Command::CopyOriginal
                     | Command::OpenFolder
                     | Command::Activate
@@ -1156,6 +1157,7 @@ impl MainWindow {
                 | Command::QueueMoveDown => return self.apply_queue_range(command, cx),
                 Command::OpenFolder
                 | Command::CopyFile
+                | Command::Download
                 | Command::CopyOriginal
                 | Command::CopySelection
                 | Command::Like => {
@@ -1186,6 +1188,7 @@ impl MainWindow {
                 Command::QueueAdd => return self.apply_visual(Some(Placement::End), cx),
                 Command::OpenFolder
                 | Command::CopyFile
+                | Command::Download
                 | Command::CopyOriginal
                 | Command::CopySelection
                 | Command::PlayFromLine => {
@@ -1413,8 +1416,8 @@ impl MainWindow {
                 let pick = self.navigation_pick(area, cx).ok_or(DispatchError::NothingSelected)?;
                 return dispatch::open_folder(pick, cx);
             }
-            Command::CopyFile | Command::CopyOriginal => {
-                self.copy_file_at_cursor(area, command == Command::CopyOriginal, window, cx)
+            Command::CopyFile | Command::CopyOriginal | Command::Download => {
+                self.file_at_cursor(area, command, window, cx)
             }
             Command::ContextMenu => self.open_cursor_menu(area, window, cx),
             Command::ShowPlayingDetails => {
@@ -2717,6 +2720,7 @@ impl MainWindow {
                                 | Command::LikePlaying
                                 | Command::ContextMenu
                                 | Command::CopyFile
+                                | Command::Download
                                 | Command::CopyOriginal
                                 | Command::CopySelection
                                 | Command::OpenFolder
@@ -3280,6 +3284,8 @@ impl MainWindow {
                 palette.hide_unavailable(|cmd| self.source_shortcut_allowed(context, cmd, cx));
             }
             palette.service_keys(self.source_shortcuts(context, cx), cx);
+        } else if !self.source_shortcut_allowed(context, &Command::Download, cx) {
+            palette.hide_download();
         }
         self.palette = palette;
         self.command_open = true;
@@ -4016,6 +4022,7 @@ fn grid_cursor_action(command: &Command) -> bool {
             | Command::Open
             | Command::OpenFolder
             | Command::CopyFile
+            | Command::Download
             | Command::CopyOriginal
             | Command::CopySelection
             | Command::PlayAlbum

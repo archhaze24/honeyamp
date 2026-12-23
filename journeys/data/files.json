@@ -172,10 +172,10 @@
       "id": "D09",
       "box": [1280, 0, 452, 358],
       "title": "Copy an audio file",
-      "trigger": "The user copies a local track as a file.",
-      "state": "Local track or lyrics match.",
+      "trigger": "Copy a track from the library, catalog, search or queue.",
+      "state": "Local file or a service with MP3 export.",
       "response": "The player shows progress and adds missing art and lyrics when possible.",
-      "check": "If preparation fails, the player copies the original.",
+      "check": "Local copies can fall back to the original. A failed download never publishes a partial file.",
       "keys": "⌘/Ctrl+Shift+C",
       "commands": [
         "copy-file"
@@ -200,11 +200,11 @@
       "id": "D11",
       "box": [1280, 540, 452, 358],
       "title": "Create a ZIP archive",
-      "trigger": "The user chooses ZIP in an album or artist menu.",
-      "state": "Album or artist.",
-      "response": "A progress message gives way to confirmation that the archive of original files is ready.",
+      "trigger": "Choose Copy as ZIP or press ⌘/Ctrl+Shift+C.",
+      "state": "Album, local artist or service playlist.",
+      "response": "The archive contains local originals or tagged MP3s from the service.",
       "check": "Esc cancels preparation. What happens when a release is unavailable? How does the player handle symbolic links?",
-      "keys": "Esc to cancel",
+      "keys": "⌘/Ctrl+Shift+C, Esc to cancel",
       "commands": [
         "copy-file"
       ],
@@ -229,6 +229,20 @@
       "clips": [
         "files-copy.gif"
       ]
+    },
+    {
+      "id": "D22",
+      "box": [1280, 1080, 452, 358],
+      "color": "4",
+      "title": "Download to the library",
+      "trigger": "Select a track, album or playlist and press ⌘/Ctrl+Shift+D.",
+      "state": "Service with MP3 export.",
+      "response": "Choose a folder if prompted. The player groups tracks by artist and release, then rescans.",
+      "check": "Esc keeps completed files. Existing files are never overwritten.",
+      "keys": "⌘/Ctrl+Shift+D",
+      "commands": ["download"],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music",
+      "see": ["service"]
     },
     {
       "id": "files-folder",
@@ -573,6 +587,15 @@
       "fromSide": "right",
       "toSide": "left",
       "label": "Done",
+      "color": "4"
+    },
+    {
+      "id": "e-D11-D22",
+      "fromNode": "D11",
+      "toNode": "D22",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Save instead",
       "color": "4"
     },
     {

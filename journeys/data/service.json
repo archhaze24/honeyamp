@@ -69,7 +69,7 @@
       "title": "Switch tabs",
       "trigger": "The user clicks a tab or presses gt or gT.",
       "state": "Service home.",
-      "response": "The highlight slides to the label and the content fades in. Selection wraps at either end.",
+      "response": "The highlight slides to the label. Cached rows stay fully visible. Selection wraps at either end.",
       "check": "Returning restores the query and position while the page is still current.",
       "keys": "gt · gT",
       "commands": [
@@ -78,7 +78,7 @@
         "view"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1191",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1216",
       "clips": [
         "svc-tabs.gif"
       ],
@@ -97,7 +97,7 @@
         "view"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/shortcuts.rs#L48",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/shortcuts.rs#L109",
       "clips": [
         "svc-shortcut.gif"
       ],
@@ -143,14 +143,14 @@
       "title": "Refresh the collection",
       "trigger": "The user types `:sync` and presses Enter.",
       "state": "Service page.",
-      "response": "The palette closes and the player requests the collection.",
+      "response": "The player refreshes the collection without fading the page again.",
       "check": "Errors appear in notifications. A response after a source switch cannot update the new service.",
       "keys": ":sync",
       "commands": [
         "sync"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L656",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L677",
       "clips": [
         "svc-sync.gif"
       ],
@@ -199,7 +199,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L140"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L141"
     },
     {
       "id": "U06",
@@ -215,7 +215,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2699"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2730"
     },
     {
       "id": "U62",
@@ -232,7 +232,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3011",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3015",
       "see": [
         "library"
       ],
@@ -261,7 +261,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L985",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L991",
       "clips": [
         "svc-sections.gif"
       ],
@@ -324,7 +324,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L713",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L719",
       "clips": [
         "svc-album.gif"
       ],
@@ -345,7 +345,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L817",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L823",
       "see": [
         "playback"
       ],
@@ -390,7 +390,7 @@
       "check": "Sections without a link have no such action.",
       "keys": "Shift+A",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L131",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L132",
       "clips": [
         "svc-show-all.gif"
       ],
@@ -413,7 +413,7 @@
         "top"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1615",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1636",
       "clips": [
         "svc-rows.gif",
         "svc-page.gif"
@@ -432,7 +432,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L549",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L570",
       "clips": [
         "svc-wheel.gif"
       ],
@@ -447,7 +447,7 @@
       "response": "If another page exists, new rows fade in over 180 ms. Existing rows stay visible.",
       "check": "The list ends when no pages remain. Grids and sections use separate layouts.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L449",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L450",
       "clips": [
         "svc-pagination.gif"
       ],
@@ -473,7 +473,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1510",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1535",
       "clips": [
         "svc-menu.gif"
       ],
@@ -493,7 +493,7 @@
         "add-to-playlist"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1615",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1636",
       "see": [
         "playlists"
       ],
@@ -538,7 +538,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1366",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1391",
       "see": [
         "playback"
       ],
@@ -561,7 +561,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1615",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1636",
       "clips": [
         "svc-related.gif"
       ],
@@ -582,7 +582,7 @@
         "close"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1318",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1343",
       "clips": [
         "svc-track.gif",
         "svc-artist.gif"
@@ -641,7 +641,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L291",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L292",
       "clips": [
         "svc-track-focus.gif"
       ],
@@ -659,7 +659,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L390",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L391",
       "clips": [
         "svc-track-focus.gif",
         "svc-artist-hover.gif"
@@ -681,7 +681,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L237",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L238",
       "clips": [
         "svc-artist.gif"
       ],
@@ -701,7 +701,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L237",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L238",
       "see": [
         "queue"
       ],
@@ -743,7 +743,7 @@
         "play-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L219",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L220",
       "see": [
         "queue"
       ],
@@ -766,7 +766,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L291",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L292",
       "see": [
         "queue"
       ],
@@ -789,7 +789,7 @@
         "like"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L423",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L424",
       "clips": [
         "svc-title-like.gif"
       ],
@@ -810,7 +810,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L237",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L238",
       "see": [
         "playback"
       ],
@@ -1053,7 +1053,7 @@
       "response": "The player shows the first page for the same query in the new category.",
       "check": "The player discards later pages from the previous category.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L237",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L238",
       "clips": [
         "svc-categories.gif"
       ],
@@ -1113,7 +1113,7 @@
       "response": "Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.",
       "check": "Try bjork for Björk and tkrf for Ёлка in saved tracks. The catalog receives the original query. An exact album match moves its group up.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L422",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L425",
       "clips": [
         "svc-popup.gif"
       ],
@@ -1133,7 +1133,7 @@
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L422",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L425",
       "see": [
         "settings"
       ],
@@ -1195,7 +1195,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L663",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L678",
       "see": [
         "playback"
       ],
@@ -1218,7 +1218,7 @@
         "play-from-line"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L125",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L128",
       "clips": [
         "svc-popup-alt.gif"
       ],
@@ -1238,7 +1238,7 @@
         "open-in-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L588",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L602",
       "clips": [
         "svc-popup-link.gif"
       ],
@@ -1259,7 +1259,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L83",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L84",
       "see": [
         "queue"
       ],
@@ -1283,7 +1283,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1858",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1893",
       "see": [
         "yandex"
       ],

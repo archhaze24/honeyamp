@@ -140,13 +140,13 @@ Library scans, tags, archives, caches and listening history.
 
 `⌘/Ctrl+Shift+C`
 
-**Start** Local track or lyrics match.
+**Start** Local file or a service with MP3 export.
 
-**Event** The user copies a local track as a file.
+**Event** Copy a track from the library, catalog, search or queue.
 
 **Response** The player shows progress and adds missing art and lyrics when possible.
 
-**Check** If preparation fails, the player copies the original.
+**Check** Local copies can fall back to the original. A failed download never publishes a partial file.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [copy-file](commands.md#copy-file)
 
@@ -170,13 +170,13 @@ Library scans, tags, archives, caches and listening history.
 
 **Create a ZIP archive**
 
-`Esc to cancel`
+`⌘/Ctrl+Shift+C, Esc to cancel`
 
-**Start** Album or artist.
+**Start** Album, local artist or service playlist.
 
-**Event** The user chooses ZIP in an album or artist menu.
+**Event** Choose Copy as ZIP or press ⌘/Ctrl+Shift+C.
 
-**Response** A progress message gives way to confirmation that the archive of original files is ready.
+**Response** The archive contains local originals or tagged MP3s from the service.
 
 **Check** Esc cancels preparation. What happens when a release is unavailable? How does the player handle symbolic links?
 
@@ -352,3 +352,19 @@ Library scans, tags, archives, caches and listening history.
 **Check** The player rejects incompatible formats and newer versions. Merging the same copy again creates no duplicates.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [merge-data](commands.md#merge-data)
+
+### D22
+
+**Download to the library**
+
+`⌘/Ctrl+Shift+D`
+
+**Start** Service with MP3 export.
+
+**Event** Select a track, album or playlist and press ⌘/Ctrl+Shift+D.
+
+**Response** Choose a folder if prompted. The player groups tracks by artist and release, then rescans.
+
+**Check** Esc keeps completed files. Existing files are never overwritten.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [download](commands.md#download) · [Music services](service.md)

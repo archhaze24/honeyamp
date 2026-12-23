@@ -526,16 +526,16 @@ impl LyricsScreen {
         let title =
             track.as_ref().map_or(SharedString::new_static(tr("ui-nothing-playing")), |track| track.title.clone());
         self.title.set(crate::format::label(title), |a, b| a == b, clock);
-        self.artist.set(text(|track| &track.artist), |a, b| a == b, clock);
-        self.album.set(text(|track| &track.album), |a, b| a == b, clock);
+        self.artist.set(text(|track| &track.artist), |a, b| !reset || a == b, clock);
+        self.album.set(text(|track| &track.album), |a, b| !reset || a == b, clock);
         if let Some(track) = track.as_ref().filter(|track| !track.format.is_empty()) {
             self.format_text = track.format.to_uppercase().into();
             self.format_label.set(self.format_text.clone(), clock);
         }
         let artists = track.as_ref().map(|track| parts_or(&track.artists, &track.artist)).unwrap_or_default();
         let album = track.as_ref().map(|track| parts_or(&track.album_parts, &track.album)).unwrap_or_default();
-        self.artist_links.set(artists, |a, b| same_text(a, b), clock);
-        self.album_links.set(album, |a, b| same_text(a, b), clock);
+        self.artist_links.set(artists, |a, b| !reset || same_text(a, b), clock);
+        self.album_links.set(album, |a, b| !reset || same_text(a, b), clock);
         if self.link_cursor.is_some() {
             if reset {
                 self.link_cursor = Some(0);

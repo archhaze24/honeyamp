@@ -415,6 +415,7 @@ impl Platform {
         let fullscreen = (self != Self::Mac).then_some((Context::Global, "<F11>", "toggle-fullscreen"));
         let original = if self == Self::Mac { "<D-C-S-c>" } else { "<C-A-S-c>" };
         let (copy, copy_file) = if self == Self::Mac { ("<D-c>", "<D-S-c>") } else { ("<C-c>", "<C-S-c>") };
+        let download = if self == Self::Mac { "<D-S-d>" } else { "<C-S-d>" };
         let folder = if self == Self::Mac { "<D-S-o>" } else { "<C-S-o>" };
         let picks = RESULT_PICKS
             .iter()
@@ -447,6 +448,7 @@ impl Platform {
                 (Context::Search, folder, "open-folder"),
                 (Context::Global, copy, "copy-selection"),
                 (Context::Global, copy_file, "copy-file"),
+                (Context::Global, download, "download"),
                 (Context::Global, original, "copy-original"),
                 (Context::Global, "M", "context-menu"),
                 (Context::Global, "<S-F10>", "context-menu"),
@@ -455,6 +457,7 @@ impl Platform {
                 (Context::Global, if self == Self::Mac { "<D-z>" } else { "<C-z>" }, "undo"),
                 (Context::Search, copy, "copy-selection"),
                 (Context::Search, copy_file, "copy-file"),
+                (Context::Search, download, "download"),
             ])
             .chain(picks)
     }
@@ -933,6 +936,7 @@ mod tests {
         for context in [Context::Grid, Context::Album, Context::Queue, Context::Search] {
             assert_eq!(command(context, "<D-c>"), "copy-selection");
             assert_eq!(command(context, "<D-S-c>"), "copy-file");
+            assert_eq!(command(context, "<D-S-d>"), "download");
             assert_eq!(command(context, "<D-S-o>"), "open-folder");
             if context != Context::Search {
                 assert_eq!(command(context, "o"), "open-folder");
@@ -987,6 +991,7 @@ mod tests {
             for context in [Context::Grid, Context::Album, Context::Queue, Context::Search] {
                 check(context, "<C-c>", Command::CopySelection);
                 check(context, "<C-S-c>", Command::CopyFile);
+                check(context, "<C-S-d>", Command::Download);
                 check(context, "<C-S-o>", Command::OpenFolder);
                 assert_eq!(map.lookup(context, &keys("<A-S-c>")), KeyMatch::None);
                 assert_eq!(map.lookup(context, &keys("<D-S-c>")), KeyMatch::None);

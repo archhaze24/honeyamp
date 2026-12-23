@@ -32,11 +32,11 @@ Source switching, browsing, searching, streaming and recovering from failures.
 
 **Event** The user clicks a tab or presses gt or gT.
 
-**Response** The highlight slides to the label and the content fades in. Selection wraps at either end.
+**Response** The highlight slides to the label. Cached rows stay fully visible. Selection wraps at either end.
 
 **Check** Returning restores the query and position while the page is still current.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1191) · [next-view](commands.md#next-view) · [previous-view](commands.md#previous-view) · [view](commands.md#view) · [Route 12](routes.md#route-12)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1216) · [next-view](commands.md#next-view) · [previous-view](commands.md#previous-view) · [view](commands.md#view) · [Route 12](routes.md#route-12)
 
 - Demo · [The highlight follows the selected service tab](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-tabs.gif)
 
@@ -54,7 +54,7 @@ Source switching, browsing, searching, streaming and recovering from failures.
 
 **Check** Shortcuts follow the roles set by the service, even after tabs move or change language. Invalid numbers show a hint.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/shortcuts.rs#L48) · [view](commands.md#view)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/shortcuts.rs#L109) · [view](commands.md#view)
 
 - Demo · [Pressing g shows shortcut hints and pressing a opens Albums](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-shortcut.gif)
 
@@ -90,7 +90,7 @@ Motion without a recording · Tab moves
 
 **Check** For a track without an album, gp opens the track itself. Esc restores the previous source.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L140) · [goto-playing](commands.md#goto-playing) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L141) · [goto-playing](commands.md#goto-playing) · [Route 14](routes.md#route-14)
 
 ### U06
 
@@ -106,7 +106,7 @@ Motion without a recording · Tab moves
 
 **Check** Esc cancels the transition or returns to the previous library.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2699) · [goto-playing-track](commands.md#goto-playing-track) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2730) · [goto-playing-track](commands.md#goto-playing-track) · [Route 14](routes.md#route-14)
 
 ### U07
 
@@ -141,7 +141,7 @@ Motion without a recording · Tab moves
 
 **Check** Returning takes the grid column into account.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L985) · [move](commands.md#move)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L991) · [move](commands.md#move)
 
 - Demo · [The outline moves from the artist portrait to the list and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-sections.gif)
 
@@ -159,7 +159,7 @@ Motion without a recording · Tab moves
 
 **Check** Sections without a link have no such action.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L131)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L132)
 
 - Demo · [Shift+A shows every track in a section and Esc restores the results](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-show-all.gif)
 
@@ -177,7 +177,7 @@ Motion without a recording · Tab moves
 
 **Check** Loading more items keeps the same release open. Esc closes the panel.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L713) · [open](commands.md#open)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L719) · [open](commands.md#open)
 
 - Demo · [An album opens for track navigation and closes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-album.gif)
 
@@ -195,7 +195,7 @@ Motion without a recording · Tab moves
 
 **Check** A late response after a source switch cannot replace the queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L817) · [activate](commands.md#activate) · [open](commands.md#open) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L823) · [activate](commands.md#activate) · [open](commands.md#open) · [Playback and audio](playback.md)
 
 - Demo · [Playback starts in an expanded album panel in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-album-play.gif)
 
@@ -232,7 +232,7 @@ Motion without a recording · Tab moves
 
 **Check** The cursor stops at the last loaded row.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1615) · [bottom](commands.md#bottom) · [half-page](commands.md#half-page) · [move](commands.md#move) · [page](commands.md#page) · [top](commands.md#top)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1636) · [bottom](commands.md#bottom) · [half-page](commands.md#half-page) · [move](commands.md#move) · [page](commands.md#page) · [top](commands.md#top)
 
 - Demo · [The outline moves along the rows and reverses direction](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-rows.gif)
 - Demo · [Page Down and Page Up scroll the track list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-page.gif)
@@ -249,7 +249,7 @@ Motion without a recording · Tab moves
 
 **Check** If the focus outline scrolls out of view, the first action brings it back.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L549) · [scroll-to-cursor](commands.md#scroll-to-cursor)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L570) · [scroll-to-cursor](commands.md#scroll-to-cursor)
 
 - Demo · [Enter brings the focus outline back into view after scrolling](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-wheel.gif)
 
@@ -265,7 +265,7 @@ Motion without a recording · Tab moves
 
 **Check** The list ends when no pages remain. Grids and sections use separate layouts.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L449)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L450)
 
 - Demo · [End loads the next page at the bottom of the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-pagination.gif)
 
@@ -283,7 +283,7 @@ Motion without a recording · Tab moves
 
 **Check** Actions depend on the item. Esc closes the menu.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1510) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1535) · [context-menu](commands.md#context-menu)
 
 - Demo · [The item menu opens and the selection moves before cancellation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-menu.gif)
 
@@ -319,7 +319,7 @@ Motion without a recording · Tab moves
 
 **Check** ↓ or Esc returns focus to the list.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L291) · [close](commands.md#close) · [move](commands.md#move)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L292) · [close](commands.md#close) · [move](commands.md#move)
 
 - Demo · [Focus moves from the first row to the buttons, the artist and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track-focus.gif)
 
@@ -335,7 +335,7 @@ Motion without a recording · Tab moves
 
 **Check** ↓ returns focus to the buttons. Without an unambiguous link, the name stays plain text.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L390) · [move](commands.md#move)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L391) · [move](commands.md#move)
 
 - Demo · [Focus moves from the first row to the buttons, the artist and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track-focus.gif)
 - Demo · [The artist name and adjacent button respond to hover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist-hover.gif)
@@ -354,7 +354,7 @@ Motion without a recording · Tab moves
 
 **Check** The user cancels a delayed request. After the response arrives, the user presses ↑ on the first row and then a to queue the track itself.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L237) · [activate](commands.md#activate) · [open](commands.md#open)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L238) · [activate](commands.md#activate) · [open](commands.md#open)
 
 - Demo · [The artist link opens the artist page and Back restores the track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist.gif)
 
@@ -372,7 +372,7 @@ Motion without a recording · Tab moves
 
 **Check** With focus in the list, the player uses the selected row.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L219) · [play-next](commands.md#play-next) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L220) · [play-next](commands.md#play-next) · [Queue](queue.md)
 
 - Demo · [With header focus, i and a queue the third track even when another track comes first](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-title-queue.gif)
 
@@ -390,7 +390,7 @@ Motion without a recording · Tab moves
 
 **Check** If the first song on the release differs from the header track, does the player append the header track?
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L291) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L292) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
 
 - Demo · [With header focus, i and a queue the third track even when another track comes first](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-title-queue.gif)
 
@@ -408,7 +408,7 @@ Motion without a recording · Tab moves
 
 **Check** Disabling playlists removes this action.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1615) · [add-to-playlist](commands.md#add-to-playlist) · [Selections and playlists](playlists.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1636) · [add-to-playlist](commands.md#add-to-playlist) · [Selections and playlists](playlists.md)
 
 - Demo · [P opens the playlist picker for a track and Esc cancels the addition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-playlist-picker.gif)
 
@@ -426,7 +426,7 @@ Motion without a recording · Tab moves
 
 **Check** Back returns to the selected row.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1615) · [goto-cursor](commands.md#goto-cursor)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1636) · [goto-cursor](commands.md#goto-cursor)
 
 - Demo · [The gcr shortcut opens the selected item's artist and Esc returns to the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-related.gif)
 
@@ -444,7 +444,7 @@ Motion without a recording · Tab moves
 
 **Check** When navigation crosses sources, Back restores the original source.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1318) · [back](commands.md#back) · [close](commands.md#close)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1343) · [back](commands.md#back) · [close](commands.md#close)
 
 - Demo · [The list returns and the third track reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track.gif)
 - Demo · [The artist link opens the artist page and Back restores the track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-artist.gif)
@@ -635,7 +635,7 @@ Motion without a recording · Tab moves
 
 **Check** The player discards later pages from the previous category.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L237)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L238)
 
 - Demo · [The same query switches between track and album results](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-categories.gif)
 
@@ -687,7 +687,7 @@ Motion without a recording · Tab moves
 
 **Check** Try bjork for Björk and tkrf for Ёлка in saved tracks. The catalog receives the original query. An exact album match moves its group up.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L422)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L425)
 
 - Demo · [The selection moves through search results inside the player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup.gif)
 
@@ -742,7 +742,7 @@ Motion without a recording · Tab moves
 
 **Check** Enter on a playlist opens its page.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L663) · [activate](commands.md#activate) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L678) · [activate](commands.md#activate) · [Playback and audio](playback.md)
 
 - Demo · [Enter starts the selected track and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-play.gif)
 
@@ -760,7 +760,7 @@ Motion without a recording · Tab moves
 
 **Check** How does the action change when no link is available?
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L125) · [play-from-line](commands.md#play-from-line)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L128) · [play-from-line](commands.md#play-from-line)
 
 - Demo · [Alt+Enter opens the third track's page from search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-alt.gif)
 
@@ -778,7 +778,7 @@ Motion without a recording · Tab moves
 
 **Check** In the main window these keys select tabs.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L588) · [open-in-window](commands.md#open-in-window)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L602) · [open-in-window](commands.md#open-in-window)
 
 - Demo · [Alt+2 opens the artist page for a search result](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-link.gif)
 
@@ -796,7 +796,7 @@ Motion without a recording · Tab moves
 
 **Check** Available actions depend on the result type.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L83) · [play-next](commands.md#play-next) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L84) · [play-next](commands.md#play-next) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
 
 - Demo · [Shift+Enter appends the track to the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-queue.gif)
 - Demo · [Ctrl+Enter queues the selected track next](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-next.gif)
@@ -815,7 +815,7 @@ Motion without a recording · Tab moves
 
 **Check** Turning data saver off restores normal preloading.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L422) · [data-saver](commands.md#data-saver) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L425) · [data-saver](commands.md#data-saver) · [Settings](settings.md)
 
 - Demo · [The command palette turns on data saver](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-data-saver.gif)
 
@@ -919,7 +919,7 @@ Motion without a recording · Tab moves
 
 **Check** The retry button or Enter requests the page again or starts sign-in.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1858) · [activate](commands.md#activate) · [open](commands.md#open) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1893) · [activate](commands.md#activate) · [open](commands.md#open) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)
 
 - Demo · [A failed page load prompts a retry before another tab opens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-page-error.gif)
 
@@ -1045,7 +1045,7 @@ Motion without a recording · Tab moves
 
 **Check** An empty heart fades when focus leaves. The like must apply to the header track.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L423) · [like](commands.md#like)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L424) · [like](commands.md#like)
 
 - Demo · [The header heart responds to the mouse and keyboard](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-title-like.gif)
 
@@ -1063,7 +1063,7 @@ Motion without a recording · Tab moves
 
 **Check** Selecting the first row must leave the header track playing. Space pauses playback.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L237) · [activate](commands.md#activate) · [open](commands.md#open) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L238) · [activate](commands.md#activate) · [open](commands.md#open) · [Playback and audio](playback.md)
 
 - Demo · [Play in the header starts the third track while the first row is selected](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-title-play.gif)
 
@@ -1081,7 +1081,7 @@ Motion without a recording · Tab moves
 
 **Check** A rate limit at startup schedules one retry. Pause holds it. A second refusal pauses on the same track.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1366) · [activate](commands.md#activate) · [play-pause](commands.md#play-pause) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1391) · [activate](commands.md#activate) · [play-pause](commands.md#play-pause) · [Playback and audio](playback.md)
 
 - Demo · [A sample track starts, pauses and resumes in the player bar](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-playback.gif)
 
@@ -1099,7 +1099,7 @@ Motion without a recording · Tab moves
 
 **Check** After gb, do the source, tab and scroll position match the previous view? The local track must keep playing through both transitions without restarting.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3011) · [back](commands.md#back) · [goto-playing](commands.md#goto-playing) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3015) · [back](commands.md#back) · [goto-playing](commands.md#goto-playing) · [Library](library.md)
 
 - Demo · [The gp shortcut opens a local album and gb returns to the service](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-switch.gif)
 
@@ -1133,7 +1133,7 @@ Motion without a recording · Tab moves
 
 **Check** Both buttons disappear when no songs are playable.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L237) · [activate](commands.md#activate) · [open](commands.md#open) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L238) · [activate](commands.md#activate) · [open](commands.md#open) · [Queue](queue.md)
 
 - Demo · [Shuffle on the artist page changes the queue order](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-shuffle.gif)
 
@@ -1165,10 +1165,10 @@ Motion without a recording · Tab moves
 
 **Event** The user types `:sync` and presses Enter.
 
-**Response** The palette closes and the player requests the collection.
+**Response** The player refreshes the collection without fading the page again.
 
 **Check** Errors appear in notifications. A response after a source switch cannot update the new service.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L656) · [sync](commands.md#sync)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L677) · [sync](commands.md#sync)
 
 - Demo · [The :sync command refreshes the current service's collection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-sync.gif)

@@ -194,7 +194,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** The rest of the queue stays intact, including unmarked tracks. The u key restores the previously playing track.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1662) · [activate](commands.md#activate) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1665) · [activate](commands.md#activate) · [Playback and audio](playback.md)
 
 ### Q12
 
@@ -247,7 +247,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** Esc closes the menu. Clearing marks enables dragging.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L283) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L300) · [context-menu](commands.md#context-menu)
 
 ### Q15
 

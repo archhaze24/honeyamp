@@ -92,6 +92,7 @@ command-open-folder = Buka folder album atau lagu terpilih
 command-context-menu = Buka menu item di bawah kursor
 command-copy-original = Salin berkas audio asli tanpa menambahkan tag
 command-copy-file = Salin berkas lagu, ZIP album, atau ZIP artis ke papan klip
+command-download = Unduh lagu, album, atau daftar putar ke koleksi
 command-open-in-window = Buka hasil pencarian atau artis, tahun, genre, atau albumnya di jendela utama
 command-pick-result = Putar atau antrekan hasil pencarian menurut nomor baris di jendela pencarian
 command-close-window = Tutup jendela utama dan terus putar musik

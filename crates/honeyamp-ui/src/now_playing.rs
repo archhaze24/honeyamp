@@ -314,6 +314,15 @@ impl PanelFades {
     /// Shows `track`: a new track, or the same one brought up to date (its cover
     /// arrived), which then changes only what differs.
     pub fn show(&mut self, track: &PanelTrack, clock: &Clock) {
+        self.update(track, clock, false);
+    }
+
+    /// Keep visible text and its animation phase while the playing track gains tags or links.
+    pub fn refresh(&mut self, track: &PanelTrack, clock: &Clock) {
+        self.update(track, clock, true);
+    }
+
+    fn update(&mut self, track: &PanelTrack, clock: &Clock, refresh: bool) {
         let cover = PanelCover::of(track);
         let now = clock.now();
         let missing = cover.hero.is_none() && cover.full.is_none();
@@ -325,7 +334,7 @@ impl PanelFades {
         };
         set(&mut self.title, track.title.clone());
         let set_parts = |swap: &mut Option<Swap<Vec<MetaPart>>>, value: Vec<MetaPart>| match swap {
-            Some(swap) => swap.set(value, |a, b| crate::player_bar::same_text(a, b), clock),
+            Some(swap) => swap.set(value, |a, b| refresh || crate::player_bar::same_text(a, b), clock),
             None => *swap = Some(Swap::new(value)),
         };
         set_parts(&mut self.artists, track.artists.clone());
@@ -1143,6 +1152,31 @@ fn track_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_year_keeps_the_album_visible_in_every_frame() {
+        for reduced in [false, true] {
+            let mut clock = Clock::new();
+            clock.set_reduce_motion(reduced);
+            let mut track = PanelTrack::plain("Song", CoverColors::single(crate::tint::Rgb::hex(0x232323)));
+            track.album = vec![MetaPart::text("Night")];
+            let mut fades = PanelFades::new(&track);
+            let key = fades.frame(clock.now()).albums[0].key;
+            track.album[0].link = Some(42);
+            track.album.extend([MetaPart::text(" · "), MetaPart::text("2024")]);
+            fades.refresh(&track, &clock);
+            for frame in 0..30 {
+                let albums = fades.frame(clock.now().after(frame as f32 / 60.)).albums;
+                assert_eq!(albums.len(), 1);
+                assert_eq!((albums[0].key, albums[0].opacity), (key, 1.));
+                assert_eq!(albums[0].value[0].link, Some(42));
+                assert_eq!(albums[0].value[2].text, "2024");
+            }
+            track.album = vec![MetaPart::text("Morning")];
+            fades.show(&track, &clock);
+            assert_ne!(fades.frame(clock.now().after(1.)).albums[0].key, key);
+        }
+    }
 
     #[test]
     fn reversing_a_credit_fade_keeps_the_label_until_it_is_invisible() {

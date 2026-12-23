@@ -293,7 +293,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Enabling shuffle reorders only upcoming tracks. The :shuffle off command keeps the current song and restores list order. Previously heard songs below it may play again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1110) · [shuffle](commands.md#shuffle) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1112) · [shuffle](commands.md#shuffle) · [Queue](queue.md)
 
 - GIF · [The shuffle and repeat buttons cycle through modes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-modes.gif)
 

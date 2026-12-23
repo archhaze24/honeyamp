@@ -92,6 +92,7 @@ command-open-folder = Abrir a pasta do álbum ou da faixa selecionada
 command-context-menu = Abrir o menu do item sob o cursor
 command-copy-original = Copiar o arquivo de áudio original sem adicionar tags
 command-copy-file = Copiar para a área de transferência o arquivo da faixa ou um ZIP do álbum ou artista
+command-download = Baixar uma faixa, um álbum ou uma playlist para a biblioteca
 command-open-in-window = Abrir na janela principal o resultado ou seu artista, ano, gênero ou álbum
 command-pick-result = Tocar ou enfileirar um resultado pelo número da linha na janela de busca
 command-close-window = Fechar a janela principal e continuar tocando música

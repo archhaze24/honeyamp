@@ -694,6 +694,8 @@ pub enum Command {
     CopySelection,
     /// Copy a track file or an album or artist ZIP.
     CopyFile,
+    /// Download a streaming track, album or playlist to the library.
+    Download,
     /// Copy the selected track without changing its tags.
     CopyOriginal,
     /// Open the menu on the item at the keyboard cursor.
@@ -918,6 +920,7 @@ impl Command {
             Command::ShowPlayingDetails => "show-playing-details",
             Command::CopySelection => "copy-selection",
             Command::CopyFile => "copy-file",
+            Command::Download => "download",
             Command::CopyOriginal => "copy-original",
             Command::ContextMenu => "context-menu",
             Command::Visual => "visual",

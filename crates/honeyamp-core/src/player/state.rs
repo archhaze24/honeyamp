@@ -657,6 +657,8 @@ mod tests {
             collection: None,
             artist_id: None,
             album_id: None,
+            album_artist: None,
+            genre: None,
             bitrate_kbps: None,
             extension: "flac".into(),
         };

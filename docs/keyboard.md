@@ -261,7 +261,11 @@ The filter and command fields use the shortcut for text only.
 
 ## Copying music files
 
-Press ⌘⇧C on macOS or Ctrl+Shift+C on Windows and Linux, or right-click a track and choose **Copy audio file**.
+In [Yandex Music](library.md#yandex-music), select a track, album or playlist.
+Press ⌘⇧D on Mac or Ctrl+Shift+D on Windows and Linux to download it to your library.
+Use ⌘⇧C or Ctrl+Shift+C to copy an MP3 or ZIP instead.
+
+For local files, press ⌘⇧C on macOS or Ctrl+Shift+C on Windows and Linux, or right-click a track and choose **Copy audio file**.
 In search, close the menu before using the file shortcut. It acts on the highlighted result even when query
 text is selected. On a lyric line it copies the song’s audio file.
 For Opus, Ogg Vorbis, FLAC and MP3, honeyamp fills in missing artwork and lyrics in a temporary copy.

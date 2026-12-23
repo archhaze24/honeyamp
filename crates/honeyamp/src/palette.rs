@@ -213,6 +213,10 @@ impl Palette {
         self.chord.is_some()
     }
 
+    pub(crate) fn hide_download(&mut self) {
+        self.hidden_actions.push(Command::Download);
+    }
+
     pub(crate) fn hide_unavailable(&mut self, mut allowed: impl FnMut(&Command) -> bool) {
         use honeyamp_core::command::Facet;
         // Include unbound commands and the individual destinations of each navigation command.
@@ -256,6 +260,9 @@ impl Palette {
             }
             if !crate::api::supports_likes(cx) {
                 self.rows.retain(|row| row.command != Command::Like);
+            }
+            if self.hidden_actions.contains(&Command::Download) {
+                self.rows.retain(|row| row.command != Command::Download);
             }
             if !crate::api::supports_playing_like(cx) {
                 self.rows.retain(|row| row.command != Command::LikePlaying);

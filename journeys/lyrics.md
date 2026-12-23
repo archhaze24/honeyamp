@@ -94,7 +94,7 @@ Motion without a recording · Panel follows gesture
 
 **Check** Tab from the grid goes to the queue first. If only links are available, they receive focus on entry.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1982) · [focus](commands.md#focus) · [focus-next](commands.md#focus-next) · [Route 06](routes.md#route-06)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1985) · [focus](commands.md#focus) · [focus-next](commands.md#focus-next) · [Route 06](routes.md#route-06)
 
 ### T06
 
@@ -229,7 +229,7 @@ Motion without a recording · Panel follows gesture
 
 **Check** Seeking still targets the chosen line after playback advances. The player cancels if that line disappears or another takes its place.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L680)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L689)
 
 - GIF · [The line menu opens the lyrics timing controls](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-context.gif)
 - GIF · [Ctrl+C copies a lyric line from its menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/menu-line-key.gif)
@@ -248,7 +248,7 @@ Motion without a recording · Panel follows gesture
 
 **Check** An open menu takes precedence over the cursor, even when they point to different lines.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L207) · [copy-selection](commands.md#copy-selection)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L224) · [copy-selection](commands.md#copy-selection)
 
 - GIF · [A confirmation appears after copying with the keyboard](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-copy.gif)
 - GIF · [Ctrl+C copies a lyric line from its menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/menu-line-key.gif)
@@ -265,7 +265,7 @@ Motion without a recording · Panel follows gesture
 
 **Check** Without lyrics, the heading shows the track title. The with_title_copy handler processes clicks. Cursor copying stays disabled while the menu is open.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L179)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L180)
 
 - GIF · [Clicking the menu title copies a line in full screen](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/menu-line-title.gif)
 
@@ -283,7 +283,7 @@ Motion without a recording · Panel follows gesture
 
 **Check** Pressing j below the last row returns focus to lyrics.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L605) · [move](commands.md#move)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L614) · [move](commands.md#move)
 
 - GIF · [The focus outline moves between links and buttons](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-link.gif)
 
@@ -299,7 +299,7 @@ Motion without a recording · Panel follows gesture
 
 **Check** Moving away restores the original appearance.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L682)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L691)
 
 - GIF · [Labels and external links respond to hover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-link-hover.gif)
 - GIF · [Links above the lyrics light up in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-link-hover.gif)
@@ -316,9 +316,9 @@ Motion without a recording · Panel follows gesture
 
 **Response** The corresponding tab opens the group or album. A guest artist opens a filter.
 
-**Check** Which filter opens for a guest artist? Either gb or Esc returns to the previous view.
+**Check** When the year arrives, the album stays visible. Check its link, then return with gb or Esc.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2894) · [activate](commands.md#activate) · [back](commands.md#back) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2898) · [activate](commands.md#activate) · [back](commands.md#back) · [Library](library.md)
 
 - GIF · [The artist view opens and gb returns to the lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-jump.gif)
 
@@ -336,7 +336,7 @@ Motion without a recording · Panel follows gesture
 
 **Check** The button stays hidden if a required tag is missing.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1166) · [activate](commands.md#activate)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1170) · [activate](commands.md#activate)
 
 ### T20
 
@@ -368,7 +368,7 @@ Motion without a recording · Panel follows gesture
 
 **Check** Back, f or Esc restores the grid. From links, the first Esc returns to lyrics.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2141) · [close](commands.md#close) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2144) · [close](commands.md#close) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07)
 
 - GIF · [Clicking the cover opens lyrics in full screen](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-full.gif)
 - GIF · [Full screen lyrics close in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-back.gif)
@@ -566,7 +566,7 @@ Motion without a recording · Track change
 
 **Check** Help and colon commands can open over lyrics.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L338) · [filter](commands.md#filter) · [goto-playing](commands.md#goto-playing) · [view](commands.md#view) · [Library](library.md) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L339) · [filter](commands.md#filter) · [goto-playing](commands.md#goto-playing) · [view](commands.md#view) · [Library](library.md) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07) · [Route 09](routes.md#route-09)
 
 ### T33
 
@@ -876,7 +876,7 @@ Motion without a recording · Track change
 
 **Check** Moving away returns the title to the start. Saver mode and reduced motion keep the ellipsis.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L1048)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L1057)
 
 - GIF · [A long title scrolls at 2× scale and returns to an ellipsis](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/title-scroll.gif)
 

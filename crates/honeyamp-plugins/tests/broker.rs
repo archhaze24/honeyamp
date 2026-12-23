@@ -242,6 +242,7 @@ fn resolve_negotiates_details_with_playback_independently_of_the_catalog() {
         if details {
             input["stream_details"] = json!(true);
             input["release_metadata"] = json!(true);
+            input["download_metadata"] = json!(true);
             input["item_actions"] = json!(true);
         }
         let request = json!({"api":1,"method":"interface.call","params":{

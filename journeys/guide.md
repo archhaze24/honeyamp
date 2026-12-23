@@ -222,6 +222,10 @@
 
 [D04 · Duplicate releases](files.md#d04)
 
+### [library / yandex music](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music)
+
+[D22 · Download to the library](files.md#d22)
+
 ### [linux / the tray icon](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon)
 
 [W17 · Mini player](window.md#w17)

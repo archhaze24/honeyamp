@@ -122,6 +122,7 @@ impl MainWindow {
                 }
             }));
         }
+        items.extend(shortcuts::export_menu(source, subject, cx));
         if !items.is_empty() {
             self.context_menu = Some(ContextMenu::new(position, items));
             cx.notify();

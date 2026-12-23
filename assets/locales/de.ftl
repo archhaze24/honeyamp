@@ -92,6 +92,7 @@ command-open-folder = Ordner des gewählten Albums oder Titels öffnen
 command-context-menu = Menü für den Eintrag am Cursor öffnen
 command-copy-original = Originaldatei ohne zusätzliche Tags kopieren
 command-copy-file = Audiodatei, Album- oder Interpreten-ZIP in die Zwischenablage kopieren
+command-download = Titel, Album oder Playlist in die Mediathek herunterladen
 command-open-in-window = Suchtreffer oder zugehörigen Interpreten, Jahr, Genre oder Album im Hauptfenster öffnen
 command-pick-result = Suchtreffer per Zeilennummer im Suchfenster spielen oder einreihen
 command-close-window = Hauptfenster schließen und Musik weiterspielen

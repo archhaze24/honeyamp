@@ -2,6 +2,7 @@
 use super::*;
 use crate::api::{self, SourceId};
 pub(super) use crate::main_window::source::shortcuts::related;
+use crate::main_window::source::shortcuts::{export_menu, export_shortcut, exportable};
 use honeyamp_i18n::tr;
 use honeyamp_plugins::source::{Item, Kind, Reply, Request};
 use honeyamp_search::{fold, list_readings};
@@ -82,7 +83,8 @@ fn like_action(item: &Item) -> Option<&'static str> {
 
 pub(super) fn supports(item: Option<&Item>, command: &Command) -> bool {
     match command {
-        Command::OpenFolder | Command::CopyFile | Command::CopyOriginal => false,
+        Command::OpenFolder | Command::CopyOriginal => false,
+        Command::Download | Command::CopyFile => item.is_some_and(exportable),
         Command::ShowInWindow(Some(facet)) => item.and_then(|i| related(i, *facet)).is_some(),
         Command::ShowInWindow(None) => item.is_some_and(|i| open_id(i).is_some()),
         Command::Like => item.and_then(like_action).is_some(),
@@ -92,11 +94,12 @@ pub(super) fn supports(item: Option<&Item>, command: &Command) -> bool {
     }
 }
 
-fn filter_keys(keys: &mut Keymap, item: Option<&Item>, like: bool) {
+fn filter_keys(keys: &mut Keymap, item: Option<&Item>, like: bool, export: bool) {
     keys.retain_commands(|context, command| {
         context != KeyContext::Search
             || match command {
                 Command::Like => like,
+                Command::Download | Command::CopyFile if !export => false,
                 _ => supports(item, command),
             }
     });
@@ -581,8 +584,19 @@ impl PopupWindow {
         let mut keys = app::state(cx).config.keymap.clone();
         let item = self.service_selection(cx);
         let like = item.and_then(|item| self.current_service(cx)?.like(item, cx)).is_some();
-        filter_keys(&mut keys, item, like);
+        let export = self.current_service(cx).and_then(|s| api::mp3_export_folder(&s.source, cx)).is_some();
+        filter_keys(&mut keys, item, like, export);
         keys
+    }
+
+    pub(super) fn export_selection(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(service) = self.current_service(cx) else { return };
+        let Some(item) = self.service_selection(cx) else { return };
+        if !export_shortcut(&service.source, item, save, window, cx)
+            && let Some((id, position)) = self.popup.read(cx).selected_menu_target()
+        {
+            self.open_result_menu(id, position, true, cx);
+        }
     }
 
     pub(super) fn service_related(&self, id: u64, facet: Facet, cx: &mut App) -> bool {
@@ -657,6 +671,7 @@ impl PopupWindow {
                 items.push(action(tr(label).into(), command));
             }
         }
+        items.extend(export_menu(&service.source, item, cx));
         Some((kind_label(item.kind), items))
     }
 
@@ -732,13 +747,34 @@ mod tests {
         .keymap;
         let mut item = track("one");
         item.album_id = Some("album".into());
-        filter_keys(&mut keys, Some(&item), false);
+        filter_keys(&mut keys, Some(&item), false, false);
         let hint = |command| shortcut_hint(&keys, KeyContext::Search, command);
         let album = hint(Command::ShowInWindow(Some(Facet::Album))).unwrap();
         assert!(album.modifiers.control);
         assert!(hint(Command::ShowInWindow(Some(Facet::Artist))).is_none());
         assert!(hint(Command::ShowInWindow(Some(Facet::Year))).is_none());
         assert!(hint(Command::Like).is_none());
+        assert!(hint(Command::Download).is_none());
+        assert!(hint(Command::CopyFile).is_none());
+    }
+
+    #[test]
+    fn exports_require_a_playable_track_or_an_openable_collection() {
+        let mut item = track("one");
+        for cmd in [Command::Download, Command::CopyFile] {
+            item.kind = Kind::Track;
+            item.play = true;
+            assert!(supports(Some(&item), &cmd));
+            item.play = false;
+            assert!(!supports(Some(&item), &cmd));
+            for kind in [Kind::Album, Kind::Playlist, Kind::Artist] {
+                item.kind = kind;
+                item.open = false;
+                assert!(!supports(Some(&item), &cmd));
+                item.open = true;
+                assert_eq!(supports(Some(&item), &cmd), kind != Kind::Artist);
+            }
+        }
     }
 
     #[test]

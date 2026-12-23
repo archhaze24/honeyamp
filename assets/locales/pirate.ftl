@@ -92,6 +92,7 @@ command-open-folder = Open loot chest
 command-context-menu = Orders for yer pick
 command-copy-original = Copy raw shanty, no new tags
 command-copy-file = Copy shanty or ZIP of keg or crew
+command-download = Stow a shanty, keg or playlist in yer hold
 command-open-in-window = Open catch, crew, vintage, brew or keg on mainsail
 command-pick-result = Play or deck catch by row
 command-close-window = Furl mainsail, band plays on

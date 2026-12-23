@@ -201,6 +201,8 @@ mod tests {
             title: "Radio".into(),
             artist: "Band".into(),
             album: String::new(),
+            album_artist: None,
+            genre: None,
             extension: "opus".into(),
             duration_ms: 1000,
             sequential: false,

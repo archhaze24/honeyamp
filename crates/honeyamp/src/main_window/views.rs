@@ -1048,23 +1048,27 @@ impl NowPlayingView {
     pub(crate) fn set_shown(&mut self, shown: Option<Shown>, cx: &mut Context<Self>) {
         self.shown = shown;
         self.link_cursor = 0;
-        self.show(cx);
+        self.show(false, cx);
     }
 
     /// Brings the shown track up to date (its cover arrived): only what differs
     /// changes, a cover that arrived fades in over its colour.
     pub(crate) fn update_shown(&mut self, shown: Shown, cx: &mut Context<Self>) {
         self.shown = Some(shown);
-        self.show(cx);
+        self.show(true, cx);
     }
 
-    fn show(&mut self, cx: &mut Context<Self>) {
+    fn show(&mut self, refresh: bool, cx: &mut Context<Self>) {
         if let Some(shown) = &self.shown {
             ImageStore::track_option(cx, shown.hero.as_ref());
             ImageStore::track_option(cx, shown.cover.as_ref());
         }
         let track = self.current_track();
-        self.fades.show(&track, Clock::global(cx));
+        if refresh {
+            self.fades.refresh(&track, Clock::global(cx));
+        } else {
+            self.fades.show(&track, Clock::global(cx));
+        }
         cx.notify();
     }
 

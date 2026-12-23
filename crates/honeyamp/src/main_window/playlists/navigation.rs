@@ -196,6 +196,7 @@ impl MainWindow {
             Command::CopySelection
             | Command::OpenFolder
             | Command::CopyFile
+            | Command::Download
             | Command::CopyOriginal
             | Command::TagNotes => {}
             _ => return false,

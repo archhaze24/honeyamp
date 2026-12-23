@@ -33,13 +33,25 @@ enum Row {
     Remote(String, Option<Box<Item>>),
 }
 
-pub(crate) fn catalog(source: &api::SourceId, item: &Item, cx: &App) -> Vec<MenuItem> {
+fn selection(item: &Item) -> Batch {
     Batch {
         title: item.title.clone(),
         playlist: item.kind == Kind::Playlist,
         selection: Selection::Catalog(item.id.clone()),
     }
-    .actions(Some(source.clone()), cx)
+}
+
+pub(crate) fn catalog(source: &api::SourceId, item: &Item, cx: &App) -> Vec<MenuItem> {
+    selection(item).actions(Some(source.clone()), cx)
+}
+
+pub(crate) fn shortcut(source: &api::SourceId, item: &Item, save: bool, window: &mut Window, cx: &mut App) -> bool {
+    if !item.open || !matches!(item.kind, Kind::Album | Kind::Playlist) {
+        return false;
+    }
+    remote::run_shortcut(source, save, window, cx, |root, w, cx| {
+        selection(item).start(Some(source.clone()), root, w, cx)
+    })
 }
 
 pub(crate) fn playlist(list: &Playlist, cx: &App) -> Vec<MenuItem> {
@@ -287,12 +299,9 @@ impl Job {
                                 Err(e) => return Err(e),
                             };
                             let t = transfer.track();
-                            let name = remote::filename(&t.artist, &t.album, &t.title, t.number, t.disc, &t.id);
                             match &mut output {
                                 Output::Library(base) => {
-                                    if !base.symlink_metadata()?.is_dir() || base.canonicalize()? != *base {
-                                        return Err(failed());
-                                    }
+                                    let (base, name) = remote::destination(base, t)?;
                                     let target = base.join(&name);
                                     match target.symlink_metadata() {
                                         Ok(meta) if meta.is_file() && meta.len() > 0 => {
@@ -300,13 +309,14 @@ impl Job {
                                         }
                                         Ok(_) => return Err(failed()),
                                         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                                            remote::save(base, &name, |out| transfer.write(out), &cancel)?
+                                            remote::save(&base, &name, |out| transfer.write(out), &cancel)?
                                         }
                                         Err(e) => return Err(e),
                                     }
                                     Some((Some(id), target))
                                 }
                                 Output::Zip { archive, .. } => {
+                                    let name = remote::filename(&t.artist, &t.album, &t.title, t.number, t.disc, &t.id);
                                     archive.add(&name, |out| transfer.write(out))?;
                                     None
                                 }

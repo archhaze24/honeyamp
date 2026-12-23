@@ -363,7 +363,7 @@ pub enum Playback {
 #[serde(untagged, deny_unknown_fields)]
 pub enum TrackMetadata {
     Local { track_key: String },
-    Remote { stream: StreamMetadata },
+    Remote { stream: Box<StreamMetadata> },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -375,6 +375,10 @@ pub struct StreamMetadata {
     pub artwork: Option<ArtworkUrl>,
     pub artist_id: Option<String>,
     pub album_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
     pub bitrate_kbps: Option<u32>,
     pub year: Option<u16>,
     pub disc: Option<u16>,
@@ -397,6 +401,8 @@ impl From<&Stream> for StreamMetadata {
             artwork: stream.artwork.clone(),
             artist_id: stream.artist_id.clone(),
             album_id: stream.album_id.clone(),
+            album_artist: stream.album_artist.clone(),
+            genre: stream.genre.clone(),
             year: stream.year,
             disc: stream.disc,
             number: stream.number,
@@ -423,6 +429,7 @@ impl StreamMetadata {
             && valid_text(&self.title, 512)
             && valid_text(&self.artist, 512)
             && valid_text(&self.album, 512)
+            && self.album_artist.iter().chain(&self.genre).all(|value| valid_text(value, 512))
             && (1..=u64::from(u32::MAX)).contains(&self.duration_ms)
             && matches!(self.extension.as_str(), "mp3" | "flac" | "ogg" | "opus" | "wav" | "m4a" | "aac")
     }
@@ -458,6 +465,10 @@ pub struct Stream {
     pub artist_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub album_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub year: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -604,6 +615,7 @@ impl Request {
                 params["queue_ids"] = json!(true);
             }
             params["release_metadata"] = json!(true);
+            params["download_metadata"] = json!(true);
             params["action_labels"] = json!(true);
             if !matches!(self, Self::Search { .. }) {
                 params["liked_collection"] = json!(true);
@@ -617,6 +629,7 @@ impl Request {
         if self.interface() == PLAYBACK && minor >= 2 {
             params["stream_details"] = json!(true);
             params["release_metadata"] = json!(true);
+            params["download_metadata"] = json!(true);
             params["item_actions"] = json!(true);
         }
         Ok(params)
@@ -927,7 +940,8 @@ mod tests {
         assert_eq!(play.localized_params(1, Some("ru")), play.params());
         assert_eq!(
             play.localized_params(2, Some("ru")).unwrap(),
-            json!({"id":"song","stream_details":true,"item_actions":true,"release_metadata":true})
+            json!({"id":"song","stream_details":true,"item_actions":true,"release_metadata":true,
+                "download_metadata":true})
         );
     }
 
@@ -967,6 +981,7 @@ mod tests {
         assert!(Request::Describe.localized_params(2, None).unwrap().get("release_separator").is_none());
         assert_eq!(params["categories"], true);
         assert_eq!(params["release_metadata"], true);
+        assert_eq!(params["download_metadata"], true);
         assert_eq!(params["rank"], true);
         assert_eq!(params["action_labels"], true);
         assert!(params.get("liked_collection").is_none());
@@ -1154,6 +1169,7 @@ mod tests {
             "url":"https://audio.example.org/song?signature=private",
             "artwork":"https://img.example.org/cover?signature=private",
             "artist_id":"artist:a","album_id":"album:b","bitrate_kbps":192,"year":2021,"disc":2,"number":12,
+            "album_artist":"Cloud & Friends","genre":"Ambient",
             "title":"Rain", "artist":"Cloud", "album":"Sky", "duration_ms":1234, "extension":"mp3"
         });
         let reply = resolve.reply(json!({"stream":stream})).unwrap();
@@ -1163,6 +1179,8 @@ mod tests {
         assert!(value["stream"].get("url").is_none());
         assert!(value["stream"].get("artwork").is_none());
         assert_eq!(value["stream"]["bitrate_kbps"], 192);
+        assert_eq!(value["stream"]["album_artist"], "Cloud & Friends");
+        assert_eq!(value["stream"]["genre"], "Ambient");
         for field in ["year", "disc", "number"] {
             assert_eq!(value["stream"][field], stream[field]);
             let mut bad = stream.clone();
@@ -1175,6 +1193,9 @@ mod tests {
             ("artwork", json!("http://img.example.org/a")),
             ("artist_id", json!("https://example.org/a")),
             ("album_id", json!("")),
+            ("album_artist", json!(" ")),
+            ("genre", json!("ambient\nrock")),
+            ("genre", json!("x".repeat(513))),
         ] {
             let mut bad = stream.clone();
             bad[field] = invalid;

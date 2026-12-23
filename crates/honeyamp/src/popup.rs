@@ -241,9 +241,13 @@ impl PopupWindow {
         if self.service.is_some() {
             if mode == PaletteMode::Commands {
                 let item = self.service_selection(cx);
-                opened.hide_unavailable(|cmd| service::supports(item, cmd));
+                opened.hide_unavailable(|cmd| {
+                    !matches!(cmd, Command::Download | Command::CopyFile) && service::supports(item, cmd)
+                });
             }
             opened.service_keys(self.service_keys(cx), cx);
+        } else {
+            opened.hide_download();
         }
         opened.refresh(rest, cx);
         self.palette = Some(opened);
@@ -355,6 +359,12 @@ impl PopupWindow {
             Taken::Nothing => {}
             Taken::Invalid => self.show_palette(cx),
             Taken::Run(command) => {
+                // The palette replaces the result list. Do not send a result export
+                // to the unrelated cursor in the main window.
+                if command == Command::Download || self.service.is_some() && command == Command::CopyFile {
+                    self.leave_command_mode(window, cx);
+                    return;
+                }
                 palette::remember(&command, cx);
                 if let Command::Search(query) = &command {
                     self.show_search(query.as_deref(), window, cx);
@@ -872,6 +882,7 @@ impl PopupWindow {
                         Command::Activate
                             | Command::ContextMenu
                             | Command::CopyFile
+                            | Command::Download
                             | Command::CopyOriginal
                             | Command::CopySelection
                             | Command::OpenFolder
@@ -909,7 +920,8 @@ impl PopupWindow {
     /// Carries out a command bound in the `search` context. What the popup has no
     /// use for goes to the dispatcher.
     fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
-        if self.service.is_some() && matches!(command, Command::OpenFolder | Command::CopyFile | Command::CopyOriginal)
+        if self.service.is_some() && matches!(command, Command::OpenFolder | Command::CopyOriginal)
+            || self.service.is_none() && command == Command::Download
         {
             return;
         }
@@ -925,6 +937,7 @@ impl PopupWindow {
                 | Command::PlayNext
                 | Command::PlayFromLine
                 | Command::CopyFile
+                | Command::Download
                 | Command::CopyOriginal
                 | Command::OpenFolder
                 | Command::ShowInWindow(_)
@@ -961,6 +974,9 @@ impl PopupWindow {
                         ),
                     }
                 }
+            }
+            Command::Download | Command::CopyFile if self.service.is_some() => {
+                self.export_selection(command == Command::Download, window, cx);
             }
             Command::CopyFile | Command::CopyOriginal => {
                 if let Some(id) = popup.read(cx).selected_id() {

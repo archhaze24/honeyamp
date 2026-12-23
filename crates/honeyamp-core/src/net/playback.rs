@@ -91,6 +91,12 @@ pub struct Remote {
     /// Source detail page for the album.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub album_id: Option<String>,
+    /// Artist credited for the entire release.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album_artist: Option<String>,
+    /// Genre reported by the provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
     /// Year of the selected release.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year: Option<u16>,
@@ -146,6 +152,8 @@ impl Remote {
             collection: None,
             artist_id: stream.artist_id,
             album_id: stream.album_id,
+            album_artist: stream.album_artist,
+            genre: stream.genre,
             bitrate_kbps: stream.bitrate_kbps,
             year: stream.year,
             disc: stream.disc,
@@ -176,6 +184,8 @@ impl Remote {
         self.artwork = details.artwork.or(self.artwork.take());
         self.artist_id = self.artist_id.take().or(details.artist_id);
         self.album_id = self.album_id.take().or(details.album_id);
+        self.album_artist = self.album_artist.take().or(details.album_artist);
+        self.genre = self.genre.take().or(details.genre);
         self.year = self.year.or(details.year);
         self.disc = self.disc.or(details.disc);
         self.number = self.number.or(details.number);
@@ -634,14 +644,7 @@ impl Mp3Transfer {
 
     /// Write only into a disposable file. A failed transfer must be discarded.
     pub fn write(&mut self, output: &mut impl io::Write) -> io::Result<()> {
-        let t = &self.track;
-        let mut fields = vec![(b"TIT2", t.title.clone()), (b"TPE1", t.artist.clone()), (b"TALB", t.album.clone())];
-        fields.retain(|(_, s)| !s.is_empty());
-        for (frame, value) in [(b"TRCK", t.number), (b"TPOS", t.disc), (b"TDRC", t.year)] {
-            if let Some(n) = value {
-                fields.push((frame, n.to_string()));
-            }
-        }
+        let fields = mp3_fields(&self.track);
         let mut input = io::BufReader::with_capacity(256 * 1024, &mut self.reader);
         if !honeyamp_library::export::write_mp3(&mut input, output, self.cover.as_deref(), &fields)? || !(self.active)()
         {
@@ -649,6 +652,27 @@ impl Mp3Transfer {
         }
         Ok(())
     }
+}
+
+fn mp3_fields(track: &Remote) -> Vec<(&'static [u8; 4], String)> {
+    let mut fields = Vec::new();
+    for (frame, value) in [
+        (b"TIT2", Some(&track.title)),
+        (b"TPE1", Some(&track.artist)),
+        (b"TALB", Some(&track.album)),
+        (b"TPE2", track.album_artist.as_ref()),
+        (b"TCON", track.genre.as_ref()),
+    ] {
+        if let Some(text) = value.filter(|text| !text.is_empty()) {
+            fields.push((frame, text.clone()));
+        }
+    }
+    for (frame, value) in [(b"TRCK", track.number), (b"TPOS", track.disc), (b"TDRC", track.year)] {
+        if let Some(n) = value {
+            fields.push((frame, n.to_string()));
+        }
+    }
+    fields
 }
 
 struct StreamRequest {
@@ -1120,6 +1144,24 @@ mod tests {
     }
 
     #[test]
+    fn mp3_fields_keep_the_track_artist_and_optional_release_credits_separate() {
+        let stream: Stream = serde_json::from_value(serde_json::json!({
+            "url":"https://audio.example.org/song.mp3", "duration_ms":1000, "extension":"mp3",
+            "artist":"Cloud", "title":"Rain", "album":"Sky", "album_artist":"Cloud & Friends", "genre":"Ambient"
+        }))
+        .unwrap();
+        let mut track = Remote::new("music".into(), [0; 32], "song".into(), &stream);
+        let fields = mp3_fields(&track);
+        assert!(fields.contains(&(b"TPE1", "Cloud".into())));
+        assert!(fields.contains(&(b"TPE2", "Cloud & Friends".into())));
+        assert!(fields.contains(&(b"TCON", "Ambient".into())));
+
+        track.album_artist = None;
+        track.genre = None;
+        assert!(mp3_fields(&track).iter().all(|(id, _)| *id != b"TPE2" && *id != b"TCON"));
+    }
+
+    #[test]
     fn queued_item_resolves_a_new_url_and_loses_access_on_revocation() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("plugins.sqlite");
@@ -1142,6 +1184,8 @@ mod tests {
                 artwork: None,
                 artist_id: None,
                 album_id: None,
+                album_artist: None,
+                genre: None,
                 year: None,
                 disc: None,
                 number: None,

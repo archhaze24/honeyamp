@@ -416,7 +416,7 @@ impl PlayerBar {
         });
         self.title.set(title, |a, b| a == b, clock);
         let line = self.track.as_ref().map(line_of).unwrap_or_default();
-        self.line.set(line, |a, b| same_text(a, b), clock);
+        self.line.set(line, |a, b| !reset || same_text(a, b), clock);
         if reset {
             self.position = 0.0;
         }

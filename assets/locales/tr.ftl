@@ -92,6 +92,7 @@ command-open-folder = Seçili albümün veya parçanın klasörünü aç
 command-context-menu = İmlecin altındaki öğenin menüsünü aç
 command-copy-original = Özgün ses dosyasını etiket eklemeden kopyala
 command-copy-file = Parça dosyasını, albüm veya sanatçı ZIP arşivini panoya kopyala
+command-download = Parçayı, albümü veya çalma listesini kitaplığa indir
 command-open-in-window = Sonucu veya ilgili sanatçıyı, yılı, türü ya da albümü ana pencerede aç
 command-pick-result = Arama sonucunu penceredeki satır numarasına göre çal veya sıraya ekle
 command-close-window = Ana pencereyi kapat ve müziği çalmaya devam et

@@ -92,6 +92,7 @@ command-open-folder = 선택한 앨범이나 곡이 있는 폴더 열기
 command-context-menu = 커서 위치의 항목 메뉴 열기
 command-copy-original = 태그를 추가하지 않고 원본 오디오 파일 복사
 command-copy-file = 곡 파일이나 앨범 또는 아티스트의 ZIP 파일을 클립보드에 복사
+command-download = 곡, 앨범 또는 플레이리스트를 보관함에 다운로드
 command-open-in-window = 검색 결과 또는 해당 아티스트, 연도, 장르, 앨범을 기본 창에서 열기
 command-pick-result = 팝업의 행 번호로 검색 결과 재생 또는 대기열에 추가
 command-close-window = 음악을 계속 재생하며 기본 창 닫기

@@ -1414,6 +1414,8 @@ mod tests {
             artwork: Some(serde_json::from_str(r#""https://cdn.example.org/art?token=transient""#).unwrap()),
             artist_id: Some("artist:a".into()),
             album_id: Some("album:b".into()),
+            album_artist: Some("Cloud & Friends".into()),
+            genre: Some("Ambient".into()),
             year: Some(2021),
             disc: Some(2),
             number: Some(12),

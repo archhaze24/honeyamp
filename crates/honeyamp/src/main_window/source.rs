@@ -102,6 +102,8 @@ pub(crate) fn apply_row(remote: &mut Remote, row: Item) {
     let album = row.album_id.as_ref().or_else(|| row.queue_metadata.as_ref()?.album_id.as_ref());
     if album.zip(remote.album_id.as_ref()).is_some_and(|(selected, resolved)| selected != resolved) {
         remote.artwork = None;
+        remote.album_artist = None;
+        remote.genre = None;
         remote.year = None;
         remote.disc = None;
         remote.number = None;
@@ -116,6 +118,8 @@ pub(crate) fn apply_row(remote: &mut Remote, row: Item) {
         remote.artist_id = selected.artist_id.or(remote.artist_id.take());
         remote.album_id = selected.album_id.or(remote.album_id.take());
         remote.album = selected.album;
+        remote.album_artist = selected.album_artist.or(remote.album_artist.take());
+        remote.genre = selected.genre.or(remote.genre.take());
         remote.artwork = selected.artwork.or(remote.artwork.take());
         remote.year = selected.year.or(remote.year);
         remote.disc = selected.disc.or(remote.disc);
@@ -246,8 +250,13 @@ impl Browser {
         self.tab = index;
         if let Some(tab) = next {
             let page = &tab.current.page;
+            // refresh_recent patches a non-empty listening history into the existing grid.
             let changed = page.recent_title.is_some()
                 && tab.history.is_empty()
+                && (self.listened.items.is_empty()
+                    || tab.current.native.panel.is_some()
+                    || page.next_cursor.is_some()
+                    || page.items.first().is_none_or(|i| i.kind != Kind::Station))
                 && page.items.get(1).filter(|i| i.kind == Kind::Track).map(|i| &i.id)
                     != self.listened.items.first().map(|i| &i.id);
             if !changed && tab.left.elapsed() < FRESH_FOR {
@@ -392,6 +401,18 @@ struct Location {
     page: Page,
     cursor: usize,
     native: native::View,
+}
+
+impl Location {
+    // Only a live, unchanged tab can keep its grid. A nested panel may have stale tracks.
+    fn reusable(&self, request: &Request, page: &Page) -> bool {
+        matches!(request, Request::Browse { cursor: None, .. })
+            && self.request == *request
+            && self.native.panel.is_none()
+            && self.native.filter.is_none()
+            && self.page.form.is_none()
+            && self.page == *page
+    }
 }
 
 // Spacers keep the full scroll extent while only nearby rows need labels and images.
@@ -920,7 +941,7 @@ impl MainWindow {
                         this.center.update(cx, |_, cx| cx.notify());
                         return;
                     }
-                    this.source.preview = None;
+                    let preview = this.source.preview.take();
                     if let Some(history) = history {
                         this.source.listened.restore(history);
                     }
@@ -974,6 +995,10 @@ impl MainWindow {
                                 if let Some(loc) = &mut this.source.current {
                                     loc.land_on_release(index, cx);
                                 }
+                            } else if let Some(old) =
+                                preview.filter(|old| action.is_none() && old.reusable(&req, &page))
+                            {
+                                this.source.current = Some(old);
                             } else {
                                 let play_rows = matches!(action, Some(Command::PlayAlbum))
                                     && this.source.current.as_ref().is_some_and(|loc| loc.native.grid.is_none());
@@ -1581,11 +1606,7 @@ impl MainWindow {
             }
             add("ui-open", Command::Open);
         }
-        if item.kind == Kind::Track && item.play {
-            items.extend(crate::file_share::remote::actions(&source, &item.id, cx));
-        } else if item.open && matches!(item.kind, Kind::Album | Kind::Playlist) {
-            items.extend(crate::file_share::collection::catalog(&source, item, cx));
-        }
+        items.extend(shortcuts::export_menu(&source, item, cx));
         let section = loc.scroll_index();
         if loc.section_link(section).is_some() {
             let owner = cx.weak_entity();
@@ -1648,6 +1669,20 @@ impl MainWindow {
             && self.source.current.as_ref().is_some_and(|loc| loc.reveal_hidden(cx))
         {
             self.center.update(cx, |_, cx| cx.notify());
+            return true;
+        }
+        if matches!(cmd, Command::Download | Command::CopyFile) {
+            let Some((source, item)) = self.source.export_target(cx) else { return true };
+            if !shortcuts::export_shortcut(source, item, *cmd == Command::Download, window, cx) {
+                // Keep the exact header or track target when choosing a library folder.
+                let items = shortcuts::export_menu(source, item, cx);
+                let position = self.source.current.as_ref().unwrap().native.scroll.bounds().center();
+                self.context_menu = Some(honeyamp_ui::context_menu::ContextMenu::new(position, items));
+                cx.notify();
+            }
+            return true;
+        }
+        if matches!(cmd, Command::CopyOriginal) {
             return true;
         }
         if matches!(cmd, Command::LikePlaying | Command::CopySelection) {
@@ -1900,20 +1935,10 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 .into_any_element();
         }
         if let Some(loc) = s.preview.as_ref().or(s.current.as_ref()) {
-            let transition = window.use_keyed_state("source-reveal", cx, |_, _| (None, Tween::fixed(1.)));
-            let amount = transition.update(cx, |(prev, tween), cx| {
-                let clock = Clock::global(cx);
-                let now = clock.now();
-                if *prev != Some(loc.native.revision) {
-                    *prev = Some(loc.native.revision);
-                    *tween = clock.tween_at(now, 0., 1., Motion::REFLOW);
-                }
-                if !tween.done(now) {
-                    honeyamp_ui::debug::animate(window, cx, "source page");
-                }
-                tween.value(now)
-            });
-            root = root.opacity(0.65 + 0.35 * amount);
+            if let Some(reveal) = loc.native.reveal.filter(|fade| !fade.done(frame.now)) {
+                honeyamp_ui::debug::animate(window, cx, "source page");
+                root = root.opacity(reveal.value(frame.now));
+            }
             let mut page_header = s.page_header(cx);
             root = root.children(navigation::header(&owner, loc, &mut page_header, &frame, false, window, cx));
             let mut introduction = None;
@@ -2332,7 +2357,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                 let rows =
                     div().id("source-visible-rows").w_full().children(visible.clone().map(row_at)).on_scroll(wheel);
                 list = list.child(spacer(visible.start)).child(rows).child(spacer(count - visible.end));
-                root = root.child(list.opacity(amount));
+                root = root.child(list);
             } else {
                 let mut blocks = Vec::new();
                 for (i, section) in loc.page.sections.iter().enumerate() {
@@ -2421,6 +2446,7 @@ mod tests {
             let metadata = json!({
                 "artist":"Sky", "album":"Night", "title":"Song", "album_id":"original",
                 "artwork":"https://example.org/original.jpg", "bitrate_kbps":320,
+                "album_artist":"Sky", "genre":"Jazz",
                 "duration_ms":1000, "extension":"mp3", "disc":1, "number":3, "year":1991
             });
             let mut remote = super::Remote::from_metadata(
@@ -2442,6 +2468,8 @@ mod tests {
             assert_eq!(remote.album_id.as_deref(), Some(album));
             assert_eq!(remote.artist_id.as_deref(), Some("sky"));
             assert_eq!(remote.artwork.is_some(), same);
+            assert_eq!(remote.album_artist.as_deref(), same.then_some("Sky"));
+            assert_eq!(remote.genre.as_deref(), same.then_some("Jazz"));
             assert_eq!(remote.year, same.then_some(1991));
             assert_eq!(remote.disc, same.then_some(1));
             assert_eq!(remote.number, same.then_some(3));
@@ -2490,6 +2518,7 @@ mod tests {
             "kind":"track", "id":"song", "title":"Song", "play":true,
             "queue_metadata":{
                 "artist":"Sky", "album":"Night Deluxe", "title":"Song", "album_id":"deluxe",
+                "album_artist":"Sky Duo", "genre":"Pop",
                 "duration_ms":1200, "extension":"flac", "disc":2, "number":12, "year":2021
             }
         }))
@@ -2497,6 +2526,8 @@ mod tests {
         super::apply_row(&mut remote, row);
         assert_eq!(remote.album_id.as_deref(), Some("deluxe"));
         assert_eq!(remote.album, "Night Deluxe");
+        assert_eq!(remote.album_artist.as_deref(), Some("Sky Duo"));
+        assert_eq!(remote.genre.as_deref(), Some("Pop"));
         assert_eq!(remote.duration_ms, 1200);
         assert_eq!((remote.year, remote.disc, remote.number), (Some(2021), Some(2), Some(12)));
     }
@@ -2728,6 +2759,12 @@ mod tests {
         b.swap_tab(0);
         assert!(b.current.is_none());
         assert_eq!(b.preview.as_ref().unwrap().cursor, 9);
+        let old = b.preview.unwrap();
+        assert!(old.reusable(&old.request, &old.page));
+        let mut changed = old.page.clone();
+        changed.next_cursor = Some("next".into());
+        assert!(!old.reusable(&old.request, &changed));
+        assert!(!old.reusable(&Request::Browse { tab: "elsewhere".into(), cursor: None }, &old.page));
     }
 
     #[test]

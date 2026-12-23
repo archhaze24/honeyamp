@@ -103,7 +103,7 @@ impl Lookup {
                             source::Playback::Unavailable { .. } => return vec![None],
                             source::Playback::Local { track_key } => source::TrackMetadata::Local { track_key },
                             source::Playback::Remote { stream } => {
-                                source::TrackMetadata::Remote { stream: stream.as_ref().into() }
+                                source::TrackMetadata::Remote { stream: Box::new(stream.as_ref().into()) }
                             }
                         })]
                     })
@@ -127,7 +127,7 @@ impl Lookup {
                                 provider.clone(),
                                 digest,
                                 id.clone(),
-                                stream,
+                                *stream,
                             );
                             PlaylistTrack::Stream(remote.into())
                         }

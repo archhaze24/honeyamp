@@ -4,6 +4,33 @@ use crate::api;
 use honeyamp_core::{command::Command, net::playback::Mp3Transfer, share_archive::portable_component};
 use honeyamp_ui::context_menu::MenuItem;
 
+pub(crate) fn shortcut(source: &api::SourceId, track: &str, save: bool, window: &mut Window, cx: &mut App) -> bool {
+    run_shortcut(source, save, window, cx, |root, w, cx| start(source.clone(), track.to_owned(), root, w, cx))
+}
+
+pub(super) fn run_shortcut(
+    source: &api::SourceId,
+    save: bool,
+    window: &Window,
+    cx: &mut App,
+    run: impl FnOnce(Option<PathBuf>, &Window, &mut App),
+) -> bool {
+    if api::mp3_export_folder(source, cx).is_none() {
+        return false;
+    }
+    let root = match app::state(cx).config.library.roots.as_slice() {
+        _ if !save => None,
+        [] => {
+            notice(window.window_handle(), ToastText::Error(tr("source-export-folder").into()), cx);
+            return true;
+        }
+        [root] => Some(root.clone()),
+        _ => return false,
+    };
+    run(root, window, cx);
+    true
+}
+
 pub(crate) fn actions(source: &api::SourceId, track: &str, cx: &App) -> Vec<MenuItem> {
     if api::mp3_export_folder(source, cx).is_none() {
         return Vec::new();
@@ -18,11 +45,17 @@ pub(super) fn menu(
     run: impl Fn(Option<PathBuf>, &Window, &mut App) + Clone + 'static,
     cx: &App,
 ) -> Vec<MenuItem> {
+    let roots = &app::state(cx).config.library.roots;
     let action = |label: String, root: Option<PathBuf>| {
         let run = run.clone();
-        MenuItem::new(label, None, move |w, cx| run(root.clone(), w, cx))
+        let command = if root.is_none() { Command::CopyFile } else { Command::Download };
+        let hint = if root.is_some() && roots.len() != 1 {
+            None
+        } else {
+            crate::main_window::mouse::shortcut_hint(cx, honeyamp_core::keymap::Context::Global, &command)
+        };
+        MenuItem::new(label, hint, move |w, cx| run(root.clone(), w, cx))
     };
-    let roots = &app::state(cx).config.library.roots;
     let mut items = vec![action(tr(copy).into(), None)];
     if roots.is_empty() {
         items.push(MenuItem::new(tr("source-export-save"), None, |w, cx| {
@@ -59,23 +92,17 @@ fn start(source: api::SourceId, track: String, root: Option<PathBuf>, window: &W
         let mut transfer =
             Mp3Transfer::open(source, track, cache, move || online.allowed(), cancelled.clone(), |_| {})?;
         let t = transfer.track();
-        let name = filename(&t.artist, &t.album, &t.title, t.number, t.disc, &t.id);
-        let base = match &root {
-            Some(root) => library_folder(root, &folder)?,
-            None => {
-                let dir = archive_dir().ok_or(io::ErrorKind::NotFound)?;
-                fs::create_dir_all(&dir)?;
-                dir
+        if let Some(root) = root {
+            let (base, name) = destination(&library_folder(&root, &folder)?, t)?;
+            if base.join(&name).try_exists()? {
+                return Err(io::ErrorKind::AlreadyExists.into());
             }
-        };
-        let target = base.join(&name);
-        if root.is_some() && target.try_exists()? {
-            return Err(io::ErrorKind::AlreadyExists.into());
-        }
-        if root.is_some() {
             save(&base, &name, |output| transfer.write(output), &cancelled)?;
             Ok::<_, io::Error>(None)
         } else {
+            let name = filename(&t.artist, &t.album, &t.title, t.number, t.disc, &t.id);
+            let base = archive_dir().ok_or(io::ErrorKind::NotFound)?;
+            fs::create_dir_all(&base)?;
             let dir = private_directory(&base, TRACK_PREFIX)?;
             let file = dir.path().join(name);
             let mut output = fs::File::create_new(&file)?;
@@ -143,7 +170,14 @@ pub(super) fn save(
 }
 
 pub(super) fn library_folder(root: &Path, folder: &str) -> io::Result<PathBuf> {
-    let dir = root.canonicalize()?.join(folder);
+    child_folder(&root.canonicalize()?, folder)
+}
+
+fn child_folder(parent: &Path, folder: &str) -> io::Result<PathBuf> {
+    if !parent.symlink_metadata()?.is_dir() || parent.canonicalize()? != parent {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let dir = parent.join(folder);
     if let Err(e) = fs::create_dir(&dir)
         && e.kind() != io::ErrorKind::AlreadyExists
     {
@@ -153,6 +187,28 @@ pub(super) fn library_folder(root: &Path, folder: &str) -> io::Result<PathBuf> {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     Ok(dir)
+}
+
+pub(super) fn destination(base: &Path, t: &honeyamp_core::net::playback::Remote) -> io::Result<(PathBuf, String)> {
+    let artist = t.album_artist.as_deref().unwrap_or(&t.artist);
+    let artist = child_folder(base, &component(artist, "Unknown artist"))?;
+    let album = component(&t.album, "Unknown album");
+    let album = match t.year {
+        Some(y) if y > 0 => format!("{y} - {album}"),
+        _ => album,
+    };
+    let dir = child_folder(&artist, &album)?;
+    let title = component(&t.title, "Track");
+    let name = match t.number.filter(|&n| n > 0) {
+        Some(n) => format!("{}-{n:02}. {title}.mp3", t.disc.unwrap_or(1).max(1)),
+        None => format!("{title}.mp3"),
+    };
+    Ok((dir, name))
+}
+
+fn component(text: &str, fallback: &str) -> String {
+    // Hidden directories and files are ignored by library scans.
+    portable_component(text.trim().trim_start_matches('.').trim_start(), 180, fallback)
 }
 
 pub(super) fn filename(
@@ -173,6 +229,40 @@ pub(super) fn filename(
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn downloads_group_guests_by_release_and_preserve_disc_numbers() {
+        let root = tempfile::tempdir().unwrap();
+        let base = library_folder(root.path(), "Example Music").unwrap();
+        let metadata = serde_json::json!({
+            "title":"雨 / Sun", "artist":"Sky feat. Star", "album_artist":"Sky", "album":"Night",
+            "duration_ms":1000, "extension":"mp3","year":2024,"disc":2,"number":5
+        });
+        let mut track = honeyamp_core::net::playback::Remote::from_metadata(
+            "music".into(),
+            [1; 32],
+            "id".into(),
+            serde_json::from_value(metadata).unwrap(),
+        );
+        let (dir, name) = destination(&base, &track).unwrap();
+        assert_eq!(dir, base.join("Sky/2024 - Night"));
+        assert_eq!(name, "2-05. 雨 _ Sun.mp3");
+        track.album_artist = None;
+        track.artist = "..".into();
+        track.year = None;
+        track.album = "CON".into();
+        track.number = None;
+        let (dir, name) = destination(&base, &track).unwrap();
+        assert_eq!(dir, base.join("Unknown artist/_CON"));
+        assert_eq!(name, "雨 _ Sun.mp3");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.path(), base.join("Link")).unwrap();
+            track.artist = "Link".into();
+            assert!(destination(&base, &track).is_err());
+            assert!(!root.path().join("_CON").exists());
+        }
+    }
 
     #[test]
     fn only_a_complete_new_track_is_published() {

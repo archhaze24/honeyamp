@@ -68,6 +68,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [W12 · Diagnostics](window.md#w12)
 
+### download
+
+[D22 · Download to the library](files.md#d22)
+
 ### filter
 
 [B21 · Filter a tab](library.md#b21) · [L07 · Change grids](playlists.md#l07) · [L30 · Filter playlists](playlists.md#l30) · [T32 · Return to the grid](lyrics.md#t32) · [U26 · Filter a list](service.md#u26) · [Y22 · Filter liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y22)

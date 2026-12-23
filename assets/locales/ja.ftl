@@ -92,6 +92,7 @@ command-open-folder = 選択したアルバムまたは曲があるフォルダ�
 command-context-menu = カーソル位置の項目のメニューを開く
 command-copy-original = タグを追加せずに元の音声ファイルをコピー
 command-copy-file = 曲のファイル、アルバムまたはアーティストの ZIP をクリップボードにコピー
+command-download = 曲、アルバム、プレイリストをライブラリにダウンロード
 command-open-in-window = 検索結果またはそのアーティスト、年、ジャンル、アルバムをメインウインドウで開く
 command-pick-result = ポップアップの行番号を指定して検索結果を再生またはキューに追加
 command-close-window = 音楽の再生を続けたままメインウインドウを閉じる

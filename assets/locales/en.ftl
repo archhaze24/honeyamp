@@ -92,6 +92,7 @@ command-open-folder = Open the folder containing the selected album or track
 command-context-menu = Open the menu for the item under the cursor
 command-copy-original = Copy the original audio file without adding tags
 command-copy-file = Copy a track file, album ZIP, or artist ZIP to the clipboard
+command-download = Download a track, album or playlist to the library
 command-open-in-window = Open the search result or its artist, year, genre or album in the main window
 command-pick-result = Play or queue a search result by its row number in the popup
 command-close-window = Close the main window and keep the music playing

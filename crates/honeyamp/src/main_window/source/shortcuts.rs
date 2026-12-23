@@ -1,9 +1,52 @@
 //! Resolve service navigation by stable tab IDs, even when titles or ordering change.
 use super::*;
+use crate::file_share::{collection, remote};
 use honeyamp_core::{
     command::Area,
     keymap::{Context as Keys, Keymap},
 };
+
+pub(crate) fn exportable(item: &Item) -> bool {
+    match item.kind {
+        Kind::Track => item.play,
+        Kind::Album | Kind::Playlist => item.open,
+        _ => false,
+    }
+}
+
+pub(crate) fn export_menu(source: &api::SourceId, item: &Item, cx: &App) -> Vec<honeyamp_ui::context_menu::MenuItem> {
+    if !exportable(item) {
+        Vec::new()
+    } else if item.kind == Kind::Track {
+        remote::actions(source, &item.id, cx)
+    } else {
+        collection::catalog(source, item, cx)
+    }
+}
+
+/// Return false to let the caller open its menu for a choice of library folders.
+pub(crate) fn export_shortcut(
+    source: &api::SourceId,
+    item: &Item,
+    save: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    if !exportable(item) || api::mp3_export_folder(source, cx).is_none() {
+        return true;
+    }
+    if item.kind == Kind::Track {
+        remote::shortcut(source, &item.id, save, window, cx)
+    } else {
+        collection::shortcut(source, item, save, window, cx)
+    }
+}
+
+pub(in crate::main_window) fn queue_remote(entry: u64, row: usize, cx: &mut App) -> Option<Arc<Remote>> {
+    let snapshot = player::with(cx, |p, _| p.snapshot())?;
+    let block = snapshot.state.queue.albums.iter().find(|block| block.id.0 == entry)?;
+    block.tracks.get(row)?.remote.clone()
+}
 
 pub(super) fn tab(d: &Descriptor, name: &str) -> Option<usize> {
     let alias = match name {
@@ -33,6 +76,24 @@ pub(crate) fn related(item: &Item, facet: Facet) -> Option<&str> {
 }
 
 impl Browser {
+    pub(super) fn export_target(&self, cx: &App) -> Option<(&api::SourceId, &Item)> {
+        if self.preview.is_some() || self.waiting_for_destination() || self.busy && !self.prefetch {
+            return None;
+        }
+        let loc = self.current.as_ref()?;
+        let item = if loc.native.navigation.is_some() {
+            loc.page.subject.as_deref()?
+        } else {
+            let item = loc.focused_item(cx)?;
+            // A track panel that is still loading must not fall back to its parent album.
+            if loc.native.grid.as_ref().is_some_and(|g| g.read(cx).in_tracks()) && item.kind != Kind::Track {
+                return None;
+            }
+            item
+        };
+        Some((self.selected.as_ref()?, item))
+    }
+
     pub(in crate::main_window) fn can_search(&self) -> bool {
         self.descriptor.as_ref().is_some_and(|d| d.search)
     }
@@ -89,6 +150,19 @@ impl MainWindow {
     }
 
     pub(crate) fn source_shortcut_allowed(&self, context: Keys, command: &Command, cx: &mut App) -> bool {
+        if context == Keys::Queue && matches!(command, Command::Download | Command::CopyFile) {
+            if let Some((entry, Some(row))) = self.queue.read(cx).cursor()
+                && let Some(remote) = queue_remote(entry, row, cx)
+            {
+                return api::mp3_export_folder(&(remote.provider.clone(), remote.digest), cx).is_some();
+            }
+            if command == &Command::Download {
+                return false;
+            }
+        }
+        if command == &Command::Download && !self.source.active {
+            return false;
+        }
         if !self.source.active || context == Keys::CommandLine {
             return true;
         }
@@ -128,6 +202,11 @@ impl MainWindow {
             Command::PlayFromLine if context == Keys::Filter => false,
             Command::TagNotes if grid => false,
             Command::Search(_) | Command::ToggleSearchPopup => self.source.can_search(),
+            Command::CopyFile | Command::Download if grid => self
+                .source
+                .export_target(cx)
+                .is_some_and(|(source, i)| exportable(i) && api::mp3_export_folder(source, cx).is_some()),
+            Command::Download => false,
             Command::OpenFolder | Command::CopyFile | Command::CopyOriginal if grid || context == Keys::Search => false,
             Command::OpenFolder | Command::CopyFile | Command::CopyOriginal if context == Keys::Queue => self
                 .navigation_pick(Area::Queue, cx)

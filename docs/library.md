@@ -160,14 +160,19 @@ on the way (as long as the album title, disc, number and title still match one t
 
 ## Yandex Music
 
-Right-click a track in the catalog or queue and choose **Copy to clipboard** for an MP3.
+Select a track in the catalog, search results or queue. Press ⌘⇧C on Mac or Ctrl+Shift+C on Windows and Linux
+to copy an MP3. You can also right-click the track and choose **Copy to clipboard**.
 Right-click an album or playlist cover and choose **Copy album as ZIP** or **Copy playlist as ZIP**.
 If a **Copy** button appears, click it when the file is ready. Paste the file into a folder.
 
 If you skipped folder setup, switch to **Local library**, open **⋯ → Add music folder…**, then return to Yandex Music.
-Choose **Save to local library** on a track, album or playlist. If you have several music folders,
-choose the entry for the folder you want. Honeyamp saves tagged MP3s in the `Yandex Music` subfolder
-and rescans. When saving an album or playlist, honeyamp compares each existing file with the new copy.
+Select a track, album or playlist and press ⌘⇧D on Mac or Ctrl+Shift+D on Windows and Linux.
+You can also right-click and choose **Save to local library**. If you have several music folders,
+the shortcut opens a menu. Use ↑ or ↓ to select the destination and press Enter. Honeyamp groups tracks by album artist and release, for example
+`Yandex Music/Sky/2024 - Night/1-05. Rain.mp3`. The two numbers identify the disc and track.
+When available, the MP3 includes the track and album artists, title, album, year, genre, disc, track number and cover.
+Honeyamp never overwrites an existing track
+and rescans after saving. When saving an album or playlist, honeyamp compares each existing file with the new copy.
 If the contents differ, the save stops and the original stays intact. For playlists it also creates a
 [local playlist](browsing.md#playlists) in the original order, including repeats.
 
@@ -175,7 +180,7 @@ Honeyamp skips tracks marked unavailable. Press Esc to cancel. Cancelling a save
 Cancelling a copy discards the temporary ZIP. Copying never adds tracks to your library.
 
 Both actions need network access and permission to play the full track in MP3 format. Honeyamp uses cached audio when available
-and adds track tags and cover art when the service supplies them. Only save music you have permission to copy.
+and fetches missing data from the service. Only save music you have permission to copy.
 
 ## The cache
 

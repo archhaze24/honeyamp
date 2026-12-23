@@ -164,6 +164,7 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `context-menu` | | [Open the menu at the keyboard cursor](keyboard.md#context-menus) |
 | `copy-original` | | Copy the original track file without adding artwork or lyrics |
 | `copy-file` | | [Copy a track](keyboard.md#copying-music-files) with missing artwork and lyrics added where possible, or prepare a ZIP of the selected album or artist |
+| `download` | | [Save a streaming track, album or playlist](library.md#yandex-music) to the local library |
 | `open-in-window [artist\|year\|genre\|album]` | `show-in-window` | Open the search result or its artist, year, genre or album in the main window |
 | `pick-result <ROW> [queue]` | | Play or queue a result in the search popup. Count from 1 at the first fully visible result, skipping section headings |
 | `close-window` | | Close the main window and keep the music playing |

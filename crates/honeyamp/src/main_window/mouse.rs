@@ -12,6 +12,7 @@ use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
 use honeyamp_ui::lyrics::LyricsView;
 use honeyamp_ui::queue::QueueMenuTarget;
 
+use super::source::shortcuts::queue_remote;
 use super::{MainWindow, feedback, key_sheet};
 use crate::app;
 use crate::dispatch::{self, Action, Origin};
@@ -195,12 +196,28 @@ impl MainWindow {
             && !self.key_context(window, cx).is_text_input()
     }
 
-    pub(super) fn copy_file_at_cursor(&self, area: Area, original: bool, window: &Window, cx: &mut Context<Self>) {
-        if self.can_copy_at_cursor(window, cx)
+    pub(super) fn file_at_cursor(&mut self, area: Area, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_copy_at_cursor(window, cx) {
+            return;
+        }
+        if area == Area::Queue
+            && let Some((entry, Some(row))) = self.queue.read(cx).cursor()
+            && let Some(remote) = queue_remote(entry, row, cx)
+        {
+            let source = (remote.provider.clone(), remote.digest);
+            if command != Command::CopyOriginal
+                && crate::api::mp3_export_folder(&source, cx).is_some()
+                && !crate::file_share::remote::shortcut(&source, &remote.id, command == Command::Download, window, cx)
+            {
+                self.open_cursor_menu(area, window, cx);
+            }
+            return;
+        }
+        if command != Command::Download
             && (area != Area::Grid || self.grid.read(cx).focus() != GridFocus::Meta)
             && let Some(pick) = self.navigation_pick(area, cx)
         {
-            crate::file_share::copy_at(pick, original, window, cx);
+            crate::file_share::copy_at(pick, command == Command::CopyOriginal, window, cx);
         }
     }
 
@@ -495,15 +512,7 @@ impl MainWindow {
                     }
                 }
                 if let QueueMenuTarget::Track { entry, track } = target
-                    && let Some(snapshot) = player::with(cx, |p, _| p.snapshot())
-                    && let Some(remote) = snapshot
-                        .state
-                        .queue
-                        .albums
-                        .iter()
-                        .find(|block| block.id.0 == entry)
-                        .and_then(|block| block.tracks.get(track))
-                        .and_then(|track| track.remote.as_deref())
+                    && let Some(remote) = queue_remote(entry, track, cx)
                 {
                     items.extend(crate::file_share::remote::actions(
                         &(remote.provider.clone(), remote.digest),

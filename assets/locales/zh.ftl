@@ -92,6 +92,7 @@ command-open-folder = 打开所选专辑或曲目所在的文件夹
 command-context-menu = 打开光标所在项目的菜单
 command-copy-original = 复制原始音频文件，不添加标签
 command-copy-file = 将曲目文件、专辑或艺人的 ZIP 压缩包复制到剪贴板
+command-download = 将歌曲、专辑或播放列表下载到音乐库
 command-open-in-window = 在主窗口中打开搜索结果或其艺人、年份、流派或专辑
 command-pick-result = 按弹窗中的行号播放搜索结果或将其加入队列
 command-close-window = 关闭主窗口并继续播放音乐

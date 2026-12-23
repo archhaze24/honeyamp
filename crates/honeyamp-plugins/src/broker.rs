@@ -650,6 +650,7 @@ impl Registry {
             input["cache_reads"] = json!(true);
             input["stream_details"] = json!(true);
             input["release_metadata"] = json!(true);
+            input["download_metadata"] = json!(true);
             if known_liked {
                 input["known_liked"] = json!(true);
             }

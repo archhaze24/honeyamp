@@ -92,6 +92,7 @@ command-open-folder = Ouvrir le dossier de l’album ou du morceau sélectionné
 command-context-menu = Ouvrir le menu de l’élément sous le curseur
 command-copy-original = Copier le fichier audio original sans ajouter de tags
 command-copy-file = Copier le fichier du morceau ou le ZIP de l’album ou de l’artiste dans le presse-papiers
+command-download = Télécharger un morceau, un album ou une playlist dans la bibliothèque
 command-open-in-window = Ouvrir le résultat ou son artiste, son année, son genre ou son album dans la fenêtre principale
 command-pick-result = Lire ou ajouter à la file un résultat par numéro de ligne dans la fenêtre de recherche
 command-close-window = Fermer la fenêtre principale et poursuivre la lecture

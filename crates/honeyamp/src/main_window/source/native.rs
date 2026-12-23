@@ -36,6 +36,7 @@ pub(super) struct View {
     pub transition: std::cell::Cell<Option<(cursor::Shape, Option<Pixels>, Tween)>>,
     column: Option<usize>,
     pub revision: u64,
+    pub reveal: Option<Tween>,
     pub grid: Option<Entity<AlbumGrid>>,
     pub scroll: ScrollHandle,
     pub reveal_after_layout: std::cell::Cell<bool>,
@@ -588,8 +589,13 @@ impl MainWindow {
             let link = loc.page.links.iter().find(|link| link.id == *id)?;
             Some(subject_context(subject, Some(&link.title)))
         });
+        // A refresh or a restored tab is already visible. Only animate a new destination once.
+        let reveal = (!s.reloading
+            && !matches!(req, Request::Browse { .. })
+            && s.current.as_ref().is_none_or(|old| old.request != req))
+        .then(|| Clock::global(cx).tween(0.65, 1., Motion::REFLOW));
         s.leave_page(&req);
-        let mut native = View { revision: s.generation, artist, ..Default::default() };
+        let mut native = View { revision: s.generation, artist, reveal, ..Default::default() };
         if let Some(form) = &page.form {
             native.fields = super::form::inputs(form, window, cx);
         }

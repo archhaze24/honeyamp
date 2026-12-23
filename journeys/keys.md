@@ -20,7 +20,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `⌘/Ctrl+C`   [D08 · Copy text](files.md#d08)
 - `⌘/Ctrl+Shift+C`   [D09 · Copy an audio file](files.md#d09)
 - `⌘+Shift+Ctrl+C / Ctrl+Shift+Alt+C`   [D10 · Copy the original file](files.md#d10)
-- `Esc to cancel`   [D11 · Create a ZIP archive](files.md#d11)
+- `⌘/Ctrl+Shift+C, Esc to cancel`   [D11 · Create a ZIP archive](files.md#d11)
 - `:build-caches`   [D13 · Estimate cache size](files.md#d13)
 - `Enter`   [D14 · Build caches in the background](files.md#d14)
 - `:build-caches stop`   [D15 · Stop a cache build](files.md#d15)
@@ -29,6 +29,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:history-sync`   [D19 · Check sync status](files.md#d19)
 - `:history-sync off`   [D20 · Pause history sync](files.md#d20)
 - `:merge-data`   [D21 · Merge history](files.md#d21)
+- `⌘/Ctrl+Shift+D`   [D22 · Download to the library](files.md#d22)
 
 ## Library
 
@@ -559,6 +560,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | `Ctrl+Cmd+f` | `F11` | [toggle-fullscreen](commands.md#toggle-fullscreen) |
 | `Cmd+c` | `Ctrl+c` | [copy-selection](commands.md#copy-selection) |
 | `Cmd+Shift+c` | `Ctrl+Shift+c` | [copy-file](commands.md#copy-file) |
+| `Cmd+Shift+d` | `Ctrl+Shift+d` | [download](commands.md#download) |
 | `Cmd+Ctrl+Shift+c` | `Ctrl+Alt+Shift+c` | [copy-original](commands.md#copy-original) |
 | `M` · `Shift+F10` | `M` · `Shift+F10` | [context-menu](commands.md#context-menu) |
 
@@ -662,6 +664,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | `Cmd+Ctrl+Shift+c` | `Ctrl+Alt+Shift+c` | [copy-original](commands.md#copy-original) |
 | `Cmd+c` | `Ctrl+c` | [copy-selection](commands.md#copy-selection) |
 | `Cmd+Shift+c` | `Ctrl+Shift+c` | [copy-file](commands.md#copy-file) |
+| `Cmd+Shift+d` | `Ctrl+Shift+d` | [download](commands.md#download) |
 | `Option+1` | `Ctrl+1` | [pick-result 1](commands.md#pick-result) |
 | `Option+2` | `Ctrl+2` | [pick-result 2](commands.md#pick-result) |
 | `Option+3` | `Ctrl+3` | [pick-result 3](commands.md#pick-result) |

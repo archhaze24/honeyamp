@@ -303,6 +303,8 @@ mod tests {
             title: "Rain".into(),
             artist: "Sky".into(),
             album: "Blue".into(),
+            album_artist: None,
+            genre: None,
             liked: None,
             actions: None,
             artwork: None,
