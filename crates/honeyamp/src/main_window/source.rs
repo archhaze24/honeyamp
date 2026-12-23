@@ -27,7 +27,7 @@ use honeyamp_plugins::source::{Descriptor, Item, Kind, Layout, Page, Playback, R
 use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey, GridMetrics, ScrollMotion, cursor};
 use honeyamp_ui::{
     controls::{button_surface, focus_fade, hover_surface, rated_title},
-    format::duration_seconds,
+    format::duration,
     icon::{Icon, icon},
     motion::{Clock, Motion, Spring, Tween},
     theme::{Frame, text},
@@ -2361,7 +2361,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                             div()
                                 .text_size(px(text::SMALL.size))
                                 .text_color(p.text_2)
-                                .child(duration_seconds(ms / 1000)),
+                                .child(duration(ms as f32 / 1000.0)),
                         );
                     }
                     if item.play && item.kind != Kind::Station {

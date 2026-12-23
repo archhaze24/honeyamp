@@ -141,7 +141,7 @@ fn panel_tracks(items: &[Item], start: usize) -> Vec<AlbumTrack> {
             number: track.number.map_or_else(|| (i + 1).to_string(), |n| n.to_string()).into(),
             title: track.title.clone().into(),
             explicit: track.explicit,
-            duration: track.duration_ms.map(|ms| duration_seconds(ms / 1000)).unwrap_or_default().into(),
+            duration: track.duration_ms.map(|ms| duration(ms as f32 / 1000.0)).unwrap_or_default().into(),
             mark: Default::default(),
         })
         .collect()
