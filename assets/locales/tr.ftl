@@ -945,6 +945,7 @@ card-friends = Deneyen arkadaşlar
 card-inspired = İlham kaynakları
 card-built = Kullanılan araçlar
 card-credits = honeyamp bu insanlar sayesinde var
+card-thank-you = ve tabii ki *sana*!
 card-github = GitHub
 card-license = Lisans
 card-thanks = Teşekkürler

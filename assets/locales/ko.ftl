@@ -942,6 +942,7 @@ card-friends = 테스트에 참여한 친구들
 card-inspired = 영감을 준 앱
 card-built = 사용한 기술
 card-credits = honeyamp를 가능하게 해 준 분들
+card-thank-you = 그리고 물론 *당신*에게도!
 card-github = GitHub
 card-license = 라이선스
 card-thanks = 감사의 글

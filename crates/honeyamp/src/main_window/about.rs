@@ -49,6 +49,7 @@ const ICON_INSET: f32 = 20.0 / 256.0;
 const ICON_CORNER: f32 = 0.19;
 
 const ABOUT_WIDTH: f32 = 340.0;
+const SHORT_HEIGHT: f32 = 426.0;
 const THANKS_WIDTH: f32 = 400.0;
 const RADIUS: f32 = 16.0;
 /// The tallest the list of the Thanks card gets.
@@ -431,8 +432,8 @@ impl AboutState {
         // The first row takes the list to its top; the last, to its end.
         let rows = self.row_children.len();
         let wanted = match self.row {
-            Some(0) => 0.0,
-            Some(row) if row + 1 == rows => most,
+            Some(0) => (bottom - height).max(0.0),
+            Some(row) if row + 1 == rows => most.min(top),
             _ => wanted,
         }
         .clamp(0.0, most);
@@ -462,6 +463,58 @@ pub(super) fn about_icon(cx: &mut App) -> Option<Arc<RenderImage>> {
         .and_then(|(rgba, width, height)| images::render_image(width, height, rgba));
     cx.set_global(AboutIcon(decoded.clone()));
     decoded
+}
+
+/// A vertical strip of square RGBA frames at the original 10 fps.
+struct Signature(Vec<Arc<RenderImage>>);
+
+impl Global for Signature {}
+
+impl Signature {
+    fn decode() -> Result<Self, String> {
+        let (rgba, side, height) = crate::tray::decode_png(include_bytes!("../../assets/signature.png"))?;
+        if side == 0 || !height.is_multiple_of(side) {
+            return Err("invalid signature strip".into());
+        }
+        let frames = rgba
+            .chunks_exact(4 * side as usize * side as usize)
+            .filter_map(|pixels| images::render_image(side, side, pixels.to_vec()))
+            .collect();
+        Ok(Self(frames))
+    }
+
+    fn frame(&self, time: f32) -> Option<Arc<RenderImage>> {
+        let index = ((time * 10.0) as usize).checked_rem(self.0.len())?;
+        self.0.get(index).cloned()
+    }
+}
+
+fn signature(time: f32, short: bool, palette: &Palette, cx: &mut App) -> gpui::Div {
+    if cx.try_global::<Signature>().is_none() {
+        let signature = Signature::decode().unwrap_or_else(|error| {
+            log::warn(format_args!("the signature cannot be shown: {error}"));
+            Signature(Vec::new())
+        });
+        cx.set_global(signature);
+    }
+    let image = cx.global::<Signature>().frame(time);
+    ImageStore::track_option(cx, image.as_ref());
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .mt(px(if short { 4.0 } else { 12.0 }))
+        .gap(px(4.0))
+        .text_size(px(12.0))
+        .line_height(px(16.0))
+        .text_color(palette.text_3)
+        .child("built with")
+        .child(div().text_color(gpui::rgb(0xff595e)).child("❤️"))
+        .child("by")
+        .child(div().font_weight(FontWeight::MEDIUM).text_color(palette.text_2).child("archhaze24"))
+        // The frames have more transparent space above the face than below the feet.
+        .when_some(image, |row, frame| row.child(img(frame).size(px(16.0)).mt(px(-2.0))))
 }
 
 impl MainWindow {
@@ -502,6 +555,9 @@ impl MainWindow {
                 let rows = ThanksRow::all().len();
                 if plain(Key::Escape) {
                     state.turn_to(Page::About, cx);
+                } else if plain(Key::Home) || plain(Key::End) {
+                    state.row = Some(if plain(Key::Home) { 0 } else { rows.saturating_sub(1) });
+                    state.follow_row(cx);
                 } else if back || on {
                     state.row = match (state.row, on) {
                         (None, true) => Some(0),
@@ -652,9 +708,10 @@ impl MainWindow {
                         (height, above),
                         entity,
                     )
+                    .child(signature(ambience.t, height < SHORT_HEIGHT, &palette, cx))
                 }
                 Page::Thanks => {
-                    let room = height - 2.0 * 24.0 - 120.0;
+                    let room = height - 2.0 * 24.0 - 120.0 - THANKS_FOOTER;
                     let (card, children) = thanks_card(
                         image.clone(),
                         (highlight, &state.scroll),
@@ -891,7 +948,7 @@ fn about_card(
     (height, above): (f32, f32),
     entity: gpui::Entity<MainWindow>,
 ) -> gpui::Div {
-    let short = height < 426.0;
+    let short = height < SHORT_HEIGHT;
     let inset = px(if short { 10.0 } else { 20.0 });
     let hover = palette.white(0.06);
     let links = div()
@@ -1001,10 +1058,36 @@ fn about_card(
         .flex()
         .flex_col()
         .max_h(px((height - 22.0).max(64.0)))
-        .pb(px(if short { 8.0 } else { 18.0 }))
+        .pb(px(if short { 8.0 } else { 15.0 }))
         .text_color(palette.text)
         .child(div().id("about-details").mt(px(-above)).min_h_0().overflow_y_scroll().child(details))
         .child(links)
+}
+
+const THANKS_FOOTER: f32 = 34.0;
+
+/// One shaped line keeps the spacing and punctuation of each translation.
+/// Asterisks mark the listener's part, wherever it falls in the sentence.
+fn listener_thanks(text: &str, time: f32) -> gpui::StyledText {
+    let Some((before, rest)) = text.split_once('*') else {
+        return gpui::StyledText::new(text.to_owned());
+    };
+    let (word, after) = rest.split_once('*').unwrap_or((rest, ""));
+    let stops = [0xffa5cf, 0xffcb78, 0x82e0bc, 0x83d8ff, 0xc3b9ff];
+    let highlights = word.char_indices().enumerate().map(|(index, (offset, ch))| {
+        let phase = time * 0.8 + index as f32 * 0.75;
+        let at = phase as usize % stops.len();
+        let color =
+            honeyamp_ui::tint::mix(gpui::rgb(stops[at]), gpui::rgb(stops[(at + 1) % stops.len()]), phase.fract());
+        let start = before.len() + offset;
+        let style = gpui::HighlightStyle {
+            color: Some(color.into()),
+            font_weight: Some(FontWeight::BOLD),
+            ..Default::default()
+        };
+        (start..start + ch.len_utf8(), style)
+    });
+    gpui::StyledText::new(format!("{before}{word}{after}")).with_highlights(highlights)
 }
 
 /// The Thanks card: `list` is the row chosen by the keys and the scroll of the list,
@@ -1255,13 +1338,38 @@ fn thanks_card(
         .text_color(palette.text)
         .child(header)
         .child(div().mt(px(14.0)).mx(px(8.0)).h(px(1.0)).bg(palette.white(0.08)))
-        .child(list);
+        .child(list)
+        .child(
+            div()
+                .h(px(THANKS_FOOTER))
+                .mx(px(8.0))
+                .border_t_1()
+                .border_color(palette.white(0.08))
+                .pt(px(10.0))
+                .text_center()
+                .text_size(px(13.0))
+                .line_height(px(18.0))
+                .text_color(palette.text_2)
+                .child(listener_thanks(tr("card-thank-you"), ambience.t)),
+        );
     (card, row_children)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signature_keeps_the_frame_rate_and_loops_without_an_extra_frame() {
+        let frames = Signature::decode().unwrap();
+        assert_eq!(frames.0.len(), 15);
+        for (index, frame) in frames.0.iter().enumerate() {
+            for delta in [0.0, 0.099] {
+                assert!(Arc::ptr_eq(frame, &frames.frame(index as f32 * 0.1 + delta).unwrap()));
+            }
+        }
+        assert!(Arc::ptr_eq(&frames.0[0], &frames.frame(1.5).unwrap()));
+    }
 
     #[test]
     fn reversing_a_page_turn_keeps_the_visible_card_and_disables_outgoing_links() {

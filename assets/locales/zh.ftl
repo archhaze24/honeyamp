@@ -942,6 +942,7 @@ card-friends = 参与测试的朋友
 card-inspired = 灵感来源
 card-built = 使用的技术
 card-credits = 有了他们，才有了 honeyamp
+card-thank-you = 当然，还有*你*！
 card-github = GitHub
 card-license = 许可证
 card-thanks = 致谢

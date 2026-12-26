@@ -200,15 +200,15 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Start** Main window.
 
-**Event** Choose About in the ⋯ menu or type `:about` and press Enter. Press `h` then Enter for Thanks.
+**Event** Open About from the ⋯ menu or type `:about` and press Enter. Press `h` to select Thanks, then Enter to open it.
 
-**Response** The card expands to show testers and other credits. Select a link with the arrow keys and press Enter to open it.
+**Response** Use ↑ or ↓ to select a link. Home and End select the first and last links. Enter opens the link in your browser. The message for listeners stays below the list.
 
-**Check** As Thanks opens, press Esc, then Enter immediately. The card reverses twice. Esc returns to About with Thanks selected. Esc again closes it.
+**Check** As Thanks opens, press Esc then Enter. The card reverses twice. Esc returns to About with Thanks selected. Esc again closes it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L543) · [about](commands.md#about)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L599) · [about](commands.md#about)
 
-- GIF · [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e35e6de00117ccce30e5ec5fc7e5fa267c7095e/clips/window-about.gif)
+- GIF · [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7a8c87c3d48378d99cc8cbc0116d4db79b69be2d/clips/window-about.gif)
 
 ### W12
 

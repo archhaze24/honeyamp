@@ -231,13 +231,13 @@
       "box": [640, 540, 452, 358],
       "color": "4",
       "title": "About the player",
-      "trigger": "Choose About in the ⋯ menu or type `:about` and press Enter. Press `h` then Enter for Thanks.",
+      "trigger": "Open About from the ⋯ menu or type `:about` and press Enter. Press `h` to select Thanks, then Enter to open it.",
       "state": "Main window.",
-      "response": "The card expands to show testers and other credits. Select a link with the arrow keys and press Enter to open it.",
-      "motion": "The glow above the icon pulses gently and reaches the top of the card without a sharp cutoff. Check it as the card grows and shrinks. With Reduce motion on, wait for Thanks to appear, then press Esc. The card changes size in one step and the glow stays still.",
-      "check": "As Thanks opens, press Esc, then Enter immediately. The card reverses twice. Esc returns to About with Thanks selected. Esc again closes it.",
+      "response": "Use ↑ or ↓ to select a link. Home and End select the first and last links. Enter opens the link in your browser. The message for listeners stays below the list.",
+      "motion": "The glow reaches the top edge without a cutoff. The icon beside the author's name blinks. In Thanks, the word \"you\" changes color. With Reduce motion on, both stay still and the card changes size in one step.",
+      "check": "As Thanks opens, press Esc then Enter. The card reverses twice. Esc returns to About with Thanks selected. Esc again closes it.",
       "keys": ":about · Enter · h · Enter · Esc",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L543",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L599",
       "commands": [
         "about"
       ],

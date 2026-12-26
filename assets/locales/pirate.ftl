@@ -945,6 +945,7 @@ card-friends = Survivors
 card-inspired = Bearings from
 card-built = Rigged with
 card-credits = Hands aboard
+card-thank-you = an' of course, *ye*!
 card-github = Octocat Cove
 card-license = Letter of Marque
 card-thanks = Free Rum

@@ -948,6 +948,7 @@ card-friends = Amigos que testaram
 card-inspired = Inspirado em
 card-built = Feito com
 card-credits = Estas pessoas tornam o honeyamp possível
+card-thank-you = e, claro, a *você*!
 card-github = GitHub
 card-license = Licença
 card-thanks = Agradecimentos
