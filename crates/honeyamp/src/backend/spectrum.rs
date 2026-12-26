@@ -131,7 +131,7 @@ fn track_correction(rms: &[f32]) -> Option<f32> {
                 count += 1;
             }
         }
-        (count > 0).then(|| sum / count as f32)
+        if count == 0 { None } else { Some(sum / count as f32) }
     };
     let gate = (0.1 * mean_power(1e-7)?).max(1e-7);
     Some((-12.0 - 10.0 * mean_power(gate)?.log10()).min(24.0))

@@ -219,20 +219,66 @@ fn replacing_a_throttled_stream_cancels_the_retry() {
     assert_eq!(source.attempts.load(Ordering::Relaxed), 1);
 }
 
+struct OpenAttempt {
+    id: u64,
+    started: Instant,
+    cancelled: Arc<AtomicBool>,
+    release: mpsc::Sender<()>,
+}
+
+#[derive(Debug)]
+struct GatedStream {
+    id: u64,
+    opened: mpsc::Sender<OpenAttempt>,
+}
+
+impl StreamSource for GatedStream {
+    fn extension(&self) -> &'static str {
+        "wav"
+    }
+
+    fn open(&self) -> io::Result<Box<dyn MediaSource>> {
+        unreachable!()
+    }
+
+    fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
+        let started = Instant::now();
+        let (release, wait) = mpsc::channel();
+        self.opened.send(OpenAttempt { id: self.id, started, cancelled: cancelled.clone(), release }).unwrap();
+        if wait.recv_timeout(TIMEOUT).is_err() || cancelled.load(Ordering::Acquire) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        Ramp::default().open()
+    }
+}
+
 #[test]
 fn rapid_replacements_open_only_the_first_and_last_stream() {
     let (engine, events) = Engine::with_channel(EngineConfig::default(), NullSink::new(8000)).unwrap();
     let (started, opened) = mpsc::channel();
-    let source = Arc::new(Waiting(started));
-    engine.play(vec![Track::new(1, "first").with_stream(source.clone())]);
+    let play = |id| {
+        let source = GatedStream { id, opened: started.clone() };
+        engine.play(vec![Track::new(id, "stream").with_stream(Arc::new(source))]);
+    };
+    play(1);
     let first = opened.recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(first.id, 1);
+    // Keep the first open in flight until the engine has handled every replacement.
     for id in 2..=6 {
-        engine.play(vec![Track::new(id, "skipped").with_stream(source.clone())]);
+        play(id);
         engine.sync();
-        std::thread::sleep(Duration::from_millis(25));
     }
-    let last = Arc::new(Ramp::default());
-    engine.play(vec![Track::new(7, "last").with_stream(last.clone())]);
+    let submitted = Instant::now();
+    play(7);
+    engine.sync();
+    assert!(first.cancelled.load(Ordering::Acquire));
+    first.release.send(()).unwrap();
+
+    let last = opened.recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(last.id, 7);
+    // Measure the debounce at the source, before decoding or event delivery can add delay.
+    assert!(last.started.duration_since(submitted) >= Duration::from_millis(150));
+    last.release.send(()).unwrap();
     loop {
         match events.recv_timeout(TIMEOUT).unwrap() {
             Event::TrackError { error, .. } => panic!("{error}"),
@@ -243,8 +289,6 @@ fn rapid_replacements_open_only_the_first_and_last_stream() {
             _ => {}
         }
     }
-    assert!(first.load(Ordering::Acquire));
-    assert_eq!(last.0.load(Ordering::Relaxed), 1);
     assert_eq!(opened.try_iter().count(), 0);
 }
 

@@ -19,7 +19,7 @@ fn wrapped_delta(before: u64, after: u64, range: u64) -> Option<u64> {
 
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
 fn average_mw(delta: u64, units_per_millijoule: f64, seconds: f64) -> Option<f64> {
-    (seconds > 0.0).then(|| delta as f64 / units_per_millijoule / seconds)
+    if seconds > 0.0 { Some(delta as f64 / units_per_millijoule / seconds) } else { None }
 }
 
 #[cfg(target_os = "linux")]

@@ -229,11 +229,10 @@ impl Eta {
         if fraction >= 1.0 {
             return Some(Duration::ZERO);
         }
-        let measured =
-            (elapsed >= Eta::SETTLE && fraction > 0.0).then(|| elapsed.as_secs_f64() * (1.0 - fraction) / fraction);
-        let Some(measured) = measured else {
+        if elapsed < Eta::SETTLE || fraction == 0.0 {
             return self.guess.map(|guess| guess.saturating_sub(elapsed));
-        };
+        }
+        let measured = elapsed.as_secs_f64() * (1.0 - fraction) / fraction;
         let left = match self.shown {
             None => measured,
             Some((then, shown)) => {
@@ -244,8 +243,9 @@ impl Eta {
                 counted + (measured - counted) * weight
             }
         };
+        let remaining = Duration::try_from_secs_f64(left.max(0.0)).ok()?;
         self.shown = Some((now, left));
-        Some(Duration::from_secs_f64(left.max(0.0)))
+        Some(remaining)
     }
 }
 
@@ -260,6 +260,16 @@ mod tests {
         assert_eq!(eta.update(0.0, start + Duration::from_secs(1)), Some(Duration::from_secs(99)));
         assert_eq!(eta.update(0.5, start + Duration::from_secs(2)), Some(Duration::from_secs(98)), "too early");
         assert_eq!(eta.update(1.0, start + Duration::from_secs(3)), Some(Duration::ZERO));
+    }
+
+    #[test]
+    fn invalid_or_negligible_progress_does_not_poison_later_estimates() {
+        let start = Instant::now();
+        let mut eta = Eta::new(start, None);
+        for fraction in [0.0, -0.5, f32::NAN, f32::INFINITY, f32::MIN_POSITIVE] {
+            assert_eq!(eta.update(fraction, start + Eta::SETTLE), None);
+        }
+        assert_eq!(eta.update(0.5, start + Eta::SETTLE), Some(Eta::SETTLE));
     }
 
     #[test]
