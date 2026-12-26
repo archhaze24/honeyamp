@@ -659,6 +659,30 @@
     "sha256": "132f49feef36ed3cc86da9d99dbfe601b87b8a52be451000d6e4f56e57780a9f",
     "size": [682, 304]
   },
+  "grid-playing-back.gif": {
+    "caption": "Previous reverses a skip before the highlight reaches Song 03",
+    "revision": "6dfd10506c1049611f9b341d5d5d29d563e5ffb2",
+    "sha256": "86485bc2f13462c37d671b19d69f2a9dc97fca9e2e0eba329631f443f71476a2",
+    "size": [452, 354]
+  },
+  "grid-playing-click.gif": {
+    "caption": "Clicking Song 06 moves the outline and fades the highlight from Song 01 to Song 06",
+    "revision": "6dfd10506c1049611f9b341d5d5d29d563e5ffb2",
+    "sha256": "726faa6c7f4d80368fb40837753eb4bc34e9c758538426efb11ecc76fd8151de",
+    "size": [452, 354]
+  },
+  "grid-playing-columns.gif": {
+    "caption": "The highlight crosses between Song 06 and Song 07 while the cursor stays on Song 06",
+    "revision": "6dfd10506c1049611f9b341d5d5d29d563e5ffb2",
+    "sha256": "687d2808b9b749a87e9297f21f979c6db58b32cc13f0e37870745e66bf9963d9",
+    "size": [772, 272]
+  },
+  "grid-playing-skip.gif": {
+    "caption": "Three quick skips move the highlight from Song 02 to Song 05",
+    "revision": "6dfd10506c1049611f9b341d5d5d29d563e5ffb2",
+    "sha256": "9622e7977a1d13b543563051bcf4b0bcfa73c789be14a1ecbbc260908fb15828",
+    "size": [452, 354]
+  },
   "grid-playing.gif": {
     "caption": "The grid locates the playing album and selects the current track",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -1017,6 +1041,10 @@
     "caption": "Before the fix, the waveform resizes with the time labels",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "74aacace04e8ac24d94f7498a33dca2c2f222bf7366407c6096a66d769be4020",
+    "before": [
+      "R03",
+      "R07"
+    ],
     "size": [510, 46]
   },
   "search-command.gif": {

@@ -47,22 +47,23 @@ Transport controls, output devices, frame rates and session recovery.
 
 `] · [`
 
-**Start** Current track.
+**Start** A track is playing and the library has focus.
 
-**Event** The user clicks Next or Previous.
+**Event** Click Next or Previous, or press the right or left bracket key.
 
-**Response** The track changes. Time labels resize in place over 235 ms. Waveform bars change height without shifting sideways.
+**Response** In an open album, the highlight slides to the next song or fades between columns. The keyboard outline stays put. The time labels resize without moving the waveform.
 
-**Check** Previous restarts after a configurable three seconds. Rapid skips play the last choice. Labels resize from their current width, instantly with reduced motion.
+**Check** By default, after three seconds Previous restarts the track. Press it again to go back. Rapid skips play the last choice. With Reduce motion on, the highlight and labels change instantly.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2750) · [next](commands.md#next) · [previous](commands.md#previous) · [Route 02](routes.md#route-02) · [Route 08](routes.md#route-08)
 
 - GIF · [Playback advances to the next track and then another album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif)
+- GIF · [Three quick skips move the highlight from Song 02 to Song 05](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-skip.gif)
+- GIF · [Previous reverses a skip before the highlight reaches Song 03](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-back.gif)
+- GIF · [The highlight crosses between Song 06 and Song 07 while the cursor stays on Song 06](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6dfd10506c1049611f9b341d5d5d29d563e5ffb2/clips/grid-playing-columns.gif)
 - GIF · [The waveform stays in place as the track changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time-stable.gif)
-- GIF · [Before the fix, the waveform resizes with the time labels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time.gif)
 - GIF · [The playback indicator moves to the next playing row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-playing.gif)
 - GIF · [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif)
-- GIF · [Player buttons light up under the pointer](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-hover.gif)
 
 ### R04
 
@@ -120,19 +121,18 @@ Transport controls, output devices, frame rates and session recovery.
 
 `Click or drag`
 
-**Start** Timeline.
+**Start** A seekable track is playing.
 
 **Event** The user hovers over the seek bar, clicks or drags.
 
 **Response** The left time label previews the position under the pointer. Esc or a track change cancels the drag, including a skip with a media key.
 
-**Check** Queue the same song twice. Drag on the first copy, press ] for Next and release. The second copy should play from the beginning. On long tracks, the bar should stay the same width as the clock reaches 10:00 or 1:00:00.
+**Check** In an open album, press Enter on a track, then i to play it again next. Start dragging on the first copy. Press ] and release. The second copy should start at zero. The bar should keep its width at 10:00 and 1:00:00.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L466) · [seek](commands.md#seek)
 
 - GIF · [A drag seeks along the waveform before a step back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-seek.gif)
 - GIF · [The waveform stays in place as the track changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time-stable.gif)
-- GIF · [Before the fix, the waveform resizes with the time labels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time.gif)
 - GIF · [The mini player opens for seeking on the waveform](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray-seek.gif)
 
 ### R08

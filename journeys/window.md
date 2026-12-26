@@ -58,7 +58,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** Toggle the panel again as it moves. The covers reverse from their current positions. The next arrow key moves the grid selection.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2814) · [toggle-panel](commands.md#toggle-panel) · [Library](library.md) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2826) · [toggle-panel](commands.md#toggle-panel) · [Library](library.md) · [Route 09](routes.md#route-09)
 
 - GIF · [The left panel closes, opens and reverses direction during a quick toggle](https://raw.githubusercontent.com/archhaze24/honeyamp-media/1bfa92734a6ef184649c1a79e2691ad7a62a8dae/clips/window-panel.gif)
 - GIF · [The queue closes, opens and reverses direction as the grid changes width](https://raw.githubusercontent.com/archhaze24/honeyamp-media/1bfa92734a6ef184649c1a79e2691ad7a62a8dae/clips/window-right.gif)

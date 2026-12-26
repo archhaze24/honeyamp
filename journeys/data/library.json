@@ -198,7 +198,7 @@
       "check": "From a track in another album, click a letter and press Enter. The selected tile opens. Filtering hides the index until the filter clears.",
       "keys": "Click a letter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1458",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1470",
       "clips": [
         "grid-index.gif",
         "grid-clear.gif",
@@ -219,7 +219,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1606",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1607",
       "clips": [
         "interrupt-cursor.gif"
       ]
@@ -237,7 +237,7 @@
         "zoom"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2879",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2891",
       "clips": [
         "grid-zoom.gif",
         "zoom-reversal.gif"
@@ -288,7 +288,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3515",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3527",
       "clips": [
         "grid-other.gif",
         "replay-pointer-albums.gif",
@@ -300,13 +300,15 @@
       "box": [3200, 1620, 452, 358],
       "color": "4",
       "title": "Start at a track",
-      "trigger": "The user selects a track and presses Enter or clicks its row.",
-      "state": "Open album without marks.",
-      "response": "The player queues the album and starts at that track.",
-      "check": "The u key restores the previous queue. With marks, Enter closes the album. Clicking plays the track and clears marks.",
-      "keys": "Enter",
+      "trigger": "Press Down until the outline reaches the track, then press Enter. Or click the track.",
+      "state": "Use the arrow keys to select a cover. If covers show selection numbers, press Esc until the marks clear. Press Enter to open the album.",
+      "response": "The album replaces the queue and starts at that track. A filled background shows which song is playing.",
+      "check": "Press u to restore the previous queue. With marks, Enter closes the album. A click clears the marks and plays the track.",
+      "keys": "↓ · Enter",
       "commands": [
-        "activate"
+        "activate",
+        "move",
+        "undo"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2883",
@@ -314,6 +316,8 @@
         "playback"
       ],
       "clips": [
+        "grid-playing-click.gif",
+        "grid-playing-columns.gif",
         "grid-tracks.gif"
       ]
     },
@@ -354,7 +358,7 @@
         "tag-warnings"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1482",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1483",
       "see": [
         "files"
       ],

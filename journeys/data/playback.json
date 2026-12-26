@@ -79,10 +79,10 @@
       "box": [640, 540, 452, 358],
       "color": "6",
       "title": "Change tracks",
-      "trigger": "The user clicks Next or Previous.",
-      "state": "Current track.",
-      "response": "The track changes. Time labels resize in place over 235 ms. Waveform bars change height without shifting sideways.",
-      "check": "Previous restarts after a configurable three seconds. Rapid skips play the last choice. Labels resize from their current width, instantly with reduced motion.",
+      "trigger": "Click Next or Previous, or press the right or left bracket key.",
+      "state": "A track is playing and the library has focus.",
+      "response": "In an open album, the highlight slides to the next song or fades between columns. The keyboard outline stays put. The time labels resize without moving the waveform.",
+      "check": "By default, after three seconds Previous restarts the track. Press it again to go back. Rapid skips play the last choice. With Reduce motion on, the highlight and labels change instantly.",
       "keys": "] · [",
       "commands": [
         "next",
@@ -92,11 +92,12 @@
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2750",
       "clips": [
         "bar-change.gif",
+        "grid-playing-skip.gif",
+        "grid-playing-back.gif",
+        "grid-playing-columns.gif",
         "replay-time-stable.gif",
-        "replay-time.gif",
         "queue-playing.gif",
-        "window-tray.gif",
-        "bar-hover.gif"
+        "window-tray.gif"
       ]
     },
     {
@@ -169,9 +170,9 @@
       "color": "6",
       "title": "Seek with the pointer",
       "trigger": "The user hovers over the seek bar, clicks or drags.",
-      "state": "Timeline.",
+      "state": "A seekable track is playing.",
       "response": "The left time label previews the position under the pointer. Esc or a track change cancels the drag, including a skip with a media key.",
-      "check": "Queue the same song twice. Drag on the first copy, press ] for Next and release. The second copy should play from the beginning. On long tracks, the bar should stay the same width as the clock reaches 10:00 or 1:00:00.",
+      "check": "In an open album, press Enter on a track, then i to play it again next. Start dragging on the first copy. Press ] and release. The second copy should start at zero. The bar should keep its width at 10:00 and 1:00:00.",
       "keys": "Click or drag",
       "commands": [
         "seek"
@@ -181,7 +182,6 @@
       "clips": [
         "bar-seek.gif",
         "replay-time-stable.gif",
-        "replay-time.gif",
         "window-tray-seek.gif"
       ]
     },

@@ -91,7 +91,7 @@
         "window-panel.gif",
         "window-right.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2814",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2826",
       "see": [
         "library"
       ]

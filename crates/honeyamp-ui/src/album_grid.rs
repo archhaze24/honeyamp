@@ -24,6 +24,7 @@ pub mod cursor;
 pub mod layout;
 mod model;
 mod panel;
+mod playback;
 mod visual;
 use visual::Scope;
 pub use visual::{GroupMembers, VisualChanged, VisualCount};
@@ -2823,6 +2824,39 @@ impl AlbumGrid {
                 + (row as f32 + offset) * geometry.pitch
                 + (1.0 - opacity_at(row).unwrap_or_default()) * 6.0
         };
+        // Playlist fills travel with their rows during edits. An album's
+        // playing position can move independently of the keyboard outline.
+        if !geometry.playlist {
+            let playing = body.details.playing.and_then(|track| body.track_line(track)).map(|line| {
+                let (column, index) = geometry.place(line);
+                playback::Row { column, index }
+            });
+            settling |= body.playback.borrow_mut().draw(
+                playing,
+                (geometry.columns, geometry.rows),
+                geometry.pitch,
+                frame.now,
+                Clock::global(cx),
+                |row, offset, strength| {
+                    let Some(opacity) = opacity_at(row.index) else { return };
+                    let top = line_top(row.index) + offset;
+                    let screen = at.screen_top + top;
+                    if top < at.shown && screen < at.viewport && screen + geometry.pitch > 0.0 {
+                        children.push(
+                            div()
+                                .absolute()
+                                .left(px(column_left(row.column) + 1.0))
+                                .top(px(top + 1.0))
+                                .w(px(column_width + 14.0))
+                                .h(px(geometry.pitch - 2.0))
+                                .rounded(px(radius::ROW - 1.0))
+                                .bg(white(PLAYING_FILL * strength * opacity))
+                                .into_any_element(),
+                        );
+                    }
+                },
+            );
+        }
         // Keep the destination while scrolling virtualizes the row, clipped to
         // the part of the panel that has unfolded.
         if in_tracks && let Some(line) = body.cursor_line() {
@@ -3413,6 +3447,8 @@ fn reason_chip(text: SharedString, palette: &Palette) -> Div {
         .child(text)
 }
 
+const PLAYING_FILL: f32 = 0.17;
+
 /// A line of the track list showing a track: number or playing mark, title with the
 /// filter's mark, duration.
 #[allow(clippy::too_many_arguments)]
@@ -3511,7 +3547,7 @@ fn track_line(
         // changing hit targets or moving the keyboard outline.
         .when(playing || marked > 0.0 || track.mark != TrackMark::None || hover > 0.0, |line| {
             let base = if playing {
-                0.17
+                PLAYING_FILL
             } else if track.mark != TrackMark::None {
                 0.07
             } else {
@@ -3519,8 +3555,13 @@ fn track_line(
             };
             let target = if playing { 0.30 } else { 0.18 };
             let rest = base + (target - base) * marked;
-            let fill = mix(white(rest), white(rest + 0.08), hover);
-            line.child(div().absolute().inset_0().rounded(px(radius::ROW - 1.0)).bg(fill))
+            // Composite hover and selection over the separate playback fill.
+            let below =
+                if playing && !matches!(body.details.layout, PanelLayout::Playlist(_)) { PLAYING_FILL } else { 0.0 };
+            let alpha = (rest + 0.08 * hover - below) / (1.0 - below);
+            line.when(alpha > 0.0, |line| {
+                line.child(div().absolute().inset_0().rounded(px(radius::ROW - 1.0)).bg(white(alpha)))
+            })
         })
         .child(number)
         .children(mark)

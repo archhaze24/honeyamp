@@ -90,6 +90,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - When you filter local albums or playlists, covers slide into place without covering other titles or side panels. Press Enter and the full outline of the selected cover stays visible. Clearing the filter immediately highlights the right letter in the alphabet strip.
 - In a music service's list, new matches fade in as more results arrive.
 - When you open another album in the same row, its cover and title fade in together.
+- In an open album, the highlight follows playback without moving your keyboard selection. It slides between neighboring tracks and fades between columns or on longer jumps.
 - Plugin catalog buttons keep their width while the catalog updates.
 - In open playlists, tracks slide into place when you add or remove a song.
 - The keyboard highlight moves between lyric lines, track links and rows in the list of marked tracks and albums. In music services, artist links and search tabs change color gradually on hover.

@@ -35,7 +35,7 @@ use crate::{
     icon::{Icon, icon},
     images::ImageStore,
     marquee::marquee_when,
-    motion::{Clock, Motion, Spring, Time, Tween},
+    motion::{Clock, Motion, Spring, Time, Tween, follow_track},
     playing_bars::{self, PlayingBars},
     scrollbar,
     sized::sized,
@@ -254,18 +254,6 @@ const COVER: f32 = 52.0;
 const ROW: f32 = 25.0;
 const PLAYLIST_ROW: f32 = 46.0;
 
-// Adjacent skips preserve position and velocity. A distant mouse click
-// crossfades the two rows instead of sweeping over unrelated tracks.
-fn follow_track(highlight: &mut Spring, target: f32, step: f32, now: Time, clock: &Clock) -> bool {
-    if (highlight.target() - target).abs() > step + 0.1 {
-        highlight.snap(target);
-        return true;
-    }
-    let stiffness = if highlight.settled(now) { Spring::RING } else { 60.0 };
-    clock.spring_to_at(now, highlight, target, stiffness);
-    false
-}
-
 #[derive(Clone, Copy)]
 struct RowFade {
     active: bool,
@@ -282,12 +270,7 @@ impl RowFade {
             *self = Self::new(active);
         } else if active != self.active {
             self.active = active;
-            self.tween = clock.tween_at(
-                now,
-                self.tween.value(now),
-                f32::from(active),
-                Motion { seconds: 0.18, ..Motion::PLAYING_TITLE },
-            );
+            self.tween = clock.tween_at(now, self.tween.value(now), f32::from(active), Motion::PLAYING_ROW);
         }
         self.tween.value(now)
     }

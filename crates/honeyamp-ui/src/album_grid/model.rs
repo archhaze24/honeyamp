@@ -8,7 +8,7 @@
 //! queue that the view empties.
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, HashMap, HashSet},
     ops::Range,
     sync::Arc,
@@ -142,6 +142,7 @@ pub(super) struct AlbumBody {
     row_offsets: HashMap<usize, RowChange>,
     height_offset: f32,
     pub row_motion: Tween,
+    pub playback: RefCell<super::playback::Highlight>,
     pub key: AlbumKey,
     pub details: AlbumDetails,
     pub lines: Vec<PanelLine>,
@@ -185,6 +186,7 @@ impl AlbumBody {
             row_offsets: HashMap::new(),
             height_offset: 0.0,
             row_motion: Tween::fixed(1.0),
+            playback: RefCell::default(),
             key,
             details,
             lines,
@@ -321,9 +323,19 @@ impl AlbumBody {
         self.meta_layout().stops(&self.details.meta)
     }
 
-    /// The line the cursor is on.
+    /// A track can be displaced only by the disc headings before it.
+    pub fn track_line(&self, track: usize) -> Option<usize> {
+        let headings = self.lines.len().saturating_sub(self.details.tracks.len());
+        self.lines
+            .get(track..)?
+            .iter()
+            .take(headings + 1)
+            .position(|line| *line == PanelLine::Track(track))
+            .map(|offset| track + offset)
+    }
+
     pub fn cursor_line(&self) -> Option<usize> {
-        self.lines.iter().position(|line| *line == PanelLine::Track(self.cursor))
+        self.track_line(self.cursor)
     }
 
     /// How the album's content is laid out `width` wide, with the large cover beside
@@ -420,7 +432,7 @@ impl GroupBody {
 
 /// What a panel shows.
 pub(super) enum Content {
-    Album(AlbumBody),
+    Album(Box<AlbumBody>),
     Group(GroupBody),
 }
 
@@ -2364,7 +2376,7 @@ impl Model {
 
     /// Opens the panel of an album with its tracks.
     pub fn open(&mut self, key: AlbumKey, details: AlbumDetails, clock: &Clock, now: Time) -> bool {
-        let content = Content::Album(AlbumBody::new(key, details, now));
+        let content = Content::Album(Box::new(AlbumBody::new(key, details, now)));
         self.open_content(key, content, clock, now)
     }
 

@@ -43,7 +43,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `⌘/Ctrl+= · ⌘/Ctrl+- · ⌘/Ctrl+0`   [B07 · Resize covers](library.md#b07)
 - `Enter · Esc`   [B08 · Open an album](library.md#b08)
 - `Click a cover`   [B09 · Switch albums](library.md#b09)
-- `Enter`   [B10 · Start at a track](library.md#b10)
+- `↓ · Enter`   [B10 · Start at a track](library.md#b10)
 - `p · Shift+Enter`   [B11 · Play an album](library.md#b11)
 - `Enter`   [B12 · Expand a group](library.md#b12)
 - `Shift+Enter`   [B13 · Play a group](library.md#b13)
