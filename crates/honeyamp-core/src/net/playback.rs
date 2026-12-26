@@ -1019,30 +1019,91 @@ mod tests {
         use crate::command::{Change, Command};
         use crate::config::Config;
         use crate::player::{OutputChoice, Playback as State, Player, PlayerEvent, PlayerOptions, Request, Update};
-        use crate::queue::Placement;
+        use crate::queue::{Cursor, Placement};
         use crate::store::UserStore;
+        use honeyamp_audio::OutputError;
+        use honeyamp_audio::output::{Output, OutputEvents, OutputInfo, Renderer};
         use honeyamp_plugins::source::{self, Reply};
-        use std::sync::mpsc::Receiver;
+        use std::sync::{Mutex, mpsc::Receiver};
+
+        const TIMEOUT: Duration = Duration::from_secs(8);
+        const STEP: Duration = Duration::from_millis(100);
+
+        // Keep playback in the first range. Only the analysis worker should
+        // read ahead far enough to measure the whole track before the seek.
+        #[derive(Clone, Default)]
+        struct ManualOutput(Arc<Mutex<Option<Renderer>>>);
+
+        impl Output for ManualOutput {
+            fn prepare(&mut self) -> Result<OutputInfo, OutputError> {
+                Ok(OutputInfo { name: "manual".into(), sample_rate: 48_000, channels: 2 })
+            }
+
+            fn start(&mut self, renderer: Renderer, _: OutputEvents) -> Result<(), OutputError> {
+                *self.0.lock().unwrap() = Some(renderer);
+                Ok(())
+            }
+
+            fn close(&mut self) {
+                *self.0.lock().unwrap() = None;
+            }
+        }
+
+        impl ManualOutput {
+            #[track_caller]
+            fn advance(&self, player: &Player) {
+                assert!(player.sync_playback(TIMEOUT), "the player did not process the playback command");
+                let tap = player.spectrum_tap();
+                let mut samples = vec![0.0; STEP.as_millis() as usize * 48 * 2];
+                let mut remaining = samples.as_mut_slice();
+                let until = Instant::now() + TIMEOUT;
+                let mut last = None;
+                loop {
+                    if let Some(renderer) = self.0.lock().unwrap().as_mut() {
+                        // The tap records only after a read requests samples.
+                        tap.read(&mut []);
+                        let pulled = renderer.pull(remaining);
+                        remaining = &mut remaining[pulled.frames * 2..];
+                        if remaining.is_empty() {
+                            return;
+                        }
+                        last = Some(pulled.state);
+                    }
+                    assert!(
+                        Instant::now() < until,
+                        "output {last:?}, {} frames missing, position {:?}",
+                        remaining.len() / 2,
+                        player.position()
+                    );
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+        }
 
         #[track_caller]
         fn wait(updates: &Receiver<Update>, mut ready: impl FnMut(&Update) -> bool) {
-            let until = Instant::now() + Duration::from_secs(8);
+            let until = Instant::now() + TIMEOUT;
             let mut last_state = None;
             let mut last_position = None;
-            let mut waveform = false;
+            let mut waveform = None;
             loop {
                 let update = match updates.recv_timeout(until.saturating_duration_since(Instant::now())) {
                     Ok(update) => update,
                     Err(error) => panic!(
-                        "{error}: last state (playback, position, tracks) {last_state:?}, last position {last_position:?}, waveform received {waveform}"
+                        "{error}: last state (playback, position, tracks, format) {last_state:?}, \
+                         last position {last_position:?}, waveform (peak, finite RMS, total) {waveform:?}"
                     ),
                 };
                 match &update {
                     Update::State(state) => {
-                        last_state = Some((state.playback, state.position, state.queue.track_count))
+                        let format = state.now_playing.as_ref().map(|now| now.format.clone());
+                        last_state = Some((state.playback, state.position, state.queue.track_count, format))
                     }
                     Update::Position { position, .. } => last_position = Some(*position),
-                    Update::Waveform(_) => waveform = true,
+                    Update::Waveform(wave) => {
+                        let finite = wave.rms.iter().filter(|v| v.is_finite()).count();
+                        waveform = Some((wave.peak(), finite, wave.rms.len()));
+                    }
                     _ => {}
                 }
                 if ready(&update) {
@@ -1077,25 +1138,29 @@ mod tests {
             let mut options = PlayerOptions::with_paths(config, tmp.path().join("cache"), store.clone());
             options.http = Some(Arc::new(Fixtures::default()));
             options.test_registry = Some(path.clone());
-            options.output = OutputChoice::Null;
+            let output = ManualOutput::default();
+            options.output = OutputChoice::Custom(Box::new(output.clone()));
+            options.engine.buffer = Duration::from_secs(1);
+            options.engine.ramp = Duration::ZERO;
             options.watch = false;
             options.search_threads = Some(1);
             let (player, updates) = Player::with_channel(options).unwrap();
             player.send(Request::StreamGrants(vec![("music".into(), digest.into())]));
-            (player, updates)
+            (player, updates, output)
         };
-        let (player, updates) = start();
+        let (player, updates, output) = start();
         wait(&updates, |u| matches!(u, Update::View(view) if view.catalog.albums().is_empty()));
         player.send(Request::Stream(item.clone(), None));
         player.send(Request::Stream(item.clone(), Some(Placement::End)));
-        let tap = player.spectrum_tap();
+        output.advance(&player);
+        let mut samples = [0.0; 512];
+        player.spectrum_tap().read(&mut samples);
+        assert!(samples.iter().any(|s| s.abs() > 0.01), "the spectrum tap received no tone");
         let mut heard = false;
         let mut measured = false;
         let mut bitrate = false;
         wait(&updates, |update| {
-            let mut samples = [0.0; 512];
-            tap.read(&mut samples);
-            heard |= matches!(update, Update::Position { .. }) && samples.iter().any(|s| s.abs() > 0.01);
+            heard |= matches!(update, Update::Position { position, .. } if *position == STEP);
             measured |= matches!(update, Update::Waveform(wave)
                 if wave.peak() > 0.01 && wave.path.as_os_str().is_empty()
                     && wave.rms.len() == 1024 && wave.rms.iter().all(|v| v.is_finite()));
@@ -1110,28 +1175,45 @@ mod tests {
             state.playback == State::Paused && state.position == Duration::from_secs(5)
         });
         player.command(Command::Play).unwrap();
-        wait(&updates, |u| matches!(u, Update::Position { position, .. } if position.as_millis() >= 5100));
+        output.advance(&player);
+        let expected = Duration::from_secs(5) + STEP;
+        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == expected));
         player.shutdown();
         let saved = UserStore::open(&store).unwrap().load_session().unwrap().unwrap();
         assert_eq!(saved.queue.entries.len(), 2);
-        assert_eq!(saved.queue.entries[0].track.remote.as_ref(), Some(&item));
-        assert!(saved.position >= Duration::from_secs(5));
+        assert_eq!(saved.queue.cursor, Cursor::At(0));
+        assert_eq!(saved.queue.order, [0, 1]);
+        for entry in &saved.queue.entries {
+            assert_eq!(entry.track.remote.as_ref(), Some(&item));
+        }
+        assert_eq!(saved.position, expected);
 
-        let (player, updates) = start();
+        let (player, updates, output) = start();
         wait(&updates, |u| {
             let Update::State(state) = u else { return false };
-            state.playback == State::Paused
-                && state.playing_library.as_deref() == Some("music")
-                && state.queue.track_count == 2
-                && state.position == saved.position
+            if state.playback != State::Paused || state.playing_library.as_deref() != Some("music") {
+                return false;
+            }
+            assert_eq!(state.position, saved.position);
+            assert_eq!(state.queue.track_count, 2);
+            let tracks: Vec<_> = state.queue.albums.iter().flat_map(|a| &a.tracks).collect();
+            assert_eq!(tracks.len(), 2);
+            assert_eq!(state.queue.current, Some(tracks[0].entry));
+            assert_eq!(*state.up_next, [tracks[1].entry]);
+            for track in tracks {
+                assert_eq!(track.remote.as_ref(), Some(&item));
+            }
+            true
         });
         player.send(Request::ResumeLibrary(Some("music".into())));
-        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position > saved.position));
+        output.advance(&player);
+        let resumed = saved.position + STEP;
+        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == resumed));
         registry.revoke("music").unwrap();
         player.send(Request::StreamGrants(Vec::new()));
         wait(&updates, |u| {
             let Update::State(state) = u else { return false };
-            state.playback == State::Paused && state.queue.track_count == 2 && state.position > saved.position
+            state.playback == State::Paused && state.queue.track_count == 2 && state.position == resumed
         });
         player.send(Request::ResumeLibrary(Some("music".into())));
         wait(&updates, |update| {
