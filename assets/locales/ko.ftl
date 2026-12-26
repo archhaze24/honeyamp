@@ -561,6 +561,7 @@ source-empty = 검색 결과가 없습니다.
 source-load-error = 페이지를 불러올 수 없습니다
 plugins-actions = 작업
 plugins-stop-action = { $action } 중지
+plugins-task-stop = 클릭하여 중지
 plugins-official = 공식 카탈로그 연결
 plugins-official-name = 공식 카탈로그
 plugins-source-add = 소스 추가…

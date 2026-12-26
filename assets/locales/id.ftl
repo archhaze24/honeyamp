@@ -561,6 +561,7 @@ source-empty = Tidak ada hasil.
 source-load-error = Halaman tidak dapat dimuat
 plugins-actions = Tindakan
 plugins-stop-action = Hentikan { $action }
+plugins-task-stop = Klik untuk menghentikan
 plugins-official = Hubungkan katalog resmi
 plugins-official-name = Katalog resmi
 plugins-source-add = Tambah sumber…

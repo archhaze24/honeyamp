@@ -216,6 +216,37 @@ struct Progress {
     message: Option<String>,
 }
 
+impl Progress {
+    fn message(&self) -> Option<&str> {
+        self.message.as_deref().map(str::trim).filter(|text| !text.is_empty())
+    }
+
+    fn detail(&self, mode: ActionMode, fraction: Option<f32>) -> String {
+        if mode == ActionMode::Login {
+            return String::new();
+        }
+        if let Some(value) = fraction {
+            return format!("{}%", (value * 100.) as u32);
+        }
+        if (mode == ActionMode::Job || self.done == 0)
+            && let Some(message) = self.message()
+        {
+            return message.to_owned();
+        }
+        if mode == ActionMode::Job && self.done == 0 { String::new() } else { self.done.to_string() }
+    }
+
+    // A compact player bar can only show a percentage. A job waiting for
+    // input must still be able to tell the listener what to do.
+    fn prompt(&self, mode: ActionMode, previous: Option<&Self>) -> Option<&str> {
+        if mode != ActionMode::Job || self.total.is_some() {
+            return None;
+        }
+        let message = self.message()?;
+        (!previous.is_some_and(|p| p.total.is_none() && p.message() == Some(message))).then_some(message)
+    }
+}
+
 enum Update {
     DeviceCode(String, String),
     Progress(Progress),
@@ -252,20 +283,16 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
     let progress = run.progress.as_ref()?;
     let fraction =
         progress.total.filter(|&t| t > 0).map(|total| (progress.done.min(total) as f32 / total as f32).min(0.99));
-    let detail = if spec.mode == ActionMode::Login {
-        String::new()
-    } else {
-        fraction.map(|f| format!("{}%", (f * 100.) as u32)).unwrap_or_else(|| progress.done.to_string())
-    };
+    let detail = progress.detail(spec.mode, fraction);
     let chip = run.chip;
     let label = spec.label.as_str();
-    let message = progress.message.as_deref().unwrap_or(label);
+    let tooltip = format!("{} · {}", progress.message().unwrap_or(label), honeyamp_i18n::tr("plugins-task-stop"));
     Some(TaskChip {
         key: run.chip,
         label: label.to_owned().into(),
         detail: detail.into(),
         fraction,
-        tooltip: honeyamp_i18n::format("card-stop", &[("progress", message.to_owned().into())]).into(),
+        tooltip: tooltip.into(),
         on_click: Some(Rc::new(move |_, cx| {
             if !super::external::stop(chip, cx) {
                 cx.default_global::<Directory>().background.cancel(chip);
@@ -475,7 +502,9 @@ impl Worker {
                 {
                     return Err("invalid action progress".into());
                 }
-                let _ = tx.try_send(Update::Progress(progress));
+                // The worker may change the prompt only once. If the UI is
+                // busy, replace the pending status so it receives the latest.
+                let _ = tx.force_send(Update::Progress(progress));
             }
             let Some(delay) = reply.get("next_ms") else { return Ok(reply) };
             let delay = delay.as_u64().ok_or("invalid action interval")?.clamp(16, 1000);
@@ -624,7 +653,8 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     let display = spec.plugin_name.clone();
     let stopped_label = spec.label.clone();
     let logout = spec.mode == ActionMode::Logout;
-    let may_rescan = spec.library && spec.mode == ActionMode::Job;
+    let mode = spec.mode;
+    let may_rescan = spec.library && mode == ActionMode::Job;
     let device_login = spec.device_login;
     let progress = initial_progress(spec.mode, device_login);
     let controls = worker.external.controls();
@@ -652,7 +682,13 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
                         run.device = Some(device::Code::new(code, display.clone(), url));
                         let _ = app::show_main_window(cx);
                     }
-                    Update::Progress(p) if !device_login && run.progress.as_ref() != Some(&p) => run.progress = Some(p),
+                    Update::Progress(p) if !device_login && run.progress.as_ref() != Some(&p) => {
+                        let prompt = p.prompt(mode, run.progress.as_ref()).map(|text| format!("{display} · {text}"));
+                        run.progress = Some(p);
+                        if let Some(text) = prompt {
+                            app::notify_main_window(text, cx);
+                        }
+                    }
                     Update::Progress(_) => return,
                 }
                 refresh(cx);
@@ -734,6 +770,26 @@ fn refresh(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_job_can_ask_for_input_even_when_the_chip_only_shows_a_percentage() {
+        assert!(Progress::default().detail(ActionMode::Job, None).is_empty());
+        let release = Progress { done: 1, total: None, message: Some("Release all controls".into()) };
+        let press = Progress { done: 1, total: None, message: Some("  Press a control ".into()) };
+        assert_eq!(release.detail(ActionMode::Job, None), "Release all controls");
+        assert_eq!(press.prompt(ActionMode::Job, Some(&release)), Some("Press a control"));
+        let next = Progress { done: 2, total: None, message: Some("Press a control".into()) };
+        assert_eq!(next.prompt(ActionMode::Job, Some(&press)), None);
+        assert_eq!(next.prompt(ActionMode::Service, None), None);
+        assert_eq!(next.detail(ActionMode::Service, None), "2");
+        assert_eq!(next.detail(ActionMode::Login, None), "");
+        let counted = Progress { total: Some(4), ..next };
+        assert_eq!(counted.prompt(ActionMode::Job, None), None);
+        assert_eq!(counted.detail(ActionMode::Job, Some(0.5)), "50%");
+        let empty = Progress { done: 7, total: None, message: Some(" ".into()) };
+        assert_eq!(empty.prompt(ActionMode::Job, None), None);
+        assert_eq!(empty.detail(ActionMode::Job, None), "7");
+    }
 
     #[test]
     fn device_login_skips_the_chip_and_only_silences_cancellation() {

@@ -561,6 +561,7 @@ source-empty = 没有结果。
 source-load-error = 无法加载此页面
 plugins-actions = 操作
 plugins-stop-action = 停止{ $action }
+plugins-task-stop = 点击停止
 plugins-official = 连接官方目录
 plugins-official-name = 官方目录
 plugins-source-add = 添加来源…

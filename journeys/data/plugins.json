@@ -945,7 +945,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L489",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L518",
       "see": [
         "library"
       ]
@@ -974,16 +974,16 @@
       "box": [0, 6480, 452, 358],
       "color": "6",
       "title": "Start a background task",
-      "trigger": "The user selects a background task in the palette or plays a selection through a source's external player.",
+      "trigger": "Start a task in the palette or play music on a service's external player.",
       "state": "Command palette or music service.",
-      "response": "The command starts with Stop while the task runs. Progress appears when reported. On Windows, the task starts without a console window.",
-      "check": "Updating a plugin stops its tasks. Counter's library monitor restarts if it was running and automatic startup stays on. A manual stop still holds. Stopping a device task or using :stop returns to the paused local queue.",
+      "response": "The palette adds Stop to the command. Input prompts appear even in full screen. Windows opens no console window.",
+      "check": "Updating a plugin stops its tasks. Counter's monitor restarts if it was running and automatic startup is on. A manual stop still holds. Stopping a device task or using `:stop` restores the paused local queue.",
       "keys": "Enter",
       "commands": [
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L548",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L577",
       "see": [
         "playback"
       ]
@@ -993,7 +993,7 @@
       "box": [0, 7020, 452, 358],
       "color": "2",
       "title": "Stop a task",
-      "trigger": "Click the task indicator or choose Stop for that task in the command palette.",
+      "trigger": "Hover over the task indicator for the plugin's message. Click to stop the task or choose Stop for that task in the command palette.",
       "state": "Plugin task.",
       "response": "The indicator disappears. When the task ends, its command loses the Stop label.",
       "check": "Stop Counter's monitor. In Settings, open a newer package, choose Update and check the version. Leave Counter and automatic startup on. The monitor stays stopped until you run it, toggle automatic startup or reopen honeyamp.",
@@ -1001,7 +1001,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L548"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L577"
     },
     {
       "id": "P62",

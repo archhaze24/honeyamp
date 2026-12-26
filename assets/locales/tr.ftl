@@ -564,6 +564,7 @@ source-empty = Sonuç bulunamadı.
 source-load-error = Sayfa yüklenemedi
 plugins-actions = Eylemler
 plugins-stop-action = { $action } işlemini durdur
+plugins-task-stop = Durdurmak için tıkla
 plugins-official = Resmî kataloğa bağlan
 plugins-official-name = Resmî katalog
 plugins-source-add = Kaynak ekle…

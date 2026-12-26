@@ -1004,7 +1004,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** If the package changed after the menu opened, the user repeats the selection.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L489) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L518) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
 
 ### P59
 
@@ -1030,13 +1030,13 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Start** Command palette or music service.
 
-**Event** The user selects a background task in the palette or plays a selection through a source's external player.
+**Event** Start a task in the palette or play music on a service's external player.
 
-**Response** The command starts with Stop while the task runs. Progress appears when reported. On Windows, the task starts without a console window.
+**Response** The palette adds Stop to the command. Input prompts appear even in full screen. Windows opens no console window.
 
-**Check** Updating a plugin stops its tasks. Counter's library monitor restarts if it was running and automatic startup stays on. A manual stop still holds. Stopping a device task or using :stop returns to the paused local queue.
+**Check** Updating a plugin stops its tasks. Counter's monitor restarts if it was running and automatic startup is on. A manual stop still holds. Stopping a device task or using `:stop` restores the paused local queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L548) · [plugin](commands.md#plugin) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L577) · [plugin](commands.md#plugin) · [Playback and audio](playback.md)
 
 ### P61
 
@@ -1044,13 +1044,13 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Start** Plugin task.
 
-**Event** Click the task indicator or choose Stop for that task in the command palette.
+**Event** Hover over the task indicator for the plugin's message. Click to stop the task or choose Stop for that task in the command palette.
 
 **Response** The indicator disappears. When the task ends, its command loses the Stop label.
 
 **Check** Stop Counter's monitor. In Settings, open a newer package, choose Update and check the version. Leave Counter and automatic startup on. The monitor stays stopped until you run it, toggle automatic startup or reopen honeyamp.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L548) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L577) · [plugin](commands.md#plugin)
 
 ### P62
 

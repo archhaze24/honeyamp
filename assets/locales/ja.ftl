@@ -561,6 +561,7 @@ source-empty = 検索結果がありません。
 source-load-error = ページを読み込めませんでした
 plugins-actions = アクション
 plugins-stop-action = { $action } を停止
+plugins-task-stop = クリックして停止
 plugins-official = 公式カタログに接続
 plugins-official-name = 公式カタログ
 plugins-source-add = 配布元を追加…

@@ -301,15 +301,22 @@ Use `honeyamp_plugin_sdk::run_session` to handle one JSON request and reply per 
   and `cache_dir`. With `library_read` and `"targets":["album","track"]`, the menu passes
   `context.selection` with `kind` and `tracks`, each with a local `id` and `path`.
 - Return `{"progress":{"done":2,"total":8,"message":"Importing"},"next_ms":100}` to request
-  `action.tick`. Delays range from 16 to 1000 ms. Each turn includes `focused` in the context.
+  `action.tick`. Delays range from 16 to 1000 ms. For a job waiting for input, omit `total`
+  and send a short prompt, for example `{"progress":{"message":"Press a control"},"next_ms":50}`.
+  Return `{"next_ms":50}` on subsequent ticks to keep waiting. A new prompt appears as a
+  notification, even in full screen. Hover over the indicator to read it again before the next
+  `progress` update or the end of the job.
+  Each turn includes `focused` in the context.
   Check `context.network_allowed` before each network request. Native plugins must respect
   this preference themselves. Treat a missing flag on older players as offline.
   Compare `library_revision`, `playlist_revision` and `player_revision` across turns to detect changes.
   These require `library_read`, `playlist_read` and `player_events`, respectively.
-- Read controller events in your plugin with a library such as SDL. With `input`, call
+- Native plugins can read controller events with a library such as SDL without the `input` permission.
+  Request `input` to send keystrokes to honeyamp. Call
   `input.key` with `{"key":"right","shift":true}` or one character such as
   `{"text":"a"}`. Other modifiers are `control`, `alt` and `platform`. Check `accepted` before sending more.
-  When `context.input_blocked` is true, discard held keys and pending gestures. This includes
+  With `input`, ignore new presses and discard held keys and pending gestures while
+  `context.input_blocked` is true. This includes
   loss of focus, permission and credential dialogs, and text composition. During ordinary
   navigation, both `input_blocked` and `editing` are false. Older players omit `input_blocked`.
   In that case, use `context.focused` and stop on rejection. Wait for a new press before retrying.

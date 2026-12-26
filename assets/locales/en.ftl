@@ -564,6 +564,7 @@ source-empty = No results.
 source-load-error = Could not load this page
 plugins-actions = Actions
 plugins-stop-action = Stop { $action }
+plugins-task-stop = Click to stop
 plugins-official = Connect official catalog
 plugins-official-name = Official catalog
 plugins-source-add = Add source…

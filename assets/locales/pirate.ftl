@@ -564,6 +564,7 @@ source-empty = No catch.
 source-load-error = Lost this chart at sea
 plugins-actions = Actions
 plugins-stop-action = Stop { $action }
+plugins-task-stop = Click to halt
 plugins-official = Connect official catalog
 plugins-official-name = Official catalog
 plugins-source-add = Add source…

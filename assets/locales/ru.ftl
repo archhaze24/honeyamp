@@ -575,6 +575,7 @@ source-empty = Ничего не найдено.
 source-load-error = Не удалось загрузить страницу
 plugins-actions = Действия
 plugins-stop-action = Остановить { $action }
+plugins-task-stop = Нажмите, чтобы остановить
 plugins-official = Подключить официальный каталог
 plugins-official-name = Официальный каталог
 plugins-source-add = Добавить источник…
