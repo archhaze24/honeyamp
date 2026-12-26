@@ -93,7 +93,7 @@ fn start(source: api::SourceId, track: String, root: Option<PathBuf>, window: &W
             Mp3Transfer::open(source, track, cache, move || online.allowed(), cancelled.clone(), |_| {})?;
         let t = transfer.track();
         if let Some(root) = root {
-            let (base, name) = destination(&library_folder(&root, &folder)?, t)?;
+            let (base, name) = destination(&library_folder(&root, &folder)?.path, t)?;
             if base.join(&name).try_exists()? {
                 return Err(io::ErrorKind::AlreadyExists.into());
             }
@@ -169,8 +169,28 @@ pub(super) fn save(
     Ok(())
 }
 
-pub(super) fn library_folder(root: &Path, folder: &str) -> io::Result<PathBuf> {
-    child_folder(&root.canonicalize()?, folder)
+pub(super) struct LibraryFolder {
+    pub(super) path: PathBuf,
+    indexed: PathBuf,
+}
+
+impl LibraryFolder {
+    // The scanner keeps the configured root, including symlinks. Windows
+    // canonicalization can also add a verbatim prefix to an ordinary path.
+    pub(super) fn indexed_file(&self, file: &Path) -> io::Result<PathBuf> {
+        let relative = file.strip_prefix(&self.path).map_err(|_| io::ErrorKind::InvalidInput)?;
+        Ok(self.indexed.join(relative))
+    }
+}
+
+fn scan_root(root: &Path) -> io::Result<PathBuf> {
+    std::path::absolute(paths::expand_home(root))
+}
+
+pub(super) fn library_folder(root: &Path, folder: &str) -> io::Result<LibraryFolder> {
+    let root = scan_root(root)?;
+    let path = child_folder(&root.canonicalize()?, folder)?;
+    Ok(LibraryFolder { path, indexed: root.join(folder) })
 }
 
 fn child_folder(parent: &Path, folder: &str) -> io::Result<PathBuf> {
@@ -242,6 +262,13 @@ mod tests {
     use std::io::Write;
 
     #[test]
+    fn downloads_expand_the_home_folder_like_library_scans() {
+        let root = Path::new("~/Music");
+        let home = paths::expand_home(Path::new("~"));
+        assert_eq!(scan_root(root).unwrap(), std::path::absolute(home.join("Music")).unwrap());
+    }
+
+    #[test]
     fn menu_distinguishes_matching_music_folders() {
         let roots = ["Local/Music", "Drive/Music", "Drive/Other"].map(PathBuf::from);
         assert_eq!(folder_label(&roots[0], &roots).to_string(), roots[0].display().to_string());
@@ -252,7 +279,7 @@ mod tests {
     #[test]
     fn downloads_group_guests_by_release_and_preserve_disc_numbers() {
         let root = tempfile::tempdir().unwrap();
-        let base = library_folder(root.path(), "Example Music").unwrap();
+        let base = library_folder(root.path(), "Example Music").unwrap().path;
         let metadata = serde_json::json!({
             "title":"雨 / Sun", "artist":"Sky feat. Star", "album_artist":"Sky", "album":"Night",
             "duration_ms":1000, "extension":"mp3","year":2024,"disc":2,"number":5
@@ -286,7 +313,7 @@ mod tests {
     #[test]
     fn only_a_complete_new_track_is_published() {
         let root = tempfile::tempdir().unwrap();
-        let base = library_folder(root.path(), "Example Music").unwrap();
+        let base = library_folder(root.path(), "Example Music").unwrap().path;
         assert_eq!(base, root.path().canonicalize().unwrap().join("Example Music"));
         let name = filename("../NUL", "..", "雨/\\:*?", Some(3), Some(2), "track:42:album:7");
         assert_eq!(Path::new(&name).components().count(), 1);

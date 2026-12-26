@@ -617,7 +617,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Download to the library\n\n`⌘/Ctrl+Shift+D`\n\nSelect a track, album or playlist and press ⌘/Ctrl+Shift+D.\n\n**Response** Choose a destination by folder name. Matching names include parent folders. The player groups tracks by release and rescans.\n\n[[files#D22|D22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [[service.canvas|Music services]]"
+      "text": "### Download to the library\n\n`⌘/Ctrl+Shift+D`\n\nSelect a track, album or playlist and press ⌘/Ctrl+Shift+D.\n\n**Response** If asked, choose a music folder. Parent names distinguish folders with the same name. The player saves tracks by release and rescans.\n\n[[files#D22|D22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L190) · [[service.canvas|Music services]]"
     },
     {
       "id": "files-folder",

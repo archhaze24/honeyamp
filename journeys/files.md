@@ -363,8 +363,8 @@ Library scans, tags, archives, caches and listening history.
 
 **Event** Select a track, album or playlist and press ⌘/Ctrl+Shift+D.
 
-**Response** Choose a destination by folder name. Matching names include parent folders. The player groups tracks by release and rescans.
+**Response** If asked, choose a music folder. Parent names distinguish folders with the same name. The player saves tracks by release and rescans.
 
-**Check** Esc keeps completed files. Existing files are never overwritten.
+**Check** Esc keeps completed files. Existing files stay intact. With a symbolic link as the library root, save a playlist. Under Local library → Playlists, play it offline and check the order, including repeats.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [download](commands.md#download) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L190) · [download](commands.md#download) · [Music services](service.md)

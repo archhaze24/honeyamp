@@ -300,8 +300,8 @@ impl Job {
                             };
                             let t = transfer.track();
                             match &mut output {
-                                Output::Library(base) => {
-                                    let (base, name) = remote::destination(base, t)?;
+                                Output::Library(folder) => {
+                                    let (base, name) = remote::destination(&folder.path, t)?;
                                     let target = base.join(&name);
                                     match target.symlink_metadata() {
                                         Ok(meta) if meta.is_file() && meta.len() > 0 => {
@@ -313,7 +313,7 @@ impl Job {
                                         }
                                         Err(e) => return Err(e),
                                     }
-                                    Some((Some(id), target))
+                                    Some((Some(id), folder.indexed_file(&target)?))
                                 }
                                 Output::Zip { archive, .. } => {
                                     let name = remote::filename(&t.artist, &t.album, &t.title, t.number, t.disc, &t.id);
@@ -397,7 +397,7 @@ fn verify_existing(path: &Path, write: impl FnOnce(&mut Existing) -> io::Result<
 }
 
 enum Output {
-    Library(PathBuf),
+    Library(remote::LibraryFolder),
     Zip { archive: Box<CollectionZip>, path: PathBuf, dir: TempDir },
 }
 impl Output {
@@ -504,6 +504,31 @@ fn save_playlist(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playlist_import_matches_the_scanned_root_after_a_download() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("Music");
+        #[cfg(unix)]
+        {
+            let disk = temp.path().join("Disk");
+            fs::create_dir(&disk).unwrap();
+            std::os::unix::fs::symlink(disk, &root).unwrap();
+        }
+        #[cfg(windows)]
+        fs::create_dir(&root).unwrap();
+        let output = Output::new(Some(root.clone()), Some("Example Music"), "Mix", true).unwrap();
+        let Output::Library(folder) = output else { panic!("expected a library save") };
+        assert_eq!(folder.path, root.canonicalize().unwrap().join("Example Music"));
+        let album = folder.path.join("Band").join("Album");
+        fs::create_dir_all(&album).unwrap();
+        let file = album.join("Song.mp3");
+        fs::write(&file, b"example").unwrap();
+        let indexed = folder.indexed_file(&file).unwrap();
+        assert_eq!(indexed, std::path::absolute(root).unwrap().join("Example Music/Band/Album/Song.mp3"));
+        assert_eq!(fs::read(indexed).unwrap(), b"example");
+        assert!(folder.indexed_file(&temp.path().join("outside.mp3")).is_err());
+    }
 
     #[test]
     fn identical_export_names_cannot_substitute_another_recording() {
