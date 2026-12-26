@@ -690,6 +690,32 @@ fn the_session_keeps_a_seek_while_paused_after_a_save() {
 }
 
 #[test]
+fn stopping_a_saved_song_clears_its_position_on_restart() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 750);
+    h.player.command(Command::Pause).expect("pause");
+    h.sync_playback();
+    assert_eq!(h.state.position, Duration::from_millis(750));
+    h.player.send(Request::SaveSession);
+    h.player.command(Command::Stop).expect("stop");
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Stopped);
+    assert_eq!(h.state.position, Duration::ZERO);
+    h.player.shutdown();
+
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("session restored", |h| h.now() == Some("Alpha 1") && h.state.playback == Playback::Paused);
+    assert_eq!(h.state.position, Duration::ZERO);
+    h.player.command(Command::Play).expect("play");
+    audio.advance(&mut h, 150);
+    assert_eq!(h.player.position(), Some((h.entry("Alpha 1"), Duration::from_millis(150))));
+}
+
+#[test]
 fn the_session_keeps_the_audible_track_during_a_delayed_shuffled_transition() {
     require_encoders!();
     let fixture = Fixture::new(2_000);

@@ -109,6 +109,8 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Stop resets the track to the beginning even if you quit and reopen honeyamp.
+- Undo keeps your new position if you seek after editing the queue while a restored track is paused.
 - The focus ring stays inside the settings list as you scroll. Turning a plugin on or off keeps its row in place.
 - Reopening the window restores the music service tab you were browsing.
 - The left panel shows the bottoms of letters such as g and y in long track titles, even while the title scrolls.

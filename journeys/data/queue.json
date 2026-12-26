@@ -48,7 +48,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3208",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3274",
       "clips": [
         "queue-append.gif"
       ]
@@ -86,7 +86,7 @@
         "queue-random-album"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2067",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2087",
       "clips": [
         "queue-random.gif"
       ]
@@ -311,7 +311,7 @@
         "queue-remove"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3244",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3310",
       "clips": [
         "queue-single.gif",
         "queue-marks.gif",
@@ -351,7 +351,7 @@
         "queue-clear"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2430",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2450",
       "clips": [
         "queue-clear.gif"
       ]
@@ -364,13 +364,13 @@
       "trigger": "The user undoes the last change outside a text field.",
       "state": "Queue edit or track selection.",
       "response": "Undoing a clear restores the queue, position and play or pause state. Undoing removal leaves marks cleared.",
-      "check": "Removing neighbors and undoing preserves play_id. Clearing and pressing Ctrl+Z 60 ms later changes the ID but preserves position.",
+      "check": "Append a song while a restored stream is paused. Dropping the song onto itself should do nothing. Seek and press u. The song disappears and the new position stays.",
       "keys": "u · ⌘/Ctrl+Z",
       "commands": [
         "undo"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2333",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2353",
       "clips": [
         "replay-queue-range-after.gif",
         "queue-clear.gif",
@@ -383,12 +383,12 @@
       "box": [3200, 0, 452, 358],
       "color": "5",
       "title": "Restore the queue",
-      "trigger": "The user launches the player with a saved queue.",
+      "trigger": "Quit with tracks in the queue. The player saves it automatically. Reopen honeyamp.",
       "state": "App restart.",
-      "response": "The queue returns paused at its saved position. Undo history resets. The player waits for a disconnected drive.",
-      "check": "After P38 with the plugin still enabled, restart and check the covers and playback position. Cached tracks remain visible offline. Without a cache, if most tracks are missing, the queue waits for a scan. Reconnecting the drive requires manual playback.",
+      "response": "The queue returns paused at its saved position, or at the start of the track after Stop. Undo history resets. The player waits for a disconnected drive.",
+      "check": "Disabling a music service keeps its queue. Enable a compatible version to resume. For local files, reconnect the drive. If tracks are missing, type :rescan-library and press Enter. Press Space to play.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3585",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3659",
       "see": [
         "start"
       ]

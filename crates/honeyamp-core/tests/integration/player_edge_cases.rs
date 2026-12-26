@@ -296,8 +296,17 @@ fn check_restored_stream(sequential: bool) {
     assert_eq!(h.state.now_playing.as_ref().unwrap().seekable(), !sequential);
     assert_eq!(h.state.position, position);
     assert_eq!(h.queue_titles(), ["Night"]);
-    h.player.command(Command::Seek(Change::To(60_000))).unwrap();
+    // The restored stream has no decoder yet. Editing the queue must not count as a new start.
+    h.player.send(Request::Enqueue(Target::Track(h.track("Alpha 1")), Placement::End));
     h.sync_playback();
+    assert_eq!(h.queue_titles(), ["Night", "Alpha 1"]);
+    let added = h.entry("Alpha 1");
+    h.player.send(Request::MoveQueue { entries: vec![added], anchor: added, after: true });
+    h.player.command(Command::Seek(Change::To(60_000))).unwrap();
+    h.player.command(Command::Undo).unwrap();
+    h.sync_playback();
+    assert_eq!(h.queue_titles(), ["Night"]);
+    assert_eq!(h.state.playback, Playback::Paused);
     assert_eq!(h.state.position, if sequential { Duration::ZERO } else { Duration::from_secs(12) });
     h.player.command(Command::Previous).unwrap();
     h.sync_playback();

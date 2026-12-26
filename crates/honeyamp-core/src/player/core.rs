@@ -1542,6 +1542,8 @@ impl Core {
             self.stop_engine();
             return;
         };
+        // A deferred start replaces the previous track too, even without a new decoder.
+        self.start_generation = (self.start_generation + 1) & START_GENERATIONS;
         // A new connection to a sequential stream always starts at byte zero.
         let position = if self.sequential() { Duration::ZERO } else { position };
         let entry = self.queue.entry_id(index);
@@ -1581,8 +1583,6 @@ impl Core {
             // album decisions shared by the entries of an album already playing.
             gains.remove(&entry);
         }
-        // The tracks of this start are told apart from those of the starts before.
-        self.start_generation = (self.start_generation + 1) & START_GENERATIONS;
         self.repeat_bit = 0;
         self.awaiting_start = entry;
         let tracks: Vec<_> = self.engine_track(index).into_iter().chain(self.engine_upcoming()).collect();
@@ -1609,6 +1609,8 @@ impl Core {
     }
 
     fn stop_engine(&mut self) {
+        // A saved position must not survive Stop, even if the queue stays intact.
+        self.session_dirty |= self.engine_active || self.deferred_start.is_some();
         self.preload.cancel();
         self.close_stream(StreamPhase::Stopped);
         self.deferred_start = None;
@@ -2325,8 +2327,8 @@ impl Core {
         if previous_library != self.playing_library {
             self.save_session();
         } else if let Some(mut undo) = undo {
-            undo.restart =
-                generation != self.start_generation || (undo.playback != Playback::Stopped && !self.engine_active);
+            undo.restart = generation != self.start_generation
+                || (undo.playback != Playback::Stopped && self.playback() == Playback::Stopped);
             // Invalid picks and stale drag events must not consume a good step.
             if undo.restart
                 || self.queue.len() != undo.queue.len()
