@@ -3832,7 +3832,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### About the player\n\n`:about · Enter · h · Enter · Esc`\n\nChoose About in the ⋯ menu or type `:about` and press Enter. Press `h` then Enter for Thanks.\n\n**Response** The card expands to show the credits. Use the arrow keys to select a link and Enter to open it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/1cbb68467f084c14326f72e266fc3b10f5374afe/clips/window-about.gif) · [[window#W11|W11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L543)"
+      "text": "### About the player\n\n`:about · Enter · h · Enter · Esc`\n\nChoose About in the ⋯ menu or type `:about` and press Enter. Press `h` then Enter for Thanks.\n\n**Response** The card expands to show testers and other credits. Select a link with the arrow keys and press Enter to open it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e35e6de00117ccce30e5ec5fc7e5fa267c7095e/clips/window-about.gif) · [[window#W11|W11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L543)"
     },
     {
       "id": "W12",

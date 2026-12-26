@@ -1858,8 +1858,8 @@
   },
   "window-about.gif": {
     "caption": "About opens, expands to show Thanks and returns to the version card",
-    "revision": "1cbb68467f084c14326f72e266fc3b10f5374afe",
-    "sha256": "f61eea81641b7636d6cc4d3fed21ea4732e5fecb3e2509a3596520e7f9547098",
+    "revision": "7e35e6de00117ccce30e5ec5fc7e5fa267c7095e",
+    "sha256": "d16d9d7ebfeb8425a7c4e7f94f949ac92b41d08e6c44ce3fc0c58d7173a90b83",
     "size": [740, 548]
   },
   "window-debug.gif": {

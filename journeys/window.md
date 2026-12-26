@@ -202,13 +202,13 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** Choose About in the ⋯ menu or type `:about` and press Enter. Press `h` then Enter for Thanks.
 
-**Response** The card expands to show the credits. Use the arrow keys to select a link and Enter to open it.
+**Response** The card expands to show testers and other credits. Select a link with the arrow keys and press Enter to open it.
 
 **Check** As Thanks opens, press Esc, then Enter immediately. The card reverses twice. Esc returns to About with Thanks selected. Esc again closes it.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L543) · [about](commands.md#about)
 
-- GIF · [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/1cbb68467f084c14326f72e266fc3b10f5374afe/clips/window-about.gif)
+- GIF · [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/7e35e6de00117ccce30e5ec5fc7e5fa267c7095e/clips/window-about.gif)
 
 ### W12
 
