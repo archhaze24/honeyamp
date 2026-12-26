@@ -61,7 +61,8 @@ A script cannot grant permissions through this API.
 
 Select a [music source](plugins.md#music-sources) in Settings → Plugins first.
 In the response to `source.describe`, `result.plugin` identifies the provider,
-`result.source` identifies its installed build and `result.result.tabs` lists the tabs.
+`result.source` identifies the installed plugin and current sign-in session, and
+`result.result.tabs` lists the tabs. Pass `result.source` back unchanged.
 To fetch the first page in a shell with jq, run
 
 ```sh
@@ -77,7 +78,10 @@ All calls below take the same `source` value and a `params` object.
 - `source.resolve` takes the `id` of a track with `play: true` and returns a local `track_key` or [stream metadata](plugins.md#stream-a-track) without the URL. It doesn't start playback.
 
 Sources use cursors instead of `offset` and `limit`. For another page, repeat the same request with `result.result.next_cursor` as `params.cursor`.
-Stop when there's no next cursor. If the provider changes (`source_unavailable`), call `source.describe` again and use the new source’s IDs and cursors.
+Stop when there's no next cursor. If you get `source_unavailable`, the user may have changed
+providers, updated a plugin, signed in or signed out. Discard the IDs and cursors from the previous response.
+Call `source.describe` again and start on the first page. If no source is selected, wait
+for the user to select one.
 Saved playlist entries still refer to their original provider. The local library methods keep working independently.
 
 ## Watch for changes

@@ -1381,7 +1381,9 @@ fn device_lyrics_follow_the_approved_track_even_when_the_queue_is_paused() {
         album: "Copper Lake".into(),
         duration_ms: 3000,
     };
-    let grant = |digest: u8| Request::StreamGrants(vec![("music".into(), [digest; 32].into())]);
+    let grant = |digest: u8| {
+        Request::StreamGrants(vec![("music".into(), honeyamp_core::player::StreamGrant::new([digest; 32], 4))])
+    };
     h.player.send(grant(1));
     h.player.send(Request::ExternalSession(Some(42)));
     h.player.send(song(42, Some("a")));

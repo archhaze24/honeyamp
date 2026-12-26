@@ -48,7 +48,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3388",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3398",
       "clips": [
         "queue-append.gif"
       ]
@@ -106,7 +106,7 @@
         "goto-queue"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L981",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L986",
       "clips": [
         "queue-fold.gif"
       ]
@@ -125,7 +125,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1157",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1162",
       "see": [
         "library"
       ]
@@ -145,7 +145,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1176",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1181",
       "clips": [
         "queue-fold.gif"
       ]
@@ -164,7 +164,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1157",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1162",
       "see": [
         "playback"
       ],
@@ -187,7 +187,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1517",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1522",
       "see": [
         "library"
       ]
@@ -313,7 +313,7 @@
         "queue-remove"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3424",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3434",
       "clips": [
         "queue-single.gif",
         "queue-marks.gif",
@@ -335,7 +335,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1142",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1147",
       "clips": [
         "interrupt-reveal.gif"
       ]
@@ -354,7 +354,7 @@
         "queue-clear"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2530",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2540",
       "clips": [
         "queue-clear.gif"
       ]
@@ -373,7 +373,7 @@
         "undo"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2433",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2443",
       "clips": [
         "replay-queue-range-after.gif",
         "queue-clear.gif",
@@ -389,9 +389,9 @@
       "trigger": "Quit with a queue. Reopen honeyamp.",
       "state": "App restart.",
       "response": "Playback returns paused at the saved position. After Stop or on streams that cannot seek, the same track starts at zero. Undo history resets.",
-      "check": "Space resumes playback. To play another queue immediately, enable its plugin, select the service with :source and run :resume-library. For missing files, reconnect the drive or run :rescan-library.",
+      "check": "Space resumes playback. Expand the queue and check the visible covers. For another service, enable its plugin, select it with :source and run :resume-library. Reconnect missing drives or run :rescan-library.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3774",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3784",
       "see": [
         "start"
       ]

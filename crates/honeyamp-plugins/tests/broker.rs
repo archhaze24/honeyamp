@@ -110,14 +110,19 @@ fn radio_pages_use_the_original_approved_source_without_a_selection() {
     });
     install(&mut registry, manifest.clone(), &module);
     let mut host = Player::default();
-    let digest = registry.get("station").unwrap().digest;
-    let page = registry.radio_next("station", digest, "one", &mut host).unwrap();
+    let (digest, session) = approved_session(&registry, "station");
+    let page = registry.radio_next("station", digest, session, "one", &mut host).unwrap();
     assert_eq!(page.items[0].id, "song");
     assert_eq!(page.next_cursor.as_deref(), Some("two"));
-    assert!(registry.radio_next("station", [0; 32], "one", &mut host).is_err());
-    assert!(registry.radio_next("station", digest, "", &mut host).is_err());
+    assert!(registry.radio_next("station", [0; 32], session, "one", &mut host).is_err());
+    assert!(registry.radio_next("station", digest, session, "", &mut host).is_err());
     registry.revoke("station").unwrap();
-    assert!(registry.radio_next("station", digest, "one", &mut host).is_err());
+    assert!(registry.radio_next("station", digest, session, "one", &mut host).is_err());
+    registry.approve("station", digest).unwrap();
+    assert_eq!(
+        registry.radio_next("station", digest, session, "one", &mut host).unwrap_err(),
+        "account approval changed"
+    );
     for field in ["honeyamp.music-source", "honeyamp.playback", "honeyamp.radio", "permissions"] {
         let mut registry = Registry::open(":memory:".as_ref()).unwrap();
         let mut invalid = manifest.clone();
@@ -127,8 +132,8 @@ fn radio_pages_use_the_original_approved_source_without_a_selection() {
             invalid["provides"][field] = json!("2.0.0");
         }
         install(&mut registry, invalid, &module);
-        let digest = registry.get("station").unwrap().digest;
-        assert!(registry.radio_next("station", digest, "one", &mut host).is_err(), "{field}");
+        let (digest, session) = approved_session(&registry, "station");
+        assert!(registry.radio_next("station", digest, session, "one", &mut host).is_err(), "{field}");
     }
 }
 
@@ -224,13 +229,67 @@ fn playback_delivery_checks_grants_and_package_identity() {
             "provides":{(SOURCE):"1.0.0",(PLAYBACK):"1.0.0",(PLAYBACK_EVENTS):"1.0.0"}}),
             &module,
         );
-        let digest = registry.get(id).unwrap().digest;
+        let (digest, session) = approved_session(&registry, id);
         let event = json!({"kind":"started","entry":1});
-        assert_eq!(registry.notify_stream(id, digest, event.clone(), &mut host).is_ok(), id == "music");
-        assert!(registry.notify_stream(id, [0; 32], event.clone(), &mut host).is_err());
+        assert_eq!(registry.notify_stream(id, digest, session, event.clone(), &mut host).is_ok(), id == "music");
+        assert!(registry.notify_stream(id, [0; 32], session, event.clone(), &mut host).is_err());
         registry.revoke(id).unwrap();
-        assert!(registry.notify_stream(id, digest, event, &mut host).is_err());
+        assert!(registry.notify_stream(id, digest, session, event, &mut host).is_err());
     }
+}
+
+#[test]
+fn reapproval_during_a_stream_event_stops_the_continuation_even_without_an_account() {
+    use honeyamp_plugins::source::{PLAYBACK, PLAYBACK_EVENTS, SOURCE};
+
+    struct Reapprove(Registry);
+    impl Host for Reapprove {
+        fn call(&mut self, method: &str, _: Value) -> Result<Value, String> {
+            assert_eq!(method, "player.state");
+            let digest = self.0.get("music").unwrap().digest;
+            self.0.revoke("music").unwrap();
+            self.0.approve("music", digest).unwrap();
+            Ok(json!(true))
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut registry = Registry::open(&path).unwrap();
+    let manifest = json!({"id":"music","permissions":["player_events","player_read"],
+        "provides":{(SOURCE):"1.0.0",(PLAYBACK):"1.0.0",(PLAYBACK_EVENTS):"1.0.0"}});
+    let module = guest(json!({"method":"player.state","params":{},"state":7}), false);
+    install(&mut registry, manifest, &module);
+    let (digest, session) = approved_session(&registry, "music");
+    let mut host = Reapprove(Registry::open(&path).unwrap());
+    let event = json!({"kind":"started","entry":1});
+    let result = registry.notify_stream("music", digest, session, event, &mut host);
+    assert_eq!(result.unwrap_err(), "account approval changed");
+    assert_ne!(approved_session(&registry, "music").1, session);
+}
+
+#[test]
+fn metadata_keeps_the_like_hint_in_its_original_session() {
+    use honeyamp_plugins::source::{PLAYBACK, SOURCE};
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let input = json!({"ids":["song"],"cache_reads":true,"stream_details":true,"release_metadata":true,
+        "download_metadata":true,"known_liked":true,"item_actions":true});
+    let params = json!({"interface":PLAYBACK,"method":"metadata","params":input});
+    let request = json!({"api":1,"method":"interface.call","params":params});
+    let module = matching_reply(Some(request), json!({"error":"unexpected request"}), json!([null]));
+    let manifest = json!({"id":"music","provides":{(SOURCE):"1.0.0",(PLAYBACK):"1.2.0"}});
+    install(&mut registry, manifest, &module);
+    let (digest, session) = approved_session(&registry, "music");
+    let ids = ["song".into()];
+    let mut host = Player::default();
+    assert_eq!(registry.batch_metadata_at("music", digest, session, &ids, true, &mut host).unwrap(), [None]);
+    registry.revoke("music").unwrap();
+    registry.approve("music", digest).unwrap();
+    assert_eq!(
+        registry.batch_metadata_at("music", digest, session, &ids, true, &mut host).unwrap_err(),
+        "account approval changed"
+    );
+    assert_eq!(registry.batch_metadata("music", digest, &ids, true, &mut host).unwrap(), [None]);
 }
 
 #[test]
@@ -352,7 +411,9 @@ fn settings_are_scoped_to_the_current_guest_even_in_nested_calls() {
     let effect = json!({"method":"settings.get","params":{},"state":7});
     let provider = expecting(effect, false, json!({"compact":true}));
     install(&mut registry, json!({"id":"provider","provides":{"status":"1.0.0"},"settings":settings}), &provider);
+    let session = approved_session(&registry, "provider");
     registry.set_setting("provider", "compact", Some(json!(true))).unwrap();
+    assert_eq!(approved_session(&registry, "provider"), session);
     let caller = guest(json!({"interface":"status","method":"read","params":{},"state":7}), false);
     install(
         &mut registry,
@@ -380,6 +441,11 @@ fn install(registry: &mut Registry, mut manifest: Value, module: &[u8]) {
     let package = Package::build(&manifest, module).unwrap();
     registry.install(&package, "local").unwrap();
     registry.approve(&manifest.id, package.digest()).unwrap();
+}
+
+fn approved_session(registry: &Registry, id: &str) -> ([u8; 32], u64) {
+    let plugin = registry.get(id).unwrap();
+    (plugin.digest, plugin.session.unwrap())
 }
 
 fn linked_manifest() -> Value {

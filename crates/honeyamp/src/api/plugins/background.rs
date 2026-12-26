@@ -41,6 +41,7 @@ struct Spec {
     playlists: bool,
     events: bool,
     digest: [u8; 32],
+    session: u64,
     mode: ActionMode,
     label: String,
     library: bool,
@@ -52,6 +53,7 @@ struct Running {
     chip: u64,
     stop: Arc<ActionStop>,
     digest: [u8; 32],
+    session: u64,
     progress: Option<Progress>,
     device: Option<device::Code>,
     worker: std::thread::JoinHandle<()>,
@@ -77,6 +79,7 @@ impl Actions {
         }
         let old = std::mem::take(&mut self.specs);
         for entry in list.iter().filter(|e| e.enabled) {
+            let Some(session) = entry.session else { continue };
             for (name, action) in &entry.manifest.actions {
                 if let Some(mode) = action.mode {
                     self.specs.insert(
@@ -107,6 +110,7 @@ impl Actions {
                             playlists: entry.manifest.permissions.contains(&Permission::PlaylistRead),
                             events: entry.manifest.permissions.contains(&Permission::PlayerEvents),
                             digest: entry.digest,
+                            session,
                             mode,
                             label: entry
                                 .manifest
@@ -121,11 +125,12 @@ impl Actions {
         }
         self.manually_stopped.retain(|key| self.specs.get(key).is_some_and(|s| s.auto));
         for (key, run) in &self.running {
-            if self
-                .specs
-                .get(key)
-                .is_none_or(|s| s.digest != run.digest || (!s.auto && old.get(key).is_some_and(|o| o.auto)))
-            {
+            if self.specs.get(key).is_none_or(|s| {
+                let resident = matches!(s.mode, ActionMode::Job | ActionMode::Service);
+                s.digest != run.digest
+                    || (resident && s.session != run.session)
+                    || (!s.auto && old.get(key).is_some_and(|o| o.auto))
+            }) {
                 run.stop.cancel();
             }
         }
@@ -135,7 +140,7 @@ impl Actions {
                 s.auto
                     && !self.running.contains_key(*key)
                     && !self.manually_stopped.contains(*key)
-                    && old.get(*key).is_none_or(|o| !o.auto || o.digest != s.digest)
+                    && old.get(*key).is_none_or(|o| !o.auto || o.digest != s.digest || o.session != s.session)
             })
             .map(|(k, _)| k.clone())
             .collect()
@@ -450,7 +455,7 @@ impl Worker {
             };
             return Ok(json!({"message":message}));
         }
-        let mut action = registry.resident(&key.0, spec.digest, &key.1)?;
+        let mut action = registry.resident_at(&key.0, spec.digest, spec.session, &key.1)?;
         action.watch_cancel(self.stop.clone())?;
         let mut context = json!({"data_dir":folder(paths::data_dir(),&key.0)?,
             "cache_dir":folder(paths::cache_dir(),&key.0)?,"selection":selection});
@@ -551,7 +556,8 @@ pub(super) fn select_item(
     (id, context, following): (&str, Option<&str>, Vec<String>),
     queue: bool,
     cx: &mut App,
-) -> Result<(), String> {
+) -> Result<u64, String> {
+    let session = super::active_session(source, cx).ok_or("External player unavailable.")?;
     let key = (source.0.clone(), action.to_owned());
     let actions = &cx.default_global::<Directory>().background;
     if !actions.specs.get(&key).is_some_and(|s| s.external && s.digest == source.1 && s.targets.is_empty()) {
@@ -569,9 +575,10 @@ pub(super) fn select_item(
         .background
         .running
         .get(&key)
-        .filter(|r| r.digest == source.1 && !r.stop.cancelled())
+        .filter(|r| r.digest == source.1 && r.session == session && !r.stop.cancelled())
         .ok_or("External player unavailable.")?;
-    run.controls.lock().expect("external controls").select(kind, id, context, queue, following)
+    run.controls.lock().expect("external controls").select(kind, id, context, queue, following)?;
+    Ok(run.chip)
 }
 
 pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mut App) -> Result<(), String> {
@@ -650,6 +657,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     let (done, result) = async_channel::bounded(1);
     let job = key.clone();
     let digest = spec.digest;
+    let session = spec.session;
     let display = spec.plugin_name.clone();
     let stopped_label = spec.label.clone();
     let logout = spec.mode == ActionMode::Logout;
@@ -668,7 +676,7 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     actions.manually_stopped.remove(&key);
     actions
         .running
-        .insert(key.clone(), Running { controls, chip, stop, digest, progress, device: None, worker: handle });
+        .insert(key.clone(), Running { controls, chip, stop, digest, session, progress, device: None, worker: handle });
     refresh(cx);
     cx.spawn(async move |cx| {
         while let Ok(update) = rx.recv().await {
@@ -695,6 +703,12 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             });
         }
         let result = result.recv().await.unwrap_or_else(|_| Err("Plugin stopped.".into()));
+        if mode == ActionMode::Login || logout {
+            // Publish the new session before reporting completion, including
+            // when Settings is closed or the prior account has been retired.
+            let _turn = cx.update(super::directory_update).await;
+            super::read_directory(cx).await;
+        }
         cx.update(|cx| {
             let actions = &mut cx.default_global::<Directory>().background;
             let Some(run) = actions.running.remove(&key) else { return };
@@ -732,8 +746,10 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             {
                 return;
             }
-            if signed_in || logout {
-                super::session_changed(&key.0, digest, cx);
+            if (signed_in || logout)
+                && let Some(window) = app::main_window(cx)
+            {
+                let _ = window.update(cx, |main, _, cx| main.refresh_account_settings(&key.0, cx));
             }
             if !stopped && may_rescan && result.as_ref().is_ok_and(|v| v["rescan"] == true) {
                 player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Rescan));
@@ -831,6 +847,7 @@ mod tests {
             enabled: true,
             source: "local".into(),
             rollback: None,
+            session: Some(1),
             queue_predecessors: vec![],
         }
     }
@@ -847,12 +864,26 @@ mod tests {
                 chip: 1,
                 stop: Arc::default(),
                 digest: installed.digest,
+                session: installed.session.unwrap(),
                 progress: None,
                 device: None,
                 worker: std::thread::spawn(|| {}),
             },
         );
         (actions, installed, key)
+    }
+
+    #[test]
+    fn signing_in_again_retires_the_resident_without_reusing_its_controls() {
+        let (mut actions, mut installed, key) = watching();
+        assert!(actions.sync(std::slice::from_ref(&installed)).is_empty());
+        assert!(!actions.running[&key].stop.cancelled());
+        installed.session = Some(2);
+        assert!(actions.sync(&[installed]).is_empty());
+        let old = actions.running.remove(&key).unwrap();
+        assert!(old.stop.cancelled());
+        assert!(actions.should_restart(&key, &old));
+        assert_eq!(actions.specs[&key].session, 2);
     }
 
     #[test]

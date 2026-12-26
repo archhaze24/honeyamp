@@ -184,7 +184,7 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Response** The playlist replaces the queue.
 
-**Check** Plugins cannot call this method. If the call fails, are the tracks available?
+**Check** If playback fails after an account switch, check that the new account can play all tracks. Plugins cannot call this method.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playlists) · [Queue](queue.md) · [Route 15](routes.md#route-15)
 
@@ -208,11 +208,11 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Start** Source selected.
 
-**Event** The client calls `browse`, `search`, `detail` or `resolve` after `source.describe`.
+**Event** After `source.describe`, the client passes `result.source` to `source.browse`, `source.search`, `source.detail` or `source.resolve`.
 
 **Response** The response contains a page, search results, item details or playback data.
 
-**Check** Available actions depend on the installed package version.
+**Check** After sign-in or sign-out, the old value returns `source_unavailable`. Call `source.describe` again and restart on page one.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#music-sources) · [Music services](service.md)
 

@@ -214,7 +214,7 @@
       "trigger": "The client calls `playlists.play` for a nonempty playlist.",
       "state": "Playback client.",
       "response": "The playlist replaces the queue.",
-      "check": "Plugins cannot call this method. If the call fails, are the tracks available?",
+      "check": "If playback fails after an account switch, check that the new account can play all tracks. Plugins cannot call this method.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#playlists",
       "see": [
         "queue"
@@ -242,10 +242,10 @@
       "box": [1280, 2160, 452, 358],
       "color": "4",
       "title": "Source catalog",
-      "trigger": "The client calls `browse`, `search`, `detail` or `resolve` after `source.describe`.",
+      "trigger": "After `source.describe`, the client passes `result.source` to `source.browse`, `source.search`, `source.detail` or `source.resolve`.",
       "state": "Source selected.",
       "response": "The response contains a page, search results, item details or playback data.",
-      "check": "Available actions depend on the installed package version.",
+      "check": "After sign-in or sign-out, the old value returns `source_unavailable`. Call `source.describe` again and restart on page one.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#music-sources",
       "see": [
         "service"

@@ -158,6 +158,8 @@ pub struct Installed {
     pub settings: BTreeMap<String, Value>,
     pub digest: [u8; 32],
     pub enabled: bool,
+    /// The current playback session, absent while disabled or changing accounts.
+    pub session: Option<u64>,
     pub source: String,
     pub rollback: Option<RollbackTarget>,
     /// Builds whose queued track IDs the current approved source can resume.
@@ -738,8 +740,10 @@ fn save_overrides(conn: &Connection, manifest: &Manifest, mut values: BTreeMap<S
     Ok(())
 }
 
-const INSTALLED: &str = "SELECT manifest,digest,approved IS digest,source,previous_digest,overrides,previous_version,id
-                        FROM packages LEFT JOIN settings USING(id)";
+const INSTALLED: &str =
+    "SELECT manifest,digest,approved IS digest,source,previous_digest,overrides,previous_version,id,
+     CASE WHEN approved=digest AND coalesce(changing,0)=0 THEN coalesce(session,0) END
+     FROM packages LEFT JOIN settings USING(id) LEFT JOIN media_epochs USING(id)";
 
 fn get(conn: &Connection, id: &str) -> Result<Installed> {
     let mut statement = conn.prepare(&format!("{INSTALLED} WHERE id=?1"))?;
@@ -801,6 +805,7 @@ fn installed(conn: &Connection, row: &rusqlite::Row<'_>) -> Result<Installed> {
         settings,
         digest: row.get(1)?,
         enabled,
+        session: row.get::<_, Option<i64>>(8)?.map(|session| session as u64),
         source: row.get(3)?,
         rollback,
         queue_predecessors,

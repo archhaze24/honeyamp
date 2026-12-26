@@ -837,8 +837,13 @@ impl QueueView {
         } else {
             None
         };
-        if changed {
+        // A new queue snapshot can change artwork without moving a single
+        // entry, for example after signing in to another account. Ask for the
+        // visible rows again before painting a previous session's thumbnails.
+        if changed || !self.playlist_covers.is_empty() || !self.portraits.is_empty() {
             self.cover_window = None;
+        }
+        if changed {
             self.playlist_rows.clear();
             self.playlist_covers.clear();
             self.portraits.clear();

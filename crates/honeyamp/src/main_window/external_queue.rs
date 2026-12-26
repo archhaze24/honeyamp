@@ -3,7 +3,7 @@ use super::MainWindow;
 use crate::{
     api::{
         self, SourceId,
-        external::{self, DeviceQueue, Selection},
+        external::{self, DeviceOwner, DeviceQueue},
     },
     backend,
 };
@@ -13,11 +13,11 @@ use honeyamp_plugins::source::{Kind, StreamMetadata};
 use honeyamp_ui::queue::QueueEvent;
 use std::{sync::Arc, time::Duration};
 
-fn device_track(source: &SourceId, id: &str, metadata: StreamMetadata) -> Remote {
-    Remote::from_metadata(source.0.clone(), source.1, id.to_owned(), metadata)
+fn device_track(owner: &DeviceOwner, id: &str, metadata: StreamMetadata) -> Remote {
+    Remote::from_metadata(owner.source.0.clone(), owner.source.1, id.to_owned(), metadata).in_session(owner.session)
 }
 
-fn report_rows(source: &SourceId, state: &external::Snapshot) -> Vec<Remote> {
+fn report_rows(owner: &DeviceOwner, state: &external::Snapshot) -> Vec<Remote> {
     let current = external::Upcoming {
         id: state.id.clone().unwrap_or_default(),
         title: state.title.clone(),
@@ -34,7 +34,7 @@ fn report_rows(source: &SourceId, state: &external::Snapshot) -> Vec<Remote> {
         .chain(&state.upcoming)
         .map(|row| {
             device_track(
-                source,
+                owner,
                 &row.id,
                 StreamMetadata {
                     artist: row.artist.clone(),
@@ -61,14 +61,10 @@ fn report_rows(source: &SourceId, state: &external::Snapshot) -> Vec<Remote> {
 }
 
 // Keep the played prefix and original occurrences until the device changes order.
-fn reconcile(queue: &mut DeviceQueue, source: &SourceId, state: &external::Snapshot) -> bool {
-    let mut report = report_rows(source, state);
-    let matches =
-        |list: &Selection| list.source == *source && list.rows.get(list.index).is_some_and(|r| r.id == report[0].id);
-    if queue.pending.as_ref().is_some_and(matches) {
-        queue.selection = queue.pending.take();
-    }
-    if let Some(list) = queue.selection.as_mut().filter(|s| s.source == *source) {
+fn reconcile(queue: &mut DeviceQueue, owner: &DeviceOwner, state: &external::Snapshot) -> bool {
+    let mut report = report_rows(owner, state);
+    queue.follow(owner, &report[0].id);
+    if let Some(list) = queue.selection.as_mut() {
         let index = list
             .rows
             .iter()
@@ -153,8 +149,9 @@ impl MainWindow {
         cover: Option<Arc<RenderImage>>,
         cx: &mut Context<Self>,
     ) {
+        let Some(owner) = external::device_owner(cx).filter(|o| &o.source == source).cloned() else { return };
         let queue = cx.default_global::<DeviceQueue>();
-        let complete = reconcile(queue, source, state);
+        let complete = reconcile(queue, &owner, state);
         let (mut albums, playing, time) = backend::device_queue(&queue.view);
         // A position in this report is a display fallback, never a release number.
         for (index, row) in albums.iter_mut().flat_map(|album| &mut album.tracks).enumerate() {
@@ -205,16 +202,15 @@ impl MainWindow {
     }
 
     pub(super) fn external_queue_event(&mut self, event: &QueueEvent, cx: &mut Context<Self>) -> bool {
-        if external::snapshot(cx).is_none() {
-            return false;
-        }
+        let Some(owner) = external::device_owner(cx) else { return false };
         if let QueueEvent::TrackActivated { entry, track } = *event
             && let Some(queue) = cx.try_global::<DeviceQueue>()
+            && queue.owned_by(owner)
             && let Some(block) = queue.view.albums.iter().find(|b| b.id.0 == entry)
             && let Some(row) = block.tracks.get(track)
             && let Some(remote) = row.remote.clone()
         {
-            let source = (remote.provider.clone(), remote.digest);
+            let owner = owner.clone();
             let selection = queue.selection.as_ref().and_then(|s| {
                 let mut selection = s.clone();
                 selection.index = queue
@@ -227,9 +223,9 @@ impl MainWindow {
                 (selection.index < selection.rows.len()).then_some(selection)
             });
             cx.defer(move |cx| {
-                if external::provider(cx).is_some_and(|(active, _)| *active == source) {
+                if external::device_owner(cx) == Some(&owner) {
                     api::external_selection(
-                        &source,
+                        &owner.source,
                         Kind::Track,
                         &remote.id,
                         remote.event_context.as_deref(),
@@ -249,37 +245,74 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    #[test]
-    fn device_reports_keep_the_selected_album_numbers_without_copying_the_current_number() {
-        let source = ("service".into(), [1; 32]);
+    fn selected_album(owner: &DeviceOwner) -> external::Selection {
         let rows = serde_json::from_value(json!([
             {"id":"a","kind":"track","title":"A","number":3},
-            {"id":"b","kind":"track","title":"B","number":4},
+            {"id":"b","kind":"track","title":"B","number":4,"play":true,"event_context":"from-album"},
             {"id":"c","kind":"track","title":"C","number":5},
             {"id":"d","kind":"track","title":"D"}
         ]))
         .unwrap();
-        let mut queue = DeviceQueue {
-            pending: Some(Selection {
-                source: source.clone(),
-                rows,
-                index: 1,
-                context: None,
-                collection: None,
-                header: None,
-            }),
-            ..DeviceQueue::default()
-        };
-        let mut state: external::Snapshot = serde_json::from_value(json!({
+        external::Selection {
+            source: owner.source.clone(),
+            rows,
+            index: 1,
+            context: None,
+            collection: None,
+            header: None,
+        }
+    }
+
+    fn report() -> external::Snapshot {
+        serde_json::from_value(json!({
             "playing":true,"id":"b","title":"B","artist":"Band","album":"Album",
             "upcoming":[{"id":"c","title":"C","artist":"Band","album":"Album","duration_ms":1000}]
         }))
-        .unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    fn reconnecting_on_the_same_track_drops_pending_and_confirmed_context() {
+        let owner = DeviceOwner { source: ("service".into(), [1; 32]), chip: 2, session: 7 };
+        let state = report();
+        for next in [
+            DeviceOwner { chip: 3, ..owner.clone() },
+            DeviceOwner { session: 8, ..owner.clone() },
+            DeviceOwner { source: ("service".into(), [2; 32]), ..owner.clone() },
+            DeviceOwner { source: ("other".into(), [1; 32]), ..owner.clone() },
+        ] {
+            for confirmed in [false, true] {
+                let mut queue = DeviceQueue::default();
+                queue.prepare(owner.clone(), Some(selected_album(&owner)));
+                if confirmed {
+                    assert!(reconcile(&mut queue, &owner, &state));
+                }
+                assert!(!reconcile(&mut queue, &next, &state));
+                assert!(queue.selection.is_none());
+                assert_eq!(queue.view.track_count, 2);
+                for track in queue.view.albums.iter().flat_map(|a| &a.tracks) {
+                    let remote = track.remote.as_ref().unwrap();
+                    assert_eq!(remote.session, Some(next.session));
+                    assert!(remote.event_context.is_none());
+                    assert!(remote.number.is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn device_reports_keep_the_selected_album_numbers_without_copying_the_current_number() {
+        let owner = DeviceOwner { source: ("service".into(), [1; 32]), chip: 2, session: 7 };
+        let mut queue = DeviceQueue::default();
+        queue.prepare(owner.clone(), Some(selected_album(&owner)));
+        let mut state = report();
         for number in [None, Some(4)] {
             state.number = number;
-            assert!(reconcile(&mut queue, &source, &state));
+            assert!(reconcile(&mut queue, &owner, &state));
             let numbers: Vec<_> = queue.view.albums.iter().flat_map(|a| &a.tracks).map(|t| t.number).collect();
             assert_eq!(numbers, [Some(3), Some(4), Some(5), None]);
+            let current = queue.view.albums.iter().flat_map(|a| &a.tracks).find(|t| t.current).unwrap();
+            assert_eq!(current.remote.as_ref().unwrap().event_context.as_deref(), Some("from-album"));
         }
         state.upcoming.extend(
             serde_json::from_value::<Vec<external::Upcoming>>(json!([
@@ -288,12 +321,12 @@ mod tests {
             ]))
             .unwrap(),
         );
-        assert!(!reconcile(&mut queue, &source, &state));
+        assert!(!reconcile(&mut queue, &owner, &state));
         assert_eq!(queue.view.track_count, 5);
         state.id = Some("c".into());
         state.number = None;
         state.upcoming.remove(0);
-        assert!(!reconcile(&mut queue, &source, &state));
+        assert!(!reconcile(&mut queue, &owner, &state));
         let current = queue.view.albums.iter().flat_map(|a| &a.tracks).find(|t| t.current).unwrap();
         assert_eq!(current.number, Some(5));
         assert_eq!(queue.view.track_count, 5);
@@ -301,7 +334,7 @@ mod tests {
         state.upcoming[0].id = "c".into();
         state.number = Some(4);
         state.id = Some("unrelated".into());
-        assert!(!reconcile(&mut queue, &source, &state));
+        assert!(!reconcile(&mut queue, &owner, &state));
         assert!(queue.selection.is_none());
         assert_eq!(queue.view.track_count, 2);
         let rows: Vec<_> = queue.view.albums.iter().flat_map(|a| &a.tracks).map(|t| t.number).collect();

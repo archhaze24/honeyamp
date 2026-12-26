@@ -17,11 +17,12 @@ pub(super) struct Scope {
     source: SourceId,
     locale: &'static str,
     epoch: u64,
+    session: u64,
     account: Option<(String, u64)>,
 }
 
 impl Scope {
-    pub(super) fn new(registry: &Registry, source: SourceId, locale: &'static str) -> Option<Self> {
+    pub(super) fn new(registry: &Registry, source: SourceId, session: u64, locale: &'static str) -> Option<Self> {
         let (id, digest) = &source;
         let epoch = registry.cache_epoch(id, *digest).ok()?;
         let account = if registry.get(id).ok()?.manifest.has_account() {
@@ -30,12 +31,13 @@ impl Scope {
         } else {
             None
         };
-        Some(Self { source, locale, epoch, account })
+        Some(Self { source, locale, epoch, session, account })
     }
 
     pub(super) fn current(&self, registry: &Registry) -> bool {
         let (id, digest) = &self.source;
         self.locale == honeyamp_i18n::locale()
+            && registry.session_epoch(id, *digest).ok() == Some(self.session)
             && registry.cache_epoch(id, *digest).ok() == Some(self.epoch)
             && registry.selections().is_ok_and(|s| s.get(source::SOURCE) == Some(id))
             && self.account.as_ref().is_none_or(|(key, revision)| account::revision(key) == *revision)
@@ -154,7 +156,9 @@ impl Pages {
             return Err("Source changed.".into());
         }
         let req = Request::Detail { id, cursor: None };
-        self.cache.warm((scope.clone(), req.clone()), || registry.invoke_source(plugin, *digest, &req, &mut host))
+        self.cache.warm((scope.clone(), req.clone()), || {
+            registry.invoke_source_at(plugin, *digest, scope.session, &req, &mut host)
+        })
     }
 }
 
@@ -168,7 +172,7 @@ pub(crate) fn cached_list(
     original: &Page,
     cx: &mut App,
 ) -> impl FnOnce() -> (Vec<(Request, Box<Page>)>, Option<SaveIndex>) + use<> {
-    let pages = cx.try_global::<Directory>().map(|d| d.pages.clone());
+    let pages = cx.try_global::<Directory>().and_then(|d| Some((d.pages.clone(), d.session(&source.0, source.1)?)));
     let host = PlayerHost::new(cx);
     let index = (original.liked_collection
         && original.sections.is_empty()
@@ -178,9 +182,9 @@ pub(crate) fn cached_list(
     .flatten()
     .map(|media| (media, original.queue_ids[original.items.len()..].to_vec()));
     move || {
-        let Some(pages) = pages else { return Default::default() };
+        let Some((pages, session)) = pages else { return Default::default() };
         let Ok(registry) = open_registry() else { return Default::default() };
-        let Some(scope) = Scope::new(&registry, source, host.locale) else { return Default::default() };
+        let Some(scope) = Scope::new(&registry, source, session, host.locale) else { return Default::default() };
         let mut rows = pages.consecutive(&scope, request.clone());
         let current = || {
             host.online.allowed()
@@ -239,7 +243,13 @@ mod tests {
 
     #[test]
     fn cached_collection_search_keeps_queries_and_scopes_separate() {
-        let scope = Scope { source: ("music".into(), [1; 32]), locale: "en", epoch: 1, account: Some(("a".into(), 1)) };
+        let scope = Scope {
+            source: ("music".into(), [1; 32]),
+            locale: "en",
+            epoch: 1,
+            session: 8,
+            account: Some(("a".into(), 1)),
+        };
         let pages = Pages::default();
         let search = |q: &str, cursor: &str| Request::Search { query: q.into(), cursor: Some(cursor.into()) };
         for (q, cursor, next) in [("saved", "a", "b"), ("saved", "b", "c"), ("other", "c", "d")] {
@@ -262,7 +272,13 @@ mod tests {
 
     #[test]
     fn cached_scan_follows_only_contiguous_pages_of_the_current_account() {
-        let scope = Scope { source: ("music".into(), [1; 32]), locale: "en", epoch: 1, account: Some(("a".into(), 1)) };
+        let scope = Scope {
+            source: ("music".into(), [1; 32]),
+            locale: "en",
+            epoch: 1,
+            session: 8,
+            account: Some(("a".into(), 1)),
+        };
         let pages = Pages::default();
         let request = |n: usize| Request::Browse { tab: "likes".into(), cursor: Some(n.to_string()) };
         let save = |n: usize, next: usize| {

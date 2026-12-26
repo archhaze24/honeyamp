@@ -175,13 +175,20 @@ pub enum Target {
 pub struct StreamGrant {
     /// Currently approved package.
     pub digest: [u8; 32],
+    /// Local sign-in generation for stream metadata and radio continuations.
+    pub session: u64,
     /// Earlier builds with compatible track identities.
     pub queue_predecessors: Vec<[u8; 32]>,
 }
 
-impl From<[u8; 32]> for StreamGrant {
-    fn from(digest: [u8; 32]) -> Self {
-        Self { digest, queue_predecessors: vec![] }
+impl StreamGrant {
+    /// Allow a single package and sign-in pair.
+    pub fn new(digest: [u8; 32], session: u64) -> Self {
+        Self { digest, session, queue_predecessors: Vec::new() }
+    }
+
+    pub(crate) fn allows(&self, item: &crate::net::playback::Remote) -> bool {
+        self.digest == item.digest && Some(self.session) == item.session
     }
 }
 
@@ -247,7 +254,7 @@ pub enum Request {
     /// Invalidate playback sessions whose provider lost approval or was replaced.
     StreamGrants(Vec<(String, StreamGrant)>),
     /// Patch every occurrence of this track after a provider confirms the action.
-    StreamLike((String, [u8; 32]), String, honeyamp_plugins::source::ItemState),
+    StreamLike((String, [u8; 32]), u64, String, honeyamp_plugins::source::ItemState),
     /// Like [`Request::Play`], but a [`Target::LyricLine`] plays from its line: what the
     /// `play-from-line` command asks for. Any other target plays as with `Play`.
     PlayFromLine(Target),

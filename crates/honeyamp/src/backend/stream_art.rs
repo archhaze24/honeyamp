@@ -19,19 +19,28 @@ use std::{
 };
 
 #[derive(Clone, PartialEq, Eq, Hash)]
-struct Key(api::SourceId, Picture);
+struct Key {
+    source: api::SourceId,
+    session: u64,
+    image: Picture,
+}
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Picture {
     Url(ArtworkUrl),
-    Restored { id: String, album: Option<String> },
+    Restored { id: String, album: Option<String>, sequential: bool },
 }
 
 impl Key {
+    fn current(&self, cx: &App) -> bool {
+        api::active_session(&self.source, cx) == Some(self.session)
+    }
+
     fn matches(&self, remote: &Remote) -> bool {
-        let Picture::Restored { id, album } = &self.1 else { return false };
-        self.0.0 == remote.provider
-            && self.0.1 == remote.digest
+        let Picture::Restored { id, album, .. } = &self.image else { return false };
+        self.source.0 == remote.provider
+            && self.source.1 == remote.digest
+            && remote.session == Some(self.session)
             && id == &remote.id
             && album.as_ref().is_none_or(|album| remote.album_id.as_ref() == Some(album))
     }
@@ -39,10 +48,13 @@ impl Key {
     fn new(remote: &Remote) -> Option<Self> {
         let picture = match &remote.artwork {
             Some(url) => Picture::Url(url.clone()),
-            None if !remote.sequential => Picture::Restored { id: remote.id.clone(), album: remote.album_id.clone() },
-            None => return None,
+            None => Picture::Restored {
+                id: remote.id.clone(),
+                album: remote.album_id.clone(),
+                sequential: remote.sequential,
+            },
         };
-        Some(Self((remote.provider.clone(), remote.digest), picture))
+        Some(Self { source: (remote.provider.clone(), remote.digest), session: remote.session?, image: picture })
     }
 }
 
@@ -98,9 +110,11 @@ impl Covers {
                 && let Some(remote) = track.remote.as_deref()
             {
                 if row == 0
+                    && let Some(session) = remote.session
                     && let Some(url) = remote.queue_context.as_ref().and_then(|c| c.portrait.clone())
                 {
-                    let key = Key((remote.provider.clone(), remote.digest), Picture::Url(url));
+                    let key =
+                        Key { source: (remote.provider.clone(), remote.digest), session, image: Picture::Url(url) };
                     self.rows.push(Row { index, entry, key, portrait: true });
                 }
                 if let Some(key) = Key::new(remote) {
@@ -163,7 +177,7 @@ pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     let wanted = playing
         .iter()
         .chain(covers.rows.iter().map(|row| &row.key))
-        .filter(|key| online.allowed() && api::approved_source(&key.0, cx))
+        .filter(|key| online.allowed() && key.current(cx))
         .collect::<Vec<_>>();
     covers.ready.retain(|key, _| wanted.contains(&key));
     covers.restored.retain(|key, _| wanted.contains(&key));
@@ -185,7 +199,7 @@ pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
             .iter()
             .copied()
             .filter(|key| {
-                matches!(key.1, Picture::Restored { .. })
+                matches!(key.image, Picture::Restored { .. })
                     && !covers.ready.contains_key(*key)
                     && !covers.restored.contains_key(*key)
             })
@@ -204,7 +218,7 @@ pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
         if covers.ready.contains_key(key) || covers.pending.contains(key) {
             continue;
         }
-        let url = match &key.1 {
+        let url = match &key.image {
             Picture::Url(url) => url.clone(),
             Picture::Restored { .. } => match covers.restored.get(key) {
                 Some(url) => url.clone(),
@@ -215,8 +229,9 @@ pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
         let key = key.clone();
         let online = online.clone();
         let task = cx.background_spawn(async move {
-            let provider = &key.0;
-            let result = artwork::fetch_queue(provider, &url, || online.allowed(), online.server(&provider.0));
+            let provider = &key.source;
+            let result =
+                artwork::fetch_queue(provider, key.session, &url, || online.allowed(), online.server(&provider.0));
             (key, online, result)
         });
         let weak = Rc::downgrade(shared);
@@ -225,7 +240,7 @@ pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
             let Some(shared) = weak.upgrade() else { return };
             cx.update(|cx| {
                 shared.borrow_mut().stream_art.pending.remove(&key);
-                if online.allowed() && api::approved_source(&key.0, cx) {
+                if online.allowed() && key.current(cx) {
                     match result {
                         Err(delay) => {
                             shared.borrow_mut().stream_art.retry = Instant::now().checked_add(delay);
@@ -245,10 +260,15 @@ pub(super) fn request(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
 // The queue stores IDs only. Resolve visible entries in a batch without
 // changing the queue or persisting expiring provider URLs.
 fn resolve(shared: &Rc<RefCell<Shared>>, keys: Vec<Key>, token: std::sync::Weak<()>, cx: &mut App) {
+    // A legacy provider would have to open a live stream just to show a
+    // cover. A batched metadata lookup never starts playback.
+    let (keys, skipped): (Vec<_>, Vec<_>) = keys.into_iter().partition(|key| {
+        !matches!(key.image, Picture::Restored { sequential: true, .. }) || api::batch_metadata(&key.source, cx)
+    });
     let lookup = api::playlist_preview(cx, token.clone());
     let tracks = keys
         .iter()
-        .filter_map(|Key((provider, _), picture)| {
+        .filter_map(|Key { source: (provider, _), image: picture, .. }| {
             let Picture::Restored { id, .. } = picture else { return None };
             Some(PlaylistTrack::Provider { provider: provider.clone(), id: id.clone() })
         })
@@ -263,8 +283,13 @@ fn resolve(shared: &Rc<RefCell<Shared>>, keys: Vec<Key>, token: std::sync::Weak<
                 return;
             }
             shared.borrow_mut().stream_art.resolving = None;
+            for key in skipped {
+                if key.current(cx) {
+                    deliver(&shared, key, None, cx);
+                }
+            }
             for (key, track) in keys.into_iter().zip(tracks) {
-                if !api::approved_source(&key.0, cx) || !setup::plugin_network(cx).allowed() {
+                if !key.current(cx) || !setup::plugin_network(cx).allowed() {
                     continue;
                 }
                 let url = match track {
@@ -294,7 +319,7 @@ fn prepare_hero(shared: &Rc<RefCell<Shared>>, key: Key, image: Arc<RenderImage>,
             let mut state = shared.borrow_mut();
             let Some(now) = state.state.as_ref().and_then(|s| s.now_playing.as_ref()) else { return };
             if now.remote.as_deref().and_then(Key::new).as_ref() != Some(&key)
-                || !api::approved_source(&key.0, cx)
+                || !key.current(cx)
                 || !setup::plugin_network(cx).allowed()
             {
                 return;
@@ -342,9 +367,16 @@ fn restored_cover_matches_the_approved_package_and_edition() {
     }))
     .unwrap();
     let mut remote = Remote::from_metadata("source".into(), [1; 32], "track".into(), metadata);
+    assert!(Key::new(&remote).is_none());
+    remote.session = Some(2);
+    remote.sequential = true;
     let key = Key::new(&remote).unwrap();
+    assert!(matches!(key.image, Picture::Restored { sequential: true, .. }));
     remote.artwork = Some(serde_json::from_str(r#""https://example.org/cover""#).unwrap());
     assert!(key.matches(&remote));
+    remote.session = Some(3);
+    assert!(!key.matches(&remote));
+    remote.session = Some(2);
     remote.album_id = Some("original".into());
     assert!(!key.matches(&remote));
     remote.album_id = Some("deluxe".into());

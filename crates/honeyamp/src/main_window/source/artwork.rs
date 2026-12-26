@@ -267,7 +267,7 @@ impl Artwork {
             let online = online.clone();
             let job = cx.background_spawn(async move {
                 let active = || online.allowed() && !cancel.load(Ordering::Acquire);
-                let result = fetch_image(&source, &url, side, active, online.server(&source.0), false).map(|image| {
+                let result = fetch_image(&source, &url, side, active, online.server(&source.0), None).map(|image| {
                     image.map(|image| {
                         let colors = if side == COVER { measure(&image) } else { None };
                         (image, colors)
@@ -404,18 +404,19 @@ pub(crate) fn fetch(
     active: impl Fn() -> bool,
     server: Option<&plugin_http::PrivateServer>,
 ) -> Result<Option<Arc<RenderImage>>, Duration> {
-    single_attempt(fetch_image(source, url, side, active, server, false))
+    single_attempt(fetch_image(source, url, side, active, server, None))
 }
 
 pub(crate) fn fetch_queue(
     source: &api::SourceId,
+    session: u64,
     url: &ArtworkUrl,
     active: impl Fn() -> bool,
     server: Option<&plugin_http::PrivateServer>,
 ) -> Result<Option<Arc<RenderImage>>, Duration> {
-    let result = fetch_image(source, url, COVER, &active, server, true);
+    let result = fetch_image(source, url, COVER, &active, server, Some(session));
     if matches!(result, Err(Failure::Transient)) && active() {
-        return single_attempt(fetch_image(source, url, COVER, active, server, true));
+        return single_attempt(fetch_image(source, url, COVER, active, server, Some(session)));
     }
     single_attempt(result)
 }
@@ -435,7 +436,7 @@ fn fetch_image(
     side: u32,
     active: impl Fn() -> bool,
     server: Option<&plugin_http::PrivateServer>,
-    queued: bool,
+    queue_session: Option<u64>,
 ) -> Result<Option<Arc<RenderImage>>, Failure> {
     let Some(dir) = honeyamp_core::paths::data_dir().filter(|_| active()) else { return Ok(None) };
     let registry = Registry::open(&dir.join("plugins.sqlite")).map_err(|_| Failure::Transient)?;
@@ -446,11 +447,10 @@ fn fetch_image(
         .flatten();
     // Queue entries outlive the browser selection. Keep the provider, package,
     // account session and network permission pinned throughout the request.
-    let session = if queued { registry.session_epoch(&source.0, source.1).ok() } else { None };
     let allowed = || {
         active()
-            && if queued {
-                session.is_some_and(|epoch| queue_allowed(&registry, source, &host, epoch))
+            && if let Some(session) = queue_session {
+                queue_allowed(&registry, source, &host, session)
             } else {
                 url.allowed(&registry, &source.0, source.1) && cache.as_ref().is_none_or(|c| c.current())
             }

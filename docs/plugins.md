@@ -219,14 +219,24 @@ to `storage.get` for `value` and `revision`. A missing key returns null and revi
 
 Each plugin has separate `data` and `cache` areas per player profile. Each holds up to 1024 keys and 4 MiB,
 with a 512 KiB limit per JSON value. Use `data` for preferences that apply to every account.
-Use `cache` for temporary results. Saving a new sign-in clears that plugin's `cache`. Changing
-the client ID or secret clears it as soon as you save the form, even if you cancel in
-the browser. Canceling sign-in alone keeps the previous session and cache.
-Signing out or losing account access also clears the cache. Token refresh preserves it.
-After a change, honeyamp rejects storage requests from earlier jobs, including those
-started while signed out. If you manage sign-in yourself, stop old jobs and use
-`storage.list` and `storage.remove` to clear each key yourself. Accounts on the same
-source share the saved queue and local playlists in this player profile.
+Use `cache` for temporary results. Signing in, signing out or losing access clears it.
+Saving a new client ID or secret signs you out immediately. Cancelling sign-in without
+changing those settings keeps the session and cache. So does a token refresh.
+When the session changes, the host stops older jobs that try to access either storage area
+with the error `account approval changed`.
+
+To switch accounts, open Settings → Plugins → Installed, select the plugin, choose **Sign out**, then
+**Sign in** with the other account. Both accounts share the saved queue and local playlists.
+Use stable track IDs across accounts. Signing out pauses the stream, stops pending exports
+and discards station cursors, cached likes and artwork. Files already saved stay in the library.
+Pressing Play calls `resolve` with the new session. Seekable tracks resume at the saved position.
+
+If your plugin manages sign-in privately, honeyamp cannot detect the switch. No plugin call
+resets the player's session. Use [account sign-in](#account-sign-in) or a
+[web sign-in form](plugin-web-requests.md) for automatic resets. Otherwise stop old jobs,
+clear private entries with `storage.list` and `storage.remove`, and reject cursors from older
+sessions. A saved track ID carries no account information. Check the current listener's
+access to the track on every `resolve`.
 
 An update that keeps access preserves both areas. Each plugin disabled by a missing
 dependency loses its own sign-in, client credentials and account cache. Restoring a
@@ -597,7 +607,9 @@ This leaves the playback queue unchanged.
 
 With `honeyamp.playback` version `1.1.0` or `1.2.0` in `provides`, implement both `resolve` and `metadata`.
 When a listener opens or plays a saved playlist, honeyamp can request missing details for up to
-100 distinct IDs at once. Version `1.0.0` receives individual `resolve` calls instead.
+100 distinct IDs at once. To restore artwork in the queue, honeyamp also requests metadata
+for visible tracks, even when they don't support seeking. Version `1.0.0` receives individual
+`resolve` calls instead. The player skips that lookup for artwork on streams that can't seek.
 
 For `interface.call` with `{"interface":"honeyamp.playback","method":"metadata","params":{"ids":["a","b","c"]}}`,
 return an array in the same order. Each item is a local track key, stream details without a URL,
@@ -611,7 +623,10 @@ or `null` for an unavailable track.
 ]
 ```
 
-With playback 1.2, `params.known_liked: true` on a metadata request means the IDs came from favorites. When `stream_details` and `item_actions` are also true, you can set `liked` and offer `unlike` without fetching the list again.
+With playback 1.2, `params.known_liked: true` means honeyamp is extending the current
+session's favorites queue. Restored tracks and saved playlists do not get this hint.
+When `params.stream_details` and `params.item_actions` are also true, you can set `liked` and offer
+`unlike` without fetching the list again.
 
 The player restores duplicate rows. It calls `resolve` for the stream URL when opening the audio.
 If any requested row is unavailable, playback leaves the current queue intact.
@@ -680,7 +695,10 @@ Return `Ok(Value::Null)`. The [background handler restrictions](#playback-notifi
 
 To match a radio session, put `event_context` beside `id` on a playable browse item or
 a radio item. Use 1 to 128 ASCII letters, digits, underscores or hyphens. The value is
-`null` when absent or after a restart. Keep secrets out of it.
+`null` when absent, after a restart or after switching accounts through honeyamp.
+If you manage sign-in privately, queued tracks keep their old `event_context`. Use a fresh
+identifier per session and ignore events with an unknown or expired identifier.
+Keep secrets out of it.
 For a track with a nonempty `event_context`, its provider can send feedback from `event` via
 `account.request`. Only POST to a path listed in [`account.radio_post`](#radio-queues) is allowed.
 General playback notifications and events for other tracks have no account access.
@@ -710,7 +728,7 @@ with an `id` and [stream metadata](#playlist-metadata), without URLs. For exampl
 ```
 
 Omit `next_cursor` to finish. Cursors go into the saved queue. Never put credentials in them.
-The player discards a late batch if playback stops or the end of the queue changes.
+The player discards a late batch if playback stops, the listener changes accounts or the end of the queue changes.
 
 If the service needs an authenticated POST for the next page, set `radio_post` inside
 [`account`](#account-sign-in) to a list of up to four paths, for example
@@ -718,8 +736,9 @@ If the service needs an authenticated POST for the next page, set `radio_post` i
 `{"method":"POST","path":"/stations/abc/tracks","body":{}}`.
 For feedback, put a nonsecret session ID such as `abc` in each track's `event_context`. In `event`,
 use it to POST to `/stations/abc/feedback`.
-The optional `{session}` segment matches one ID of up to 256 ASCII letters, digits,
-underscores or hyphens. Queries are rejected. Browsing and stream resolution remain read-only.
+The optional `{session}` segment accepts up to 256 ASCII letters, digits, underscores or hyphens.
+For an ID longer than 128 characters, put a short lookup key in `event_context` and keep
+the ID in the plugin cache. Queries are rejected.
 
 ### Account sign-in
 

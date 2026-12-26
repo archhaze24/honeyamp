@@ -669,6 +669,7 @@ mod tests {
             sequential: false,
             provider: "example.music".into(),
             digest: [1; 32],
+            session: Some(5),
             id: "stream".into(),
             title: "Song".into(),
             artist: "Sky".into(),
@@ -709,8 +710,9 @@ mod tests {
         assert_eq!(row.album_title.as_deref(), Some("Night"));
 
         let patch = honeyamp_plugins::source::ItemState { liked: true, actions: vec!["unlike".into()] };
-        assert!(!queue.update_likes(&("example.music".into(), [2; 32]), "stream", &patch));
-        assert!(queue.update_likes(&("example.music".into(), [1; 32]), "stream", &patch));
+        assert!(!queue.update_likes(&("example.music".into(), [2; 32]), 5, "stream", &patch));
+        assert!(!queue.update_likes(&("example.music".into(), [1; 32]), 6, "stream", &patch));
+        assert!(queue.update_likes(&("example.music".into(), [1; 32]), 5, "stream", &patch));
         let updated = view.updated(&queue, &catalog, Some(2));
         assert_eq!(updated, QueueView::new(&queue, &catalog, Some(2)));
         assert!(Arc::ptr_eq(&view.albums[0].tracks[0], &updated.albums[0].tracks[0]));

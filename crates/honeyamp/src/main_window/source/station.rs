@@ -259,8 +259,17 @@ fn glow_bounds(mut bounds: Bounds<Pixels>, viewport_top: Pixels) -> Option<Bound
 
 struct Thumbnail(std::rc::Rc<Light>);
 
+fn station_state(cx: &mut App) -> Option<Arc<honeyamp_core::player::PlayerState>> {
+    let state = player::with(cx, |p, _| p.snapshot())?.state;
+    let remote = state.now_playing.as_ref()?.remote.as_ref()?;
+    api::current_stream(remote, cx).then_some(state)
+}
+
 impl Render for Thumbnail {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if station_state(cx).is_none() {
+            return div().absolute();
+        }
         self.0.draw(Some(self.0.playing.get()), true, window, cx)
     }
 }
@@ -272,7 +281,7 @@ impl Browser {
 
     pub(super) fn station_status(&self, id: &str, cx: &mut App) -> Option<(bool, String)> {
         let (provider, digest) = self.selected.as_ref()?;
-        let state = player::with(cx, |p, _| p.snapshot())?.state;
+        let state = station_state(cx)?;
         let now = state.now_playing.as_ref()?;
         let remote = now.remote.as_ref()?;
         if remote.provider != *provider || remote.digest != *digest || remote.station_id.as_deref() != Some(id) {

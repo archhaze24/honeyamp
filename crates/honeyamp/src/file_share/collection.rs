@@ -49,8 +49,8 @@ pub(crate) fn shortcut(source: &api::SourceId, item: &Item, save: bool, window: 
     if !item.open || !matches!(item.kind, Kind::Album | Kind::Playlist) {
         return false;
     }
-    remote::run_shortcut(source, save, window, cx, |root, w, cx| {
-        selection(item).start(Some(source.clone()), root, w, cx)
+    remote::run_shortcut(source, save, window, cx, |export, root, w, cx| {
+        selection(item).start(Some(export), root, w, cx)
     })
 }
 
@@ -89,16 +89,14 @@ impl Batch {
     fn actions(self, source: Option<api::SourceId>, cx: &App) -> Vec<MenuItem> {
         let copy = if self.playlist { "playlist-zip" } else { "app-album-zip" };
         if let Some(source) = source {
-            if api::mp3_export_folder(&source, cx).is_none() {
-                return vec![];
-            }
-            remote::menu(copy, move |root, w, cx| self.clone().start(Some(source.clone()), root, w, cx), cx)
+            let Some(export) = remote::Export::new(&source, cx) else { return vec![] };
+            remote::menu(copy, move |root, w, cx| self.clone().start(Some(export.clone()), root, w, cx), cx)
         } else {
             vec![MenuItem::new(tr(copy), None, move |w, cx| self.clone().start(None, None, w, cx))]
         }
     }
 
-    fn start(self, source: Option<api::SourceId>, root: Option<PathBuf>, w: &Window, cx: &mut App) {
+    fn start(self, export: Option<remote::Export>, root: Option<PathBuf>, w: &Window, cx: &mut App) {
         let owner = w.window_handle();
         let cancel = Arc::new(AtomicBool::new(false));
         cx.global_mut::<FileShare>().item = None;
@@ -107,7 +105,7 @@ impl Batch {
         let generation = clipboard::generation();
         let online = setup::plugin_network(cx);
         let require_selected = matches!(self.selection, Selection::Playlist(_));
-        let mut job = Job { id, cancel, root, source, require_selected, online, changed: false, skipped: 0 };
+        let mut job = Job { id, cancel, root, export, require_selected, online, changed: false, skipped: 0 };
         cx.spawn(async move |cx| {
             let result = job.run(self, cx).await;
             cx.update(|cx| {
@@ -126,6 +124,9 @@ impl Batch {
                 }
                 let recipient = cx.global::<FileShare>().owner.unwrap_or(owner);
                 match result {
+                    Ok(Some(_)) if job.check(cx).is_err() => {
+                        notice(recipient, ToastText::Error(summary(tr("collection-failed")).into()), cx)
+                    }
                     Ok(None) => notice(recipient, ToastText::Note(summary(tr("source-export-saved")).into()), cx),
                     Ok(Some(file)) => {
                         #[cfg(not(target_os = "linux"))]
@@ -158,7 +159,7 @@ struct Job {
     id: u64,
     cancel: Arc<AtomicBool>,
     root: Option<PathBuf>,
-    source: Option<api::SourceId>,
+    export: Option<remote::Export>,
     require_selected: bool,
     online: setup::Online,
     changed: bool,
@@ -178,18 +179,20 @@ impl Job {
         {
             return Err(failed());
         }
-        let Some(source) = &self.source else { return Ok(None) };
-        if !self.online.allowed() || (self.require_selected && api::selected_source(cx).as_ref() != Some(source)) {
+        let Some(export) = &self.export else { return Ok(None) };
+        if !self.online.allowed()
+            || (self.require_selected && api::selected_source(cx).as_ref() != Some(&export.source))
+        {
             return Err(failed());
         }
-        api::mp3_export_folder(source, cx).map(Some).ok_or_else(failed)
+        export.folder(cx).map(Some).ok_or_else(failed)
     }
 
     async fn rows(&mut self, selection: Selection, cx: &mut AsyncApp) -> io::Result<Vec<Row>> {
         let mut rows = Vec::new();
         match selection {
             Selection::Catalog(id) => {
-                let source = self.source.as_ref().ok_or_else(failed)?;
+                let source = &self.export.as_ref().ok_or_else(failed)?.source;
                 let mut seen = HashSet::new();
                 let mut cursor = None;
                 loop {
@@ -263,7 +266,7 @@ impl Job {
                 saved.push(path.clone());
                 continue;
             }
-            let source = self.source.clone();
+            let export = self.export.clone();
             let online = self.online.clone();
             let cancel = self.cancel.clone();
             let cache = cache.clone();
@@ -282,8 +285,10 @@ impl Job {
                             Some((None, plan.path().to_owned()))
                         }
                         Row::Remote(id, row) => {
+                            let export = export.ok_or_else(failed)?;
                             let mut transfer = match Mp3Transfer::open(
-                                source.ok_or_else(failed)?,
+                                export.source,
+                                export.session,
                                 id.clone(),
                                 cache,
                                 move || online.allowed(),

@@ -195,7 +195,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Source catalog\n\nThe client calls `browse`, `search`, `detail` or `resolve` after `source.describe`.\n\n**Response** The response contains a page, search results, item details or playback data.\n\n[[automation#X15|X15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#music-sources) · [[service.canvas|Music services]]"
+      "text": "### Source catalog\n\nAfter `source.describe`, the client passes `result.source` to `source.browse`, `source.search`, `source.detail` or `source.resolve`.\n\n**Response** The response contains a page, search results, item details or playback data.\n\n[[automation#X15|X15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#music-sources) · [[service.canvas|Music services]]"
     },
     {
       "id": "X16",

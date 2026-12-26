@@ -556,15 +556,10 @@ impl MainWindow {
             let _turn = turn.await;
             let result = cx.background_spawn(job).await;
             if let Ok((list, _, selections, _)) = &result {
-                cx.update(|cx| {
-                    crate::api::set_directory(list, selections, cx);
-                    if let Some((id, digest)) = &saved_client {
-                        crate::api::session_changed(id, *digest, cx);
-                    }
-                    if let Some((id, digest, _)) = &saved_session {
-                        crate::api::session_changed(id, *digest, cx);
-                    }
-                });
+                cx.update(|cx| crate::api::set_directory(list, selections, cx));
+            } else if saved_client.is_some() || saved_session.is_some() {
+                // A failed keychain write can still retire the old session.
+                cx.update(crate::api::load_directory);
             }
             let Some(handle) = handle else { return };
             this.update(cx, |this, cx| {
@@ -888,6 +883,7 @@ mod tests {
             digest: [0; 32],
             source: "local".into(),
             rollback: None,
+            session: Some(1),
             queue_predecessors: vec![],
         };
         let mut review = Review::installed(&entry, Operation::Disable);

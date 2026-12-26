@@ -166,13 +166,63 @@ pub(crate) struct Selection {
     pub collection: Option<honeyamp_core::net::playback::CollectionArt>,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct DeviceOwner {
+    pub source: crate::api::SourceId,
+    pub session: u64,
+    pub chip: u64,
+}
+
 #[derive(Default)]
 pub(crate) struct DeviceQueue {
     pub view: honeyamp_core::player::QueueView,
     pub selection: Option<Selection>,
-    pub pending: Option<Selection>,
+    owner: Option<DeviceOwner>,
+    pending: Option<(DeviceOwner, Selection)>,
 }
 impl Global for DeviceQueue {}
+
+impl DeviceQueue {
+    pub(crate) fn prepare(&mut self, owner: DeviceOwner, selection: Option<Selection>) {
+        self.pending = selection.filter(|list| list.source == owner.source).map(|list| (owner, list));
+    }
+
+    pub(crate) fn owned_by(&self, owner: &DeviceOwner) -> bool {
+        self.owner.as_ref() == Some(owner)
+    }
+
+    pub(crate) fn follow(&mut self, owner: &DeviceOwner, id: &str) {
+        if !self.owned_by(owner) {
+            self.view = Default::default();
+            self.selection = None;
+            self.owner = Some(owner.clone());
+        }
+        if let Some((pending, list)) = &self.pending {
+            if pending != owner {
+                self.pending = None;
+            } else if list.rows.get(list.index).is_some_and(|row| row.id == id) {
+                self.selection = self.pending.take().map(|(_, list)| list);
+            }
+        }
+    }
+
+    fn discard(&mut self, matches: impl Fn(&DeviceOwner) -> bool) {
+        if self.pending.as_ref().is_some_and(|(owner, _)| matches(owner)) {
+            self.pending = None;
+        }
+        if self.owner.as_ref().is_some_and(matches) {
+            self.owner = None;
+            self.selection = None;
+            self.view = Default::default();
+        }
+    }
+}
+
+pub(super) fn set_pending(chip: u64, source: &crate::api::SourceId, selection: Option<Selection>, cx: &mut App) {
+    let Some(session) = super::active_session(source, cx) else { return };
+    let owner = DeviceOwner { source: source.clone(), session, chip };
+    cx.default_global::<DeviceQueue>().prepare(owner, selection);
+}
 
 struct Transport {
     playing: bool,
@@ -389,9 +439,8 @@ struct Slot(Option<Session>);
 impl Global for Slot {}
 
 struct Session {
-    source: crate::api::SourceId,
+    owner: DeviceOwner,
     name: String,
-    chip: u64,
     grant: SyncSender<bool>,
     commands: Arc<Mutex<Controls>>,
     acquired: bool,
@@ -402,7 +451,7 @@ struct Session {
 
 impl Session {
     fn request_stop(&self, chip: u64) -> bool {
-        if self.chip != chip || !self.acquired {
+        if self.owner.chip != chip || !self.acquired {
             return false;
         }
         // A second click must leave the worker alive to deliver the first Stop.
@@ -411,7 +460,7 @@ impl Session {
     }
 
     fn confirm(&mut self, local: &PlayerState) -> bool {
-        if self.acquired || local.external_session != Some(self.chip) || local.playback == Playback::Playing {
+        if self.acquired || local.external_session != Some(self.owner.chip) || local.playback == Playback::Playing {
             return false;
         }
         let mut controls = self.commands.lock().expect("external controls");
@@ -430,6 +479,11 @@ pub(crate) fn snapshot(cx: &App) -> Option<&Snapshot> {
     session.acquired.then_some(&session.state)
 }
 
+pub(crate) fn device_owner(cx: &App) -> Option<&DeviceOwner> {
+    let session = cx.try_global::<Slot>()?.0.as_ref()?;
+    session.acquired.then_some(&session.owner)
+}
+
 // Update the command target even when the main window is closed. An idle
 // device must clear the previous target just as a new song replaces it.
 fn request_lyrics(cx: &mut App) {
@@ -437,8 +491,8 @@ fn request_lyrics(cx: &mut App) {
     session.lyrics = None;
     let state = &session.state;
     let request = Request::ExternalLyrics {
-        session: session.chip,
-        source: session.source.clone(),
+        session: session.owner.chip,
+        source: session.owner.source.clone(),
         id: state.id.clone(),
         artist: state.artist.clone(),
         title: state.title.clone(),
@@ -450,18 +504,16 @@ fn request_lyrics(cx: &mut App) {
 
 pub(crate) fn lyrics(cx: &App) -> Option<&Arc<ExternalLyrics>> {
     let session = cx.try_global::<Slot>()?.0.as_ref()?;
-    session.lyrics.as_ref().filter(|_| crate::api::approved_source(&session.source, cx))
+    session.lyrics.as_ref().filter(|_| crate::api::approved_source(&session.owner.source, cx))
 }
 
 pub(crate) fn accept_lyrics(update: Arc<ExternalLyrics>, cx: &mut App) -> bool {
     let Some(session) = cx.default_global::<Slot>().0.as_mut() else { return false };
     if !session.acquired
-        || session.chip != update.session
-        || !session
-            .state
-            .id
-            .as_ref()
-            .is_some_and(|id| honeyamp_core::library::TrackKey::from_source(&session.source.0, id) == update.track)
+        || session.owner.chip != update.session
+        || !session.state.id.as_ref().is_some_and(|id| {
+            honeyamp_core::library::TrackKey::from_source(&session.owner.source.0, id) == update.track
+        })
     {
         return false;
     }
@@ -484,7 +536,7 @@ pub(crate) fn watch(watched: &mut crate::main_window::Watched, cx: &App) {
 
 pub(crate) fn provider(cx: &App) -> Option<(&crate::api::SourceId, &str)> {
     let session = cx.try_global::<Slot>()?.0.as_ref()?;
-    session.acquired.then_some((&session.source, &session.name))
+    session.acquired.then_some((&session.owner.source, &session.name))
 }
 
 pub(super) fn start(
@@ -494,6 +546,7 @@ pub(super) fn start(
     stopped: Arc<ActionStop>,
     cx: &mut App,
 ) -> Worker {
+    let owner = super::active_session(&source, cx).map(|session| DeviceOwner { source, session, chip });
     let (reports, rx) = async_channel::bounded::<Snapshot>(2);
     let (tx, grant) = mpsc::sync_channel(1);
     let commands = Arc::new(Mutex::new(Controls { action: stopped.clone(), ..Controls::default() }));
@@ -504,12 +557,16 @@ pub(super) fn start(
                 break;
             }
             cx.update(|cx| {
+                let Some(owner) = owner.as_ref().filter(|o| super::active_session(&o.source, cx) == Some(o.session))
+                else {
+                    let _ = tx.try_send(false);
+                    return;
+                };
                 let slot = cx.default_global::<Slot>();
                 let Some(session) = slot.0.as_mut() else {
                     slot.0 = Some(Session {
-                        source: source.clone(),
+                        owner: owner.clone(),
                         name: name.clone(),
-                        chip,
                         grant: tx.clone(),
                         commands: commands.clone(),
                         acquired: false,
@@ -521,7 +578,7 @@ pub(super) fn start(
                     player::with(cx, |p, _| p.source_request(Request::ExternalSession(Some(chip))));
                     return;
                 };
-                if session.chip != chip {
+                if session.owner != *owner {
                     let _ = tx.try_send(false);
                     return;
                 }
@@ -580,7 +637,7 @@ pub(crate) fn control(command: &Command, steps: u32, cx: &App) -> Result<bool, S
 
 pub(super) fn shutdown(cx: &App) -> Option<u64> {
     let session = cx.try_global::<Slot>()?.0.as_ref()?;
-    session.request_stop(session.chip).then_some(session.chip)
+    session.request_stop(session.owner.chip).then_some(session.owner.chip)
 }
 
 pub(super) fn stop(chip: u64, cx: &App) -> bool {
@@ -588,10 +645,19 @@ pub(super) fn stop(chip: u64, cx: &App) -> bool {
 }
 
 pub(super) fn finish(chip: u64, cx: &mut App) {
+    release(|owner| owner.chip == chip, cx);
+}
+
+pub(super) fn retire(id: &str, cx: &mut App) {
+    release(|owner| owner.source.0 == id, cx);
+}
+
+fn release(matches: impl Fn(&DeviceOwner) -> bool, cx: &mut App) {
+    // A worker can fail before its first report, while its selection is already pending.
+    cx.default_global::<DeviceQueue>().discard(&matches);
     let slot = cx.default_global::<Slot>();
-    if slot.0.as_ref().is_some_and(|s| s.chip == chip) {
+    if slot.0.as_ref().is_some_and(|s| matches(&s.owner)) {
         slot.0 = None;
-        cx.set_global(DeviceQueue::default());
         player::with(cx, |p, _| p.source_request(Request::ExternalSession(None)));
         media::external(cx);
         cx.refresh_windows();
@@ -604,6 +670,30 @@ mod tests {
 
     fn track() -> Value {
         json!({"title":"Drone","playing":false,"position_ms":2500,"duration_ms":10000})
+    }
+
+    #[test]
+    fn a_failed_start_discards_its_pending_selection_without_clearing_another_device() {
+        let owner = DeviceOwner { source: ("service".into(), [1; 32]), session: 7, chip: 2 };
+        let other = DeviceOwner { chip: 3, ..owner.clone() };
+        let selection = Selection {
+            source: owner.source.clone(),
+            rows: serde_json::from_value(json!([{"id":"a","kind":"track","title":"A"}])).unwrap(),
+            index: 0,
+            header: None,
+            context: None,
+            collection: None,
+        };
+        let mut queue = DeviceQueue::default();
+        queue.prepare(owner.clone(), Some(selection.clone()));
+        queue.discard(|device| device.chip == other.chip);
+        queue.follow(&owner, "a");
+        assert!(queue.selection.is_some());
+        queue.prepare(other.clone(), Some(selection));
+        queue.discard(|device| device.chip == other.chip);
+        assert!(queue.pending.is_none());
+        assert!(queue.owned_by(&owner));
+        assert!(queue.selection.is_some());
     }
 
     #[test]
@@ -754,9 +844,8 @@ mod tests {
         let action = commands.lock().unwrap().action.clone();
         let mut worker = Worker { reports, grant, commands: commands.clone(), latest: None, stopping: false };
         let mut session = Session {
-            source: ("test".into(), [0; 32]),
+            owner: DeviceOwner { source: ("test".into(), [0; 32]), session: 1, chip: 2 },
             name: "Test".into(),
-            chip: 2,
             grant: tx,
             commands,
             acquired: false,
@@ -809,9 +898,8 @@ mod tests {
         assert!(worker.report(&json!({"next_ms":"invalid","external":track()}), true).is_err());
         assert!(rx.try_recv().is_err());
         let mut session = Session {
-            source: ("test".into(), [0; 32]),
+            owner: DeviceOwner { source: ("test".into(), [0; 32]), session: 1, chip: 2 },
             name: "Test".into(),
-            chip: 2,
             grant: tx,
             commands,
             acquired: false,

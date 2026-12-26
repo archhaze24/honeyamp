@@ -18,7 +18,7 @@ pub(crate) use plugins::{device, external};
 pub(crate) use plugins::{external_item, external_selection, invalidate_collection};
 mod queries;
 pub(crate) use plugins::stream_available;
-pub(crate) use plugins::{approved_source, playlist_resolver, session_changed};
+pub(crate) use plugins::{active_session, approved_source, batch_metadata, current_stream, playlist_resolver};
 pub(crate) use queries::record;
 
 use std::{
@@ -388,6 +388,7 @@ pub(crate) fn play_service_hit(
     placement: Option<Placement>,
     cx: &mut App,
 ) {
+    let Some(session) = active_session(&source, cx) else { return };
     if external_item(&source, item.kind, &item.id, item.event_context.as_deref(), placement, cx) {
         return;
     }
@@ -416,15 +417,10 @@ pub(crate) fn play_service_hit(
     let job = cx.spawn(async move |cx| {
         let (mut rows, mut context, list) = match detail {
             Some(detail) => {
-                let origin = quick_play_detail(&item, placement).map(|id| (lookup.clone(), id));
+                let origin = quick_play_detail(&item, placement);
                 let (mut page, list) = cx
                     .background_spawn(async move {
-                        let list = match origin {
-                            Some((source, id)) => {
-                                Some(Arc::new(collection::detail_list(&id, source_session(&source)?)))
-                            }
-                            None => None,
-                        };
+                        let list = origin.map(|id| Arc::new(collection::detail_list(&id, session)));
                         let Reply::Page(page) = detail().ok()? else { return None };
                         Some((page, list))
                     })
@@ -437,9 +433,12 @@ pub(crate) fn play_service_hit(
                         }
                         let req = Request::Detail { id: item.id.clone(), cursor: Some(token) };
                         let next = cx.update(|cx| {
+                            if active_session(&lookup, cx) != Some(session) {
+                                return None;
+                            }
                             let job = source_job(lookup.clone(), req, None, cx);
-                            cx.background_spawn(async move { job() })
-                        });
+                            Some(cx.background_spawn(async move { job() }))
+                        })?;
                         let Reply::Page(more) = next.await.ok()? else { return None };
                         page.next_cursor = more.next_cursor;
                         page.items.extend(more.items);
@@ -467,6 +466,7 @@ pub(crate) fn play_service_hit(
                     row.id.clone(),
                     *metadata,
                 )
+                .in_session(session)
                 .into(),
             ),
             None => PlaylistTrack::Provider { provider: provider.clone(), id: row.id.clone() },
@@ -522,7 +522,10 @@ pub(crate) fn play_service_hit(
             let _ = previous.recv().await;
         }
         cx.update(|cx| {
-            if active_library(cx).as_ref() != Some(&source) || choice.superseded() {
+            if active_library(cx).as_ref() != Some(&source)
+                || active_session(&source, cx) != Some(session)
+                || choice.superseded()
+            {
                 return;
             }
             let request = result

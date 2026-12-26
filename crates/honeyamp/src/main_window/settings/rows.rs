@@ -741,6 +741,7 @@ mod tests {
             enabled: true,
             source: "local".into(),
             rollback: None,
+            session: Some(1),
             queue_predecessors: vec![],
             settings: Default::default(),
         }]);
@@ -779,6 +780,7 @@ mod tests {
             enabled: true,
             source: "local".into(),
             rollback: None,
+            session: Some(1),
             queue_predecessors: vec![],
             settings: Default::default(),
         };
@@ -815,6 +817,7 @@ mod tests {
             enabled: false,
             source: "local".into(),
             rollback: None,
+            session: Some(1),
             queue_predecessors: vec![],
             settings: Default::default(),
         };
@@ -843,6 +846,7 @@ mod tests {
             enabled: true,
             source: "local".into(),
             rollback: None,
+            session: Some(1),
             queue_predecessors: vec![],
             settings: Default::default(),
         };
@@ -876,6 +880,7 @@ mod tests {
             enabled: false,
             source: "local".into(),
             rollback: None,
+            session: Some(1),
             queue_predecessors: vec![],
             settings: [("case".into(), Value::from("Uppercase"))].into(),
         }]);

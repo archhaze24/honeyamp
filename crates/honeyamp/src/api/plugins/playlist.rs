@@ -20,7 +20,7 @@ pub(super) type MetadataCache = std::sync::Arc<std::sync::Mutex<BTreeMap<(String
 
 struct Lookup {
     host: BrowseHost,
-    enabled: BTreeMap<String, [u8; 32]>,
+    enabled: super::Approved,
     batched: BTreeSet<String>,
     cache: MetadataCache,
 }
@@ -47,7 +47,14 @@ impl Lookup {
     fn key(&self, track: &PlaylistTrack) -> Option<(String, String)> {
         match track {
             PlaylistTrack::Local(_) => None,
-            PlaylistTrack::Stream(t) if self.enabled.get(&t.provider) == Some(&t.digest) => None,
+            PlaylistTrack::Stream(t)
+                if self
+                    .enabled
+                    .get(&t.provider)
+                    .is_some_and(|(digest, session)| *digest == t.digest && Some(*session) == t.session) =>
+            {
+                None
+            }
             PlaylistTrack::Stream(t) => Some((t.provider.clone(), t.id.clone())),
             PlaylistTrack::Provider { provider, id } => Some((provider.clone(), id.clone())),
         }
@@ -78,7 +85,7 @@ impl Lookup {
         let Ok(db) = open() else { return false };
         let mut complete = true;
         for (provider, indexes) in missing {
-            let Some(&digest) = self.enabled.get(&provider) else {
+            let Some(&(digest, session)) = self.enabled.get(&provider) else {
                 complete = false;
                 continue;
             };
@@ -96,9 +103,16 @@ impl Lookup {
                     return false;
                 }
                 let result = if batched {
-                    db.batch_metadata(&provider, digest, batch, purpose == Purpose::Collection, &mut self.host)
+                    db.batch_metadata_at(
+                        &provider,
+                        digest,
+                        session,
+                        batch,
+                        purpose == Purpose::Collection,
+                        &mut self.host,
+                    )
                 } else {
-                    db.resolve_queued(&provider, digest, &batch[0], &mut self.host).map(|reply| {
+                    db.resolve_queued_at(&provider, digest, session, &batch[0], &mut self.host).map(|reply| {
                         vec![Some(match reply {
                             source::Playback::Unavailable { .. } => return vec![None],
                             source::Playback::Local { track_key } => source::TrackMetadata::Local { track_key },
@@ -129,7 +143,7 @@ impl Lookup {
                                 id.clone(),
                                 *stream,
                             );
-                            PlaylistTrack::Stream(remote.into())
+                            PlaylistTrack::Stream(remote.in_session(session).into())
                         }
                         None => {
                             if purpose != Purpose::Collection {
@@ -159,9 +173,12 @@ pub(crate) fn cached_playlist_tracks(cx: &App) -> impl Fn(&mut [honeyamp_core::s
         let Some(cache) = &cache else { return };
         let cache = cache.lock().expect("playlist metadata");
         for entry in entries {
-            if let PlaylistTrack::Provider { provider, id } = &entry.track
-                && let Some(track) = cache.get(&(provider.clone(), id.clone()))
-            {
+            let (provider, id) = match &entry.track {
+                PlaylistTrack::Provider { provider, id } => (provider, id),
+                PlaylistTrack::Stream(item) => (&item.provider, &item.id),
+                PlaylistTrack::Local(_) => continue,
+            };
+            if let Some(track) = cache.get(&(provider.clone(), id.clone())) {
                 entry.track = track.clone();
             }
         }
@@ -193,7 +210,7 @@ pub(crate) fn playlist_preview(
 
 // Keep the grants behind local results too. Once resolved, those rows have
 // no provider field to check when an earlier queue command finishes.
-pub(crate) struct PlaylistGrants(BTreeMap<String, [u8; 32]>);
+pub(crate) struct PlaylistGrants(super::Approved);
 
 impl PlaylistGrants {
     pub(crate) fn valid(&self, cx: &App) -> bool {
@@ -201,7 +218,7 @@ impl PlaylistGrants {
     }
 
     fn matches(&self, current: Option<&Directory>) -> bool {
-        self.0.iter().all(|(id, digest)| current.and_then(|d| d.approved.get(id)) == Some(digest))
+        self.0.iter().all(|(id, grant)| current.and_then(|d| d.approved.get(id)) == Some(grant))
     }
 }
 
@@ -218,8 +235,8 @@ pub(crate) fn playlist_resolver(
             if let PlaylistTrack::Stream(stream) = track {
                 grants.insert(stream.provider.clone(), *lookup.enabled.get(&stream.provider)?);
             } else if let Some((id, _)) = lookup.key(track) {
-                let digest = *lookup.enabled.get(&id)?;
-                grants.insert(id, digest);
+                let grant = *lookup.enabled.get(&id)?;
+                grants.insert(id, grant);
             }
         }
         lookup.resolve(&mut tracks, purpose, open_registry, cancelled).then_some((tracks, PlaylistGrants(grants)))
@@ -243,7 +260,10 @@ mod tests {
         db.approve("music", package.digest()).unwrap();
         let mut lookup = Lookup {
             host: BrowseHost(host()),
-            enabled: BTreeMap::from([("music".into(), package.digest())]),
+            enabled: BTreeMap::from([(
+                "music".into(),
+                (package.digest(), db.session_epoch("music", package.digest()).unwrap()),
+            )]),
             batched: BTreeSet::new(),
             cache: MetadataCache::default(),
         };
@@ -305,13 +325,47 @@ mod tests {
     #[test]
     fn pending_local_results_require_the_same_provider_grant() {
         let mut current = Directory::default();
-        let grants = PlaylistGrants(BTreeMap::from([("music".into(), [1; 32])]));
+        let grants = PlaylistGrants(BTreeMap::from([("music".into(), ([1; 32], 8))]));
         assert!(PlaylistGrants(BTreeMap::new()).matches(None));
         assert!(!grants.matches(Some(&current)));
-        current.approved.insert("music".into(), [1; 32]);
+        current.approved.insert("music".into(), ([1; 32], 8));
         assert!(grants.matches(Some(&current)));
-        current.approved.insert("music".into(), [2; 32]);
+        current.approved.insert("music".into(), ([1; 32], 9));
         assert!(!grants.matches(Some(&current)));
+        current.approved.insert("music".into(), ([2; 32], 8));
+        assert!(!grants.matches(Some(&current)));
+    }
+
+    #[test]
+    fn saved_streams_refresh_in_the_new_session_and_then_reuse_the_result() {
+        let reply =
+            json!([{"stream":{"title":"Current","artist":"Sky","album":"Blue","duration_ms":1000,"extension":"wav"}}]);
+        let (mut lookup, db) = setup("1.1.0", reply);
+        let (digest, session) = lookup.enabled["music"];
+        let mut old = honeyamp_core::net::playback::Remote::from_metadata(
+            "music".into(),
+            digest,
+            "song".into(),
+            serde_json::from_value(
+                json!({"title":"Previous","artist":"Sky","album":"Blue","duration_ms":1000,"extension":"wav"}),
+            )
+            .unwrap(),
+        );
+        old.liked = Some(true);
+        old.radio_cursor = Some("old".into());
+        let mut tracks = [
+            PlaylistTrack::Stream(old.clone().into()),
+            PlaylistTrack::Stream(old.in_session(session.wrapping_add(1)).into()),
+        ];
+        assert!(lookup.resolve(&mut tracks, Purpose::Play, || Ok(db), || false));
+        assert_eq!(tracks[0], tracks[1]);
+        let PlaylistTrack::Stream(fresh) = &tracks[0] else { panic!() };
+        assert_eq!(fresh.session, Some(session));
+        assert_eq!(fresh.title, "Current");
+        assert_eq!(fresh.liked, None);
+        assert!(fresh.radio_cursor.is_none());
+        lookup.cache.lock().unwrap().clear();
+        assert!(lookup.resolve(&mut tracks, Purpose::Play, || panic!("already current"), || false));
     }
 
     #[test]

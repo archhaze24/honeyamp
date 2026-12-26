@@ -1438,11 +1438,53 @@ mod tests {
     }
 
     #[test]
+    fn a_new_sign_in_keeps_tracks_but_retires_station_state_and_old_actions() {
+        use crate::queue::{Queue, Selection};
+        use std::sync::Arc;
+        for previous in [None, Some(4), Some(5)] {
+            let mut item = remote_track();
+            item.session = previous;
+            item.station_id = Some("old".into());
+            item.radio_cursor = Some("next".into());
+            item.event_context = Some("feedback".into());
+            item.liked = Some(true);
+            item.actions = Some(vec!["unlike".into()]);
+            let grants = std::collections::HashMap::from([(
+                item.provider.clone(),
+                crate::player::StreamGrant::new(item.digest, 5),
+            )]);
+            let mut queue = Queue::new();
+            let saved = Arc::new(item);
+            queue.apply_selection(vec![Selection::Track(saved.clone().queued())], None);
+            let occurrence = queue.entry_id(0);
+            let changed = previous != Some(5);
+            assert_eq!(queue.upgrade_streams(&grants), changed);
+            let entry = queue.track(0).unwrap().remote.as_ref().unwrap();
+            assert_eq!(entry.id, saved.id);
+            assert_eq!(entry.title, saved.title);
+            assert_eq!(entry.session, Some(5));
+            assert_eq!(entry.radio_cursor.is_none(), changed);
+            assert_eq!(entry.station_id.is_none(), changed);
+            assert_eq!(entry.event_context.is_none(), changed);
+            assert_eq!(entry.liked.is_none(), changed);
+            assert_eq!(entry.actions.is_none(), changed);
+            assert_eq!(entry.artwork.is_none(), changed);
+            assert_eq!(queue.entry_id(0), occurrence);
+            assert!(!queue.upgrade_streams(&grants));
+            assert!(queue.upgrade_streams(&Default::default()));
+            let entry = queue.track(0).unwrap().remote.as_ref().unwrap();
+            assert!(entry.session.is_none() && entry.artwork.is_none() && entry.radio_cursor.is_none());
+            assert_eq!(entry.id, saved.id);
+            assert!(!queue.upgrade_streams(&Default::default()));
+        }
+    }
+
+    #[test]
     fn restored_streams_keep_the_provider_and_position_without_the_url() {
         let (_dir, path) = temp();
         let mut store = UserStore::open(&path).unwrap();
         let mut saved = session();
-        let mut remote = remote_track();
+        let mut remote = remote_track().in_session(u64::MAX);
         remote.collection = Some(crate::net::playback::CollectionArt::History);
         assert_eq!((remote.year, remote.disc, remote.number), (Some(2021), Some(2), Some(12)));
         let mut stored = remote.clone();

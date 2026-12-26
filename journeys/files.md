@@ -365,6 +365,6 @@ Library scans, tags, archives, caches and listening history.
 
 **Response** If asked, choose a music folder. Parent names distinguish folders with the same name. The player saves tracks by release and rescans.
 
-**Check** Esc keeps completed files. Existing files stay intact. With a symbolic link as the library root, save a playlist. Under Local library → Playlists, play it offline and check the order, including repeats.
+**Check** Esc or switching accounts stops the transfer. Completed files stay intact. Save a playlist via a symlink to your library. Play it offline in Local library → Playlists and check the order, including repeats.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L190) · [download](commands.md#download) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L217) · [download](commands.md#download) · [Music services](service.md)

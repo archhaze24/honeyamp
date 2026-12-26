@@ -102,6 +102,12 @@ fn upgrades_old_history_and_rejects_a_swapped_target() -> Result<(), Error> {
     let target = registry.get("one")?.rollback.unwrap();
     assert_eq!(target.version, old.manifest().version);
     assert_eq!(target.digest, old.digest());
+    // The old schema has no media epoch row. Session zero is a valid approval.
+    assert_eq!(registry.get("one")?.session, None);
+    registry.approve("one", new.digest())?;
+    assert_eq!(registry.session_epoch("one", new.digest())?, 0);
+    assert_eq!(registry.get("one")?.session, Some(0));
+    assert_eq!(registry.list()?[0].session, Some(0));
     db.execute("UPDATE packages SET previous=binary", [])?;
     assert!(matches!(registry.rollback("one", target.digest), Err(Error::Changed)));
     assert_eq!(registry.get("one")?.digest, new.digest());

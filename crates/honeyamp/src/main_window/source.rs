@@ -41,7 +41,7 @@ use std::sync::{
 pub(super) enum Retry {
     Page(u64),
     Resolve(u64, String, Option<Box<Command>>),
-    Station(u64, String, String, String),
+    Station(u64, u64, String, String, String),
     Radio(Arc<AtomicBool>),
 }
 
@@ -87,7 +87,11 @@ impl MainWindow {
             Some(Retry::Resolve(_, id, action)) => {
                 self.fetch_source_request(Request::Resolve { id }, action.map(|cmd| *cmd), cx)
             }
-            Some(Retry::Station(_, station, cursor, name)) => self.start_station(station, cursor, name, cx),
+            Some(Retry::Station(_, session, station, cursor, name)) => {
+                if self.source.selected.as_ref().and_then(|id| api::active_session(id, cx)) == Some(session) {
+                    self.start_station(station, cursor, name, cx);
+                }
+            }
             Some(Retry::Radio(cancelled)) => api::retry_radio(cancelled, cx),
             None => return,
         }
@@ -198,7 +202,7 @@ struct VisitedTab {
 
 struct Saved {
     left: std::time::Instant,
-    session: Option<u64>,
+    session: u64,
     digest: [u8; 32],
     tab: String,
     query: String,
@@ -346,12 +350,13 @@ impl Browser {
         }
         let Some((id, digest)) = &self.selected else { return };
         let Some(tab) = self.descriptor.as_ref().and_then(|d| d.tabs.get(self.tab)) else { return };
+        let Some(session) = self.listened.session else { return };
         self.query = text.into();
         self.saved.insert(
             id.clone(),
             Saved {
                 left: std::time::Instant::now(),
-                session: self.listened.session,
+                session,
                 digest: *digest,
                 tab: tab.id.clone(),
                 query: std::mem::take(&mut self.query),
@@ -363,7 +368,8 @@ impl Browser {
 
     fn restore(&mut self) -> usize {
         let Some((id, digest)) = &self.selected else { return 0 };
-        let Some(saved) = self.saved.remove(id).filter(|s| s.digest == *digest && s.session == self.listened.session)
+        let Some(saved) =
+            self.saved.remove(id).filter(|s| s.digest == *digest && Some(s.session) == self.listened.session)
         else {
             return 0;
         };
@@ -703,6 +709,7 @@ impl Location {
 
 impl MainWindow {
     pub(crate) fn account_changed(&mut self, cx: &mut Context<Self>) {
+        self.dismiss_menu(cx);
         self.source.listened.clear();
         self.forget_station_image(cx);
         self.source.cancel_requests();
@@ -928,6 +935,7 @@ impl MainWindow {
             self.source.release = None;
         }
         let Some(id) = self.source.selected.clone() else { return };
+        let Some(session) = api::active_session(&id, cx) else { return };
         self.source.retry = None;
         self.source.sign_in = false;
         self.source.resolving = false;
@@ -1017,7 +1025,8 @@ impl MainWindow {
                         this.fetch_source_request(next, action, cx);
                         return;
                     }
-                    let same_source = api::selected_source(cx).as_ref() == Some(&id);
+                    let same_source =
+                        api::selected_source(cx).as_ref() == Some(&id) && api::active_session(&id, cx) == Some(session);
                     let panel_closed = panel_page
                         && !this.source.current.as_ref().is_some_and(|l| l.more_tracks().as_ref() == Some(&req));
                     if this.source.generation != generation || !same_source || panel_closed {
@@ -1039,8 +1048,10 @@ impl MainWindow {
                         action
                     };
                     let preview = this.source.preview.take();
-                    if let Some(history) = history {
-                        this.source.listened.restore(history);
+                    if matches!(result, Ok(Reply::Descriptor(_))) {
+                        // Remember a page only under the sign-in that opened it.
+                        // A busy user store can prevent a recent-history read.
+                        this.source.listened.restore(history.unwrap_or((session, Vec::new())), Some(session));
                     }
                     match result {
                         Ok(Reply::Descriptor(d)) if this.source.descriptor.is_some() => {
@@ -1151,7 +1162,7 @@ impl MainWindow {
                                 }
                                 Playback::Remote { stream } => {
                                     let Request::Resolve { id: track } = req else { return };
-                                    let mut item = Remote::new(id.0, id.1, track, &stream);
+                                    let mut item = Remote::new(id.0, id.1, track, &stream).in_session(session);
                                     if let Some(mut row) = selected_row {
                                         if !add {
                                             item.event_context = row.event_context.take();
@@ -1534,13 +1545,15 @@ impl MainWindow {
     }
 
     fn start_station(&mut self, station: String, cursor: String, name: String, cx: &mut Context<Self>) {
+        let Some(session) = self.source.selected.as_ref().and_then(|id| api::active_session(id, cx)) else { return };
         self.source.cancel_requests();
         self.source.playback = Some(api::PlaybackChoice::begin(None, cx));
-        self.station_attempt(station, cursor, name, 0, cx);
+        self.station_attempt(session, station, cursor, name, 0, cx);
     }
 
     fn station_attempt(
         &mut self,
+        session: u64,
         station: String,
         cursor: String,
         name: String,
@@ -1548,13 +1561,16 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) {
         let Some(id) = self.source.selected.clone() else { return };
+        if api::active_session(&id, cx) != Some(session) {
+            return;
+        }
         let generation = self.source.generation;
         self.source.resolving = true;
         self.center.update(cx, |_, cx| cx.notify());
         if let Some(loc) = &self.source.current {
             self.source.show_loading(Some((AlbumKey(loc.cursor as u64), None)), false, cx);
         }
-        let job = api::start_radio_job(id.clone(), station.clone(), cursor.clone(), attempt, cx);
+        let job = api::start_radio_job(id.clone(), session, station.clone(), cursor.clone(), attempt, cx);
         cx.spawn(async move |this, cx| {
             let result = cx.background_spawn(async move { job() }).await;
             if let Err((_, Some(delay))) = &result {
@@ -1564,6 +1580,7 @@ impl MainWindow {
                 if this.source.generation != generation
                     || !this.source.active
                     || api::selected_source(cx).as_ref() != Some(&id)
+                    || api::active_session(&id, cx) != Some(session)
                 {
                     return;
                 }
@@ -1586,8 +1603,10 @@ impl MainWindow {
                             ))
                         });
                     }
-                    Err((_, Some(_))) => this.station_attempt(station, cursor, name, attempt + 1, cx),
-                    Err((e, None)) => this.retry_error(e, Retry::Station(generation, station, cursor, name), cx),
+                    Err((_, Some(_))) => this.station_attempt(session, station, cursor, name, attempt + 1, cx),
+                    Err((e, None)) => {
+                        this.retry_error(e, Retry::Station(generation, session, station, cursor, name), cx)
+                    }
                 }
             });
         })
@@ -2641,7 +2660,7 @@ mod tests {
     }
 
     pub(super) fn browser() -> Browser {
-        Browser {
+        let mut b = Browser {
             active: true,
             selected: Some(("one".into(), [1; 32])),
             descriptor: Some(Descriptor {
@@ -2661,7 +2680,9 @@ mod tests {
             }),
             tab: 1,
             ..Default::default()
-        }
+        };
+        b.listened.session = Some(1);
+        b
     }
 
     fn location(cursor: usize) -> Location {
@@ -2971,6 +2992,15 @@ mod tests {
         d.tabs.swap(0, 1);
         d.tabs.pop();
         assert!(!place.matches(&source, &d));
+    }
+
+    #[test]
+    fn a_page_without_a_known_session_cannot_be_restored() {
+        let mut b = browser();
+        b.listened.clear();
+        b.current = Some(location(17));
+        b.remember("night");
+        assert!(b.saved.is_empty());
     }
 
     #[test]

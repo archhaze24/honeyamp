@@ -65,6 +65,9 @@ pub struct Remote {
     pub provider: String,
     /// Digest of the approved package.
     pub digest: [u8; 32],
+    /// Local sign-in generation. Older saved tracks have no generation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<u64>,
     /// Opaque provider track ID.
     pub id: String,
     /// Account-specific state for this run only.
@@ -143,6 +146,7 @@ impl Remote {
         Self {
             provider,
             digest,
+            session: None,
             id,
             liked: stream.liked,
             actions: stream.actions,
@@ -169,6 +173,12 @@ impl Remote {
             sequential: stream.sequential,
             extension: stream.extension,
         }
+    }
+
+    /// Bind newly fetched metadata to the sign-in that supplied it.
+    pub fn in_session(mut self, session: u64) -> Self {
+        self.session = Some(session);
+        self
     }
 
     pub(crate) fn refresh(&mut self, details: StreamMetadata) {
@@ -588,6 +598,7 @@ impl Source {
         let request = StreamRequest {
             provider: self.item.provider.clone(),
             digest: self.item.digest,
+            session: self.item.session.ok_or_else(denied)?,
             id: self.item.id.clone(),
             media_cache,
             server,
@@ -616,6 +627,7 @@ impl Mp3Transfer {
     /// Resolve once on a worker, without touching the playing queue.
     pub fn open(
         source: (String, [u8; 32]),
+        session: u64,
         id: String,
         cache: Option<crate::media_cache::MediaCache>,
         online: impl Fn() -> bool + Send + Sync + 'static,
@@ -628,14 +640,20 @@ impl Mp3Transfer {
             return Err(denied());
         }
         let path = crate::paths::data_dir().ok_or_else(denied)?.join("plugins.sqlite");
-        let request =
-            StreamRequest { provider: provider.clone(), digest, id: id.clone(), media_cache: cache, server: None };
+        let request = StreamRequest {
+            provider: provider.clone(),
+            digest,
+            session,
+            id: id.clone(),
+            media_cache: cache,
+            server: None,
+        };
         let (stream, allowed, targets) =
             request.resolve(&path, online, &cancelled, Instant::now() + Duration::from_secs(10))?;
         if stream.extension != "mp3" || stream.sequential || !allowed() {
             return Err(denied());
         }
-        let mut track = Remote::new(provider, digest, id, &stream);
+        let mut track = Remote::new(provider, digest, id, &stream).in_session(session);
         select(&mut track);
         let stop = cancelled.clone();
         let active: Access = Arc::new(move || !stop.load(Ordering::Acquire) && allowed());
@@ -694,6 +712,7 @@ fn mp3_fields(track: &Remote) -> Vec<(&'static [u8; 4], String)> {
 struct StreamRequest {
     provider: String,
     digest: [u8; 32],
+    session: u64,
     id: String,
     media_cache: Option<crate::media_cache::MediaCache>,
     server: Option<plugin_http::PrivateServer>,
@@ -713,7 +732,10 @@ impl StreamRequest {
         let server = item.server;
         let media_cache = item.media_cache;
         let installed = db.get(&item.provider).map_err(|_| denied())?;
-        let session = db.session_epoch(&item.provider, item.digest).ok();
+        let session = installed.session.ok_or_else(denied)?;
+        if installed.digest != item.digest || item.session != session {
+            return Err(denied());
+        }
         let account = installed
             .manifest
             .has_account()
@@ -727,7 +749,7 @@ impl StreamRequest {
             allowed: &|| online() && !cancelled.load(Ordering::Acquire),
             end,
         };
-        let result = db.resolve_queued(&item.provider, item.digest, &item.id, &mut host);
+        let result = db.resolve_queued_at(&item.provider, item.digest, session, &item.id, &mut host);
         let stream = match result {
             Ok(Playback::Remote { stream }) => stream,
             Ok(Playback::Local { .. }) => return Err(denied()),
@@ -743,14 +765,13 @@ impl StreamRequest {
         let mut targets = super::stream::Targets::from_manifest(&domain, &installed.manifest, server);
         // Likes, actions and refreshed URLs do not change the audio representation.
         if targets.cacheable()
-            && let Some(epoch) = session
             && let Some(cache) = &media_cache
             && let Ok(metadata) = serde_json::to_vec(&(&stream.extension, stream.bitrate_kbps, stream.duration_ms))
         {
             let scope = crate::media_cache::key(&[
                 item.provider.as_bytes(),
                 &item.digest,
-                &epoch.to_le_bytes(),
+                &session.to_le_bytes(),
                 account.as_deref().unwrap_or_default().as_bytes(),
                 item.id.as_bytes(),
                 domain.as_bytes(),
@@ -763,8 +784,7 @@ impl StreamRequest {
             online()
                 && db.lock().is_ok_and(|registry| {
                     registry.stream_allowed(&item.provider, item.digest, &domain)
-                        && session
-                            .is_none_or(|epoch| registry.session_epoch(&item.provider, item.digest).ok() == Some(epoch))
+                        && registry.session_epoch(&item.provider, item.digest).ok() == Some(session)
                         && account.as_ref().is_none_or(|key| {
                             registry
                                 .account_key(&item.provider, item.digest)
@@ -957,7 +977,8 @@ mod tests {
             options.watch = false;
             options.search_threads = Some(1);
             let (player, updates) = Player::with_channel(options).unwrap();
-            let grant = crate::player::StreamGrant { digest, queue_predecessors: vec![[42; 32]] };
+            let session = registry.session_epoch("music", digest).unwrap();
+            let grant = crate::player::StreamGrant { digest, session, queue_predecessors: vec![[42; 32]] };
             player.send(Request::StreamGrants(vec![("music".into(), grant)]));
             let cache = player.media_cache();
             let until = Instant::now() + Duration::from_secs(10);
@@ -1125,7 +1146,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("plugins.sqlite");
         let store = tmp.path().join("user.sqlite");
-        let (mut registry, digest) = install(&path, false);
+        let (mut registry, digest) = install(&path, true);
         registry.select(source::SOURCE, Some("music")).unwrap();
         let request = source::Request::Resolve { id: "track".into() };
         let mut host = Resolver {
@@ -1137,7 +1158,8 @@ mod tests {
         };
         let reply = registry.invoke_source("music", digest, &request, &mut host).unwrap();
         let Reply::Playback(Playback::Remote { stream }) = reply else { panic!("expected a stream") };
-        let item = Arc::new(Remote::new("music".into(), digest, "track".into(), &stream));
+        let session = registry.session_epoch("music", digest).unwrap();
+        let item = Arc::new(Remote::new("music".into(), digest, "track".into(), &stream).in_session(session));
         let start = || {
             let mut config = Config::default();
             config.library.roots.clear();
@@ -1152,7 +1174,8 @@ mod tests {
             options.watch = false;
             options.search_threads = Some(1);
             let (player, updates) = Player::with_channel(options).unwrap();
-            player.send(Request::StreamGrants(vec![("music".into(), digest.into())]));
+            player
+                .send(Request::StreamGrants(vec![("music".into(), crate::player::StreamGrant::new(digest, session))]));
             (player, updates, output)
         };
         let (player, updates, output) = start();
@@ -1215,6 +1238,30 @@ mod tests {
         player.send(Request::ResumeLibrary(Some("music".into())));
         output.advance(&player);
         let resumed = saved.position + STEP;
+        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == resumed));
+
+        // A second sign-in can keep the same keychain address. Do not start
+        // another decoder until the listener explicitly resumes this queue.
+        let key = registry.account_key("music", digest).unwrap();
+        registry.replace_session("music", digest, &key, || ()).unwrap();
+        let next = registry.session_epoch("music", digest).unwrap();
+        assert_ne!(session, next);
+        player.send(Request::StreamGrants(vec![("music".into(), crate::player::StreamGrant::new(digest, next))]));
+        wait(&updates, |u| {
+            let Update::State(state) = u else { return false };
+            state.playback == State::Paused
+                && state.position == resumed
+                && state.queue.track_count == 2
+                && state
+                    .queue
+                    .albums
+                    .iter()
+                    .flat_map(|b| &b.tracks)
+                    .all(|t| t.remote.as_ref().is_some_and(|r| r.session == Some(next)))
+        });
+        player.send(Request::ResumeLibrary(Some("music".into())));
+        output.advance(&player);
+        let resumed = resumed + STEP;
         wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == resumed));
         registry.revoke("music").unwrap();
         player.send(Request::StreamGrants(Vec::new()));
@@ -1285,6 +1332,8 @@ mod tests {
             },
         );
         let mut source = Source { item: Arc::new(item), gate: Some(gate), live: Arc::default() };
+        assert!(source.resolve(&AtomicBool::new(false)).is_err());
+        Arc::make_mut(&mut source.item).session = Some(registry.session_epoch("music", digest).unwrap());
         let (url, allowed, hosts) = source.resolve(&AtomicBool::new(false)).unwrap();
         assert_eq!(url, "https://audio.example.org/new.wav");
         assert!(hosts.redirects.iter().any(|h| h == "audio.example.org"));
@@ -1312,6 +1361,8 @@ mod tests {
         let (_, allowed, _) = source.resolve(&AtomicBool::new(false)).unwrap();
         registry.sign_out("music", digest).unwrap();
         assert!(!allowed());
+        assert!(source.resolve(&AtomicBool::new(false)).is_err());
+        Arc::make_mut(&mut source.item).session = Some(registry.session_epoch("music", digest).unwrap());
         let (_, allowed, _) = source.resolve(&AtomicBool::new(false)).unwrap();
         registry.revoke("music").unwrap();
         assert!(!allowed());

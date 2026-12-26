@@ -4,8 +4,29 @@ use crate::api;
 use honeyamp_core::{command::Command, net::playback::Mp3Transfer, share_archive::portable_component};
 use honeyamp_ui::context_menu::MenuItem;
 
+/// Keep a menu action and every song it downloads on the original sign-in.
+#[derive(Clone)]
+pub(super) struct Export {
+    pub source: api::SourceId,
+    pub session: u64,
+}
+
+impl Export {
+    pub fn new(source: &api::SourceId, cx: &App) -> Option<Self> {
+        api::mp3_export_folder(source, cx)?;
+        Some(Self { source: source.clone(), session: api::active_session(source, cx)? })
+    }
+
+    pub fn folder(&self, cx: &App) -> Option<String> {
+        if api::active_session(&self.source, cx) != Some(self.session) {
+            return None;
+        }
+        api::mp3_export_folder(&self.source, cx)
+    }
+}
+
 pub(crate) fn shortcut(source: &api::SourceId, track: &str, save: bool, window: &mut Window, cx: &mut App) -> bool {
-    run_shortcut(source, save, window, cx, |root, w, cx| start(source.clone(), track.to_owned(), root, w, cx))
+    run_shortcut(source, save, window, cx, |export, root, w, cx| start(export, track.to_owned(), root, w, cx))
 }
 
 pub(super) fn run_shortcut(
@@ -13,11 +34,9 @@ pub(super) fn run_shortcut(
     save: bool,
     window: &Window,
     cx: &mut App,
-    run: impl FnOnce(Option<PathBuf>, &Window, &mut App),
+    run: impl FnOnce(Export, Option<PathBuf>, &Window, &mut App),
 ) -> bool {
-    if api::mp3_export_folder(source, cx).is_none() {
-        return false;
-    }
+    let Some(export) = Export::new(source, cx) else { return false };
     let root = match app::state(cx).config.library.roots.as_slice() {
         _ if !save => None,
         [] => {
@@ -27,17 +46,14 @@ pub(super) fn run_shortcut(
         [root] => Some(root.clone()),
         _ => return false,
     };
-    run(root, window, cx);
+    run(export, root, window, cx);
     true
 }
 
 pub(crate) fn actions(source: &api::SourceId, track: &str, cx: &App) -> Vec<MenuItem> {
-    if api::mp3_export_folder(source, cx).is_none() {
-        return Vec::new();
-    }
-    let source = source.clone();
+    let Some(export) = Export::new(source, cx) else { return Vec::new() };
     let track = track.to_owned();
-    menu("source-export-copy", move |root, w, cx| start(source.clone(), track.clone(), root, w, cx), cx)
+    menu("source-export-copy", move |root, w, cx| start(export.clone(), track.clone(), root, w, cx), cx)
 }
 
 pub(super) fn menu(
@@ -73,10 +89,10 @@ pub(super) fn menu(
     items
 }
 
-fn start(source: api::SourceId, track: String, root: Option<PathBuf>, window: &Window, cx: &mut App) {
+fn start(export: Export, track: String, root: Option<PathBuf>, window: &Window, cx: &mut App) {
     let owner = window.window_handle();
     let online = crate::main_window::setup::plugin_network(cx);
-    let Some(folder) = api::mp3_export_folder(&source, cx) else {
+    let Some(folder) = export.folder(cx) else {
         return notice(owner, ToastText::Error(tr("source-export-failed").into()), cx);
     };
     if !online.allowed() || root.as_ref().is_some_and(|path| !app::state(cx).config.library.roots.contains(path)) {
@@ -88,9 +104,17 @@ fn start(source: api::SourceId, track: String, root: Option<PathBuf>, window: &W
     let id = replace(owner, Feedback::Working { label: tr("card-preparing"), cancelled: cancelled.clone() }, cx);
     #[cfg(not(target_os = "linux"))]
     let generation = clipboard::generation();
+    let source = export.source.clone();
     let job = cx.background_spawn(async move {
-        let mut transfer =
-            Mp3Transfer::open(source, track, cache, move || online.allowed(), cancelled.clone(), |_| {})?;
+        let mut transfer = Mp3Transfer::open(
+            source,
+            export.session,
+            track,
+            cache,
+            move || online.allowed(),
+            cancelled.clone(),
+            |_| {},
+        )?;
         let t = transfer.track();
         if let Some(root) = root {
             let (base, name) = destination(&library_folder(&root, &folder)?.path, t)?;
@@ -127,6 +151,9 @@ fn start(source: api::SourceId, track: String, root: Option<PathBuf>, window: &W
             }
             let recipient = cx.global::<FileShare>().owner.unwrap_or(owner);
             match result {
+                Ok(Some(_)) if export.folder(cx).is_none() => {
+                    notice(recipient, ToastText::Error(tr("source-export-failed").into()), cx)
+                }
                 Ok(None) => notice(recipient, ToastText::Note(tr("source-export-saved").into()), cx),
                 Ok(Some(file)) => {
                     #[cfg(not(target_os = "linux"))]

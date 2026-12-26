@@ -27,7 +27,7 @@ impl PartialEq for Job {
 }
 
 fn same(a: &Remote, b: &Remote) -> bool {
-    a.provider == b.provider && a.digest == b.digest && a.id == b.id
+    a.provider == b.provider && a.digest == b.digest && a.session == b.session && a.id == b.id
 }
 
 pub(super) fn plan(

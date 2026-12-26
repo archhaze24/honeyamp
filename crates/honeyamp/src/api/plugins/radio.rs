@@ -24,6 +24,37 @@ struct Radio {
 }
 impl Global for Radio {}
 
+impl Radio {
+    fn cancel(&mut self, provider: Option<&str>) {
+        if self.last.as_ref().is_some_and(|(_, seed)| provider.is_none_or(|id| id == seed.provider)) {
+            self.cancelled.store(true, Ordering::Release);
+            self.last = None;
+        }
+    }
+
+    fn start(&mut self, tail: u64, seed: &Arc<Remote>) -> Option<Arc<AtomicBool>> {
+        let key = (tail, seed.clone());
+        if self.last.as_ref() == Some(&key) {
+            return None;
+        }
+        self.cancel(None);
+        self.last = Some(key);
+        self.cancelled = Arc::default();
+        Some(self.cancelled.clone())
+    }
+
+    // Resuming on the same entry still starts a new request.
+    fn pending(&self, cancelled: &Arc<AtomicBool>) -> Option<&(u64, Arc<Remote>)> {
+        self.last.as_ref().filter(|_| Arc::ptr_eq(cancelled, &self.cancelled) && !cancelled.load(Ordering::Acquire))
+    }
+}
+
+pub(super) fn retire(id: &str, cx: &mut App) {
+    if cx.has_global::<Radio>() {
+        cx.global_mut::<Radio>().cancel(Some(id));
+    }
+}
+
 #[derive(Default)]
 struct Retry {
     permanent: bool,
@@ -116,6 +147,7 @@ impl Host for RadioHost {
 
 pub(crate) fn start_radio_job(
     (provider, digest): super::SourceId,
+    session: u64,
     station: String,
     cursor: String,
     attempt: usize,
@@ -125,25 +157,31 @@ pub(crate) fn start_radio_job(
         RadioHost { retry: Retry::default(), browse: BrowseHost(PlayerHost::new(cx)), cancelled: Arc::default() };
     move || {
         open_registry()
-            .and_then(|registry| registry.radio_next(&provider, digest, &cursor, &mut host))
-            .and_then(|page| first_track(&provider, digest, &station, page))
+            .and_then(|registry| registry.radio_next(&provider, digest, session, &cursor, &mut host))
+            .and_then(|page| first_track(&provider, digest, session, &station, page))
             .map_err(|error| (error, host.retry.after(attempt)))
     }
 }
 
-fn first_track(provider: &str, digest: [u8; 32], station: &str, page: RadioPage) -> Result<Arc<Remote>, String> {
+fn first_track(
+    provider: &str,
+    digest: [u8; 32],
+    session: u64,
+    station: &str,
+    page: RadioPage,
+) -> Result<Arc<Remote>, String> {
     if page.items.len() != 1 {
         return Err("Expected one track to start the station.".into());
     }
-    Ok(tracks(provider, digest, Some(station), page).pop().expect("one radio track"))
+    Ok(tracks(provider, digest, session, Some(station), page).pop().expect("one radio track"))
 }
 
-fn tracks(provider: &str, digest: [u8; 32], station: Option<&str>, page: RadioPage) -> Vec<Arc<Remote>> {
+fn tracks(provider: &str, digest: [u8; 32], session: u64, station: Option<&str>, page: RadioPage) -> Vec<Arc<Remote>> {
     let mut items: Vec<_> = page
         .items
         .into_iter()
         .map(|row| {
-            let mut item = Remote::from_metadata(provider.to_owned(), digest, row.id, row.stream);
+            let mut item = Remote::from_metadata(provider.to_owned(), digest, row.id, row.stream).in_session(session);
             item.event_context = row.event_context;
             item.station_id = station.map(str::to_owned);
             item
@@ -175,45 +213,35 @@ fn next_seed<'a>(state: &'a PlayerState, cx: &App) -> Option<(u64, &'a Arc<Remot
 
 pub(in crate::api) fn observe(state: &PlayerState, cx: &mut App) {
     let Some((tail, seed)) = next_seed(state, cx) else {
-        if cx.try_global::<Radio>().is_some_and(|radio| radio.last.is_some()) {
-            let radio = cx.default_global::<Radio>();
-            radio.cancelled.store(true, Ordering::Release);
-            radio.last = None;
+        if cx.has_global::<Radio>() {
+            cx.global_mut::<Radio>().cancel(None);
         }
         return;
     };
-    let radio = cx.default_global::<Radio>();
-    let key = (tail, seed.clone());
-    if radio.last.as_ref() == Some(&key) {
-        return;
+    if let Some(cancelled) = cx.default_global::<Radio>().start(tail, seed) {
+        fetch(cancelled, 0, cx);
     }
-    radio.last = Some(key.clone());
-    radio.cancelled.store(true, Ordering::Release);
-    radio.cancelled = Arc::default();
-    let cancelled = radio.cancelled.clone();
-    fetch(key, cancelled, 0, cx);
 }
 
 pub(crate) fn retry_radio(cancelled: Arc<AtomicBool>, cx: &mut App) {
-    if !cancelled.load(Ordering::Acquire)
-        && let Some(key) = cx.default_global::<Radio>().last.clone()
-        && stream_available(&key.1, cx)
-    {
-        fetch(key, cancelled, 0, cx);
-    }
+    fetch(cancelled, 0, cx);
 }
 
-fn fetch(key: (u64, Arc<Remote>), cancelled: Arc<AtomicBool>, attempt: usize, cx: &mut App) {
-    let (tail, seed) = key.clone();
-    let cursor = seed.radio_cursor.clone().expect("checked radio cursor");
+fn current_request(cancelled: &Arc<AtomicBool>, cx: &App) -> Option<(u64, Arc<Remote>)> {
+    cx.try_global::<Radio>()?.pending(cancelled).filter(|(_, seed)| stream_available(seed, cx)).cloned()
+}
+
+fn fetch(cancelled: Arc<AtomicBool>, attempt: usize, cx: &mut App) {
+    let Some((_, seed)) = current_request(&cancelled, cx) else { return };
+    let (Some(session), Some(cursor)) = (seed.session, seed.radio_cursor.clone()) else { return };
     let mut host =
         RadioHost { retry: Retry::default(), browse: BrowseHost(PlayerHost::new(cx)), cancelled: cancelled.clone() };
     cx.spawn(async move |cx| {
         let (result, delay) = cx
             .background_spawn(async move {
                 let result = open_registry()
-                    .and_then(|registry| registry.radio_next(&seed.provider, seed.digest, &cursor, &mut host))
-                    .map(|page| tracks(&seed.provider, seed.digest, seed.station_id.as_deref(), page));
+                    .and_then(|registry| registry.radio_next(&seed.provider, seed.digest, session, &cursor, &mut host))
+                    .map(|page| tracks(&seed.provider, seed.digest, session, seed.station_id.as_deref(), page));
                 (result, host.retry.after(attempt))
             })
             .await;
@@ -222,21 +250,16 @@ fn fetch(key: (u64, Arc<Remote>), cancelled: Arc<AtomicBool>, attempt: usize, cx
             cx.background_executor().timer(wait).await;
         }
         cx.update(|cx| {
-            if cancelled.load(Ordering::Acquire)
-                || cx.default_global::<Radio>().last.as_ref() != Some(&key)
-                || !stream_available(&key.1, cx)
-            {
-                return;
-            }
             if retry.is_some() {
-                fetch(key, cancelled, attempt + 1, cx);
+                fetch(cancelled, attempt + 1, cx);
                 return;
             }
+            let Some((tail, seed)) = current_request(&cancelled, cx) else { return };
             match result {
                 Ok(tracks) if !tracks.is_empty() => crate::player::with(cx, |p, _| {
                     p.source_request(Request::ContinueLibrary {
-                        provider: key.1.provider.clone(),
-                        digest: key.1.digest,
+                        provider: seed.provider.clone(),
+                        digest: seed.digest,
                         tail,
                         tracks,
                     })
@@ -256,6 +279,7 @@ fn fetch(key: (u64, Arc<Remote>), cancelled: Arc<AtomicBool>, attempt: usize, cx
 #[cfg(test)]
 mod tests {
     use super::*;
+    use honeyamp_plugins::source::{RadioTrack, StreamMetadata};
     use serde_json::json;
 
     #[test]
@@ -304,11 +328,9 @@ mod tests {
             assert_eq!(radio.account_request(&account, "", params, &|| true).unwrap_err(), denied);
         }
     }
-    use honeyamp_plugins::source::{RadioTrack, StreamMetadata};
 
-    #[test]
-    fn only_the_last_entry_continues_the_same_station() {
-        let metadata = StreamMetadata {
+    fn metadata() -> StreamMetadata {
+        StreamMetadata {
             sequential: false,
             title: "Rain".into(),
             artist: "Sky".into(),
@@ -326,27 +348,66 @@ mod tests {
             bitrate_kbps: None,
             extension: "wav".into(),
             duration_ms: 9000,
-        };
+        }
+    }
+
+    fn start(session: u64) -> Arc<Remote> {
         let initial = RadioPage {
-            items: vec![RadioTrack { id: "one".into(), stream: metadata.clone(), event_context: Some("first".into()) }],
+            items: vec![RadioTrack { id: "one".into(), stream: metadata(), event_context: Some("first".into()) }],
             next_cursor: Some("two".into()),
         };
-        let seed = first_track("station", [9; 32], "mix", initial).unwrap();
+        first_track("station", [9; 32], session, "mix", initial).unwrap()
+    }
+
+    #[test]
+    fn retiring_a_provider_cancels_only_its_own_radio_retries() {
+        let mut radio = Radio::default();
+        let seed = start(7);
+        let cancelled = radio.start(42, &seed).unwrap();
+        radio.cancel(Some("other"));
+        assert!(!cancelled.load(Ordering::Acquire));
+        assert!(radio.pending(&cancelled).is_some());
+        assert!(radio.start(42, &seed).is_none());
+        radio.cancel(Some("station"));
+        assert!(cancelled.load(Ordering::Acquire));
+        assert!(radio.last.is_none());
+        let next = radio.start(42, &start(8)).unwrap();
+        assert!(radio.pending(&next).is_some());
+        assert!(radio.pending(&cancelled).is_none());
+    }
+
+    #[test]
+    fn the_same_tail_and_cursor_in_a_new_session_replace_the_pending_request() {
+        let mut radio = Radio::default();
+        let previous = radio.start(42, &start(7)).unwrap();
+        let current = radio.start(42, &start(8)).unwrap();
+        assert!(previous.load(Ordering::Acquire));
+        assert!(radio.pending(&previous).is_none());
+        assert!(radio.pending(&Arc::default()).is_none());
+        assert_eq!(radio.pending(&current).unwrap().1.session, Some(8));
+    }
+
+    #[test]
+    fn only_the_last_entry_continues_the_same_station() {
+        let seed = start(7);
+        assert_eq!(seed.session, Some(7));
         assert_eq!(seed.station_id.as_deref(), Some("mix"));
         assert_eq!(seed.radio_cursor.as_deref(), Some("two"));
         assert_eq!(seed.event_context.as_deref(), Some("first"));
-        assert!(first_track("station", [9; 32], "mix", RadioPage { items: vec![], next_cursor: None }).is_err());
+        assert!(first_track("station", [9; 32], 7, "mix", RadioPage { items: vec![], next_cursor: None }).is_err());
         let items = ["two", "three"]
             .into_iter()
-            .map(|id| RadioTrack { id: id.into(), stream: metadata.clone(), event_context: Some(id.into()) })
+            .map(|id| RadioTrack { id: id.into(), stream: metadata(), event_context: Some(id.into()) })
             .collect();
         let rows = tracks(
             &seed.provider,
             seed.digest,
+            seed.session.unwrap(),
             seed.station_id.as_deref(),
             RadioPage { items, next_cursor: Some("four".into()) },
         );
         assert!(rows.iter().all(|row| row.station_id.as_deref() == Some("mix")));
+        assert!(rows.iter().all(|row| row.session == seed.session));
         assert_eq!(rows.len(), 2);
         assert!(rows[0].radio_cursor.is_none());
         assert_eq!(rows[0].event_context.as_deref(), Some("two"));

@@ -369,6 +369,44 @@ fn replacing_a_session_at_the_same_address_discards_successes_and_errors() {
 }
 
 #[test]
+fn stale_queue_requests_stop_before_the_guest_runs() {
+    use honeyamp_plugins::source::{PLAYBACK, PLAYBACK_EVENTS, SOURCE};
+
+    let mut m = manifest();
+    m["provides"] = json!({
+        (SOURCE):"1.0.0",(PLAYBACK):"1.2.0",(PLAYBACK_EVENTS):"1.0.0","honeyamp.radio":"1.0.0"
+    });
+    m["permissions"].as_array_mut().unwrap().push(json!("player_events"));
+    // This module fails before the broker can check a reply, so a late check cannot pass the test.
+    let guest = Package::build(&parse(&m).unwrap(), b"\0asm\x01\0\0\0").unwrap();
+    let digest = guest.digest();
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    install(&mut db, &guest);
+    let dispatch = |db: &Registry, session| {
+        let mut host = Mock(|_: &str, _: &dyn Fn() -> bool| unreachable!());
+        let event = json!({"kind":"started","entry":1});
+        [
+            db.radio_next("music", digest, session, "cursor", &mut host).unwrap_err(),
+            db.notify_stream("music", digest, session, event, &mut host).unwrap_err(),
+            db.batch_metadata_at("music", digest, session, &["song".into()], true, &mut host).unwrap_err(),
+            db.resolve_queued_at("music", digest, session, "song", &mut host).unwrap_err(),
+        ]
+    };
+    let first = db.session_epoch("music", digest).unwrap();
+    assert_eq!(dispatch(&db, first), ["Missing plugin memory"; 4]);
+    db.sign_out("music", digest).unwrap();
+    let signed_out = db.session_epoch("music", digest).unwrap();
+    let key = db.account_key("music", digest).unwrap();
+    db.replace_session("music", digest, &key, || {
+        assert_eq!(dispatch(&db, signed_out), ["account approval changed"; 4]);
+    })
+    .unwrap();
+    assert_eq!(dispatch(&db, first), ["account approval changed"; 4]);
+    assert_eq!(dispatch(&db, signed_out), ["account approval changed"; 4]);
+    assert_eq!(dispatch(&db, db.session_epoch("music", digest).unwrap()), ["Missing plugin memory"; 4]);
+}
+
+#[test]
 fn a_session_change_before_dispatch_or_during_a_host_effect_ends_the_invocation() {
     use honeyamp_plugins::source::{Request, SOURCE};
 
@@ -441,6 +479,7 @@ done
     let digest = guest.digest();
     install(&mut settings, &guest);
     let db = Registry::open(&path).unwrap();
+    let original = db.session_epoch("music", digest).unwrap();
     let start = || db.resident("music", digest, "watch").unwrap();
     let mut action = start();
     let mut host = Mock(|_: &str, _: &dyn Fn() -> bool| unreachable!());
@@ -449,6 +488,7 @@ done
     let key = db.account_key("music", digest).unwrap();
     settings.replace_session("music", digest, &key, || assert!(action.session_changed())).unwrap();
     assert!(action.session_changed());
+    assert!(db.resident_at("music", digest, original, "watch").is_err());
     assert_eq!(action.step(json!({}), &mut host).unwrap_err(), "account approval changed");
     let mut fresh = start();
     assert_eq!(fresh.step(json!({}), &mut host), Ok(json!(true)));
@@ -480,6 +520,7 @@ fn only_the_reviewed_build_can_keep_the_current_grant() {
     let old = music(manifest());
     install(&mut db, &old);
     let original = db.account_key("music", old.digest()).unwrap();
+    let session = db.session_epoch("music", old.digest()).unwrap();
     let mut m = manifest();
     m["version"] = json!("1.1.0");
     m["provides"]["honeyamp.radio"] = json!("1.0.0");
@@ -496,6 +537,7 @@ fn only_the_reviewed_build_can_keep_the_current_grant() {
     let mut db = Registry::open(&path).unwrap();
     assert!(db.account_key("music", old.digest()).is_err());
     assert!(db.account_key("music", new.digest()).unwrap() == original);
+    assert_eq!(db.get("music").unwrap().session, Some(session));
     assert!(db.retired_accounts().unwrap().is_empty());
     assert!(db.install_with_account(&new, review).is_err());
     db.rollback("music", old.digest()).unwrap();
@@ -503,6 +545,7 @@ fn only_the_reviewed_build_can_keep_the_current_grant() {
 
     let mut db = Registry::open(&path).unwrap();
     assert!(!db.get("music").unwrap().enabled);
+    assert_eq!(db.get("music").unwrap().session, None);
     assert!(db.account_key("music", old.digest()).is_err());
     assert!(db.account_key("music", new.digest()).is_err());
     assert!(db.retired_accounts().unwrap().contains(&original));
@@ -626,19 +669,26 @@ fn cache_scope_changes_even_if_the_keychain_address_stays_the_same() {
     let digest = pkg.digest();
     let address = db.account_key("music", digest).unwrap();
     let epoch = || db.cache_epoch("music", digest).unwrap();
+    let session = || {
+        let current = db.session_epoch("music", digest).ok();
+        assert_eq!(db.get("music").unwrap().session, current);
+        assert_eq!(db.list().unwrap()[0].session, current);
+        current
+    };
     let first = epoch();
-    let playing = db.session_epoch("music", digest).unwrap();
+    let playing = session().unwrap();
     assert!(db.cache_epoch("music", [0; 32]).is_err());
     assert!(db.replace_session("music", digest, "stale", || panic!()).is_err());
     assert_eq!(epoch(), first);
     db.replace_session("music", digest, &address, || {
         assert!(other.cache_epoch("music", digest).is_err());
         assert!(other.session_epoch("music", digest).is_err());
+        assert_eq!(session(), None);
     })
     .unwrap();
     let second = epoch();
     assert_ne!(second, first);
-    assert_ne!(db.session_epoch("music", digest).unwrap(), playing);
+    assert_ne!(session().unwrap(), playing);
     assert_eq!(Registry::open(&path).unwrap().cache_epoch("music", digest).unwrap(), second);
     assert!(db.account_key("music", digest).unwrap() == address);
     let superseded = db.replace_session("music", digest, &address, || {
@@ -646,10 +696,13 @@ fn cache_scope_changes_even_if_the_keychain_address_stays_the_same() {
     });
     assert!(matches!(superseded, Err(honeyamp_plugins::registry::Error::Changed)));
     let before_logout = epoch();
+    let signed_in = session().unwrap();
     other.sign_out("music", digest).unwrap();
     assert_ne!(epoch(), before_logout);
+    assert_ne!(session().unwrap(), signed_in);
     other.revoke("music").unwrap();
     assert!(db.cache_epoch("music", digest).is_err());
+    assert_eq!(session(), None);
 }
 
 #[test]

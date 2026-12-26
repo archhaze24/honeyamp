@@ -1492,7 +1492,7 @@ impl Core {
             && self
                 .stream_grants
                 .as_ref()
-                .is_none_or(|grants| grants.get(&item.provider).is_some_and(|g| g.digest == item.digest))
+                .is_none_or(|grants| grants.get(&item.provider).is_some_and(|g| g.allows(item)))
     }
 
     fn schedule_preload(&mut self) {
@@ -2321,8 +2321,8 @@ impl Core {
                     );
                 }
             }
-            Request::StreamLike(provider, id, patch) => {
-                self.queue_dirty |= self.queue.update_likes(&provider, &id, &patch);
+            Request::StreamLike(provider, session, id, patch) => {
+                self.queue_dirty |= self.queue.update_likes(&provider, session, &id, &patch);
             }
             Request::StreamGrants(grants) => {
                 let next: HashMap<_, _> = grants.into_iter().collect();
@@ -2332,16 +2332,26 @@ impl Core {
                 let mut revoked = false;
                 let mut changed = false;
                 for item in self.queue.tracks().filter_map(|t| t.remote.as_ref()) {
-                    let allowed = next.get(&item.provider).is_some_and(|g| g.digest == item.digest);
+                    let allowed = next.get(&item.provider).is_some_and(|g| g.allows(item));
                     if self
                         .stream_grants
                         .as_ref()
-                        .is_none_or(|g| g.get(&item.provider).is_some_and(|grant| grant.digest == item.digest))
+                        .is_none_or(|g| g.get(&item.provider).is_some_and(|grant| grant.allows(item)))
                         != allowed
                     {
                         revoked |= !allowed;
                         changed = true;
                     }
+                }
+                // Save the position before rebinding the track. A different
+                // account must not silently restart the old playback.
+                if self.engine_active
+                    && self.queue.current().and_then(|t| t.remote.as_ref()).is_some_and(|item| {
+                        next.get(&item.provider)
+                            .is_some_and(|grant| grant.digest == item.digest && Some(grant.session) != item.session)
+                    })
+                {
+                    self.suspend_stream();
                 }
                 let upgraded = self.queue.upgrade_streams(&next);
                 if let Some(undo) = &mut self.undo {

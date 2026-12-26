@@ -1068,6 +1068,7 @@ impl MainWindow {
         let (mut rows, occurrences): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
         let list = list.filter(|_| placement.is_none()).map(Arc::new);
         let Some(id) = self.source.selected.clone() else { return };
+        let Some(session) = api::active_session(&id, cx) else { return };
         let remaining = self
             .source
             .current
@@ -1086,9 +1087,9 @@ impl MainWindow {
         let tracks = rows
             .iter_mut()
             .map(|row| match row.queue_metadata.take() {
-                Some(metadata) => {
-                    PlaylistTrack::Stream(Remote::from_metadata(id.0.clone(), id.1, row.id.clone(), *metadata).into())
-                }
+                Some(metadata) => PlaylistTrack::Stream(
+                    Remote::from_metadata(id.0.clone(), id.1, row.id.clone(), *metadata).in_session(session).into(),
+                ),
                 None => PlaylistTrack::Provider { provider: id.0.clone(), id: row.id.clone() },
             })
             .collect();

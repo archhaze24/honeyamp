@@ -1,6 +1,6 @@
 //! Serialize listens and reads so a fast source switch cannot lose the last play.
-use super::{Browser, Item, Kind, Location, Page, Reply, Request, api};
-use honeyamp_core::{paths, store::UserStore};
+use super::{Browser, Item, Kind, Location, Page, Remote, Reply, Request, api};
+use honeyamp_core::{paths, queue::EntryId, store::UserStore};
 use honeyamp_plugins::{
     Registry,
     source::{Heading, ItemState},
@@ -13,7 +13,7 @@ const LIMIT: usize = 100;
 #[derive(Default)]
 pub(super) struct History {
     worker: Option<Sender<Job>>,
-    pub last: Option<(api::SourceId, u64, String)>,
+    last: Option<(api::SourceId, u64, EntryId, String)>,
     pub session: Option<u64>,
     pub items: Vec<Item>,
 }
@@ -21,7 +21,7 @@ pub(super) struct History {
 type Snapshot = (u64, Vec<Item>);
 enum Job {
     Read(api::SourceId, Sender<Snapshot>),
-    Play(api::SourceId, Option<u64>, Box<Item>),
+    Play(api::SourceId, u64, Box<Item>),
     Update(api::SourceId, u64, String, ItemState),
 }
 
@@ -47,7 +47,7 @@ fn process(db: &UserStore, job: Job, session: u64) -> Option<()> {
     match job {
         Job::Read(_, tx) => return tx.send((session, items)).ok(),
         Job::Play(_, expected, item) => {
-            if expected.is_some_and(|s| s != session) || !safe(&item) {
+            if expected != session || !safe(&item) {
                 return None;
             }
             insert(&mut items, *item);
@@ -141,23 +141,53 @@ impl History {
         Some(rx)
     }
 
-    pub fn restore(&mut self, snapshot: Snapshot) {
+    pub fn restore(&mut self, snapshot: Snapshot, active: Option<u64>) {
         let (session, mut items) = snapshot;
-        if self.session.is_none_or(|old| old == session) {
-            for item in self.items.drain(..).rev() {
-                insert(&mut items, item);
-            }
+        if self.session != active {
+            self.clear();
+        }
+        if Some(session) != active {
+            return;
+        }
+        for item in self.items.drain(..).rev() {
+            insert(&mut items, item);
         }
         self.session = Some(session);
         self.items = items;
     }
 
-    pub fn play(&mut self, id: api::SourceId, selected: bool, item: Item) {
+    /// Return whether the selected source's recent tracks changed.
+    pub fn play(&mut self, remote: &Remote, entry: EntryId, selected: bool) -> bool {
+        let Some(session) = remote.session else { return false };
+        let same = self.last.as_ref().is_some_and(|((id, digest), epoch, old, track)| {
+            *old == entry
+                && *epoch == session
+                && id == &remote.provider
+                && *digest == remote.digest
+                && track == &remote.id
+        });
+        // Radio artwork can arrive after playback has already started.
+        if same
+            && (!selected
+                || remote.artwork.is_none()
+                || !self.items.first().is_some_and(|row| row.id == remote.id && row.artwork.is_none()))
+        {
+            return false;
+        }
+        let id = (remote.provider.clone(), remote.digest);
+        let mut item = super::stream_likes::subject(remote);
+        item.open = true;
+        item.artwork = remote.artwork.clone();
+        self.last = Some((id.clone(), session, entry, item.id.clone()));
         if selected {
+            if self.session != Some(session) {
+                self.items.clear();
+                self.session = Some(session);
+            }
             insert(&mut self.items, item.clone());
         }
-        let expected = if selected { self.session } else { None };
-        self.send(Job::Play(id, expected, Box::new(item)));
+        self.send(Job::Play(id, session, Box::new(item)));
+        selected
     }
 
     pub fn update(&mut self, source: &api::SourceId, id: &str, state: &ItemState) {
@@ -200,6 +230,15 @@ mod tests {
     use honeyamp_plugins::source::{Layout, Section};
     use serde_json::json;
 
+    fn remote(id: usize, session: u64) -> Remote {
+        let metadata = serde_json::from_value(json!({
+            "artist": "Artist", "title": "Night", "album": "Album", "duration_ms": 1000, "extension": "mp3",
+            "artwork": "https://example.org/temporary"
+        }))
+        .unwrap();
+        Remote::from_metadata("music".into(), [1; 32], format!("track:{id}"), metadata).in_session(session)
+    }
+
     fn track(id: usize) -> Item {
         serde_json::from_value(json!({"id":format!("track:{id}"),"kind":"track","title":"Night","play":true,
             "artwork":"https://example.org/temporary","event_context":"transient"}))
@@ -212,7 +251,7 @@ mod tests {
         let path = dir.path().join("user.sqlite");
         let db = UserStore::open(&path).unwrap();
         let source = ("music".to_owned(), [1; 32]);
-        let play = |id| Job::Play(source.clone(), Some(7), Box::new(track(id)));
+        let play = |id| Job::Play(source.clone(), 7, Box::new(track(id)));
         process(&db, play(1), 7).unwrap();
         process(&db, play(2), 7).unwrap();
         process(&db, play(1), 7).unwrap();
@@ -234,6 +273,48 @@ mod tests {
     }
 
     #[test]
+    fn inactive_plays_survive_switching_sources_but_cannot_follow_a_new_sign_in() {
+        let db = UserStore::open(":memory:").unwrap();
+        let source = ("music".to_owned(), [1; 32]);
+        let (tx, rx) = mpsc::channel();
+        let mut history = History { worker: Some(tx), ..Default::default() };
+        history.restore((3, vec![track(3)]), Some(3));
+        assert!(!history.play(&remote(1, 7), EntryId(1), false));
+        assert_eq!(history.items, [track(3)]);
+        process(&db, rx.try_recv().unwrap(), 7).unwrap();
+        history.clear();
+        let snapshot = history.read(source.clone()).unwrap();
+        process(&db, rx.try_recv().unwrap(), 7).unwrap();
+        history.restore(snapshot.try_recv().unwrap(), Some(7));
+        assert_eq!(history.items[0].id, "track:1");
+
+        history.clear();
+        assert!(!history.play(&remote(2, 7), EntryId(2), false));
+        assert!(process(&db, rx.try_recv().unwrap(), 8).is_none());
+        let snapshot = history.read(source).unwrap();
+        process(&db, rx.try_recv().unwrap(), 8).unwrap();
+        history.restore(snapshot.try_recv().unwrap(), Some(8));
+        assert!(history.items.is_empty());
+    }
+
+    #[test]
+    fn the_first_play_in_a_new_session_survives_old_and_pending_history_reads() {
+        let (tx, _rx) = mpsc::channel();
+        let mut history = History { worker: Some(tx), ..Default::default() };
+        assert!(history.play(&remote(1, 7), EntryId(1), true));
+        assert!(!history.play(&remote(1, 7), EntryId(1), true));
+        history.clear();
+        history.restore((7, vec![track(2)]), Some(8));
+        assert!(history.items.is_empty());
+        assert!(history.play(&remote(1, 8), EntryId(1), true));
+        history.restore((7, vec![track(2)]), Some(8));
+        assert_eq!(history.items.len(), 1);
+        assert_eq!(history.items[0].id, "track:1");
+        history.restore((8, vec![track(3)]), Some(8));
+        assert_eq!(history.items.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["track:1", "track:3"]);
+    }
+
+    #[test]
     fn a_like_survives_restart_without_moving_the_song_or_crossing_sessions() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("user.sqlite");
@@ -242,7 +323,7 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let mut history = History { worker: Some(tx), session: Some(7), ..Default::default() };
         for id in [1, 2] {
-            history.play(source.clone(), true, track(id));
+            history.play(&remote(id, 7), EntryId(id as u64), true);
             process(&db, rx.try_recv().unwrap(), 7).unwrap();
         }
         let state = ItemState { liked: true, actions: vec!["unlike".into()] };

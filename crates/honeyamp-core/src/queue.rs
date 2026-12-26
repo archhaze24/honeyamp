@@ -262,6 +262,7 @@ fn session_fields(remote: &Remote) -> impl Eq + '_ {
         explicit,
         provider,
         digest,
+        session,
         id,
         artist_id,
         album_id,
@@ -288,7 +289,7 @@ fn session_fields(remote: &Remote) -> impl Eq + '_ {
         event_context: _,
     } = remote;
     (
-        (provider, digest, id, artist_id, album_id, radio_cursor),
+        (provider, digest, session, id, artist_id, album_id, radio_cursor),
         (title, artist, album, album_artist, genre, year, disc, number, explicit),
         (bitrate_kbps, duration_ms, sequential, extension, collection),
     )
@@ -435,12 +436,21 @@ impl Queue {
         let mut changed = false;
         for entry in &mut self.entries {
             let Some(remote) = &entry.track.remote else { continue };
-            let Some(grant) = grants.get(&remote.provider) else { continue };
-            if grant.digest == remote.digest || !grant.queue_predecessors.contains(&remote.digest) {
+            let grant = grants
+                .get(&remote.provider)
+                .filter(|grant| grant.digest == remote.digest || grant.queue_predecessors.contains(&remote.digest));
+            if grant.map_or(remote.session.is_none(), |grant| grant.allows(remote)) {
                 continue;
             }
+            // The profile shares track IDs between accounts. A station cursor
+            // and feedback for an earlier listen belong to the old sign-in.
             let item = Arc::make_mut(Arc::make_mut(&mut entry.track).remote.as_mut().expect("remote track"));
-            item.digest = grant.digest;
+            if let Some(grant) = grant {
+                item.digest = grant.digest;
+            }
+            item.session = grant.map(|grant| grant.session);
+            item.radio_cursor = None;
+            item.station_id = None;
             item.artwork = None;
             item.actions = None;
             item.liked = None;
@@ -455,6 +465,7 @@ impl Queue {
     pub(crate) fn update_likes(
         &mut self,
         provider: &(String, [u8; 32]),
+        session: u64,
         id: &str,
         state: &honeyamp_plugins::source::ItemState,
     ) -> bool {
@@ -463,6 +474,7 @@ impl Queue {
             if let Some(remote) = &entry.track.remote
                 && remote.provider == provider.0
                 && remote.digest == provider.1
+                && remote.session == Some(session)
                 && remote.id == id
             {
                 let item = Arc::make_mut(Arc::make_mut(&mut entry.track).remote.as_mut().expect("remote track"));

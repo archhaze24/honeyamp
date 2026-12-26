@@ -5,7 +5,7 @@ use gpui::Context;
 use honeyamp_core::player::PlayerState;
 use honeyamp_plugins::source::ItemState;
 
-fn subject(remote: &Remote) -> Item {
+pub(super) fn subject(remote: &Remote) -> Item {
     Item {
         kind: Kind::Track,
         id: remote.id.clone(),
@@ -122,30 +122,16 @@ impl MainWindow {
         if state.playback == honeyamp_core::player::Playback::Playing
             && let Some(now) = &state.now_playing
             && let Some(remote) = now.remote.as_deref()
+            && api::current_stream(remote, cx)
         {
-            let id = (remote.provider.clone(), remote.digest);
-            let selected = self.source.selected.as_ref() == Some(&id);
-            let occurrence = (id.clone(), now.entry.0, remote.id.clone());
-            if self.source.listened.last.as_ref() == Some(&occurrence) {
-                // Radio metadata can arrive after playback has already started.
-                if !selected
-                    || remote.artwork.is_none()
-                    || !self
-                        .source
-                        .listened
-                        .items
-                        .first()
-                        .is_some_and(|row| row.id == remote.id && row.artwork.is_none())
-                {
-                    return;
-                }
-            }
-            self.source.listened.last = Some(occurrence);
-            let mut item = subject(remote);
-            item.open = true;
-            item.artwork = remote.artwork.clone();
-            self.source.listened.play(id, selected, item);
-            if selected && self.source.current.as_ref().is_some_and(|loc| loc.page.recent_title.is_some()) {
+            let selected = self
+                .source
+                .selected
+                .as_ref()
+                .is_some_and(|(id, digest)| id == &remote.provider && *digest == remote.digest);
+            if self.source.listened.play(remote, now.entry, selected)
+                && self.source.current.as_ref().is_some_and(|loc| loc.page.recent_title.is_some())
+            {
                 let handle = self.window_handle;
                 let owner = cx.weak_entity();
                 cx.defer(move |cx| {
@@ -195,7 +181,7 @@ impl MainWindow {
                 .and_then(|t| t.remote.as_deref()),
             None => state.now_playing.as_ref().and_then(|now| now.remote.as_deref()),
         };
-        let Some(remote) = remote else { return false };
+        let Some(remote) = remote.filter(|remote| api::current_stream(remote, cx)) else { return false };
         match api::stream_like(remote, subject(remote), cx) {
             Ok(handled) => handled,
             Err(message) => {
@@ -212,7 +198,8 @@ impl MainWindow {
         state: &ItemState,
         cx: &mut Context<Self>,
     ) {
-        let patch = PlayerRequest::StreamLike(source.clone(), id.to_owned(), state.clone());
+        let Some(session) = api::active_session(source, cx) else { return };
+        let patch = PlayerRequest::StreamLike(source.clone(), session, id.to_owned(), state.clone());
         player::with(cx, |p, _| p.source_request(patch));
     }
 }

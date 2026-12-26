@@ -441,7 +441,7 @@ impl<'a> Session<'a> {
             {
                 return Err("plugin permission denied".into());
             }
-            if epoch.is_some_and(|expected| registry.session_epoch(id, *digest).ok() != Some(expected)) {
+            if epoch.is_some_and(|expected| current.session != Some(expected)) {
                 return Err(ACCOUNT_CHANGED.into());
             }
             if !current.manifest.requires.is_empty() {
@@ -525,6 +525,12 @@ impl Registry {
     }
 
     pub fn resident(&self, id: &str, digest: [u8; 32], action: &str) -> Result<Resident<'_>, String> {
+        let session = self.session_epoch(id, digest).map_err(|e| e.to_string())?;
+        self.resident_at(id, digest, session, action)
+    }
+
+    /// The caller can queue a selection before the worker gets a turn.
+    pub fn resident_at(&self, id: &str, digest: [u8; 32], session: u64, action: &str) -> Result<Resident<'_>, String> {
         let package = self.authorized(id).map_err(|e| e.to_string())?;
         use crate::manifest::ActionMode;
         if package.digest() != digest
@@ -536,7 +542,10 @@ impl Registry {
             return Err("unavailable background action".into());
         }
         let routes = self.resolution().map_err(|e| e.to_string())?;
-        let epoch = self.account_epoch(&package)?;
+        if self.session_epoch(id, digest).ok() != Some(session) {
+            return Err("account approval changed".into());
+        }
+        let epoch = Some(session);
         let path = executable(&package)?;
         let process = native::Process::start(&path)?;
         Ok(Resident {
@@ -613,8 +622,15 @@ impl Registry {
         self.invoke_package(&package, "player.changed", event, None, host).map(|_| ())
     }
 
-    /// Only the owner of the playing stream can receive its occurrence and listening time.
-    pub fn notify_stream(&self, id: &str, digest: [u8; 32], event: Value, host: &mut dyn Host) -> Result<(), String> {
+    /// Only the session that started a stream can receive its occurrence and listening time.
+    pub fn notify_stream(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        session: u64,
+        event: Value,
+        host: &mut dyn Host,
+    ) -> Result<(), String> {
         let package = self.authorized(id).map_err(|e| e.to_string())?;
         let manifest = package.manifest();
         if package.digest() != digest
@@ -626,7 +642,7 @@ impl Registry {
             return Err("unavailable stream subscriber".into());
         }
         let request = interface_request(source::PLAYBACK_EVENTS, "event", event)?;
-        self.invoke_package(&package, "interface.call", request, None, host).map(|_| ())
+        self.invoke_package_at(&package, Some(session), "interface.call", request, None, host).map(|_| ())
     }
 
     pub fn invoke_action(&self, id: &str, action: &str, host: &mut dyn Host) -> Result<Value, String> {
@@ -652,6 +668,20 @@ impl Registry {
         item: &source::Item,
         host: &mut dyn Host,
     ) -> Result<Value, String> {
+        let session = self.session_epoch(id, digest).map_err(|e| e.to_string())?;
+        self.invoke_item_action_at(id, digest, session, action, item, host)
+    }
+
+    /// Reject a pending action if the user signed in again after choosing it.
+    pub fn invoke_item_action_at(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        session: u64,
+        action: &str,
+        item: &source::Item,
+        host: &mut dyn Host,
+    ) -> Result<Value, String> {
         let package = self.authorized(id).map_err(|e| e.to_string())?;
         if package.digest() != digest
             || !item.allows_action(action)
@@ -664,7 +694,7 @@ impl Registry {
             return Err("unavailable item action".into());
         }
         let params = json!({"action":action,"context":{"selection":item}});
-        self.invoke_package(&package, "action.run", params, Some((source::SOURCE, id)), host)
+        self.invoke_package_at(&package, Some(session), "action.run", params, Some((source::SOURCE, id)), host)
     }
 
     /// Pin opaque IDs to the exact source the user selected. A separate playback
@@ -676,7 +706,20 @@ impl Registry {
         request: &source::Request,
         host: &mut dyn Host,
     ) -> Result<source::Reply, String> {
-        self.call_source(id, digest, request, Some((source::SOURCE, id)), host)
+        let session = self.session_epoch(id, digest).map_err(|e| e.to_string())?;
+        self.invoke_source_at(id, digest, session, request, host)
+    }
+
+    /// Browse only in the session that supplied this page's opaque IDs.
+    pub fn invoke_source_at(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        session: u64,
+        request: &source::Request,
+        host: &mut dyn Host,
+    ) -> Result<source::Reply, String> {
+        self.call_source(id, digest, session, request, Some((source::SOURCE, id)), host)
     }
 
     /// Queue entries stay bound to the approved provider even when browsing another source.
@@ -687,18 +730,32 @@ impl Registry {
         track: &str,
         host: &mut dyn Host,
     ) -> Result<source::Playback, String> {
+        let session = self.session_epoch(id, digest).map_err(|e| e.to_string())?;
+        self.resolve_queued_at(id, digest, session, track, host)
+    }
+
+    /// Resolve a track only in the session that supplied its ID.
+    pub fn resolve_queued_at(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        session: u64,
+        track: &str,
+        host: &mut dyn Host,
+    ) -> Result<source::Playback, String> {
         let request = source::Request::Resolve { id: track.to_owned() };
-        match self.call_source(id, digest, &request, None, host)? {
+        match self.call_source(id, digest, session, &request, None, host)? {
             source::Reply::Playback(playback) => Ok(playback),
             _ => Err("expected playback reply".into()),
         }
     }
 
-    /// Keep a radio queue bound to its original provider when the listener switches libraries.
+    /// A station cursor belongs to the provider and session that issued it.
     pub fn radio_next(
         &self,
         id: &str,
         digest: [u8; 32],
+        session: u64,
         cursor: &str,
         host: &mut dyn Host,
     ) -> Result<source::RadioPage, String> {
@@ -722,7 +779,7 @@ impl Registry {
             input["item_actions"] = json!(true);
         }
         let params = interface_request("honeyamp.radio", "next", input)?;
-        let value = self.invoke_package(&package, "interface.call", params, None, host)?;
+        let value = self.invoke_package_at(&package, Some(session), "interface.call", params, None, host)?;
         source::radio_reply(value, cursor)
     }
 
@@ -742,6 +799,20 @@ impl Registry {
         &self,
         id: &str,
         digest: [u8; 32],
+        ids: &[String],
+        known_liked: bool,
+        host: &mut dyn Host,
+    ) -> Result<Vec<Option<source::TrackMetadata>>, String> {
+        let session = self.session_epoch(id, digest).map_err(|e| e.to_string())?;
+        self.batch_metadata_at(id, digest, session, ids, known_liked, host)
+    }
+
+    /// Keep delayed metadata lookups and their like hints in the original session.
+    pub fn batch_metadata_at(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        session: u64,
         ids: &[String],
         known_liked: bool,
         host: &mut dyn Host,
@@ -771,7 +842,7 @@ impl Registry {
             input["item_actions"] = json!(true);
         }
         let params = interface_request(source::PLAYBACK, "metadata", input)?;
-        let value = self.invoke_package(&package, "interface.call", params, None, host)?;
+        let value = self.invoke_package_at(&package, Some(session), "interface.call", params, None, host)?;
         let rows = source::metadata_reply(value, ids.len())?;
         if rows.iter().flatten().any(|row| matches!(row, source::TrackMetadata::Remote { .. }))
             && !m.permissions.iter().any(|p| matches!(p, Permission::Network(_)))
@@ -796,6 +867,7 @@ impl Registry {
         &self,
         id: &str,
         digest: [u8; 32],
+        session: u64,
         request: &source::Request,
         selected: Option<(&str, &str)>,
         host: &mut dyn Host,
@@ -807,12 +879,11 @@ impl Registry {
         {
             return Err("unavailable source or playback capability".into());
         }
-        // The account hint and the guest that consumes it must share a session.
-        let epoch = self.account_epoch(&package)?;
+        let epoch = Some(session);
         let mut input =
             request.localized_params(package.manifest().provides[request.interface()].minor, host.locale())?;
         if input.get("action_labels").is_some()
-            && epoch.is_some()
+            && package.manifest().has_account()
             && self.account_key_at(id, digest, epoch).is_ok_and(|key| host.account_active(&key))
         {
             input["likes"] = json!(true);

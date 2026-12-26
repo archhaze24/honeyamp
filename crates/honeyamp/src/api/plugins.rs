@@ -320,6 +320,11 @@ impl Host for BrowseHost {
     }
 }
 
+fn source_token(digest: [u8; 32], session: u64) -> String {
+    let package = digest.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    format!("{package}.{session:016x}")
+}
+
 fn source_call(registry: &Registry, method: &str, input: Value, host: PlayerHost) -> Answer {
     let invalid = |e| ApiError::new("source_unavailable", e);
     let id = registry
@@ -328,7 +333,8 @@ fn source_call(registry: &Registry, method: &str, input: Value, host: PlayerHost
         .remove(source::SOURCE)
         .ok_or_else(|| invalid("No music source selected.".to_owned()))?;
     let item = registry.get(&id).map_err(|e| invalid(e.to_string()))?;
-    let token = item.digest.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let session = item.session.ok_or_else(|| invalid("Music source changed.".to_owned()))?;
+    let token = source_token(item.digest, session);
     let req = if method == "describe" {
         super::no_params(input)?;
         source::Request::Describe
@@ -346,7 +352,7 @@ fn source_call(registry: &Registry, method: &str, input: Value, host: PlayerHost
         let interface = if method == "resolve" { source::PLAYBACK } else { source::SOURCE };
         source::Request::parse(interface, method, input.params).map_err(ApiError::invalid)?
     };
-    let reply = registry.invoke_source(&id, item.digest, &req, &mut BrowseHost(host)).map_err(invalid)?;
+    let reply = registry.invoke_source_at(&id, item.digest, session, &req, &mut BrowseHost(host)).map_err(invalid)?;
     Ok(json!({"source":token,"plugin":id,"result":reply}))
 }
 
@@ -403,7 +409,7 @@ struct Directory {
     sources: BTreeMap<String, String>,
     source: Option<SourceId>,
     source_settings: BTreeMap<String, Value>,
-    approved: BTreeMap<String, [u8; 32]>,
+    approved: Approved,
     batched: BTreeSet<String>,
     metadata: MetadataCache,
     pages: std::sync::Arc<live::Pages>,
@@ -411,6 +417,16 @@ struct Directory {
     running: usize,
     pending: Option<TransportQueue>,
 }
+/// A package digest can stay the same across several sign-ins.
+type Approved = BTreeMap<String, ([u8; 32], u64)>;
+
+impl Directory {
+    fn session(&self, id: &str, digest: [u8; 32]) -> Option<u64> {
+        let &(build, session) = self.approved.get(id)?;
+        (build == digest).then_some(session)
+    }
+}
+
 impl gpui::Global for Directory {}
 
 const TRANSPORT: &str = "honeyamp.transport";
@@ -428,20 +444,32 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     let grants = list
         .iter()
         .filter(|e| e.enabled)
-        .map(|e| {
-            (
+        .filter_map(|e| {
+            Some((
                 e.manifest.id.clone(),
                 honeyamp_core::player::StreamGrant {
                     digest: e.digest,
+                    session: e.session?,
                     queue_predecessors: e.queue_predecessors.clone(),
                 },
-            )
+            ))
         })
         .collect();
     crate::player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::StreamGrants(grants)));
     let directory = cx.default_global::<Directory>();
     let start = directory.background.sync(list);
-    let approved = list.iter().filter(|e| e.enabled).map(|e| (e.manifest.id.clone(), e.digest)).collect();
+    let previous_session = directory.source.as_ref().and_then(|(id, digest)| directory.session(id, *digest));
+    let approved: Approved = list
+        .iter()
+        .filter(|e| e.enabled)
+        .filter_map(|e| Some((e.manifest.id.clone(), (e.digest, e.session?))))
+        .collect();
+    let retired: Vec<_> = directory
+        .approved
+        .iter()
+        .filter(|(id, grant)| approved.get(*id) != Some(*grant))
+        .map(|(id, _)| id.clone())
+        .collect();
     let grants_changed = directory.approved != approved;
     if grants_changed {
         directory.metadata = MetadataCache::default();
@@ -513,8 +541,10 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
         }
     }
     let source_changed = directory.source != previous;
+    let session = directory.source.as_ref().and_then(|(id, digest)| directory.session(id, *digest));
+    let account_changed = !source_changed && previous_session != session;
     let settings_changed = directory.source_settings != previous_settings;
-    if source_changed || settings_changed {
+    if source_changed || settings_changed || account_changed {
         directory.external_service = Default::default();
     }
     if source_changed || settings_changed || grants_changed {
@@ -529,6 +559,13 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     if source_changed {
         directory.local = false;
         super::interrupt_playlists(true, cx);
+    }
+    for id in retired {
+        radio::retire(&id, cx);
+        external::retire(&id, cx);
+    }
+    if account_changed {
+        session_changed(cx);
     }
     if cleanup {
         cx.background_spawn(async {
@@ -559,7 +596,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
                 if source_changed {
                     main.switch_playlist_library(cx);
                     main.sync_source(window, cx);
-                } else if settings_changed {
+                } else if settings_changed && !account_changed {
                     main.refresh_source(cx);
                 }
             });
@@ -575,12 +612,25 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
 pub(crate) type SourceId = (String, [u8; 32]);
 
 pub(crate) fn approved_source(source: &SourceId, cx: &App) -> bool {
-    cx.try_global::<Directory>().is_some_and(|d| d.approved.get(&source.0) == Some(&source.1))
+    active_session(source, cx).is_some()
+}
+
+/// Includes deselected providers that still own tracks in the queue.
+pub(crate) fn active_session(source: &SourceId, cx: &App) -> Option<u64> {
+    cx.try_global::<Directory>()?.session(&source.0, source.1)
+}
+
+pub(crate) fn batch_metadata(source: &SourceId, cx: &App) -> bool {
+    cx.try_global::<Directory>().is_some_and(|d| d.batched.contains(&source.0))
+}
+
+pub(crate) fn current_stream(remote: &Remote, cx: &App) -> bool {
+    remote.session.is_some()
+        && cx.try_global::<Directory>().and_then(|d| d.session(&remote.provider, remote.digest)) == remote.session
 }
 
 pub(crate) fn stream_available(item: &honeyamp_core::net::playback::Remote, cx: &App) -> bool {
-    crate::main_window::setup::plugin_network(cx).allowed()
-        && cx.try_global::<Directory>().is_some_and(|d| d.approved.get(&item.provider) == Some(&item.digest))
+    crate::main_window::setup::plugin_network(cx).allowed() && current_stream(item, cx)
 }
 
 pub(crate) fn mp3_export_folder(source: &SourceId, cx: &App) -> Option<String> {
@@ -655,27 +705,10 @@ pub(crate) fn selected_source(cx: &App) -> Option<SourceId> {
 
 /// A login or a change of client can replace a session without changing
 /// either the selected provider or the approved package.
-pub(crate) fn session_changed(id: &str, digest: [u8; 32], cx: &mut App) {
-    let d = cx.default_global::<Directory>();
-    if d.approved.get(id) != Some(&digest) {
-        return;
-    }
-    // Detach old playlist requests, including those for an inactive source.
-    d.metadata = MetadataCache::default();
-    let selected = d.source.as_ref().is_some_and(|s| s.0 == id);
-    if selected {
-        d.invalidate_pages();
-        d.external_service = Default::default();
-        cx.defer(close_source_search);
-    }
+fn session_changed(cx: &mut App) {
+    cx.defer(close_source_search);
     if let Some(window) = app::main_window(cx) {
-        let _ = window.update(cx, |main, _, cx| {
-            main.reset_playlist_metadata(cx);
-            if selected {
-                main.account_changed(cx);
-            }
-            main.refresh_account_settings(id, cx);
-        });
+        let _ = window.update(cx, |main, _, cx| main.account_changed(cx));
     }
 }
 
@@ -766,10 +799,10 @@ pub(crate) fn external_selection(
             background::select_item(source, &action, kind, (id, context, following), placement.is_some(), cx)
         }
     };
-    if let Err(message) = result {
-        crate::app::notify_main_window(message, cx);
-    } else if placement.is_none() {
-        cx.default_global::<external::DeviceQueue>().pending = selection;
+    match result {
+        Err(message) => crate::app::notify_main_window(message, cx),
+        Ok(chip) if placement.is_none() => external::set_pending(chip, source, selection, cx),
+        Ok(_) => {}
     }
     true
 }
@@ -786,6 +819,7 @@ pub(crate) fn source_job(
     let media = preview.as_ref().and_then(|_| crate::player::with(cx, |p, _| p.media_cache()));
     let pages = cx.default_global::<Directory>().pages.clone();
     let directory = cx.default_global::<Directory>();
+    let session = directory.session(&id, digest);
     let service = directory
         .source
         .as_ref()
@@ -793,18 +827,23 @@ pub(crate) fn source_job(
         .map(|_| directory.external_service.clone());
     let warm = live::warmer(cx);
     move || {
+        let session = session.ok_or("Music source changed.")?;
         let registry = open_registry()?;
+        if registry.session_epoch(&id, digest).ok() != Some(session) {
+            return Err("Music source changed.".into());
+        }
         let online = host.0.online.clone();
         let scope = host.0.scope.clone();
         let active = || {
             online.allowed() && locale == honeyamp_i18n::locale() && !scope.load(std::sync::atomic::Ordering::Acquire)
         };
         let live = (live::eligible(&req) && active() && online.server(&id).is_none())
-            .then(|| live::Scope::new(&registry, (id.clone(), digest), locale))
+            .then(|| live::Scope::new(&registry, (id.clone(), digest), session, locale))
             .flatten();
         let Some(live) = live else {
             drop(preview);
-            let reply = registry.invoke_source(&id, digest, &req, &mut host).map_err(|e| host.page_error(e))?;
+            let reply =
+                registry.invoke_source_at(&id, digest, session, &req, &mut host).map_err(|e| host.page_error(e))?;
             if let (Some(slot), source::Reply::Descriptor(descriptor)) = (service, &reply) {
                 let _ = slot.set(descriptor.external_service.clone());
             }
@@ -826,7 +865,8 @@ pub(crate) fn source_job(
                 let _ = preview.try_send(page);
             }
             drop(preview);
-            let reply = registry.invoke_source(&id, digest, &req, &mut host).map_err(|e| host.page_error(e))?;
+            let reply =
+                registry.invoke_source_at(&id, digest, session, &req, &mut host).map_err(|e| host.page_error(e))?;
             if let (Some(cache), source::Reply::Page(page)) = (cache, &reply)
                 && current()
             {
@@ -861,17 +901,21 @@ pub(crate) fn directory_update(cx: &mut App) -> impl Future<Output = async_chann
     }
 }
 
+async fn read_directory(cx: &mut gpui::AsyncApp) {
+    let job = cx.background_spawn(async move {
+        let registry = open_registry().ok()?;
+        Some((registry.list().ok()?, registry.selections().ok()?))
+    });
+    if let Some((list, selections)) = job.await {
+        cx.update(|cx| set_directory(&list, &selections, cx));
+    }
+}
+
 pub(crate) fn load_directory(cx: &mut App) {
     let turn = directory_update(cx);
     cx.spawn(async move |cx| {
         let _turn = turn.await;
-        let job = cx.background_spawn(async move {
-            let registry = open_registry().ok()?;
-            Some((registry.list().ok()?, registry.selections().ok()?))
-        });
-        if let Some((list, selections)) = job.await {
-            cx.update(|cx| set_directory(&list, &selections, cx));
-        }
+        read_directory(cx).await;
     })
     .detach();
 }
@@ -887,7 +931,11 @@ fn like_actions(directory: &Directory) -> Option<impl Fn(&Remote) -> Option<&'st
     let like = declared("like");
     let unlike = declared("unlike");
     (like || unlike).then_some(move |remote: &Remote| {
-        if remote.provider != *id || remote.digest != *digest {
+        if remote.provider != *id
+            || remote.digest != *digest
+            || remote.session.is_none()
+            || remote.session != directory.session(id, *digest)
+        {
             return None;
         }
         match remote.like_action()? {
@@ -926,6 +974,7 @@ pub(crate) fn stream_like(remote: &Remote, item: source::Item, cx: &mut App) -> 
 #[test]
 fn local_stream_likes_require_the_selected_package_and_both_action_declarations() {
     let mut directory = Directory { local: true, source: Some(("music".into(), [1; 32])), ..Default::default() };
+    directory.approved.insert("music".into(), ([1; 32], 8));
     directory.item_actions.insert(("music".into(), "like".into()), "Like".into());
     let mut remote: Remote = serde_json::from_value(json!({
         "provider":"music", "digest":vec![1; 32], "id":"a", "title":"A",
@@ -935,6 +984,10 @@ fn local_stream_likes_require_the_selected_package_and_both_action_declarations(
     let action = like_actions(&directory).unwrap();
     assert_eq!(action(&remote), None);
     remote.actions = Some(vec!["like".into(), "unlike".into()]);
+    assert_eq!(action(&remote), None);
+    remote.session = Some(7);
+    assert_eq!(action(&remote), None);
+    remote.session = Some(8);
     assert_eq!(action(&remote), Some("like"));
     remote.liked = Some(true);
     assert_eq!(action(&remote), None);
@@ -1005,17 +1058,22 @@ fn run_action(id: &str, action: &str, selected: Option<([u8; 32], source::Item)>
     if directory.running + directory.background.count() >= 8 {
         return Err("Too many plugin actions in progress.".into());
     }
+    let selected = match selected {
+        Some((digest, item)) => Some((digest, directory.session(id, digest).ok_or("Music source changed.")?, item)),
+        None => None,
+    };
+    let session = selected.as_ref().map(|(_, session, _)| *session);
     directory.running += 1;
     let (id, action) = (id.to_owned(), action.to_owned());
     let track_like = matches!(action.as_str(), "like" | "unlike")
-        && selected.as_ref().is_some_and(|(_, item)| item.kind == source::Kind::Track);
+        && selected.as_ref().is_some_and(|(_, _, item)| item.kind == source::Kind::Track);
     let label = directory.names.get(&id).cloned().unwrap_or_else(|| id.clone());
-    let source = selected.as_ref().map(|(digest, item)| ((id.clone(), *digest), item.kind, item.id.clone()));
+    let source = selected.as_ref().map(|(digest, _, item)| ((id.clone(), *digest), item.kind, item.id.clone()));
     let (tx, rx) = async_channel::bounded(1);
     if let Err(e) = std::thread::Builder::new().name("ha-action".into()).spawn(move || {
         let result = open_registry().and_then(|registry| match selected {
-            Some((digest, item)) => {
-                let value = registry.invoke_item_action(&id, digest, &action, &item, &mut host)?;
+            Some((digest, session, item)) => {
+                let value = registry.invoke_item_action_at(&id, digest, session, &action, &item, &mut host)?;
                 if let Some(link) = value.get("open_url") {
                     let entry = registry.get(&id).map_err(|e| e.to_string())?;
                     if !entry.enabled
@@ -1039,6 +1097,11 @@ fn run_action(id: &str, action: &str, selected: Option<([u8; 32], source::Item)>
         cx.update(|cx| {
             let directory = cx.default_global::<Directory>();
             directory.running -= 1;
+            if let Some(((id, digest), _, _)) = &source
+                && directory.session(id, *digest) != session
+            {
+                return;
+            }
             let local = directory.local;
             if let Some((source, kind, item)) = source
                 && directory.source.as_ref() == Some(&source)
@@ -1306,7 +1369,7 @@ mod tests {
     }
 
     #[test]
-    fn music_api_checks_selection_and_digest_and_omits_temporary_urls() {
+    fn music_api_checks_selection_and_session_and_omits_temporary_urls() {
         let mut db = Registry::open(":memory:".as_ref()).unwrap();
         let package = music_package(
             "1.0.0",
@@ -1320,10 +1383,12 @@ mod tests {
         assert!(dispatch(&db, "source.describe", json!({}), host()).is_err());
         db.approve("music", package.digest()).unwrap();
         db.select(source::SOURCE, Some("music")).unwrap();
-        let digest = package.digest().iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let session = db.session_epoch("music", package.digest()).unwrap();
         let mut input = json!({"source":"stale","params":{"id":"song"}});
         assert_eq!(dispatch(&db, "source.resolve", input.clone(), host()).unwrap_err().code, "source_unavailable");
-        input["source"] = json!(digest);
+        input["source"] = json!(source_token(package.digest(), session.wrapping_add(1)));
+        assert_eq!(dispatch(&db, "source.resolve", input.clone(), host()).unwrap_err().code, "source_unavailable");
+        input["source"] = json!(source_token(package.digest(), session));
         let result = dispatch(&db, "source.resolve", input.clone(), host()).unwrap();
         assert_eq!(result["result"]["stream"]["title"], "Day");
         assert!(result["result"]["stream"].get("url").is_none());

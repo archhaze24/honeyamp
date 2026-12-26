@@ -451,6 +451,7 @@ pub(crate) fn track_links(entry: EntryId, links: TrackLinks, cx: &mut App) {
 /// The session owns the temporary file even while the main window is closed.
 pub(crate) struct DeviceArt {
     source: api::SourceId,
+    session: u64,
     url: Option<honeyamp_plugins::source::ArtworkUrl>,
     album: Option<String>,
     pub(crate) cover: Option<Arc<RenderImage>>,
@@ -458,23 +459,32 @@ pub(crate) struct DeviceArt {
 }
 
 impl DeviceArt {
-    fn matches(&self, source: &api::SourceId, device: &api::external::Snapshot, same_track: bool) -> bool {
+    fn matches(
+        &self,
+        source: &api::SourceId,
+        session: u64,
+        device: &api::external::Snapshot,
+        same_track: bool,
+    ) -> bool {
         self.source == *source
+            && self.session == session
             && self.url == device.artwork_url
             && (self.url.is_some() || same_track && self.album == device.album_id)
     }
 }
 
 pub(crate) fn device_art(cx: &App) -> Option<Rc<DeviceArt>> {
-    cx.try_global::<Media>()?.state.borrow().external_art.clone()
+    let art = cx.try_global::<Media>()?.state.borrow().external_art.clone()?;
+    (api::active_session(&art.source, cx) == Some(art.session)).then_some(art)
 }
 
 fn load_device_art(art: Rc<DeviceArt>, cx: &mut App) {
     let online = setup::plugin_network(cx);
-    if !online.allowed() || !api::approved_source(&art.source, cx) {
+    if !online.allowed() || api::active_session(&art.source, cx) != Some(art.session) {
         return;
     }
     let source = art.source.clone();
+    let session = art.session;
     let url = art.url.clone();
     let cached = art.cover.clone();
     let task = cx.background_spawn(async move {
@@ -487,7 +497,9 @@ fn load_device_art(art: Rc<DeviceArt>, cx: &mut App) {
         let cover = url
             .as_ref()
             .and_then(|url| {
-                artwork::fetch_queue(&source, url, || online.allowed(), online.server(&source.0)).ok().flatten()
+                artwork::fetch_queue(&source, session, url, || online.allowed(), online.server(&source.0))
+                    .ok()
+                    .flatten()
             })
             .or(cached)?;
         let hero = stream_art::faded_cover(&cover);
@@ -496,7 +508,7 @@ fn load_device_art(art: Rc<DeviceArt>, cx: &mut App) {
     cx.spawn(async move |cx| {
         let Some((cover, hero)) = task.await else { return };
         cx.update(|cx| {
-            if !api::approved_source(&art.source, cx) || !setup::plugin_network(cx).allowed() {
+            if api::active_session(&art.source, cx) != Some(art.session) || !setup::plugin_network(cx).allowed() {
                 return;
             }
             let mut held = cx.global::<Media>().state.borrow_mut();
@@ -507,6 +519,7 @@ fn load_device_art(art: Rc<DeviceArt>, cx: &mut App) {
             snapshot.artwork = hero.as_ref().and_then(|h| h.file.as_ref()).map(|file| file.path().to_owned());
             held.external_art = Some(Rc::new(DeviceArt {
                 source: art.source.clone(),
+                session,
                 url: art.url.clone(),
                 album: art.album.clone(),
                 cover: Some(cover),
@@ -550,7 +563,8 @@ pub(crate) fn external(cx: &mut App) {
     let last = held.external.as_ref();
     let same_track = held.external_id == device.id && last.and_then(|s| s.track.as_ref()) == Some(&track);
     let Some((source, _)) = api::external::provider(cx) else { return };
-    let new_art = held.external_art.as_ref().is_none_or(|art| !art.matches(source, device, same_track));
+    let Some(session) = api::active_session(source, cx) else { return };
+    let new_art = held.external_art.as_ref().is_none_or(|art| !art.matches(source, session, device, same_track));
     let same = same_track && !new_art && last.is_some_and(|s| s.status == status);
     let seeked = same
         && last.is_some_and(|s| {
@@ -565,6 +579,7 @@ pub(crate) fn external(cx: &mut App) {
         let cover = crate::app::main_window(cx).and_then(|main| main.read(cx).ok()?.cached_device_art(source, device));
         let art = Rc::new(DeviceArt {
             source: source.clone(),
+            session,
             url: device.artwork_url.clone(),
             album: device.album_id.clone(),
             cover,
@@ -635,17 +650,24 @@ mod tests {
             "title": "Song", "playing": true, "artwork_url": "https://example.org/album.png"
         }))
         .unwrap();
-        let mut art =
-            DeviceArt { source: source.clone(), url: device.artwork_url.clone(), album: None, cover: None, hero: None };
-        assert!(art.matches(&source, &device, false));
-        assert!(!art.matches(&("source".into(), [2; 32]), &device, true));
+        let mut art = DeviceArt {
+            source: source.clone(),
+            session: 11,
+            url: device.artwork_url.clone(),
+            album: None,
+            cover: None,
+            hero: None,
+        };
+        assert!(art.matches(&source, 11, &device, false));
+        assert!(!art.matches(&("source".into(), [2; 32]), 11, &device, true));
+        assert!(!art.matches(&source, 12, &device, true));
         device.artwork_url = None;
-        assert!(!art.matches(&source, &device, true));
+        assert!(!art.matches(&source, 11, &device, true));
         art.url = None;
-        assert!(art.matches(&source, &device, true));
-        assert!(!art.matches(&source, &device, false));
+        assert!(art.matches(&source, 11, &device, true));
+        assert!(!art.matches(&source, 11, &device, false));
         device.album_id = Some("new".into());
-        assert!(!art.matches(&source, &device, true));
+        assert!(!art.matches(&source, 11, &device, true));
     }
 
     #[test]

@@ -176,8 +176,9 @@ and rescans after saving. When saving an album or playlist, honeyamp compares ea
 If the contents differ, the save stops and the original stays intact. For playlists it also creates a
 [local playlist](browsing.md#playlists) in the original order, including repeats.
 
-Honeyamp skips tracks marked unavailable. Press Esc to cancel. Cancelling a save keeps completed MP3s.
-Cancelling a copy discards the temporary ZIP. Copying never adds tracks to your library.
+Honeyamp skips unavailable tracks. Press Esc to cancel. Signing out or changing accounts
+through honeyamp also stops the transfer. Completed MP3s stay in your library. Cancelling
+a copy discards the temporary ZIP. Copying never adds tracks to your library.
 
 Both actions need network access and permission to play the full track in MP3 format. Honeyamp uses cached audio when available
 and fetches missing data from the service. Only save music you have permission to copy.
