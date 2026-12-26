@@ -100,13 +100,13 @@ Playing next, reordering, removing tracks and undoing changes.
 
 `Enter · h · ←`
 
-**Start** Unmarked header or row inside a block.
+**Start** Press gq to focus the queue. Start with no tracks selected.
 
 **Event** The user presses Enter on a header, clicks the arrow or presses h on a track.
 
 **Response** With no marks, Enter toggles the block height and surrounding rows shift.
 
-**Check** Both h and ← collapse the block if it contains no marked tracks.
+**Check** Both h and ← collapse a group without marks. A service album shows the album artist or, if missing, the first track's artist. Expand it to see each performer.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1176) · [activate](commands.md#activate) · [move](commands.md#move)
 
@@ -335,10 +335,10 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Start** App restart.
 
-**Event** Quit with tracks in the queue. The player saves it automatically. Reopen honeyamp.
+**Event** Quit with a queue. Reopen honeyamp.
 
-**Response** The queue returns paused at its saved position, or at the start of the track after Stop. Undo history resets. The player waits for a disconnected drive.
+**Response** Playback returns paused at the saved position. After Stop or on streams that cannot seek, the same track starts at zero. Undo history resets.
 
-**Check** Disabling a music service keeps its queue. Enable a compatible version to resume. For local files, reconnect the drive. If tracks are missing, type :rescan-library and press Enter. Press Space to play.
+**Check** Space resumes playback. To play another queue immediately, enable its plugin, select the service with :source and run :resume-library. For missing files, reconnect the drive or run :rescan-library.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3681) · [First launch](start.md) · [Route 04](routes.md#route-04) · [Route 14](routes.md#route-14) · [Route 16](routes.md#route-16)

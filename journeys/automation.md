@@ -96,11 +96,11 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Start** Local script.
 
-**Event** The client calls `honeyamp api api.info` and then `player.state`.
+**Event** Run `honeyamp api api.info` and then `honeyamp api player.state`.
 
 **Response** The player returns the version, available methods and current state.
 
-**Check** On `not_running`, the user starts the player and the client retries the read.
+**Check** For a service track, `current.album_artist` uses the album artist if supplied. On `not_running`, start honeyamp and retry the read.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api) · [Route 15](routes.md#route-15)
 

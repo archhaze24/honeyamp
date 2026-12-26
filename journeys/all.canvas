@@ -2372,7 +2372,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Restore the queue\n\nQuit with tracks in the queue. The player saves it automatically. Reopen honeyamp.\n\n**Response** The queue returns paused at its saved position, or at the start of the track after Stop. Undo history resets. The player waits for a disconnected drive.\n\n[[queue#Q19|Q19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3681) · [[start.canvas|First launch]] · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]] · [[routes#Route 16|↗16]]"
+      "text": "### Restore the queue\n\nQuit with a queue. Reopen honeyamp.\n\n**Response** Playback returns paused at the saved position. After Stop or on streams that cannot seek, the same track starts at zero. Undo history resets.\n\n[[queue#Q19|Q19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3681) · [[start.canvas|First launch]] · [[routes#Route 04|↗04]] · [[routes#Route 14|↗14]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "queue-move",
@@ -3174,7 +3174,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Follow an external link\n\n`Enter`\n\nThe user presses Enter on an external link button.\n\n**Response** The browser opens the address configured in links with song details filled in.\n\n[[lyrics#T19|T19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1219)"
+      "text": "### Follow an external link\n\n`Ctrl+H · k · j · l · Enter`\n\nUse Ctrl+H to focus the left panel. Press k until you reach the track details. Press j to reach the buttons, then l to pick one and Enter to open it.\n\n**Response** The browser opens the configured address with song details filled in.\n\n[[lyrics#T19|T19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1219)"
     },
     {
       "id": "T08",
@@ -6814,7 +6814,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Discover the API\n\nThe client calls `honeyamp api api.info` and then `player.state`.\n\n**Response** The player returns the version, available methods and current state.\n\n[[automation#X07|X07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api) · [[routes#Route 15|↗15]]"
+      "text": "### Discover the API\n\nRun `honeyamp api api.info` and then `honeyamp api player.state`.\n\n**Response** The player returns the version, available methods and current state.\n\n[[automation#X07|X07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api) · [[routes#Route 15|↗15]]"
     },
     {
       "id": "X08",

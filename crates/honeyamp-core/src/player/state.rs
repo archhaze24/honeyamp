@@ -394,6 +394,7 @@ impl QueueView {
             {
                 if old.title != item.title
                     || old.artist != item.artist
+                    || old.album_artist != item.album_artist
                     || old.album != item.album
                     || old.year != item.year
                     || old.number != item.number
@@ -490,10 +491,7 @@ impl QueueView {
                     id: entry,
                     album: album.map(|album| album.key),
                     title: album_title(),
-                    artist: album
-                        .map(|album| album.artist.clone())
-                        .or_else(|| track.remote.as_ref().map(|r| r.artist.clone()))
-                        .unwrap_or_default(),
+                    artist: album.map(|album| album.artist.clone()).unwrap_or_default(),
                     year: album.and_then(|album| album.year).or_else(|| track.remote.as_ref()?.year),
                     cover_colour: album.and_then(|album| album.cover.as_ref()).and_then(|cover| cover.colour),
                     cover: album.and_then(|album| album.cover.as_ref()).map(|cover| cover.key),
@@ -503,6 +501,16 @@ impl QueueView {
             }
         }
         for block in &mut view.albums {
+            if !block.playlist
+                && let Some(first) = block.tracks.first().and_then(|row| row.remote.as_ref())
+            {
+                block.artist = block
+                    .tracks
+                    .iter()
+                    .find_map(|row| row.remote.as_ref()?.album_artist.as_ref())
+                    .unwrap_or(&first.artist)
+                    .clone();
+            }
             block.whole = block.album.and_then(|key| catalog.album(key)).is_some_and(|id| {
                 let tracks = library.album_tracks(id);
                 tracks.len() == block.tracks.len()
@@ -639,11 +647,15 @@ mod tests {
         let view = QueueView::new(&queue, &catalog, Some(0));
         next.refresh(original);
         assert_eq!(next.artwork, view.albums[0].tracks[0].remote.as_ref().unwrap().artwork);
+        assert_eq!(view.albums[0].artist, "Sky");
+        next.album_artist = Some("Sky & Friends".into());
         queue.refresh_remote(1, Arc::new(next));
         let updated = view.updated(&queue, &catalog, Some(1));
         assert_eq!(updated, QueueView::new(&queue, &catalog, Some(1)));
         assert_eq!(updated.albums.len(), 2);
         assert_eq!(updated.albums[0].year, Some(2021));
+        assert_eq!(updated.albums[0].artist, "Sky & Friends");
+        assert_eq!(updated.albums[1].artist, "Sky");
         let row = &updated.albums[0].tracks[1];
         assert!(row.current);
         assert_eq!((row.disc, row.number), (2, Some(12)));

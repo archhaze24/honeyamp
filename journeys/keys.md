@@ -183,7 +183,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `⌘/Ctrl+C`   [T14 · Copy with the keyboard](lyrics.md#t14)
 - `k → h j k l`   [T16 · Navigate links above lyrics](lyrics.md#t16)
 - `Enter`   [T18 · Follow a library link](lyrics.md#t18)
-- `Enter`   [T19 · Follow an external link](lyrics.md#t19)
+- `Ctrl+H · k · j · l · Enter`   [T19 · Follow an external link](lyrics.md#t19)
 - `f`   [T21 · Open full-screen lyrics](lyrics.md#t21)
 - `]`   [T23 · Skip a track with Up next visible](lyrics.md#t23)
 - `K · ↑ · h · l`   [T25 · Focus track links](lyrics.md#t25)

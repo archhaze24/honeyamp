@@ -1012,11 +1012,11 @@ impl Core {
                 title: item.title.clone(),
                 artist: item.artist.clone(),
                 album_title: item.album.clone(),
-                album_artist: item.artist.clone(),
+                album_artist: item.album_artist.as_ref().unwrap_or(&item.artist).clone(),
                 year: item.year,
                 disc: item.disc.unwrap_or(1),
                 number: item.number,
-                genres: Vec::new(),
+                genres: item.genre.as_slice().to_vec(),
                 format: self
                     .listening
                     .as_ref()

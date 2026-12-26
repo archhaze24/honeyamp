@@ -133,10 +133,10 @@
       "box": [640, 1080, 452, 358],
       "color": "5",
       "title": "Discover the API",
-      "trigger": "The client calls `honeyamp api api.info` and then `player.state`.",
+      "trigger": "Run `honeyamp api api.info` and then `honeyamp api player.state`.",
       "state": "Local script.",
       "response": "The player returns the version, available methods and current state.",
-      "check": "On `not_running`, the user starts the player and the client retries the read.",
+      "check": "For a service track, `current.album_artist` uses the album artist if supplied. On `not_running`, start honeyamp and retry the read.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api"
     },
     {

@@ -328,17 +328,17 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Follow an external link**
 
-`Enter`
+`Ctrl+H · k · j · l · Enter`
 
 **Start** Track links.
 
-**Event** The user presses Enter on an external link button.
+**Event** Use Ctrl+H to focus the left panel. Press k until you reach the track details. Press j to reach the buttons, then l to pick one and Enter to open it.
 
-**Response** The browser opens the address configured in links with song details filled in.
+**Response** The browser opens the configured address with song details filled in.
 
-**Check** The button stays hidden if a required tag is missing.
+**Check** Service tracks fill in {album_artist} and {genre} when supplied. If a button is missing, check the tags its URL needs in `[[links]]`.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1219) · [activate](commands.md#activate)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1219) · [focus](commands.md#focus) · [move](commands.md#move) · [activate](commands.md#activate)
 
 ### T20
 

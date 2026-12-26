@@ -115,7 +115,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Discover the API\n\nThe client calls `honeyamp api api.info` and then `player.state`.\n\n**Response** The player returns the version, available methods and current state.\n\n[[automation#X07|X07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api) · [[routes#Route 15|↗15]]"
+      "text": "### Discover the API\n\nRun `honeyamp api api.info` and then `honeyamp api player.state`.\n\n**Response** The player returns the version, available methods and current state.\n\n[[automation#X07|X07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/api.md#local-json-api) · [[routes#Route 15|↗15]]"
     },
     {
       "id": "X08",

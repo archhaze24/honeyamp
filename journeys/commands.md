@@ -94,7 +94,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### focus
 
-[B23 · Apply the filter](library.md#b23) · [L31 · Clear the playlist filter](playlists.md#l31) · [Q04 · Focus the queue](queue.md#q04) · [T05 · Focus the lyrics pane](lyrics.md#t05) · [U29 · Move focus to results](service.md#u29) · [U35 · Submit a catalog query](service.md#u35) · [W02 · Move focus by direction](window.md#w02)
+[B23 · Apply the filter](library.md#b23) · [L31 · Clear the playlist filter](playlists.md#l31) · [Q04 · Focus the queue](queue.md#q04) · [T05 · Focus the lyrics pane](lyrics.md#t05) · [T19 · Follow an external link](lyrics.md#t19) · [U29 · Move focus to results](service.md#u29) · [U35 · Submit a catalog query](service.md#u35) · [W02 · Move focus by direction](window.md#w02)
 
 ### focus-next
 
@@ -210,7 +210,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### move
 
-[B03 · Move the grid cursor](library.md#b03) · [B10 · Start at a track](library.md#b10) · [F07 · Select a result](search.md#f07) · [L05 · Mark a range](playlists.md#l05) · [L11 · Navigate the selection](playlists.md#l11) · [L28 · Select the first track](playlists.md#l28) · [L29 · Switch playlist covers](playlists.md#l29) · [Q06 · Resize a block](queue.md#q06) · [T07 · Navigate lines](lyrics.md#t07) · [T16 · Navigate links above lyrics](lyrics.md#t16) · [T25 · Focus track links](lyrics.md#t25) · [U08 · Move between sections](service.md#u08) · [U13 · Select a row](service.md#u13) · [U17 · Open a track page](service.md#u17) · [U18 · Focus track controls](service.md#u18) · [U19 · Highlight an artist](service.md#u19) · [U50 · Focus the submit button](service.md#u50) · [U63 · Focus a station](service.md#u63) · [W10 · Command count](window.md#w10) · [Y35 · View a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y35)
+[B03 · Move the grid cursor](library.md#b03) · [B10 · Start at a track](library.md#b10) · [F07 · Select a result](search.md#f07) · [L05 · Mark a range](playlists.md#l05) · [L11 · Navigate the selection](playlists.md#l11) · [L28 · Select the first track](playlists.md#l28) · [L29 · Switch playlist covers](playlists.md#l29) · [Q06 · Resize a block](queue.md#q06) · [T07 · Navigate lines](lyrics.md#t07) · [T16 · Navigate links above lyrics](lyrics.md#t16) · [T19 · Follow an external link](lyrics.md#t19) · [T25 · Focus track links](lyrics.md#t25) · [U08 · Move between sections](service.md#u08) · [U13 · Select a row](service.md#u13) · [U17 · Open a track page](service.md#u17) · [U18 · Focus track controls](service.md#u18) · [U19 · Highlight an artist](service.md#u19) · [U50 · Focus the submit button](service.md#u50) · [U63 · Focus a station](service.md#u63) · [W10 · Command count](window.md#w10) · [Y35 · View a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y35)
 
 ### musicbrainz-warnings
 

@@ -248,15 +248,15 @@ fn library_sessions_resume_independently_across_switches_and_restart() {
 
 #[test]
 fn a_saved_stream_restores_offline_without_opening_a_file_or_losing_position() {
-    check_restored_stream(false);
+    check_restored_stream(false, Some("Sky & Friends"), Some("Ambient"));
 }
 
 #[test]
 fn a_sequential_stream_restores_at_zero_and_rejects_seek() {
-    check_restored_stream(true);
+    check_restored_stream(true, None, None);
 }
 
-fn check_restored_stream(sequential: bool) {
+fn check_restored_stream(sequential: bool, album_artist: Option<&str>, genre: Option<&str>) {
     require_encoders!();
     let fixture = Fixture::new(3_000);
     let stream = honeyamp_plugins::source::Stream {
@@ -271,8 +271,8 @@ fn check_restored_stream(sequential: bool) {
         artwork: None,
         artist_id: None,
         album_id: None,
-        album_artist: None,
-        genre: None,
+        album_artist: album_artist.map(str::to_owned),
+        genre: genre.map(str::to_owned),
         year: None,
         disc: None,
         number: None,
@@ -293,7 +293,13 @@ fn check_restored_stream(sequential: bool) {
     h.wait("a paused stream", |h| h.now() == Some("Night"));
     assert_eq!(h.state.playback, Playback::Paused);
     let position = if sequential { Duration::ZERO } else { position };
-    assert_eq!(h.state.now_playing.as_ref().unwrap().seekable(), !sequential);
+    let now = h.state.now_playing.as_ref().unwrap();
+    assert_eq!(now.seekable(), !sequential);
+    assert_eq!(now.artist, "Sky");
+    assert_eq!(now.album_artist, album_artist.unwrap_or("Sky"));
+    assert_eq!(now.genres, genre.as_slice());
+    assert_eq!(h.state.queue.albums[0].artist, now.album_artist);
+    assert_eq!(h.state.queue.albums[0].tracks[0].artist, now.artist);
     assert_eq!(h.state.position, position);
     assert_eq!(h.queue_titles(), ["Night"]);
     // The restored stream has no decoder yet. Editing the queue must not count as a new start.
