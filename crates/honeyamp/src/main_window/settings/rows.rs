@@ -62,6 +62,16 @@ pub(super) enum Item {
     ResetAll,
 }
 
+// Item indices belong to one snapshot of the config and registry.
+pub(super) enum RowKey {
+    Fixed(Item),
+    Field(String),
+    Plugin(String),
+    RefreshSource(String),
+    RemoveSource(String),
+    Release { source: String, id: String },
+}
+
 impl Item {
     pub(super) fn label(self, raw: &str) -> String {
         match self {
@@ -316,22 +326,48 @@ impl Rows {
         lookup(&format!("settings-section-{section}")).unwrap_or(section).to_owned()
     }
 
-    // Installation and removal can shift every plugin index. Track the selected
-    // plugin by ID and its settings by their fully qualified keys.
-    pub(super) fn replace_plugins(&mut self, installed: Vec<Installed>, selected: Option<Item>) -> Option<Item> {
-        let plugin = match selected {
-            Some(Item::Plugin(i)) => self.installed.get(i).map(|p| p.manifest.id.clone()),
-            _ => None,
+    pub fn cursor(&self, visible: &[Item], index: usize) -> Option<RowKey> {
+        let item = *visible.get(index)?;
+        Some(match item {
+            Item::Plugin(i) => RowKey::Plugin(self.installed.get(i)?.manifest.id.clone()),
+            Item::Extra(_) | Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_) => {
+                RowKey::Field(self.get(item)?.key.clone())
+            }
+            Item::RefreshSource(i) => RowKey::RefreshSource(self.sources.get(i)?.id.clone()),
+            Item::RemoveSource(i) => RowKey::RemoveSource(self.sources.get(i)?.id.clone()),
+            Item::Release(i, j) => {
+                let source = self.sources.get(i)?;
+                RowKey::Release { source: source.id.clone(), id: source.releases.get(j)?.id.clone() }
+            }
+            Item::Scalar(_)
+            | Item::Folders
+            | Item::Permission(_)
+            | Item::Setup
+            | Item::AddPlugin
+            | Item::AddSource
+            | Item::Official
+            | Item::ClearCache(_)
+            | Item::ResetAll => RowKey::Fixed(item),
+        })
+    }
+
+    pub fn position(&self, visible: &[Item], key: Option<RowKey>) -> Option<usize> {
+        let source_index = |id: &str| self.sources.iter().position(|s| s.id == id);
+        let item = match key? {
+            RowKey::Fixed(item) => item,
+            RowKey::Field(key) => self.fields.iter().find(|field| field.key == key)?.item,
+            RowKey::Plugin(id) => Item::Plugin(self.installed.iter().position(|p| p.manifest.id == id)?),
+            RowKey::RefreshSource(id) => Item::RefreshSource(source_index(&id)?),
+            RowKey::RemoveSource(id) => Item::RemoveSource(source_index(&id)?),
+            RowKey::Release { source, id } => {
+                // A source can retain several versions. Only the latest available one is visible.
+                let n = source_index(&source)?;
+                return visible.iter().position(
+                    |&item| matches!(item, Item::Release(i, j) if i == n && self.sources[i].releases[j].id == id),
+                );
+            }
         };
-        let field = selected.and_then(|item| self.get(item)).map(|field| field.key.clone());
-        self.set_plugins(installed);
-        if let Some(id) = plugin {
-            return self.installed.iter().position(|p| p.manifest.id == id).map(Item::Plugin);
-        }
-        if let Some(key) = field {
-            return self.fields.iter().find(|field| field.key == key).map(|field| field.item);
-        }
-        selected
+        visible.iter().position(|&row| row == item)
     }
 
     pub fn set_plugins(&mut self, installed: Vec<Installed>) {
@@ -813,9 +849,19 @@ mod tests {
         let mut first = echo.clone();
         first.manifest.id = "example.alpha".into();
         rows.set_plugins(vec![echo.clone()]);
-        assert_eq!(rows.replace_plugins(vec![first, echo.clone()], Some(Item::Plugin(0))), Some(Item::Plugin(1)));
-        assert_eq!(rows.replace_plugins(vec![echo], Some(Item::PluginSetting(1, 0))), Some(Item::PluginSetting(0, 0)));
-        assert_eq!(rows.replace_plugins(vec![], Some(Item::Plugin(0))), None);
+        let installed = rows.visible("plugins", "");
+        let plugin = rows.cursor(&installed, installed.iter().position(|&i| i == Item::Plugin(0)).unwrap());
+        rows.set_plugins(vec![first, echo.clone()]);
+        let installed = rows.visible("plugins", "");
+        assert_eq!(installed[rows.position(&installed, plugin).unwrap()], Item::Plugin(1));
+        let field = rows.cursor(&rows.visible("plugin:example.echo", ""), 0);
+        rows.set_plugins(vec![echo]);
+        let settings = rows.visible("general", "letter case");
+        assert_eq!(settings[rows.position(&settings, field).unwrap()], Item::PluginSetting(0, 0));
+        let installed = rows.visible("plugins", "");
+        let plugin = rows.cursor(&installed, installed.iter().position(|&i| i == Item::Plugin(0)).unwrap());
+        rows.set_plugins(vec![]);
+        assert_eq!(rows.position(&rows.visible("plugins", ""), plugin), None);
     }
 
     #[test]
@@ -851,11 +897,9 @@ mod tests {
         assert!(!rows.sections.iter().any(|id| id.starts_with("plugin:")));
     }
 
-    #[test]
-    fn search_includes_cached_catalog_packages() {
-        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
-        rows.sources.push(honeyamp_plugins::registry::Source {
-            id: "test.catalog".into(),
+    fn source(id: &str) -> honeyamp_plugins::registry::Source {
+        honeyamp_plugins::registry::Source {
+            id: id.into(),
             url: "https://example.org/plugins.json".into(),
             revision: 1,
             expires: u64::MAX,
@@ -868,7 +912,40 @@ mod tests {
                 size: 123,
                 sha256: [0; 32],
             }],
-        });
+        }
+    }
+
+    #[test]
+    fn refresh_tracks_the_source_action_and_latest_visible_release_by_id() {
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        rows.sources = vec![source("test.catalog")];
+        rows.plugin_tab = PluginTab::Sources;
+        let actions = rows.visible("plugins", "");
+        let refresh = rows.cursor(&actions, 1);
+        let remove = rows.cursor(&actions, 2);
+        let release = rows.cursor(&rows.visible("general", "example.cloud"), 0);
+
+        let mut updated = source("test.catalog");
+        let mut latest = updated.releases[0].clone();
+        latest.version.patch += 1;
+        updated.releases.push(latest);
+        rows.sources = vec![source("other.catalog"), updated];
+        let actions = rows.visible("plugins", "");
+        assert_eq!(actions[rows.position(&actions, refresh).unwrap()], Item::RefreshSource(1));
+        assert_eq!(actions[rows.position(&actions, remove).unwrap()], Item::RemoveSource(1));
+        rows.plugin_tab = PluginTab::Catalog;
+        let catalog = rows.visible("plugins", "");
+        let index = rows.position(&catalog, release).unwrap();
+        assert_eq!(catalog[index], Item::Release(1, 1));
+        let release = rows.cursor(&catalog, index);
+        rows.sources.pop();
+        assert_eq!(rows.position(&rows.visible("plugins", ""), release), None);
+    }
+
+    #[test]
+    fn search_includes_cached_catalog_packages() {
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        rows.sources.push(source("test.catalog"));
         assert_eq!(rows.visible("general", "EXAMPLE.CLOUD"), [Item::Release(0, 0)]);
         assert_eq!(rows.visible("general", "test.catalog"), [Item::RefreshSource(0), Item::Release(0, 0)]);
         rows.plugin_tab = PluginTab::Sources;

@@ -624,7 +624,7 @@
     },
     {
       "id": "area-08",
-      "box": [-788, 8616, 6322, 1096],
+      "box": [-788, 8616, 7742, 1096],
       "group": "08 / Test a setting"
     },
     {
@@ -675,32 +675,44 @@
       "event": "S12"
     },
     {
-      "id": "r08-a-6-S36",
+      "id": "r08-a-6-S09",
       "box": [4260, 8680, 480, 410],
-      "color": "5",
-      "event": "S36"
-    },
-    {
-      "id": "r08-a-7-R03",
-      "box": [4970, 8680, 480, 410],
-      "color": "4",
-      "event": "R03"
-    },
-    {
-      "id": "r08-b-0-S09",
-      "box": [1420, 9232, 480, 410],
       "color": "2",
       "event": "S09"
     },
     {
+      "id": "r08-a-7-S13",
+      "box": [4970, 8680, 480, 410],
+      "color": "4",
+      "event": "S13"
+    },
+    {
+      "id": "r08-a-8-R03",
+      "box": [5680, 8680, 480, 410],
+      "color": "6",
+      "event": "R03"
+    },
+    {
+      "id": "r08-a-9-S36",
+      "box": [6390, 8680, 480, 410],
+      "color": "4",
+      "event": "S36"
+    },
+    {
+      "id": "r08-b-0-S01",
+      "box": [6390, 9232, 480, 410],
+      "color": "2",
+      "event": "S01"
+    },
+    {
       "id": "r08-b-1-S02",
-      "box": [2367, 9232, 480, 410],
+      "box": [5680, 9232, 480, 410],
       "color": "2",
       "event": "S02"
     },
     {
       "id": "r08-b-2-S66",
-      "box": [3313, 9232, 480, 410],
+      "box": [4970, 9232, 480, 410],
       "color": "2",
       "event": "S66"
     },
@@ -709,6 +721,24 @@
       "box": [4260, 9232, 480, 410],
       "color": "2",
       "event": "S67"
+    },
+    {
+      "id": "r08-b-4-S13",
+      "box": [3550, 9232, 480, 410],
+      "color": "2",
+      "event": "S13"
+    },
+    {
+      "id": "r08-b-5-R03",
+      "box": [2840, 9232, 480, 410],
+      "color": "2",
+      "event": "R03"
+    },
+    {
+      "id": "r08-b-6-S36",
+      "box": [2130, 9232, 480, 410],
+      "color": "2",
+      "event": "S36"
     },
     {
       "id": "area-09",
@@ -2529,67 +2559,103 @@
       "color": "5"
     },
     {
-      "id": "link-111",
+      "id": "link-08-a-6-S09",
       "fromNode": "r08-a-5-S12",
-      "toNode": "r08-a-6-S36",
+      "toNode": "r08-a-6-S09",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Threshold",
-      "color": "5"
-    },
-    {
-      "id": "link-112",
-      "fromNode": "r08-a-6-S36",
-      "toNode": "r08-a-7-R03",
-      "fromSide": "right",
-      "toSide": "left",
-      "label": "Previous",
-      "color": "5"
-    },
-    {
-      "id": "link-113",
-      "fromNode": "r08-a-2-S07",
-      "toNode": "r08-b-0-S09",
-      "fromSide": "bottom",
-      "toSide": "top",
       "label": "Esc",
       "color": "2"
     },
     {
-      "id": "link-114",
-      "fromNode": "r08-b-0-S09",
-      "toNode": "r08-b-1-S02",
+      "id": "link-08-a-7-S13",
+      "fromNode": "r08-a-6-S09",
+      "toNode": "r08-a-7-S13",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Section",
+      "label": "⌘/Ctrl+,",
+      "color": "4"
+    },
+    {
+      "id": "link-08-a-8-R03",
+      "fromNode": "r08-a-7-S13",
+      "toNode": "r08-a-8-R03",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "[",
+      "color": "6"
+    },
+    {
+      "id": "link-08-a-9-S36",
+      "fromNode": "r08-a-8-R03",
+      "toNode": "r08-a-9-S36",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "7 s",
+      "color": "4"
+    },
+    {
+      "id": "link-08-b-0-S01",
+      "fromNode": "r08-a-9-S36",
+      "toNode": "r08-b-0-S01",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "⌘/Ctrl+,",
       "color": "2"
     },
     {
-      "id": "link-115",
+      "id": "link-08-b-1-S02",
+      "fromNode": "r08-b-0-S01",
+      "toNode": "r08-b-1-S02",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "↓",
+      "color": "2"
+    },
+    {
+      "id": "link-08-b-2-S66",
       "fromNode": "r08-b-1-S02",
       "toNode": "r08-b-2-S66",
-      "fromSide": "right",
-      "toSide": "left",
+      "fromSide": "left",
+      "toSide": "right",
       "label": "Modified",
       "color": "2"
     },
     {
-      "id": "link-116",
+      "id": "link-08-b-3-S67",
       "fromNode": "r08-b-2-S66",
       "toNode": "r08-b-3-S67",
-      "fromSide": "right",
-      "toSide": "left",
+      "fromSide": "left",
+      "toSide": "right",
       "label": "r",
       "color": "2"
     },
     {
-      "id": "link-117",
+      "id": "link-08-b-4-S13",
       "fromNode": "r08-b-3-S67",
-      "toNode": "r08-a-6-S36",
-      "fromSide": "top",
-      "toSide": "bottom",
-      "label": "Threshold",
-      "color": "4"
+      "toNode": "r08-b-4-S13",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "⌘/Ctrl+,",
+      "color": "2"
+    },
+    {
+      "id": "link-08-b-5-R03",
+      "fromNode": "r08-b-4-S13",
+      "toNode": "r08-b-5-R03",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "[",
+      "color": "2"
+    },
+    {
+      "id": "link-08-b-6-S36",
+      "fromNode": "r08-b-5-R03",
+      "toNode": "r08-b-6-S36",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "3 s",
+      "color": "2"
     },
     {
       "id": "link-118",
@@ -4176,8 +4242,8 @@
     },
     "08": {
       "title": "Test a setting",
-      "description": "The user changes when Previous restarts a track, tests the change and goes back.",
-      "branch": "Reset the threshold",
+      "description": "Queue two tracks. In Settings, search for `previous_restarts`, press Enter twice, type `7` and save with Tab. Press Esc to leave search and Esc again to close Settings. Press `[` five seconds into the second track. The first track plays.",
+      "branch": "Reset to 3 seconds under Modified and try again. The second track restarts",
       "main": [
         "W07",
         "S01",
@@ -4185,15 +4251,19 @@
         "S08",
         "S11",
         "S12",
-        "S36",
-        "R03"
+        "S09",
+        "S13",
+        "R03",
+        "S36"
       ],
       "alternative": [
-        "S07",
-        "S09",
+        "S36",
+        "S01",
         "S02",
         "S66",
         "S67",
+        "S13",
+        "R03",
         "S36"
       ]
     },

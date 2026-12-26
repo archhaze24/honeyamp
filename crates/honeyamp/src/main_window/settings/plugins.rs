@@ -538,18 +538,19 @@ impl MainWindow {
                 }
                 match result {
                     Ok((list, sources, selections, clients)) => {
+                        let old_index = view.index;
+                        let cursor = view.rows.cursor(&view.visible, old_index);
                         view.rows.selections = selections;
                         match sources {
                             Ok(sources) => view.rows.sources = sources,
                             Err(e) => view.error = Some(e),
                         }
-                        let old_index = view.index;
-                        let cursor = view.rows.replace_plugins(list, view.visible.get(old_index).copied());
+                        view.rows.set_plugins(list);
                         view.check_saved_clients(clients, cx);
                         if let Some(super::Dialog { prompt: Prompt::Plugin(review), .. }) = &mut view.dialog {
                             review.refresh(&view.rows);
                         }
-                        view.reselect_item(cursor);
+                        let position = view.reselect_item(cursor);
                         if let Some(saved) = saved_client {
                             view.resume_login(saved, cx);
                         }
@@ -566,7 +567,7 @@ impl MainWindow {
                             if old_index != index
                                 && view.section == "plugins"
                                 && view.query.trim().is_empty()
-                                && cursor == Some(view.visible[index])
+                                && position == Some(index)
                             {
                                 view.scroll.preserve_row(old_index, index);
                             }
@@ -725,7 +726,89 @@ impl MainWindow {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Config, Item, Pane, Rows, SearchOrigin};
     use super::*;
+
+    fn installed(manifest: &Manifest) -> Registry {
+        let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+        let package = Package::build(manifest, b"\0asm\x01\0\0\0").unwrap();
+        registry.install(&package, "local").unwrap();
+        registry
+    }
+
+    #[test]
+    fn leaving_search_restores_the_modified_field_after_resetting_an_earlier_result() {
+        let manifest = Manifest::parse(
+            br#"{
+                "id":"example.sandbox","version":"1.0.0","name":"Sandbox","runtime":"wasm","api":1,
+                "settings":{
+                    "active":{"label":"Active","description":"Run","kind":{"type":"bool"},"default":false},
+                    "count":{"label":"Count","description":"Limit","kind":{"type":"integer","min":1,"max":10},"default":5},
+                    "label":{"label":"Label","description":"Text","kind":{"type":"string","max_length":16},"default":""}
+                }
+            }"#,
+        )
+        .unwrap();
+        let mut registry = installed(&manifest);
+        for (key, value) in [("active", true.into()), ("count", 7.into()), ("label", "test".into())] {
+            registry.set_setting(&manifest.id, key, Some(value)).unwrap();
+        }
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        rows.set_plugins(registry.list().unwrap());
+        let modified = rows.visible("modified", "");
+        let count = SearchOrigin::capture(&rows, &modified, 1, Focus::Row, &mut Pane::default());
+        let active = SearchOrigin::capture(&rows, &modified, 0, Focus::Row, &mut Pane::default());
+        let edit = |registry: &mut Registry, rows: &Rows, item, value| {
+            let field = rows.get(item).unwrap();
+            let Action::PluginSetting(SettingEdit::Value { id, digest, key, value }) =
+                rows.change(field, value).unwrap()
+            else {
+                panic!("expected a plugin setting");
+            };
+            registry.set_reviewed_setting(&id, digest, &key, value).unwrap();
+        };
+        let results = rows.visible("modified", "example.sandbox:active");
+        edit(&mut registry, &rows, results[0], None);
+        rows.set_plugins(registry.list().unwrap());
+        let modified = rows.visible("modified", "");
+        assert!(active.restore(&rows, &modified, "modified").0 == Focus::Sidebar);
+        let (focus, index, _) = count.restore(&rows, &modified, "modified");
+        assert!(focus == Focus::Row);
+        edit(&mut registry, &rows, modified[index], Some("8".into()));
+        let settings = registry.get(&manifest.id).unwrap().settings;
+        assert_eq!(settings["count"], 8);
+        assert_eq!(settings["label"], "test");
+    }
+
+    #[test]
+    fn leaving_search_keeps_the_installed_plugin_when_its_provider_appears_or_disappears() {
+        let mut shelf = Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/shelf.json")).unwrap();
+        shelf.author = Some("Workshop".into());
+        let mut registry = installed(&shelf);
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        rows.set_plugins(registry.list().unwrap());
+        for enabled in [true, false] {
+            let installed = rows.visible("plugins", "");
+            let index = installed.iter().position(|&i| i == Item::Plugin(0)).unwrap();
+            let mut scroll = Pane::default();
+            scroll.handle.set_offset(gpui::point(gpui::px(0.), gpui::px(-32.)));
+            let row = SearchOrigin::capture(&rows, &installed, index, Focus::Row, &mut scroll);
+            let sidebar = SearchOrigin::capture(&rows, &installed, index, Focus::Sidebar, &mut scroll);
+            let results = rows.visible("plugins", "workshop");
+            let Item::Plugin(i) = results[0] else { panic!("expected Shelf") };
+            let review = Review::details(&rows.installed[i]).choose(0).unwrap();
+            rows.set_plugins(apply(&mut registry, review).unwrap());
+            let installed = rows.visible("plugins", "");
+            assert_eq!(installed.contains(&Item::Provider(0)), enabled);
+            assert_ne!(installed[index], Item::Plugin(0));
+            for (origin, expected) in [(row, Focus::Row), (sidebar, Focus::Sidebar)] {
+                let (focus, index, pane) = origin.restore(&rows, &installed, "plugins");
+                assert!(focus == expected);
+                assert_eq!(pane.handle.offset().y, gpui::px(-32.));
+                assert_eq!(installed[index], Item::Plugin(0));
+            }
+        }
+    }
 
     #[test]
     fn finished_plugin_jobs_do_not_take_focus_back_from_search_or_navigation() {

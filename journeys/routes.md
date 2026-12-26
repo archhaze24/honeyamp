@@ -62,11 +62,11 @@
 
 ## Route 08
 
-**Test a setting**. The user changes when Previous restarts a track, tests the change and goes back.
+**Test a setting**. Queue two tracks. In Settings, search for `previous_restarts`, press Enter twice, type `7` and save with Tab. Press Esc to leave search and Esc again to close Settings. Press `[` five seconds into the second track. The first track plays.
 
-[W07 · Window menu](window.md#w07) → [S01 · Open settings](settings.md#s01) → [S07 · Search settings](settings.md#s07) → [S08 · Focus results](settings.md#s08) → [S11 · Edit a value](settings.md#s11) → [S12 · Save a value](settings.md#s12) → [S36 · Previous track threshold](settings.md#s36) → [R03 · Change tracks](playback.md#r03)
+[W07 · Window menu](window.md#w07) → [S01 · Open settings](settings.md#s01) → [S07 · Search settings](settings.md#s07) → [S08 · Focus results](settings.md#s08) → [S11 · Edit a value](settings.md#s11) → [S12 · Save a value](settings.md#s12) → [S09 · Leave search](settings.md#s09) → [S13 · Close settings](settings.md#s13) → [R03 · Change tracks](playback.md#r03) → [S36 · Previous track threshold](settings.md#s36)
 
-**Reset the threshold** · [S07 · Search settings](settings.md#s07) → [S09 · Leave search](settings.md#s09) → [S02 · Switch sections](settings.md#s02) → [S66 · Changed settings](settings.md#s66) → [S67 · Reset one setting](settings.md#s67) → [S36 · Previous track threshold](settings.md#s36)
+**Reset to 3 seconds under Modified and try again. The second track restarts** · [S36 · Previous track threshold](settings.md#s36) → [S01 · Open settings](settings.md#s01) → [S02 · Switch sections](settings.md#s02) → [S66 · Modified settings](settings.md#s66) → [S67 · Reset one setting](settings.md#s67) → [S13 · Close settings](settings.md#s13) → [R03 · Change tracks](playback.md#r03) → [S36 · Previous track threshold](settings.md#s36)
 
 ## Route 09
 

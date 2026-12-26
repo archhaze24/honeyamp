@@ -20,7 +20,7 @@ use honeyamp_ui::text_input::{TextInput, TextInputEvent};
 
 use super::{MainWindow, popup_motion::PopupMotion, welcome::Catalog};
 use plugins::Review;
-use rows::{Item, PluginTab, Rows, raw};
+use rows::{Item, PluginTab, RowKey, Rows, raw};
 use scroll::Pane;
 
 pub(super) enum Action {
@@ -83,6 +83,37 @@ struct PreviousPage {
     scroll: Pane,
     motion: PopupMotion,
     direction: f32,
+}
+
+struct SearchOrigin {
+    focus: Focus,
+    cursor: Option<RowKey>,
+    index: usize,
+    scroll: Pane,
+}
+
+impl SearchOrigin {
+    fn capture(rows: &Rows, visible: &[Item], index: usize, focus: Focus, scroll: &mut Pane) -> Self {
+        // Even an empty query can scroll. A cloned pane would share the previous page's handle.
+        let saved = std::mem::take(scroll);
+        scroll.handle.set_offset(saved.handle.offset());
+        Self { focus, cursor: rows.cursor(visible, index), index, scroll: saved }
+    }
+
+    fn restore(self, rows: &Rows, visible: &[Item], section: &str) -> (Focus, usize, Pane) {
+        let Some(index) = rows.position(visible, self.cursor) else {
+            // Enter after Esc must not activate a different row if the original disappeared.
+            let focus = if self.focus == Focus::Row { Focus::Sidebar } else { self.focus };
+            return (focus, 0, Pane::default());
+        };
+        if self.focus == Focus::Row && self.index != index {
+            self.scroll.follow(index + usize::from(section != "plugins"));
+            if section == "plugins" {
+                self.scroll.preserve_row(self.index, index);
+            }
+        }
+        (self.focus, index, self.scroll)
+    }
 }
 
 enum FilterKey {
@@ -237,7 +268,7 @@ pub(super) struct Settings {
     index: usize,
     focus: Focus,
     after_edit: Focus,
-    before_search: Option<(Focus, usize, Pane)>,
+    before_search: Option<SearchOrigin>,
     keyboard_pointer: Rc<Cell<Option<gpui::Point<Pixels>>>>,
     handle: FocusHandle,
     prior: Option<FocusHandle>,
@@ -397,6 +428,7 @@ impl Settings {
     }
 
     pub(super) fn refresh(&mut self, config: &Config, grants: Option<[bool; 2]>, extras: Vec<Extra>) {
+        let cursor = self.rows.cursor(&self.visible, self.index);
         let installed = std::mem::take(&mut self.rows.installed);
         let sources = std::mem::take(&mut self.rows.sources);
         let selections = std::mem::take(&mut self.rows.selections);
@@ -411,35 +443,31 @@ impl Settings {
         self.original = config.clone();
         self.error = None;
         self.dialog = None;
-        self.reselect();
+        self.reselect_item(cursor);
     }
 
     fn reselect(&mut self) {
-        self.reselect_item(self.visible.get(self.index).copied());
+        self.reselect_item(self.rows.cursor(&self.visible, self.index));
     }
 
-    fn reselect_item(&mut self, selected: Option<Item>) {
+    fn reselect_item(&mut self, cursor: Option<RowKey>) -> Option<usize> {
         self.previous = None;
         if !self.rows.sections.contains(&self.section) {
             self.section = "plugins".into();
             self.menu = None;
+            self.sidebar.follow(self.section_index());
         }
         self.visible = self.rows.visible(&self.section, &self.query);
-        if self.visible.is_empty() {
-            self.index = 0;
-            if self.focus == Focus::Row {
+        let position = self.rows.position(&self.visible, cursor);
+        self.index = position.unwrap_or_else(|| self.index.min(self.visible.len().saturating_sub(1)));
+        if self.focus == Focus::Row {
+            if self.visible.is_empty() {
                 self.focus = Focus::Sidebar;
-            }
-        } else {
-            self.index = self
-                .visible
-                .iter()
-                .position(|item| Some(*item) == selected)
-                .unwrap_or_else(|| self.index.min(self.visible.len() - 1));
-            if self.focus == Focus::Row {
+            } else {
                 self.reveal();
             }
         }
+        position
     }
 
     pub(super) fn add_folders(&mut self, paths: Vec<PathBuf>) {
@@ -814,7 +842,9 @@ impl Settings {
             Event::Search => {
                 self.previous = None;
                 let focus = if self.focus == Focus::Edit { self.after_edit } else { self.focus };
-                self.before_search.get_or_insert_with(|| (focus, self.index, self.scroll.clone()));
+                self.before_search.get_or_insert_with(|| {
+                    SearchOrigin::capture(&self.rows, &self.visible, self.index, focus, &mut self.scroll)
+                });
                 self.focus = Focus::Search;
                 self.edit_input(&self.query, window, cx);
             }
@@ -900,12 +930,10 @@ impl Settings {
                 }
                 if self.focus == Focus::Edit {
                     self.focus = self.after_edit;
-                } else if let Some((focus, index, scroll)) = self.before_search.take() {
+                } else if let Some(origin) = self.before_search.take() {
                     self.query.clear();
                     self.visible = self.rows.visible(&self.section, "");
-                    self.index = index.min(self.visible.len().saturating_sub(1));
-                    self.scroll = scroll;
-                    self.focus = if self.visible.is_empty() { Focus::Sidebar } else { focus };
+                    (self.focus, self.index, self.scroll) = origin.restore(&self.rows, &self.visible, &self.section);
                     self.motion.jump();
                 } else if self.focus == Focus::Row {
                     self.focus = Focus::Sidebar;
@@ -1236,6 +1264,22 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scrolling_an_empty_query_does_not_move_the_original_page() {
+        let rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        let visible = rows.visible("general", "");
+        let mut scroll = Pane::default();
+        let offset = gpui::point(gpui::px(0.), gpui::px(-32.));
+        scroll.handle.set_offset(offset);
+        let origin = SearchOrigin::capture(&rows, &visible, 1, Focus::Row, &mut scroll);
+        assert_eq!(scroll.handle.offset(), offset);
+        scroll.handle.set_offset(Default::default());
+        let (focus, index, restored) = origin.restore(&rows, &visible, "general");
+        assert!(focus == Focus::Row);
+        assert_eq!(index, 1);
+        assert_eq!(restored.handle.offset(), offset);
+    }
 
     #[test]
     fn language_filter_preserves_the_checked_language_across_result_changes() {

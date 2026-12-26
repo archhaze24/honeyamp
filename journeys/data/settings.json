@@ -100,7 +100,7 @@
       "check": "The user selects a section with the arrow keys and Enter or clicks it. Esc or a click outside cancels.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L921",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L949",
       "clips": [
         "settings-narrow.gif"
       ]
@@ -116,7 +116,7 @@
       "check": "Left, `h` or Esc returns to the sections.",
       "keys": "→ · l · Tab · Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L921",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L949",
       "clips": [
         "settings-cursor.gif"
       ]
@@ -132,7 +132,7 @@
       "check": "A label click remembers the row and focuses the sections. The footer shows only assigned gamepad buttons until the next keystroke.",
       "keys": "j k · Tab · Shift+Tab · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L921",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L949",
       "clips": [
         "settings-cursor.gif",
         "settings-scroll.gif"
@@ -156,11 +156,11 @@
       "title": "Search settings",
       "trigger": "The user presses `/` and types a query.",
       "state": "Selected section.",
-      "response": "The field lights up. Results include matching labels, keys and plugins across all sections.",
-      "check": "Actions such as clearing the cache disappear. Esc restores the previous position.",
+      "response": "The field lights up. Results include matching labels, configuration keys and plugins across all sections.",
+      "check": "Scroll the settings list before you type. Esc restores the original position. Clear cached music disappears when you enter a search term.",
       "keys": "/ · ⌘/Ctrl+F",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L787",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L815",
       "clips": [
         "settings-search.gif"
       ]
@@ -175,7 +175,7 @@
       "check": "With no matches, focus stays in the field. Left or `h` returns to the query.",
       "keys": "Enter · Tab · Shift+Tab · ↓ ↑",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L921",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L949",
       "clips": [
         "settings-search.gif"
       ]
@@ -185,13 +185,13 @@
       "box": [640, 0, 452, 358],
       "color": "2",
       "title": "Leave search",
-      "trigger": "The user presses Esc in the results.",
-      "state": "Search results.",
-      "response": "The player restores the previous section, row and scroll position.",
-      "check": "If the list is now empty, focus stays on the section.",
+      "trigger": "Press Esc.",
+      "state": "The search field or the list of results has focus.",
+      "response": "The previous section and selection return. If the selected row moved, focus follows it. If it disappeared, focus returns to the section list.",
+      "check": "In Modified, select a setting. Search for another modified setting above it, select it with Enter and press `r`. Press Esc. Enter still edits your original setting.",
       "keys": "Esc",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L787",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L103",
       "clips": [
         "settings-search.gif"
       ]
@@ -223,7 +223,7 @@
       "check": "Esc cancels. Focus returns to the sections after a mouse click or to the list after keyboard input.",
       "keys": "Enter · → · l",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L554",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L582",
       "clips": [
         "replay-settings-selection-after.gif",
         "settings-number.gif",
@@ -241,7 +241,7 @@
       "check": "If validation or writing fails, the text and error stay visible. The user corrects the value and confirms again.",
       "keys": "Enter · Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1180",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1208",
       "clips": [
         "settings-number.gif"
       ]
@@ -282,7 +282,7 @@
       "check": "With no matches, Enter, Tab, Up and Down keep the field active. Backspace broadens the search.",
       "keys": "Enter → /",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L113",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L144",
       "clips": [
         "settings-language.gif"
       ]
@@ -301,7 +301,7 @@
         "language"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L545",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L581",
       "clips": [
         "settings-language.gif"
       ]
@@ -351,7 +351,7 @@
       "check": "Esc discards all pending edits.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L554",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L582",
       "clips": [
         "settings-folders.gif"
       ]
@@ -386,7 +386,7 @@
         "library-remove"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L657",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L685",
       "clips": [
         "settings-folder-edit.gif",
         "settings-folder-save.gif"
@@ -422,7 +422,7 @@
       "check": "Esc before confirmation keeps the folder list.",
       "keys": "r → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L787",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L815",
       "clips": [
         "settings-folder-edit.gif",
         "settings-folder-reset.gif"
@@ -637,11 +637,11 @@
       "box": [-1280, 3780, 452, 358],
       "color": "4",
       "title": "Previous track threshold",
-      "trigger": "The user sets a threshold between 0 and 86400 seconds and invokes Previous.",
-      "state": "Playback section.",
-      "response": "Before the threshold the player goes to the previous track. After it the current track restarts.",
-      "check": "Pressing `r` restores 3 seconds.",
-      "keys": "Enter → Tab",
+      "trigger": "Press `[` five seconds into the second track.",
+      "state": "Two tracks are queued. Previous restarts after is set to 7 seconds.",
+      "response": "The first track plays. After the threshold, Previous restarts the current track.",
+      "check": "Reset the setting to 3 seconds with `r`. Press `[` at the same point in the second track. It restarts.",
+      "keys": "Enter → Tab · [",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
       "see": [
         "playback"
@@ -867,7 +867,7 @@
       "check": "There is no undo. The player ignores repeat requests while counting.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L365"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L396"
     },
     {
       "id": "S53",
@@ -880,7 +880,7 @@
       "check": "There is no undo. Both buttons stay busy until the operation returns.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L563"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L599"
     },
     {
       "id": "S54",
@@ -979,7 +979,7 @@
       "check": "Esc or Cancel closes the draft.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L554",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L582",
       "clips": [
         "settings-link.gif"
       ]
@@ -995,7 +995,7 @@
       "check": "An empty field or invalid template keeps the draft open in the dialog.",
       "keys": "Enter → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L657",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L685",
       "clips": [
         "settings-link.gif"
       ]
@@ -1038,7 +1038,7 @@
       "check": "Esc before confirmation keeps the link.",
       "keys": "Enter → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L657",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L685",
       "clips": [
         "settings-unlink.gif"
       ]
@@ -1075,14 +1075,14 @@
       "id": "S66",
       "box": [0, 8100, 452, 358],
       "color": "5",
-      "title": "Changed settings",
-      "trigger": "The user opens the Changed section.",
+      "title": "Modified settings",
+      "trigger": "The user opens Modified.",
       "state": "Selected section.",
       "response": "The list shows only values that differ from their defaults. If the list is empty, focus stays in the section list.",
-      "check": "The bulk reset button appears only when at least one change qualifies.",
+      "check": "Change Previous restarts after. Reset preferences appears above the list. If only plugin options differ, the button stays hidden.",
       "keys": "↑ ↓",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L563",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L599",
       "clips": [
         "settings-modified.gif",
         "settings-reset-one.gif"
@@ -1098,8 +1098,8 @@
       "response": "The row disappears. Resetting the last value returns focus to the sections.",
       "check": "Folders and permissions need confirmation. Edit links and network access directly.",
       "keys": "r",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L787",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L815",
       "clips": [
         "settings-reset-one.gif"
       ]
@@ -1108,13 +1108,13 @@
       "id": "S68",
       "box": [0, 8640, 452, 358],
       "color": "2",
-      "title": "Reset ordinary settings",
-      "trigger": "The user confirms the bulk reset.",
-      "state": "Changed settings.",
-      "response": "The cache limit returns to its default. Global network access, folders, launch at login, shortcuts, links and plugins keep their settings.",
+      "title": "Reset preferences",
+      "trigger": "Select Reset preferences and confirm.",
+      "state": "Modified.",
+      "response": "Player settings such as the cache limit return to their defaults. Network access, folders, launch at login, shortcuts, links and plugin settings stay as they were.",
       "check": "Esc cancels the reset.",
       "keys": "Enter → Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#editing-the-file",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#configuration",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L162",
       "clips": [
         "settings-modified.gif"

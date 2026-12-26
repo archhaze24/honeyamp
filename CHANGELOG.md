@@ -102,7 +102,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Searching lyrics is faster in large libraries. The lyrics index uses more memory, while the index for track, album and artist names uses less.
 - The player spends less time extracting colours from large covers and calculating waveforms.
 - Global search shows the same cover collage as the grid. If your collection loads after you select a catalog result, the selected result stays in the catalog section.
-- Settings scroll smoothly with the keyboard and mouse wheel. Press Esc to return from search to the setting you left. Clicking a switch keeps keyboard focus on the section list.
+- Settings scroll smoothly with the keyboard and mouse wheel. Esc returns you to the setting you left even if the list changed during search. If that setting disappeared, Esc focuses the section list. Clicking a switch keeps keyboard focus on the section list.
 - When you update a plugin, honeyamp highlights new permissions. By default, the update disables the plugin and removes access to its saved sign-in. After installing a new version from the catalog, enable the plugin and sign in again if it uses an account. Updating honeyamp alone does not replace these packages.
 - Only [compatible updates from a local file](docs/plugins.md#updating-a-plugin-with-a-saved-account) can keep your saved sign-in. Check the box below the permissions and choose **Update** to grant all listed permissions and enable the plugin immediately.
 - Album and playlist backgrounds use softer gradients based on the cover colours.

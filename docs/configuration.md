@@ -2,8 +2,12 @@
 
 Open **⋯ → Settings** or run `:settings`. Press Command+, on macOS or Ctrl+, on Windows and Linux.
 
-- Press `/` to search. Use `j` and `k` to move, `h` and `l` to switch panels, and Enter to edit.
-- Changes are saved immediately. **Modified** lists values that differ from their defaults.
+- Press `/`, type a search term and press Enter to select the first match.
+  Use `j` and `k` to move through results and Enter to edit. Press `h` to return to the query.
+  When editing a value, press Tab to save or Esc to cancel. In the search field or results, Esc restores
+  your selection before the search. If that row disappeared, focus returns to the section list.
+- Outside search, use `h` and `l` to switch panels.
+- **Modified** lists values that differ from their defaults.
   Press `r` to restore a default. To change network access, use the switch in **Network**. Reset leaves it alone.
 - In **General**, choose **Reopen setup…** to repeat [the first two steps](getting-started.md#first-start).
   Choosing **Close** here keeps your previous language and permissions. Folder changes take effect immediately.
