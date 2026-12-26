@@ -897,28 +897,23 @@ impl Queue {
             return Ok(());
         }
         let split = self.split();
-        let mut moving = vec![index];
+        let mut end = index + 1;
         if self.shuffle == Shuffle::Albums {
-            let mut next = index + 1;
-            while next < len
-                && self.same_shuffle_run(index, next)
-                && self.position_of(next).is_some_and(|position| position >= split)
-            {
-                moving.push(next);
-                next += 1;
+            // The first played row after the target in list order breaks the run.
+            // All rows between the target and that boundary are still to come.
+            let limit = self.order[..split].iter().copied().filter(|&i| i > index).min().unwrap_or(len);
+            while end < limit && self.same_shuffle_run(index, end) {
+                end += 1;
             }
         }
-        let mut to = split;
-        for &moved in &moving {
-            if let Some(position) = self.position_of(moved) {
-                self.order.remove(position);
-                if position < to {
-                    to -= 1;
-                }
-            }
-        }
-        for (offset, &moved) in moving.iter().enumerate() {
-            self.order.insert(to + offset, moved);
+        // Only the target itself can come from the played prefix.
+        let to = split - usize::from(from < split);
+        if end > index + 1 {
+            self.order.retain(|i| !(index..end).contains(i));
+            self.order.splice(to..to, index..end);
+        } else if from != to {
+            self.order.remove(from);
+            self.order.insert(to, index);
         }
         self.cursor = Cursor::At(to);
         Ok(())
@@ -1168,19 +1163,18 @@ impl Queue {
     /// rest of the current album first.
     fn shuffle_albums(&mut self, mut upcoming: Vec<usize>) -> Vec<usize> {
         upcoming.sort_unstable();
+        let current = self.current_index();
         let mut first = Vec::new();
-        if let Some(current) = self.current_index() {
-            let mut expected = current + 1;
-            while let Some(found) = upcoming.iter().position(|&i| i == expected) {
-                if !self.same_shuffle_run(current, expected) {
-                    break;
-                }
-                first.push(upcoming.remove(found));
-                expected += 1;
-            }
-        }
         let mut runs: Vec<Vec<usize>> = Vec::new();
         for index in upcoming {
+            // In list order a missing successor ends the current run.
+            if let Some(current) = current
+                && index == current + 1 + first.len()
+                && self.same_shuffle_run(current, index)
+            {
+                first.push(index);
+                continue;
+            }
             match runs.last_mut() {
                 Some(run)
                     if run.last().is_some_and(|&last| last + 1 == index && self.same_shuffle_run(last, index)) =>
@@ -2096,6 +2090,107 @@ mod tests {
         q.set_shuffle(Shuffle::Albums);
         q.jump_to(3).unwrap();
         assert_eq!(play_out(&mut q), ["first", "second", "third", "a-2", "a-3"]);
+    }
+
+    // Two insertions of the same playlist are separate runs. The adjacent
+    // tracks from album a outside the playlists form a single shuffle run.
+    fn for_each_shuffle_cursor(mut check: impl FnMut(&Queue)) {
+        let mut q = queue();
+        let mix = vec![(None, single("one", "a")), (None, single("two", "b")), (None, single("one", "a"))];
+        q.apply_selection(
+            vec![
+                Selection::Track(single("first", "a")),
+                Selection::Album(album("a", 2)),
+                Selection::Playlist("Mix".into(), mix.clone()),
+                Selection::Playlist("Mix".into(), mix),
+            ],
+            None,
+        );
+        let mut rng = fastrand::Rng::with_seed(17);
+        for _ in 0..32 {
+            for cursor in (0..q.len()).map(Cursor::At).chain((0..=q.len()).map(Cursor::Gap)) {
+                q.cursor = cursor;
+                check(&q);
+            }
+            rng.shuffle(&mut q.order);
+        }
+    }
+
+    // Reference operation for both jumps and album shuffle. Look up and
+    // remove each successor separately, stopping at the first missing row.
+    fn pick_successors(q: &Queue, index: usize, rest: &mut Vec<usize>, picked: &mut Vec<usize>) {
+        for next in index + 1..q.len() {
+            if !q.same_shuffle_run(index, next) {
+                break;
+            }
+            let Some(at) = rest.iter().position(|&i| i == next) else { break };
+            picked.push(rest.remove(at));
+        }
+    }
+
+    #[test]
+    fn jumping_matches_picking_each_upcoming_successor_in_list_order() {
+        for_each_shuffle_cursor(|q| {
+            let (played, upcoming) = q.order.split_at(q.split());
+            for mode in [Shuffle::Tracks, Shuffle::Albums] {
+                for index in 0..q.len() {
+                    let mut expected: Vec<_> = played.iter().copied().filter(|&i| i != index).collect();
+                    let cursor = Cursor::At(expected.len());
+                    expected.push(index);
+                    let mut rest = upcoming.to_vec();
+                    rest.retain(|&i| i != index);
+                    if mode == Shuffle::Albums {
+                        pick_successors(q, index, &mut rest, &mut expected);
+                    }
+                    expected.extend(rest);
+                    let mut actual = q.clone();
+                    actual.shuffle = mode;
+                    actual.jump_to(index).unwrap();
+                    assert_eq!(actual.cursor, cursor);
+                    assert_eq!(actual.order, expected, "{mode:?} {:?} {:?} to {index}", q.order, q.cursor);
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn album_shuffle_matches_taking_the_current_run_one_track_at_a_time() {
+        for_each_shuffle_cursor(|q| {
+            let mut expected = q.order[..q.split()].to_vec();
+            let mut rest: Vec<_> = q.upcoming().collect();
+            rest.sort_unstable();
+            if let Some(current) = q.current_index() {
+                pick_successors(q, current, &mut rest, &mut expected);
+            }
+            let mut runs: Vec<_> = rest.chunk_by(|&a, &b| a + 1 == b && q.same_shuffle_run(a, b)).collect();
+            q.rng.clone().shuffle(&mut runs);
+            expected.extend(runs.into_iter().flatten().copied());
+            let mut actual = q.clone();
+            actual.set_shuffle(Shuffle::Albums);
+            assert_eq!(actual.cursor, q.cursor);
+            assert_eq!(actual.order, expected, "{:?} {:?}", q.order, q.cursor);
+        });
+    }
+
+    #[test]
+    #[ignore = "manual timings for album shuffle and jumps in long playlists"]
+    fn time_long_playlist_shuffle_and_jump() {
+        use std::time::Instant;
+
+        for size in [10_000, 50_000] {
+            let mut q = queue();
+            let mix = (0..size).map(|i| (None, single(&i.to_string(), "a"))).collect();
+            q.apply_selection(vec![Selection::Playlist("Mix".into(), mix)], None);
+            let start = Instant::now();
+            q.set_shuffle(Shuffle::Albums);
+            let shuffle = start.elapsed();
+            let start = Instant::now();
+            q.jump_to(size / 4).unwrap();
+            let jump = start.elapsed();
+            assert_eq!(q.current_index(), Some(size / 4));
+            assert!(q.upcoming().eq((size / 4 + 1..size).chain(1..size / 4)));
+            eprintln!("{size} tracks, album shuffle {shuffle:?}, jump {jump:?}");
+        }
     }
 
     #[test]

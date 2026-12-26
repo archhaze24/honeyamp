@@ -360,7 +360,7 @@
         "shuffle"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1141",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1136",
       "see": [
         "queue"
       ],

@@ -2711,7 +2711,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Change shuffle mode\n\n`s`\n\nThe user presses s or clicks Shuffle.\n\n**Response** The button cycles through track shuffle, album shuffle and original order. External players skip album shuffle.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-modes.gif) · [[playback#R16|R16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1141) · [[queue.canvas|Queue]]"
+      "text": "### Change shuffle mode\n\n`s`\n\nThe user presses s or clicks Shuffle.\n\n**Response** The button cycles through track shuffle, album shuffle and original order. External players skip album shuffle.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-modes.gif) · [[playback#R16|R16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1136) · [[queue.canvas|Queue]]"
     },
     {
       "id": "R17",
