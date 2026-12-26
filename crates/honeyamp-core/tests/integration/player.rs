@@ -716,6 +716,37 @@ fn stopping_a_saved_song_clears_its_position_on_restart() {
 }
 
 #[test]
+fn seeking_the_audible_track_cannot_skip_part_of_its_successor() {
+    require_encoders!();
+    let fixture = Fixture::new(2_000);
+    let mut config = fixture.config();
+    config.playback.output_delay = OutputDelaySetting::Fixed(250);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, config);
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 1_000);
+    audio.advance(&mut h, 1_100);
+    let audible = (h.entry("Alpha 1"), Duration::from_millis(1_850));
+    assert_eq!(h.player.position(), Some(audible));
+    for change in [Change::To(1_000), Change::By(500)] {
+        h.player.command(Command::Seek(change)).unwrap();
+        h.sync_playback();
+        assert_eq!(h.now(), Some("Alpha 1"));
+        assert_eq!(h.player.position(), Some(audible));
+    }
+    audio.advance(&mut h, 250);
+    assert_eq!(h.now(), Some("Alpha 2"));
+    let next = (h.entry("Alpha 2"), Duration::from_millis(100));
+    assert_eq!(h.player.position(), Some(next));
+    h.player.seek_for(audible.0, Change::To(1_200));
+    h.sync_playback();
+    assert_eq!(h.player.position(), Some(next));
+    h.player.seek_for(next.0, Change::To(500));
+    h.sync_playback();
+    assert_eq!(h.player.position(), Some((next.0, Duration::from_millis(500))));
+}
+
+#[test]
 fn the_session_keeps_the_audible_track_during_a_delayed_shuffled_transition() {
     require_encoders!();
     let fixture = Fixture::new(2_000);

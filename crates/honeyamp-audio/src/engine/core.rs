@@ -1017,8 +1017,9 @@ impl Core {
                 }
                 Command::Next => self.skip_to(None),
                 Command::JumpTo(id) => self.skip_to(Some(id)),
-                Command::Seek(place) => self.seek(place),
-                Command::SeekByMillis(delta) => {
+                Command::Seek(Some(id), _) | Command::SeekByMillis(Some(id), _) if !self.can_seek(id) => continue,
+                Command::Seek(_, place) => self.seek(place),
+                Command::SeekByMillis(_, delta) => {
                     let at = match self.upcoming.front().and_then(|queued| queued.start) {
                         Some(Place::Time(at)) if self.flights.is_empty() => at,
                         _ => self.current_position(),
@@ -1161,16 +1162,28 @@ impl Core {
         self.emit(Event::Stopped);
     }
 
+    // While opening a stream or waiting for the device, the current track
+    // stays at the head of the queue.
+    fn current_track(&self) -> Option<TrackId> {
+        match self.flights.front() {
+            Some(flight) => Some(flight.track.id),
+            None if self.state != PlaybackState::Stopped => self.upcoming.front().map(|queued| queued.track.id),
+            None => None,
+        }
+    }
+
+    fn can_seek(&self, id: TrackId) -> bool {
+        // The output may have consumed the last frame since follow_playback.
+        // The audible position can still name that track during output delay.
+        let end = self.flights.front().and_then(|flight| flight.end);
+        self.current_track() == Some(id)
+            && end.zip(self.stream.as_ref()).is_none_or(|(end, stream)| stream.link.cursor() < end)
+    }
+
     /// Skip to the next track, or to the queued track `target`.
     fn skip_to(&mut self, target: Option<TrackId>) {
         if let Some(id) = target {
-            // Without a stream the current track waits at the head of the queue.
-            let current = match self.flights.front() {
-                Some(flight) => Some(flight.track.id),
-                None if self.state != PlaybackState::Stopped => self.upcoming.front().map(|queued| queued.track.id),
-                None => None,
-            };
-            if current == Some(id) {
+            if self.current_track() == Some(id) {
                 return self.seek(Place::Frame(0));
             }
             let queued = self.flights.iter().skip(1).any(|f| f.track.id == id)

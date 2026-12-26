@@ -603,6 +603,7 @@ pub fn is_player_command(command: &Command) -> bool {
 /// What reaches the player thread.
 pub(crate) enum Input {
     Request(Request),
+    SeekFor(EntryId, Change),
     Engine(honeyamp_audio::Event),
     PendingPlaySaved(String),
     HistorySynced(u64, crate::history_sync::Report),
@@ -815,6 +816,11 @@ impl Player {
     pub fn send(&self, request: Request) {
         // The player thread only ends when the handle is dropped.
         let _ = self.input.send(Input::Request(request));
+    }
+
+    /// Seek only if the given queue entry is still on screen when the request arrives.
+    pub fn seek_for(&self, entry: EntryId, change: Change) {
+        let _ = self.input.send(Input::SeekFor(entry, change));
     }
 
     /// Requests an import and receives its summary or error after the store has finished.

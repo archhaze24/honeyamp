@@ -60,7 +60,7 @@ use crate::event::Event;
 use crate::output::Output;
 use crate::pipeline::Controls;
 
-/// The caller's name for one entry of the queue. The engine only hands it back in events.
+/// The caller's name for one entry of the queue, used in commands and events.
 ///
 /// Give every queue entry its own id, also when the same file is queued twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -232,8 +232,8 @@ pub(crate) enum Command {
     Stop(Arc<Cancellation>),
     Next,
     JumpTo(TrackId),
-    Seek(Place),
-    SeekByMillis(i64),
+    Seek(Option<TrackId>, Place),
+    SeekByMillis(Option<TrackId>, i64),
     SetGain(TrackId, f32),
     SetDeviceChange(DeviceChange),
     Sync(SyncSender<()>),
@@ -467,17 +467,28 @@ impl Engine {
     /// The seek is exact to the sample: playback continues with the frame that a decode from
     /// the start would deliver at that position.
     pub fn seek(&self, position: Duration) {
-        self.send(Command::Seek(Place::Time(position)));
+        self.send(Command::Seek(None, Place::Time(position)));
+    }
+
+    /// Like [`seek`](Self::seek), but only while `id` is current on the engine thread.
+    /// A seek for a track that has already ended produces no event.
+    pub fn seek_for(&self, id: TrackId, position: Duration) {
+        self.send(Command::Seek(Some(id), Place::Time(position)));
     }
 
     /// Move relative to the position reached by earlier commands on the engine thread.
     pub fn seek_by_millis(&self, delta: i64) {
-        self.send(Command::SeekByMillis(delta));
+        self.send(Command::SeekByMillis(None, delta));
+    }
+
+    /// Like [`seek_by_millis`](Self::seek_by_millis), but only while `id` is current on the engine thread.
+    pub fn seek_by_millis_for(&self, id: TrackId, delta: i64) {
+        self.send(Command::SeekByMillis(Some(id), delta));
     }
 
     /// Like [`seek`](Self::seek), with the position as a frame of the current track.
     pub fn seek_to_frame(&self, frame: u64) {
-        self.send(Command::Seek(Place::Frame(frame)));
+        self.send(Command::Seek(None, Place::Frame(frame)));
     }
 
     /// Change the gain of a queued track. A gain that is not a finite number plays at unity,

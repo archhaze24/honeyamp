@@ -461,6 +461,10 @@ impl MainWindow {
     /// panel, the playing marks of the grid, the tint and the ground of the window.
     /// The waveform is cleared until [`MainWindow::set_peaks`].
     pub fn set_now_playing(&mut self, now: Option<NowPlaying>, cx: &mut Context<Self>) {
+        self.show_queue_track(now, false, cx);
+    }
+
+    pub(crate) fn show_queue_track(&mut self, now: Option<NowPlaying>, entry_changed: bool, cx: &mut Context<Self>) {
         self.refresh_station(None, cx);
         if self.playlists.active {
             self.visual_cover_ready(cx);
@@ -472,8 +476,10 @@ impl MainWindow {
         // The same track again brings what arrived since (its cover, its links): the
         // views take it without the change of a new track.
         let shown = now.as_ref().map(|now| (now.album, now.track, now.title.clone()));
-        let same = shown.is_some() && shown == self.shown_track;
-        if shown != self.shown_track
+        // Two consecutive entries can have identical metadata. A drag belongs
+        // to the entry on which it began, even if the same song plays twice.
+        let same = !entry_changed && shown.is_some() && shown == self.shown_track;
+        if (entry_changed || shown != self.shown_track)
             && matches!(self.navigation_swipe_preview, Some(SwipeSurface::PlayerTrack | SwipeSurface::FullscreenTrack))
         {
             self.interrupt_panel_swipe(cx);

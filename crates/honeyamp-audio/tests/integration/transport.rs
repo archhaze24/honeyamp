@@ -224,6 +224,82 @@ fn seeking_is_sample_accurate_for_opus() {
 }
 
 #[test]
+fn targeted_seeks_cannot_cross_a_gapless_boundary_during_output_delay() {
+    require_tools!("flac");
+    let album = Album::new("transport_targeted_seek");
+    let (engine, events, mut output) = pull_engine(RATE);
+    engine.set_output_delay(OutputDelay::Fixed { ms: 100 });
+    engine.play(album.queue());
+    settle(&engine, &events);
+
+    // The device has taken 1000 frames of track 2, but the listener still hears track 1.
+    output.pull_exact(album.a + 1000);
+    assert_eq!(started(&settle(&engine, &events)), [2]);
+    let audible = position(&engine);
+    assert_eq!(audible.0, 1);
+    engine.seek_for(TrackId(1), Duration::from_secs(1));
+    engine.seek_by_millis_for(TrackId(1), 100);
+    assert!(settle(&engine, &events).is_empty());
+    assert_eq!(position(&engine), audible);
+    assert!(output.pull_exact(4410) == album.slice(album.a + 1000, album.a + 5410));
+    assert_eq!(position(&engine), (2, 1000));
+
+    engine.seek_for(TrackId(2), Duration::from_millis(500));
+    engine.seek_by_millis_for(TrackId(2), -100);
+    let seen = settle(&engine, &events);
+    assert!(matches!(seen[..], [Event::Seeked { id: TrackId(2), .. }, Event::Seeked { id: TrackId(2), .. }]));
+    assert_eq!(position(&engine), (2, 17_640));
+    assert!(output.pull_exact(1000) == album.slice(album.a + 17_640, album.a + 18_640));
+}
+
+#[test]
+fn stale_seeks_leave_a_pending_stream_open_alone() {
+    use honeyamp_audio::{MediaSource, StreamSource};
+    use std::io;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, mpsc};
+
+    #[derive(Debug)]
+    struct Waiting(mpsc::Sender<(Arc<AtomicBool>, mpsc::Sender<()>)>);
+
+    impl StreamSource for Waiting {
+        fn extension(&self) -> &str {
+            "wav"
+        }
+
+        fn open(&self) -> io::Result<Box<dyn MediaSource>> {
+            unreachable!()
+        }
+
+        fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
+            let (release, wait) = mpsc::channel();
+            self.0.send((cancelled, release)).unwrap();
+            let _ = wait.recv_timeout(Duration::from_secs(10));
+            Err(io::ErrorKind::Interrupted.into())
+        }
+    }
+
+    let (engine, events, _output) = pull_engine(RATE);
+    let (started, opened) = mpsc::channel();
+    let current = TrackId((1 << 48) | 1);
+    engine.play(vec![Track::new(current.0, "pending").with_stream(Arc::new(Waiting(started)))]);
+    let (cancelled, release) = opened.recv_timeout(Duration::from_secs(10)).unwrap();
+    settle(&engine, &events);
+    assert!(engine.position().is_none());
+    engine.seek_for(TrackId(1), Duration::from_secs(2));
+    engine.seek_by_millis_for(TrackId(1), 100);
+    assert!(settle(&engine, &events).is_empty());
+    assert!(!cancelled.load(Ordering::Acquire));
+
+    // Only the matching request changes the queued start and cancels this open.
+    engine.seek_for(current, Duration::from_secs(1));
+    assert!(settle(&engine, &events).is_empty());
+    assert!(cancelled.load(Ordering::Acquire));
+    engine.stop();
+    drop(release);
+}
+
+#[test]
 fn a_seek_past_the_end_moves_on_to_the_next_track() {
     require_tools!("flac");
     let album = Album::new("transport_seek_end");
@@ -1177,6 +1253,38 @@ fn transport_commands_apply_before_the_device_first_opens() {
     assert_eq!(started(&settle(&engine, &events)), [2]);
     assert_eq!(position(&engine), (2, 1234));
     assert!(output.pull_to_end() == album.slice(album.a + 1234, album.frames));
+}
+
+#[test]
+fn targeted_seeks_follow_the_current_entry_without_a_device() {
+    require_tools!("flac");
+    let album = Album::new("transport_targeted_no_device");
+    let (engine, events, mut output, _) = engine_without_its_device(&album);
+    engine.seek_for(TrackId(2), Duration::from_secs(1));
+    engine.seek_by_millis_for(TrackId(2), -100);
+    assert!(settle(&engine, &events).is_empty());
+    assert_eq!(position(&engine), (1, 12_000));
+
+    engine.seek_for(TrackId(1), Duration::from_millis(500));
+    engine.seek_by_millis_for(TrackId(1), -100);
+    let seen = settle(&engine, &events);
+    assert!(matches!(seen[..], [Event::Seeked { id: TrackId(1), .. }, Event::Seeked { id: TrackId(1), .. }]));
+    assert_eq!(position(&engine), (1, 17_640));
+
+    engine.next();
+    let seen = settle(&engine, &events);
+    assert!(matches!(seen[..], [Event::TrackSkipped { id: TrackId(1), .. }]));
+    assert!(engine.position().is_none());
+    engine.seek_for(TrackId(2), Duration::from_millis(200));
+    engine.seek_by_millis_for(TrackId(2), 100);
+    engine.seek_for(TrackId(1), Duration::ZERO);
+    engine.seek_by_millis_for(TrackId(1), -100);
+    assert!(settle(&engine, &events).is_empty());
+    output.set_unavailable(false);
+    engine.resume();
+    assert_eq!(started(&settle(&engine, &events)), [2]);
+    assert_eq!(position(&engine), (2, 13_230));
+    assert!(output.pull_exact(1000) == album.slice(album.a + 13_230, album.a + 14_230));
 }
 
 #[test]

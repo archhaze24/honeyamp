@@ -442,7 +442,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Disabling playlists hides the tab and keeps saved lists.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L567) · [view](commands.md#view) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L575) · [view](commands.md#view) · [Route 05](routes.md#route-05)
 
 ### L27
 

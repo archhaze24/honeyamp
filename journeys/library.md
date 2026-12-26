@@ -261,7 +261,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Tiles keep their covers if no photo exists. Cached photos work offline.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2412) · [artist-pictures](commands.md#artist-pictures) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2416) · [artist-pictures](commands.md#artist-pictures) · [Settings](settings.md)
 
 ### B15
 
@@ -332,7 +332,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** The gb shortcut returns to the original position.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1951) · [goto-cursor](commands.md#goto-cursor)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1955) · [goto-cursor](commands.md#goto-cursor)
 
 ### B19
 

@@ -1109,7 +1109,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         .as_ref()
         .is_some_and(|old| old.ui.artist_pictures != state.ui.artist_pictures)
         .then_some(state.ui.artist_pictures);
-    let (changed, now, peaks, lyrics, albums, playback_changed) = {
+    let (entry_changed, changed, now, peaks, lyrics, albums, playback_changed) = {
         let mut shared = shared.borrow_mut();
         shared.position = state.position;
         let network_on = state.ui.network
@@ -1117,8 +1117,8 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         // Tags, format and gain warnings can change without replacing the queue entry.
         let returning =
             shared.state.as_ref().is_some_and(|old| old.external_session.is_some() && state.external_session.is_none());
-        let changed = returning
-            || shared.shown_entry != entry
+        let entry_changed = returning || shared.shown_entry != entry;
+        let changed = entry_changed
             || shared.state.as_ref().is_none_or(|old| {
                 old.now_playing != state.now_playing
                     || old.gain.is_some_and(|gain| gain.missing_tags)
@@ -1150,7 +1150,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         let playback_changed = shared.analysing != playing_now;
         shared.analysing = playing_now;
         let views = link_views(cx);
-        (changed, shared.now_playing(&views), peaks, lyrics, albums, playback_changed)
+        (entry_changed, changed, shared.now_playing(&views), peaks, lyrics, albums, playback_changed)
     };
     // The menu bar panel offers the same links as the window's player bar.
     if let (Some(entry), Some(now)) = (entry, now.as_ref()) {
@@ -1190,7 +1190,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             }
             window.set_lyrics_fetching(state.lyrics_fetching, cx);
             if changed {
-                window.set_now_playing(now, cx);
+                window.show_queue_track(now, entry_changed, cx);
                 if let Some(peaks) = peaks {
                     window.set_peaks(peaks, cx);
                 }
@@ -1676,6 +1676,10 @@ impl Player for LivePlayer {
             shared.rescan_asked = true;
         }
         if let Some(core) = &shared.core {
+            if let (Command::Seek(change), Some(entry)) = (command.command(), command.seek_target) {
+                core.seek_for(entry, *change);
+                return Ok(());
+            }
             match command.command() {
                 Command::QueueClear | Command::Undo => crate::api::interrupt_playlists(true, cx),
                 Command::Play

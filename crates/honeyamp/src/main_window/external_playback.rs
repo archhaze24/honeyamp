@@ -121,7 +121,7 @@ impl MainWindow {
         if new_track {
             let now = display.track();
             self.set_transport(TransportAvailability { play: true, previous: true, next: true }, cx);
-            self.set_now_playing(Some(now), cx);
+            self.show_queue_track(Some(now), song_changed, cx);
             if song_changed {
                 self.set_lyrics_fetching(false, cx);
                 self.set_lyrics_credit(None, cx);

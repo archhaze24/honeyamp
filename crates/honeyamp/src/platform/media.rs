@@ -338,6 +338,12 @@ pub(crate) fn artwork(album: AlbumKey, image: Option<Arc<RenderImage>>, file: Op
     publish(false, cx);
 }
 
+/// The queue entry or device track whose position the controls are showing.
+pub(crate) fn displayed_track(cx: &App) -> Option<u64> {
+    let held = cx.try_global::<Media>()?.state.borrow();
+    held.external.as_ref().unwrap_or(&held.snapshot).track.as_ref().map(|track| track.id)
+}
+
 /// What the panel shows now, or `None` before the media controls are installed.
 pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
     let held = cx.try_global::<Media>()?.state.borrow();

@@ -20,7 +20,7 @@ use gpui::{App, BorrowAppContext, Global, SharedString, WeakEntity};
 use honeyamp_core::command::{Command, Facet};
 use honeyamp_core::config::Config;
 use honeyamp_core::player::CacheEstimate;
-use honeyamp_core::queue::Placement;
+use honeyamp_core::queue::{EntryId, Placement};
 use honeyamp_core::share_archive::{ArchivePlan, ArtistArchivePlan, TrackPlan};
 use honeyamp_core::store::PlaylistTrack;
 use honeyamp_core::task::{TaskKind, TaskProgress};
@@ -32,26 +32,34 @@ use crate::main_window::MainWindow;
 
 /// A command for the player: one whose [`route`] is [`Route::Player`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlayerCommand(Command, u16);
+pub struct PlayerCommand {
+    command: Command,
+    count: u16,
+    pub(crate) seek_target: Option<EntryId>,
+}
 
 impl PlayerCommand {
     /// Wraps a command that belongs to the player; any other command is given back.
     pub fn new(command: Command) -> Result<PlayerCommand, Command> {
-        if route(&command) == Route::Player { Ok(PlayerCommand(command, 1)) } else { Err(command) }
+        if route(&command) == Route::Player {
+            Ok(PlayerCommand { command, count: 1, seek_target: None })
+        } else {
+            Err(command)
+        }
     }
 
     pub(crate) fn with_count(mut self, count: u32) -> Self {
-        self.1 = count.clamp(1, 9999) as u16;
+        self.count = count.clamp(1, 9999) as u16;
         self
     }
 
     pub(crate) fn count(&self) -> u16 {
-        self.1
+        self.count
     }
 
     /// The command.
     pub fn command(&self) -> &Command {
-        &self.0
+        &self.command
     }
 }
 

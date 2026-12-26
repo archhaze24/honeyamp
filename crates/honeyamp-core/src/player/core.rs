@@ -646,6 +646,11 @@ impl Core {
                 match input {
                     Input::Shutdown => quit = true,
                     Input::Request(request) => self.request(request),
+                    Input::SeekFor(entry, change) => {
+                        if self.shown_entry() == Some(entry) && self.external_session.is_none() {
+                            self.request(Request::Command(Command::Seek(change)));
+                        }
+                    }
                     Input::Engine(event) => self.engine_event(event),
                     Input::PendingPlaySaved(root) => {
                         if let Some(worker) = self.history_worker.as_ref().filter(|worker| worker.root == root) {
@@ -1467,6 +1472,15 @@ impl Core {
         }
     }
 
+    fn engine_id(&self, entry: EntryId) -> honeyamp_audio::TrackId {
+        honeyamp_audio::TrackId(entry.0 | self.repeat_bit | (self.start_generation << START_SHIFT))
+    }
+
+    fn current_engine_id(&self) -> Option<honeyamp_audio::TrackId> {
+        let entry = self.queue.entry_id(self.queue.current_index()?)?;
+        Some(self.engine_id(entry))
+    }
+
     fn engine_track(&self, index: usize) -> Option<honeyamp_audio::Track> {
         let track = self.queue.track(index)?;
         let entry = self.queue.entry_id(index)?;
@@ -1480,7 +1494,7 @@ impl Core {
         };
         let (loudness, _) = self.gain_of(index);
         Some(honeyamp_audio::Track {
-            id: honeyamp_audio::TrackId(entry.0 | self.repeat_bit | (self.start_generation << START_SHIFT)),
+            id: self.engine_id(entry),
             path: track.path.clone(),
             stream,
             gain: loudness.linear,
@@ -1694,6 +1708,11 @@ impl Core {
     // Engine events.
 
     fn engine_event(&mut self, event: Event) {
+        if let Event::Seeked { id, .. } | Event::SeekFailed { id, .. } = &event
+            && (!self.engine_active || self.current_engine_id() != Some(*id))
+        {
+            return;
+        }
         if let Event::TrackStarted { id, .. } | Event::TrackError { id, .. } | Event::StreamLimited { id, .. } = &event
             && id.0 >> START_SHIFT != self.start_generation
         {
@@ -2859,7 +2878,9 @@ impl Core {
     }
 
     fn seek(&mut self, change: Change) {
-        if self.sequential() {
+        // During the output delay the waveform still belongs to the previous
+        // song. A seek must never skip the beginning of its successor.
+        if self.sequential() || self.pending_start.as_ref().is_some_and(|p| p.shown.is_some()) {
             return;
         }
         if !self.engine_active {
@@ -2874,6 +2895,7 @@ impl Core {
             return;
         }
         self.reach_pending();
+        let Some(id) = self.current_engine_id() else { return };
         let now = self.position();
         if let Some(listening) = self.listening.as_mut() {
             listening.listen.seek_from(now);
@@ -2882,8 +2904,8 @@ impl Core {
         // Its previous seek may not have been reported to the player yet.
         if self.awaiting_start.is_none() {
             match change {
-                Change::To(ms) => self.engine.seek(Duration::from_millis(ms.max(0).unsigned_abs())),
-                Change::By(delta) => self.engine.seek_by_millis(delta),
+                Change::To(ms) => self.engine.seek_for(id, Duration::from_millis(ms.max(0).unsigned_abs())),
+                Change::By(delta) => self.engine.seek_by_millis_for(id, delta),
             }
             return;
         }
@@ -2901,7 +2923,7 @@ impl Core {
             self.session_dirty = true;
             self.state_dirty = true;
         }
-        self.engine.seek(target);
+        self.engine.seek_for(id, target);
     }
 
     fn initial_seek(&self, index: usize, start: Duration, change: Change) -> Duration {

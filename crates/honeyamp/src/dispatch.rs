@@ -13,7 +13,7 @@
 
 use gpui::App;
 use honeyamp_core::command::{self, CacheBuildAction, Change, Command, Facet, LyricsFetchScope};
-use honeyamp_core::queue::Placement;
+use honeyamp_core::queue::{EntryId, Placement};
 
 use crate::main_window::{MainWindow, Topic, queued};
 use crate::platform::window_actions;
@@ -766,9 +766,14 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
                 return Ok(None);
             }
             match PlayerCommand::new(command) {
-                Ok(command) => player::with(cx, |player, cx| player.run(command.with_count(steps), cx))
-                    .map(|()| None)
-                    .map_err(Into::into),
+                Ok(mut command) => player::with(cx, |player, cx| {
+                    if origin != Origin::Remote && matches!(command.command(), Command::Seek(_)) {
+                        command.seek_target = crate::platform::media::displayed_track(cx).map(EntryId);
+                    }
+                    player.run(command.with_count(steps), cx)
+                })
+                .map(|()| None)
+                .map_err(Into::into),
                 Err(command) => match route(&command) {
                     Route::Window => app::run_in_main_window(command, cx),
                     Route::App | Route::Player => run_app_command(command, origin, activation_token, cx),
@@ -894,7 +899,12 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
 /// Dispatches an action once the current update is over, and shows or logs what
 /// became of it.
 pub fn post(action: Action, origin: Origin, cx: &mut App) {
+    // The window can switch songs between a pointer release and this deferred dispatch.
+    let seek = matches!(action, Action::Command(Command::Seek(_))).then(|| crate::platform::media::displayed_track(cx));
     cx.defer(move |cx| {
+        if seek.is_some_and(|id| id != crate::platform::media::displayed_track(cx)) {
+            return;
+        }
         let _work = honeyamp_ui::debug::ui_work(cx, "deferred: command dispatch");
         let outcome = dispatch(action, origin, cx);
         report(outcome, origin, cx);
@@ -923,6 +933,9 @@ fn counted_adjustment(mut command: Command, count: u32) -> (Command, u32) {
 /// Commands that repeat stop at the first failure.
 pub fn post_counted(command: Command, count: u32, count_specified: bool, origin: Origin, cx: &mut App) {
     let (command, times) = counted_adjustment(command, count);
+    if matches!(command, Command::Seek(_)) {
+        return post(Action::Command(command), origin, cx);
+    }
     cx.defer(move |cx| {
         let _work = honeyamp_ui::debug::ui_work(cx, "deferred: counted command");
         let command = if command == Command::NextView && count_specified {
