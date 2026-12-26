@@ -118,6 +118,8 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<Space>", "play-pause"),
     (Context::Global, "]", "next"),
     (Context::Global, "[", "previous"),
+    (Context::Global, "w", "seek -10"),
+    (Context::Global, "e", "seek +10"),
     (Context::Global, "<S-Right>", "seek +10"),
     (Context::Global, "<S-Left>", "seek -10"),
     (Context::Global, "+", "volume +5"),
@@ -839,6 +841,30 @@ mod tests {
             assert_eq!(map.lookup(Context::Search, &keys("g f")), KeyMatch::None);
             map.retain_commands(|_, cmd| !matches!(cmd, Command::View(_)));
             assert_eq!(map.lookup(Context::Queue, &keys("g f")), KeyMatch::None);
+        }
+    }
+
+    #[test]
+    fn seek_letters_leave_text_and_the_waveform_shortcut_alone() {
+        for platform in [
+            Platform::Mac,
+            Platform::Pc(CommandModifier::Alt),
+            Platform::Pc(CommandModifier::Ctrl),
+            Platform::Pc(CommandModifier::Super),
+        ] {
+            let map = Keymap::defaults_for(platform, leader());
+            for context in Context::ALL {
+                for (key, arrow, millis) in [("w", "<S-Left>", -10_000), ("e", "<S-Right>", 10_000)] {
+                    if context.is_text_input() {
+                        assert_eq!(map.lookup(context, &keys(key)), KeyMatch::None);
+                    } else {
+                        let seek = Command::Seek(Change::By(millis));
+                        assert_eq!(map.lookup(context, &keys(key)), KeyMatch::Command(&seek));
+                        assert_eq!(map.lookup(context, &keys(arrow)), KeyMatch::Command(&seek));
+                    }
+                }
+            }
+            assert_eq!(map.lookup(Context::Grid, &keys(", w")), KeyMatch::Command(&Command::ToggleWaveform));
         }
     }
 

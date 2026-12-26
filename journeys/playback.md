@@ -139,15 +139,15 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Seek by steps**
 
-`Shift+← · Shift+→`
+`w · e · Shift+← · Shift+→`
 
 **Start** Main window.
 
-**Event** The user presses Shift and an arrow, optionally after a count.
+**Event** Press w to go back or e to go forward. Shift+Left and Shift+Right do the same.
 
 **Response** Playback moves ten seconds per step.
 
-**Check** The opposite arrow moves back by the same amount within track bounds.
+**Check** Pause with a minute left and type 3e, then 3w. The player moves ahead 30 seconds and back. In a text field the letters type and Shift with either arrow selects text.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2880) · [seek](commands.md#seek) · [Route 03](routes.md#route-03) · [Route 16](routes.md#route-16)
 

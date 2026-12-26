@@ -31,7 +31,7 @@ you can change it under [`[keymap]`](configuration.md#keymap). The Windows and L
 
 ## Counts and sequences
 
-- A number before a key repeats it: `5j` moves five down, `3]` skips three tracks, `10<S-Right>` seeks 100 seconds.
+- A number before a key repeats it. `5j` moves five rows down, `3]` skips three tracks and `3w` goes back 30 seconds.
   Only commands that move or change something by a step take a count; see [Commands](commands.md#counts).
 - `gt` advances one view, `3gt` selects the third view, and `3gT` goes back three views.
 - A key that is bound on its own and also starts a longer sequence runs after a second, or as soon as the next key
@@ -54,7 +54,8 @@ work while typing in the filter, command palette or search popup.
 | `[`, `<D-Left>` | `previous` | Restart the track, or the previous track in its first seconds |
 | `}`, `<D-S-Right>` | `next-album` | Next album in the queue |
 | `{`, `<D-S-Left>` | `previous-album` | Restart the album, or the previous album |
-| `<S-Right>`, `<S-Left>` | `seek +10`, `seek -10` | Seek 10 seconds ahead or back |
+| `w` or `<S-Left>` | `seek -10` | Go back 10 seconds |
+| `e` or `<S-Right>` | `seek +10` | Go forward 10 seconds |
 | `)`, `(` | `seek-line next`, `seek-line previous` | Next lyric line; back to the start of this line, or the line before in its first second and a half. Instrumental gaps and the start of the track count as lines |
 | `+`, `=`, `<D-Up>` | `volume +5` | Volume up |
 | `-`, `<D-Down>` | `volume -5` | Volume down |
@@ -65,6 +66,9 @@ work while typing in the filter, command palette or search popup.
 | `<leader>x` | `stop` | Stop |
 | `<leader>c` | `queue-clear` | Empty the queue |
 | `u`, ⌘Z (macOS), Ctrl+Z (Windows and Linux) | `undo` | [Undo the last queue edit or song choice](browsing.md#the-queue) |
+
+In text fields, `w` and `e` type letters and Shift+Left or Shift+Right selects text.
+To keep a local library filter and seek, press Enter to return to the grid, then use `w` or `e`.
 
 ### Moving
 

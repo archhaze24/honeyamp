@@ -1033,9 +1033,8 @@ fn first_selected(text: &str, suggestions: &[Suggestion]) -> Option<usize> {
 /// global ones that key of `context` does not hide. A suggestion that is a whole command
 /// (`next`, `view Albums`, `shuffle`) shows the keys of exactly that command; one that
 /// still needs an argument (`seek`, `toggle-panel`) shows the keys of the command with
-/// any argument, each command once (`⇧→` and `⇧←` for `seek`, not two keys that
-/// both seek forward). The simplest keys come first: fewer keys in the sequence, fewer
-/// modifiers.
+/// any argument, each command once (`w` and `e` for `seek`). Prefer shorter
+/// sequences, then fewer modifiers.
 fn suggestion_shortcuts(
     keymap: &Keymap,
     context: Context,
@@ -1236,9 +1235,7 @@ mod tests {
         let keymap = Keymap::default();
         let mut seek = keys_of(&keymap, Context::Grid, "seek", "seek");
         seek.sort();
-        let mut expected = [cap("<S-Left>"), cap("<S-Right>")];
-        expected.sort();
-        assert_eq!(seek, expected, "not two keys that both seek forward");
+        assert_eq!(seek, ["e", "w"]);
         let mut panels = keys_of(&keymap, Context::Grid, "toggle-panel", "toggle-panel");
         panels.sort();
         assert_eq!(panels, [", h", ", l"]);

@@ -190,11 +190,11 @@
       "box": [2560, 540, 452, 358],
       "color": "6",
       "title": "Seek by steps",
-      "trigger": "The user presses Shift and an arrow, optionally after a count.",
+      "trigger": "Press w to go back or e to go forward. Shift+Left and Shift+Right do the same.",
       "state": "Main window.",
       "response": "Playback moves ten seconds per step.",
-      "check": "The opposite arrow moves back by the same amount within track bounds.",
-      "keys": "Shift+← · Shift+→",
+      "check": "Pause with a minute left and type 3e, then 3w. The player moves ahead 30 seconds and back. In a text field the letters type and Shift with either arrow selects text.",
+      "keys": "w · e · Shift+← · Shift+→",
       "commands": [
         "seek"
       ],
@@ -780,7 +780,7 @@
       "fromSide": "right",
       "toSide": "left",
       "color": "6",
-      "label": "Shift+←→"
+      "label": "w · e"
     },
     {
       "id": "e-playback-time-R09",

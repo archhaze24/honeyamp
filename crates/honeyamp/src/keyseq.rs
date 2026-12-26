@@ -650,6 +650,28 @@ mod tests {
     }
 
     #[test]
+    fn seek_letters_take_counts_and_respect_custom_bindings() {
+        use honeyamp_core::command::Change;
+        let map = Keymap::default();
+        let mut keys = KeySequencer::new();
+        for (typed, millis) in [("3w", -10_000), ("3e", 10_000)] {
+            assert_eq!(
+                type_keys(&mut keys, &map, Context::Queue, typed),
+                [Resolved { command: Command::Seek(Change::By(millis)), count: 3, count_specified: true }]
+            );
+        }
+        assert_eq!(russian("ц", "ц", false), Some(Command::Seek(Change::By(-10_000))));
+        assert_eq!(russian("у", "у", false), Some(Command::Seek(Change::By(10_000))));
+        let custom = keymap_with("[keymap.global]\nw = \"stop\"\ne = \"\"\n");
+        assert_eq!(type_keys(&mut keys, &custom, Context::Grid, "w"), [once(Command::Stop)]);
+        assert!(type_keys(&mut keys, &custom, Context::Grid, "e").is_empty());
+        assert_eq!(
+            type_keys(&mut keys, &custom, Context::Grid, "<S-Right>"),
+            [once(Command::Seek(Change::By(10_000)))]
+        );
+    }
+
+    #[test]
     fn counts_go_with_the_command() {
         let keymap = Keymap::default();
         let mut keys = KeySequencer::new();

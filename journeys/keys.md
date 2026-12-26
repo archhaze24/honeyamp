@@ -150,7 +150,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `,x · :stop`   [R05 · Stop playback](playback.md#r05)
 - `:resume-library`   [R06 · Resume a library queue](playback.md#r06)
 - `Click or drag`   [R07 · Seek with the pointer](playback.md#r07)
-- `Shift+← · Shift+→`   [R08 · Seek by steps](playback.md#r08)
+- `w · e · Shift+← · Shift+→`   [R08 · Seek by steps](playback.md#r08)
 - `,w`   [R09 · Change the timeline](playback.md#r09)
 - `,v`   [R10 · Toggle the spectrum](playback.md#r10)
 - `I · ,m`   [R11 · Show track details](playback.md#r11)
@@ -471,8 +471,8 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | `Space` | `Space` | [play-pause](commands.md#play-pause) |
 | `]` · `Cmd+Right` | `]` · `Alt+Right` | [next](commands.md#next) |
 | `[` · `Cmd+Left` | `[` · `Alt+Left` | [previous](commands.md#previous) |
-| `Shift+Right` | `Shift+Right` | [seek +10](commands.md#seek) |
-| `Shift+Left` | `Shift+Left` | [seek -10](commands.md#seek) |
+| `w` · `Shift+Left` | `w` · `Shift+Left` | [seek -10](commands.md#seek) |
+| `e` · `Shift+Right` | `e` · `Shift+Right` | [seek +10](commands.md#seek) |
 | `+` · `=` · `Cmd+Up` | `+` · `=` · `Alt+Up` | [volume +5](commands.md#volume) |
 | `-` · `Cmd+Down` | `-` · `Alt+Down` | [volume -5](commands.md#volume) |
 | `m` | `m` | [mute](commands.md#mute) |

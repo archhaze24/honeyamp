@@ -14,6 +14,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Added
 
+- Press `w` to go back 10 seconds or `e` to go forward 10 seconds. Type `3w` or `3e` for 30 seconds. Shift+Left and Shift+Right still work.
 - Press `,i` or run `:force-instrumental` to hide lyrics and skip LRCLIB for the playing track. Press it again to restore the previous lyrics source.
 - [Save Yandex Music tracks, albums and playlists](docs/library.md#yandex-music) as tagged MP3s in your local library. Copy a track as an MP3 or an album or playlist as a ZIP.
 - [Copy a local playlist](docs/browsing.md#playlists) as a ZIP with its audio files and an M3U8 playlist.

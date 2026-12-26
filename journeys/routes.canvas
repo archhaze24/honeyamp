@@ -432,7 +432,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Seek by steps\n\n`Shift+← · Shift+→`\n\nThe user presses Shift and an arrow, optionally after a count.\n\n**Response** Playback moves ten seconds per step.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-seek.gif) · [[playback#R08|R08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2880) · [[routes#Route 03|↗03]] · [[routes#Route 16|↗16]]"
+      "text": "### Seek by steps\n\n`w · e · Shift+← · Shift+→`\n\nPress w to go back or e to go forward. Shift+Left and Shift+Right do the same.\n\n**Response** Playback moves ten seconds per step.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-seek.gif) · [[playback#R08|R08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2880) · [[routes#Route 03|↗03]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "r03-b-3-Q04",
@@ -2266,7 +2266,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Seek by steps\n\n`Shift+← · Shift+→`\n\nThe user presses Shift and an arrow, optionally after a count.\n\n**Response** Playback moves ten seconds per step.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-seek.gif) · [[playback#R08|R08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2880) · [[routes#Route 03|↗03]] · [[routes#Route 16|↗16]]"
+      "text": "### Seek by steps\n\n`w · e · Shift+← · Shift+→`\n\nPress w to go back or e to go forward. Shift+Left and Shift+Right do the same.\n\n**Response** Playback moves ten seconds per step.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-seek.gif) · [[playback#R08|R08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2880) · [[routes#Route 03|↗03]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "r16-a-1-R01",
@@ -2753,7 +2753,7 @@
       "toNode": "r03-b-2-R08",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Shift+→",
+      "label": "e",
       "color": "2"
     },
     {

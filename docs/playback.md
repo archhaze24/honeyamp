@@ -13,7 +13,8 @@ random album to the end.
 | Space | Play or pause |
 | `]`, `[` | Next track; previous track |
 | `}`, `{` | First track of the next album in the queue; the start of this album, or the previous album near its start |
-| Shift+Right, Shift+Left | Seek 10 seconds ahead or back |
+| `w` or Shift+Left | Go back 10 seconds |
+| `e` or Shift+Right | Go forward 10 seconds |
 | `+` or `=`, `-` | Volume up or down by 5 |
 | `m` | Mute or unmute |
 | `s` | Shuffle: off, tracks, albums, in turn |
