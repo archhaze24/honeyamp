@@ -18,11 +18,18 @@ const MAX_TABLE_ELEMENTS: usize = 65_536;
 
 /// Pass opaque bytes to a fresh wasm32 instance. All guest allocations die with the store.
 pub fn invoke(module: &[u8], request: &[u8]) -> Result<Vec<u8>, String> {
-    if module.len() > MAX_MODULE {
-        return Err("WebAssembly module too large".into());
-    }
     if request.len() > MAX_MESSAGE {
         return Err("Plugin request too large".into());
+    }
+    compile(module)?.invoke(request)
+}
+
+/// One broker call can resume several times. Only compiled code survives a resume.
+pub(crate) struct Program(Module);
+
+pub(crate) fn compile(module: &[u8]) -> Result<Program, String> {
+    if module.len() > MAX_MODULE {
+        return Err("WebAssembly module too large".into());
     }
     let mut config = Config::default();
     config
@@ -38,41 +45,51 @@ pub fn invoke(module: &[u8], request: &[u8]) -> Result<Vec<u8>, String> {
         return Err("WebAssembly imports are forbidden".into());
     }
 
-    let limits = StoreLimitsBuilder::new()
-        .memories(1)
-        .memory_size(MAX_MEMORY)
-        .tables(1)
-        .table_elements(MAX_TABLE_ELEMENTS)
-        .trap_on_grow_failure(true)
-        .build();
-    let mut store = Store::new(&engine, limits);
-    store.limiter(|limits| limits);
-    // Instantiation runs the start function, which shares the call's fuel budget.
-    store.set_fuel(fuel(request.len())).map_err(|e| e.to_string())?;
-    let instance = Instance::new(&mut store, &module, &[]).map_err(|e| e.to_string())?;
-    let memory = instance.get_memory(&store, "memory").ok_or("Missing plugin memory")?;
-    let alloc = instance
-        .get_typed_func::<i32, i32>(&store, "honeyamp_alloc")
-        .map_err(|_| "Missing or invalid honeyamp_alloc")?;
-    let call = instance
-        .get_typed_func::<(i32, i32), i64>(&store, "honeyamp_call")
-        .map_err(|_| "Missing or invalid honeyamp_call")?;
+    Ok(Program(module))
+}
 
-    let len = request.len() as i32;
-    let ptr = alloc.call(&mut store, len).map_err(|e| e.to_string())?;
-    memory.write(&mut store, ptr as u32 as usize, request).map_err(|_| "Plugin request outside memory")?;
-    let reply = call.call(&mut store, (ptr, len)).map_err(|e| e.to_string())? as u64;
-    let offset = (reply >> 32) as usize;
-    let size = reply as u32 as usize;
-    if size > MAX_MESSAGE {
-        return Err("Plugin reply too large".into());
+impl Program {
+    pub(crate) fn invoke(&self, request: &[u8]) -> Result<Vec<u8>, String> {
+        if request.len() > MAX_MESSAGE {
+            return Err("Plugin request too large".into());
+        }
+        let module = &self.0;
+        let limits = StoreLimitsBuilder::new()
+            .memories(1)
+            .memory_size(MAX_MEMORY)
+            .tables(1)
+            .table_elements(MAX_TABLE_ELEMENTS)
+            .trap_on_grow_failure(true)
+            .build();
+        let mut store = Store::new(module.engine(), limits);
+        store.limiter(|limits| limits);
+        // Instantiation runs the start function, which shares the call's fuel budget.
+        store.set_fuel(fuel(request.len())).map_err(|e| e.to_string())?;
+        let instance = Instance::new(&mut store, module, &[]).map_err(|e| e.to_string())?;
+        let memory = instance.get_memory(&store, "memory").ok_or("Missing plugin memory")?;
+        let alloc = instance
+            .get_typed_func::<i32, i32>(&store, "honeyamp_alloc")
+            .map_err(|_| "Missing or invalid honeyamp_alloc")?;
+        let call = instance
+            .get_typed_func::<(i32, i32), i64>(&store, "honeyamp_call")
+            .map_err(|_| "Missing or invalid honeyamp_call")?;
+
+        let len = request.len() as i32;
+        let ptr = alloc.call(&mut store, len).map_err(|e| e.to_string())?;
+        memory.write(&mut store, ptr as u32 as usize, request).map_err(|_| "Plugin request outside memory")?;
+        let reply = call.call(&mut store, (ptr, len)).map_err(|e| e.to_string())? as u64;
+        let offset = (reply >> 32) as usize;
+        let size = reply as u32 as usize;
+        if size > MAX_MESSAGE {
+            return Err("Plugin reply too large".into());
+        }
+        memory
+            .data(&store)
+            .get(offset..)
+            .and_then(|tail| tail.get(..size))
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| "Plugin reply outside memory".into())
     }
-    memory
-        .data(&store)
-        .get(offset..)
-        .and_then(|tail| tail.get(..size))
-        .map(<[u8]>::to_vec)
-        .ok_or_else(|| "Plugin reply outside memory".into())
 }
 
 #[cfg(test)]
@@ -99,8 +116,9 @@ mod tests {
              local.get 0 i64.extend_i32_u i64.const 32 i64.shl
              local.get 1 i64.extend_i32_u i64.or",
         );
-        for request in [b"\x00\xff!".as_slice(), b""] {
-            assert_eq!(invoke(&module, request).unwrap(), request);
+        let program = compile(&module).unwrap();
+        for request in [b"\x00\xff!".as_slice(), b"", b"resume"] {
+            assert_eq!(program.invoke(request).unwrap(), request);
         }
     }
 
@@ -149,8 +167,11 @@ mod tests {
              loop local.get 0 i32.const 1 i32.sub local.tee 0 br_if 0 end
              i64.const 0",
         );
-        assert!(invoke(&module, b"").unwrap_err().contains("fuel"));
-        assert!(invoke(&module, &vec![0; 65536]).is_ok());
+        let program = compile(&module).unwrap();
+        for _ in 0..2 {
+            assert!(program.invoke(b"").unwrap_err().contains("fuel"));
+            assert!(program.invoke(&vec![0; 65536]).is_ok());
+        }
     }
 
     #[test]

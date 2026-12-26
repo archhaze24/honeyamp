@@ -120,9 +120,20 @@ fn executable(package: &Package) -> Result<tempfile::TempPath, String> {
     Ok(file.into_temp_path())
 }
 
-fn run(package: &Package, request: &[u8], deadline: Option<Instant>) -> Result<Vec<u8>, String> {
+fn run(
+    package: &Package,
+    request: &[u8],
+    deadline: Option<Instant>,
+    compiled: &mut Option<wasm::Program>,
+) -> Result<Vec<u8>, String> {
     match package.manifest().runtime {
-        Runtime::Wasm => wasm::invoke(package.payload(), request),
+        Runtime::Wasm => {
+            let program = match compiled {
+                Some(program) => program,
+                None => compiled.insert(wasm::compile(package.payload())?),
+            };
+            program.invoke(request)
+        }
         Runtime::Native => {
             let path = executable(package)?;
             let max = Duration::from_secs(5);
@@ -263,6 +274,8 @@ impl<'a> Session<'a> {
             }
             Guest::Linked { .. } => 1,
         };
+        // A nested provider gets its own program and drops it when it returns.
+        let mut compiled = None;
         let mut request = json!({"api":1,"method":method,"params":params});
         loop {
             self.remaining = self.remaining.checked_sub(1).ok_or("plugin call budget exceeded")?;
@@ -278,7 +291,7 @@ impl<'a> Session<'a> {
                         self.host.deadline().map_or(max, |end| end.saturating_duration_since(Instant::now()).min(max));
                     process.exchange(&bytes, timeout, || self.host.cancelled())?
                 }
-                (Guest::Installed { package, .. }, _) => run(package, &bytes, self.host.deadline())?,
+                (Guest::Installed { package, .. }, _) => run(package, &bytes, self.host.deadline(), &mut compiled)?,
                 (Guest::Linked { invoke, .. }, _) => invoke(&bytes),
             };
             self.check(guest, None)?;
