@@ -234,8 +234,8 @@
       "trigger": "Choose About in the ⋯ menu or type `:about` and press Enter. Press `h` then Enter for Thanks.",
       "state": "Main window.",
       "response": "The card expands to show the credits. Use the arrow keys to select a link and Enter to open it.",
-      "motion": "As Thanks opens, press Esc and immediately press Enter. Thanks opens again without launching a browser or flashing the library. Turn on Reduce motion in Settings and repeat. The frame changes size in one step and the glow stays still.",
-      "check": "Esc returns to About with Thanks selected. Press Esc again to close.",
+      "motion": "The glow above the icon pulses gently and reaches the top of the card without a sharp cutoff. Check it as the card grows and shrinks. With Reduce motion on, wait for Thanks to appear, then press Esc. The card changes size in one step and the glow stays still.",
+      "check": "As Thanks opens, press Esc, then Enter immediately. The card reverses twice. Esc returns to About with Thanks selected. Esc again closes it.",
       "keys": ":about · Enter · h · Enter · Esc",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L543",
       "commands": [

@@ -641,7 +641,17 @@ impl MainWindow {
             let entity = cx.entity();
             let card = match page {
                 Page::About => {
-                    about_card(image.clone(), highlight, ambience, &palette, &frame.display_font, height, entity)
+                    // While the frame grows, its inner edge rises above the centered page.
+                    let above = if measured { (large - small).max(0.0) * amount * 0.5 } else { 0.0 };
+                    about_card(
+                        image.clone(),
+                        highlight,
+                        ambience,
+                        &palette,
+                        &frame.display_font,
+                        (height, above),
+                        entity,
+                    )
                 }
                 Page::Thanks => {
                     let room = height - 2.0 * 24.0 - 120.0;
@@ -878,12 +888,14 @@ fn about_card(
     ambience: Ambience,
     palette: &Palette,
     display: &SharedString,
-    height: f32,
+    (height, above): (f32, f32),
     entity: gpui::Entity<MainWindow>,
 ) -> gpui::Div {
     let short = height < 426.0;
+    let inset = px(if short { 10.0 } else { 20.0 });
     let hover = palette.white(0.06);
     let links = div()
+        .px(inset)
         .mt(px(if short { 8.0 } else { 18.0 }))
         .flex()
         .flex_none()
@@ -931,7 +943,11 @@ fn about_card(
     } else {
         about_hero(image, ambience, palette)
     };
+    // The icon's shadow reaches into the padding. Scroll to the inner
+    // edge of the card so the viewport never cuts through the glow.
     let details = div()
+        .pt(px(above + if short { 8.0 } else { 20.0 }))
+        .px(inset)
         .flex()
         .flex_none()
         .flex_col()
@@ -985,11 +1001,9 @@ fn about_card(
         .flex()
         .flex_col()
         .max_h(px((height - 22.0).max(64.0)))
-        .px(px(if short { 10.0 } else { 20.0 }))
-        .pt(px(if short { 8.0 } else { 20.0 }))
         .pb(px(if short { 8.0 } else { 18.0 }))
         .text_color(palette.text)
-        .child(div().id("about-details").min_h_0().overflow_y_scroll().child(details))
+        .child(div().id("about-details").mt(px(-above)).min_h_0().overflow_y_scroll().child(details))
         .child(links)
 }
 

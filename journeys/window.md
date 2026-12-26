@@ -204,11 +204,11 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The card expands to show the credits. Use the arrow keys to select a link and Enter to open it.
 
-**Check** Esc returns to About with Thanks selected. Press Esc again to close.
+**Check** As Thanks opens, press Esc, then Enter immediately. The card reverses twice. Esc returns to About with Thanks selected. Esc again closes it.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L543) · [about](commands.md#about)
 
-- GIF · [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d48e5f8d443ebcb129a9bd1fa4817f083e76430a/clips/window-about.gif)
+- GIF · [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/1cbb68467f084c14326f72e266fc3b10f5374afe/clips/window-about.gif)
 
 ### W12
 
