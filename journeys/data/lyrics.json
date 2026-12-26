@@ -63,7 +63,7 @@
         "toggle-panel"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1076",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1075",
       "clips": [
         "focus-lyric-panel.gif"
       ]
@@ -74,12 +74,15 @@
       "title": "Swipe from the edge",
       "trigger": "The user swipes inward from the left edge with two fingers.",
       "state": "Library grid.",
-      "response": "With pane gestures enabled, the pane follows the fingers.",
-      "check": "Swiping back from inside the pane closes it.",
+      "response": "With panel gestures on, the panel follows the fingers. Swipe back to close it. In a narrow window the playback buttons move between layouts.",
+      "check": "Reverse the swipe before release to keep the panel closed. The playback position stays put while paused.",
       "keys": "Edge swipe",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L178",
-      "motion": "Panel follows gesture"
+      "motion": "Panel follows gesture",
+      "clips": [
+        "window-swipe.gif"
+      ]
     },
     {
       "id": "lyrics-panel",
@@ -243,7 +246,7 @@
         "focus-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2058"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2041"
     },
     {
       "id": "T06",
@@ -374,7 +377,7 @@
         "back"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2971",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2955",
       "see": [
         "library"
       ],
@@ -555,7 +558,7 @@
       "response": "The cover darkens. An outline and lyrics hint appear.",
       "check": "The hint disappears when the pointer leaves.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L678",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L690",
       "clips": [
         "focus-lyric-cover.gif"
       ]
@@ -564,22 +567,27 @@
       "id": "T21",
       "box": [640, 540, 452, 358],
       "color": "6",
-      "title": "Open full screen lyrics",
-      "trigger": "The user presses f or clicks the bottom thumbnail.",
-      "state": "Left pane.",
-      "response": "Large lyrics and artwork replace the grid. Esc returns to the grid unless links have focus.",
-      "check": "Back, f or Esc restores the grid. From links, the first Esc returns to lyrics.",
+      "title": "Open full-screen lyrics",
+      "trigger": "The user presses f or clicks the cover in the player bar.",
+      "state": "A track is loaded.",
+      "response": "Lyrics fill the window. Back, f or Esc closes them. Esc leaves track links first.",
+      "check": "If the queue covers the grid, Enter plays its selected track as soon as the lyrics close.",
       "keys": "f",
       "commands": [
         "close",
         "toggle-lyrics-fullscreen"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2217",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2200",
       "clips": [
         "focus-lyric-full.gif",
         "focus-full-back.gif",
-        "focus-full-wide.gif"
+        "focus-full-wide.gif",
+        "focus-full-queue.gif"
+      ],
+      "see": [
+        "queue",
+        "window"
       ]
     },
     {
@@ -588,16 +596,16 @@
       "color": "6",
       "title": "Narrow the window",
       "trigger": "The user narrows the window until the pane no longer fits beside the grid.",
-      "state": "Left pane.",
-      "response": "Lyrics fill the window. Widening restores the pane beside the grid.",
-      "check": "The pane retains its previous focus after automatic expansion and return.",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L858",
+      "state": "A track is loaded and the left panel is open.",
+      "response": "Lyrics fill the window. Widening it restores the panel beside the grid.",
+      "check": "The previous pane regains the keyboard when the panel returns.",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L868",
       "see": [
         "window"
       ],
       "clips": [
-        "focus-full-narrow.gif"
+        "window-expand.gif"
       ]
     },
     {
@@ -610,17 +618,17 @@
       "id": "T23",
       "box": [1280, 0, 452, 358],
       "color": "4",
-      "title": "Show upcoming tracks",
-      "trigger": "The user presses ] in a wide window.",
+      "title": "Skip a track with Up next visible",
+      "trigger": "The user presses ] to skip to the next track in a wide window.",
       "state": "Full screen lyrics.",
-      "response": "Up to eight Up next rows change on the right. The column needs 1560 points with lyrics or 1200 without.",
-      "check": "The column disappears when space runs out or no tracks follow.",
+      "response": "Up next shows up to eight tracks. Rows slide up on a skip. The column needs 1560 points with lyrics or 1200 without.",
+      "check": "A quick skip back restores the previous rows. The column hides when space runs out or no tracks follow.",
       "keys": "]",
       "commands": [
         "next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1082",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1182",
       "see": [
         "queue"
       ],
@@ -642,7 +650,7 @@
         "previous"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L160",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L161",
       "clips": [
         "focus-full-none.gif"
       ]
@@ -654,7 +662,7 @@
       "trigger": "The user presses K, ↑ or h in a narrow window or without lyrics.",
       "state": "Full screen lyrics.",
       "response": "When links or buttons exist, ↑ selects the bottom row and h selects the first link. Esc clears link focus.",
-      "check": "Without links or buttons, lyrics keep focus. Enter opens a selected link and Esc returns control to lyrics.",
+      "check": "Enter opens the selected link. Esc returns to the lyrics. Press comma then l to toggle the queue. Press l alone to move to the next link.",
       "keys": "K · ↑ · h · l",
       "commands": [
         "activate",
@@ -663,7 +671,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L805",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L875",
       "clips": [
         "focus-full-none-link.gif",
         "focus-full-links.gif",
@@ -795,7 +803,7 @@
         "seek"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L433",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L519",
       "see": [
         "playback"
       ],
@@ -933,7 +941,7 @@
         "lyrics-bars"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L646",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L716",
       "clips": [
         "lyrics-bars-toggle.gif",
         "focus-full-bars.gif",
@@ -989,8 +997,8 @@
       "commands": [
         "lyrics-sync"
       ],
-      "state": "Automatic source selection.",
-      "response": "Lines is the default. Lines prefers synced local text, then a separate line edition, then whole lines from word timings. The source and language label fades in over two stages totalling 320 ms.",
+      "state": "Automatic source selection. Lines mode is the default.",
+      "response": "Lines mode first tries synced local text, then a line version, then whole lines from word timings. The source and language fade in over 320 ms.",
       "check": "Switch while paused in both views. The position stays put. Restart and change tracks to check persistence. Local only still wins. Older LRC cache entries remain readable.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L177",

@@ -293,7 +293,9 @@ playback controls with the waveform. In a window narrower than 980 points the co
 with the artists, the album and its year as links and your [`[[links]]`](configuration.md#links) as buttons below.
 If the window cannot fit the left panel beside the album grid, opening that panel also shows this view. A track
 without lyrics shows its cover large in the middle, with the track, its links and
-buttons under it. Click **Back** in the top-right corner or press Esc to return to the grid.
+buttons under it. Click **Back** in the top-right corner or press Esc to close full-screen lyrics.
+If a link has focus, press Esc twice. In a narrow window, the [queue](browsing.md#the-queue)
+can cover the grid. Enter then plays the highlighted track.
 
 New profiles start with Aurora. Existing profiles keep their current visual.
 Press `v` in full-screen lyrics to cycle through these visuals. The name appears briefly on screen.
@@ -313,10 +315,9 @@ Press `b` to toggle spectrum bars below the album details, even with the backgro
 sit beside the cover. Use `:lyrics-bars 32` to show 32 bars. You can choose any whole number from 12 to 48.
 Honeyamp remembers the count and whether the bars are visible after a restart. The default is 36.
 
-Where the links show, `K`, the arrow up, `h` or `l` takes the
-cursor to them ([keys](keyboard.md#the-lyrics)); a click works too. Playback keys, `:` and `?` work over them; a key
-that goes somewhere in the library (`gp`, `/`, a view, a link, "Open in window" from the search popup) closes them
-first. `f` also returns to the grid.
+Press `K`, ↑, `h` or `l` to [focus track links](keyboard.md#the-lyrics). You can also click them.
+Playback keys, `:` and `?` still work. Press `f` to close full-screen lyrics.
+Going to the library with `gp`, `/`, a library tab or **Open in window** also closes them.
 
 ### Lyrics from LRCLIB
 

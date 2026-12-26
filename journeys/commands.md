@@ -34,7 +34,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### close
 
-[B09 · Switch albums](library.md#b09) · [B12 · Expand a group](library.md#b12) · [B26 · Clear the filter](library.md#b26) · [L03 · Open another album](playlists.md#l03) · [L09 · Clear marks](playlists.md#l09) · [L10 · Show selection order](playlists.md#l10) · [L27 · Expand a playlist](playlists.md#l27) · [T21 · Open full screen lyrics](lyrics.md#t21) · [U18 · Focus track controls](service.md#u18) · [U25 · Return to an item](service.md#u25) · [W04 · Panels in narrow windows](window.md#w04)
+[B09 · Switch albums](library.md#b09) · [B12 · Expand a group](library.md#b12) · [B26 · Clear the filter](library.md#b26) · [L03 · Open another album](playlists.md#l03) · [L09 · Clear marks](playlists.md#l09) · [L10 · Show selection order](playlists.md#l10) · [L27 · Expand a playlist](playlists.md#l27) · [T21 · Open full-screen lyrics](lyrics.md#t21) · [U18 · Focus track controls](service.md#u18) · [U25 · Return to an item](service.md#u25) · [W04 · Panels in narrow windows](window.md#w04)
 
 ### close-window
 
@@ -230,7 +230,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### next
 
-[R03 · Change tracks](playback.md#r03) · [T03 · Change tracks](lyrics.md#t03) · [T23 · Show upcoming tracks](lyrics.md#t23) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T31 · Swipe to change tracks](lyrics.md#t31) · [W21 · System media controls](window.md#w21) · [X02 · Playback controls](automation.md#x02) · [Y45 · Advance to another track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y45)
+[R03 · Change tracks](playback.md#r03) · [T03 · Change tracks](lyrics.md#t03) · [T23 · Skip a track with Up next visible](lyrics.md#t23) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T31 · Swipe to change tracks](lyrics.md#t31) · [W21 · System media controls](window.md#w21) · [X02 · Playback controls](automation.md#x02) · [Y45 · Advance to another track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y45)
 
 ### next-album
 
@@ -422,7 +422,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### toggle-lyrics-fullscreen
 
-[R12 · Open lyrics from the cover](playback.md#r12) · [T21 · Open full screen lyrics](lyrics.md#t21)
+[R12 · Open lyrics from the cover](playback.md#r12) · [T21 · Open full-screen lyrics](lyrics.md#t21)
 
 ### toggle-panel
 

@@ -153,7 +153,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Change the timeline\n\n`,w`\n\nThe user presses ,w.\n\n**Response** Dots replace the waveform. Hover to preview a time or drag to seek. Press again to restore the waveform.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif) · [[playback#R09|R09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L527)"
+      "text": "### Change the timeline\n\n`,w`\n\nThe user presses ,w.\n\n**Response** Dots replace the waveform. Hover to preview a time or drag to seek. Press again to restore the waveform.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif) · [[playback#R09|R09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L539)"
     },
     {
       "id": "R10",
@@ -162,7 +162,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Toggle the spectrum\n\n`,v`\n\nThe user presses ,v in a wide window.\n\n**Response** Frequency bars appear or disappear on the right. Narrow windows may lack room.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-spectrum.gif) · [[playback#R10|R10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L532)"
+      "text": "### Toggle the spectrum\n\n`,v`\n\nThe user presses ,v in a wide window.\n\n**Response** Frequency bars appear or disappear on the right. Narrow windows may lack room.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-spectrum.gif) · [[playback#R10|R10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L544)"
     },
     {
       "id": "R11",
@@ -181,7 +181,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Open lyrics from the cover\n\n`f`\n\nThe user hovers over the cover and clicks it.\n\n**Response** The cover lights up and lyrics open in full screen.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-cover.gif) · [[playback#R12|R12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L678) · [[lyrics.canvas|Lyrics and Now Playing]]"
+      "text": "### Open lyrics from the cover\n\n`f`\n\nThe user hovers over the cover and clicks it.\n\n**Response** The cover lights up and lyrics open in full screen.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-cover.gif) · [[playback#R12|R12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L690) · [[lyrics.canvas|Lyrics and Now Playing]]"
     },
     {
       "id": "R13",
@@ -191,7 +191,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Follow the playing title\n\n`Click the title · gA`\n\nThe user clicks the current song title.\n\n**Response** The player opens the album and highlights the song even during playlist playback. A service opens the track if there is no album link.\n\n[[playback#R13|R13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L583) · [[library.canvas|Library]]"
+      "text": "### Follow the playing title\n\n`Click the title · gA`\n\nThe user clicks the current song title.\n\n**Response** The player opens the album and highlights the song even during playlist playback. A service opens the track if there is no album link.\n\n[[playback#R13|R13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L595) · [[library.canvas|Library]]"
     },
     {
       "id": "playback-sound",

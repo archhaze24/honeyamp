@@ -48,17 +48,17 @@
 
 **Lyrics and navigation**. The user goes from the queue to a timed word and returns to the library.
 
-[Q07 · Jump to a track](queue.md#q07) → [T03 · Change tracks](lyrics.md#t03) → [T05 · Focus the lyrics pane](lyrics.md#t05) → [T06 · Show the lyrics cursor](lyrics.md#t06) → [T12 · Seek with Enter](lyrics.md#t12) → [T21 · Open full screen lyrics](lyrics.md#t21) → [T32 · Return to the grid](lyrics.md#t32) → [B19 · Find the playing source](library.md#b19)
+[Q07 · Jump to a track](queue.md#q07) → [T03 · Change tracks](lyrics.md#t03) → [T05 · Focus the lyrics pane](lyrics.md#t05) → [T06 · Show the lyrics cursor](lyrics.md#t06) → [T12 · Seek with Enter](lyrics.md#t12) → [T21 · Open full-screen lyrics](lyrics.md#t21) → [T32 · Return to the grid](lyrics.md#t32) → [B19 · Find the playing source](library.md#b19)
 
-**Switch sources** · [T03 · Change tracks](lyrics.md#t03) → [T44 · Read local lyrics](lyrics.md#t44) → [T47 · Choose lyrics automatically](lyrics.md#t47) → [T51 · Select a lyrics version](lyrics.md#t51) → [T27 · Seek by line](lyrics.md#t27) → [T21 · Open full screen lyrics](lyrics.md#t21)
+**Switch sources** · [T03 · Change tracks](lyrics.md#t03) → [T44 · Read local lyrics](lyrics.md#t44) → [T47 · Choose lyrics automatically](lyrics.md#t47) → [T51 · Select a lyrics version](lyrics.md#t51) → [T27 · Seek by line](lyrics.md#t27) → [T21 · Open full-screen lyrics](lyrics.md#t21)
 
 ## Route 07
 
 **Lyrics sources**. The player compares local lyrics and a provider reply that may lack timing data.
 
-[S47 · Network access](settings.md#s47) → [P06 · Review LRCLIB access](plugins.md#p06) → [P07 · Change LRCLIB access](plugins.md#p07) → [T45 · Look up lyrics in LRCLIB](lyrics.md#t45) → [T51 · Select a lyrics version](lyrics.md#t51) → [T52 · Highlight a word or syllable](lyrics.md#t52) → [T21 · Open full screen lyrics](lyrics.md#t21) → [T32 · Return to the grid](lyrics.md#t32)
+[S47 · Network access](settings.md#s47) → [P06 · Review LRCLIB access](plugins.md#p06) → [P07 · Change LRCLIB access](plugins.md#p07) → [T45 · Look up lyrics in LRCLIB](lyrics.md#t45) → [T51 · Select a lyrics version](lyrics.md#t51) → [T52 · Highlight a word or syllable](lyrics.md#t52) → [T21 · Open full-screen lyrics](lyrics.md#t21) → [T32 · Return to the grid](lyrics.md#t32)
 
-**No timestamps** · [T45 · Look up lyrics in LRCLIB](lyrics.md#t45) → [T55 · Handle untimed lyrics](lyrics.md#t55) → [T44 · Read local lyrics](lyrics.md#t44) → [T46 · Use local lyrics](lyrics.md#t46) → [T47 · Choose lyrics automatically](lyrics.md#t47) → [T56 · Mark a track as instrumental](lyrics.md#t56) → [T21 · Open full screen lyrics](lyrics.md#t21)
+**No timestamps** · [T45 · Look up lyrics in LRCLIB](lyrics.md#t45) → [T55 · Handle untimed lyrics](lyrics.md#t55) → [T44 · Read local lyrics](lyrics.md#t44) → [T46 · Use local lyrics](lyrics.md#t46) → [T47 · Choose lyrics automatically](lyrics.md#t47) → [T56 · Mark a track as instrumental](lyrics.md#t56) → [T21 · Open full-screen lyrics](lyrics.md#t21)
 
 ## Route 08
 

@@ -44,7 +44,7 @@
 
 ### [browsing / moving between areas](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas)
 
-[W01 · Cycle focus](window.md#w01) · [W02 · Move focus by direction](window.md#w02) · [W03 · Toggle a side panel](window.md#w03) · [W04 · Panels in narrow windows](window.md#w04) · [W05 · Switch layouts](window.md#w05) · [W06 · Hidden tabs](window.md#w06)
+[T22 · Narrow the window](lyrics.md#t22) · [W01 · Cycle focus](window.md#w01) · [W02 · Move focus by direction](window.md#w02) · [W03 · Toggle a side panel](window.md#w03) · [W04 · Panels in narrow windows](window.md#w04) · [W05 · Switch layouts](window.md#w05) · [W06 · Hidden tabs](window.md#w06)
 
 ### [browsing / playlists](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists)
 
@@ -192,7 +192,7 @@
 
 ### [keyboard / the lyrics](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics)
 
-[T20 · Hover over the thumbnail](lyrics.md#t20) · [T21 · Open full screen lyrics](lyrics.md#t21) · [T22 · Narrow the window](lyrics.md#t22) · [T23 · Show upcoming tracks](lyrics.md#t23) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T25 · Focus track links](lyrics.md#t25) · [T41 · Adjust lyrics timing](lyrics.md#t41) · [T42 · Reset a song offset](lyrics.md#t42)
+[T20 · Hover over the thumbnail](lyrics.md#t20) · [T21 · Open full-screen lyrics](lyrics.md#t21) · [T23 · Skip a track with Up next visible](lyrics.md#t23) · [T24 · Show a track without lyrics](lyrics.md#t24) · [T25 · Focus track links](lyrics.md#t25) · [T41 · Adjust lyrics timing](lyrics.md#t41) · [T42 · Reset a song offset](lyrics.md#t42)
 
 ### [keyboard / the queue](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue)
 

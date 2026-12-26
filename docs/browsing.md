@@ -259,23 +259,24 @@ The keyboard is in one area at a time: the grid, the queue or the left panel. Th
 
 | Key | Goes to |
 |---|---|
-| Control+H, Control+L | The left panel, the right panel (Control on every system) |
+| Control+H, Control+L | Focus the left panel or the queue. Open it if hidden. Use Control on every system. |
 | Control+J, Control+K | The grid |
 | Tab, Shift+Tab | The next or previous area |
-| Esc | Back to the grid from a panel. Clears queue marks first. |
+| Esc | Return to the grid. If you marked queue items with `v`, clear the marks first. |
 | `gq` | The queue, at the playing track |
 | `gl` | The lyrics, at the line sung now |
 | `zz` | Scroll back to the cursor |
 
-When the window is too narrow for a side panel next to the grid, the panel takes the grid's place, and the keyboard
-with it, however it was opened. The left panel then becomes the [full-screen lyrics](playback.md#lyrics), with the
-cover and track at the top. Press Esc to return to the grid. If you have marked queue entries, the first Esc
-clears the marks and the second returns to the grid. You can also close the left panel with `,h` or the queue
-with `,l`. Switching views, following a library link, using the filter or jumping to the playing album brings
-the grid back too.
+In a narrow window, a panel can cover the grid. The keyboard then controls the visible panel.
+Press comma then `h` to toggle [full-screen lyrics](playback.md#lyrics). Press comma then `l` to switch to the queue.
+Esc closes the panel. If you marked tracks or selected a track link, press Esc twice.
+Switching views, following a library link, filtering or jumping to the playing album also brings the grid back.
 
-With a track loaded, narrowing the window while the left panel is open beside the grid turns the panel into the full-screen lyrics;
-widening it again puts the panel back beside the grid, with the keyboard where it was.
+If you opened full-screen lyrics with `f`, you can open the queue underneath with `,l`.
+Press `f` again to reveal the queue. Choose a track with ↑ or ↓ and press Enter to play it.
+
+With a track loaded, narrowing the window can turn the left panel into full-screen lyrics.
+Widen the window to put the panel back beside the grid and return the keyboard to the previous pane.
 
 Right-click a synced lyric line to seek to it, adjust lyric timing or switch full-screen lyrics.
 

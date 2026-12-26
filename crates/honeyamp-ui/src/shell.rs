@@ -545,21 +545,65 @@ impl Obscured {
 pub(crate) struct CoverFlight {
     pub bar: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
     pub progress: Rc<Cell<Option<f32>>>,
-    pub controls: Rc<Cell<Option<f32>>>,
+    pub transport: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
+    pub controls: Rc<Cell<Option<ControlTransition>>>,
+}
+
+/// While the buttons move, the two seek bars fade separately to avoid
+/// drawing one waveform on top of the other.
+#[derive(Clone, Copy)]
+pub(crate) struct ControlTransition {
+    pub shown: f32,
+    pub moving: bool,
+    /// Horizontal offset of the lyrics drawer from the window.
+    pub swipe_offset: Option<Pixels>,
+}
+
+impl ControlTransition {
+    /// Keep a little time at either end for the labels next to the cover
+    /// and the buttons. Reversals retrace the same positions and opacity.
+    pub fn travel(self) -> f32 {
+        Easing::ToRest { initial_slope: 0.0 }.apply((self.shown - 0.22) / 0.56)
+    }
+
+    // The lyrics and album labels share the same space. Let the grid
+    // recede before the text appears, including on a quick reversal.
+    const TEXT_SWITCH: f32 = 0.36;
+
+    fn library_opacity(self) -> f32 {
+        (1.0 - self.shown / Self::TEXT_SWITCH).max(0.0)
+    }
+
+    pub fn lyrics_opacity(self) -> f32 {
+        ((self.shown - Self::TEXT_SWITCH) / 0.52).clamp(0.0, 1.0)
+    }
+
+    fn bar_opacity(self) -> f32 {
+        if self.moving {
+            (1.0 - 4.0 * self.shown).max(0.0)
+        } else if self.shown < 0.5 {
+            // The overlay already dims the whole bar.
+            1.0
+        } else {
+            0.0
+        }
+    }
+
+    pub fn screen_opacity(self) -> f32 {
+        if self.moving {
+            (4.0 * self.shown - 3.0).max(0.0)
+        } else if self.shown >= 0.5 {
+            // The screen itself fades. Don't multiply that fade again.
+            1.0
+        } else {
+            0.0
+        }
+    }
 }
 
 impl CoverFlight {
-    // Both layouts paint transport controls in the same strip at different
-    // positions. Hand them over at the midpoint, even without a flying cover.
-    fn controls_at(shown: f32) -> (f32, f32) {
-        let bar = (1.0 - 2.0 * shown).max(0.0);
-        // The entire lyrics screen is already multiplied by shown.
-        let screen = if shown > 0.5 { (2.0 * shown - 1.0) / shown } else { 0.0 };
-        (bar, screen)
-    }
-
     fn motion(from: f32, target: f32) -> Motion {
-        Motion { seconds: 0.36 * (target - from).abs(), ..Motion::SIDEBAR_FADE }
+        Motion { seconds: 0.36 * (target - from).abs(), easing: Easing::Linear, moves: true }
     }
 
     fn enabled(&self, width: f32, reduced: bool) -> bool {
@@ -600,7 +644,7 @@ pub struct Shell {
     /// A view laid over the whole window (full-screen lyrics), with its fade.
     overlay: Option<AnyView>,
     overlay_shown: Tween,
-    shared_cover: Option<(AnyView, CoverFlight)>,
+    shared_cover: Option<(gpui::Entity<crate::lyrics_screen::LyricsScreen>, CoverFlight)>,
     /// The side panel shown in place of the content because the window is too narrow
     /// for it beside the content. Keyboard focus follows this state immediately.
     takeover: Option<ShellSide>,
@@ -810,7 +854,21 @@ impl Shell {
     pub fn fit_width(&mut self, window_width: f32, cx: &mut Context<Self>) {
         let interrupted = if self.window_width != window_width {
             self.window_width = window_width;
-            self.panel_swipe.take().is_some()
+            // If resizing ends a lyrics gesture, continue from the controls
+            // that are actually visible. The committed overlay can still be
+            // fully open after the bar has already returned to the grid.
+            let interrupted = self.panel_swipe.take();
+            if let Some(swipe) = &interrupted
+                && matches!(swipe.layout, SwipeLayout::Lyrics(_))
+                && self.overlay.is_some()
+            {
+                let clock = Clock::global(cx);
+                let now = clock.now();
+                let from = swipe.lyrics_chrome.value(now);
+                let to = self.overlay_shown.target();
+                self.overlay_shown = clock.tween_at(now, from, to, CoverFlight::motion(from, to));
+            }
+            interrupted.is_some()
         } else {
             false
         };
@@ -1051,7 +1109,7 @@ impl Shell {
     ) {
         let flight = bar.read(cx).flight.clone();
         screen.update(cx, |screen, _| screen.flight = flight.clone());
-        self.shared_cover = Some((screen.clone().into(), flight));
+        self.shared_cover = Some((screen.clone(), flight));
     }
 
     /// Lays a view over the whole window, or removes it with `None`. It fades in
@@ -1070,11 +1128,11 @@ impl Shell {
         } else {
             self.panel_swipe = None;
             let from = self.overlay_shown.value(now);
-            let flying = self.shared_cover.as_ref().is_some_and(|(screen, flight)| {
-                view.as_ref().or(self.overlay.as_ref()) == Some(screen)
-                    && flight.enabled(self.window_width, clock.reduce_motion())
-            });
-            let motion = if flying { CoverFlight::motion(from, target) } else { Motion::FADE };
+            let moving = !clock.reduce_motion()
+                && self.shared_cover.as_ref().is_some_and(|(screen, _)| {
+                    view.as_ref().or(self.overlay.as_ref()).is_some_and(|v| v.entity_id() == screen.entity_id())
+                });
+            let motion = if moving { CoverFlight::motion(from, target) } else { Motion::FADE };
             clock.tween_at(now, from, target, motion)
         };
         if view.is_some() {
@@ -1154,16 +1212,19 @@ impl Render for Shell {
                 }
                 SwipeLayout::Lyrics(view) => {
                     left = 0.0;
-                    lyrics_swipe = Some((view.clone(), exposure, swipe.lyrics_chrome.value(now)));
+                    let offset = px(-snap(width * (1.0 - exposure)));
+                    lyrics_swipe = Some((view.clone(), offset, swipe.lyrics_chrome.value(now)));
                 }
             }
         }
         // A sidebar may still be collapsing after a resize. Never mount its
         // view both at the edge and in the middle, even for one frame.
         match takeover_slide.map(|(side, _)| side).or(takeover) {
-            Some(ShellSide::Left) => left = 0.0,
+            // The separate lyrics overlay has its own view. In that case
+            // the old sidebar can finish fading with the rest of the grid.
+            Some(ShellSide::Left) if self.left_in_place => left = 0.0,
             Some(ShellSide::Right) => right = 0.0,
-            None => {}
+            _ => {}
         }
         // The centre and letter index follow the live edges. Panel targets
         // keep the original column count until the gesture commits.
@@ -1171,7 +1232,15 @@ impl Render for Shell {
         let target_rooms = SidebarRooms::new(self.left.target(), self.right.target(), scale);
         let left_width = rooms.left / scale;
         let right_width = rooms.right / scale;
-        self.width_hint.set(rooms.pending_center_width(&target_rooms));
+        // During automatic expansion the grid is fading away. Let it keep
+        // the columns that fit at the sidebar threshold instead of wrapping
+        // into the wider layout hidden behind the lyrics.
+        if takeover == Some(ShellSide::Left) && !self.left_in_place && left > 0.0 && self.has_overlay() {
+            let room = (width - 2.0 * sizes::GAP) * scale - rooms.total();
+            self.width_hint.set((CENTER_MIN * scale).round() - room.round());
+        } else {
+            self.width_hint.set(rooms.pending_center_width(&target_rooms));
+        }
         let slide = if reduce_motion { 0.0 } else { PANEL_SLIDE };
 
         if self.overlay_shown.done(now) && self.overlay_shown.target() == 0.0 {
@@ -1377,13 +1446,30 @@ impl Render for Shell {
 
         let overlay_shown = self.overlay_shown.value(now);
         let overlay = self.overlay.clone().filter(|_| lyrics_swipe.is_none() && overlay_shown > 0.0);
-        let switching = self.shared_cover.as_ref().is_some_and(|(screen, flight)| {
-            let active = overlay.as_ref() == Some(screen) && overlay_shown < 1.0;
-            flight.controls.set(active.then(|| CoverFlight::controls_at(overlay_shown).1));
-            flight.progress.set((active && flight.enabled(width, reduce_motion)).then_some(overlay_shown));
-            active
+        let controls = self.shared_cover.as_ref().and_then(|(screen, flight)| {
+            let controls = if let Some((view, offset, chrome)) = &lyrics_swipe {
+                (view.entity_id() == screen.entity_id()).then_some(ControlTransition {
+                    shown: *chrome,
+                    moving: *chrome > 0.0 && !reduce_motion,
+                    swipe_offset: Some(*offset),
+                })
+            } else {
+                (overlay.as_ref().is_some_and(|view| view.entity_id() == screen.entity_id()) && overlay_shown < 1.0)
+                    .then_some(ControlTransition { shown: overlay_shown, moving: !reduce_motion, swipe_offset: None })
+            };
+            flight.controls.set(controls);
+            flight.progress.set(
+                controls
+                    .filter(|t| t.swipe_offset.is_none() && flight.enabled(width, reduce_motion))
+                    .map(ControlTransition::travel),
+            );
+            controls
         });
-        let flying = self.shared_cover.as_ref().is_some_and(|(_, flight)| flight.progress.get().is_some());
+        let switching = controls.is_some();
+        let moving_buttons = controls.filter(|t| t.moving).and_then(|t| {
+            let (screen, _) = self.shared_cover.as_ref()?;
+            Some(screen.read(cx).moving_buttons(screen.clone(), viewport, palette, t.travel()))
+        });
         // Cached content would keep its old opacity and the small cover.
         let bottom = self.slots.bottom.clone();
         let bottom = if switching {
@@ -1398,8 +1484,10 @@ impl Render for Shell {
                 .bg(palette.glass_dense)
                 .border_1()
                 .border_color(palette.line)
-                .when(switching, |bar| bar.opacity(CoverFlight::controls_at(overlay_shown).0))
-                .children(self.bottom_underlay.as_ref().map(|build| build()))
+                .when_some(controls, |bar, fade| bar.opacity(fade.bar_opacity()))
+                .children(
+                    self.bottom_underlay.as_ref().filter(|_| !controls.is_some_and(|t| t.moving)).map(|build| build()),
+                )
                 .child(bottom)
                 .children(self.bottom_overlay.as_ref().map(|build| build())),
         );
@@ -1413,16 +1501,34 @@ impl Render for Shell {
             .line_height(px(theme::text::BODY.line))
             .child(self.backdrop.root_ground(now, palette.ground))
             .when(!obscured, |root| {
-                root.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .flex()
-                        .flex_col()
-                        .child(strip)
-                        .child(body.mb(px(self.action_height)))
-                        .child(bar),
-                )
+                let body = body.mb(px(self.action_height));
+                let base = div().absolute().inset_0().flex().flex_col();
+                let Some((lyrics, offset, _)) = lyrics_swipe else {
+                    let opacity = controls.map_or(1.0, ControlTransition::library_opacity);
+                    return root.child(base.child(strip.opacity(opacity)).child(body.opacity(opacity)).child(bar));
+                };
+                // Swipe only the content. A growing vertical clip would cut
+                // through the tabs and paint parts of both Play buttons.
+                let side = div()
+                    .absolute()
+                    .left(offset)
+                    .top_0()
+                    .w(viewport.width)
+                    .h(viewport.height)
+                    .child(self.backdrop.ground(now, palette.ground))
+                    .child(div().absolute().inset_0().child(lyrics));
+                root.child(base.pt(px(body_top)).pb(px(bar_height)).child(body))
+                    .child(div().absolute().inset_0().overflow_hidden().child(side))
+                    .child(
+                        strip
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .right_0()
+                            .opacity(controls.map_or(1.0, ControlTransition::bar_opacity)),
+                    )
+                    .child(bar.absolute().bottom_0().left_0().right_0())
+                    .child(div().absolute().inset_0().occlude())
             })
             .when_some(overlay, |root, overlay| {
                 root.child(
@@ -1434,38 +1540,15 @@ impl Render for Shell {
                             cover.child(self.backdrop.ground(now, palette.ground).opacity(overlay_shown))
                         })
                         .child(
-                            div().absolute().inset_0().opacity(if flying { 1.0 } else { overlay_shown }).child(overlay),
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .opacity(if switching { 1.0 } else { overlay_shown })
+                                .child(overlay),
                         ),
                 )
             })
-            .when_some(lyrics_swipe, |root, (lyrics, exposure, chrome)| {
-                // Keep the lyrics at their full-screen size and origin. Only the
-                // body is exposed here, so the shell still supplies the controls.
-                // In a regular window the lyrics' Back control extends below the title.
-                let back_bottom = if buttons { sizes::TITLE_BAR + 8.0 } else { 30.0 } + 28.0;
-                let top = snap(body_top.max(back_bottom) * (1.0 - chrome));
-                let bottom = snap(bar_height * (1.0 - chrome));
-                root.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .top(px(top))
-                        .bottom(px(bottom))
-                        .overflow_hidden()
-                        .child(
-                            div()
-                                .absolute()
-                                .left(px(-snap(width * (1.0 - exposure))))
-                                .top(px(-top))
-                                .w(viewport.width)
-                                .h(viewport.height)
-                                .child(self.backdrop.ground(now, palette.ground))
-                                .child(div().absolute().inset_0().child(lyrics)),
-                        )
-                        .child(div().absolute().inset_0().occlude()),
-                )
-            })
+            .children(moving_buttons)
             // Over the overlay too: the full-screen lyrics keep the window's buttons.
             .when(buttons, |root| {
                 root.child(div().absolute().top_0().right_0().child(window_buttons(
@@ -1495,9 +1578,21 @@ mod tests {
     fn overlay_never_paints_two_transport_rows() {
         for i in 0..=100 {
             let shown = i as f32 / 100.0;
-            let (bar, screen) = CoverFlight::controls_at(shown);
-            assert!(bar == 0.0 || screen == 0.0);
-            assert!((bar + screen * shown - (1.0 - 2.0 * shown).abs()).abs() < 0.00001);
+            for moving in [true, false] {
+                let fade = ControlTransition { shown, moving, swipe_offset: None };
+                let bar = fade.bar_opacity();
+                let screen = fade.screen_opacity();
+                assert!(bar == 0.0 || screen == 0.0);
+                assert!(fade.library_opacity() == 0.0 || fade.lyrics_opacity() == 0.0);
+                if moving {
+                    // Neither endpoint may run across an adjacent time label.
+                    assert!(bar == 0.0 || fade.travel() < 0.01);
+                    assert!(screen == 0.0 || fade.travel() > 0.99);
+                } else {
+                    // With reduced motion one stationary row must stay visible.
+                    assert!(bar * (1.0 - shown) + screen * shown >= 0.5);
+                }
+            }
         }
     }
 

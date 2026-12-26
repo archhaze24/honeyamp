@@ -229,8 +229,8 @@ The block stays marked after each move.
 | `v` | `lyrics-visual next` | Cycle through full-screen lyrics visuals, including off |
 | `j`, `k` | `seek-line next`, `seek-line previous` | In full-screen lyrics, scroll plain text down or up. Once the lyrics follow the music, these keys seek like `)` and `(` |
 | `<PageDown>`, `<PageUp>`, `<C-d>`, `<C-u>` | `page`, `half-page` | In full-screen lyrics, scroll a page or half a page without seeking, even with synced lyrics |
-| `K` | `move up` | Over the whole window: up to the links of the track, where they show |
-| `<Esc>` | `focus grid`, `close` | Back to the grid; out of full screen |
+| `K` | `move up` | In full-screen lyrics, focus the track links if visible |
+| `<Esc>` | `focus grid`, `close` | Leave the links, close full-screen lyrics or return from the panel to the grid, one step at a time |
 
 Moving into the left panel (`<C-h>`, Tab) puts no cursor on the lyrics: they go on following the song. The first
 arrow key or `h` `j` `k` `l` shows the cursor on the line sung now, and the lyrics stay with it until the panel loses the keyboard.
@@ -240,11 +240,13 @@ title, artists, album and year) and then the buttons of your [`[[links]]`](confi
 through all of them, up and down between the rows as they are on screen (the links of the track, then each row of
 buttons, which wrap when the panel is narrow), and Enter follows a link or opens the button's page.
 
-In full screen, the cursor skips lyric lines. In a narrow window, and for a track without lyrics, the artists,
-the album and its year are links there, with the buttons under them: `K` or the arrow up takes the cursor to the
-lowest row of them, `h`, `l` or the arrows left and right to the first link. Then `h` `l` (or Tab, Shift+Tab) walk
-them, `j` `k` go between their rows (`j` below the last row back to the lyrics), Enter follows the link or opens the
-page, and Esc takes the cursor back to the lyrics; another Esc leaves the full screen.
+Full-screen lyrics show links to the artists, album and year in narrow windows and on tracks without lyrics.
+You can also add [link buttons](configuration.md#links). Press `K` or ↑ for the bottom row, or ← or → for the first link.
+Once a link has focus, use `h` and `l` or Shift+Tab and Tab to move between links.
+Press `j` and `k` to change rows. Enter opens a link.
+
+Esc leaves the links. Press Esc again to close full-screen lyrics, or press `f` to close them in one step.
+If this reveals the queue, Enter plays the highlighted track.
 
 ## Context menus
 

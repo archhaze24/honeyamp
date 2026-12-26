@@ -8,7 +8,7 @@ use super::PlayerBarEvent;
 use crate::{
     icon::{Icon, icon},
     lyrics_visual::{Bands, MusicLight},
-    motion::{Clock, Easing, Motion, Time, Tween},
+    motion::{Clock, Easing, Motion, Time, Tween, lerp},
     power, spectrum, theme,
     tint::{Palette, mix},
 };
@@ -39,11 +39,64 @@ impl TransportAvailability {
 type Handler = Rc<dyn Fn(PlayerBarEvent, &mut Window, &mut App)>;
 
 #[derive(IntoElement)]
-pub(super) struct Compact {
+pub(crate) struct Compact {
     pub playing: bool,
     pub available: TransportAvailability,
     pub palette: Palette,
     pub on_event: Handler,
+    pub layout: RowLayout,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RowLayout {
+    amount: f32,
+    skip: f32,
+}
+
+impl RowLayout {
+    pub const COMPACT: Self = Self { amount: 1.0, skip: 40.0 };
+    const BAR: Self = Self { amount: 0.0, skip: 40.0 };
+    pub const BAR_PLAY: f32 = 54.0;
+    const ROW_PLAY: f32 = 44.0;
+
+    pub fn width(self) -> f32 {
+        self.skip * 2.0 + self.play()
+    }
+
+    fn play(self) -> f32 {
+        lerp(Self::BAR_PLAY, Self::ROW_PLAY, self.amount)
+    }
+
+    fn moving(width: f32, amount: f32) -> Self {
+        let start = ((width - Self::BAR_PLAY) / 2.0).clamp(0.0, 40.0);
+        Self { amount, skip: lerp(start, Self::COMPACT.skip, amount) }
+    }
+}
+
+impl Compact {
+    /// The bar lays out before this layer, so a resize during the transition
+    /// uses the new button positions in the same frame.
+    pub fn moving(
+        mut self,
+        origin: Rc<Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+        target: gpui::Point<gpui::Pixels>,
+        amount: f32,
+    ) -> impl IntoElement {
+        crate::sized::sized(move |bounds, _, _| {
+            let at = if let Some(bar) = origin.get() {
+                let from = bar.center() - bounds.origin;
+                self.layout = RowLayout::moving(f32::from(bar.size.width), amount);
+                from + (target - from) * amount
+            } else {
+                target
+            };
+            let left = at.x - px(self.layout.width() / 2.0);
+            let top = at.y - px(self.layout.play() / 2.0);
+            div().size_full().child(div().absolute().left(left).top(top).child(self)).into_any_element()
+        })
+        .absolute()
+        .inset_0()
+    }
 }
 
 impl RenderOnce for Compact {
@@ -51,18 +104,26 @@ impl RenderOnce for Compact {
         let mut control = |id, glyph, event| {
             let on_event = self.on_event.clone();
             let enabled = self.available.allows(glyph);
-            button(id, glyph, None, enabled, &self.palette, window, cx)
+            button(id, glyph, Style::Row(self.layout), enabled, &self.palette, window, cx)
                 .when(enabled, |button| button.on_click(move |_, window, cx| on_event(event, window, cx)))
         };
         let toggle = if self.playing { Icon::Pause } else { Icon::Play };
+        let room = self.layout.skip;
+        let opacity = ((room - 32.0) / 8.0).clamp(0.0, 1.0);
+        let slot = || div().flex().flex_none().w(px(room)).opacity(opacity);
         div()
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(10.0))
-            .child(control("row-previous", Icon::Previous, PlayerBarEvent::Previous))
+            .child(slot().when(opacity > 0.0, |row| {
+                row.child(control("row-previous", Icon::Previous, PlayerBarEvent::Previous))
+            }))
             .child(control("row-play-pause", toggle, PlayerBarEvent::PlayPause))
-            .child(control("row-next", Icon::Next, PlayerBarEvent::Next))
+            .child(
+                slot()
+                    .justify_end()
+                    .when(opacity > 0.0, |row| row.child(control("row-next", Icon::Next, PlayerBarEvent::Next))),
+            )
     }
 }
 
@@ -212,10 +273,15 @@ impl PlayGlow {
     }
 }
 
+pub(super) enum Style<'a> {
+    Bar(&'a Rc<PlayGlow>),
+    Row(RowLayout),
+}
+
 pub(super) fn button(
     id: &'static str,
     glyph: Icon,
-    glow: Option<&Rc<PlayGlow>>,
+    style: Style<'_>,
     enabled: bool,
     palette: &Palette,
     window: &mut Window,
@@ -236,15 +302,18 @@ pub(super) fn button(
         crate::debug::animate(window, cx, "transport");
     }
     let play = matches!(glyph, Icon::Play | Icon::Pause);
-    let compact = glow.is_none();
+    let (glow, layout) = match style {
+        Style::Bar(glow) => (Some(glow), RowLayout::BAR),
+        Style::Row(layout) => (None, layout),
+    };
     let active = feedback.enabled.value(now);
     let pressed = feedback.press.value(now);
     let hover = feedback.hover.value(now).max(pressed);
-    let (side, size, mut ink) = match (play, compact) {
-        (true, false) => (54.0, 20.0, palette.ink),
-        (true, true) => (44.0, 18.0, palette.ink),
-        (false, false) => (32.0, 19.0, palette.text),
-        (false, true) => (30.0, 18.0, palette.text_2),
+    let t = layout.amount;
+    let (side, size, mut ink) = if play {
+        (layout.play(), lerp(20.0, 18.0, t), palette.ink)
+    } else {
+        (lerp(32.0, 30.0, t), lerp(19.0, 18.0, t), mix(palette.text, palette.text_2, t))
     };
     // Fade the disc independently so the dark play symbol stays legible.
     let mut background = if play { mix(palette.text, palette.white(0.88), hover) } else { palette.white(0.09 * hover) };
@@ -297,6 +366,18 @@ pub(super) fn button(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_buttons_match_both_layouts_including_a_hidden_skip_pair() {
+        for room in [0.0, 12.0, 32.0, 37.0, 40.0] {
+            let width = 54.0 + 2.0 * room;
+            assert_eq!(RowLayout::moving(width, 0.0).width(), width);
+            assert_eq!(RowLayout::moving(width, 1.0), RowLayout::COMPACT);
+            let mid = RowLayout::moving(width, 0.5);
+            assert_eq!(mid.play(), 49.0);
+            assert_eq!(mid.width(), (width + 124.0) * 0.5);
+        }
+    }
 
     #[test]
     fn play_glow_swells_gradually_and_falls_more_slowly_at_any_frame_rate() {

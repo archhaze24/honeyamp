@@ -186,9 +186,9 @@ impl KeySequencer {
         !self.pending.is_empty() || self.count.is_some()
     }
 
-    /// A count alone still allows playlist and selection edits. Once a binding
+    /// A count alone still allows a key local to the view. Once a binding
     /// has started, its next key belongs to that binding.
-    pub(crate) fn allows_local_edit(&self, context: Context) -> bool {
+    pub(crate) fn allows_local_key(&self, context: Context) -> bool {
         self.context != Some(context) || self.pending.is_empty()
     }
 
@@ -519,7 +519,7 @@ fn named_key(name: &str) -> Option<Key> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use honeyamp_core::command::{Area, Direction, Vertical};
+    use honeyamp_core::command::{Area, Direction, Panel, Vertical};
     use honeyamp_core::config::Config;
     use honeyamp_core::keys::KeyTokens;
 
@@ -636,11 +636,11 @@ mod tests {
             for shortcut in ["r", "<C-z>", "<D-z>"] {
                 let mut keys = KeySequencer::new();
                 assert_eq!(keys.feed(&map, context, stroke("2"), None), Step::Pending);
-                assert!(keys.allows_local_edit(context));
+                assert!(keys.allows_local_key(context));
                 keys.reset();
                 assert_eq!(type_keys(&mut keys, &map, context, "j"), [once(Command::Move(Direction::Down))]);
                 type_keys(&mut keys, &map, context, "2q");
-                assert!(!keys.allows_local_edit(context));
+                assert!(!keys.allows_local_key(context));
                 assert_eq!(
                     type_keys(&mut keys, &map, context, shortcut),
                     [Resolved { command: Command::Top, count: 2, count_specified: true }]
@@ -723,6 +723,20 @@ mod tests {
         assert_eq!(type_keys(&mut keys, &keymap, Context::Grid, "1"), vec![once(Command::Focus(Area::Queue))]);
         // Text input takes digits as text.
         assert_eq!(keys.feed(&keymap, Context::CommandLine, stroke("5"), None), Step::Unhandled);
+    }
+
+    #[test]
+    fn track_links_leave_the_second_key_of_panel_shortcuts_alone() {
+        let context = Context::LyricsFullscreen;
+        for (leader, keymap) in [(",", Keymap::default()), (";", keymap_with("[keymap]\nleader = \";\"\n"))] {
+            let mut keys = KeySequencer::new();
+            for (key, panel) in [("l", Panel::Right), ("h", Panel::Left)] {
+                assert!(keys.allows_local_key(context));
+                assert_eq!(keys.feed(&keymap, context, stroke(leader), None), Step::Pending);
+                assert!(!keys.allows_local_key(context));
+                assert_eq!(type_keys(&mut keys, &keymap, context, key), [once(Command::TogglePanel(panel))]);
+            }
+        }
     }
 
     #[test]

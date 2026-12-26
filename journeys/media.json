@@ -126,10 +126,10 @@
     "size": [474, 296]
   },
   "focus-full-back.gif": {
-    "caption": "Full screen lyrics close in a narrow window",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "5f1c198115a8606d6e88c16f73845fd030d91d50bbc0b5dc800ea148ebdb01b3",
-    "size": [414, 460]
+    "caption": "Esc closes full-screen lyrics in a narrow window",
+    "revision": "6f0b8debc536db6b7e2c5f20df0e6e256274c999",
+    "sha256": "6eb40994e7a9ff775a202bfa261f40f41900f885c9d1f22464f9453a09a3a142",
+    "size": [580, 720]
   },
   "focus-full-bars.gif": {
     "caption": "The spectrum below the cover stops on pause",
@@ -227,6 +227,12 @@
     "sha256": "140b64ab4eaf47ec28c93ea2059bb3a3da3014cfa3b4bab458e1379e518a4210",
     "size": [410, 316]
   },
+  "focus-full-queue.gif": {
+    "caption": "Esc reveals the queue and Enter plays the highlighted track",
+    "revision": "6f0b8debc536db6b7e2c5f20df0e6e256274c999",
+    "sha256": "9ef84bc32bb2b71c789d3cc5eee8cc24c18b9bd96fe4e4e7e48dc88bad12a545",
+    "size": [580, 720]
+  },
   "focus-full-seek.gif": {
     "caption": "Selecting lines seeks forward and back",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -234,16 +240,16 @@
     "size": [395, 380]
   },
   "focus-full-upnext.gif": {
-    "caption": "Up Next updates on the right when the song changes",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "a9658705aa166f2c840bb76d2026b04402169166cbccba2ebe0dafa9fb44e0a9",
-    "size": [242, 464]
+    "caption": "Up next scrolls through two skips and a return to the previous track",
+    "revision": "6f0b8debc536db6b7e2c5f20df0e6e256274c999",
+    "sha256": "c599936033c2f528e8da570b7b878555ebf1cbb3d89319300e98dce929d0b37a",
+    "size": [350, 564]
   },
   "focus-full-wide.gif": {
-    "caption": "The grid replaces full screen lyrics and Up Next in a wide window",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "6d2dd29ff162f6a0ca0f053a282fdeb125cde715031ac27febc6f4e4a57db77d",
-    "size": [622, 340]
+    "caption": "Esc returns from full-screen lyrics and Up next to the album grid",
+    "revision": "6f0b8debc536db6b7e2c5f20df0e6e256274c999",
+    "sha256": "b36102f33e18d0c3510bf64fb9a5d48f0e869ce0c201928f53e37a16b7d66f19",
+    "size": [1600, 820]
   },
   "focus-lyric-art.gif": {
     "caption": "The cover changes between albums",
@@ -294,10 +300,10 @@
     "size": [284, 290]
   },
   "focus-lyric-full.gif": {
-    "caption": "Clicking the cover opens lyrics in full screen",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "d57334312ccdaa9e9e37c7b8c1d0539d7d17db245e6168c61d50527acfa04ed2",
-    "size": [576, 360]
+    "caption": "Clicking the cover moves the playback controls into full-screen lyrics",
+    "revision": "6f0b8debc536db6b7e2c5f20df0e6e256274c999",
+    "sha256": "58f49cc6930ed9cbdb4ccf5929cdeea4899373b3212d298277ccf96a1c263346",
+    "size": [1120, 720]
   },
   "focus-lyric-hover.gif": {
     "caption": "A line brightens on hover and dims as the pointer leaves",
@@ -1751,10 +1757,10 @@
     "size": [420, 396]
   },
   "window-expand.gif": {
-    "caption": "The layout changes as the window widens and narrows",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "0199847a9002eafbe750d7ced4bd334c9706876d324f12d96f8bbaae99daadc9",
-    "size": [590, 350]
+    "caption": "The lyrics fill the narrow window and return to the left panel as the window widens",
+    "revision": "6f0b8debc536db6b7e2c5f20df0e6e256274c999",
+    "sha256": "0cc55525256014d145c8a2b73546de8377fa71a3e96904eea94a02d182c0e4eb",
+    "size": [812, 720]
   },
   "window-focus.gif": {
     "caption": "Tab moves focus between panels and back",
@@ -1775,10 +1781,10 @@
     "size": [486, 372]
   },
   "window-narrow.gif": {
-    "caption": "The queue and lyrics appear in a narrow window",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "36c8b0abf98e2fe5583d05e2a8984a320e1fc2723530e8b751e2cb757776a625",
-    "size": [458, 454]
+    "caption": "The queue and lyrics each cover the grid until Esc closes the panel",
+    "revision": "6f0b8debc536db6b7e2c5f20df0e6e256274c999",
+    "sha256": "854411e91271104c27f491886ec30bdbfd26cb0c7b535c2b79374f6e6ac9daeb",
+    "size": [580, 720]
   },
   "window-panel.gif": {
     "caption": "The left panel hides and reopens",
@@ -1797,6 +1803,12 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "9c56f032f69ca190e4e81e9fc36fb1756940c1692fa30ab94f1161162d42ac21",
     "size": [645, 414]
+  },
+  "window-swipe.gif": {
+    "caption": "Reversing the first swipe keeps the grid visible. Two more swipes open and close the lyrics",
+    "revision": "6f0b8debc536db6b7e2c5f20df0e6e256274c999",
+    "sha256": "648ea56ff1873a9e0fe41253f193b73681dd4d06572919b75f246018c473af8b",
+    "size": [580, 720]
   },
   "window-tab.gif": {
     "caption": "Tab and Shift+Tab move between the grid, queue and lyrics",

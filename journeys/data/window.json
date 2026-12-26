@@ -99,8 +99,8 @@
       "title": "Panels in narrow windows",
       "trigger": "The user opens the queue or lyrics in a narrow window.",
       "state": "Narrow window.",
-      "response": "The panel covers the grid and takes focus. Esc clears marks first, then returns to the grid.",
-      "check": "Search and tab changes also bring the grid back.",
+      "response": "The panel takes the keyboard. Esc clears marks or leaves track links first, then closes the panel.",
+      "check": "If closing the lyrics reveals the queue, Enter plays the highlighted track. Search and library tab changes restore the grid.",
       "keys": "Esc",
       "commands": [
         "close",
@@ -108,23 +108,27 @@
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
       "see": [
-        "queue"
+        "queue",
+        "lyrics"
       ],
       "clips": [
         "window-narrow.gif",
         "replay-pointer-resize.gif",
-        "replay-pointer-resize-reduced.gif"
-      ]
+        "replay-pointer-resize-reduced.gif",
+        "focus-full-queue.gif",
+        "window-swipe.gif"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L817"
     },
     {
       "id": "W05",
       "box": [-1920, 540, 452, 358],
       "color": "4",
       "title": "Switch layouts",
-      "trigger": "The user resizes the window with the left panel open.",
+      "trigger": "The user narrows the window until the left panel no longer fits.",
       "state": "Wide window with music and the left panel open.",
-      "response": "Lyrics fill the screen. The old controls fade out before the new ones appear.",
-      "check": "Widening the window restores keyboard focus to the previous pane.",
+      "response": "Lyrics fill the window. The playback buttons move to their new position or fade in place with reduced motion.",
+      "check": "Widening the window returns the keyboard to the previous pane. Changing direction keeps one Play button visible.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
       "see": [
         "lyrics"
@@ -134,7 +138,8 @@
         "replay-pointer-resize.gif",
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L868"
     },
     {
       "id": "W06",
@@ -433,7 +438,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3042",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3026",
       "see": [
         "yandex"
       ],

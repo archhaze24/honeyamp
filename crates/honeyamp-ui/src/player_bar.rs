@@ -9,6 +9,7 @@ mod modes;
 mod transport;
 pub use modes::{RepeatMode, ShuffleMode};
 pub use transport::TransportAvailability;
+pub(crate) use transport::{Compact, RowLayout};
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
@@ -867,11 +868,10 @@ impl PlayerBar {
         // ---- transport and seek bar --------------------------------------------
         let control = |id, glyph, event, window: &mut Window, cx: &mut Context<Self>| {
             let enabled = self.available.allows(glyph);
-            transport::button(id, glyph, Some(&self.play_glow), enabled, &palette, window, cx)
+            transport::button(id, glyph, transport::Style::Bar(&self.play_glow), enabled, &palette, window, cx)
                 .when(enabled, |button| button.on_click(cx.listener(move |_, _, _, cx| cx.emit(event))))
         };
         let glyph = if self.playing { Icon::Pause } else { Icon::Play };
-        let play = control("play-pause", glyph, PlayerBarEvent::PlayPause, window, cx);
         let skip = |id, glyph, event, window: &mut Window, cx: &mut Context<Self>| {
             div()
                 .w(px(skip_room))
@@ -880,14 +880,20 @@ impl PlayerBar {
                 .opacity(skip_alpha)
                 .when(skip_alpha > 0.0, |slot| slot.child(control(id, glyph, event, window, cx)))
         };
-        let transport = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .mr(px(8.0))
-            .child(skip("previous", Icon::Previous, PlayerBarEvent::Previous, window, cx))
-            .child(play)
-            .child(skip("next", Icon::Next, PlayerBarEvent::Next, window, cx).justify_end());
+        let transport = div().flex().flex_none().items_center().mr(px(8.0));
+        let transport = if self.flight.controls.get().is_some_and(|t| t.moving) {
+            let origin = self.flight.transport.clone();
+            transport
+                .w(px(2.0 * skip_room + RowLayout::BAR_PLAY))
+                .h(px(RowLayout::BAR_PLAY))
+                .relative()
+                .child(canvas(move |bounds, _, _| origin.set(Some(bounds)), |_, (), _, _| {}).absolute().inset_0())
+        } else {
+            transport
+                .child(skip("previous", Icon::Previous, PlayerBarEvent::Previous, window, cx))
+                .child(control("play-pause", glyph, PlayerBarEvent::PlayPause, window, cx))
+                .child(skip("next", Icon::Next, PlayerBarEvent::Next, window, cx).justify_end())
+        };
         let task_width = 44.0 + (CHIP_WIDTH - 44.0) * span(width, 840.0, 1000.0);
         let reserved = task_room * (task_width + 4.0 + (AUX_GAP - 4.0) * span(width, 760.0, 960.0));
         let waveform = div()
@@ -1153,7 +1159,8 @@ pub fn transport_row(
     window: &mut Window,
     cx: &App,
 ) -> impl IntoElement {
-    transport::Compact {
+    Compact {
+        layout: RowLayout::COMPACT,
         playing,
         available,
         palette: crate::controls::palette(window, cx),

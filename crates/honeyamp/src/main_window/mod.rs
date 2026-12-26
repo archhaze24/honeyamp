@@ -238,8 +238,7 @@ pub struct MainWindow {
     /// Whether the full-screen lyrics lie over the window (or are fading in): asked for,
     /// or standing for the left panel in a narrow window.
     screen_shown: bool,
-    /// The area that had the keyboard before a narrowing window turned the left panel
-    /// into the full-screen lyrics, to give it back when it widens again.
+    /// Return to the previous pane after a resize or the grid after explicit dismissal.
     screen_return: Option<Area>,
     /// The width of the window, in logical pixels.
     width: f32,
@@ -752,9 +751,6 @@ impl MainWindow {
         self.settings.is_some() || self.welcome.is_some() || self.playlists.dialog.is_some()
     }
 
-    /// Gives the keyboard back to what the window shows, when what had it is no longer
-    /// drawn: the area that had it if it is still on screen, else the panel shown in
-    /// place of the grid, else the grid.
     pub(crate) fn panel_available(&self) -> bool {
         !self.dialog_open() && self.search.is_none() && !self.command_open && !self.about && !self.confirming()
     }
@@ -773,22 +769,30 @@ impl MainWindow {
             window.focus(&self.screen.read(cx).focus_handle(cx), cx);
             return;
         }
+        self.restore_panel_focus(self.focused_area, window, cx);
+        self.sync_focus(window, cx);
+    }
+
+    fn restore_panel_focus(&mut self, last: Area, window: &mut Window, cx: &mut Context<Self>) {
         let shell = self.shell.read(cx);
         let shown = PanelsShown {
-            takeover: shell.takeover().map(|side| match side {
-                ShellSide::Left => Panel::Left,
-                ShellSide::Right => Panel::Right,
-            }),
+            takeover: self.panel_in_place(cx),
             left: shell.left_visible(),
             right: shell.right_visible(),
             left_content: !self.lyrics.read(cx).is_empty() || self.now_playing.read(cx).has_links(cx),
         };
-        match focus_home(self.focused_area, shown) {
-            Area::Queue => window.focus(&self.queue.read(cx).focus_handle(cx), cx),
+        match focus_home(last, shown) {
+            Area::Queue => self.focus_queue(window, cx),
             Area::Lyrics => self.focus_left(window, cx),
             Area::Grid => self.focus_grid(window, cx),
         }
-        self.sync_focus(window, cx);
+    }
+
+    fn focus_queue(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.queue.read(cx).focus_handle(cx), cx);
+        if self.queue.read(cx).cursor().is_none() {
+            self.show_cursor(Area::Queue, cx);
+        }
     }
 
     /// A side panel was shown or hidden, by its key or with the mouse: one shown in
@@ -804,21 +808,27 @@ impl MainWindow {
             dispatch::post(Action::Command(command), Origin::Window, cx);
             return;
         }
-        // The left panel in place of the grid is the full-screen lyrics, which take the
-        // keyboard as they come and give it back as they go.
+        self.panel_toggled(window, cx);
+        self.update_panel_swipe_zones(window, cx);
+    }
+
+    // Keyboard toggles need the new target before the next key, even if the
+    // shell has yet to emit its event. A panel behind the lyrics must wait.
+    fn panel_toggled(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_screen(window, cx);
+        if self.screen_shown || !self.panel_available() {
+            return;
+        }
         let area = self.area(window, cx);
-        let takeover = self.shell.read(cx).takeover();
-        match event {
-            ShellEvent::RightToggled(true) if takeover == Some(ShellSide::Right) && area != Area::Queue => {
-                window.focus(&self.queue.read(cx).focus_handle(cx), cx);
+        let shell = self.shell.read(cx);
+        if shell.takeover() == Some(ShellSide::Right) {
+            if area != Area::Queue {
+                self.focus_queue(window, cx);
             }
-            ShellEvent::LeftToggled(false) if area == Area::Lyrics => self.focus_grid(window, cx),
-            ShellEvent::RightToggled(false) if area == Area::Queue => self.focus_grid(window, cx),
-            _ => {}
+        } else if (area == Area::Lyrics && !shell.left_visible()) || (area == Area::Queue && !shell.right_visible()) {
+            self.focus_grid(window, cx);
         }
         self.sync_focus(window, cx);
-        self.update_panel_swipe_zones(window, cx);
     }
 
     /// The side panel shown in place of the grid, if one is.
@@ -885,9 +895,8 @@ impl MainWindow {
 
     /// Lays the full-screen lyrics over the window or takes them away, as what asks for
     /// them now says: `f`, or the left panel in place of the grid. Coming, they take
-    /// the keyboard; going, they give it to the left panel if it came back beside the
-    /// grid (to the area that had it before, if a narrowing window showed them), else
-    /// to the grid.
+    /// the keyboard. On dismissal the visible panel or grid needs it immediately,
+    /// even while the screen fades out.
     fn sync_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wanted = self.lyrics_fullscreen || self.left_in_place(cx);
         if wanted == self.screen_shown {
@@ -917,14 +926,7 @@ impl MainWindow {
                 self.palette_return = None;
             }
             if screen_focus.contains_focused(window, cx) || window.focused(cx).is_none() {
-                match back {
-                    _ if !self.shell.read(cx).left_visible() => self.focus_grid(window, cx),
-                    Some(Area::Grid) => self.focus_grid(window, cx),
-                    Some(Area::Queue) if self.shell.read(cx).right_visible() => {
-                        window.focus(&self.queue.read(cx).focus_handle(cx), cx)
-                    }
-                    _ => self.focus_left(window, cx),
-                }
+                self.restore_panel_focus(back.unwrap_or(Area::Lyrics), window, cx);
             }
         }
         self.sync_focus(window, cx);
@@ -944,17 +946,14 @@ impl MainWindow {
         });
     }
 
-    /// Takes the full-screen lyrics away, whatever showed them (`f`, the left panel in
-    /// place of the grid), and gives the grid the keyboard.
+    /// Explicit dismissal returns to the grid unless the queue covers it.
     fn close_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.lyrics_fullscreen = false;
-        self.screen_return = None;
+        self.screen_return = Some(Area::Grid);
         if self.left_in_place(cx) {
             self.shell.update(cx, |shell, cx| shell.end_takeover(cx));
         }
         self.sync_screen(window, cx);
-        self.focus_grid(window, cx);
-        self.sync_focus(window, cx);
     }
 
     /// `move` on the full-screen lyrics, which have no cursor: in a narrow window it
@@ -1593,24 +1592,8 @@ impl MainWindow {
                     Panel::Left => ShellSide::Left,
                     Panel::Right => ShellSide::Right,
                 };
-                let (takeover, left, right) = self.shell.update(cx, |shell, cx| {
-                    shell.toggle(side, cx);
-                    (shell.takeover(), shell.left_visible(), shell.right_visible())
-                });
-                // The left panel in place of the grid is the full-screen lyrics.
-                self.sync_screen(window, cx);
-                let area = self.area(window, cx);
-                match takeover {
-                    // A panel in place of the grid takes the keyboard with it.
-                    Some(ShellSide::Right) => window.focus(&self.queue.read(cx).focus_handle(cx), cx),
-                    Some(ShellSide::Left) => {}
-                    // The keyboard does not stay in a panel that went away.
-                    None if (area == Area::Lyrics && !left) || (area == Area::Queue && !right) => {
-                        self.focus_grid(window, cx)
-                    }
-                    None => {}
-                }
-                self.sync_focus(window, cx);
+                self.shell.update(cx, |shell, cx| shell.toggle(side, cx));
+                self.panel_toggled(window, cx);
             }
             // The same screen whatever showed it: `f` takes it away.
             Command::ToggleLyricsFullscreen => self.set_lyrics_fullscreen(!self.screen_shown, window, cx)?,
@@ -2643,7 +2626,7 @@ impl MainWindow {
             return;
         }
         if matches!(context, KeyContext::Grid | KeyContext::Album)
-            && self.keys.sequence.allows_local_edit(context)
+            && self.keys.sequence.allows_local_key(context)
             && !self.screen_shown
             && self.browse_screen() != BrowseScreen::Source
         {
@@ -2674,8 +2657,9 @@ impl MainWindow {
                 return;
             }
         }
-        // The links of the header of the full-screen lyrics take the keys that walk them.
+        // A link may take h or l on its own, but not after the leader key.
         if context == KeyContext::LyricsFullscreen
+            && self.keys.sequence.allows_local_key(context)
             && !self.about
             && self.screen.read(cx).links_active()
             && self.header_key(stroke, cx)
@@ -4127,18 +4111,14 @@ struct PanelsShown {
     left_content: bool,
 }
 
-/// Where the keyboard goes when what had it is no longer drawn, given the area that
-/// had it last: that area if it is still on screen, else the panel shown in place of
-/// the grid, else the grid.
+/// A panel covering the grid takes precedence over the last focused area.
 fn focus_home(last: Area, shown: PanelsShown) -> Area {
-    let left = (shown.left || shown.takeover == Some(Panel::Left)) && shown.left_content;
-    let right = shown.right || shown.takeover == Some(Panel::Right);
-    match (last, shown.takeover) {
-        (Area::Lyrics, _) if left => Area::Lyrics,
-        (Area::Queue, _) if right => Area::Queue,
-        (_, Some(Panel::Left)) => Area::Lyrics,
-        (_, Some(Panel::Right)) => Area::Queue,
-        (_, None) => Area::Grid,
+    match shown.takeover {
+        Some(Panel::Left) => Area::Lyrics,
+        Some(Panel::Right) => Area::Queue,
+        None if last == Area::Lyrics && shown.left && shown.left_content => Area::Lyrics,
+        None if last == Area::Queue && shown.right => Area::Queue,
+        None => Area::Grid,
     }
 }
 
@@ -4313,6 +4293,10 @@ mod tests {
         assert_eq!(focus_home(Area::Lyrics, PanelsShown { left_content: false, ..both }), Area::Grid);
         // The queue in place of the grid takes the keys of a left panel that went.
         assert_eq!(focus_home(Area::Lyrics, queue_in_place), Area::Queue);
+        // A toggle behind full screen lyrics can leave a sidebar mid-transition.
+        assert_eq!(focus_home(Area::Lyrics, PanelsShown { takeover: Some(Panel::Right), ..both }), Area::Queue);
+        assert_eq!(focus_home(Area::Queue, PanelsShown { takeover: Some(Panel::Left), ..both }), Area::Lyrics);
+        assert_eq!(focus_home(Area::Grid, both), Area::Grid);
     }
 
     fn place(view: &str) -> Place {

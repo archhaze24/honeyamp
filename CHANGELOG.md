@@ -83,7 +83,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - With network access and LRCLIB enabled, honeyamp looks up the current track and the next local track even if you have synced lyrics. For streams it checks only the current track. Use `:lyrics-source local` to stop automatic lookups for the current track and keep its own lyrics or hide online lyrics for a stream. Honeyamp remembers this choice after restart.
 - Tab and Shift+Tab move keyboard focus between the grid, queue and lyrics. The active sidebar has a brighter border.
 - In full-screen lyrics, pressing `b` fades the spectrum in or out. In a narrow window the track details slide to make room.
-- The cover in the player bar highlights on hover. Click it to open or close full-screen lyrics.
+- The cover in the player bar highlights on hover. Click it to open or close full-screen lyrics. The playback buttons move with the cover, and **Up next** keeps the next tracks in view as you skip.
 - The glow around Play/Pause and the About logo builds gradually when playback starts or the card opens. It brightens and expands when the music gets louder, then fades slowly. The time labels on either side of the waveform have translucent backgrounds tinted by the cover.
 - Editing or closing a `:dig` query stops the previous album search and skips any remaining cover loads.
 - In context menus and the **More** tab list, the highlight slides between nearby items. Home and End select the first and last available items.
@@ -111,6 +111,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- In a narrow window, closing full-screen lyrics over the queue lets you play the highlighted track with Enter right away.
 - An artist filter now finds guest appearances and keeps names with spaces and quotes intact. A library rescan keeps the latest filter.
 - After you click a letter in the album index, Enter opens the selected album even if you were browsing tracks in another one.
 - Trying [`honeyamp --demo`](docs/cli.md) no longer upgrades your library database or changes your saved settings.
