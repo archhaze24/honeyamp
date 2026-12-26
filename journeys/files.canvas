@@ -94,7 +94,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Album art\n\nThe user places `cover.jpg` in the album folder or embeds an image in a tag.\n\n**Response** After the scan the cover changes on the tile and in the panel. The player prefers `cover.jpg` over embedded art.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-art.gif) · [[files#D05|D05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files)"
+      "text": "### Album art\n\nThe user adds or replaces `cover.jpg` in the album folder.\n\n**Response** After a scan the tile and the open album show the new cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e5f09ed0268e577fde7bb4fe955ba1286dd99f15/clips/grid-art.gif) · [[files#D05|D05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files)"
     },
     {
       "id": "D06",
@@ -104,7 +104,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Tag warnings\n\n`! · ,R`\n\nThe user presses `!`, fixes tags in an external editor and types `,R`.\n\n**Response** The player shows a warning card, then refreshes the grid after the rescan.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-warning.gif) · [[files#D06|D06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings)"
+      "text": "### Tag warnings\n\n`! · ,R`\n\nThe user presses `!`, fixes tags in an external editor and types `,R`.\n\n**Response** The card fades out when the last warning clears. A track still on the album stays selected.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e5f09ed0268e577fde7bb4fe955ba1286dd99f15/clips/grid-warning.gif) · [[files#D06|D06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings)"
     },
     {
       "id": "D07",

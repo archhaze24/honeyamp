@@ -1117,7 +1117,7 @@ impl MainWindow {
             && !self.screen_shown
             && grid_cursor_action(&command)
             && (marking
-                || matches!(command, Command::ContextMenu | Command::Open | Command::Activate)
+                || matches!(command, Command::ContextMenu | Command::Open | Command::Activate | Command::GotoCursor(_))
                 || self.grid.read(cx).visual_count().is_none())
             && self.grid.update(cx, |grid, cx| grid.reveal_hidden_cursor(cx))
         {
@@ -1360,10 +1360,7 @@ impl MainWindow {
                     return Ok(None);
                 }
                 match area {
-                    Area::Grid if in_tracks => self.grid.update(cx, |grid, cx| {
-                        let lines = grid.half_track_page() * pages * sign;
-                        grid.move_track(lines, cx);
-                    }),
+                    Area::Grid if in_tracks => self.grid.update(cx, |grid, cx| grid.page_tracks(pages * sign, cx)),
                     Area::Grid => match (pages, direction) {
                         (2, Vertical::Down) => self.grid_action(&album_grid::PageDown, window, cx),
                         (2, Vertical::Up) => self.grid_action(&album_grid::PageUp, window, cx),
@@ -2091,9 +2088,7 @@ impl MainWindow {
                     Command::Page(direction) | Command::HalfPage(direction) if context == KeyContext::Album => {
                         let pages = if matches!(command, Command::Page(_)) { 2 } else { 1 };
                         let sign = if *direction == Vertical::Down { 1 } else { -1 };
-                        self.grid.update(cx, |grid, cx| {
-                            grid.move_track(grid.half_track_page() * pages * sign * count as isize, cx);
-                        });
+                        self.grid.update(cx, |grid, cx| grid.page_tracks(pages * sign * count as isize, cx));
                     }
                     _ => return None,
                 }
@@ -4080,6 +4075,7 @@ fn grid_cursor_action(command: &Command) -> bool {
         command,
         Command::Activate
             | Command::ContextMenu
+            | Command::GotoCursor(_)
             | Command::Open
             | Command::OpenFolder
             | Command::CopyFile

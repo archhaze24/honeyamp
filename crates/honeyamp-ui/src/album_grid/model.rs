@@ -17,7 +17,7 @@ use std::{
 use gpui::{RenderImage, Rgba, ScrollDelta};
 
 use super::{
-    AlbumKey, GridAlbum, GridCoverUsage, GridCursor, GridEvent, GridFocus, GridStep,
+    AlbumKey, CoverChange, GridAlbum, GridCoverUsage, GridCursor, GridEvent, GridFocus, GridStep,
     layout::{self, GridLayout, GridMetrics, PanelSlot},
     panel::{self, AlbumDetails, GroupDetails, GroupGeometry, MetaLayout, MetaStop, PanelGeometry, PanelLine},
 };
@@ -41,6 +41,8 @@ pub(super) struct Cover {
     pub image: Arc<RenderImage>,
     /// When the cover began fading in, if it arrived after its tile.
     since: Option<Time>,
+    /// The tile and panel can still draw this image while the provider loads the next one.
+    reloading: bool,
 }
 
 impl Cover {
@@ -160,9 +162,8 @@ pub(super) struct AlbumBody {
     pub folded: Cell<usize>,
     /// When the content was put in: its lines appear one after the other.
     pub shown_at: Time,
-    /// How far the album's tag notes are open, from 0 to 1: they fade in under the
-    /// warning at the end of the line under the title, and out again.
-    pub notes_shown: Tween,
+    /// The grid keeps the last painted card while it fades out.
+    pub notes_open: bool,
 }
 
 impl AlbumBody {
@@ -196,7 +197,7 @@ impl AlbumBody {
             meta_room: Tween::fixed(0.0),
             folded: Cell::new(0),
             shown_at: now,
-            notes_shown: Tween::fixed(0.0),
+            notes_open: false,
         }
     }
 
@@ -279,11 +280,6 @@ impl AlbumBody {
         };
     }
 
-    /// Whether the album's tag notes are open (or opening).
-    pub fn notes_open(&self) -> bool {
-        self.notes_shown.target() > 0.5 && !self.details.notes.is_empty()
-    }
-
     /// Takes new details of the same album: the lines stay on screen, the cursor in
     /// its place.
     fn refresh(&mut self, mut details: AlbumDetails) {
@@ -309,6 +305,9 @@ impl AlbumBody {
             self.meta_open = false;
             self.meta_room = Tween::fixed(0.0);
         }
+        // A later scan or filter can bring the badge back. Only a new
+        // request should reopen a card that lost its last warning.
+        self.notes_open &= !details.notes.is_empty();
         self.details = details;
         self.link = self.link.min(self.meta_stops().len().saturating_sub(1));
     }
@@ -755,7 +754,20 @@ impl Model {
             return false;
         }
         self.notes_open = Some(album.key);
+        self.close_panel_notes();
         true
+    }
+
+    /// A click on the open album's tile badge uses the panel card, just
+    /// like `!`, without moving the cursor off the selected track.
+    pub fn click_notes(&mut self, index: usize, clock: &Clock, now: Time) -> bool {
+        if self.open_panel().is_some_and(|p| p.album == index && matches!(p.content, Content::Album(_))) {
+            self.select(index, clock, now);
+            self.toggle_panel_notes()
+        } else {
+            self.focus_tile(index, clock, now);
+            self.toggle_notes(index)
+        }
     }
 
     /// Closes the open tag notes. Returns whether they were open.
@@ -780,32 +792,29 @@ impl Model {
     /// selected tile's own album (its tile's notes would lie over it).
     pub fn notes_in_panel(&self) -> bool {
         let Some(panel) = self.open_panel() else { return false };
-        if panel.album_body().is_none() {
-            return false;
-        }
-        matches!(self.focus(), GridFocus::Meta | GridFocus::Tracks)
+        let Some(body) = panel.album_body() else { return false };
+        body.notes_open
+            || matches!(self.focus(), GridFocus::Meta | GridFocus::Tracks)
             || matches!(panel.content, Content::Album(_)) && self.selected_key() == Some(panel.key)
     }
 
     /// Opens the tag notes of the album open in the panel (an album's own panel, or the
     /// album opened in a group), or closes them. Returns whether anything changed: an
     /// album without notes has nothing to open.
-    pub fn toggle_panel_notes(&mut self, clock: &Clock, now: Time) -> bool {
+    pub fn toggle_panel_notes(&mut self) -> bool {
         let Some(body) = self.open_panel_mut().and_then(Panel::album_body_mut) else { return false };
-        let open = !body.notes_open();
-        if open && body.details.notes.is_empty() {
+        if body.details.notes.is_empty() {
             return false;
         }
-        let target = if open { 1.0 } else { 0.0 };
-        body.notes_shown = clock.tween_at(now, body.notes_shown.value(now), target, Motion::FADE);
+        body.notes_open = !body.notes_open;
+        self.close_notes();
         true
     }
 
     /// Closes the tag notes of the album open in the panel. Returns whether they were
     /// open.
-    pub fn close_panel_notes(&mut self, clock: &Clock, now: Time) -> bool {
-        let open = self.open_panel().and_then(Panel::album_body).is_some_and(AlbumBody::notes_open);
-        open && self.toggle_panel_notes(clock, now)
+    pub fn close_panel_notes(&mut self) -> bool {
+        self.open_panel_mut().and_then(Panel::album_body_mut).is_some_and(|body| std::mem::take(&mut body.notes_open))
     }
 
     /// Lets go of tag notes whose tile is no longer the selected one under the cursor,
@@ -897,6 +906,7 @@ impl Model {
         if self.same_order(&albums) {
             self.collage_keys = collage_keys(&albums);
             self.albums = albums;
+            self.follow_notes();
             return;
         }
         // The saved positions are indexed by the old order.
@@ -936,6 +946,7 @@ impl Model {
         let inserted = target.and_then(|key| self.index_of(key));
         let kept = inserted.or_else(|| selected_key.and_then(|key| self.index_of(key)));
         self.selected = kept.unwrap_or_else(|| self.selected.min(self.albums.len().saturating_sub(1)));
+        self.follow_notes();
         let new_key = self.selected_key();
         if let Some(key) = new_key
             && new_key != selected_key
@@ -1100,7 +1111,9 @@ impl Model {
             // A tile with its own image (an artist's picture) does not show its collage.
             let collage = if self.covers.contains_key(&tile.key) { &[][..] } else { &tile.collage[..] };
             for key in std::iter::once(tile.key).chain(collage.iter().copied()) {
-                let Some(cover) = self.covers.get(&key).filter(|_| seen.insert(key)) else { continue };
+                let Some(cover) = self.covers.get(&key).filter(|cover| !cover.reloading && seen.insert(key)) else {
+                    continue;
+                };
                 let bytes = image_bytes(&cover.image);
                 if bytes > room {
                     break 'tiles;
@@ -1237,18 +1250,32 @@ impl Model {
     fn restore_covers(&mut self, covers: &[(AlbumKey, Arc<RenderImage>)]) {
         for &(key, ref image) in covers {
             if self.wants_cover(key) {
-                self.covers.entry(key).or_insert_with(|| Cover { image: image.clone(), since: None });
+                self.covers.entry(key).or_insert_with(|| Cover { image: image.clone(), since: None, reloading: false });
             }
         }
     }
 
     /// A rescan can change an image without moving the tile. Also drop copies
     /// that would otherwise come back when a filter clears or a tab reopens.
-    pub fn retain_covers(&mut self, keep: impl Fn(AlbumKey) -> bool) {
-        self.covers.retain(|key, _| keep(*key));
-        if self.large_cover.as_ref().is_some_and(|(key, _)| !keep(*key)) {
-            self.large_cover = None;
+    pub fn retain_covers(&mut self, change: impl Fn(AlbumKey) -> CoverChange) {
+        self.covers.retain(|key, cover| match change(*key) {
+            CoverChange::Keep => true,
+            CoverChange::Reload => {
+                cover.reloading = true;
+                true
+            }
+            CoverChange::Remove => false,
+        });
+        if let Some((key, image)) = self.large_cover.take() {
+            match change(key) {
+                CoverChange::Keep => self.large_cover = Some((key, image)),
+                CoverChange::Reload => {
+                    self.covers.entry(key).or_insert(Cover { image, since: None, reloading: true });
+                }
+                CoverChange::Remove => {}
+            }
         }
+        let keep = |key| change(key) == CoverChange::Keep;
         for saved in self.remembered.iter_mut().map(|(_, view)| view).chain(&mut self.before_filter) {
             saved.on_screen = saved.covers.iter().take(saved.on_screen).filter(|(key, _)| keep(*key)).count();
             saved.covers.retain(|(key, _)| keep(*key));
@@ -1353,6 +1380,10 @@ impl Model {
         changed
     }
 
+    pub fn has_cover(&self, key: AlbumKey) -> bool {
+        self.covers.get(&key).is_some_and(|cover| !cover.reloading)
+    }
+
     /// Gives an album its cover. The same image again changes nothing; a new one
     /// replaces the old, which is freed once nothing else holds it.
     pub fn set_cover(&mut self, key: AlbumKey, image: Arc<RenderImage>, since: Option<Time>) -> bool {
@@ -1361,12 +1392,12 @@ impl Model {
         }
         // A cover already shown is only swapped: it does not fade in again.
         let since = match self.covers.get(&key) {
-            Some(cover) if Arc::ptr_eq(&cover.image, &image) => return false,
+            Some(cover) if !cover.reloading && Arc::ptr_eq(&cover.image, &image) => return false,
             Some(cover) => cover.since,
             None => since,
         };
         self.outgoing.remove(&key);
-        self.covers.insert(key, Cover { image, since });
+        self.covers.insert(key, Cover { image, since, reloading: false });
         true
     }
 
@@ -1628,8 +1659,9 @@ impl Model {
     pub fn move_track_cursor(&mut self, delta: isize, clock: &Clock, now: Time) -> bool {
         let Some(body) = self.open_panel_mut().and_then(Panel::album_body_mut) else { return false };
         let Some(last) = body.details.tracks.len().checked_sub(1) else { return false };
+        let dismissed = std::mem::take(&mut body.notes_open);
         let target = (body.cursor as isize).saturating_add(delta).clamp(0, last as isize) as usize;
-        if target == body.cursor {
+        if target == body.cursor && !dismissed {
             return false;
         }
         body.cursor = target;
@@ -1776,6 +1808,12 @@ impl Model {
     /// destination of an in-progress keyboard move so fast navigation still
     /// works. A large cover need only show its middle to be identifiable.
     pub fn reveal_hidden_cursor(&mut self, clock: &Clock, now: Time) -> bool {
+        // The notes can hide the track even when its row is in the viewport.
+        // The first shortcut uncovers it. A fresh press acts on that track.
+        if self.in_tracks() && self.close_panel_notes() {
+            self.reveal_track_cursor(clock, now);
+            return true;
+        }
         if self.albums.is_empty() {
             return false;
         }
@@ -1920,6 +1958,7 @@ impl Model {
 
     /// Puts the cursor on a track of the open album, if there is one.
     pub fn put_track_cursor(&mut self, track: usize, clock: &Clock, now: Time) -> bool {
+        self.close_panel_notes();
         self.enter_tracks(track, clock, now)
     }
 
@@ -1934,12 +1973,14 @@ impl Model {
     /// open panel as things lie on screen. Returns whether it moved: `false` means it
     /// stands at the edge of the grid in that direction.
     pub fn step(&mut self, step: GridStep, clock: &Clock, now: Time) -> bool {
-        match step {
+        let dismissed = self.close_panel_notes();
+        let moved = match step {
             GridStep::Down => self.step_down(clock, now),
             GridStep::Up => self.step_up(clock, now),
             GridStep::Left => self.step_sideways(-1, clock, now),
             GridStep::Right => self.step_sideways(1, clock, now),
-        }
+        };
+        moved || dismissed
     }
 
     /// Puts the cursor in the open album's track list, on `track`.
@@ -2308,6 +2349,7 @@ impl Model {
     /// A click or Enter on a tile: opens it, or closes it if it is the open one.
     pub fn activate(&mut self, album: usize, clock: &Clock, now: Time) -> bool {
         let Some(key) = self.key_at(album) else { return false };
+        self.close_notes();
         self.focus_tile(album, clock, now);
         if self.open_index() == Some(album) {
             self.close(clock, now);
@@ -2446,8 +2488,9 @@ impl Model {
         let Some(panel) = self.open_panel_mut() else { return false };
         let height = panel.heights(now, width, row_gap, viewport).0;
         let Some(group) = panel.group_mut() else { return false };
-        let Some(card) = group.open.take() else { return false };
-        group.closing_card = Some(card);
+        let Some((index, mut body)) = group.open.take() else { return false };
+        body.notes_open = false;
+        group.closing_card = Some((index, body));
         group.card_motion = clock.tween_at(now, group.card_motion.value(now), 0.0, Motion::PANEL);
         panel.from_height = height;
         panel.progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL);
@@ -2551,6 +2594,8 @@ impl Model {
     /// closing turns back from wherever it is. Panels of other rows close meanwhile.
     fn open_content(&mut self, key: AlbumKey, content: Content, clock: &Clock, now: Time) -> bool {
         let Some(album) = self.index_of(key) else { return false };
+        // Adjacent panels can have identical visible ranges but different covers.
+        self.ranges = None;
         // The keyboard stays inside only when the same tile opens again.
         if self.open_album() != Some(key) {
             self.focus = GridFocus::Tiles;
@@ -2698,6 +2743,9 @@ impl Model {
         for (index, panel) in self.panels.iter_mut().enumerate() {
             if panel.closing || Some(index) == except {
                 continue;
+            }
+            if let Some(body) = panel.album_body_mut() {
+                body.notes_open = false;
             }
             panel.from_height = panel.heights(now, width, row_gap, self.viewport.1).0;
             panel.closing = true;
@@ -3478,6 +3526,91 @@ mod tests {
         hidden[2].notes.clear();
         model.set_albums(hidden, Time(4.0));
         assert_eq!(model.notes_open(), None);
+        // Two updates can arrive before another frame is painted.
+        let mut restored = albums(0..10);
+        restored[2].notes = vec!["No MusicBrainz release ID".into()];
+        model.set_albums(restored, Time(4.0));
+        assert_eq!(model.notes_open(), None);
+    }
+
+    #[test]
+    fn panel_notes_stay_closed_after_repair_even_when_warnings_return() {
+        let (mut model, clock) = grid();
+        let key = AlbumKey(0);
+        let mut warned = details(2);
+        warned.notes.push("Missing track number".into());
+        model.open(key, warned.clone(), &clock, Time(0.0));
+        model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.put_track_cursor(1, &clock, Time(1.0)));
+        assert!(model.toggle_panel_notes());
+
+        warned.notes.push("Missing release ID".into());
+        assert!(model.refresh(key, warned.clone(), &clock));
+        assert!(model.open_panel().unwrap().album_body().unwrap().notes_open);
+        assert!(model.refresh(key, details(2), &clock));
+        assert!(!model.toggle_panel_notes());
+        assert!(model.refresh(key, warned, &clock));
+        assert!(!model.close_panel_notes(), "restoring the badge must not reopen the card");
+        assert!(model.toggle_panel_notes());
+        assert!(model.close_panel_notes());
+        assert_eq!(model.saved_cursor(), GridCursor::Track(1));
+    }
+
+    #[test]
+    fn panel_notes_uncover_tracks_before_shortcuts_and_follow_navigation() {
+        for reduce in [false, true] {
+            let (mut model, mut clock) = grid();
+            clock.set_reduce_motion(reduce);
+            let key = AlbumKey(0);
+            let mut warned = details(6);
+            warned.notes.push("Missing track number".into());
+            model.albums[0].notes = warned.notes.clone();
+            model.open(key, warned, &clock, Time(0.0));
+            let now = Time(1.0);
+            model.prepare(now, WIDTH, HEIGHT, 0.0, &clock);
+            assert!(model.put_track_cursor(0, &clock, now));
+            model.take_events();
+
+            assert!(model.click_notes(0, &clock, now));
+            assert!(model.reveal_hidden_cursor(&clock, now));
+            assert_eq!(model.saved_cursor(), GridCursor::Track(0));
+            assert!(model.take_events().is_empty());
+            assert!(!model.reveal_hidden_cursor(&clock, now), "a fresh shortcut can act");
+
+            assert!(model.toggle_panel_notes());
+            assert!(model.step(GridStep::Down, &clock, now));
+            assert_eq!(model.saved_cursor(), GridCursor::Track(1));
+            assert!(!model.reveal_hidden_cursor(&clock, now));
+            assert!(model.toggle_panel_notes());
+            assert!(model.counted_steps(GridStep::Right, 3, &clock));
+            assert_eq!(model.saved_cursor(), GridCursor::Track(4));
+            assert!(!model.close_panel_notes());
+            assert!(model.toggle_panel_notes());
+            assert!(model.move_track_cursor(isize::MAX, &clock, now));
+            assert_eq!(model.saved_cursor(), GridCursor::Track(5));
+            assert!(!model.close_panel_notes());
+        }
+    }
+
+    #[test]
+    fn clicking_a_tile_closes_its_notes_even_if_the_panel_reopens_during_the_fade() {
+        let (mut model, clock) = grid();
+        let key = AlbumKey(0);
+        let mut warned = details(2);
+        warned.notes.push("Missing release ID".into());
+        model.albums[0].notes = warned.notes.clone();
+        assert!(model.click_notes(0, &clock, Time(0.0)));
+        assert_eq!(model.notes_open(), Some(0));
+        model.activate(0, &clock, Time(0.1));
+        assert_eq!(model.notes_open(), None);
+        model.open(key, warned.clone(), &clock, Time(0.1));
+        model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.click_notes(0, &clock, Time(1.0)));
+        assert!(model.open_panel().unwrap().album_body().unwrap().notes_open);
+        model.activate(0, &clock, Time(1.1));
+        assert_eq!(model.open_album(), None);
+        model.open(key, warned, &clock, Time(1.15));
+        assert!(!model.close_panel_notes());
     }
 
     #[test]
@@ -4168,6 +4301,31 @@ mod tests {
             let progress = model.open_panel().unwrap().progress;
             assert!(!progress.done(Time(1.0 + seconds - 0.01)));
             assert!(progress.done(Time(1.0 + seconds + 0.01)));
+        }
+    }
+
+    #[test]
+    fn switching_playlists_in_one_grid_row_requests_the_new_track_covers() {
+        for reduced in [false, true] {
+            let (mut model, mut clock) = grid();
+            clock.set_reduce_motion(reduced);
+            for (index, key) in [AlbumKey(101), AlbumKey(102)].into_iter().enumerate() {
+                let mut page = details(3);
+                let source = panel::TrackSource { artist: "Artist".into(), album: "".into(), cover: Some(key) };
+                page.layout = panel::PanelLayout::Playlist(vec![source; 3]);
+                let now = Time(1.0 + index as f64 * 2.0);
+                model.activate(index, &clock, now);
+                assert!(model.open(AlbumKey(index as u64), page, &clock, now));
+                model.prepare(now.after(1.), WIDTH, HEIGHT, 0., &clock);
+                assert!(
+                    model
+                        .take_events()
+                        .iter()
+                        .any(|e| { matches!(e, GridEvent::RangeChanged { nearby, .. } if nearby.contains(&key)) })
+                );
+                assert!(model.wants_cover(key));
+            }
+            assert!(!model.wants_cover(AlbumKey(101)));
         }
     }
 
@@ -5468,13 +5626,64 @@ mod tests {
         model.set_filtered_view_albums("second", albums(0..1), 1, true, Time(2.0));
         model.set_large_cover(AlbumKey(0), image());
         model.prepare(Time(2.1), WIDTH, HEIGHT, 0.0, &clock);
-        model.retain_covers(|key| key != AlbumKey(0));
+        model.retain_covers(|key| if key == AlbumKey(0) { CoverChange::Remove } else { CoverChange::Keep });
         assert!(model.ranges.is_none());
         assert!(model.large_cover.is_none());
         assert!(!model.covers.contains_key(&AlbumKey(0)));
         assert_eq!(model.cover_usage().remembered_bytes, image_bytes(&kept));
         model.set_filtered_view_albums("second", albums(0..2), 1, false, Time(3.0));
         assert!(!model.covers.contains_key(&AlbumKey(0)));
+    }
+
+    #[test]
+    fn rescan_keeps_the_tile_and_panel_covered_until_the_new_image_is_ready() {
+        let (mut model, clock) = albums_view();
+        let key = AlbumKey(0);
+        let old = image();
+        model.set_cover(key, old.clone(), None);
+        model.open(key, details(4), &clock, Time(0.0));
+        model.set_large_cover(key, image());
+        model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        model.take_events();
+
+        model.retain_covers(|_| CoverChange::Reload);
+        model.set_albums(albums(0..50), Time(1.0));
+        model.prepare(Time(1.1), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(requested_covers(&mut model).contains(&key));
+        assert!(!model.has_cover(key), "the provider must request the new version");
+        assert_eq!(model.open_album(), Some(key));
+        assert!(model.large_cover.is_none(), "the panel follows the tile during the swap");
+        assert!(Arc::ptr_eq(&model.covers[&key].image, &old));
+
+        let ready = Time(6.0);
+        model.prepare(ready, WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.covers[&key].opacity(ready), 1.0);
+        let new = image();
+        assert!(model.set_cover(key, new.clone(), Some(ready)));
+        assert!(model.has_cover(key));
+        assert!(Arc::ptr_eq(&model.covers[&key].image, &new));
+        assert_eq!(model.covers[&key].opacity(ready), 1.0);
+    }
+
+    #[test]
+    fn interrupted_rescans_can_reuse_the_original_image_but_never_save_a_stale_one() {
+        let (mut model, _) = albums_view();
+        let key = AlbumKey(0);
+        let original = image();
+        model.set_cover(key, original.clone(), None);
+        model.retain_covers(|_| CoverChange::Reload);
+        model.retain_covers(|_| CoverChange::Keep);
+        assert!(!model.has_cover(key));
+        assert!(model.remember(Time(1.0)).covers.is_empty());
+
+        model.retain_covers(|_| CoverChange::Reload);
+        assert!(model.set_cover(key, original, Some(Time(1.1))));
+        assert!(model.has_cover(key));
+        assert_eq!(model.covers[&key].opacity(Time(1.1)), 1.0);
+
+        model.retain_covers(|_| CoverChange::Reload);
+        model.retain_covers(|_| CoverChange::Remove);
+        assert!(!model.covers.contains_key(&key));
     }
 
     #[test]

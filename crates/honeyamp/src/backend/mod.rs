@@ -51,7 +51,7 @@ use honeyamp_core::player::{
 use honeyamp_core::queue::{EntryId, Placement};
 use honeyamp_core::share_archive::{ArchiveError, ArchivePlan, ArtistArchivePlan, TrackPlan};
 use honeyamp_core::store::PlaylistTrack;
-use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
+use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, CoverChange, GroupDetails};
 
 use crate::app::{self, Backend};
 use crate::covers::{Cover, CoverProvider, CoverSink, QueueCover};
@@ -494,6 +494,11 @@ impl Shared {
         Some((view.catalog.library(), self.keys.album(key)?))
     }
 
+    fn cover_key(&self, key: AlbumKey) -> Option<CoverKey> {
+        let (library, id) = self.album(key)?;
+        Some(library.album(id)?.cover.as_ref()?.key)
+    }
+
     /// The filter of the current view, if one is set and made for it.
     fn current_filter(&self) -> Option<&ViewFilter> {
         let (view, filter) = (self.view.as_ref()?, self.filter.as_deref()?);
@@ -827,8 +832,13 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
         Event::Thumbnail(thumbnail) => deliver_cover(shared, thumbnail, cx),
         Event::CoverFailed(key) => {
             let mut state = shared.borrow_mut();
-            state.thumbs.failed(key);
             state.colours_pending.remove(&key);
+            let Some(mut albums) = state.thumbs.failed(key) else { return };
+            albums.retain(|album| state.cover_key(*album) == Some(key));
+            drop(state);
+            if !albums.is_empty() {
+                with_window(shared, cx, |window, cx| window.grid_cover_failed(&albums, cx));
+            }
         }
         Event::Colour(key, colour) => colour_prepared(shared, key, colour, cx),
     }
@@ -860,10 +870,16 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
             with_window(shared, cx, |window, cx| {
                 window.library_changed(
                     |key| {
-                        let version = |view: &ArrangedView, keys: &KeyTable| {
-                            Some(view.catalog.library().album(keys.album(key)?)?.cover.as_ref()?.key)
-                        };
-                        version(old, &state.keys) == version(&view, &table)
+                        let library = view.catalog.library();
+                        let id = table.album(key);
+                        let next = id.and_then(|id| Some(library.album(id)?.cover.as_ref()?.key));
+                        if next == state.cover_key(key) {
+                            CoverChange::Keep
+                        } else if id.and_then(|id| CoverSource::of_album(library, id)).is_some() {
+                            CoverChange::Reload
+                        } else {
+                            CoverChange::Remove
+                        }
                     },
                     |key| table.album(key).is_some(),
                     cx,
@@ -1438,15 +1454,7 @@ fn deliver_grid(shared: &Rc<RefCell<Shared>>, thumbnail: Thumbnail, cx: &mut App
         let mut state = shared.borrow_mut();
         let Some(mut albums) = state.thumbs.take_grid(&thumbnail) else { return };
         // A worker can finish between a rescan and the next range request.
-        let Some(view) = &state.view else { return };
-        albums.retain(|key| {
-            state
-                .keys
-                .album(*key)
-                .and_then(|id| view.catalog.library().album(id))
-                .and_then(|album| album.cover.as_ref())
-                .is_some_and(|cover| cover.key == thumbnail.key)
-        });
+        albums.retain(|album| state.cover_key(*album) == Some(thumbnail.key));
         // A colour the library lacks came with the thumbnail: the background job for it
         // has nothing left to do.
         if let Some(colour) = thumbnail.colour
@@ -2491,6 +2499,9 @@ fn colour_prepared(shared: &Rc<RefCell<Shared>>, key: CoverKey, colour: LibraryR
         let mut state = shared.borrow_mut();
         let Some(album) = state.colours_pending.remove(&key) else { return };
         state.colours.push((key, colour));
+        if state.cover_key(album) != Some(key) {
+            return;
+        }
         album
     };
     with_window(shared, cx, |window, cx| window.set_album_colors(vec![(album, art::colors_of(colour))], cx));

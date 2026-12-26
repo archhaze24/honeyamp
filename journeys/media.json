@@ -559,9 +559,9 @@
   },
   "grid-art.gif": {
     "caption": "Rescanning updates the cover in the grid and album panel",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "461447ba2fe2a0aee67622d628e2d944eaaaf871470beec536edeac78abb5a49",
-    "size": [519, 410]
+    "revision": "e5f09ed0268e577fde7bb4fe955ba1286dd99f15",
+    "sha256": "08c1c480dbe22130668cb500ca4043f6304c9a1f46ba533c171c37419900cd34",
+    "size": [502, 398]
   },
   "grid-clear.gif": {
     "caption": "Backspace restores the covers and alphabet index",
@@ -726,10 +726,10 @@
     "size": [460, 518]
   },
   "grid-warning.gif": {
-    "caption": "Tag warnings appear above the album tile",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "707b08d8e38ad9739f1b04eb3d94fbd105eec1f092f74d8b12a0bff297b7754b",
-    "size": [475, 534]
+    "caption": "A rescan clears the warning after the tags are fixed",
+    "revision": "e5f09ed0268e577fde7bb4fe955ba1286dd99f15",
+    "sha256": "ef6107e4da35bc29ebfc3a690a4df577a5bde8bdba8da158283d7dd0ae55e50d",
+    "size": [502, 570]
   },
   "grid-zoom.gif": {
     "caption": "The grid adjusts its columns as covers resize",

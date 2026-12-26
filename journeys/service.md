@@ -171,11 +171,11 @@ Motion without a recording · Tab moves
 
 **Start** Service page.
 
-**Event** The user presses Enter on an album cover.
+**Event** The user presses Enter on an album or playlist cover.
 
 **Response** A panel expands in the grid and tracks slide into view.
 
-**Check** Visible covers and the open album load first. Loading more items keeps the same release open. Check the playing row and available queue actions.
+**Check** Switch covers in one row. The new tracks load their own artwork. Loading more items keeps the same panel open.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L809) · [open](commands.md#open)
 
@@ -1099,7 +1099,7 @@ Motion without a recording · Tab moves
 
 **Check** After gb, do the source, tab and scroll position match the previous view? The local track must keep playing through both transitions without restarting.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3073) · [back](commands.md#back) · [goto-playing](commands.md#goto-playing) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3068) · [back](commands.md#back) · [goto-playing](commands.md#goto-playing) · [Library](library.md)
 
 - Demo · [The gp shortcut opens a local album and gb returns to the service](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-switch.gif)
 

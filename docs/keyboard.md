@@ -143,8 +143,9 @@ If this switches sources, Esc takes you back. Use `gP` to open the track directl
 
 ## The grid
 
-With nothing marked, if you scroll the cursor out of view in the grid, a group or a track list,
-trying to open, play, queue, mark or copy the item first scrolls back to it. Release the key and press again to act.
+If you scroll past the cursor or a [tag warning](library.md#tag-warnings) covers the selected track, press Enter to reveal it.
+With nothing marked, shortcuts to open, play, queue, mark or copy that item also reveal it first.
+Release the key and press it again to act.
 The same applies to opening the folder and fetching lyrics for an album (`:lyrics-fetch album`).
 `v` and `V` first reveal a hidden cursor even if you have marks.
 
@@ -172,7 +173,8 @@ With the list closed, press Esc to clear marks before opening a folder or copyin
 
 ## An open album's tracks
 
-The [grid rules for a hidden cursor](#the-grid) apply here too. With marks, Enter closes the album. Shift+Enter and `p` play
+If the [cursor is hidden](#the-grid), Enter reveals the track first, even with marks.
+With the track visible and songs marked, Enter closes the album. Shift+Enter and `p` play
 the entire selection in the order shown by Shift+Space. `i` plays them next in that order. `a` appends them, shuffling them if track shuffle is on.
 
 | Key | Command | What it does |

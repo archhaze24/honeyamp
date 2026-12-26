@@ -98,10 +98,10 @@
       "box": [-640, 1080, 452, 358],
       "color": "6",
       "title": "Album art",
-      "trigger": "The user places `cover.jpg` in the album folder or embeds an image in a tag.",
-      "state": "New album.",
-      "response": "After the scan the cover changes on the tile and in the panel. The player prefers `cover.jpg` over embedded art.",
-      "check": "An external image with a recognized name takes precedence after a scan.",
+      "trigger": "The user adds or replaces `cover.jpg` in the album folder.",
+      "state": "Album with embedded artwork.",
+      "response": "After a scan the tile and the open album show the new cover.",
+      "check": "The previous cover stays visible until the new one loads. Move all cover files out of the folder and rescan to see the embedded image.",
       "commands": [
         "rescan-library"
       ],
@@ -117,8 +117,8 @@
       "title": "Tag warnings",
       "trigger": "The user presses `!`, fixes tags in an external editor and types `,R`.",
       "state": "Tag warning present.",
-      "response": "The player shows a warning card, then refreshes the grid after the rescan.",
-      "check": "MusicBrainz checks have their own settings.",
+      "response": "The card fades out when the last warning clears. A track still on the album stays selected.",
+      "check": "Changing the MusicBrainz warning setting does not reopen the card.",
       "keys": "! · ,R",
       "commands": [
         "musicbrainz-warnings",

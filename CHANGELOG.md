@@ -120,7 +120,9 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Pressing Backspace to leave commands or help in local search keeps recent tracks visible. Running `:search-popup` there closes the popup without opening a second window.
 - Playing a search result no longer makes the current album briefly collapse when you choose another song on it.
 - [Rescanning](docs/library.md#scanning) right after an import no longer reports changes to albums you haven't edited.
-- Opening a side panel no longer makes a row of album covers disappear and reappear as the grid changes width.
+- Opening a side panel no longer makes a row of covers blink or slide behind an open album.
+- When you replace cover art and rescan, the old image stays visible until the new one loads.
+- If a [tag warning](docs/library.md#tag-warnings) covers the selected track, Enter reveals it and keeps your place in the album.
 - In a narrow window, closing full-screen lyrics over the queue lets you play the highlighted track with Enter right away.
 - An artist filter now finds guest appearances and keeps names with spaces and quotes intact. A library rescan keeps the latest filter.
 - After you click a letter in the album index, Enter opens the selected album even if you were browsing tracks in another one.

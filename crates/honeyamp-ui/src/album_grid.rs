@@ -91,6 +91,17 @@ actions!(
 /// The key context of the grid; its bindings are limited to it.
 pub const KEY_CONTEXT: &str = "AlbumGrid";
 
+/// What a library scan found for a cover already in the grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoverChange {
+    /// The scan found no change to this cover.
+    Keep,
+    /// Keep showing the previous image until its replacement arrives or fails.
+    Reload,
+    /// The album or its last cover disappeared.
+    Remove,
+}
+
 /// Decoded pixel bytes held by the grid. Each set counts a shared buffer once.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GridCoverUsage {
@@ -388,6 +399,38 @@ impl NotesScroll {
 }
 
 impl TagNotes {
+    /// Settle the background before the text appears so track titles and
+    /// warnings never compete for the same line, even during a reversal.
+    fn opacity(&self, now: Time) -> (f32, f32) {
+        let amount = self.shown.value(now) * 2.0;
+        (amount.min(1.0), (amount - 1.0).max(0.0))
+    }
+
+    fn obscures(&self, album: Option<AlbumKey>, now: Time) -> bool {
+        album == Some(self.key) && self.opacity(now).0 > 0.5
+    }
+
+    /// Keep the last text and position through dismissal, even if a scan
+    /// has already removed the badge. A reversal keeps the current opacity.
+    fn follow(previous: Option<Self>, open: Option<Self>, clock: &Clock, now: Time) -> Option<Self> {
+        match (open, previous) {
+            (Some(open), Some(card)) if card.key == open.key => {
+                let shown = if card.shown.target() < 1.0 {
+                    clock.tween_at(now, card.shown.value(now), 1.0, Motion::FADE)
+                } else {
+                    card.shown
+                };
+                Some(Self { shown, ..open })
+            }
+            (Some(open), _) => Some(Self { shown: clock.tween_at(now, 0.0, 1.0, Motion::FADE), ..open }),
+            (None, Some(card)) if card.shown.target() > 0.0 => {
+                Some(Self { shown: clock.tween_at(now, card.shown.value(now), 0.0, Motion::FADE), ..card })
+            }
+            (None, Some(card)) if !card.shown.done(now) => Some(card),
+            (None, _) => None,
+        }
+    }
+
     fn element(
         &self,
         height: f32,
@@ -397,8 +440,8 @@ impl TagNotes {
         scroll: &gpui::ScrollHandle,
         cx: &mut Context<AlbumGrid>,
     ) -> AnyElement {
-        let opacity = self.shown.value(now);
-        let lift = if reduce { 0.0 } else { (1.0 - opacity) * 4.0 };
+        let (background, text) = self.opacity(now);
+        let lift = if reduce { 0.0 } else { (1.0 - self.shown.value(now)) * 4.0 };
         let above = self.above > height - self.below;
         let edge = if above { height - self.above } else { self.below };
         let edge = edge.max(8.0);
@@ -412,13 +455,13 @@ impl TagNotes {
             .when(above, |card| card.bottom(px(edge - lift)))
             .when(!above, |card| card.top(px(edge - lift)))
             .w(px(self.width))
-            .opacity(opacity)
+            .opacity(background)
             .on_scroll(cx.listener(|this, _, _, cx| {
                 this.notes_scroll.glide = None;
                 cx.stop_propagation();
             }))
             .child(
-                notes_card(self.notes.clone(), palette)
+                notes_card(self.notes.clone(), palette, text)
                     .id(("tag-notes", self.key.0))
                     .max_h(px(room))
                     .overflow_y_scroll()
@@ -452,7 +495,7 @@ impl TagNotes {
 
 /// The card that lists an album's tag notes, the same on a tile and in its panel: a
 /// small heading with the warning, and a line per note. The caller places it.
-fn notes_card(notes: Vec<SharedString>, palette: &Palette) -> Div {
+fn notes_card(notes: Vec<SharedString>, palette: &Palette, opacity: f32) -> Div {
     div()
         .flex()
         .flex_col()
@@ -477,10 +520,13 @@ fn notes_card(notes: Vec<SharedString>, palette: &Palette) -> Div {
                 .line_height(px(text::TINY.line))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(palette.text_3)
+                .opacity(opacity)
                 .child(icon(Icon::Warning, 11.0, NOTES_AMBER))
                 .child(tr("ui-tag-notes")),
         )
-        .children(notes.into_iter().map(|note| div().flex_none().text_color(palette.text_2).child(note)))
+        .children(
+            notes.into_iter().map(|note| div().flex_none().opacity(opacity).text_color(palette.text_2).child(note)),
+        )
 }
 
 fn like_inset(side: f32, portrait: bool) -> f32 {
@@ -683,8 +729,8 @@ pub struct AlbumGrid {
     initial_covers: Option<InitialCovers>,
     focus: FocusHandle,
     width_hint: WidthHint,
-    /// The tag notes of a tile on screen, opening, open or fading out.
-    tile_notes: Option<TagNotes>,
+    /// A tile or panel's warning card, including its last frame during dismissal.
+    tag_notes: Option<TagNotes>,
     notes_scroll: NotesScroll,
     /// The tiles whose titles may scroll (the selected one, while the grid has the
     /// keyboard, and the one under the pointer), and the ones that were
@@ -816,7 +862,7 @@ impl AlbumGrid {
             initial_covers: None,
             focus: cx.focus_handle(),
             width_hint: WidthHint::new(),
-            tile_notes: None,
+            tag_notes: None,
             notes_scroll: NotesScroll::default(),
             marquee_tiles: Vec::new(),
             marquee_left: Vec::new(),
@@ -1130,9 +1176,9 @@ impl AlbumGrid {
         });
     }
 
-    /// Keep only current images after a rescan, including in the other tabs.
-    pub fn retain_covers(&mut self, keep: impl Fn(AlbumKey) -> bool, cx: &mut Context<Self>) {
-        self.model.retain_covers(keep);
+    /// Refresh changed covers after a rescan and drop stale copies in other tabs.
+    pub fn retain_covers(&mut self, change: impl Fn(AlbumKey) -> CoverChange, cx: &mut Context<Self>) {
+        self.model.retain_covers(change);
         cx.notify();
     }
 
@@ -1289,9 +1335,9 @@ impl AlbumGrid {
         self.initial_covers = Some(Box::new(load));
     }
 
-    /// Whether the grid holds the cover of an album.
+    /// Whether the grid has the current version of an album's cover.
     pub fn has_cover(&self, album: AlbumKey) -> bool {
-        self.model.covers.contains_key(&album)
+        self.model.has_cover(album)
     }
 
     /// The albums whose covers the grid holds.
@@ -1464,7 +1510,7 @@ impl AlbumGrid {
         self.apply(cx, |model, clock| {
             closed = if model.notes_open().is_some() {
                 model.close_notes()
-            } else if model.close_panel_notes(clock, clock.now()) {
+            } else if model.close_panel_notes() {
                 true
             } else if model.group_album_open() {
                 model.close_group_album(clock, clock.now())
@@ -1482,12 +1528,9 @@ impl AlbumGrid {
     /// notes (nor are any open).
     pub fn toggle_notes(&mut self, cx: &mut Context<Self>) -> bool {
         let mut changed = false;
-        self.apply(cx, |model, clock| {
-            changed = if model.notes_in_panel() {
-                model.toggle_panel_notes(clock, clock.now())
-            } else {
-                model.toggle_notes(model.selected)
-            };
+        self.apply(cx, |model, _| {
+            changed =
+                if model.notes_in_panel() { model.toggle_panel_notes() } else { model.toggle_notes(model.selected) };
             changed
         });
         changed
@@ -1586,14 +1629,7 @@ impl AlbumGrid {
                     self.apply(cx, |model, clock| model.activate_strip(index, clock, clock.now()));
                 }
             }
-            GridFocus::Tiles => {
-                let selected = self.model.selected;
-                // Opening the album puts its panel where the notes would lie.
-                self.apply(cx, |model, clock| {
-                    model.close_notes();
-                    model.activate(selected, clock, clock.now())
-                });
-            }
+            GridFocus::Tiles => self.apply(cx, |model, clock| model.activate(model.selected, clock, clock.now())),
         }
     }
 
@@ -1603,20 +1639,27 @@ impl AlbumGrid {
         self.apply(cx, |model, clock| model.move_track_cursor(delta, clock, clock.now()));
     }
 
-    /// Bring an off-screen keyboard target back before acting on it.
+    /// Reveal a keyboard target hidden by scrolling or a warning card.
     pub fn reveal_hidden_cursor(&mut self, cx: &mut Context<Self>) -> bool {
         let clock = Clock::global(cx);
-        let revealed = self.model.reveal_hidden_cursor(clock, clock.now());
+        let now = clock.now();
+        let revealed = self.model.reveal_hidden_cursor(clock, now);
         if revealed {
             cx.notify();
         }
+        // A move and Enter can arrive before the first frame of dismissal.
+        // Ignore the action while the card still hides the row.
         revealed
+            || self.in_tracks() && self.tag_notes.as_ref().is_some_and(|card| card.obscures(self.cursor_album(), now))
     }
 
     /// Scrolls back to the keyboard cursor, wherever it is (a tile, an album of an open
     /// group, a link, a track), without moving it: after the view was scrolled away.
     pub fn reveal_cursor(&mut self, cx: &mut Context<Self>) {
-        self.apply(cx, |model, clock| model.reveal_cursor(clock, clock.now()));
+        self.apply(cx, |model, clock| {
+            model.close_panel_notes();
+            model.reveal_cursor(clock, clock.now())
+        });
     }
 
     /// Puts the keyboard cursor on a track of the open album (or the album open in a
@@ -1628,6 +1671,15 @@ impl AlbumGrid {
     /// Half the track lines that fit the grid: how far a half-page moves the cursor.
     pub fn half_track_page(&self) -> isize {
         self.model.half_track_page()
+    }
+
+    /// Page through long warnings before paging the tracks underneath.
+    pub fn page_tracks(&mut self, half_pages: isize, cx: &mut Context<Self>) {
+        if self.notes_scroll.page(half_pages > 0, Clock::global(cx)) {
+            cx.notify();
+        } else {
+            self.move_track(self.half_track_page() * half_pages, cx);
+        }
     }
 
     /// Plays the open album from the track under the cursor
@@ -1660,7 +1712,7 @@ impl AlbumGrid {
             // The card consumes its own wheel events. Scrolling the grid
             // outside it should not leave a floating note without its badge.
             model.close_notes();
-            model.close_panel_notes(clock, clock.now());
+            model.close_panel_notes();
             model.scroll_by(event.delta, clock, clock.now())
         });
     }
@@ -1877,7 +1929,35 @@ impl AlbumGrid {
         // across rows. The filter keeps each row separate.
         let mut crossing = Vec::new();
         let mut widest = 0.0_f32;
-        if !self.model.filtering_tiles && !self.model.reflow.done(now) {
+        let reflow = !self.model.filtering_tiles && !self.model.reflow.done(now);
+        // The panel is translucent. During a column change, keep covers,
+        // captions, pointer targets and the ring on their own side of it.
+        let clip_tile = |index: usize, span: Range<f32>, element: AnyElement| {
+            if !reflow || layout.panels.is_empty() {
+                return Some(element);
+            }
+            let band = layout.tile_band(index, scroll);
+            if span.end <= band.start || span.start >= band.end || band.is_empty() {
+                return None;
+            }
+            if span.start >= band.start && span.end <= band.end {
+                return Some(element);
+            }
+            let top = snap_y(band.start);
+            let bottom = snap_y(band.end);
+            Some(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top(px(top))
+                    .w_full()
+                    .h(px(bottom - top))
+                    .overflow_hidden()
+                    .child(div().absolute().left_0().top(px(-top)).w_full().h(px(height)).child(element))
+                    .into_any_element(),
+            )
+        };
+        if reflow {
             for (album, place, opacity) in tiles() {
                 if opacity > 0.0 && place.visible_in(layout) {
                     widest = widest.max(place.side);
@@ -1921,7 +2001,7 @@ impl AlbumGrid {
             }
             let (cell, fading) = self.render_cell(album, place, opacity, caption, layout, &frame, window, cx);
             animating |= fading;
-            content.push(cell);
+            content.extend(clip_tile(album, place.top..place.top + place.side + layout.metrics.caption, cell));
         }
 
         // The selection ring, above the covers. It is drawn around the cell where the
@@ -1964,7 +2044,9 @@ impl AlbumGrid {
                 let motion = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse };
                 let (grow, stroke) = ring_pulse_size(side, clearance, motion);
                 let visible = (if on_tile { 1.0 } else { 0.55 } + 0.45 * pulse).min(1.0) * shown;
-                tile_ring = Some(
+                tile_ring = clip_tile(
+                    selected,
+                    top - grow..top + side + grow,
                     canvas(
                         |_, _, _| (),
                         move |bounds, _, window, _| {
@@ -1998,23 +2080,6 @@ impl AlbumGrid {
                 shown: Tween::fixed(0.0),
             }
         });
-        let clock = Clock::global(cx);
-        self.tile_notes = match (open_card, self.tile_notes.take()) {
-            (Some(open), Some(card)) if card.key == open.key => {
-                let shown = if card.shown.target() < 1.0 {
-                    clock.tween_at(now, card.shown.value(now), 1.0, Motion::FADE)
-                } else {
-                    card.shown
-                };
-                Some(TagNotes { shown, ..open })
-            }
-            (Some(open), _) => Some(TagNotes { shown: clock.tween_at(now, 0.0, 1.0, Motion::FADE), ..open }),
-            (None, Some(card)) if card.shown.target() > 0.0 => {
-                Some(TagNotes { shown: clock.tween_at(now, card.shown.value(now), 0.0, Motion::FADE), ..card })
-            }
-            (None, Some(card)) if !card.shown.done(now) => Some(card),
-            (None, _) => None,
-        };
         let mut panel_notes = None;
 
         // The cursor inside a panel shows only while the grid has the keyboard.
@@ -2072,7 +2137,8 @@ impl AlbumGrid {
                 .into_any_element(),
             );
         }
-        let card = panel_notes.as_ref().or(self.tile_notes.as_ref());
+        self.tag_notes = TagNotes::follow(self.tag_notes.take(), panel_notes.or(open_card), Clock::global(cx), now);
+        let card = self.tag_notes.as_ref();
         let key = card.filter(|card| card.shown.target() > 0.0).map(|card| card.key);
         animating |= self.notes_scroll.update(key, now);
         if let Some(card) = card {
@@ -2274,10 +2340,7 @@ impl AlbumGrid {
                     cx.stop_propagation();
                     window.focus(&this.focus, cx);
                     let Some(index) = this.model.index_of(key) else { return };
-                    this.apply(cx, |model, clock| {
-                        model.select(index, clock, clock.now());
-                        model.toggle_notes(index)
-                    });
+                    this.apply(cx, |model, clock| model.click_notes(index, clock, clock.now()));
                 }))
         });
 
@@ -2730,16 +2793,15 @@ impl AlbumGrid {
             let alpha = ((room - 0.45) / 0.55).clamp(0.0, 1.0);
             div().h(px(panel::META * room)).overflow_hidden().opacity(alpha).child(second)
         });
-        let notes_open = body.notes_open();
         if !notes.is_empty() {
             first = first.child(
-                notes_badge(NOTES_BADGE_INLINE, notes_open, palette)
+                notes_badge(NOTES_BADGE_INLINE, body.notes_open, palette)
                     .id(("panel-notes", id_base))
                     .ml(px(NOTES_BADGE_GAP))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         cx.stop_propagation();
                         window.focus(&this.focus, cx);
-                        this.apply(cx, |model, clock| model.toggle_panel_notes(clock, clock.now()));
+                        this.apply(cx, |model, _| model.toggle_panel_notes());
                     })),
             );
         }
@@ -3064,8 +3126,7 @@ impl AlbumGrid {
                     .into_any_element(),
             );
         }
-        let notes_moving = !body.notes_shown.done(frame.now);
-        if !notes.is_empty() && (body.notes_shown.value(frame.now) > 0.0 || notes_moving) {
+        if body.notes_open {
             let column = (at.width - geometry.text_left() - panel::PAD).max(0.0);
             let width = NOTES_WIDTH.min(column).max(120.0);
             let badge = text_left + line_width + NOTES_BADGE_GAP;
@@ -3078,10 +3139,10 @@ impl AlbumGrid {
                 above: row - 4.0,
                 below: row + panel::META + 6.0 + room * panel::META,
                 width,
-                shown: body.notes_shown,
+                shown: Tween::fixed(0.0),
             });
         }
-        settling || notes_moving || !body.meta_room.done(frame.now)
+        settling || !body.meta_room.done(frame.now)
     }
 
     fn playlist_drop_target(
@@ -3633,9 +3694,47 @@ pub fn fallback_colors(index: usize) -> CoverColors {
 #[cfg(test)]
 mod tests {
     use super::{
-        AlbumKey, LINES_DELAY, PlaylistDrag, PlaylistPress, RING_GAP, RING_WIDTH, panel_opacity, playlist_drag_offset,
-        ring_pulse_size,
+        AlbumKey, Clock, LINES_DELAY, PlaylistDrag, PlaylistPress, RING_GAP, RING_WIDTH, TagNotes, Time, Tween,
+        panel_opacity, playlist_drag_offset, ring_pulse_size,
     };
+
+    #[test]
+    fn tag_notes_keep_the_last_card_through_dismissal_and_reverse_without_a_jump() {
+        let card = || TagNotes {
+            key: AlbumKey(0),
+            notes: vec!["Missing track number".into()],
+            left: 18.0,
+            above: 120.0,
+            below: 150.0,
+            width: 260.0,
+            shown: Tween::fixed(0.0),
+        };
+        for reduce in [false, true] {
+            let mut clock = Clock::new();
+            clock.set_reduce_motion(reduce);
+            let shown = TagNotes::follow(None, Some(card()), &clock, Time(0.0));
+            let fading = TagNotes::follow(shown, None, &clock, Time(1.0)).unwrap();
+            assert_eq!(fading.shown.value(Time(1.0)), 1.0);
+            assert!(fading.obscures(Some(AlbumKey(0)), Time(1.0)));
+            assert!(!fading.obscures(Some(AlbumKey(1)), Time(1.0)));
+            for step in 0..18 {
+                let (background, text) = fading.opacity(Time(1.0 + f64::from(step) / 100.0));
+                assert!(text == 0.0 || background == 1.0);
+            }
+            let now = Time(1.075);
+            let fading = TagNotes::follow(Some(fading), None, &clock, now).unwrap();
+            assert!(!fading.obscures(Some(AlbumKey(0)), now));
+            assert_eq!(fading.notes, card().notes);
+            assert_eq!(fading.below, card().below);
+            let opacity = fading.shown.value(now);
+            assert!(opacity > 0.0 && opacity < 1.0);
+            let reversed = TagNotes::follow(Some(fading), Some(card()), &clock, now).unwrap();
+            assert_eq!(reversed.shown.value(now), opacity);
+            assert_eq!(reversed.shown.target(), 1.0);
+            let fading = TagNotes::follow(Some(reversed), None, &clock, Time(1.09));
+            assert!(TagNotes::follow(fading, None, &clock, Time(2.0)).is_none());
+        }
+    }
 
     #[test]
     fn landing_on_the_first_result_keeps_the_ring_inside_the_grid() {

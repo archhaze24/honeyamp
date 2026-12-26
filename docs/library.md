@@ -18,7 +18,7 @@ Open the app menu (⋯), choose **Add music folder…**, and select a folder to 
   Other files, such as protected `.m4p` or `.wma`, are ignored.
 - **Covers:** `cover.jpg` in the album folder. `cover.jpeg`, `cover.png`, `folder.*` and `front.*` (jpg, jpeg or
   png, any letter case) are accepted too, in that order. Without a cover file, the picture embedded in one of the
-  album's tracks is used.
+  album's tracks is used. After replacing the image, press `,R` to [rescan](#scanning).
 - **Lyrics:** audio tags or a matching `.lrc` file next to the track, such as `1-04. Title.lrc` for `1-04. Title.flac`.
   See [Lyrics](#lyrics).
 
@@ -206,16 +206,22 @@ tracks the waveforms take about 120 MB.
 ## Tag warnings
 
 While building the library, honeyamp notes what looks wrong in an album's tags, for you to fix in a tagger. An album
-with warnings has a small amber triangle in the top-left corner of its cover in the grid. Click it, or press `!` on
-the selected album, to see the list; Esc or `!` closes it. A warning never changes how the album is shown or played.
-The warnings:
+with warnings has a small amber triangle in the top-left corner of its cover in the grid. Click it or press `!`
+on the selected album. Page Up and Page Down scroll long lists. Esc or `!` closes the list.
+If the warning card hides the selected track, press Enter to reveal it. A second press plays it or, if you
+[marked tracks](keyboard.md#an-open-albums-tracks), closes the album.
+
+After you fix the tags, the next [scan](#scanning) clears the warning. Wait a few seconds or press `,R` to scan now.
+When a warning gives a count, check the [tags](#tags) of each file in your tag editor.
+The cursor stays on a track honeyamp recognises on the same album. Adding or changing a MusicBrainz release ID,
+renaming a song or changing its number can break that match. Press `,f` and [search by title](search.md) to find it again.
 
 | Warning | Means |
 |---|---|
-| Artist "X" has no MusicBrainz ID and was matched to the artist of that name | A credit without an ID was joined to an artist with an ID (see [Artists](#artists)). Worth a look. |
+| Artist "X" has no MusicBrainz ID and was matched to the artist of that name | A credit without an ID was joined to an artist with an ID (see [Artists](#artists)). |
 | Artist "X" has no MusicBrainz ID, and several artists have that name, so it was not matched | The credit stays an artist of its own. |
 | Artist "X" has no MusicBrainz ID / Artists "X", "Y" have no MusicBrainz ID | No artist with an ID has these names. |
-| No MusicBrainz release ID | |
+| No MusicBrainz release ID | The release tag (`MUSICBRAINZ_ALBUMID`) is missing. |
 | No date tags; the year 1993 comes from the folder name | |
 | No year in the tags or the folder name | |
 | No cover: no cover file and no embedded picture | |

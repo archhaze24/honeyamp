@@ -8,7 +8,7 @@ use std::time::Duration;
 use gpui::{App, Context, RenderImage, SharedString};
 use honeyamp_core::command::LyricsVisual as CoreVisual;
 use honeyamp_core::player::UiSettings;
-use honeyamp_ui::album_grid::{AlbumKey, GridAlbum, GridMetrics, MetaPart};
+use honeyamp_ui::album_grid::{AlbumKey, CoverChange, GridAlbum, GridMetrics, MetaPart};
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::lyrics::{LyricLine, LyricsNote, LyricsView, has_words};
 use honeyamp_ui::lyrics_screen::{ScreenTrack, UpNextTrack};
@@ -327,7 +327,7 @@ impl MainWindow {
 
     pub(crate) fn library_changed(
         &mut self,
-        keep: impl Fn(AlbumKey) -> bool,
+        change: impl Fn(AlbumKey) -> CoverChange,
         present: impl Fn(AlbumKey) -> bool,
         cx: &mut Context<Self>,
     ) {
@@ -340,8 +340,19 @@ impl MainWindow {
             self.dismiss_menu(cx);
         }
         self.grid.update(cx, |grid, cx| {
-            grid.retain_covers(keep, cx);
+            grid.retain_covers(change, cx);
             grid.retain_visual_albums(present, cx);
+        });
+    }
+
+    pub(crate) fn grid_cover_failed(&mut self, albums: &[AlbumKey], cx: &mut Context<Self>) {
+        self.grid.update(cx, |grid, cx| {
+            for &album in albums {
+                // While waiting for the current version the grid can still show the previous one.
+                if !grid.has_cover(album) {
+                    grid.release_cover(album, cx);
+                }
+            }
         });
     }
 

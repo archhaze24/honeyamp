@@ -232,7 +232,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3073",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3068",
       "see": [
         "library"
       ],
@@ -315,10 +315,10 @@
       "box": [-640, 2160, 452, 358],
       "color": "6",
       "title": "Expand an album",
-      "trigger": "The user presses Enter on an album cover.",
+      "trigger": "The user presses Enter on an album or playlist cover.",
       "state": "Service page.",
       "response": "A panel expands in the grid and tracks slide into view.",
-      "check": "Visible covers and the open album load first. Loading more items keeps the same release open. Check the playing row and available queue actions.",
+      "check": "Switch covers in one row. The new tracks load their own artwork. Loading more items keeps the same panel open.",
       "keys": "Enter · Esc",
       "commands": [
         "open"

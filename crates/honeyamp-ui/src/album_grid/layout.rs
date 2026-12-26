@@ -167,6 +167,27 @@ impl GridLayout {
         self.row_top(row, at_rest) + self.row_pitch()
     }
 
+    /// Rows on each side of an open panel move independently during a resize.
+    /// Clip to the panel's painted height, leaving its trailing gap for shadows.
+    pub(super) fn tile_band(&self, album: usize, scroll: f32) -> Range<f32> {
+        let row = self.row_of(album);
+        let mut band = 0.0..self.height;
+        for slot in &self.panels {
+            let shown = slot.height_now - self.metrics.row_gap;
+            if shown < 1.0 {
+                continue;
+            }
+            let top = self.panel_top(slot.row, false) - scroll;
+            if slot.row < row {
+                band.start = band.start.max(top + shown);
+            } else {
+                band.end = band.end.min(top);
+                break;
+            }
+        }
+        band
+    }
+
     /// Height of all content.
     pub fn total_height(&self, at_rest: bool) -> f32 {
         let content = self.row_top(self.rows, at_rest);
@@ -433,6 +454,19 @@ mod tests {
         assert_eq!(open.total_height(true), closed.total_height(true) + 300.0);
         assert_eq!(open.panel_top(2, false), closed.row_top(3, false));
         assert!(open.max_scroll(true) > open.max_scroll(false));
+    }
+
+    #[test]
+    fn moving_tiles_stay_out_of_open_and_closing_panels() {
+        let grid = layout(&[(0, 196.0, 0.0), (1, 150.0, 260.0)]);
+        let scroll = grid.panel_top(0, false) - 30.0;
+        let bottom = 30.0 + 196.0 - grid.metrics.row_gap;
+        let next = grid.panel_top(1, false) - scroll;
+        assert_eq!(grid.tile_band(4, scroll), 0.0..30.0);
+        assert_eq!(grid.tile_band(5, scroll), bottom..next);
+        assert_eq!(grid.tile_band(10, scroll), next + (150.0 - grid.metrics.row_gap)..600.0);
+        assert_eq!(layout(&[(0, 0.0, 300.0)]).tile_band(0, 0.0), 0.0..600.0);
+        assert!(grid.tile_band(0, scroll + 40.0).is_empty());
     }
 
     #[test]

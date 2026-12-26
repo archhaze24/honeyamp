@@ -95,7 +95,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2918",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2913",
       "clips": [
         "grid-group.gif",
         "grid-nested.gif"
@@ -133,7 +133,7 @@
         "artist-pictures"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2413",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2421",
       "see": [
         "settings"
       ]
@@ -159,7 +159,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2065",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2062",
       "clips": [
         "grid-move.gif",
         "grid-hover.gif"
@@ -198,7 +198,7 @@
       "check": "From a track in another album, click a letter and press Enter. The selected tile opens. Filtering hides the index until the filter clears.",
       "keys": "Click a letter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1470",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1501",
       "clips": [
         "grid-index.gif",
         "grid-clear.gif",
@@ -210,7 +210,7 @@
       "box": [0, 1620, 452, 358],
       "color": "2",
       "title": "Reveal the cursor",
-      "trigger": "The user invokes a tile action with the cursor out of view.",
+      "trigger": "The user invokes a shortcut with the cursor off screen or a warning over the track.",
       "state": "No marked tiles.",
       "response": "The first press reveals the target. A second press performs the action.",
       "check": "The user releases the key between presses. Both v and V reveal the cursor even with marks.",
@@ -219,7 +219,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1607",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1643",
       "clips": [
         "interrupt-cursor.gif"
       ]
@@ -231,13 +231,13 @@
       "trigger": "Hold Command on macOS or Ctrl on Windows and Linux. Press = to enlarge covers, - to shrink or 0 to reset to 100%.",
       "state": "Cover grid.",
       "response": "Covers may cross as they change rows. The selected album keeps its outline.",
-      "check": "Reverse the zoom mid-movement. Covers return from their current positions. It can take several steps to change the number of columns.",
+      "check": "Reverse the zoom mid-movement. Covers turn back in place and stay clear of the open track list.",
       "keys": "⌘/Ctrl+= · ⌘/Ctrl+- · ⌘/Ctrl+0",
       "commands": [
         "zoom"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2891",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2939",
       "clips": [
         "grid-zoom.gif",
         "zoom-reversal.gif"
@@ -266,7 +266,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2918",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2913",
       "clips": [
         "grid-open.gif",
         "replay-pointer-albums.gif",
@@ -288,7 +288,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3527",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3660",
       "clips": [
         "grid-other.gif",
         "replay-pointer-albums.gif",
@@ -311,7 +311,7 @@
         "undo"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2868",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2863",
       "see": [
         "playback"
       ],
@@ -336,7 +336,7 @@
         "play-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2868",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2863",
       "see": [
         "playback"
       ],
@@ -349,16 +349,16 @@
       "box": [1274, 1620, 452, 358],
       "color": "2",
       "title": "Inspect tag issues",
-      "trigger": "The user presses ! or clicks the warning icon.",
+      "trigger": "The user presses `!` or clicks the warning icon.",
       "state": "Cover with a warning.",
-      "response": "A list of tag issues appears above the tile.",
-      "check": "Esc or ! closes the list. The user refreshes the library after fixing files.",
+      "response": "A card lists tag issues. Page Up and Page Down scroll long lists.",
+      "check": "Esc or `!` closes the card. The cursor stays on the selected track.",
       "keys": "!",
       "commands": [
         "tag-warnings"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1483",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1529",
       "see": [
         "files"
       ],
@@ -424,7 +424,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1953",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1961",
       "clips": [
         "grid-guest.gif"
       ]
@@ -505,7 +505,7 @@
         "filter-previous"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1802",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1799",
       "clips": [
         "grid-match.gif"
       ]
@@ -524,7 +524,7 @@
         "focus"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3219",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3214",
       "clips": [
         "grid-result.gif",
         "grid-filter.gif"
@@ -580,7 +580,7 @@
         "filter-clear"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3232",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3227",
       "clips": [
         "grid-clear.gif",
         "grid-exclude.gif",

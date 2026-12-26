@@ -72,17 +72,17 @@ Library scans, tags, archives, caches and listening history.
 
 **Album art**
 
-**Start** New album.
+**Start** Album with embedded artwork.
 
-**Event** The user places `cover.jpg` in the album folder or embeds an image in a tag.
+**Event** The user adds or replaces `cover.jpg` in the album folder.
 
-**Response** After the scan the cover changes on the tile and in the panel. The player prefers `cover.jpg` over embedded art.
+**Response** After a scan the tile and the open album show the new cover.
 
-**Check** An external image with a recognized name takes precedence after a scan.
+**Check** The previous cover stays visible until the new one loads. Move all cover files out of the folder and rescan to see the embedded image.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files) · [rescan-library](commands.md#rescan-library)
 
-- GIF · [Rescanning updates the cover in the grid and album panel](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-art.gif)
+- GIF · [Rescanning updates the cover in the grid and album panel](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e5f09ed0268e577fde7bb4fe955ba1286dd99f15/clips/grid-art.gif)
 
 ### D06
 
@@ -94,13 +94,13 @@ Library scans, tags, archives, caches and listening history.
 
 **Event** The user presses `!`, fixes tags in an external editor and types `,R`.
 
-**Response** The player shows a warning card, then refreshes the grid after the rescan.
+**Response** The card fades out when the last warning clears. A track still on the album stays selected.
 
-**Check** MusicBrainz checks have their own settings.
+**Check** Changing the MusicBrainz warning setting does not reopen the card.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings) · [musicbrainz-warnings](commands.md#musicbrainz-warnings) · [tag-warnings](commands.md#tag-warnings)
 
-- GIF · [Tag warnings appear above the album tile](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-warning.gif)
+- GIF · [A rescan clears the warning after the tags are fixed](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e5f09ed0268e577fde7bb4fe955ba1286dd99f15/clips/grid-warning.gif)
 
 ### D07
 

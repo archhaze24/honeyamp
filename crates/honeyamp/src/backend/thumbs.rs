@@ -103,8 +103,8 @@ impl Thumbs {
         Some(albums)
     }
 
-    pub(super) fn failed(&mut self, key: CoverKey) {
-        self.grid_pending.remove(&key);
+    pub(super) fn failed(&mut self, key: CoverKey) -> Option<Vec<AlbumKey>> {
+        self.grid_pending.remove(&key)
     }
 
     /// Grid first, then missing queue and popup covers. One request per version in this batch.
@@ -259,6 +259,21 @@ mod tests {
         assert_eq!(thumbs.requests().len(), 1);
         assert!(thumbs.take_grid(&row).is_none());
         assert_eq!(thumbs.take_grid(&thumbnail(2)), Some(vec![AlbumKey(7)]));
+    }
+
+    #[test]
+    fn failed_grid_load_releases_only_albums_waiting_for_that_version() {
+        let mut thumbs = Thumbs::default();
+        let album = AlbumKey(7);
+        thumbs.replace_grid([(album, source(1))].into_iter());
+        thumbs.replace_grid([(album, source(2)), (AlbumKey(8), source(2))].into_iter());
+        assert!(thumbs.failed(key(1)).is_none());
+        assert_eq!(thumbs.failed(key(2)), Some(vec![album, AlbumKey(8)]));
+        assert!(thumbs.requests().is_empty());
+
+        thumbs.replace_grid([(album, source(3))].into_iter());
+        assert_eq!(thumbs.take_grid(&thumbnail(3)), Some(vec![album]));
+        assert!(thumbs.failed(key(3)).is_none());
     }
 
     #[test]
