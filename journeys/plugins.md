@@ -748,7 +748,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** The menu closes and the player saves the choice for that interface.
 
-**Check** Esc cancels selection. Disabling the provider shows its status in the row.
+**Check** Esc cancels selection. Disabling a provider shows its status in the row. For Next and previous, press Stop while a skip is pending. Neither a late reply nor the 350 ms timeout should move the queue to another song.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L515) · [Music services](service.md) · [Route 10](routes.md#route-10) · [Route 12](routes.md#route-12)
 
@@ -986,7 +986,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Test the short name in the palette and the full command as a shortcut.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L922) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L941) · [plugin](commands.md#plugin)
 
 - GIF · [The command palette finds an Echo action and a notification shows its response](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif)
 
@@ -1020,7 +1020,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** The action requires a selected item in the active service. The player rejects undeclared links.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L898) · [plugin](commands.md#plugin) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L917) · [plugin](commands.md#plugin) · [Music services](service.md)
 
 ### P60
 

@@ -345,7 +345,7 @@
       "trigger": "The user chooses Clear in the background menu or types ,c.",
       "state": "Queue with tracks.",
       "response": "The empty queue view replaces the blocks.",
-      "check": "The u key restores the queue before another edit or exit.",
+      "check": "Select a track in a music service and press a to append it. Press ,c there before it loads. The queue stays empty. Press u before another edit or exit to restore the previous queue.",
       "keys": ",c",
       "commands": [
         "queue-clear"

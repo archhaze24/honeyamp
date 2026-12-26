@@ -71,7 +71,7 @@ impl MainWindow {
         }
         match &toast.retry {
             Some(Retry::Page(generation) | Retry::Resolve(generation, ..) | Retry::Station(generation, ..)) => {
-                self.source.active && self.source.generation == *generation
+                self.source.active && self.source.generation == *generation && !self.source.playback_superseded()
             }
             Some(Retry::Radio(cancelled)) => !cancelled.load(Ordering::Acquire),
             None => false,
@@ -85,7 +85,7 @@ impl MainWindow {
         match self.toast.take().and_then(|toast| toast.retry) {
             Some(Retry::Page(_)) => self.retry_source(cx),
             Some(Retry::Resolve(_, id, action)) => {
-                self.fetch_source_at(Request::Resolve { id }, action.map(|cmd| *cmd), cx)
+                self.fetch_source_request(Request::Resolve { id }, action.map(|cmd| *cmd), cx)
             }
             Some(Retry::Station(_, station, cursor, name)) => self.start_station(station, cursor, name, cx),
             Some(Retry::Radio(cancelled)) => api::retry_radio(cancelled, cx),
@@ -166,6 +166,8 @@ pub(super) struct Browser {
     prefetch: bool,
     // A list filter may take over the next page before its request completes.
     prefetch_page: Option<filter::Prefetch>,
+    // A Play can join a page already loading or wait behind a different request.
+    playback: Option<api::PlaybackChoice>,
     resolving: bool,
     loading: honeyamp_ui::loading::Loading<(AlbumKey, Option<usize>)>,
     loading_revision: Option<u64>,
@@ -205,6 +207,22 @@ struct Saved {
 }
 
 impl Browser {
+    fn playback_superseded(&self) -> bool {
+        self.playback.as_ref().is_some_and(api::PlaybackChoice::superseded)
+    }
+
+    fn discard_superseded_playback(&mut self) -> bool {
+        if !self.playback_superseded() {
+            return false;
+        }
+        self.cancel_requests();
+        true
+    }
+
+    fn resolving(&self) -> bool {
+        self.resolving && !self.playback_superseded()
+    }
+
     pub(super) fn cached_art(
         &self,
         source: &api::SourceId,
@@ -404,6 +422,7 @@ impl Browser {
         self.pending_view = None;
         self.preview = None;
         self.generation += 1;
+        self.playback = None;
         self.resolving = false;
         self.reloading = false;
         self.pending = None;
@@ -867,18 +886,28 @@ impl MainWindow {
     }
 
     fn fetch_source_at(&mut self, req: Request, action: Option<Command>, cx: &mut Context<Self>) {
+        let placement = match action {
+            Some(Command::QueueAdd) => Some(Placement::End),
+            Some(Command::PlayNext) => Some(Placement::Next),
+            _ => None,
+        };
         if let Request::Resolve { id } = &req
             && action != Some(Command::AddToPlaylist)
             && let Some(source) = &self.source.selected
+            && api::external_item(source, Kind::Track, id, None, placement, cx)
         {
-            let placement = match action {
-                Some(Command::QueueAdd) => Some(Placement::End),
-                Some(Command::PlayNext) => Some(Placement::Next),
-                _ => None,
-            };
-            if api::external_item(source, Kind::Track, id, None, placement, cx) {
-                return;
-            }
+            return;
+        }
+        self.source.playback = (action != Some(Command::AddToPlaylist)
+            && (matches!(req, Request::Resolve { .. }) || action.is_some()))
+        .then(|| api::PlaybackChoice::begin(placement, cx));
+        self.fetch_source_request(req, action, cx);
+    }
+
+    fn fetch_source_request(&mut self, req: Request, action: Option<Command>, cx: &mut Context<Self>) {
+        if self.source.discard_superseded_playback() {
+            self.center.update(cx, |_, cx| cx.notify());
+            return;
         }
         // Playback can wait on the page already in flight. Keep its generation
         // and cursor so even a failed request reaches the normal retry path.
@@ -985,7 +1014,7 @@ impl MainWindow {
                     this.source.prefetch = false;
                     this.source.prefetch_page = None;
                     if let Some((next, action)) = this.source.pending.take() {
-                        this.fetch_source_at(next, action, cx);
+                        this.fetch_source_request(next, action, cx);
                         return;
                     }
                     let same_source = api::selected_source(cx).as_ref() == Some(&id);
@@ -999,6 +1028,16 @@ impl MainWindow {
                         this.center.update(cx, |_, cx| cx.notify());
                         return;
                     }
+                    let action = if this.source.discard_superseded_playback() {
+                        // Keep a useful prefetched page, but discard its playback action.
+                        if !matches!(result, Ok(Reply::Page(_))) || forward.is_none() {
+                            this.center.update(cx, |_, cx| cx.notify());
+                            return;
+                        }
+                        None
+                    } else {
+                        action
+                    };
                     let preview = this.source.preview.take();
                     if let Some(history) = history {
                         this.source.listened.restore(history);
@@ -1066,7 +1105,8 @@ impl MainWindow {
                                     && let Some(index) =
                                         loc.page.items.iter().position(|i| i.kind == Kind::Track && i.play)
                                 {
-                                    this.play_source_list(0..loc.page.items.len(), index, cx);
+                                    let choice = this.source.playback.take();
+                                    this.resolve_source_list(0..loc.page.items.len(), index, choice, cx);
                                 }
                             }
                             let refilter = this.source.position.as_ref().is_some_and(|p| p.refilter);
@@ -1132,9 +1172,8 @@ impl MainWindow {
                                     PlayerRequest::Stream(item, placement)
                                 }
                             };
-                            if placement.is_none() {
-                                api::interrupt_playlists(true, cx);
-                            }
+                            let Some(choice) = this.source.playback.take() else { return };
+                            choice.accepted();
                             player::with(cx, |p, _| p.source_request(request));
                             if let Some(place) = placement {
                                 this.show_feedback(super::feedback::queued(place, None), cx);
@@ -1473,7 +1512,7 @@ impl MainWindow {
                 if self.source.station_status(&station, cx).is_some() {
                     use crate::dispatch::{self, Action, Origin};
                     dispatch::post(Action::Command(Command::PlayPause), Origin::Window, cx);
-                } else if !self.source.resolving {
+                } else if !self.source.resolving() {
                     self.start_station(station, cursor, name, cx);
                 }
                 return;
@@ -1495,6 +1534,8 @@ impl MainWindow {
     }
 
     fn start_station(&mut self, station: String, cursor: String, name: String, cx: &mut Context<Self>) {
+        self.source.cancel_requests();
+        self.source.playback = Some(api::PlaybackChoice::begin(None, cx));
         self.station_attempt(station, cursor, name, 0, cx);
     }
 
@@ -1507,7 +1548,6 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) {
         let Some(id) = self.source.selected.clone() else { return };
-        self.source.cancel_requests();
         let generation = self.source.generation;
         self.source.resolving = true;
         self.center.update(cx, |_, cx| cx.notify());
@@ -1529,9 +1569,13 @@ impl MainWindow {
                 }
                 this.source.resolving = false;
                 this.center.update(cx, |_, cx| cx.notify());
+                if this.source.playback_superseded() {
+                    return;
+                }
                 match result {
                     Ok(track) => {
-                        api::interrupt_playlists(true, cx);
+                        let Some(choice) = this.source.playback.take() else { return };
+                        choice.accepted();
                         player::with(cx, |p, _| {
                             p.source_request(PlayerRequest::SourceTracks(
                                 id.0,
@@ -3058,6 +3102,37 @@ mod tests {
         assert!(b.pending.is_none());
         assert!(!b.catalog_pending);
         assert!(b.busy);
+    }
+
+    #[test]
+    fn playback_order_stops_play_waiting_for_a_page_without_leaving_the_source() {
+        let mut order = crate::api::PlaylistOrder::default();
+        let mut b = browser();
+        let mut page = location(1);
+        page.native.after_load = Some((1, Command::Activate));
+        b.current = Some(page);
+        b.playback = Some(order.begin(None));
+        b.resolving = true;
+        assert!(b.resolving());
+        order.interrupt(false);
+        assert!(!b.resolving());
+        assert!(b.discard_superseded_playback());
+        assert!(b.active);
+        assert!(b.current.unwrap().native.after_load.is_none());
+    }
+
+    #[test]
+    fn playback_order_keeps_enqueues_after_a_jump_but_not_queue_clear() {
+        let mut order = crate::api::PlaylistOrder::default();
+        let mut b = browser();
+        b.pending = Some((Request::Resolve { id: "track".into() }, Some(Command::PlayNext)));
+        b.playback = Some(order.begin(Some(super::Placement::Next)));
+        order.interrupt(false);
+        assert!(!b.discard_superseded_playback());
+        assert!(b.pending.is_some());
+        order.interrupt(true);
+        assert!(b.discard_superseded_playback());
+        assert!(b.pending.is_none());
     }
 
     #[test]

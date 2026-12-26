@@ -374,7 +374,7 @@ struct Directory {
     pages: std::sync::Arc<live::Pages>,
     warmer: Option<live::Warmer>,
     running: usize,
-    pending: std::collections::VecDeque<(Command, Instant)>,
+    pending: Option<TransportQueue>,
 }
 impl gpui::Global for Directory {}
 
@@ -1042,6 +1042,22 @@ fn replacement(value: &Value) -> Option<Command> {
     })
 }
 
+struct TransportQueue {
+    choice: super::PlaybackChoice,
+    waiting: std::collections::VecDeque<(Command, Instant)>,
+}
+
+fn transport_decision(
+    pending: &mut Option<TransportQueue>,
+    choice: &super::PlaybackChoice,
+    original: Command,
+    proposed: Option<Command>,
+) -> Option<(Command, TransportQueue)> {
+    // A new skip may already have its own queue after a Stop or Play.
+    let queue = pending.take_if(|q| q.choice.serial == choice.serial)?;
+    (!choice.superseded()).then_some((proposed.unwrap_or(original), queue))
+}
+
 pub(crate) fn intercept_transport(command: &Command, origin: crate::dispatch::Origin, cx: &mut App) -> bool {
     if origin == crate::dispatch::Origin::Remote
         || !matches!(command, Command::Next | Command::Previous)
@@ -1049,21 +1065,26 @@ pub(crate) fn intercept_transport(command: &Command, origin: crate::dispatch::Or
     {
         return false;
     }
-    let directory = cx.default_global::<Directory>();
-    directory.pending.push_back((command.clone(), Instant::now() + Duration::from_millis(350)));
-    if directory.pending.len() > 1 {
-        return true;
+    let until = Instant::now() + Duration::from_millis(350);
+    if let Some(queue) = cx.default_global::<Directory>().pending.as_mut().filter(|q| !q.choice.superseded()) {
+        queue.waiting.push_back((command.clone(), until));
+    } else {
+        decide_transport(command.clone(), until, Default::default(), cx);
     }
-    decide_transport(cx);
     true
 }
 
-fn decide_transport(cx: &mut App) {
-    let dir = cx.global::<Directory>();
-    let Some((command, until)) = dir.pending.front() else { return };
+fn decide_transport(
+    command: Command,
+    until: Instant,
+    waiting: std::collections::VecDeque<(Command, Instant)>,
+    cx: &mut App,
+) {
+    let choice = super::PlaybackChoice::begin(None, cx);
+    let dir = cx.default_global::<Directory>();
+    dir.pending = Some(TransportQueue { choice: choice.clone(), waiting });
     let name = command.name();
     let selected = dir.transport.clone();
-    let until = *until;
     let timer = cx.background_executor().timer(until.saturating_duration_since(Instant::now()));
     let job = cx.background_spawn(async move {
         if Instant::now() >= until {
@@ -1081,10 +1102,12 @@ fn decide_transport(cx: &mut App) {
         };
         cx.update(|cx| {
             let directory = cx.default_global::<Directory>();
-            let Some((original, _)) = directory.pending.pop_front() else { return };
-            let chosen = proposed
-                .filter(|_| selected.is_some() && selected == directory.transport && Instant::now() < until)
-                .unwrap_or(original);
+            let proposed =
+                proposed.filter(|_| selected.is_some() && selected == directory.transport && Instant::now() < until);
+            let Some((chosen, mut pending)) = transport_decision(&mut directory.pending, &choice, command, proposed)
+            else {
+                return;
+            };
             if let Ok(command) = crate::player::PlayerCommand::new(chosen) {
                 let result = crate::player::with(cx, |p, cx| p.run(command, cx));
                 if let Err(e) = result
@@ -1093,7 +1116,9 @@ fn decide_transport(cx: &mut App) {
                     let _ = window.update(cx, |main, _, cx| main.notify_error(e.to_string(), cx));
                 }
             }
-            decide_transport(cx);
+            if let Some((next, until)) = pending.waiting.pop_front() {
+                decide_transport(next, until, pending.waiting, cx);
+            }
         })
     })
     .detach();
@@ -1102,6 +1127,29 @@ fn decide_transport(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playback_order_ignores_late_transport_replies_and_timeouts_after_stop_or_play() {
+        let mut order = super::super::PlaylistOrder::default();
+        for reply in [Some(Command::NextAlbum), None] {
+            let skip = order.begin(None);
+            let mut queue = Some(TransportQueue { choice: skip.clone(), waiting: Default::default() });
+            order.interrupt(false);
+            assert!(transport_decision(&mut queue, &skip, Command::Next, reply.clone()).is_none());
+            assert!(queue.is_none());
+
+            let fresh = order.begin(None);
+            let waiting = [(Command::Previous, Instant::now())].into();
+            let mut queue = Some(TransportQueue { choice: fresh.clone(), waiting });
+            assert!(transport_decision(&mut queue, &skip, Command::Next, reply.clone()).is_none());
+            let (chosen, mut pending) = transport_decision(&mut queue, &fresh, Command::Next, reply.clone()).unwrap();
+            assert_eq!(chosen, reply.unwrap_or(Command::Next));
+            assert_eq!(pending.waiting.pop_front().unwrap().0, Command::Previous);
+            let _play = order.begin(None);
+            assert!(transport_decision(&mut Some(pending), &fresh, Command::Previous, None).is_none());
+        }
+    }
+
     pub(super) fn host() -> PlayerHost {
         PlayerHost {
             login_required: false,

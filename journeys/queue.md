@@ -299,7 +299,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Response** The empty queue view replaces the blocks.
 
-**Check** The u key restores the queue before another edit or exit.
+**Check** Select a track in a music service and press a to append it. Press ,c there before it loads. The queue stays empty. Press u before another edit or exit to restore the previous queue.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2450) · [queue-clear](commands.md#queue-clear) · [Route 04](routes.md#route-04)
 

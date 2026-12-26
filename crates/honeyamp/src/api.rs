@@ -179,7 +179,7 @@ pub(crate) fn search_playlist_store() -> Option<UserStore> {
 // to finish dispatching, even if it failed. A successful replacement can skip
 // the wait and makes older commands obsolete.
 #[derive(Default)]
-struct PlaylistOrder {
+pub(crate) struct PlaylistOrder {
     issued: u64,
     cancelled: Arc<Cancelled>,
     tail: Option<async_channel::Receiver<()>>,
@@ -200,6 +200,31 @@ impl Cancelled {
 
 impl gpui::Global for PlaylistOrder {}
 
+/// One playback request, including its page loads and retries. A jump leaves
+/// additions to the current queue intact, but cancels an outstanding Play.
+#[derive(Clone)]
+pub(crate) struct PlaybackChoice {
+    serial: u64,
+    placement: Option<Placement>,
+    cancelled: Arc<Cancelled>,
+}
+
+impl PlaybackChoice {
+    pub(crate) fn begin(placement: Option<Placement>, cx: &mut App) -> Self {
+        cx.default_global::<PlaylistOrder>().begin(placement)
+    }
+
+    pub(crate) fn superseded(&self) -> bool {
+        self.cancelled.superseded(self.serial, self.placement)
+    }
+
+    pub(crate) fn accepted(&self) {
+        if self.placement.is_none() {
+            self.cancelled.replaced.store(self.serial, Ordering::Relaxed);
+        }
+    }
+}
+
 enum PlaylistOutcome {
     Accepted(usize),
     Failed(ApiError),
@@ -218,22 +243,35 @@ impl PlaylistOutcome {
 }
 
 impl PlaylistOrder {
-    fn reserve(&mut self) -> (u64, Option<async_channel::Receiver<()>>, async_channel::Sender<()>) {
+    pub(crate) fn interrupt(&mut self, replace_queue: bool) {
+        self.cancelled.jumped.store(self.issued, Ordering::Relaxed);
+        if replace_queue {
+            self.cancelled.replaced.store(self.issued, Ordering::Relaxed);
+            self.tail = None;
+        }
+    }
+
+    pub(crate) fn begin(&mut self, placement: Option<Placement>) -> PlaybackChoice {
+        if placement.is_none() {
+            self.interrupt(false);
+        }
         self.issued += 1;
+        PlaybackChoice { serial: self.issued, placement, cancelled: self.cancelled.clone() }
+    }
+
+    fn reserve(
+        &mut self,
+        placement: Option<Placement>,
+    ) -> (PlaybackChoice, Option<async_channel::Receiver<()>>, async_channel::Sender<()>) {
         let (done, next) = async_channel::bounded(1);
-        (self.issued, self.tail.replace(next), done)
+        (self.begin(placement), self.tail.replace(next), done)
     }
 }
 
 /// A later explicit playback choice wins over an unfinished playlist lookup.
 /// Jumping within the queue preserves enqueues, replacing the queue cancels them.
 pub(crate) fn interrupt_playlists(replace_queue: bool, cx: &mut App) {
-    let order = cx.default_global::<PlaylistOrder>();
-    order.cancelled.jumped.store(order.issued, Ordering::Relaxed);
-    if replace_queue {
-        order.cancelled.replaced.store(order.issued, Ordering::Relaxed);
-        order.tail = None;
-    }
+    cx.default_global::<PlaylistOrder>().interrupt(replace_queue);
 }
 
 // The artist overview contains the provider's featured tracks alongside releases.
@@ -356,23 +394,22 @@ pub(crate) fn play_service_hit(
     if placement.is_none() {
         interrupt_playlists(true, cx);
     }
-    let order = cx.default_global::<PlaylistOrder>();
-    let (serial, previous, done) = order.reserve();
-    let cancelled = order.cancelled.clone();
-    let resolve = playlist_resolver(cx, Origin::Window, move || cancelled.superseded(serial, placement));
+    let (choice, previous, done) = cx.default_global::<PlaylistOrder>().reserve(placement);
+    let worker = choice.clone();
+    let resolve = playlist_resolver(cx, Origin::Window, move || worker.superseded());
     use crate::main_window::source::collection;
     use honeyamp_plugins::source::{Kind, Reply, Request};
     let detail = matches!(item.kind, Kind::Artist | Kind::Album | Kind::Playlist)
         .then(|| source_job(source.clone(), Request::Detail { id: item.id.clone(), cursor: None }, None, cx));
     let lookup = source.clone();
-    let pending = cx.global::<PlaylistOrder>().cancelled.clone();
+    let pending = choice.clone();
     let followups = followup_artist(&item, placement).map(|artist| {
         let req = Request::Detail { id: artist.to_owned(), cursor: None };
         (artist.to_owned(), source_job(source.clone(), req, None, cx))
     });
     let followups = followups.map(|(artist, profile)| {
-        let cancelled = pending.clone();
-        let resolve = playlist_resolver(cx, Origin::Window, move || cancelled.superseded(serial, placement));
+        let worker = pending.clone();
+        let resolve = playlist_resolver(cx, Origin::Window, move || worker.superseded());
         (artist, profile, resolve)
     });
     let provider = source.0.clone();
@@ -395,7 +432,7 @@ pub(crate) fn play_service_hit(
                 if item.kind != Kind::Artist {
                     let mut seen = std::collections::HashSet::new();
                     while let Some(token) = page.next_cursor.take() {
-                        if seen.len() >= 500 || !seen.insert(token.clone()) || pending.superseded(serial, placement) {
+                        if seen.len() >= 500 || !seen.insert(token.clone()) || pending.superseded() {
                             return None;
                         }
                         let req = Request::Detail { id: item.id.clone(), cursor: Some(token) };
@@ -444,7 +481,7 @@ pub(crate) fn play_service_hit(
             // The profile and its metadata are optional. A failed lookup must
             // still leave the selected track playable with its original metadata.
             if let Some((artist, profile, resolve_more)) = followups
-                && !pending.superseded(serial, placement)
+                && !pending.superseded()
                 && let Some(PlaylistTrack::Stream(selected)) = tracks.first()
                 && let Ok(Reply::Page(page)) = profile()
             {
@@ -485,9 +522,7 @@ pub(crate) fn play_service_hit(
             let _ = previous.recv().await;
         }
         cx.update(|cx| {
-            if active_library(cx).as_ref() != Some(&source)
-                || cx.global::<PlaylistOrder>().cancelled.superseded(serial, placement)
-            {
+            if active_library(cx).as_ref() != Some(&source) || choice.superseded() {
                 return;
             }
             let request = result
@@ -562,10 +597,9 @@ fn submit_playlist(
     cx: &mut App,
     acknowledge: impl FnOnce(PlaylistOutcome, &mut App) -> bool + 'static,
 ) {
-    let order = cx.default_global::<PlaylistOrder>();
-    let (serial, mut previous, done) = order.reserve();
-    let cancelled = order.cancelled.clone();
-    let prepare = playlist_resolver(cx, origin, move || cancelled.superseded(serial, placement));
+    let (choice, mut previous, done) = cx.default_global::<PlaylistOrder>().reserve(placement);
+    let worker = choice.clone();
+    let prepare = playlist_resolver(cx, origin, move || worker.superseded());
     let unavailable = || ApiError::new("unavailable", "A playlist track is unavailable.");
     let source = active_library(cx);
     let library = source.as_ref().map(|s| s.0.clone());
@@ -589,8 +623,7 @@ fn submit_playlist(
             let _ = previous.recv().await;
         }
         let accepted = cx.update(|cx| {
-            let order = cx.default_global::<PlaylistOrder>();
-            if order.cancelled.superseded(serial, placement) || active_library(cx) != source {
+            if choice.superseded() || active_library(cx) != source {
                 acknowledge(PlaylistOutcome::Superseded, cx);
                 return false;
             }
@@ -616,9 +649,7 @@ fn submit_playlist(
             if !acknowledge(PlaylistOutcome::Accepted(rows.len()), cx) {
                 return false;
             }
-            if placement.is_none() {
-                cx.default_global::<PlaylistOrder>().cancelled.replaced.store(serial, Ordering::Relaxed);
-            }
+            choice.accepted();
             let request = honeyamp_core::player::Request::LibraryPlaylist(
                 source.map(|s| s.0),
                 summary.id,
@@ -878,24 +909,55 @@ mod tests {
         use async_channel::TryRecvError;
 
         let mut order = PlaylistOrder::default();
-        let (first, before, done) = order.reserve();
+        let (first, before, done) = order.reserve(Some(Placement::Next));
         assert!(before.is_none());
-        let (second, before, next) = order.reserve();
+        let (second, before, next) = order.reserve(Some(Placement::End));
         let before = before.unwrap();
         assert_eq!(before.try_recv(), Err(TryRecvError::Empty));
-        let worker = order.cancelled.clone();
-        order.cancelled.jumped.store(order.issued, Ordering::Relaxed);
-        assert!(worker.superseded(first, None));
-        assert!(!worker.superseded(first, Some(Placement::Next)));
-        assert!(!worker.superseded(second, Some(Placement::End)));
+        order.interrupt(false);
+        assert!(!first.superseded());
+        assert!(!second.superseded());
         drop(done);
         assert_eq!(before.try_recv(), Err(TryRecvError::Closed));
-        let (third, before, _) = order.reserve();
-        assert!(!worker.superseded(third, None));
-        order.cancelled.replaced.store(third, Ordering::Relaxed);
-        assert!(worker.superseded(second, Some(Placement::End)));
+        let (third, before, _) = order.reserve(None);
+        assert!(!third.superseded());
+        third.accepted();
+        assert!(second.superseded());
         drop(next);
         assert_eq!(before.unwrap().try_recv(), Err(TryRecvError::Closed));
+    }
+
+    #[test]
+    fn playback_order_cancels_station_retries_and_earlier_play_requests() {
+        let mut order = PlaylistOrder::default();
+        let station = order.begin(None);
+        let retry = station.clone();
+        let enqueue = order.begin(Some(Placement::Next));
+        assert!(!station.superseded());
+        order.interrupt(false);
+        assert!(station.superseded() && retry.superseded());
+        assert!(!enqueue.superseded());
+
+        let album = order.begin(None);
+        let (playlist, _, _) = order.reserve(None);
+        assert!(album.superseded());
+        let track = order.begin(None);
+        assert!(playlist.superseded());
+        assert!(!track.superseded());
+        order.interrupt(true);
+        assert!(track.superseded() && enqueue.superseded());
+    }
+
+    #[test]
+    fn playback_order_only_replaces_earlier_enqueues() {
+        let mut order = PlaylistOrder::default();
+        let old = order.begin(Some(Placement::Next));
+        let album = order.begin(None);
+        let new = order.begin(Some(Placement::End));
+        assert!(!old.superseded());
+        album.accepted();
+        assert!(old.superseded());
+        assert!(!new.superseded());
     }
 
     #[test]

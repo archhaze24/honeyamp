@@ -1678,7 +1678,14 @@ impl Player for LivePlayer {
         if let Some(core) = &shared.core {
             match command.command() {
                 Command::QueueClear | Command::Undo => crate::api::interrupt_playlists(true, cx),
-                Command::Stop | Command::Next | Command::Previous | Command::NextAlbum | Command::PreviousAlbum => {
+                Command::Play
+                | Command::Pause
+                | Command::PlayPause
+                | Command::Stop
+                | Command::Next
+                | Command::Previous
+                | Command::NextAlbum
+                | Command::PreviousAlbum => {
                     crate::api::interrupt_playlists(false, cx);
                 }
                 _ => {}

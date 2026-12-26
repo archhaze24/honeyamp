@@ -545,7 +545,7 @@ impl MainWindow {
             return;
         }
         if let Some((req, action)) = self.source.retry.take() {
-            self.fetch_source_at(req, action, cx);
+            self.fetch_source_request(req, action, cx);
         }
     }
 
@@ -567,7 +567,8 @@ impl MainWindow {
                 if let Some((index, Command::Activate)) = loc.native.after_load.take()
                     && let Some(range) = loc.track_list(index)
                 {
-                    self.play_source_list(range, index, cx);
+                    let choice = s.playback.take();
+                    self.resolve_source_list(range, index, choice, cx);
                 }
                 return;
             }
@@ -583,7 +584,8 @@ impl MainWindow {
                     return;
                 }
                 if let Some((index, cmd)) = loc.native.after_load.take() {
-                    self.play_source_row(index, cmd, cx);
+                    let choice = s.playback.take();
+                    self.resolve_source_row(index, cmd, choice, cx);
                 }
                 return;
             }
@@ -625,7 +627,8 @@ impl MainWindow {
                 loc.native.reveal_after_layout.set(!loc.page.sections.is_empty());
                 loc.sync_likes(cx);
                 if let Some(cmd) = action {
-                    self.play_source_row(0, cmd, cx);
+                    let choice = s.playback.take();
+                    self.resolve_source_row(0, cmd, choice, cx);
                 }
                 return;
             }
@@ -669,7 +672,7 @@ impl MainWindow {
 
     pub(super) fn prepare_source(&mut self, cx: &mut Context<Self>) {
         let s = &mut self.source;
-        if !s.busy && !s.resolving {
+        if !s.busy && !s.resolving() {
             s.show_loading(None, false, cx);
         }
         let Some(loc) = &s.current else { return };
@@ -773,7 +776,7 @@ impl MainWindow {
             && loc.page.sections.len() < 8
             && matches!(&loc.request, Request::Browse {tab,..} if s.descriptor.as_ref().and_then(|d| d.roles.get("home")) == Some(tab));
         if !s.busy
-            && !s.resolving
+            && !s.resolving()
             && s.retry.is_none()
             && let Some(next) = loc.panel_page(data_saver, cx).or_else(|| {
                 (near_end || more_shelves || s.position.is_some() || loc.eager_rows(data_saver))
@@ -790,7 +793,7 @@ impl MainWindow {
                         && s.generation == generation
                         && app::state(cx).config.network.data_saver == data_saver
                         && !s.busy
-                        && !s.resolving
+                        && !s.resolving()
                         && s.retry.is_none()
                         && s.current.as_ref().is_some_and(|l| {
                             l.next().as_ref() == Some(&next) || l.panel_page(data_saver, cx).as_ref() == Some(&next)
@@ -908,6 +911,16 @@ impl MainWindow {
     }
 
     pub(super) fn play_source_list(&mut self, range: Range<usize>, index: usize, cx: &mut Context<Self>) {
+        self.resolve_source_list(range, index, None, cx);
+    }
+
+    pub(super) fn resolve_source_list(
+        &mut self,
+        range: Range<usize>,
+        index: usize,
+        choice: Option<api::PlaybackChoice>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(loc) = &mut self.source.current else { return };
         let list = loc.queue_list(self.source.listened.session, index);
         if let (Some(list), Some(source)) = (&list, &self.source.selected)
@@ -924,16 +937,27 @@ impl MainWindow {
             && let Some(next) = loc.next()
         {
             loc.native.after_load = Some((index, Command::Activate));
-            self.fetch_source_at(next, Some(Command::Activate), cx);
+            self.source.playback = Some(choice.unwrap_or_else(|| api::PlaybackChoice::begin(None, cx)));
+            self.fetch_source_request(next, Some(Command::Activate), cx);
             return;
         }
         let (rows, start) = loc.queue_rows(range, index);
         let context = self.source.list_context(index);
-        self.play_source_tracks(rows, start, Command::Activate, None, (context, list), cx);
+        self.resolve_source_tracks(rows, start, Command::Activate, (None, choice), (context, list), cx);
         self.source.show_loading(Some((AlbumKey(index as u64), None)), false, cx);
     }
 
     pub(super) fn play_source_row(&mut self, index: usize, cmd: Command, cx: &mut Context<Self>) {
+        self.resolve_source_row(index, cmd, None, cx);
+    }
+
+    fn resolve_source_row(
+        &mut self,
+        index: usize,
+        cmd: Command,
+        choice: Option<api::PlaybackChoice>,
+        cx: &mut Context<Self>,
+    ) {
         let Some((key, page)) = self.source.current.as_ref().and_then(|l| l.native.panel.as_ref()) else { return };
         let Some(item) = page.items.get(index).filter(|i| i.play) else { return };
         let placement = match cmd {
@@ -966,10 +990,12 @@ impl MainWindow {
             return;
         }
         if let Some(next) = self.source.current.as_ref().and_then(Location::more_tracks) {
+            self.source.playback = (cmd != Command::AddToPlaylist)
+                .then(|| choice.unwrap_or_else(|| api::PlaybackChoice::begin(placement, cx)));
             if let Some(loc) = &mut self.source.current {
                 loc.native.after_load = Some((index, cmd));
             }
-            self.fetch_source(next, cx);
+            self.fetch_source_request(next, None, cx);
             return;
         }
         let (rows, start) = playable_rows(&page.items, index);
@@ -978,7 +1004,7 @@ impl MainWindow {
             let item = loc.page.items.get(key.0 as usize)?;
             (item.kind == Kind::Playlist).then(|| subject_context(item, None))
         });
-        self.play_source_tracks(rows, start, cmd, placement, (context, list), cx);
+        self.resolve_source_tracks(rows, start, cmd, (placement, choice), (context, list), cx);
         self.source.show_loading(Some(target), false, cx);
     }
 
@@ -988,6 +1014,18 @@ impl MainWindow {
         start: usize,
         cmd: Command,
         placement: Option<Placement>,
+        origin: (Option<Launch>, Option<QueueList>),
+        cx: &mut Context<Self>,
+    ) {
+        self.resolve_source_tracks(rows, start, cmd, (placement, None), origin, cx);
+    }
+
+    fn resolve_source_tracks(
+        &mut self,
+        rows: Vec<(Item, usize)>,
+        start: usize,
+        cmd: Command,
+        (placement, choice): (Option<Placement>, Option<api::PlaybackChoice>),
         (context, list): (Option<Launch>, Option<QueueList>),
         cx: &mut Context<Self>,
     ) {
@@ -1057,9 +1095,14 @@ impl MainWindow {
 
         self.source.cancel_requests();
         let generation = self.source.generation;
+        self.source.playback = (cmd != Command::AddToPlaylist)
+            .then(|| choice.unwrap_or_else(|| api::PlaybackChoice::begin(placement, cx)));
         self.source.resolving = true;
         self.center.update(cx, |_, cx| cx.notify());
-        let resolve = api::playlist_resolver(cx, crate::dispatch::Origin::Window, || false);
+        let worker = self.source.playback.clone();
+        let resolve = api::playlist_resolver(cx, crate::dispatch::Origin::Window, move || {
+            worker.as_ref().is_some_and(api::PlaybackChoice::superseded)
+        });
         let session = list.as_ref().map(|list| (id.clone(), list.session));
         cx.spawn(async move |this, cx| {
             let resolved = cx
@@ -1074,6 +1117,9 @@ impl MainWindow {
                 }
                 this.source.resolving = false;
                 this.center.update(cx, |_, cx| cx.notify());
+                if this.source.playback_superseded() {
+                    return;
+                }
                 let Some((mut tracks, grants)) = resolved else {
                     this.notify_error(tr("playlist-missing").to_owned(), cx);
                     return;
@@ -1099,9 +1145,8 @@ impl MainWindow {
                     this.add_source_to_playlist(tracks, cx);
                     return;
                 }
-                if placement.is_none() {
-                    api::interrupt_playlists(true, cx);
-                }
+                let Some(choice) = this.source.playback.take() else { return };
+                choice.accepted();
                 if let (Some(group), Some(remaining)) = (&context, remaining) {
                     super::collection::schedule(group.clone(), remaining, cx);
                 }

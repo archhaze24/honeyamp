@@ -53,6 +53,16 @@ python3 journeys/find.py --route 07 --no-clip
 The key search matches the case on the cards. The [binding tables](keys.md#default-bindings) show the platform
 defaults. `--no-clip` finds events without recordings, including those with no visual effect.
 
+## Delayed playback requests
+
+To reproduce a late reply without racing a live service, install the [build dependencies](../CONTRIBUTING.md#build-and-check)
+and run `cargo test -p honeyamp --lib playback_order_` from the repository root. The tests simulate
+pending requests and change the playback choice before a reply or timeout. They need no service account.
+
+- Transport replies cover [Stop during a skip](plugins.md#p43).
+- Queue additions cover [clearing the queue](queue.md#q17) and [replacing it](service.md#u12).
+- Page loads and station retries cover [playing a track](service.md#u11) and [starting a station](service.md#u63).
+
 ## Updating a journey
 
 1. Edit the topic in [data](data/). Keep the ID when a card moves or changes name. For a new card, copy a
