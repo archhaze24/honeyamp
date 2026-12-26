@@ -119,7 +119,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Change tracks\n\n`] · [`\n\nThe user presses ] or [ with the pane open.\n\n**Response** The fill freezes midword and lyrics fade. Shared artwork stays visible. A message appears if lyrics are missing.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-swap.gif) · [[lyrics#T03|T03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2433) · [[routes#Route 06|↗06]]"
+      "text": "### Change tracks\n\n`] · [`\n\nThe user presses ] or [ with the pane open.\n\n**Response** The fill freezes midword and the lines fade out. Shared artwork stays visible. A message appears if the next track has no lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-swap.gif) · [[lyrics#T03|T03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L984) · [[routes#Route 06|↗06]]"
     },
     {
       "id": "T04",
@@ -158,7 +158,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Use local lyrics\n\n`:lyrics-source local`\n\nChoose Use local lyrics in the line menu if available, or run :lyrics-source local.\n\n**Response** The LRCLIB label fades and its gap shrinks. Streams and device tracks without local lyrics show no text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif) · [[lyrics#T46|T46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3158) · [[routes#Route 07|↗07]]"
+      "text": "### Use local lyrics\n\n`:lyrics-source local`\n\nChoose Use local lyrics in the line menu if available, or run :lyrics-source local.\n\n**Response** The LRCLIB label fades and its gap shrinks. The old text fades out before local lines appear. A stream or device track without local lyrics shows no text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif) · [[lyrics#T46|T46]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3158) · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T47",
@@ -168,7 +168,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Choose lyrics automatically\n\n`:lyrics-source auto`\n\nThe user chooses Use automatic lyrics.\n\n**Response** Words mode prefers timed Lyricsfile, then timed local lyrics, then online LRC. Lines mode prefers synced local lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-choice.gif) · [[lyrics#T47|T47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3158) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
+      "text": "### Choose lyrics automatically\n\n`:lyrics-source auto`\n\nThe user chooses Use automatic lyrics.\n\n**Response** Words mode prefers timed Lyricsfile, then timed local lyrics, then online LRC. Lines mode prefers synced local lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif) · [[lyrics#T47|T47]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3158) · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T48",
@@ -207,7 +207,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Show the lyrics cursor\n\n`gl`\n\nThe user presses gl.\n\n**Response** The current line gains a highlight. For plain text, the cursor appears at the start or middle of the visible text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wrap.gif) · [[lyrics#T06|T06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L870) · [[routes#Route 06|↗06]]"
+      "text": "### Show the lyrics cursor\n\n`gl`\n\nThe user presses gl.\n\n**Response** The current line gains a highlight. For plain text, the cursor appears at the start or middle of the visible text.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wrap.gif) · [[lyrics#T06|T06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L711) · [[routes#Route 06|↗06]]"
     },
     {
       "id": "T07",
@@ -217,7 +217,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Navigate lines\n\n`j · k · ↑ ↓`\n\nThe user presses j or k with the cursor active.\n\n**Response** The highlight slides with the text and adjusts its height for wrapped lines. Playback continues without seeking.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wrap.gif) · [[lyrics#T07|T07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L870)"
+      "text": "### Navigate lines\n\n`j · k · ↑ ↓`\n\nThe user presses j or k with the cursor active.\n\n**Response** The highlight slides with the text and adjusts its height for wrapped lines. Playback continues without seeking.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wrap.gif) · [[lyrics#T07|T07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L711)"
     },
     {
       "id": "T12",
@@ -227,7 +227,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Seek with Enter\n\n`Enter`\n\nThe user presses Enter on a timestamped line.\n\n**Response** The position indicator jumps to the line's start. Paused playback stays paused.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-enter.gif) · [[lyrics#T12|T12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L900) · [[playback.canvas|Playback and audio]] · [[routes#Route 06|↗06]]"
+      "text": "### Seek with Enter\n\n`Enter`\n\nThe user presses Enter on a timestamped line.\n\n**Response** The position indicator jumps to the line's start. Paused playback stays paused.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-enter.gif) · [[lyrics#T12|T12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L749) · [[playback.canvas|Playback and audio]] · [[routes#Route 06|↗06]]"
     },
     {
       "id": "T14",
@@ -286,7 +286,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Follow the next line\n\nPlayback reaches the next timestamp.\n\n**Response** Current words grow larger and brighter. Lyrics follow playback unless the user reads with the keyboard.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-follow.gif) · [[lyrics#T08|T08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1091)"
+      "text": "### Follow the next line\n\nPlayback reaches the next timestamp.\n\n**Response** Current words grow larger and brighter. Lyrics follow playback unless the user reads with the keyboard.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-follow.gif) · [[lyrics#T08|T08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L972)"
     },
     {
       "id": "T09",
@@ -295,7 +295,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Scroll manually\n\nThe user scrolls timed lyrics with the wheel.\n\n**Response** Lyrics scroll without seeking.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wheel.gif) · [[lyrics#T09|T09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1201)"
+      "text": "### Scroll manually\n\nThe user scrolls timed lyrics with the wheel.\n\n**Response** Lyrics scroll without seeking.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wheel.gif) · [[lyrics#T09|T09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L984)"
     },
     {
       "id": "T10",
@@ -304,7 +304,7 @@
       "y": 1620,
       "width": 452,
       "height": 358,
-      "text": "### Hover over a line\n\nThe user hovers over a line in the pane or full screen.\n\n**Response** The line gradually brightens and dims when the pointer leaves.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-hover.gif) · [[lyrics#T10|T10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1302)"
+      "text": "### Hover over a line\n\nThe user hovers over a line in the pane or full screen.\n\n**Response** The line gradually brightens and dims when the pointer leaves.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-hover.gif) · [[lyrics#T10|T10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1326)"
     },
     {
       "id": "T11",
@@ -314,7 +314,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Click to seek\n\nThe user clicks a timestamped line.\n\n**Response** Playback jumps to the line and lyrics resume following the music.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-click.gif) · [[lyrics#T11|T11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L910)"
+      "text": "### Click to seek\n\nThe user clicks a timestamped line.\n\n**Response** Playback jumps to the line and lyrics resume following the music.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-click.gif) · [[lyrics#T11|T11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L760)"
     },
     {
       "id": "T13",
@@ -324,7 +324,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Open a line menu\n\n`Right-click`\n\nThe user right-clicks a line.\n\n**Response** The menu heading shows the words. Timed lines offer seeking and timing adjustment. Esc closes the menu.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-context.gif) · [[lyrics#T13|T13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L699)"
+      "text": "### Open a line menu\n\n`Right-click · M · Shift+F10`\n\nRight-click a line, or select it in the left panel and press M or Shift+F10.\n\n**Response** The menu heading shows the words. Timed lines offer seeking and timing adjustment. Esc closes the menu.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-context.gif) · [[lyrics#T13|T13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L699)"
     },
     {
       "id": "T15",
@@ -334,7 +334,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Copy from the menu\n\nThe user clicks the words in the menu heading.\n\n**Response** The menu copies the heading line and closes, even in full screen. Cursor position has no effect.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/menu-line-title.gif) · [[lyrics#T15|T15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L187)"
+      "text": "### Copy from the menu\n\nThe user clicks the words in the menu heading.\n\n**Response** The menu copies the heading line and closes, even in full screen. Cursor position has no effect.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/menu-line-title.gif) · [[lyrics#T15|T15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L187)"
     },
     {
       "id": "T41",
@@ -459,7 +459,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Read plain text\n\n`j · k`\n\nThe user presses j or k in untimed lyrics.\n\n**Response** Words scroll without seeking. Resizing preserves the reading position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-plain.gif) · [[lyrics#T26|T26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1136)"
+      "text": "### Read plain text\n\n`j · k`\n\nThe user presses j or k in untimed lyrics.\n\n**Response** Words scroll without seeking. Resizing preserves the reading position.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-plain.gif) · [[lyrics#T26|T26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1160)"
     },
     {
       "id": "T27",
@@ -469,7 +469,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Seek by line\n\n`j · k · ( · )`\n\nThe user presses ( or ). Full screen also accepts k and j.\n\n**Response** The ) key advances. The ( key restarts the line or goes back within its first 1.5 seconds. The fill fades where it stopped. Skipping a break leaves the dots at their last brightness as they shrink.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-seek.gif) · [[lyrics#T27|T27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1091) · [[routes#Route 06|↗06]] · [[routes#Route 09|↗09]]"
+      "text": "### Seek by line\n\n`j · k · ( · )`\n\nThe user presses ( or ). Full screen also accepts k and j.\n\n**Response** The ) key advances. The ( key restarts the line or goes back within its first 1.5 seconds. The fill fades where it stopped. Skipping a break leaves the dots at their last brightness as they shrink.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-seek.gif) · [[lyrics#T27|T27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1115) · [[routes#Route 06|↗06]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "T28",
@@ -478,7 +478,7 @@
       "y": 1620,
       "width": 452,
       "height": 358,
-      "text": "### Page through lyrics\n\n`PgUp/Dn · Ctrl+D · Ctrl+U`\n\nThe user presses Page Down or Page Up or moves by half a page.\n\n**Response** Lyrics shift without seeking. Timed lyrics return to playback after 2.5 seconds.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-page.gif) · [[lyrics#T28|T28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1163)"
+      "text": "### Page through lyrics\n\n`PgUp/Dn · Ctrl+D · Ctrl+U`\n\nThe user presses Page Down or Page Up or moves by half a page.\n\n**Response** Lyrics shift without seeking. Timed lyrics return to playback after 2.5 seconds.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-page.gif) · [[lyrics#T28|T28]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1187)"
     },
     {
       "id": "T29",
@@ -487,7 +487,7 @@
       "y": 2160,
       "width": 452,
       "height": 358,
-      "text": "### Show a musical break\n\nLyrics contain a blank line, ♪ or a gap of at least five seconds between Lyricsfile parts.\n\n**Response** After the last voice ends, three dots light up in sequence. The next line replaces them.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-gap.gif) · [[lyrics#T29|T29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2015)"
+      "text": "### Show a musical break\n\nLyrics contain a blank line, ♪ or a gap of at least five seconds between Lyricsfile parts.\n\n**Response** After the last voice ends, three dots light up in sequence. The next line replaces them.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-gap.gif) · [[lyrics#T29|T29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1929)"
     },
     {
       "id": "T30",
@@ -613,7 +613,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Highlight a word or syllable\n\nPlayback reaches the start of a segment.\n\n**Response** The next word-timed line starts moving into place up to 80 ms early. Its fill waits for the vocal. At 120 Hz and above, scrolling and active fill share every other frame.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-panel.gif) · [[lyrics#T52|T52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2131) · [[routes#Route 07|↗07]]"
+      "text": "### Highlight a word or syllable\n\nPlayback reaches the start of a segment.\n\n**Response** The next word-timed line starts moving into place up to 80 ms early. Its fill waits for the vocal. At 120 Hz and above, scrolling and active fill share every other frame.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-panel.gif) · [[lyrics#T52|T52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2366) · [[routes#Route 07|↗07]]"
     },
     {
       "id": "T53",
@@ -623,7 +623,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Highlight two voices\n\nAnother voice enters before the main line ends.\n\n**Response** Both parts light up independently. A short echo leaves the main line in place.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-duet.gif) · [[lyrics#T53|T53]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L548)"
+      "text": "### Highlight two voices\n\nAnother voice enters before the main line ends.\n\n**Response** Both parts light up independently. A short echo leaves the main line in place.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-duet.gif) · [[lyrics#T53|T53]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L523)"
     },
     {
       "id": "T54",
@@ -633,7 +633,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Pause and seek\n\n`Space`\n\nThe user pauses and selects a new time.\n\n**Response** The fill freezes. Seeking recalculates the fraction of each segment for both voices.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-seek.gif) · [[lyrics#T54|T54]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1302)"
+      "text": "### Pause and seek\n\n`Space`\n\nThe user pauses and selects a new time.\n\n**Response** The fill freezes. Seeking recalculates the fraction of each segment for both voices.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-seek.gif) · [[lyrics#T54|T54]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1326)"
     },
     {
       "id": "T55",
@@ -762,7 +762,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "![The lyrics picker offers a local .lrc file and Lyricsfile|236](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-choice.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-choice.gif)"
+      "text": "![The line menu switches to local lyrics and back to automatic selection|396](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif)"
     },
     {
       "id": "lyrics-clip-lyricsfile-reduce",

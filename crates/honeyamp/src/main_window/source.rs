@@ -465,11 +465,19 @@ impl Location {
     }
 }
 
-// Spacers keep the full scroll extent while only nearby rows need labels and images.
+// A precise scroll can overshoot before GPUI clamps it during layout. Use
+// the same row bounds for spacers and thumbnails, even on the last page.
+fn row_window(count: usize, offset: f32, height: f32, margin: usize) -> std::ops::Range<usize> {
+    let max = (count as f32 * artwork::ROW_HEIGHT - height).max(0.);
+    let start = offset.clamp(0., max);
+    let first = (start / artwork::ROW_HEIGHT).floor() as usize;
+    let last = ((start + height) / artwork::ROW_HEIGHT).ceil() as usize;
+    first.saturating_sub(margin).min(count)..last.saturating_add(margin).min(count)
+}
+
 fn visible_rows(count: usize, offset: f32, height: f32) -> std::ops::Range<usize> {
-    let first = (offset / artwork::ROW_HEIGHT) as usize;
-    let rows = if height > 0. { (height / artwork::ROW_HEIGHT).ceil() as usize } else { 32 };
-    first.saturating_sub(6).min(count)..first.saturating_add(rows + 6).min(count)
+    let height = if height > 0. { height } else { 32. * artwork::ROW_HEIGHT };
+    row_window(count, offset, height, 6)
 }
 
 fn source_metrics(mut metrics: GridMetrics, page: &Page) -> GridMetrics {
@@ -2191,10 +2199,16 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             let outline = loc.native.outline.clone();
             let active = loc.native.grid.clone();
             let scroll = loc.native.scroll.clone();
+            let list_height = (plain && active.is_none()).then(|| scroll.bounds().size.height);
             // The cursor crosses the list clip on its way to the header.
             let overlay = canvas(
                 |_, _, _| (),
                 move |_, _, window, cx| {
+                    // Refresh the row window once layout has measured it. When
+                    // motion is reduced, a cache hit may be the last frame.
+                    if list_height.is_some_and(|height| height != scroll.bounds().size.height) {
+                        honeyamp_ui::debug::animate(window, cx, "source layout");
+                    }
                     let end = if header {
                         mark.get().map(|shape| shape.at(shape.bounds.dilate(px(4.))))
                     } else {
@@ -2953,6 +2967,16 @@ mod tests {
         assert_eq!(visible_rows(500, offset, height), rows);
         assert_eq!(visible_rows(0, offset, height), 0..0);
         assert_eq!(visible_rows(10, 0., 0.), 0..10);
+    }
+
+    #[test]
+    fn precise_scroll_overshoot_keeps_the_rows_at_either_edge() {
+        let height = 560.;
+        for offset in [4048., 4500., 5400.] {
+            assert_eq!(visible_rows(96, offset, height), 78..96);
+        }
+        assert_eq!(visible_rows(96, -5400., height), visible_rows(96, 0., height));
+        assert_eq!(visible_rows(3, 5400., height), 0..3);
     }
 
     #[test]

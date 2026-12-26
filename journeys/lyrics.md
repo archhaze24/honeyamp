@@ -52,13 +52,13 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Event** The user presses ] or [ with the pane open.
 
-**Response** The fill freezes midword and lyrics fade. Shared artwork stays visible. A message appears if lyrics are missing.
+**Response** The fill freezes midword and the lines fade out. Shared artwork stays visible. A message appears if the next track has no lyrics.
 
-**Check** With No lyrics or Instrumental, the selected animation appears as the LRCLIB label fades without reappearing. Switching back quickly removes the animation and restores the lyrics and label.
+**Check** Switch back while No lyrics or Instrumental is appearing. The message and animation clear before the words return.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2433) · [next](commands.md#next) · [previous](commands.md#previous) · [Route 06](routes.md#route-06)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L984) · [next](commands.md#next) · [previous](commands.md#previous) · [Route 06](routes.md#route-06)
 
-- GIF · [The track changes while a word is filling](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-swap.gif)
+- GIF · [The track changes during a word, shows No lyrics and returns to the timed text](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-swap.gif)
 - GIF · [A track with lyrics replaces one without lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-change.gif)
 - GIF · [Synced lyrics replace plain text](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-next.gif)
 
@@ -110,7 +110,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Esc hides the cursor and returns focus to the grid.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L870) · [goto-lyrics](commands.md#goto-lyrics) · [Route 06](routes.md#route-06)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L711) · [goto-lyrics](commands.md#goto-lyrics) · [Route 06](routes.md#route-06)
 
 - GIF · [The highlight resizes as it moves between lines of different heights](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wrap.gif)
 
@@ -128,7 +128,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** On the first line, k focuses the links.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L870) · [move](commands.md#move)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L711) · [move](commands.md#move)
 
 - GIF · [The highlight resizes as it moves between lines of different heights](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wrap.gif)
 
@@ -144,7 +144,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Keyboard navigation keeps the reading position at the cursor until the user leaves the pane.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1091)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L972)
 
 - GIF · [The next line lights up in time with playback](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-follow.gif)
 
@@ -160,7 +160,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** After 2.5 seconds of inactivity, lyrics follow playback again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1201)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L984)
 
 - GIF · [Lyrics resume following playback after wheel scrolling](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-wheel.gif)
 
@@ -176,7 +176,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Hovering preserves playback position.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1302)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1326)
 
 - GIF · [A line brightens on hover and dims as the pointer leaves](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-hover.gif)
 - GIF · [Large lyric lines respond to hover in full screen](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-hover.gif)
@@ -193,7 +193,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** On pause the selected line grows without filling its words. Clicking an untimed line leaves playback unchanged.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L910)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L760)
 
 - GIF · [Clicking a line seeks to its timestamp](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-click.gif)
 
@@ -211,7 +211,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** On pause the selected line grows and the previous line fades. The word fill starts empty. Plain text cannot trigger seeking.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L900) · [activate](commands.md#activate) · [Playback and audio](playback.md) · [Route 06](routes.md#route-06)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L749) · [activate](commands.md#activate) · [Playback and audio](playback.md) · [Route 06](routes.md#route-06)
 
 - GIF · [Enter seeks to the selected line](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-enter.gif)
 
@@ -219,11 +219,11 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Open a line menu**
 
-`Right-click`
+`Right-click · M · Shift+F10`
 
-**Start** Line under the pointer.
+**Start** A line under the pointer or selected in the left panel.
 
-**Event** The user right-clicks a line.
+**Event** Right-click a line, or select it in the left panel and press M or Shift+F10.
 
 **Response** The menu heading shows the words. Timed lines offer seeking and timing adjustment. Esc closes the menu.
 
@@ -232,7 +232,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L699)
 
 - GIF · [The line menu opens the lyrics timing controls](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-context.gif)
-- GIF · [Ctrl+C copies a lyric line from its menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/menu-line-key.gif)
+- GIF · [Ctrl+C copies the line at the top of the menu and shows a confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/menu-line-key.gif)
 
 ### T14
 
@@ -251,7 +251,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L231) · [copy-selection](commands.md#copy-selection)
 
 - GIF · [A confirmation appears after copying with the keyboard](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-copy.gif)
-- GIF · [Ctrl+C copies a lyric line from its menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/menu-line-key.gif)
+- GIF · [Ctrl+C copies the line at the top of the menu and shows a confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/menu-line-key.gif)
 
 ### T15
 
@@ -263,11 +263,11 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Response** The menu copies the heading line and closes, even in full screen. Cursor position has no effect.
 
-**Check** Without lyrics, the heading shows the track title. The with_title_copy handler processes clicks. Cursor copying stays disabled while the menu is open.
+**Check** The copied line has no timestamp. With no lyrics, the menu shows the track title instead.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L187)
 
-- GIF · [Clicking the menu title copies a line in full screen](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/menu-line-title.gif)
+- GIF · [Clicking the line in the menu heading copies it in full screen](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/menu-line-title.gif)
 
 ### T16
 
@@ -462,7 +462,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** If timestamps arrive, holding j or k continues scrolling until playback tracking resumes.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1136) · [seek-line](commands.md#seek-line)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1160) · [seek-line](commands.md#seek-line)
 
 - GIF · [Plain lyrics scroll without seeking](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-plain.gif)
 - GIF · [Synced lyrics replace plain text](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-next.gif)
@@ -481,7 +481,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Intros and breaks count as lines. Seek on a device after adjusting timing. The next line starts at the adjusted time. Going back stops at the song's start.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1091) · [seek-line](commands.md#seek-line) · [Route 06](routes.md#route-06) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1115) · [seek-line](commands.md#seek-line) · [Route 06](routes.md#route-06) · [Route 09](routes.md#route-09)
 
 - GIF · [Selecting lines seeks forward and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-seek.gif)
 - GIF · [The word fill fades when playback jumps between lines](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-word-seek.gif)
@@ -500,7 +500,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** After manual scrolling, j and k still seek through timed lyrics.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1163) · [half-page](commands.md#half-page) · [page](commands.md#page)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1187) · [half-page](commands.md#half-page) · [page](commands.md#page)
 
 - GIF · [The lyrics scroll by a page and return to the current words](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-page.gif)
 
@@ -516,7 +516,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** If the opening word has no end and the second starts at least ten seconds later, the dots count down to two seconds before the second word. A blank line prevents a second countdown. The next vocal and LRC timestamps stay in place.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2015)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1929)
 
 - GIF · [Three dots track the gap between voices through a seek](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-gap.gif)
 - GIF · [Dots fill one by one during a break in the vocals](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-gap.gif)
@@ -804,14 +804,14 @@ Motion without a recording · Track change
 
 **Event** Choose Use local lyrics in the line menu if available, or run :lyrics-source local.
 
-**Response** The LRCLIB label fades and its gap shrinks. Streams and device tracks without local lyrics show no text.
+**Response** The LRCLIB label fades and its gap shrinks. The old text fades out before local lines appear. A stream or device track without local lyrics shows no text.
 
 **Check** A request already sent continues. On a local track without lyrics, the player declines the change and keeps automatic lookup.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3158) · [lyrics-source](commands.md#lyrics-source) · [Route 07](routes.md#route-07)
 
 - GIF · [The LRCLIB credit fades and returns before a track change](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif)
-- GIF · [The lyrics picker offers a local .lrc file and Lyricsfile](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-choice.gif)
+- GIF · [The line menu switches to local lyrics and back to automatic selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif)
 
 ### T47
 
@@ -825,11 +825,11 @@ Motion without a recording · Track change
 
 **Response** Words mode prefers timed Lyricsfile, then timed local lyrics, then online LRC. Lines mode prefers synced local lyrics.
 
-**Check** On a device, online lyrics return for the same track. Local files can use cached lyrics offline. Synced local lyrics take priority over online LRC.
+**Check** Switch back midfade. Local lines should not flash. On a device, online lyrics return for the same track. Local files can use cached lyrics offline.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3158) · [lyrics-source](commands.md#lyrics-source) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07)
 
-- GIF · [The lyrics picker offers a local .lrc file and Lyricsfile](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-choice.gif)
+- GIF · [The line menu switches to local lyrics and back to automatic selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/16bb8aa4d4b86fb873b270e3c60287f7f65d977e/clips/lyricsfile-choice.gif)
 - GIF · [The LRCLIB credit fades and returns before a track change](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-credit-fade.gif)
 - GIF · [The source credit sits below wrapped lyrics in a short window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-credit.gif)
 
@@ -916,7 +916,7 @@ Motion without a recording · Track change
 
 **Check** Short syllables have a weaker white gleam. Sung text retains the cover tint until the line changes. Surrounding spaces consume no fill time. Reduced motion changes color immediately without the bright accent. The expected rates are 60, 60 and 90 updates per second at 60, 120 and 180 Hz respectively. Unknown rates cap at 60. In an active window at 180 Hz with steady fill and default rates, spectrum, glow and position share fill frames. Automatic line changes match the active fill rate. Input, manual scrolling, notifications or transitions without fill may add frames.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2131) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L2366) · [Route 07](routes.md#route-07)
 
 - GIF · [Words fill in the lyrics panel](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-panel.gif)
 - GIF · [Lyricsfile highlights one line at a time like LRC](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-lines.gif)
@@ -935,7 +935,7 @@ Motion without a recording · Track change
 
 **Check** The fill fades at line end even during a long instrumental break.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L548)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L523)
 
 - GIF · [Two vocal parts appear together in full screen](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-duet.gif)
 - GIF · [Three dots track the gap between voices through a seek](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-gap.gif)
@@ -954,7 +954,7 @@ Motion without a recording · Track change
 
 **Check** At a line start the selected line is bold with no word fill. The previous line loses its tint unless it is still being sung. Midword pauses keep the partial fill.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1302)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics.rs#L1326)
 
 - GIF · [Both vocal parts follow pauses and seeking](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyricsfile-seek.gif)
 

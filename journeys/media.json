@@ -786,10 +786,10 @@
     "size": [264, 210]
   },
   "lyricsfile-choice.gif": {
-    "caption": "The lyrics picker offers a local .lrc file and Lyricsfile",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "82b1d5c09c17aff3ec17ddc3c570fbdc93133a44df38a89d320f36a5c835ceb7",
-    "size": [420, 452]
+    "caption": "The line menu switches to local lyrics and back to automatic selection",
+    "revision": "16bb8aa4d4b86fb873b270e3c60287f7f65d977e",
+    "sha256": "3e36a63bbd79a66dfc0c202a4f4bfc3dc08aa8556041519b5029424826e74ead",
+    "size": [720, 446]
   },
   "lyricsfile-credit.gif": {
     "caption": "The source credit sits below wrapped lyrics in a short window",
@@ -846,10 +846,10 @@
     "size": [420, 176]
   },
   "lyricsfile-swap.gif": {
-    "caption": "The track changes while a word is filling",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "adcb5c589e9e0038191d91aebfa6372e4a8876330fbf688ebafad76dc6a4a5ea",
-    "size": [284, 286]
+    "caption": "The track changes during a word, shows No lyrics and returns to the timed text",
+    "revision": "16bb8aa4d4b86fb873b270e3c60287f7f65d977e",
+    "sha256": "0e8f4fdc185ad14756f0e145aab3889491b1455b5caa35b8acdb54caf0fc5695",
+    "size": [288, 572]
   },
   "marked-album.gif": {
     "caption": "An album responds to Enter and a click with tracks marked",
@@ -864,16 +864,16 @@
     "size": [1340, 566]
   },
   "menu-line-key.gif": {
-    "caption": "Ctrl+C copies a lyric line from its menu",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "b67c0ade4364cd2e77b03bb8d473143dfa9e383e1f8507c6b21c6932d5d97382",
-    "size": [420, 398]
+    "caption": "Ctrl+C copies the line at the top of the menu and shows a confirmation",
+    "revision": "16bb8aa4d4b86fb873b270e3c60287f7f65d977e",
+    "sha256": "a567358ef35a616cd56fbfa21f41ebacd2d37fe30b30b480208e8e5a1cbdb939",
+    "size": [660, 446]
   },
   "menu-line-title.gif": {
-    "caption": "Clicking the menu title copies a line in full screen",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "02c61af8d355de8c4b321ad013273ed63322256ebb8ed68effcaf69d178f7add",
-    "size": [615, 558]
+    "caption": "Clicking the line in the menu heading copies it in full screen",
+    "revision": "16bb8aa4d4b86fb873b270e3c60287f7f65d977e",
+    "sha256": "4a5630bada208e10c19fde241e8c982d7bf3a73d91b6e4b221c394415213c254",
+    "size": [570, 570]
   },
   "queue-append.gif": {
     "caption": "Tracks join the queue at the end and after the current song",
@@ -1642,10 +1642,10 @@
     "size": [724, 522]
   },
   "svc-popup-alt.gif": {
-    "caption": "Alt+Enter opens the third track's page from search",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "97f032b0df9bff1fdb2df882d4c3c9e45fb39afb4c09c414e56d3ead049ddf8d",
-    "size": [760, 606]
+    "caption": "Alt+Enter opens the third search result and Esc returns to the track list",
+    "revision": "16bb8aa4d4b86fb873b270e3c60287f7f65d977e",
+    "sha256": "00103e56e0a946ad6cefedd4de3b1491e38200734c270f55e88b4bd3ad1dd33a",
+    "size": [1120, 604]
   },
   "svc-popup-groups.gif": {
     "caption": "The selection moves between groups and Ctrl+1 picks a result",
@@ -1690,10 +1690,10 @@
     "size": [768, 530]
   },
   "svc-related.gif": {
-    "caption": "The gcr shortcut opens the selected item's artist and Esc returns to the list",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "805ee13f00733abc6f2d182e3bc7e5857d9097217a21a1c0ad7a80b342e27807",
-    "size": [665, 402]
+    "caption": "The gcr shortcut opens the selected track's artist and Esc returns to the list",
+    "revision": "16bb8aa4d4b86fb873b270e3c60287f7f65d977e",
+    "sha256": "8f8f29103be77094636269cc3f70ba5bff82fa91bf5747e24c9fe238692b5725",
+    "size": [504, 482]
   },
   "svc-reopen.gif": {
     "caption": "The Orbit demo service returns to Home when the window reopens",
@@ -1738,10 +1738,10 @@
     "size": [863, 690]
   },
   "svc-show-all.gif": {
-    "caption": "Shift+A shows every track in a section and Esc restores the results",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "064ee68c192a6df5833b934218fd83168c2d4c75c29ec167009fe6d0fa998ad4",
-    "size": [665, 411]
+    "caption": "Shift+A opens all the top tracks and Esc returns to the section",
+    "revision": "16bb8aa4d4b86fb873b270e3c60287f7f65d977e",
+    "sha256": "6d07dee3f03c1863ef7e09a52642ff488780c6ea58eadcf474768679cef7786a",
+    "size": [504, 480]
   },
   "svc-shuffle.gif": {
     "caption": "Shuffle on the artist page changes the queue order",
@@ -1822,10 +1822,10 @@
     "size": [666, 360]
   },
   "svc-wheel.gif": {
-    "caption": "Enter brings the focus outline back into view after scrolling",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "342faa1cb61c3b44409b9ce892f01ae4e59919da3b7ff88a84c374b96603cb9f",
-    "size": [665, 506]
+    "caption": "Enter brings the selected track back into view after scrolling",
+    "revision": "16bb8aa4d4b86fb873b270e3c60287f7f65d977e",
+    "sha256": "b48b41781d39e09a682f8b62b02201fdc89a02c3151a550f7883365589b27147",
+    "size": [504, 480]
   },
   "title-scroll.gif": {
     "caption": "A long title scrolls at 2× scale and returns to an ellipsis",

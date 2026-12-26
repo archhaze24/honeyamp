@@ -657,7 +657,7 @@ pub struct LyricsView {
     word_tick: Option<crate::power::PlayingTick>,
     /// How far the change of track has come: the old lines fade out and drift up,
     /// then the new ones fade in from a little below.
-    change: Tween,
+    change: LyricsChange,
     /// The playback position last told and when, to count down an instrumental gap
     /// between feeds.
     position: (f32, Time),
@@ -759,15 +759,46 @@ struct Outgoing {
 /// How far the old lines drift up, and the new ones come up, while the track changes.
 const CHANGE_DRIFT: f32 = 14.0;
 
-/// The change of track in the lyrics, linear: the old lines go in the first half,
-/// the new ones come in the second ([`swap_halves`]), never both on screen.
-const TRACK_SWAP: Motion = Motion { seconds: 0.44, easing: crate::motion::Easing::Linear, moves: false };
+const LINE_FADE: Motion = Motion { seconds: 0.22, ..crate::fades::SWAP_HALF };
 
-/// How far the old lines have gone and the new ones have come, each from 0 to 1,
-/// `change` of the way through a change of track.
-fn swap_halves(change: f32) -> (f32, f32) {
-    let ease = |t: f32| crate::motion::Easing::InOutCubic.apply(t.clamp(0.0, 1.0));
-    (ease(2.0 * change), ease(2.0 * change - 1.0))
+struct LyricsChange {
+    leaving: Tween,
+    arriving: Tween,
+    /// Opacity of the outgoing lines when their fade began.
+    from: f32,
+}
+
+impl LyricsChange {
+    fn still() -> Self {
+        Self { leaving: Tween::fixed(1.0), arriving: Tween::fixed(1.0), from: 0.0 }
+    }
+
+    /// Snapshot the current lines only if they have begun to appear. Otherwise
+    /// the lines already fading out keep their place through a second change.
+    fn replace(&mut self, clock: &Clock, now: Time, was_empty: bool, empty: bool) -> bool {
+        let shown = self.arriving.value(now);
+        if !was_empty && shown == 0.0 {
+            return false;
+        }
+        let start = if was_empty {
+            // The empty track's note has its own fade. On a quick return the
+            // previous lyrics may already be gone while the note is still visible.
+            now.after(crate::fades::SWAP_HALF.seconds).max_with(self.leaving.end())
+        } else {
+            let fade = if empty { crate::fades::SWAP_HALF } else { LINE_FADE };
+            self.from = shown;
+            self.leaving = clock.tween_at(now, 0.0, 1.0, Motion { seconds: shown * fade.seconds, ..fade });
+            self.leaving.end()
+        };
+        self.arriving = clock.tween_at(start, 0.0, 1.0, LINE_FADE);
+        !was_empty
+    }
+
+    fn outgoing(&self, now: Time) -> (f32, f32) {
+        let gone = self.leaving.value(now);
+        // Continue from the opacity and vertical offset reached on entry.
+        (self.from * (1.0 - gone), self.from - 1.0 + self.from * gone)
+    }
 }
 
 impl EventEmitter<LyricsEvent> for LyricsView {}
@@ -812,7 +843,7 @@ impl LyricsView {
             outgoing: None,
             drawn: None,
             word_tick: None,
-            change: Tween::fixed(1.0),
+            change: LyricsChange::still(),
             position: (0.0, Time(0.0)),
             playing: false,
             resting_gap: None,
@@ -1000,10 +1031,10 @@ impl LyricsView {
             self.cursor = None;
         }
         let old = std::mem::take(&mut self.lines);
-        let still_going = self.outgoing.is_some() && !self.change.done(now);
-        match (&self.measured_for, self.drawn.take()) {
-            (Some((text_width, _, _, _)), Some(frame)) if !old.is_empty() => {
-                self.outgoing = Some(Outgoing {
+        let drawn = self.drawn.take();
+        if self.change.replace(clock, now, old.is_empty(), lines.is_empty()) {
+            self.outgoing = match (&self.measured_for, drawn) {
+                (Some((text_width, _, _, _)), Some(frame)) => Some(Outgoing {
                     lines: old,
                     plain: self.is_plain(),
                     geometry: std::mem::take(&mut self.geometry),
@@ -1011,16 +1042,9 @@ impl LyricsView {
                     frame,
                     style: self.style.for_width(*text_width + 2.0 * self.style.pad_x),
                     text_width: *text_width,
-                });
-                self.change = clock.tween_at(now, 0.0, 1.0, TRACK_SWAP);
-            }
-            // A change of track clears the lines before the new track's arrive: the
-            // old lines go on fading out, and the new ones take their turn after.
-            _ if old.is_empty() && still_going => {}
-            _ => {
-                self.outgoing = None;
-                self.change = clock.tween_at(now, 0.0, 1.0, TRACK_SWAP);
-            }
+                }),
+                _ => None,
+            };
         }
         self.lines = lines;
         self.timing = match position {
@@ -1350,8 +1374,8 @@ impl LyricsView {
 
         // A change of track: the old lines fade out drifting up, then the new ones fade
         // in coming up from a little below.
-        let (gone, come) = swap_halves(self.change.value(now));
-        if self.change.done(now) {
+        let come = self.change.arriving.value(now);
+        if self.change.leaving.done(now) {
             self.outgoing = None;
         }
         let drift = if Clock::global(cx).reduce_motion() { 0.0 } else { CHANGE_DRIFT };
@@ -1359,7 +1383,7 @@ impl LyricsView {
         let scrolling = self.scroll.settle(now);
         let manual = self.manual.settle(now);
         let emphasizing = self.emphasis.iter().any(|(_, tween)| !tween.done(now));
-        if !self.change.done(now) {
+        if !self.change.arriving.done(now) {
             crate::debug::animate(window, cx, "lyrics track change");
         }
 
@@ -1367,10 +1391,11 @@ impl LyricsView {
         let mut content: Vec<AnyElement> = Vec::new();
 
         if let Some(old) = &self.outgoing {
+            let (opacity, offset) = self.change.outgoing(now);
             let lines = Placed::all(
                 &old.geometry,
                 &old.frame.emphasis,
-                old.frame.scroll + drift * gone,
+                old.frame.scroll + drift * offset,
                 height,
                 old.style,
                 old.plain,
@@ -1392,7 +1417,7 @@ impl LyricsView {
                     },
                     bright: palette.text,
                     sweep: None,
-                    opacity: placed.edge * (1.0 - gone),
+                    opacity: placed.edge * opacity,
                     gap: is_gap(&old.lines[index]).then(|| old.frame.gap_fill(index)),
                 };
                 old.frame.apply_words(index, &old.lines[index], placed.emphasis, &mut looks);
@@ -2630,11 +2655,56 @@ mod tests {
 
     #[test]
     fn a_change_of_track_shows_one_set_of_lines_at_a_time() {
-        assert_eq!(swap_halves(0.0), (0.0, 0.0));
-        assert_eq!(swap_halves(1.0), (1.0, 1.0));
-        for step in 0..=100 {
-            let (gone, come) = swap_halves(step as f32 / 100.0);
-            assert!(gone >= 1.0 || come <= 0.0, "old lines still there as new ones come at {step}: {gone} {come}");
+        let clock = Clock::new();
+        let mut change = LyricsChange::still();
+        assert!(change.replace(&clock, Time(0.), false, false));
+        assert_eq!(change.outgoing(Time(0.)), (1., 0.));
+        for ms in 0..=440 {
+            let now = Time(f64::from(ms) / 1000.);
+            assert!(change.outgoing(now).0 == 0. || change.arriving.value(now) == 0.);
+        }
+        assert_eq!(change.arriving.value(Time(0.44)), 1.);
+    }
+
+    #[test]
+    fn switching_lyrics_sources_again_keeps_the_visible_lines_and_their_opacity() {
+        let clock = Clock::new();
+        let mut change = LyricsChange::still();
+        assert!(change.replace(&clock, Time(0.), false, false));
+        for ms in [55, 140] {
+            let now = Time(f64::from(ms) / 1000.);
+            let before = change.outgoing(now);
+            assert!(!change.replace(&clock, now, false, false));
+            assert_eq!(change.outgoing(now), before);
+            assert_eq!(change.arriving.value(now), 0.);
+        }
+        for ms in [230, 330, 415] {
+            let now = Time(f64::from(ms) / 1000.);
+            let shown = change.arriving.value(now);
+            assert!(shown > 0. && shown < 1.);
+            let mut interrupted = LyricsChange { ..change };
+            assert!(interrupted.replace(&clock, now, false, false));
+            assert_eq!(interrupted.outgoing(now), (shown, shown - 1.));
+            assert_eq!(interrupted.arriving.value(now), 0.);
+            assert_eq!(interrupted.outgoing(now.after(LINE_FADE.seconds)).0, 0.);
+        }
+    }
+
+    #[test]
+    fn returning_from_a_track_without_lyrics_waits_for_the_note_to_fade() {
+        for reduced in [false, true] {
+            let mut clock = Clock::new();
+            clock.set_reduce_motion(reduced);
+            for ms in [70, 145, 245, 380] {
+                let mut change = LyricsChange::still();
+                change.replace(&clock, Time(0.), false, true);
+                let back = Time(f64::from(ms) / 1000.);
+                let previous = change.outgoing(back);
+                assert!(!change.replace(&clock, back, true, false));
+                assert_eq!(change.outgoing(back), previous);
+                assert_eq!(change.arriving.value(back.after(crate::fades::SWAP_HALF.seconds)), 0.);
+                assert_eq!(change.arriving.value(back.after(0.4)), 1.);
+            }
         }
     }
 

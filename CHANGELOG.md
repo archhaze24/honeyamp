@@ -169,6 +169,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - The glow around selected covers stays closer to the frame.
 - On short screens, the queue keeps the selected track in view even when the album heading no longer fits.
 - After you scroll through synced lyrics, seeking near the start or end of the track keeps the current line in view.
+- Switching tracks or lyrics sources quickly no longer flashes the previous words over the new ones.
 - Playing a track from the current playlist keeps the queue even when Play Next split the playlist. Adding several playlists in quick succession keeps each request.
 - Opening a playlist loads missing track details from its music source. Full-screen lyrics show the artist for each upcoming track.
 - Opening a local search result switches to your local library. Shortcuts in the music service tab no longer edit a hidden selection.

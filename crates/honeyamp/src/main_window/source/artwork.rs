@@ -76,9 +76,7 @@ impl Drop for Artwork {
 }
 
 fn nearby(offset: f32, height: f32, count: usize) -> Range<usize> {
-    let first = (offset / ROW_HEIGHT).floor() as usize;
-    let last = ((offset + height.max(ROW_HEIGHT)) / ROW_HEIGHT).ceil() as usize;
-    first.saturating_sub(2).min(count)..last.saturating_add(2).min(count)
+    super::row_window(count, offset, height.max(ROW_HEIGHT), 2)
 }
 
 fn tile_order(rows: Range<usize>, visible: Range<usize>, panel: Option<usize>) -> impl Iterator<Item = usize> + Clone {
@@ -582,7 +580,9 @@ mod tests {
         assert_eq!(nearby(0., 0., 100), 0..3);
         assert_eq!(nearby(480., 480., 100), 8..22);
         assert_eq!(nearby(482., 480., 100), 8..23);
-        assert_eq!(nearby(480., 480., 3), 3..3);
+        assert_eq!(nearby(480., 480., 3), 0..3);
+        assert_eq!(nearby(5400., 560., 96), 82..96);
+        assert_eq!(nearby(-5400., 560., 96), 0..14);
         assert_eq!(nearby(0., 0., 0), 0..0);
     }
 

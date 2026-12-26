@@ -246,18 +246,20 @@ To see the reported value, start honeyamp from a terminal (on macOS
 ## Lyrics
 
 The left panel shows [local lyrics](library.md#lyrics) from a neighbouring file or the track’s tags.
-With plain text you can scroll or press `g` then `l` to focus the lyrics and move with ↑ and ↓. Press `f` for full-screen lyrics.
-There, `j` scrolls down and `k` scrolls up without changing playback. You keep your place when you
+Press `g` then `l` to focus the lyrics. In the left panel, ↑ and ↓ move the cursor without seeking.
+Press Enter or click a synced line to play from it.
+
+[Copy a line](keyboard.md#copying-titles-and-lyrics) with ⌘C or Ctrl+C in the panel. Press `M` or Shift+F10
+for the selected line’s menu. In either view, you can right-click a line and click the words at the top
+of its menu to copy them.
+
+Press `f` for full-screen lyrics. With plain text, `j` scrolls down and `k` scrolls up. With synced lyrics,
+`j` seeks to the next line and `k` restarts the current line or goes back near its start.
+If synced lyrics arrive while you’re reading, these keys keep scrolling until the view follows the music again.
+
+To read without seeking, use Page Down and Page Up, Ctrl+D and Ctrl+U for half pages, or the mouse wheel.
+Synced lyrics return to the music after 2.5 seconds of inactivity. You keep your place in plain text when you
 resize the window or switch between the panel and full-screen lyrics.
-To copy a line, right-click it and click the text at the top of the menu.
-
-**To read without seeking in full screen**, use Page Down and Page Up, Ctrl+D and Ctrl+U for half pages,
-or the mouse wheel. With synced lyrics, the view returns to the music after 2.5 seconds of inactivity.
-If synced lyrics arrive while you’re reading, holding `j` or `k` keeps scrolling. Once the view follows
-the music again, the current line stands out. From then on, `j` and `k` seek even just after a page scroll.
-
-In the left panel, `gl` and ↑ or ↓ move the cursor without seeking. Press Enter there or click a synced
-line to play from it. [Copy a line](keyboard.md#copying-titles-and-lyrics) with ⌘C or Ctrl+C in the panel.
 
 Honeyamp highlights whole lines by default across your library and streams.
 In line mode, honeyamp prefers synced local lyrics, then a separate line version from LRCLIB. If only word timings are
@@ -267,9 +269,10 @@ A track set to local lyrics only stays local in either mode.
 
 If you have local words and the online ones are wrong, right-click the lyrics and choose **Use local lyrics**, or run
 `:lyrics-source local`. Honeyamp remembers the choice for this track, even after a restart.
-Choose **Use automatic lyrics** or run `:lyrics-source auto` to let it use synced lyrics from LRCLIB again.
-In local mode, playback skips online lookups for this track. An album fetch or cache build can
-still update the cache. With the network off, cached lyrics remain available for local files.
+Choose **Use automatic lyrics** to let honeyamp pick a version again. If there are no lines to click,
+press `:`, type `lyrics-source auto` and press Enter. Neither mode lets you force an online version.
+Local mode hides cached online lyrics and skips lookups during playback. An album fetch or cache build can
+still update the cache. In automatic mode, local tracks can use cached lyrics offline.
 
 Lyrics early or late? In the grid, an open album or the lyrics, press `>` to show synced lyrics 0.1 seconds later
 or `<` to show them 0.1 seconds earlier. For a larger change, `:lyrics-offset +0.5` adds half a second to the current delay.
@@ -284,7 +287,7 @@ apply to the song on that device. If a title appears without lyrics, run `:lyric
 If honeyamp says the device hasn't identified the track, check that a song is playing on the device.
 Once its title appears, try again. If the message persists, lyrics are unavailable for this track
 because the plugin hasn't sent its ID. Your paused queue stays unchanged.
-If you turned online lyrics off for this song, run `:lyrics-source auto` to restore them.
+If you turned online lookups off for this song, run `:lyrics-source auto` to allow them again.
 
 Both views show three moving strings by default with **No lyrics** or **Instrumental**.
 LRCLIB can also mark a track as instrumental. **No lyrics** means honeyamp found no text.

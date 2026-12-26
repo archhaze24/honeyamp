@@ -262,7 +262,8 @@ Press ⌘C on macOS or Ctrl+C on Windows and Linux to copy the item under the ke
 With a context menu open, the shortcut copies the item you right-clicked, even if the cursor is elsewhere.
 You can also click the title at the top of the menu. Albums and tracks copy as `Title - Artist`.
 In full-screen lyrics, right-click a line and use either method to copy its text. For keyboard-only selection,
-use the left panel instead. Move there with Ctrl+H or Tab, select a line with the arrows and press ⌘C or Ctrl+C.
+close full-screen lyrics with `f`. Widen the window if the left panel does not fit beside the grid.
+Press `g` then `l`, select a line with the arrows and press ⌘C or Ctrl+C.
 
 With the menu closed, search copies selected query text first. With no text selected, it copies the highlighted result.
 A lyrics result copies only the matching line of text. The timestamp stays out of the clipboard.
