@@ -7,8 +7,18 @@ Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or cl
 In the main window, click the magnifying glass or press Command+Shift+F on macOS or Alt+Shift+F
 on Windows and Linux. In the local library, this opens the search popup inside the player.
 In a music service, the magnifying glass opens the **Entire catalog** field on the service page.
-Type a query and press Enter to submit it. The [popup](#the-popup) is a separate way to search while you type.
+Type a query and press Enter. Focus moves to the results. Use the arrow keys to select a track.
+If the service has category tabs, press Up from the first row, use Left or Right to select
+**Tracks** and press Enter. Pressing Enter on a track starts it. In honeyamp this replaces
+the service queue with the track list supplied by the service, starting at your selection.
+If that list is already queued, honeyamp jumps to the track and keeps your edits.
+
+To keep the current song playing, press `a` or right-click the track and choose **Add to queue**.
+Press `i` to play it next if honeyamp handles playback. External players only allow adding to the
+end of their queue.
+
 If the service asks you to wait, press Enter in the search field after the wait to try again.
+The [popup](#the-popup) is a separate way to search while you type.
 
 To [filter the current list](browsing.md#the-live-filter), press `/` or Command+F on macOS,
 Ctrl+F on Windows and Linux. In a service list, press Tab to switch between the list and the
@@ -29,20 +39,32 @@ To queue just that song, press Ctrl+Enter to play it next or Shift+Enter to appe
 
 ### Music service results
 
-Hold Command on macOS or Alt on Windows and Linux to see the alternate action.
+Check the action beside the highlighted result. Hold Command on macOS or Alt on Windows and Linux
+to see its alternate action.
+
+When honeyamp plays the music, Enter on a track replaces that service's queue. The selected song
+plays first, followed by songs from the artist's page when available. To keep the current song playing,
+press Shift+Enter to append the track or Ctrl+Enter to play it next. Both shortcuts add to the active
+queue, even if you're browsing a different service.
 
 | Result | Enter | Command+Enter or Alt+Enter |
 |---|---|---|
-| Artist | Play popular tracks | Open the artist profile |
+| Artist | Play popular tracks, or open the profile when using an external player | Open the profile if Enter plays tracks |
 | Album | Play the album | Open the album on the artist profile when available |
-| Track | Play the track | Open the track page |
+| Track | Play the track | Open its page or, if unavailable, its album |
 | Playlist | Open the playlist | Play the playlist |
+
+When a plugin only supports browsing, Enter opens the result's page. Your music keeps playing.
+
+An external player handles playback on another device. While honeyamp controls it, the playback bar
+shows a × button to disconnect. Shift+Enter appends one playable track to the device's queue.
+You cannot insert it next, queue a whole album or send a track from a different service.
 
 Press Command+1 on macOS or Alt+1 on Windows and Linux to open the selected result's album.
 Use Command+2 or Alt+2 for the artist. These shortcuts require a link to the album or artist.
 When the library has focus, the same keys select tabs.
 
-With Data Saver on, the player requests only the first batch of matches in your collection.
+With **Data Saver** on in **Settings → Network**, the player requests only the first batch of matches in your collection.
 The service decides which matches to send first. Other saved tracks can still appear in the catalog results.
 
 ### Local library results

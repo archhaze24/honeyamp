@@ -408,6 +408,7 @@ struct Directory {
     transport: Option<String>,
     sources: BTreeMap<String, String>,
     source: Option<SourceId>,
+    resolver: bool,
     source_settings: BTreeMap<String, Value>,
     approved: Approved,
     batched: BTreeSet<String>,
@@ -487,6 +488,7 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     let previous_rules = directory.rules.take();
     directory.changes.automatic = false;
     let previous = directory.source.take();
+    directory.resolver = false;
     let previous_settings = std::mem::take(&mut directory.source_settings);
     for entry in list.iter().filter(|e| e.enabled) {
         let manifest = &entry.manifest;
@@ -500,13 +502,15 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
             directory.rules = Some((manifest.id.clone(), entry.digest));
             directory.changes.automatic = manifest.provides[RULES].minor >= 1;
         }
-        if manifest.provides.get(source::PLAYBACK).is_some_and(|v| v.major == 1 && v.minor >= 1 && v.pre.is_empty()) {
+        let playback = manifest.provides.get(source::PLAYBACK).filter(|v| v.major == 1 && v.pre.is_empty());
+        if playback.is_some_and(|v| v.minor >= 1) {
             directory.batched.insert(manifest.id.clone());
         }
         if manifest.provides.get(source::SOURCE).is_some_and(|v| v.major == 1 && v.pre.is_empty()) {
             directory.sources.insert(manifest.id.clone(), manifest.translated_name(locale).to_owned());
             if selected.get(source::SOURCE) == Some(&manifest.id) {
                 directory.source = Some((manifest.id.clone(), entry.digest));
+                directory.resolver = playback.is_some();
                 directory.source_settings.clone_from(&entry.settings);
             }
         }
@@ -622,6 +626,69 @@ pub(crate) fn active_session(source: &SourceId, cx: &App) -> Option<u64> {
 
 pub(crate) fn batch_metadata(source: &SourceId, cx: &App) -> bool {
     cx.try_global::<Directory>().is_some_and(|d| d.batched.contains(&source.0))
+}
+
+/// A device owns playback and its queue. A source may also resolve tracks for saved playlists.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ServicePlayback {
+    pub resolver: bool,
+    pub external: bool,
+    pub other_device: bool,
+}
+
+impl ServicePlayback {
+    pub(crate) fn accepts(self, item: &source::Item, placement: Option<super::Placement>) -> bool {
+        self.supports(
+            item,
+            &match placement {
+                Some(super::Placement::Next) => Command::PlayNext,
+                Some(super::Placement::End) => Command::QueueAdd,
+                None => Command::Activate,
+            },
+        )
+    }
+
+    pub(crate) fn supports(self, item: &source::Item, command: &Command) -> bool {
+        use source::Kind;
+        if item.id.trim().is_empty() {
+            return false;
+        }
+        let track = item.kind == Kind::Track && item.play;
+        let collection = item.open && matches!(item.kind, Kind::Album | Kind::Playlist);
+        if *command == Command::AddToPlaylist {
+            return self.resolver && (track || collection);
+        }
+        if self.other_device {
+            return false;
+        }
+        let playable = if self.external {
+            track || collection
+        } else {
+            self.resolver && (track || collection || item.kind == Kind::Artist && item.open)
+        };
+        match command {
+            Command::Activate | Command::PlayAlbum | Command::PlaySelection => playable,
+            Command::QueueAdd => playable && (!self.external || track),
+            Command::PlayNext => playable && !self.external,
+            _ => false,
+        }
+    }
+}
+
+impl Directory {
+    fn playback(&self, source: &SourceId, owner: Option<&external::DeviceOwner>) -> ServicePlayback {
+        if self.local || self.source.as_ref() != Some(source) {
+            return ServicePlayback::default();
+        }
+        let Some(session) = self.session(&source.0, source.1) else { return ServicePlayback::default() };
+        let external = self.external_service.get().is_some_and(Option::is_some);
+        let other_device = owner.is_some_and(|o| !external || &o.source != source || o.session != session);
+        ServicePlayback { resolver: self.resolver, external, other_device }
+    }
+}
+
+pub(crate) fn service_playback(source: &SourceId, cx: &App) -> ServicePlayback {
+    cx.try_global::<Directory>().map(|d| d.playback(source, external::requested_owner(cx))).unwrap_or_default()
 }
 
 pub(crate) fn current_stream(remote: &Remote, cx: &App) -> bool {
@@ -754,15 +821,11 @@ pub(crate) fn invalidate_collection(
     }
 }
 
-pub(crate) fn external_item(
-    source: &SourceId,
-    kind: source::Kind,
-    id: &str,
-    context: Option<&str>,
-    placement: Option<super::Placement>,
-    cx: &mut App,
-) -> bool {
-    external_selection(source, kind, id, context, placement, None, cx)
+pub(crate) fn external_item(source: &SourceId, item: &source::Item, placement: Option<super::Placement>, cx: &mut App) {
+    let playback = service_playback(source, cx);
+    if playback.external && playback.accepts(item, placement) {
+        external_selection(source, item.kind, &item.id, item.event_context.as_deref(), placement, None, cx);
+    }
 }
 
 pub(crate) fn external_selection(
@@ -773,38 +836,35 @@ pub(crate) fn external_selection(
     placement: Option<super::Placement>,
     mut selection: Option<external::Selection>,
     cx: &mut App,
-) -> bool {
-    let directory = cx.default_global::<Directory>();
-    if directory.source.as_ref() != Some(source) {
-        return false;
+) {
+    if id.trim().is_empty()
+        || !matches!(kind, source::Kind::Track | source::Kind::Album | source::Kind::Playlist)
+        || placement == Some(super::Placement::Next)
+        || placement.is_some() && kind != source::Kind::Track
+    {
+        return;
     }
-    let Some(action) = directory.external_service.get().cloned().flatten() else { return false };
+    let directory = cx.default_global::<Directory>();
+    let action =
+        directory.source.as_ref().filter(|s| *s == source).and_then(|_| directory.external_service.get()?.clone());
     if let Some(list) = &mut selection
         && context.is_none()
     {
         // A context-free selection sends a bounded list to the device.
         list.rows.truncate(list.index.saturating_add(100));
     }
-    let result = match placement {
-        Some(super::Placement::Next) => Err("The external player does not support Play next.".into()),
-        Some(super::Placement::End) if kind != source::Kind::Track => {
-            Err("Only tracks can be queued in the external player.".into())
-        }
-        _ => {
-            let following = selection
-                .as_ref()
-                .filter(|_| context.is_none() && kind == source::Kind::Track && placement.is_none())
-                .map(|s| s.rows.iter().skip(s.index + 1).take(99).map(|row| row.id.clone()).collect())
-                .unwrap_or_default();
-            background::select_item(source, &action, kind, (id, context, following), placement.is_some(), cx)
-        }
-    };
+    let following = selection
+        .as_ref()
+        .filter(|_| context.is_none() && kind == source::Kind::Track && placement.is_none())
+        .map(|s| s.rows.iter().skip(s.index + 1).take(99).map(|row| row.id.clone()).collect())
+        .unwrap_or_default();
+    let result =
+        background::select_item(source, action.as_deref(), kind, (id, context, following), placement.is_some(), cx);
     match result {
         Err(message) => crate::app::notify_main_window(message, cx),
         Ok(chip) if placement.is_none() => external::set_pending(chip, source, selection, cx),
         Ok(_) => {}
     }
-    true
 }
 
 pub(crate) fn source_job(
@@ -1251,6 +1311,48 @@ fn decide_transport(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn service_playback_requires_a_grant_and_keeps_playlist_resolution_separate_from_device_playback() {
+        let source = ("music".to_owned(), [1; 32]);
+        let track: source::Item = serde_json::from_value(json!({
+            "kind":"track", "id":"song", "title":"Song", "open":true, "play":true
+        }))
+        .unwrap();
+        let mut directory = Directory { source: Some(source.clone()), resolver: true, ..Default::default() };
+        assert!(!directory.playback(&source, None).supports(&track, &Command::Activate));
+        directory.approved.insert(source.0.clone(), (source.1, 7));
+        // A 1.0 resolver uses individual lookups, without batched metadata support.
+        let local = directory.playback(&source, None);
+        assert!(local.supports(&track, &Command::PlayNext));
+        assert!(local.supports(&track, &Command::AddToPlaylist));
+        directory.external_service.set(Some("desk".into())).unwrap();
+        let owner = external::DeviceOwner { source: source.clone(), session: 7, chip: 2 };
+        let hybrid = directory.playback(&source, Some(&owner));
+        assert!(hybrid.supports(&track, &Command::AddToPlaylist));
+        assert!(hybrid.supports(&track, &Command::QueueAdd));
+        assert!(!hybrid.supports(&track, &Command::PlayNext));
+        let other = external::DeviceOwner { source: ("other".to_owned(), [2; 32]), ..owner };
+        let blocked = directory.playback(&source, Some(&other));
+        assert!(!blocked.supports(&track, &Command::Activate));
+        assert!(!blocked.supports(&track, &Command::QueueAdd));
+        assert!(blocked.supports(&track, &Command::AddToPlaylist));
+        directory.resolver = false;
+        let external = directory.playback(&source, None);
+        assert!(!external.supports(&track, &Command::AddToPlaylist));
+        let mut locked = track.clone();
+        locked.play = false;
+        let mut missing = track.clone();
+        missing.id.clear();
+        for mode in [local, hybrid, external] {
+            for command in [Command::PlayAlbum, Command::PlayNext, Command::QueueAdd, Command::AddToPlaylist] {
+                assert!(!mode.supports(&locked, &command));
+                assert!(!mode.supports(&missing, &command));
+            }
+        }
+        directory.approved.clear();
+        assert!(!directory.playback(&source, None).supports(&track, &Command::Activate));
+    }
 
     #[test]
     fn playback_order_ignores_late_transport_replies_and_timeouts_after_stop_or_play() {

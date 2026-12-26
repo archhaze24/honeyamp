@@ -273,7 +273,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Clicking the heading copies the result. Press Esc and reopen the same menu mid-fade. Its lower rows stay visible.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L657) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L659) · [context-menu](commands.md#context-menu)
 
 - GIF · [The keyboard opens a search result's menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif)
 - GIF · [The result menu reopens before it finishes fading out](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-menu-resume.gif)
@@ -348,7 +348,7 @@ Search results, the command palette and the desktop popup.
 
 **Check** Repeat the switch before the transition ends. Run :goto-queue to move focus to the queue in the main window.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L281) · [command-palette](commands.md#command-palette) · [help](commands.md#help)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L282) · [command-palette](commands.md#command-palette) · [help](commands.md#help)
 
 - GIF · [Backspace returns to the recent song from keyboard help and commands](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-switch.gif)
 - GIF · [Search reopens during its fade, switches modes and reverses a page turn](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-reverse.gif)

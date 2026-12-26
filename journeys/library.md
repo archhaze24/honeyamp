@@ -114,7 +114,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** The user releases the key between presses. Both v and V reveal the cursor even with marks.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1643) · [scroll-to-cursor](commands.md#scroll-to-cursor)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1646) · [scroll-to-cursor](commands.md#scroll-to-cursor)
 
 - GIF · [The zz and p shortcuts bring the selected cover back into view](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-cursor.gif)
 
@@ -279,7 +279,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Esc or `!` closes the card. The cursor stays on the selected track.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1529) · [tag-warnings](commands.md#tag-warnings) · [Files and history](files.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1532) · [tag-warnings](commands.md#tag-warnings) · [Files and history](files.md)
 
 - GIF · [A rescan clears the warning after the tags are fixed](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e5f09ed0268e577fde7bb4fe955ba1286dd99f15/clips/grid-warning.gif)
 

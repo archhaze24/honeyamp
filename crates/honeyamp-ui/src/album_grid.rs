@@ -716,6 +716,7 @@ pub struct AlbumGrid {
     liked_collection: bool,
     model: Model,
     portraits: bool,
+    album_play: bool,
     album_queue_actions: bool,
     cursor_enabled: bool,
     page_viewport: Option<Bounds<Pixels>>,
@@ -846,6 +847,7 @@ impl AlbumGrid {
         Self {
             model: Model::new(albums),
             portraits: false,
+            album_play: true,
             album_queue_actions: true,
             loading: Default::default(),
             cursor_enabled: true,
@@ -1283,10 +1285,11 @@ impl AlbumGrid {
         self.model.panels.iter().filter_map(Panel::album_body).find(|body| body.key == album)?.details.tracks.get(track)
     }
 
-    /// Shows Play Next and Queue only for sources that can enqueue an entire album.
-    pub fn set_album_queue_actions(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        if self.album_queue_actions != enabled {
-            self.album_queue_actions = enabled;
+    /// Shows only the playback and queue actions available for the expanded album.
+    pub fn set_album_actions(&mut self, play: bool, queue: bool, cx: &mut Context<Self>) {
+        if self.album_play != play || self.album_queue_actions != queue {
+            self.album_play = play;
+            self.album_queue_actions = queue;
             cx.notify();
         }
     }
@@ -2628,7 +2631,7 @@ impl AlbumGrid {
         let title = self.album_title(key, place.slot);
         let empty_playlist = geometry.playlist && body.details.tracks.is_empty();
         let mut actions = div().flex().flex_none().gap(px(6.0));
-        if !empty_playlist {
+        if !empty_playlist && self.album_play {
             actions = actions.child(
                 Button::new(("play", id_base + key.0 as usize % 100_000), tr("ui-play"))
                     .icon(Icon::Play)

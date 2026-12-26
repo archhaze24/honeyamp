@@ -162,7 +162,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Reveal the cursor\n\n`Enter · p · a · i · v`\n\nThe user invokes a shortcut with the cursor off screen or a warning over the track.\n\n**Response** The first press reveals the target. A second press performs the action.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-cursor.gif) · [[library#B06|B06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1643)"
+      "text": "### Reveal the cursor\n\n`Enter · p · a · i · v`\n\nThe user invokes a shortcut with the cursor off screen or a warning over the track.\n\n**Response** The first press reveals the target. A second press performs the action.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-cursor.gif) · [[library#B06|B06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1646)"
     },
     {
       "id": "B07",
@@ -230,7 +230,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Inspect tag issues\n\n`!`\n\nThe user presses `!` or clicks the warning icon.\n\n**Response** A card lists tag issues. Page Up and Page Down scroll long lists.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e5f09ed0268e577fde7bb4fe955ba1286dd99f15/clips/grid-warning.gif) · [[library#B15|B15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1529) · [[files.canvas|Files and history]]"
+      "text": "### Inspect tag issues\n\n`!`\n\nThe user presses `!` or clicks the warning icon.\n\n**Response** A card lists tag issues. Page Up and Page Down scroll long lists.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/e5f09ed0268e577fde7bb4fe955ba1286dd99f15/clips/grid-warning.gif) · [[library#B15|B15]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1532) · [[files.canvas|Files and history]]"
     },
     {
       "id": "B16",

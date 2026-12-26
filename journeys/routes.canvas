@@ -1488,7 +1488,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Choose a source\n\nThe user selects a music source in plugin settings.\n\n**Response** A loading indicator appears on first use, then the service tabs appear.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L665) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 12|↗12]]"
+      "text": "### Choose a source\n\nThe user selects a music source in plugin settings.\n\n**Response** A loading indicator appears on first use, then the service tabs appear.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L732) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 12|↗12]]"
     },
     {
       "id": "r10-b-0-P28",
@@ -1764,7 +1764,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Choose a source\n\nThe user selects a music source in plugin settings.\n\n**Response** A loading indicator appears on first use, then the service tabs appear.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L665) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 12|↗12]]"
+      "text": "### Choose a source\n\nThe user selects a music source in plugin settings.\n\n**Response** A loading indicator appears on first use, then the service tabs appear.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L732) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 12|↗12]]"
     },
     {
       "id": "r12-a-2-U02",
@@ -1774,7 +1774,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Switch tabs\n\n`gt · gT`\n\nThe user clicks a tab or presses gt or gT.\n\n**Response** The highlight slides to the label. Cached rows stay fully visible. Selection wraps at either end.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-tabs.gif) · [[service#U02|U02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1324) · [[routes#Route 12|↗12]]"
+      "text": "### Switch tabs\n\n`gt · gT`\n\nThe user clicks a tab or presses gt or gT.\n\n**Response** The highlight slides to the label. Cached rows stay fully visible. Selection wraps at either end.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-tabs.gif) · [[service#U02|U02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1333) · [[routes#Route 12|↗12]]"
     },
     {
       "id": "r12-a-3-U26",
@@ -2110,7 +2110,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Find the playing album\n\n`gp`\n\nThe user presses gp while a service track plays in another library view.\n\n**Response** A loading indicator gives way to the album or, if none exists, the track itself.\n\n[[service#U05|U05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L141) · [[routes#Route 14|↗14]]"
+      "text": "### Find the playing album\n\n`gp`\n\nThe user presses gp while a service track plays in another library view.\n\n**Response** A loading indicator gives way to the album or, if none exists, the track itself.\n\n[[service#U05|U05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L157) · [[routes#Route 14|↗14]]"
     },
     {
       "id": "r14-b-3-U06",

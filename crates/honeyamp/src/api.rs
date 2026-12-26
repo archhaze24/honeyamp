@@ -13,9 +13,9 @@ pub(crate) use plugins::{
     select_source_then, selected_source, set_directory, source_job, source_login, stop_plugins, stream_like,
     stream_like_actions, subject_action, supports_likes, supports_playing_like,
 };
+pub(crate) use plugins::{ServicePlayback, external_item, external_selection, invalidate_collection, service_playback};
 pub(crate) use plugins::{cached_list, collection_resolver};
 pub(crate) use plugins::{device, external};
-pub(crate) use plugins::{external_item, external_selection, invalidate_collection};
 mod queries;
 pub(crate) use plugins::stream_available;
 pub(crate) use plugins::{active_session, approved_source, batch_metadata, current_stream, playlist_resolver};
@@ -389,7 +389,12 @@ pub(crate) fn play_service_hit(
     cx: &mut App,
 ) {
     let Some(session) = active_session(&source, cx) else { return };
-    if external_item(&source, item.kind, &item.id, item.event_context.as_deref(), placement, cx) {
+    let playback = service_playback(&source, cx);
+    if !playback.accepts(&item, placement) {
+        return;
+    }
+    if playback.external {
+        external_item(&source, &item, placement, cx);
         return;
     }
     if placement.is_none() {

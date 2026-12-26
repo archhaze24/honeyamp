@@ -38,11 +38,20 @@ impl Browser {
         if let Some((name, id)) = loc.track_artist() {
             controls.push((name.to_owned(), Control::Artist(id.to_owned())));
         }
-        if loc.page.subject.as_deref().is_some_and(|item| item.kind == Kind::Track && item.play) {
-            controls.push((tr("ui-play").into(), Control::Track(Command::PlayAlbum)));
-            controls.push((tr("app-play-next").into(), Control::Track(Command::PlayNext)));
-            controls.push((tr("app-enqueue").into(), Control::Track(Command::QueueAdd)));
-        } else if loc.page.heading.is_some() && loc.page.items.iter().any(|i| i.play && i.kind == Kind::Track) {
+        let playback = self.playback_options(cx);
+        if let Some(track) = loc.page.subject.as_deref().filter(|i| i.kind == Kind::Track) {
+            for (label, cmd) in [
+                ("ui-play", Command::PlayAlbum),
+                ("app-play-next", Command::PlayNext),
+                ("app-enqueue", Command::QueueAdd),
+            ] {
+                if playback.supports(track, &cmd) {
+                    controls.push((tr(label).into(), Control::Track(cmd)));
+                }
+            }
+        } else if loc.page.heading.is_some()
+            && loc.page.items.iter().any(|i| i.kind == Kind::Track && playback.supports(i, &Command::PlayAlbum))
+        {
             controls.push((tr("ui-play").into(), Control::Play { shuffle: false }));
             controls.push((tr("platform-shuffle").into(), Control::Play { shuffle: true }));
         }
@@ -63,7 +72,7 @@ impl Browser {
 impl Location {
     pub(super) fn header_track(&self) -> Option<&Item> {
         self.native.navigation?;
-        self.page.subject.as_deref().filter(|s| s.kind == Kind::Track && s.play)
+        self.page.subject.as_deref().filter(|s| s.kind == Kind::Track)
     }
 
     fn track_artist(&self) -> Option<(&str, &str)> {
@@ -81,14 +90,21 @@ impl Location {
         self.page.categories.iter().position(|c| &c.prefix == selected)
     }
 
-    fn destination(&self, index: usize) -> Option<Request> {
+    fn destination(&self, index: usize) -> Result<Option<Request>, ()> {
         if let Some(category) = self.page.categories.get(index) {
-            return Some(Request::Search { query: format!("{}{}", category.prefix, self.query()), cursor: None });
+            if self.selected_category() == Some(index) {
+                return Ok(None);
+            }
+            // Both the term and prefix are valid separately. The source limits their combined length.
+            let request = Request::Search { query: format!("{}{}", category.prefix, self.query()), cursor: None };
+            request.params().map_err(|_| ())?;
+            return Ok(Some(request));
         }
-        self.page
+        Ok(self
+            .page
             .links
             .get(index - self.page.categories.len())
-            .map(|link| Request::Detail { id: link.id.clone(), cursor: None })
+            .map(|link| Request::Detail { id: link.id.clone(), cursor: None }))
     }
 
     pub(super) fn focus_navigation(&mut self, index: Option<usize>, cx: &mut Context<MainWindow>) {
@@ -219,34 +235,41 @@ impl MainWindow {
 
     fn run_heading_track(&mut self, cmd: Command, cx: &mut Context<Self>) {
         let Some(loc) = self.source.current.as_ref() else { return };
+        let Some(track) = loc.page.subject.as_deref().filter(|item| item.kind == Kind::Track) else { return };
+        if !self.source.playback_options(cx).supports(track, &cmd) {
+            return;
+        }
         if matches!(cmd, Command::PlayAlbum)
             && let Some(index) = loc.subject_row()
             && let Some(range) = loc.track_list(index)
         {
             return self.play_source_list(range, index, cx);
         }
-        let Some(track) = loc.page.subject.as_deref().cloned() else { return };
+        let track = track.clone();
         let placement = match cmd {
             Command::PlayNext => Some(Placement::Next),
             Command::QueueAdd => Some(Placement::End),
             _ => None,
         };
         self.source.show_loading(None, true, cx);
-        if let Some(source) = &self.source.selected
-            && api::external_item(source, track.kind, &track.id, track.event_context.as_deref(), placement, cx)
-        {
-            self.source.show_loading(None, false, cx);
-            return;
-        }
         self.play_source_tracks(vec![(track, 0)], 0, cmd, placement, (None, None), cx);
     }
 
     fn follow_navigation(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some((_, control)) = self.source.controls(cx).into_iter().nth(index) else { return };
         let Some(loc) = self.source.current.as_mut() else { return };
+        let destination = if let Control::Destination(i) = control {
+            let Ok(request) = loc.destination(i) else {
+                self.notify_error(tr("source-category-query-too-long").into(), cx);
+                return;
+            };
+            request
+        } else {
+            None
+        };
         loc.focus_navigation(None, cx);
         self.center.update(cx, |_, cx| cx.notify());
-        let index = match control {
+        match control {
             Control::Artist(id) => {
                 if let Some(provider) = self.source.selected.clone() {
                     self.open_source_detail(&provider, id, window, cx);
@@ -278,15 +301,14 @@ impl MainWindow {
                 self.focus_grid(window, cx);
                 return;
             }
-            Control::Destination(i) => i,
-        };
-        let Some(request) = loc.destination(index) else { return };
-        if let Request::Detail { id, .. } = request {
+            Control::Destination(_) => {}
+        }
+        if let Some(Request::Detail { id, .. }) = destination {
             if let Some(provider) = self.source.selected.clone() {
                 self.open_source_detail(&provider, id, window, cx);
             }
         } else {
-            if loc.selected_category() != Some(index) {
+            if let Some(request) = destination {
                 self.filter.update(cx, |f, cx| f.set_text(loc.query(), window, cx));
                 self.fetch_source(request, cx);
             }
@@ -538,22 +560,60 @@ mod tests {
         assert_eq!(loc.track_artist(), None);
     }
 
+    fn results(query: String, reply: serde_json::Value) -> Location {
+        let request = Request::Search { query, cursor: Some("next".into()) };
+        let Reply::Page(page) = request.reply(reply).unwrap() else { panic!() };
+        Location { request, page: *page, cursor: 0, native: Default::default() }
+    }
+
     #[test]
     fn category_switch_preserves_query_and_clears_pagination() {
-        let request = Request::Search { query: "album:radiohead".into(), cursor: Some("next".into()) };
-        let Reply::Page(page) = request
-            .reply(serde_json::json!({
+        let loc = results(
+            "album:radiohead".into(),
+            serde_json::json!({
                 "items":[], "selected_category":"album:",
                 "categories":[{"prefix":"track:","title":"Tracks"},{"prefix":"album:","title":"Albums"}]
-            }))
-            .unwrap()
-        else {
-            panic!()
-        };
-        let loc = Location { request, page: *page, cursor: 0, native: Default::default() };
+            }),
+        );
         assert_eq!(loc.query(), "radiohead");
         assert_eq!(loc.selected_category(), Some(1));
-        assert_eq!(loc.destination(0), Some(Request::Search { query: "track:radiohead".into(), cursor: None }));
-        assert_eq!(loc.destination(2), None);
+        assert_eq!(loc.destination(0), Ok(Some(Request::Search { query: "track:radiohead".into(), cursor: None })));
+        assert_eq!(loc.destination(1), Ok(None));
+        assert_eq!(loc.destination(2), Ok(None));
+    }
+
+    #[test]
+    fn category_switch_checks_the_complete_query_without_truncating_the_term() {
+        let mut loc = results(
+            "音".repeat(512),
+            serde_json::json!({
+                "items":[], "selected_category":"track:",
+                "categories":[{"prefix":"track:","title":"Tracks"},{"prefix":"album:","title":"Albums"},
+                              {"prefix":"artist:","title":"Artists"},{"prefix":"playlist:","title":"Playlists"},
+                              {"prefix":"歌手:","title":"歌手"}]
+            }),
+        );
+        assert_eq!(loc.destination(0), Ok(None));
+        assert!(loc.destination(1).is_err());
+        assert_eq!(loc.query(), "音".repeat(512));
+
+        for (index, prefix) in [(1, "album:"), (2, "artist:"), (3, "playlist:"), (4, "歌手:")] {
+            let term = "🎵".repeat(512 - prefix.chars().count());
+            loc.request = Request::Search { query: term.clone(), cursor: Some("next".into()) };
+            let expected = Request::Search { query: format!("{prefix}{term}"), cursor: None };
+            assert_eq!(loc.destination(index), Ok(Some(expected)));
+            loc.request = Request::Search { query: format!("{term}é"), cursor: Some("next".into()) };
+            assert!(loc.destination(index).is_err());
+        }
+
+        let term = format!("{}  ё", "я".repeat(500));
+        loc.request = Request::Search { query: format!("track:\u{2003} {term} "), cursor: None };
+        assert_eq!(loc.destination(3), Ok(Some(Request::Search { query: format!("playlist:{term}"), cursor: None })));
+    }
+
+    #[test]
+    fn search_links_use_their_own_ids_even_for_long_queries() {
+        let loc = results("音".repeat(512), serde_json::json!({"items":[], "links":[{"id":"more","title":"More"}]}));
+        assert_eq!(loc.destination(0), Ok(Some(Request::Detail { id: "more".into(), cursor: None })));
     }
 }

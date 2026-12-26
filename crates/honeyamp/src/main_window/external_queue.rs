@@ -208,7 +208,7 @@ impl MainWindow {
             && queue.owned_by(owner)
             && let Some(block) = queue.view.albums.iter().find(|b| b.id.0 == entry)
             && let Some(row) = block.tracks.get(track)
-            && let Some(remote) = row.remote.clone()
+            && let Some(remote) = row.remote.clone().filter(|track| !track.id.trim().is_empty())
         {
             let owner = owner.clone();
             let selection = queue.selection.as_ref().and_then(|s| {

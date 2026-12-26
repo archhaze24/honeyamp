@@ -240,7 +240,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available commands and shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L657)"
+      "text": "### Open a result menu\n\n`Shift+F10 · Right-click`\n\nRight-click a result or press Shift+F10.\n\n**Response** The menu lists available commands and shortcuts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif) · [[search#F16|F16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L659)"
     },
     {
       "id": "F17",
@@ -280,7 +280,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Switch search modes\n\n`: · ? · Backspace`\n\nType ? for shortcuts or : for commands.\n\n**Response** Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-switch.gif) · [[search#F20|F20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L281)"
+      "text": "### Switch search modes\n\n`: · ? · Backspace`\n\nType ? for shortcuts or : for commands.\n\n**Response** Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-switch.gif) · [[search#F20|F20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L282)"
     },
     {
       "id": "F21",

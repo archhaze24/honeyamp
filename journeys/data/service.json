@@ -53,7 +53,7 @@
       "response": "A loading indicator appears on first use, then the service tabs appear.",
       "check": "Switching libraries alone never starts playback.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L665",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L732",
       "see": [
         "plugins"
       ],
@@ -78,7 +78,7 @@
         "view"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1324",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1333",
       "clips": [
         "svc-tabs.gif"
       ],
@@ -150,7 +150,7 @@
         "sync"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L724",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L728",
       "clips": [
         "svc-sync.gif"
       ],
@@ -199,7 +199,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L141"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L157"
     },
     {
       "id": "U06",
@@ -261,7 +261,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1166",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L1181",
       "clips": [
         "svc-sections.gif"
       ],
@@ -317,14 +317,14 @@
       "title": "Expand an album",
       "trigger": "The user presses Enter on an album or playlist cover.",
       "state": "Service page.",
-      "response": "A panel expands in the grid and tracks slide into view.",
+      "response": "A panel opens with the tracks. Play appears only when the source can play at least one of them.",
       "check": "Switch covers in one row. The new tracks load their own artwork. Loading more items keeps the same panel open.",
       "keys": "Enter · Esc",
       "commands": [
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L809",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L814",
       "clips": [
         "svc-album.gif"
       ],
@@ -337,7 +337,7 @@
       "title": "Play from a track",
       "trigger": "The user presses Enter on a track row in an album.",
       "state": "Track's album.",
-      "response": "The cover and labels in the bottom bar change.",
+      "response": "The selected track starts. A row marked unavailable never starts another track in its place.",
       "check": "While tracks load, switch sources, press Stop or play another queue entry. A late reply cannot change the active source, restart playback or interrupt the new song.",
       "keys": "Enter",
       "commands": [
@@ -345,7 +345,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L913",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L967",
       "see": [
         "playback"
       ],
@@ -361,8 +361,8 @@
       "title": "Play the whole album",
       "trigger": "The user presses p on an album.",
       "state": "Service page.",
-      "response": "The player requests the entire release without opening the panel.",
-      "check": "An unavailable track leaves the queue intact and triggers a message. If two albums load out of order, the last one you chose plays.",
+      "response": "A closed tile plays the release. In an open panel, Play starts at the first playable track.",
+      "check": "For an external player, check the selected device. If two albums load out of order, only your latest choice may start.",
       "keys": "p · Shift+Enter",
       "commands": [
         "play-album",
@@ -390,7 +390,7 @@
       "check": "Gamepad input hides the A shortcut. Sections without a link have no Show All button.",
       "keys": "Shift+A",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L132",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L148",
       "clips": [
         "svc-show-all.gif"
       ],
@@ -413,7 +413,7 @@
         "top"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1757",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1771",
       "clips": [
         "svc-rows.gif",
         "svc-page.gif"
@@ -432,7 +432,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L616",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L620",
       "clips": [
         "svc-wheel.gif"
       ],
@@ -467,13 +467,13 @@
       "trigger": "The user right-clicks a row.",
       "state": "Full list.",
       "response": "The menu unfolds at the pointer. The highlight moves between available items.",
-      "check": "Actions depend on the item. Esc closes the menu.",
+      "check": "Check that a source with browsing only offers Open and omits playback controls. Esc closes the menu.",
       "keys": "Right click",
       "commands": [
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1656",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1665",
       "clips": [
         "svc-menu.gif"
       ],
@@ -487,13 +487,13 @@
       "trigger": "With playlists enabled, the user presses P on an available track.",
       "state": "Full list.",
       "response": "The player requests the item from the service, then opens the playlist picker.",
-      "check": "After a change of account, playing a saved track checks access again. Disabling playlists removes the picker.",
+      "check": "Press `P` on a track header. Playback stays unchanged. Saving needs a source that supports playback in honeyamp.",
       "keys": "P",
       "commands": [
         "add-to-playlist"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1757",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1771",
       "see": [
         "playlists"
       ],
@@ -538,7 +538,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1499",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1508",
       "see": [
         "playback"
       ],
@@ -561,7 +561,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1757",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1771",
       "clips": [
         "svc-related.gif"
       ],
@@ -582,7 +582,7 @@
         "close"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1451",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1460",
       "clips": [
         "svc-track.gif",
         "svc-artist.gif"
@@ -633,7 +633,7 @@
       "title": "Focus track controls",
       "trigger": "On the first row, the user presses ↑, then ← or →.",
       "state": "Track page.",
-      "response": "The outline moves to Play and changes width as it moves between buttons.",
+      "response": "Focus moves to the available controls. An external device can append a track but cannot play it next.",
       "check": "↓ or Esc returns focus to the list.",
       "keys": "↑ then ← or →",
       "commands": [
@@ -641,7 +641,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L298",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L320",
       "clips": [
         "svc-track-focus.gif"
       ],
@@ -659,7 +659,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L397",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L419",
       "clips": [
         "svc-track-focus.gif",
         "svc-artist-hover.gif"
@@ -681,7 +681,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L244",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L258",
       "clips": [
         "svc-artist.gif"
       ],
@@ -701,7 +701,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L244",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L258",
       "see": [
         "queue"
       ],
@@ -723,7 +723,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L103",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L119",
       "clips": [
         "svc-artist-menu.gif"
       ],
@@ -736,14 +736,14 @@
       "title": "Play next",
       "trigger": "With a button focused, the user presses i or chooses Play next.",
       "state": "Track controls.",
-      "response": "The player requests the header track for insertion after the current track.",
-      "check": "With focus in the list, the player uses the selected row.",
+      "response": "The song named at the top of the page goes next.",
+      "check": "With focus in the list, the selected row goes next. An external player offers no Play next action.",
       "keys": "i",
       "commands": [
         "play-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L220",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L236",
       "see": [
         "queue"
       ],
@@ -759,14 +759,14 @@
       "title": "Append to the queue",
       "trigger": "With a button focused, the user presses a or chooses Add to queue.",
       "state": "Track controls.",
-      "response": "The player appends the header track to the queue.",
-      "check": "If the first song on the release differs from the header track, does the player append the header track?",
+      "response": "The song named at the top of the page joins the queue.",
+      "check": "When the first song differs from the header, only the header track joins the queue. On a device, check its queue.",
       "keys": "a",
       "commands": [
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L298",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L236",
       "see": [
         "queue"
       ],
@@ -789,7 +789,7 @@
         "like"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L427",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L449",
       "clips": [
         "svc-title-like.gif"
       ],
@@ -803,14 +803,14 @@
       "trigger": "The user presses Enter on Play in the header.",
       "state": "Track controls.",
       "response": "The queue highlights the header track. Focus returns to the list.",
-      "check": "Selecting the first row must leave the header track playing. Space pauses playback.",
+      "check": "Space pauses. With an external player connected, opening this page or saving a track must leave playback unchanged.",
       "keys": "Enter",
       "commands": [
         "activate",
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L244",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L236",
       "see": [
         "playback"
       ],
@@ -1048,12 +1048,12 @@
       "box": [1280, 0, 452, 358],
       "color": "4",
       "title": "Switch result categories",
-      "trigger": "The user selects a different result category.",
+      "trigger": "From the first result press Up. Choose a category with Left or Right and press Enter.",
       "state": "Catalog results.",
       "response": "The player shows the first page for the same query in the new category.",
-      "check": "The player discards later pages from the previous category.",
+      "check": "If the category would make the query too long, the search and results stay in place. Shorten the query and retry.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L244",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L258",
       "clips": [
         "svc-categories.gif"
       ],
@@ -1113,7 +1113,7 @@
       "response": "Collection matches appear first. The catalog query starts after 180 ms, or 550 ms with data saver on.",
       "check": "Try bjork for Björk and tkrf for Ёлка. Reopen search after a restart. Saved tracks use the index after ID checks. An exact album match moves its group up.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L568",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L592",
       "clips": [
         "svc-popup.gif"
       ],
@@ -1133,7 +1133,7 @@
         "data-saver"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L568",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L592",
       "see": [
         "settings"
       ],
@@ -1169,8 +1169,8 @@
       "title": "Select by number",
       "trigger": "The user holds Option on Mac or Ctrl on Windows and Linux and presses a digit.",
       "state": "Grouped results.",
-      "response": "Counting starts at the first fully visible row and skips headings.",
-      "check": "Holding Shift as well queues the item.",
+      "response": "The number runs the primary action on that result. Count from the first fully visible row and skip headings.",
+      "check": "Hold Shift as well to append a playable result. An unsupported choice leaves the selection and queue unchanged.",
       "keys": "⌥/Ctrl + number",
       "commands": [
         "pick-result"
@@ -1185,17 +1185,17 @@
       "id": "U42",
       "box": [3840, 540, 452, 358],
       "color": "4",
-      "title": "Play a search result",
+      "title": "Play or open a search result",
       "trigger": "The user presses Enter on a search result.",
       "state": "Grouped results.",
-      "response": "For tracks, albums and artists, the window closes and playback starts.",
-      "check": "Enter on a playlist opens its page.",
+      "response": "Enter plays tracks, albums and popular songs by an artist when supported. A playlist opens its page.",
+      "check": "For an external player, an artist opens their profile. With a browsing plugin, Enter opens a page and leaves music playing.",
       "keys": "Enter · Esc",
       "commands": [
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L824",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L851",
       "see": [
         "playback"
       ],
@@ -1208,17 +1208,17 @@
       "id": "U43",
       "box": [3200, 1080, 452, 358],
       "color": "4",
-      "title": "Open a result page",
+      "title": "Open a page or play a playlist",
       "trigger": "The user presses ⌘+Enter on Mac or Alt+Enter on Windows and Linux.",
       "state": "Grouped results.",
-      "response": "The track, album or artist page opens. A playlist starts playing.",
-      "check": "How does the action change when no link is available?",
+      "response": "A track opens its page or album. An artist or album opens its page. A playable playlist starts.",
+      "check": "Check the action label. The alternate shortcut disappears when there is no other action.",
       "keys": "⌘/Alt+Enter",
       "commands": [
         "play-from-line"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L195",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L206",
       "clips": [
         "svc-popup-alt.gif"
       ],
@@ -1238,7 +1238,7 @@
         "open-in-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L748",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L772",
       "clips": [
         "svc-popup-link.gif"
       ],
@@ -1252,7 +1252,7 @@
       "trigger": "The user presses Shift+Enter or Ctrl+Enter on a result.",
       "state": "Grouped results.",
       "response": "Shift appends the item. Ctrl inserts it immediately after the current track.",
-      "check": "Available actions depend on the result type.",
+      "check": "External players only accept individual tracks at the end. On a browsing source, neither action appears.",
       "keys": "Shift+Enter · Ctrl+Enter",
       "commands": [
         "play-next",
@@ -1283,7 +1283,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2014",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2039",
       "see": [
         "plugins",
         "yandex"

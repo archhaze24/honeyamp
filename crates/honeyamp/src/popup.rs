@@ -60,7 +60,7 @@ pub struct PopupWindow {
     was_active: bool,
     keys: KeySequencer,
     related: Vec<(Facet, RelatedHint)>,
-    result_actions: Option<(Option<&'static str>, bool, bool)>,
+    result_actions: Option<(Option<&'static str>, bool, bool, bool)>,
     /// Ends a pending key sequence; replaced by every key.
     key_timer: Option<Task<()>>,
     /// Removes the window once the popup has faded out; dropped if it comes back.
@@ -249,8 +249,9 @@ impl PopupWindow {
         if self.service.is_some() {
             if mode == PaletteMode::Commands {
                 let item = self.service_selection(cx);
+                let playback = self.service_playback(cx);
                 opened.hide_unavailable(|cmd| {
-                    !matches!(cmd, Command::Download | Command::CopyFile) && service::supports(item, cmd)
+                    !matches!(cmd, Command::Download | Command::CopyFile) && service::supports(item, cmd, playback)
                 });
             }
             opened.service_keys(self.service_keys(cx), cx);
@@ -626,19 +627,20 @@ impl PopupWindow {
         let controller = crate::controller::active(cx).then_some(&**cx);
         let shortcut = |wanted| shortcut_hint(keymap, KeyContext::Search, wanted, controller);
         let selected = self.service_selection(cx);
-        let alternate = selected.and_then(service::alternate);
-        let queue =
-            self.service.is_none() || selected.is_some_and(|item| service::plays_result(item, SearchChoice::Enqueue));
+        let playback = self.service_playback(cx);
+        let alternate = selected.and_then(|item| service::alternate(item, playback));
+        let queue = self.service.is_none() || service::supports(selected, &Command::QueueAdd, playback);
+        let next = self.service.is_none() || service::supports(selected, &Command::PlayNext, playback);
         let open = self.service.is_none() || selected.is_some_and(|item| service::open_id(item).is_some());
-        if self.result_actions == Some((alternate, queue, open)) {
+        if self.result_actions == Some((alternate, queue, next, open)) {
             return;
         }
-        self.result_actions = Some((alternate, queue, open));
+        self.result_actions = Some((alternate, queue, next, open));
         let hints = SearchShortcutHints {
             field: field_shortcuts(keymap, KeyContext::Search, controller),
             play: shortcut(Command::Activate),
             enqueue: if queue { shortcut(Command::QueueAdd) } else { None },
-            play_next: if queue { shortcut(Command::PlayNext) } else { None },
+            play_next: if next { shortcut(Command::PlayNext) } else { None },
             show_in_window: if open { shortcut(Command::ShowInWindow(None)) } else { None },
             alternate: alternate.map(honeyamp_i18n::tr),
             play_from_line: if self.service.is_none() || alternate.is_some() {

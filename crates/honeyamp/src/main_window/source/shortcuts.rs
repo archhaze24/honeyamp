@@ -216,15 +216,26 @@ impl MainWindow {
                 row.is_some_and(|row| self.queue.read(cx).track_like(entry, row).is_some())
             }),
             Command::Like if matches!(context, Keys::Lyrics | Keys::LyricsFullscreen) => api::supports_playing_like(cx),
-            Command::PlayAlbum | Command::PlaySelection if grid => loc
-                .and_then(|l| l.focused_item(cx).filter(|i| i.kind != Kind::Playlist || l.native.grid.is_some()))
-                .is_some_and(|item| item.play || item.open && matches!(item.kind, Kind::Album | Kind::Playlist)),
+            Command::PlayAlbum | Command::PlaySelection if grid => loc.is_some_and(|loc| {
+                let playback = self.source.playback_options(cx);
+                if let Some((key, panel)) = &loc.native.panel
+                    && key.0 as usize == loc.cursor
+                    && loc.native.navigation.is_none()
+                {
+                    return panel.items.iter().any(|row| playback.supports(row, command));
+                }
+                loc.focused_item(cx).is_some_and(|item| {
+                    (matches!(item.kind, Kind::Track | Kind::Album)
+                        || item.kind == Kind::Playlist && loc.native.grid.is_some())
+                        && playback.supports(item, command)
+                })
+            }),
             Command::Visual | Command::VisualRange | Command::SelectionOrder | Command::PlayFromLine if grid => false,
             Command::AddToPlaylist | Command::NewPlaylist if !app::state(cx).config.library.playlists => false,
             Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist if grid => loc
                 .and_then(|l| l.focused_item(cx).filter(|i| i.kind == Kind::Track || l.native.grid.is_some()))
-                .is_some_and(|i| {
-                    i.kind == Kind::Track && i.play || matches!(i.kind, Kind::Album | Kind::Playlist) && i.open
+                .is_some_and(|item| {
+                    item.kind != Kind::Artist && self.source.playback_options(cx).supports(item, command)
                 }),
             Command::Like if grid => {
                 loc.and_then(

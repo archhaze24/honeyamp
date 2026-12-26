@@ -484,6 +484,10 @@ pub(crate) fn device_owner(cx: &App) -> Option<&DeviceOwner> {
     session.acquired.then_some(&session.owner)
 }
 
+pub(super) fn requested_owner(cx: &App) -> Option<&DeviceOwner> {
+    Some(&cx.try_global::<Slot>()?.0.as_ref()?.owner)
+}
+
 // Update the command target even when the main window is closed. An idle
 // device must clear the previous target just as a new song replaces it.
 fn request_lyrics(cx: &mut App) {

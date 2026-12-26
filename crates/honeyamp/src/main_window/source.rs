@@ -211,6 +211,10 @@ struct Saved {
 }
 
 impl Browser {
+    fn playback_options(&self, cx: &App) -> api::ServicePlayback {
+        self.selected.as_ref().map(|source| api::service_playback(source, cx)).unwrap_or_default()
+    }
+
     fn playback_superseded(&self) -> bool {
         self.playback.as_ref().is_some_and(api::PlaybackChoice::superseded)
     }
@@ -898,12 +902,17 @@ impl MainWindow {
             Some(Command::PlayNext) => Some(Placement::Next),
             _ => None,
         };
-        if let Request::Resolve { id } = &req
-            && action != Some(Command::AddToPlaylist)
-            && let Some(source) = &self.source.selected
-            && api::external_item(source, Kind::Track, id, None, placement, cx)
-        {
-            return;
+        if let Request::Resolve { id } = &req {
+            let Some(source) = &self.source.selected else { return };
+            let Some(item) = self.source.current.as_ref().and_then(|loc| loc.focused_item(cx)) else { return };
+            let playback = self.source.playback_options(cx);
+            if &item.id != id || !playback.supports(item, action.as_ref().unwrap_or(&Command::Activate)) {
+                return;
+            }
+            if playback.external && action != Some(Command::AddToPlaylist) {
+                api::external_item(source, item, placement, cx);
+                return;
+            }
         }
         self.source.playback = (action != Some(Command::AddToPlaylist)
             && (matches!(req, Request::Resolve { .. }) || action.is_some()))
@@ -1500,12 +1509,13 @@ impl MainWindow {
         if self.source.busy && !self.source.prefetch {
             return;
         }
+        let playback = self.source.playback_options(cx);
         if self
             .source
             .current
             .as_ref()
             .and_then(|loc| loc.page.items.get(index))
-            .is_some_and(|row| row.kind == Kind::Track && row.play)
+            .is_some_and(|row| row.kind == Kind::Track && playback.supports(row, &Command::Activate))
             && self.play_filtered(index, window, cx)
         {
             return;
@@ -1528,7 +1538,7 @@ impl MainWindow {
                 }
                 return;
             }
-            Some(i) if i.kind == Kind::Track && i.play => {
+            Some(i) if i.kind == Kind::Track && playback.supports(i, &Command::Activate) => {
                 if let Some(range) = loc.track_list(index) {
                     self.focus_grid(window, cx);
                     self.play_source_list(range, index, cx);
@@ -1537,7 +1547,6 @@ impl MainWindow {
                 Request::Resolve { id: i.id.clone() }
             }
             Some(i) if i.open => Request::Detail { id: i.id.clone(), cursor: None },
-            Some(i) if i.play => Request::Resolve { id: i.id.clone() },
             _ => return,
         };
         self.focus_grid(window, cx);
@@ -1708,20 +1717,25 @@ impl MainWindow {
         if item.kind != Kind::Album && shortcuts::related(item, Facet::Album).is_some() {
             add("app-show-album", Command::GotoCursor(Facet::Album));
         }
-        if item.kind == Kind::Track && item.play
-            || matches!(item.kind, Kind::Album | Kind::Playlist) && item.open && loc.native.grid.is_some()
-        {
-            if app::state(cx).config.library.playlists {
+        let playback = api::service_playback(&source, cx);
+        if item.kind == Kind::Track || loc.native.grid.is_some() && matches!(item.kind, Kind::Album | Kind::Playlist) {
+            if app::state(cx).config.library.playlists && playback.supports(item, &Command::AddToPlaylist) {
                 add("playlist-add", Command::AddToPlaylist);
             }
-            add("app-enqueue", Command::QueueAdd);
-            add("app-play-next", Command::PlayNext);
+            if playback.supports(item, &Command::QueueAdd) {
+                add("app-enqueue", Command::QueueAdd);
+            }
+            if playback.supports(item, &Command::PlayNext) {
+                add("app-play-next", Command::PlayNext);
+            }
         }
-        if item.play {
+        if item.play && (item.kind == Kind::Station || playback.supports(item, &Command::Activate)) {
             add("app-play", Command::Activate);
         }
         if item.open {
-            if item.kind == Kind::Album || item.kind == Kind::Playlist && loc.native.grid.is_some() {
+            if (item.kind == Kind::Album || item.kind == Kind::Playlist && loc.native.grid.is_some())
+                && playback.supports(item, &Command::PlayAlbum)
+            {
                 let play = if loc.track_context(cx) { Command::PlayAlbum } else { Command::PlaySelection };
                 add(if item.kind == Kind::Album { "app-play-album" } else { "app-play" }, play);
             }
@@ -1813,6 +1827,11 @@ impl MainWindow {
             // Preserve header focus until the command has picked its subject.
             return false;
         }
+        if matches!(cmd, Command::PlayAlbum | Command::QueueAdd | Command::PlayNext | Command::AddToPlaylist)
+            && !self.source_shortcut_allowed(honeyamp_core::keymap::Context::Grid, cmd, cx)
+        {
+            return true;
+        }
         if matches!(cmd, Command::Open | Command::Activate)
             && self.source.matches().is_some_and(filter::Matches::retry_on_activate)
         {
@@ -1861,11 +1880,17 @@ impl MainWindow {
                     if item.kind == Kind::Track && item.play {
                         self.source_pick(loc.cursor, window, cx);
                     } else if item.kind == Kind::Album && item.open {
-                        self.fetch_source_at(
-                            Request::Detail { id: item.id.clone(), cursor: None },
-                            Some(cmd.clone()),
-                            cx,
-                        );
+                        if self.source.playback_options(cx).external {
+                            if let Some(source) = &self.source.selected {
+                                api::external_item(source, item, None, cx);
+                            }
+                        } else {
+                            self.fetch_source_at(
+                                Request::Detail { id: item.id.clone(), cursor: None },
+                                Some(cmd.clone()),
+                                cx,
+                            );
+                        }
                     }
                 }
             }
@@ -2251,6 +2276,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             use honeyamp_core::keymap::Context::{Album, Grid};
             let context = if loc.track_context(cx) { Album } else { Grid };
             let show_all = show_all_hint(context, cx).filter(|_| loc.native.navigation.is_none());
+            let playback = s.playback_options(cx);
             let base_metrics = main.grid.read(cx).metrics();
             let wheel = owner.clone();
             let revision = loc.native.revision;
@@ -2334,6 +2360,8 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                     .rounded_lg()
                     .cursor_pointer();
                 if let Some(item) = item {
+                    let playable =
+                        item.play && (item.kind == Kind::Station || playback.supports(item, &Command::Activate));
                     let loading = if s.preview.is_none() {
                         s.loading.indicator((AlbumKey(i as u64), None), frame.now, window, cx)
                     } else {
@@ -2385,7 +2413,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                         } else {
                             tile = tile.child(glyph(item, p.text_2));
                         }
-                        if !item.play {
+                        if !playable {
                             tile = tile.relative().children(loading.map(|i| i.cover(36.)));
                         }
                         row = row.child(tile);
@@ -2440,7 +2468,7 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
                                 .child(duration(ms as f32 / 1000.0)),
                         );
                     }
-                    if item.play && item.kind != Kind::Station {
+                    if playable && item.kind != Kind::Station {
                         row = row.child(
                             div()
                                 .relative()

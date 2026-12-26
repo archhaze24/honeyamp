@@ -1,6 +1,6 @@
 //! Provider search has its own result identities. Never send these to the local player.
 use super::*;
-use crate::api::{self, SourceId};
+use crate::api::{self, ServicePlayback, SourceId};
 pub(super) use crate::main_window::source::shortcuts::related;
 use crate::main_window::source::shortcuts::{export_menu, export_shortcut, exportable};
 use honeyamp_i18n::tr;
@@ -148,26 +148,26 @@ fn like_action(item: &Item) -> Option<&'static str> {
     item.actions.as_ref()?.iter().any(|id| id == action).then_some(action)
 }
 
-pub(super) fn supports(item: Option<&Item>, command: &Command) -> bool {
+pub(super) fn supports(item: Option<&Item>, command: &Command, playback: ServicePlayback) -> bool {
     match command {
         Command::OpenFolder | Command::CopyOriginal => false,
         Command::Download | Command::CopyFile => item.is_some_and(exportable),
         Command::ShowInWindow(Some(facet)) => item.and_then(|i| related(i, *facet)).is_some(),
         Command::ShowInWindow(None) => item.is_some_and(|i| open_id(i).is_some()),
         Command::Like => item.and_then(like_action).is_some(),
-        Command::QueueAdd | Command::PlayNext => item.is_some_and(|i| plays_result(i, SearchChoice::Enqueue)),
-        Command::PlayFromLine => item.and_then(alternate).is_some(),
+        Command::QueueAdd | Command::PlayNext => item.is_some_and(|i| playback.supports(i, command)),
+        Command::PlayFromLine => item.and_then(|i| alternate(i, playback)).is_some(),
         _ => true,
     }
 }
 
-fn filter_keys(keys: &mut Keymap, item: Option<&Item>, like: bool, export: bool) {
+fn filter_keys(keys: &mut Keymap, item: Option<&Item>, like: bool, export: bool, playback: ServicePlayback) {
     keys.retain_commands(|context, command| {
         context != KeyContext::Search
             || match command {
                 Command::Like => like,
                 Command::Download | Command::CopyFile if !export => false,
-                _ => supports(item, command),
+                _ => supports(item, command, playback),
             }
     });
 }
@@ -180,24 +180,37 @@ fn open(source: SourceId, id: String, artist: Option<String>, cx: &mut App) {
     });
 }
 
-pub(super) fn plays_result(item: &Item, choice: SearchChoice) -> bool {
-    if choice == SearchChoice::ShowInWindow {
-        return false;
-    }
-    match item.kind {
-        Kind::Track => item.play && choice != SearchChoice::PlayFromLine,
-        Kind::Playlist => item.open && choice != SearchChoice::Play,
-        Kind::Artist | Kind::Album => item.open && choice != SearchChoice::PlayFromLine,
-        _ => false,
-    }
+#[derive(Debug, PartialEq, Eq)]
+enum ResultAction<'a> {
+    Play(Option<Placement>),
+    Open(&'a str),
 }
 
-pub(super) fn alternate(item: &Item) -> Option<&'static str> {
+fn result_action(item: &Item, choice: SearchChoice, playback: ServicePlayback) -> Option<ResultAction<'_>> {
+    let placement = match choice {
+        SearchChoice::PlayNext => Some(Placement::Next),
+        SearchChoice::Enqueue => Some(Placement::End),
+        SearchChoice::ShowInWindow => return open_id(item).map(ResultAction::Open),
+        SearchChoice::Play if item.kind == Kind::Playlist || !playback.supports(item, &Command::Activate) => {
+            return open_id(item).map(ResultAction::Open);
+        }
+        SearchChoice::PlayFromLine if item.kind != Kind::Playlist => {
+            alternate(item, playback)?;
+            return open_id(item).map(ResultAction::Open);
+        }
+        SearchChoice::Play | SearchChoice::PlayFromLine => None,
+    };
+    playback.accepts(item, placement).then_some(ResultAction::Play(placement))
+}
+
+pub(super) fn alternate(item: &Item, playback: ServicePlayback) -> Option<&'static str> {
+    if !playback.supports(item, &Command::Activate) {
+        return None;
+    }
     Some(match item.kind {
         Kind::Artist => "app-open-artist",
         Kind::Track if item.open && item.play => "app-open-track",
         Kind::Track if item.play && item.album_id.is_some() => "app-open-album",
-        Kind::Album if item.artist_id.is_some() => "app-open-artist",
         Kind::Album => "app-open-album",
         Kind::Playlist => "playlist-play",
         _ => return None,
@@ -208,12 +221,16 @@ pub(super) fn open_id(item: &Item) -> Option<&str> {
     if item.open { Some(&item.id) } else { item.album_id.as_deref() }
 }
 
-fn primary_label(item: &Item) -> &'static str {
+fn primary_label(item: &Item, playback: ServicePlayback) -> &'static str {
+    let play = matches!(result_action(item, SearchChoice::Play, playback), Some(ResultAction::Play(_)));
     match item.kind {
-        Kind::Album => "app-play-album",
+        Kind::Album if play => "app-play-album",
+        Kind::Album => "app-open-album",
         Kind::Playlist => "app-open-playlist",
-        Kind::Artist => "app-play-artist",
-        Kind::Track if item.play => "app-play-track",
+        Kind::Artist if play => "app-play-artist",
+        Kind::Artist => "app-open-artist",
+        Kind::Track if play => "app-play-track",
+        Kind::Track if !item.open && item.album_id.is_some() => "app-open-album",
         Kind::Track => "app-open-track",
         _ => "ui-open",
     }
@@ -514,12 +531,13 @@ impl Service {
         Some((name, label))
     }
 
-    fn sections(&self) -> Vec<SearchSection> {
+    fn sections(&self, playback: ServicePlayback) -> Vec<SearchSection> {
         let mut sections = Vec::new();
         for (kind, range) in &self.groups {
             let label = category(*kind);
-            let rows = range
+            let rows: Vec<_> = range
                 .iter()
+                .filter(|&&index| result_action(&self.hits[index], SearchChoice::Play, playback).is_some())
                 .map(|&index| {
                     let item = &self.hits[index];
                     let label = item
@@ -533,12 +551,12 @@ impl Service {
                         explicit: item.explicit,
                         subtitle: item.subtitle.clone().unwrap_or_default().into(),
                         matches: Vec::new(),
-                        meta: if plays_result(item, SearchChoice::Enqueue) {
+                        meta: if playback.supports(item, &Command::QueueAdd) {
                             SearchMeta::Text(label)
                         } else {
                             SearchMeta::OpenOnly(label)
                         },
-                        action: tr(primary_label(item)).into(),
+                        action: tr(primary_label(item, playback)).into(),
                         round: item.kind == Kind::Artist,
                         colors: honeyamp_ui::album_grid::fallback_colors(self.ids[index] as usize),
                         missing_cover: item.artwork.is_none(),
@@ -548,7 +566,9 @@ impl Service {
                     }
                 })
                 .collect();
-            sections.push(SearchSection { title: tr(label).into(), count: range.len().to_string().into(), rows });
+            if !rows.is_empty() {
+                sections.push(SearchSection { title: tr(label).into(), count: rows.len().to_string().into(), rows });
+            }
         }
         sections
     }
@@ -563,6 +583,10 @@ impl PopupWindow {
 
     pub(super) fn current_service(&self, cx: &App) -> Option<&Service> {
         self.service.as_ref().filter(|s| s.index_job.is_some() && Some(&s.source) == api::active_library(cx).as_ref())
+    }
+
+    pub(super) fn service_playback(&self, cx: &App) -> ServicePlayback {
+        self.current_service(cx).map(|service| api::service_playback(&service.source, cx)).unwrap_or_default()
     }
 
     pub(super) fn service_search(&mut self, source: SourceId, cx: &mut Context<Self>) {
@@ -644,18 +668,18 @@ impl PopupWindow {
         {
             return;
         }
+        let sections = service.sections(api::service_playback(&service.source, cx));
         let unavailable = service.ready.is_closed() && !service.searchable;
-        let pending = !unavailable && service.hits.is_empty() && (service.indexing || !service.catalog_done);
+        let pending = !unavailable && sections.is_empty() && (service.indexing || !service.catalog_done);
         let summary = if unavailable {
             tr("app-unavailable")
         } else if service.catalog_error {
             tr("source-load-error")
-        } else if service.hits.is_empty() && !self.query.trim().is_empty() {
+        } else if sections.is_empty() && !self.query.trim().is_empty() {
             tr("source-empty")
         } else {
             ""
         };
-        let sections = service.sections();
         self.popup.update(cx, |popup, cx| {
             if pending {
                 popup.set_results_pending(true, cx);
@@ -731,7 +755,7 @@ impl PopupWindow {
         let item = self.service_selection(cx);
         let like = item.and_then(|item| self.current_service(cx)?.like(item, cx)).is_some();
         let export = self.current_service(cx).and_then(|s| api::mp3_export_folder(&s.source, cx)).is_some();
-        filter_keys(&mut keys, item, like, export);
+        filter_keys(&mut keys, item, like, export, self.service_playback(cx));
         keys
     }
 
@@ -795,12 +819,15 @@ impl PopupWindow {
                 });
             })
         };
-        let mut items = vec![action(tr(primary_label(item)).into(), Command::Activate)];
-        if let Some(label) = alternate(item) {
+        let playback = self.service_playback(cx);
+        let mut items = vec![action(tr(primary_label(item, playback)).into(), Command::Activate)];
+        if let Some(label) = alternate(item, playback) {
             items.push(action(tr(label).into(), Command::PlayFromLine));
         }
-        if plays_result(item, SearchChoice::Enqueue) {
+        if playback.supports(item, &Command::PlayNext) {
             items.push(action(tr("app-play-next").into(), Command::PlayNext));
+        }
+        if playback.supports(item, &Command::QueueAdd) {
             items.push(action(tr("app-enqueue").into(), Command::QueueAdd));
         }
         if let Some((_, label)) = declared {
@@ -813,7 +840,7 @@ impl PopupWindow {
             if matches!((item.kind, facet), (Kind::Album, Some(Facet::Album)) | (Kind::Artist, Some(Facet::Artist))) {
                 continue;
             }
-            if supports(Some(item), &command) {
+            if supports(Some(item), &command, playback) {
                 items.push(action(tr(label).into(), command));
             }
         }
@@ -826,22 +853,15 @@ impl PopupWindow {
         let Some(item) = service.hit(id) else {
             return false;
         };
-        if plays_result(item, choice) {
-            let placement = match choice {
-                SearchChoice::PlayNext => Some(Placement::Next),
-                SearchChoice::Enqueue => Some(Placement::End),
-                _ => None,
-            };
-            api::play_service_hit(service.source.clone(), item.clone(), placement, cx);
-        } else {
-            if matches!(choice, SearchChoice::PlayNext | SearchChoice::Enqueue)
-                || (choice == SearchChoice::PlayFromLine && alternate(item).is_none())
-            {
-                return false;
+        match result_action(item, choice, self.service_playback(cx)) {
+            Some(ResultAction::Play(placement)) => {
+                api::play_service_hit(service.source.clone(), item.clone(), placement, cx);
             }
-            let Some(id) = open_id(item).map(str::to_owned) else { return false };
-            let artist = (item.kind == Kind::Album).then(|| item.artist_id.clone()).flatten();
-            open(service.source.clone(), id, artist, cx);
+            Some(ResultAction::Open(id)) => {
+                let artist = (item.kind == Kind::Album).then(|| item.artist_id.clone()).flatten();
+                open(service.source.clone(), id.to_owned(), artist, cx);
+            }
+            None => return false,
         }
         true
     }
@@ -851,6 +871,9 @@ impl PopupWindow {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    const RESOLVER: ServicePlayback = ServicePlayback { resolver: true, external: false, other_device: false };
+    const DEVICE: ServicePlayback = ServicePlayback { resolver: false, external: true, other_device: false };
 
     fn track(id: &str) -> Item {
         serde_json::from_value(json!({
@@ -880,10 +903,10 @@ mod tests {
     #[test]
     fn service_facets_require_a_page_or_a_link() {
         let mut item = track("one");
-        let available = |i: &Item, facet| supports(Some(i), &Command::ShowInWindow(Some(facet)));
+        let available = |i: &Item, facet| supports(Some(i), &Command::ShowInWindow(Some(facet)), RESOLVER);
         assert!(!available(&item, Facet::Album));
         assert!(!available(&item, Facet::Artist));
-        assert!(!supports(Some(&item), &Command::PlayFromLine));
+        assert!(!supports(Some(&item), &Command::PlayFromLine, RESOLVER));
         item.album_id = Some("album".into());
         item.artist_id = Some("artist".into());
         assert_eq!(related(&item, Facet::Album), Some("album"));
@@ -911,7 +934,7 @@ mod tests {
         .keymap;
         let mut item = track("one");
         item.album_id = Some("album".into());
-        filter_keys(&mut keys, Some(&item), false, false);
+        filter_keys(&mut keys, Some(&item), false, false, RESOLVER);
         let hint = |command| shortcut_hint(&keys, KeyContext::Search, command, None);
         let album = hint(Command::ShowInWindow(Some(Facet::Album))).unwrap();
         assert!(album.modifiers.control);
@@ -928,15 +951,15 @@ mod tests {
         for cmd in [Command::Download, Command::CopyFile] {
             item.kind = Kind::Track;
             item.play = true;
-            assert!(supports(Some(&item), &cmd));
+            assert!(supports(Some(&item), &cmd, RESOLVER));
             item.play = false;
-            assert!(!supports(Some(&item), &cmd));
+            assert!(!supports(Some(&item), &cmd, RESOLVER));
             for kind in [Kind::Album, Kind::Playlist, Kind::Artist] {
                 item.kind = kind;
                 item.open = false;
-                assert!(!supports(Some(&item), &cmd));
+                assert!(!supports(Some(&item), &cmd, RESOLVER));
                 item.open = true;
-                assert_eq!(supports(Some(&item), &cmd), kind != Kind::Artist);
+                assert_eq!(supports(Some(&item), &cmd, RESOLVER), kind != Kind::Artist);
             }
         }
     }
@@ -955,43 +978,79 @@ mod tests {
 
     #[test]
     fn enter_plays_artists_and_albums_and_opens_playlists() {
+        use ResultAction::{Open, Play};
         let mut item = track("one");
-        assert!(plays_result(&item, SearchChoice::Play));
+        assert_eq!(result_action(&item, SearchChoice::Play, RESOLVER), Some(Play(None)));
         item.open = true;
         item.play = false;
         item.kind = Kind::Artist;
-        assert!(plays_result(&item, SearchChoice::Play));
-        assert!(!plays_result(&item, SearchChoice::PlayFromLine));
-        assert!(!plays_result(&item, SearchChoice::ShowInWindow));
+        assert_eq!(result_action(&item, SearchChoice::Play, RESOLVER), Some(Play(None)));
+        assert_eq!(result_action(&item, SearchChoice::PlayFromLine, RESOLVER), Some(Open("one")));
+        assert_eq!(result_action(&item, SearchChoice::ShowInWindow, RESOLVER), Some(Open("one")));
         item.kind = Kind::Album;
-        assert!(plays_result(&item, SearchChoice::Play));
-        assert!(plays_result(&item, SearchChoice::Enqueue));
-        assert!(!plays_result(&item, SearchChoice::PlayFromLine));
-        assert_eq!(primary_label(&item), "app-play-album");
-        assert_eq!(alternate(&item), Some("app-open-album"));
+        assert_eq!(result_action(&item, SearchChoice::Play, RESOLVER), Some(Play(None)));
+        assert_eq!(result_action(&item, SearchChoice::Enqueue, RESOLVER), Some(Play(Some(Placement::End))));
+        assert_eq!(result_action(&item, SearchChoice::PlayFromLine, RESOLVER), Some(Open("one")));
+        assert_eq!(primary_label(&item, RESOLVER), "app-play-album");
+        assert_eq!(alternate(&item, RESOLVER), Some("app-open-album"));
         item.artist_id = Some("artist".into());
-        assert_eq!(alternate(&item), Some("app-open-artist"));
+        // The album can open on its artist's page, but the selected destination stays the album.
+        assert_eq!(alternate(&item, RESOLVER), Some("app-open-album"));
+        assert_eq!(result_action(&item, SearchChoice::PlayFromLine, RESOLVER), Some(Open("one")));
         item.kind = Kind::Playlist;
-        assert!(!plays_result(&item, SearchChoice::Play));
-        assert!(plays_result(&item, SearchChoice::PlayFromLine));
-        assert!(plays_result(&item, SearchChoice::Enqueue));
-        assert!(plays_result(&item, SearchChoice::PlayNext));
+        assert_eq!(result_action(&item, SearchChoice::Play, RESOLVER), Some(Open("one")));
+        assert_eq!(result_action(&item, SearchChoice::PlayFromLine, RESOLVER), Some(Play(None)));
+        assert_eq!(result_action(&item, SearchChoice::Enqueue, RESOLVER), Some(Play(Some(Placement::End))));
+        assert_eq!(result_action(&item, SearchChoice::PlayNext, RESOLVER), Some(Play(Some(Placement::Next))));
         item.kind = Kind::Track;
         item.play = true;
-        assert!(!plays_result(&item, SearchChoice::PlayFromLine));
+        assert_eq!(result_action(&item, SearchChoice::PlayFromLine, RESOLVER), Some(Open("one")));
+    }
+
+    #[test]
+    fn service_playback_opens_browse_results_and_only_appends_playable_device_tracks() {
+        use ResultAction::{Open, Play};
+        let browse = ServicePlayback::default();
+        let mut item = track("one");
+        item.open = true;
+        for kind in [Kind::Track, Kind::Artist, Kind::Album, Kind::Playlist] {
+            item.kind = kind;
+            item.play = kind == Kind::Track;
+            assert_eq!(result_action(&item, SearchChoice::Play, browse), Some(Open("one")));
+            assert_eq!(result_action(&item, SearchChoice::Enqueue, browse), None);
+            assert_eq!(result_action(&item, SearchChoice::PlayNext, browse), None);
+            assert_eq!(result_action(&item, SearchChoice::PlayFromLine, browse), None);
+            assert_eq!(result_action(&item, SearchChoice::PlayNext, DEVICE), None);
+            let queue = (kind == Kind::Track).then_some(Play(Some(Placement::End)));
+            assert_eq!(result_action(&item, SearchChoice::Enqueue, DEVICE), queue);
+            let expected = match kind {
+                Kind::Track | Kind::Album => Play(None),
+                _ => Open("one"),
+            };
+            assert_eq!(result_action(&item, SearchChoice::Play, DEVICE), Some(expected));
+        }
+        item.kind = Kind::Artist;
+        assert_eq!(primary_label(&item, DEVICE), "app-open-artist");
+        assert_eq!(alternate(&item, DEVICE), None);
+        item.kind = Kind::Track;
+        for mode in [DEVICE, RESOLVER] {
+            assert_eq!(result_action(&item, SearchChoice::Play, mode), Some(Open("one")));
+            assert_eq!(result_action(&item, SearchChoice::Enqueue, mode), None);
+            assert_eq!(result_action(&item, SearchChoice::PlayNext, mode), None);
+        }
     }
 
     #[test]
     fn a_track_without_its_own_page_opens_its_album_when_available() {
         let mut item = track("one");
         assert_eq!(open_id(&item), None);
-        assert_eq!(alternate(&item), None);
+        assert_eq!(alternate(&item, RESOLVER), None);
         item.album_id = Some("album".into());
         assert_eq!(open_id(&item), Some("album"));
-        assert_eq!(alternate(&item), Some("app-open-album"));
+        assert_eq!(alternate(&item, RESOLVER), Some("app-open-album"));
         item.open = true;
         assert_eq!(open_id(&item), Some("one"));
-        assert_eq!(alternate(&item), Some("app-open-track"));
+        assert_eq!(alternate(&item, RESOLVER), Some("app-open-track"));
     }
 
     #[test]

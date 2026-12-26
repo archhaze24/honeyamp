@@ -678,7 +678,12 @@ impl MainWindow {
         let Some(loc) = &s.current else { return };
         let count = loc.page.items.len();
         let metrics = source_metrics(self.grid.read(cx).metrics(), &loc.page);
-        let device = s.descriptor.as_ref().is_some_and(|d| d.external_service.is_some());
+        let playback = s.playback_options(cx);
+        let playable = loc
+            .native
+            .panel
+            .as_ref()
+            .is_some_and(|(_, page)| page.items.iter().any(|row| playback.supports(row, &Command::PlayAlbum)));
         let active = crate::api::external::provider(cx)
             .filter(|(id, _)| Some(*id) == s.selected.as_ref())
             .and_then(|_| crate::api::external::snapshot(cx));
@@ -692,8 +697,8 @@ impl MainWindow {
         for grid in loc.native.grid.iter().chain(loc.native.sections.iter().map(|(_, grid)| grid)) {
             grid.update(cx, |g, cx| {
                 g.set_loading(&s.loading, cx);
-                g.set_album_queue_actions(!device, cx);
-                if device {
+                g.set_album_actions(playable, playable && !playback.external, cx);
+                if playback.external {
                     g.set_playing(playing, None, cx);
                     if let Some((key, index)) = panel_track {
                         g.set_playing_track(key, index, cx);
@@ -880,7 +885,11 @@ impl MainWindow {
             }
             GridEvent::ContextMenu { target, position } => {
                 let key = match target {
-                    GridMenuTarget::Tile(k) | GridMenuTarget::Album(k) | GridMenuTarget::AlbumStrip(k) => k,
+                    GridMenuTarget::Tile(k) | GridMenuTarget::Album(k) | GridMenuTarget::AlbumStrip(k) => {
+                        let Some(index) = grid.read(cx).index_of(*k) else { return };
+                        grid.update(cx, |g, cx| g.focus_tile(index, cx));
+                        k
+                    }
                     GridMenuTarget::Track { album, track } => {
                         grid.update(cx, |g, cx| g.put_track_cursor(*track, cx));
                         album
@@ -894,19 +903,22 @@ impl MainWindow {
 
     fn source_album_action(&mut self, cmd: Command, cx: &mut Context<Self>) {
         let Some(loc) = &self.source.current else { return };
-        if loc.native.panel.as_ref().is_some_and(|(key, _)| key.0 as usize == loc.cursor) {
-            self.play_source_row(0, cmd, cx);
-        } else if let Some(item) =
-            loc.page.items.get(loc.cursor).filter(|i| i.open && matches!(i.kind, Kind::Album | Kind::Playlist))
+        let Some(item) = loc.page.items.get(loc.cursor) else { return };
+        if !matches!(item.kind, Kind::Album | Kind::Playlist)
+            || !self.source.playback_options(cx).supports(item, &cmd)
+            || cmd == Command::AddToPlaylist && !app::state(cx).config.library.playlists
         {
-            if matches!(cmd, Command::PlayAlbum) {
-                let Some(source) = self.source.selected.clone() else { return };
-                let item = item.clone();
-                self.source.cancel_requests();
-                api::play_service_hit(source, item, None, cx);
-            } else {
-                self.fetch_source_at(Request::Detail { id: item.id.clone(), cursor: None }, Some(cmd), cx);
-            }
+            return;
+        }
+        if loc.native.panel.as_ref().is_some_and(|(key, _)| key.0 as usize == loc.cursor) {
+            self.resolve_source_row(0, cmd, None, cx);
+        } else if cmd == Command::PlayAlbum {
+            let Some(source) = self.source.selected.clone() else { return };
+            let item = item.clone();
+            self.source.cancel_requests();
+            api::play_service_hit(source, item, None, cx);
+        } else {
+            self.fetch_source_at(Request::Detail { id: item.id.clone(), cursor: None }, Some(cmd), cx);
         }
     }
 
@@ -921,9 +933,14 @@ impl MainWindow {
         choice: Option<api::PlaybackChoice>,
         cx: &mut Context<Self>,
     ) {
+        let playback = self.source.playback_options(cx);
         let Some(loc) = &mut self.source.current else { return };
+        if !loc.page.items.get(index).is_some_and(|row| playback.supports(row, &Command::Activate)) {
+            return;
+        }
         let list = loc.queue_list(self.source.listened.session, index);
-        if let (Some(list), Some(source)) = (&list, &self.source.selected)
+        if !playback.external
+            && let (Some(list), Some(source)) = (&list, &self.source.selected)
             && let Some(entry) =
                 super::collection::queued_entry(source, list, &loc.page.items[range.clone()], index - range.start, cx)
         {
@@ -931,7 +948,7 @@ impl MainWindow {
             api::jump_playlist(entry, cx);
             return;
         }
-        if !self.source.descriptor.as_ref().is_some_and(|d| d.external_service.is_some())
+        if !playback.external
             && loc.page.sections.is_empty()
             && loc.page.queue_ids.is_empty()
             && let Some(next) = loc.next()
@@ -948,7 +965,18 @@ impl MainWindow {
     }
 
     pub(super) fn play_source_row(&mut self, index: usize, cmd: Command, cx: &mut Context<Self>) {
-        self.resolve_source_row(index, cmd, None, cx);
+        let Some((_, page)) = self.source.current.as_ref().and_then(|l| l.native.panel.as_ref()) else { return };
+        let Some(item) = page.items.get(index) else { return };
+        if !self.source.playback_options(cx).supports(item, &cmd)
+            || cmd == Command::AddToPlaylist && !app::state(cx).config.library.playlists
+        {
+            return;
+        }
+        if cmd == Command::Activate {
+            self.resolve_source_row(index, cmd, None, cx);
+        } else {
+            self.fetch_source_at(Request::Resolve { id: item.id.clone() }, Some(cmd), cx);
+        }
     }
 
     fn resolve_source_row(
@@ -959,29 +987,23 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) {
         let Some((key, page)) = self.source.current.as_ref().and_then(|l| l.native.panel.as_ref()) else { return };
-        let Some(item) = page.items.get(index).filter(|i| i.play) else { return };
+        let playback = self.source.playback_options(cx);
+        // Only Activate identifies a specific row. Album commands start at the
+        // first playable track, even when the first row is unavailable.
+        if cmd == Command::Activate && !page.items.get(index).is_some_and(|item| playback.supports(item, &cmd)) {
+            return;
+        }
         let placement = match cmd {
             Command::QueueAdd => Some(Placement::End),
             Command::PlayNext => Some(Placement::Next),
             _ => None,
         };
-        if placement.is_some()
-            && let Some(source) = &self.source.selected
-            && api::external_item(source, item.kind, &item.id, item.event_context.as_deref(), placement, cx)
-        {
-            return;
-        }
-        if (matches!(cmd, Command::AddToPlaylist) || placement.is_some())
-            && self.source.current.as_ref().and_then(|l| l.native.grid.as_ref()).is_some_and(|g| g.read(cx).in_tracks())
-        {
-            self.fetch_source_at(Request::Resolve { id: item.id.clone() }, Some(cmd), cx);
-            return;
-        }
         let list = self.source.current.as_ref().and_then(|loc| {
             let item = loc.page.items.get(key.0 as usize)?;
             Some(super::collection::detail_list(&item.id, self.source.listened.session?))
         });
         if cmd == Command::Activate
+            && !playback.external
             && let (Some(list), Some(source)) = (&list, &self.source.selected)
             && let Some(entry) = super::collection::queued_entry(source, list, &page.items, index, cx)
         {
@@ -1030,12 +1052,17 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) {
         use honeyamp_core::store::PlaylistTrack;
-        if placement.is_none()
-            && cmd != Command::AddToPlaylist
-            && self.source.descriptor.as_ref().is_some_and(|d| d.external_service.is_some())
-            && let Some(source) = self.source.selected.clone()
-            && let Some((item, _)) = rows.get(start)
-        {
+        let Some(id) = self.source.selected.clone() else { return };
+        let playback = self.source.playback_options(cx);
+        let Some((item, _)) = rows.get(start).filter(|(row, _)| playback.supports(row, &cmd)) else { return };
+        if playback.external && cmd != Command::AddToPlaylist {
+            if placement.is_some() {
+                if rows.len() == 1 {
+                    api::external_item(&id, item, placement, cx);
+                }
+                self.source.show_loading(None, false, cx);
+                return;
+            }
             let item = item.clone();
             let header = self.source.current.as_ref().and_then(|loc| {
                 let (key, _) = loc.native.panel.as_ref()?;
@@ -1047,27 +1074,18 @@ impl MainWindow {
             });
             let selection = api::external::Selection {
                 header,
-                source: source.clone(),
+                source: id.clone(),
                 rows: rows.into_iter().map(|(row, _)| row).collect(),
                 index: start,
                 context,
                 collection: list.and_then(|l| l.collection),
             };
-            api::external_selection(
-                &source,
-                item.kind,
-                &item.id,
-                item.event_context.as_deref(),
-                None,
-                Some(selection),
-                cx,
-            );
+            api::external_selection(&id, item.kind, &item.id, item.event_context.as_deref(), None, Some(selection), cx);
             self.source.show_loading(None, false, cx);
             return;
         }
         let (mut rows, occurrences): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
         let list = list.filter(|_| placement.is_none()).map(Arc::new);
-        let Some(id) = self.source.selected.clone() else { return };
         let Some(session) = api::active_session(&id, cx) else { return };
         let remaining = self
             .source
@@ -1081,9 +1099,6 @@ impl MainWindow {
                     && loc.page.items.get(loc.cursor).map(|row| &row.id) == rows.get(start).map(|row| &row.id)
             })
             .map(|loc| super::collection::remaining(&loc.page.queue_ids, &rows));
-        if rows.is_empty() {
-            return;
-        }
         let tracks = rows
             .iter_mut()
             .map(|row| match row.queue_metadata.take() {

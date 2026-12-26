@@ -405,7 +405,13 @@ Play in an expanded album sends the first playable track. Each playable row can 
 Choose your own format and read it back from `context.external_control.event_context`.
 Without a context, `play_item` can include `following`, up to 99 more track IDs
 in playback order. After `acquired`, handle `{"command":"queue_item","kind":"track","id":"track:42"}`
-to append a track without starting playback. Play next is unavailable for external players.
+to append one track without starting playback. External players cannot queue albums or insert tracks
+with Play next. Selecting an artist opens the profile without starting the device.
+
+If one of your service actions already controls playback, honeyamp sends new selections to that
+action. It keeps the same device when the listener selects an item in the queue after changing
+library tabs. A plugin that also provides `honeyamp.playback` can save tracks to local playlists
+while the device is active.
 
 Handle `play`, `pause`, `next`, `previous` and `seek` through the same field.
 For `seek`, read the absolute position from `context.external_control.position_ms`.

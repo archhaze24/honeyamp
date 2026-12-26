@@ -549,26 +549,56 @@ pub(crate) fn context_action(
     toggle(id, action, Some(pick), cx)
 }
 
+impl Actions {
+    // The listener may have started a different service action for this source.
+    // A queue selection must stay on that device, even after changing library tabs.
+    fn device_key(
+        &self,
+        source: &super::SourceId,
+        session: u64,
+        action: Option<&str>,
+        owner: Option<&super::external::DeviceOwner>,
+    ) -> Result<Key, String> {
+        let key = if let Some(owner) = owner {
+            if &owner.source != source || owner.session != session {
+                return Err(honeyamp_i18n::tr("external-stop-first").into());
+            }
+            self.running
+                .iter()
+                .find(|((id, _), r)| id == &source.0 && r.chip == owner.chip)
+                .map(|(key, _)| key.clone())
+                .ok_or(honeyamp_i18n::tr("external-unavailable"))?
+        } else {
+            (source.0.clone(), action.ok_or(honeyamp_i18n::tr("external-unavailable"))?.to_owned())
+        };
+        if !self
+            .specs
+            .get(&key)
+            .is_some_and(|s| s.external && s.digest == source.1 && s.session == session && s.targets.is_empty())
+        {
+            return Err(honeyamp_i18n::tr("external-unavailable").into());
+        }
+        Ok(key)
+    }
+}
+
 pub(super) fn select_item(
     source: &super::SourceId,
-    action: &str,
+    action: Option<&str>,
     kind: honeyamp_plugins::source::Kind,
     (id, context, following): (&str, Option<&str>, Vec<String>),
     queue: bool,
     cx: &mut App,
 ) -> Result<u64, String> {
-    let session = super::active_session(source, cx).ok_or("External player unavailable.")?;
-    let key = (source.0.clone(), action.to_owned());
-    let actions = &cx.default_global::<Directory>().background;
-    if !actions.specs.get(&key).is_some_and(|s| s.external && s.digest == source.1 && s.targets.is_empty()) {
-        return Err("External player unavailable.".into());
-    }
+    let session = super::active_session(source, cx).ok_or(honeyamp_i18n::tr("external-unavailable"))?;
+    let actions = &cx.global::<Directory>().background;
+    let key = actions.device_key(source, session, action, super::external::requested_owner(cx))?;
     let running = actions.running.contains_key(&key);
     if !PlayerHost::new(cx).online.allowed() {
-        return Err("Network access disabled.".into());
+        return Err(honeyamp_i18n::tr("plugins-source-offline").into());
     }
     if !running {
-        toggle(&source.0, action, None, cx)?;
+        toggle(&source.0, &key.1, None, cx)?;
     }
     let run = cx
         .default_global::<Directory>()
@@ -576,7 +606,7 @@ pub(super) fn select_item(
         .running
         .get(&key)
         .filter(|r| r.digest == source.1 && r.session == session && !r.stop.cancelled())
-        .ok_or("External player unavailable.")?;
+        .ok_or(honeyamp_i18n::tr("external-unavailable"))?;
     run.controls.lock().expect("external controls").select(kind, id, context, queue, following)?;
     Ok(run.chip)
 }
@@ -871,6 +901,29 @@ mod tests {
             },
         );
         (actions, installed, key)
+    }
+
+    #[test]
+    fn service_playback_uses_the_current_receiver_and_never_redirects_a_stale_session() {
+        let (mut actions, installed, key) = watching();
+        let active = super::super::external::DeviceOwner {
+            source: (key.0.clone(), installed.digest),
+            session: installed.session.unwrap(),
+            chip: actions.running[&key].chip,
+        };
+        let fallback = (key.0.clone(), "default".to_owned());
+        actions.specs.get_mut(&key).unwrap().external = true;
+        actions.specs.insert(fallback.clone(), actions.specs[&key].clone());
+        let target = |owner| actions.device_key(&active.source, active.session, Some("default"), owner);
+        assert_eq!(target(None), Ok(fallback));
+        assert_eq!(target(Some(&active)), Ok(key.clone()));
+        assert_eq!(actions.device_key(&active.source, active.session, None, Some(&active)), Ok(key.clone()));
+        let stale_session = super::super::external::DeviceOwner { session: active.session + 1, ..active.clone() };
+        assert!(target(Some(&stale_session)).is_err());
+        let stale_chip = super::super::external::DeviceOwner { chip: active.chip + 1, ..active.clone() };
+        assert!(target(Some(&stale_chip)).is_err());
+        actions.specs.remove(&key);
+        assert!(actions.device_key(&active.source, active.session, Some("default"), Some(&active)).is_err());
     }
 
     #[test]
