@@ -166,7 +166,7 @@ pub struct Installed {
 // Backfill once. Grant checks and dependency resolution must not hash package payloads.
 fn migrate_history(conn: &mut Connection) -> Result<()> {
     let version = |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-    if version(conn)? >= 2 {
+    if version(conn)? >= 3 {
         return Ok(());
     }
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -228,6 +228,17 @@ fn migrate_history(conn: &mut Connection) -> Result<()> {
             }
         }
     }
+    if version(&tx)? == 2 {
+        // Old cache entries have no session identity. Disabled accounts have no key either.
+        let mut stmt = tx.prepare("SELECT id,manifest FROM packages")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            if serde_json::from_slice::<Value>(&row.get::<_, Vec<u8>>(1)?).is_ok_and(|m| m["account"].is_object()) {
+                tx.execute("DELETE FROM plugin_storage WHERE id=?1 AND area='cache'", [row.get::<_, String>(0)?])?;
+            }
+        }
+        tx.execute_batch("PRAGMA user_version=3;")?;
+    }
     Ok(tx.commit()?)
 }
 
@@ -286,6 +297,10 @@ impl Registry {
             id TEXT NOT NULL, area TEXT NOT NULL, key TEXT NOT NULL, value BLOB NOT NULL,
             UNIQUE(id,area,key)
         );
+        CREATE TRIGGER IF NOT EXISTS clear_cache_on_logout AFTER DELETE ON account_keys
+            BEGIN DELETE FROM plugin_storage WHERE id=OLD.id AND area='cache'; END;
+        CREATE TRIGGER IF NOT EXISTS clear_cache_on_login AFTER INSERT ON media_epochs
+            WHEN NEW.changing=1 BEGIN DELETE FROM plugin_storage WHERE id=NEW.id AND area='cache'; END;
         CREATE TABLE IF NOT EXISTS sources(
             id TEXT PRIMARY KEY NOT NULL, url TEXT NOT NULL, trust BLOB NOT NULL,
             active INTEGER NOT NULL, metadata BLOB, signature BLOB
@@ -508,31 +523,42 @@ impl Registry {
     /// Call under the per-account lock. Never hold a SQLite transaction across a
     /// keychain operation. If interrupted, skip cache hits until the next sign-in.
     pub fn replace_session<T>(&self, id: &str, digest: [u8; 32], key: &str, save: impl FnOnce() -> T) -> Result<T> {
+        let session: i64 = self
+            .0
+            .query_row(
+                "INSERT OR REPLACE INTO media_epochs(id,changing)
+                 SELECT id,1 FROM packages JOIN account_keys USING(id)
+                 WHERE id=?1 AND digest=?2 AND approved=digest AND key=?3 RETURNING session",
+                params![id, digest, key],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or(Error::Changed)?;
+        let result = save();
         if self.0.execute(
-            "INSERT OR REPLACE INTO media_epochs(id,changing)
-             SELECT id,1 FROM packages JOIN account_keys USING(id)
-             WHERE id=?1 AND digest=?2 AND approved=digest AND key=?3",
-            params![id, digest, key],
+            "UPDATE media_epochs SET changing=0 WHERE id=?1 AND session=?3
+             AND EXISTS(SELECT 1 FROM account_keys WHERE id=?1 AND key=?2)",
+            params![id, key, session],
         )? != 1
         {
             return Err(Error::Changed);
         }
-        let result = save();
-        self.0.execute(
-            "UPDATE media_epochs SET changing=0 WHERE id=?1
-             AND EXISTS(SELECT 1 FROM account_keys WHERE id=?1 AND key=?2)",
-            params![id, key],
-        )?;
         Ok(result)
     }
 
     /// Opaque keychain address. A new approval after revocation gets a fresh address.
     pub fn account_key(&self, id: &str, digest: [u8; 32]) -> Result<String> {
+        // Login needs the address while it replaces the saved session.
+        self.account_key_at(id, digest, None)
+    }
+
+    pub(crate) fn account_key_at(&self, id: &str, digest: [u8; 32], session: Option<u64>) -> Result<String> {
         self.0
             .query_row(
-                "SELECT key FROM account_keys JOIN packages USING(id)
-            WHERE id=?1 AND digest=?2 AND approved=digest",
-                params![id, digest],
+                "SELECT key FROM account_keys JOIN packages USING(id) LEFT JOIN media_epochs USING(id)
+                 WHERE id=?1 AND digest=?2 AND approved=digest
+                 AND (?3 IS NULL OR (coalesce(changing,0)=0 AND coalesce(session,0)=?3))",
+                params![id, digest, session.map(|epoch| epoch as i64)],
                 |row| row.get(0),
             )
             .optional()?

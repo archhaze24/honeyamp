@@ -210,8 +210,20 @@ to `storage.get` for `value` and `revision`. A missing key returns null and revi
 `if_revision` to `storage.set` or `storage.remove` to avoid overwriting a concurrent change.
 `storage.list` takes just the area and returns `keys`.
 
-Each plugin has separate `data` and `cache` areas per profile. Each holds up to 1024 keys and 4 MiB,
-with a 512 KiB limit per JSON value. Updates retain both areas. Uninstalling clears them.
+Each plugin has separate `data` and `cache` areas per player profile. Each holds up to 1024 keys and 4 MiB,
+with a 512 KiB limit per JSON value. Use `data` for preferences that apply to every account.
+Use `cache` for temporary results. Saving a new sign-in clears that plugin's `cache`. Changing
+the client ID or secret clears it as soon as you save the form, even if you cancel in
+the browser. Canceling sign-in alone keeps the previous session and cache.
+Signing out or losing account access also clears the cache. Token refresh preserves it.
+After a change, honeyamp rejects storage requests from earlier jobs, including those
+started while signed out. If you manage sign-in yourself, stop old jobs and use
+`storage.list` and `storage.remove` to clear each key yourself. Accounts on the same
+source share the saved queue and local playlists in this player profile.
+
+An update that keeps access preserves both areas. Each plugin disabled by a missing
+dependency loses its own sign-in, client credentials and account cache. Restoring a
+version does not restore lost credentials or cache entries. Uninstalling clears both areas.
 Keep secrets out of storage, settings and logs.
 
 ## Playback notifications
@@ -775,10 +787,11 @@ Sign-out and disabling a plugin revoke local access. To revoke the service's gra
 **From a catalog.** For an enabled native or WebAssembly plugin, leave the checkbox selected to keep access.
 The same signed catalog must supply the update. It must keep all `account` fields, the plugin API,
 `provides` and `requires` including versions, runtime and MP3 export folder unchanged.
-New permissions or automatic startup triggers prevent automatic transfer. If a WebAssembly
-plugin adds only audio redirects, review the new destinations and check the box yourself.
+New permissions or automatic startup triggers remove the checkbox. The only exception
+is a WebAssembly plugin with an `account` that adds only audio redirects. Review the
+new destinations and check the box yourself.
 If the box is missing or you clear it,
-the update starts disabled. Enabling it again requires a new sign-in and may require your app credentials.
+the update starts disabled and loses the saved sign-in and app credentials. Enter them again after enabling it.
 
 **From a file.** A file can only update another file installation. The checkbox starts unchecked because the player cannot verify the publisher.
 In Settings → Plugins → Installed, choose **Install from file…** and open the newer `.hamp` file.
@@ -786,8 +799,8 @@ If both builds use WebAssembly, the installed plugin is enabled and all `account
 a checkbox appears below the permissions. Review the sites the plugin can contact. Radio access
 lets it start and resume stations and report plays and skips of its tracks to the service.
 If you check the box, choosing **Update** grants all listed permissions, enables the plugin and lets it use your saved account.
-Otherwise the update starts disabled. Enable it in Settings → Plugins → Installed and sign in
-again.
+Otherwise the update starts disabled and loses the saved sign-in and app credentials.
+Enable it in Settings → Plugins → Installed and enter them again.
 
 ## Build the bundled providers
 

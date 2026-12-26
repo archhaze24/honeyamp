@@ -450,7 +450,18 @@ impl Worker {
             self.external.context(&mut context);
             self.panel.context(&mut context);
             let start = Instant::now();
-            let reply = action.step(context, self)?;
+            let reply = action.step(context, self).inspect_err(|_| {
+                if action.session_changed() {
+                    // A resident can hold private data across ticks. Retire this
+                    // process and let the normal automatic startup policy decide.
+                    self.stop.cancel();
+                    if spec.auto
+                        && let Ok(binding) = honeyamp_core::net::account::Binding::new(&registry, &key.0, spec.digest)
+                    {
+                        binding.wait_for_replacement();
+                    }
+                }
+            })?;
             self.external.report(&reply, spec.external)?;
             self.panel.present(&reply, action.take_frame(), spec.panel, &self.player.events)?;
             if let Some(progress) = reply.get("progress") {
@@ -631,7 +642,8 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             let Some(run) = actions.running.remove(&key) else { return };
             let stopped = run.stop.cancelled();
             let current = actions.specs.get(&key).is_some_and(|s| s.digest == digest);
-            let signed_in = !stopped && current && result.is_ok() && actions.specs[&key].mode == ActionMode::Login;
+            // Stopping the progress indicator after the keychain write cannot undo a login.
+            let signed_in = current && result.is_ok() && actions.specs[&key].mode == ActionMode::Login;
             let registration = actions
                 .specs
                 .get(&key)
@@ -662,17 +674,8 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             {
                 return;
             }
-            if (signed_in || logout) && super::selected_source(cx).is_some_and(|s| s.0 == key.0 && s.1 == digest) {
-                cx.default_global::<Directory>().invalidate_pages();
-                // A standalone search can outlive the main window. The provider
-                // ID stays the same when its account changes.
-                cx.defer(super::close_source_search);
-                if signed_in && let Some(window) = app::main_window(cx) {
-                    let _ = window.update(cx, |main, _, cx| main.account_changed(cx));
-                }
-            }
-            if logout && let Some(window) = app::main_window(cx) {
-                let _ = window.update(cx, |main, _, cx| main.account_signed_out(&key.0, cx));
+            if signed_in || logout {
+                super::session_changed(&key.0, digest, cx);
             }
             if !stopped && may_rescan && result.as_ref().is_ok_and(|v| v["rescan"] == true) {
                 player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Rescan));

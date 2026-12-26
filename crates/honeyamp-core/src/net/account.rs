@@ -146,6 +146,12 @@ impl<'a> Binding<'a> {
         self.registry.replace_session(self.id, self.digest, &self.key, save).map_err(|_| DENIED)?
     }
 
+    /// A resident that observed a session switch must not restart while the
+    /// credential store is still writing the replacement. Worker threads only.
+    pub fn wait_for_replacement(&self) {
+        drop(lock(&self.key).lock());
+    }
+
     pub fn configure(&self, client: Client) -> Result<()> {
         let lock = lock(&self.key);
         let _guard = lock.lock().map_err(|_| DENIED)?;

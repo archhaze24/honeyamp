@@ -618,6 +618,32 @@ pub(crate) fn selected_source(cx: &App) -> Option<SourceId> {
     cx.try_global::<Directory>()?.source.clone()
 }
 
+/// A login or a change of client can replace a session without changing
+/// either the selected provider or the approved package.
+pub(crate) fn session_changed(id: &str, digest: [u8; 32], cx: &mut App) {
+    let d = cx.default_global::<Directory>();
+    if d.approved.get(id) != Some(&digest) {
+        return;
+    }
+    // Detach old playlist requests, including those for an inactive source.
+    d.metadata = MetadataCache::default();
+    let selected = d.source.as_ref().is_some_and(|s| s.0 == id);
+    if selected {
+        d.invalidate_pages();
+        d.external_service = Default::default();
+        cx.defer(close_source_search);
+    }
+    if let Some(window) = app::main_window(cx) {
+        let _ = window.update(cx, |main, _, cx| {
+            main.reset_playlist_metadata(cx);
+            if selected {
+                main.account_changed(cx);
+            }
+            main.refresh_account_settings(id, cx);
+        });
+    }
+}
+
 pub(crate) fn active_library(cx: &App) -> Option<SourceId> {
     let d = cx.try_global::<Directory>()?;
     if d.local { None } else { d.source.clone() }

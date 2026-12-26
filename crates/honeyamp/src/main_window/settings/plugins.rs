@@ -441,10 +441,7 @@ impl Settings {
 }
 
 impl MainWindow {
-    pub(crate) fn account_signed_out(&mut self, id: &str, cx: &mut Context<Self>) {
-        if crate::api::selected_source(cx).is_some_and(|source| source.0 == id) {
-            self.account_changed(cx);
-        }
+    pub(crate) fn refresh_account_settings(&mut self, id: &str, cx: &mut Context<Self>) {
         if let Some(view) = &mut self.settings {
             view.client_check += 1;
             view.rows.saved_clients.remove(&format!("plugin:{id}:oauth:client"));
@@ -528,7 +525,12 @@ impl MainWindow {
             let _turn = turn.await;
             let result = cx.background_spawn(job).await;
             if let Ok((list, _, selections, _)) = &result {
-                cx.update(|cx| crate::api::set_directory(list, selections, cx));
+                cx.update(|cx| {
+                    crate::api::set_directory(list, selections, cx);
+                    if let Some((id, digest)) = &saved_client {
+                        crate::api::session_changed(id, *digest, cx);
+                    }
+                });
             }
             let Some(handle) = handle else { return };
             this.update(cx, |this, cx| {

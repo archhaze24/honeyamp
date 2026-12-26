@@ -349,7 +349,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Cancel returns to the list without installing anything.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L673) · [Route 10](routes.md#route-10)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L675) · [Route 10](routes.md#route-10)
 
 ### P21
 
@@ -365,7 +365,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** A different source, the installed version or an older version causes an error. Moving to another row may discard the response.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L673) · [Route 10](routes.md#route-10)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L675) · [Route 10](routes.md#route-10)
 
 - GIF · [Esc returns from the selected package's file check](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-package.gif)
 
@@ -383,7 +383,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** An open menu, dialog or busy player blocks drops. One file can wait during setup.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L637)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L639)
 
 - GIF · [After keyboard input, a drop from GTK opens a confirmation prompt](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/interrupt-drop.gif)
 
@@ -399,7 +399,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Finish or skip setup. Check that Cancel has focus. Esc leaves the package uninstalled.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L637)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L639)
 
 - GIF · [The Echo package checkbox clears before the countdown ends](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-package.gif)
 - GIF · [Echo updates from a file after a countdown of five seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-update.gif)
@@ -592,9 +592,9 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** The user confirms disabling the plugin.
 
-**Response** The player disables the plugin and its dependents and revokes sign-in access. The row stays in place without flashing.
+**Response** The plugin and any plugins that require it turn off. Each loses its saved sign-in, app credentials and account cache.
 
-**Check** Local replaces the service. Enabling restores it unless you chose another source. You may need to sign in again.
+**Check** Local replaces the service. Enabling restores it unless you chose another source. Sign in again to reload personal results.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L339)
 
@@ -660,7 +660,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** The user clicks Update after the five-second countdown.
 
-**Response** The checkbox below permissions keeps the plugin enabled and preserves any saved account. Queued songs keep their order and covers. Disabled plugins stay disabled. Package data stays in place.
+**Response** The checkbox keeps the plugin enabled and signed in. Disabled plugins stay disabled. Queue order, covers and the plugin's data area stay intact. Losing account access clears its cache.
 
 **Check** Esc before confirmation keeps the old version. With Playlist Rules 1.2.0, save one older smart playlist. Add a song matching its rules and run :rescan-library. Only the saved playlist should gain the song.
 
@@ -716,7 +716,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Start a catalog refresh. While it runs, select a release in Catalog. When the list updates, the same plugin stays selected even if its version changed.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L459) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L456) · [Settings](settings.md)
 
 ### P42
 
@@ -914,7 +914,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** The user clicks Apply on the registration form.
 
-**Response** The player saves the registration. Sign-in resumes only if it opened the form. Replacing details ends the session.
+**Response** The player saves the client ID and secret. Replacing them ends the session and clears the plugin cache. Sign-in resumes only if it opened the form.
 
 **Check** Saving from settings alone leaves sign-in idle. Errors keep the form open. Disabled or changed packages receive no registration.
 
@@ -932,7 +932,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** The player checks the session. Unavailable storage shows an error. Otherwise a registration form, browser or code dialog opens.
 
-**Check** Enter copies the code, then opens the browser. Esc cancels. If the device flow is missing, update the plugin.
+**Check** Enter copies the code. Enter again opens the browser. Esc cancels. Sign in as someone else while a page loads. Results from the previous account stay hidden.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [plugin](commands.md#plugin) · [Route 11](routes.md#route-11)
 
@@ -948,11 +948,11 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** The user selects the plugin's sign-out command in the palette.
 
-**Response** The player cancels pending sign-in and removes tokens while retaining app registration.
+**Response** The player cancels sign-in and clears the tokens and plugin cache. It keeps the app's client ID and secret.
 
-**Check** The user revokes service access in the service's own settings. Disabling the package also revokes local registration.
+**Check** Sign out during a search. The old results disappear. To revoke access at the service, use its account settings.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L623) · [plugin](commands.md#plugin)
 
 ### P56
 
@@ -986,7 +986,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Test the short name in the palette and the full command as a shortcut.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L941) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L967) · [plugin](commands.md#plugin)
 
 - GIF · [The command palette finds an Echo action and a notification shows its response](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-plugin-action.gif)
 
@@ -1004,7 +1004,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** If the package changed after the menu opened, the user repeats the selection.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L475) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L486) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
 
 ### P59
 
@@ -1020,7 +1020,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** The action requires a selected item in the active service. The player rejects undeclared links.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L917) · [plugin](commands.md#plugin) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L943) · [plugin](commands.md#plugin) · [Music services](service.md)
 
 ### P60
 
@@ -1036,7 +1036,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Updating a plugin stops its tasks. Counter's library monitor restarts if it was running and automatic startup stays on. A manual stop still holds. Stopping a device task or using :stop returns to the paused local queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L534) · [plugin](commands.md#plugin) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L545) · [plugin](commands.md#plugin) · [Playback and audio](playback.md)
 
 ### P61
 
@@ -1050,7 +1050,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** Stop Counter's monitor. In Settings, open a newer package, choose Update and check the version. Leave Counter and automatic startup on. The monitor stays stopped until you run it, toggle automatic startup or reopen honeyamp.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L534) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L545) · [plugin](commands.md#plugin)
 
 ### P62
 

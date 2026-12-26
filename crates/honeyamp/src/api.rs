@@ -18,7 +18,7 @@ pub(crate) use plugins::{device, external};
 pub(crate) use plugins::{external_item, external_selection, invalidate_collection};
 mod queries;
 pub(crate) use plugins::stream_available;
-pub(crate) use plugins::{approved_source, playlist_resolver};
+pub(crate) use plugins::{approved_source, playlist_resolver, session_changed};
 pub(crate) use queries::record;
 
 use std::{

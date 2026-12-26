@@ -13,6 +13,8 @@ use crate::{
     source, wasm,
 };
 
+const ACCOUNT_CHANGED: &str = "account approval changed";
+
 /// The host implements only the public operations allowed below. It checks
 /// global settings (including offline mode) immediately before each effect.
 pub trait Host {
@@ -195,7 +197,7 @@ pub fn invoke_linked(
 
 #[derive(Clone, Copy)]
 enum Guest<'a> {
-    Installed { registry: &'a Registry, routes: &'a Resolution, package: &'a Package },
+    Installed { registry: &'a Registry, routes: &'a Resolution, package: &'a Package, epoch: Option<u64> },
     Linked { manifest: &'a Manifest, invoke: fn(&[u8]) -> Vec<u8> },
 }
 
@@ -204,7 +206,7 @@ struct Session<'a> {
     selected: Option<(&'a str, &'a str)>,
     host: &'a mut dyn Host,
     remaining: usize,
-    chain: Vec<(String, [u8; 32])>,
+    chain: Vec<(String, [u8; 32], Option<u64>)>,
 }
 
 impl<'a> Session<'a> {
@@ -217,8 +219,8 @@ impl<'a> Session<'a> {
             return Err("invalid or excessively nested plugin call".into());
         }
         let depth = match guest {
-            Guest::Installed { package, .. } => {
-                self.chain.push((package.manifest().id.clone(), package.digest()));
+            Guest::Installed { package, epoch, .. } => {
+                self.chain.push((package.manifest().id.clone(), package.digest(), epoch));
                 self.chain.len()
             }
             Guest::Linked { .. } => 1,
@@ -268,14 +270,15 @@ impl<'a> Session<'a> {
             // and execution limits always terminate the call.
             let result = if let Some(interface) = interface {
                 public_route(&interface)?;
-                let Guest::Installed { registry, routes, package } = guest else {
+                let Guest::Installed { registry, routes, package, .. } = guest else {
                     return Err("no authorized interface provider".into());
                 };
                 let target =
                     routes.provider(&package.manifest().id, &interface).ok_or("no authorized interface provider")?;
                 self.check(guest, Some(&Permission::Interface(interface.clone())))?;
                 let provider = registry.authorized(target).map_err(|e| e.to_string())?;
-                let next = Guest::Installed { registry, routes, package: &provider };
+                let epoch = registry.account_epoch(&provider)?;
+                let next = Guest::Installed { registry, routes, package: &provider, epoch };
                 Ok(self.call(next, "interface.call", interface_request(&interface, &method, params)?)?)
             } else if matches!(method.as_str(), "playlists.rule" | "playlists.stage") {
                 if depth != 1 || !matches!(self.selected, Some(("honeyamp.playlist-rules", _))) {
@@ -284,7 +287,7 @@ impl<'a> Session<'a> {
                 self.check(guest, Some(&permission(&method, &params)?))?;
                 self.host.call(&method, params)
             } else if method == "account.request" {
-                let Guest::Installed { registry, package, .. } = guest else {
+                let Guest::Installed { registry, package, epoch: Some(epoch), .. } = guest else {
                     return Err("account unavailable".into());
                 };
                 if depth != 1 {
@@ -292,22 +295,23 @@ impl<'a> Session<'a> {
                 }
                 let account = package.manifest().account.as_ref().ok_or("account unavailable")?;
                 self.check(guest, Some(&Permission::Network(account.api_host.clone())))?;
-                let key = registry.account_key(&package.manifest().id, package.digest()).map_err(|e| e.to_string())?;
-                let current = || registry.account_key(&package.manifest().id, package.digest()).is_ok_and(|k| k == key);
+                let address = || registry.account_key_at(&package.manifest().id, package.digest(), Some(epoch));
+                let key = address().map_err(|_| ACCOUNT_CHANGED)?;
+                let current = || address().is_ok_and(|k| k == key);
                 let reply = self.host.account_request(account, &key, params, &current);
                 if !current() {
-                    return Err("account approval changed".into());
+                    return Err(ACCOUNT_CHANGED.into());
                 }
                 reply
             } else if matches!(method.as_str(), "storage.get" | "storage.set" | "storage.remove" | "storage.list") {
-                let Guest::Installed { registry, package, .. } = guest else {
+                let Guest::Installed { registry, package, epoch, .. } = guest else {
                     return Err("storage unavailable".into());
                 };
-                let reply = registry.storage(&package.manifest().id, package.digest(), &method, params);
-                if reply.as_ref().is_err_and(|e| *e == Error::Disabled.to_string()) {
-                    return Err("plugin permission denied".into());
+                match registry.storage(&package.manifest().id, package.digest(), epoch, &method, params) {
+                    Err(Error::Disabled) => return Err("plugin permission denied".into()),
+                    Err(Error::Changed) => return Err(ACCOUNT_CHANGED.into()),
+                    reply => reply.map_err(|e| e.to_string()),
                 }
-                reply
             } else if method == "settings.get" {
                 if params != json!({}) {
                     return Err("settings.get takes no parameters".into());
@@ -363,13 +367,16 @@ impl<'a> Session<'a> {
             return Err("plugin selection changed".into());
         }
         let mut routes = None;
-        for (id, digest) in &self.chain {
+        for (id, digest, epoch) in &self.chain {
             let current = registry.get(id).map_err(|e| e.to_string())?;
             if !current.enabled
                 || current.digest != *digest
                 || required.is_some_and(|p| !current.manifest.permissions.contains(p))
             {
                 return Err("plugin permission denied".into());
+            }
+            if epoch.is_some_and(|expected| registry.session_epoch(id, *digest).ok() != Some(expected)) {
+                return Err(ACCOUNT_CHANGED.into());
             }
             if !current.manifest.requires.is_empty() {
                 let active = match &routes {
@@ -394,12 +401,26 @@ pub struct Resident<'a> {
     path: Option<tempfile::TempPath>,
     package: Package,
     registry: &'a Registry,
+    epoch: Option<u64>,
     routes: Resolution,
     action: String,
     started: bool,
 }
 
 impl Resident<'_> {
+    /// A native process can keep account state between ticks. Only a fresh process
+    /// may continue after the same approved package changes sessions.
+    pub fn session_changed(&self) -> bool {
+        let Some(epoch) = self.epoch else { return false };
+        let id = &self.package.manifest().id;
+        let digest = self.package.digest();
+        match self.registry.session_epoch(id, digest) {
+            Ok(current) => current != epoch,
+            Err(Error::Disabled) => self.registry.account_key(id, digest).is_ok(),
+            Err(_) => false,
+        }
+    }
+
     pub fn take_frame(&mut self) -> Option<Vec<u8>> {
         self.process.frame.lock().ok()?.take()
     }
@@ -416,7 +437,12 @@ impl Resident<'_> {
         let mut session = Session::new(host);
         session.process = Some(&mut self.process);
         session.call(
-            Guest::Installed { registry: self.registry, routes: &self.routes, package: &self.package },
+            Guest::Installed {
+                registry: self.registry,
+                routes: &self.routes,
+                package: &self.package,
+                epoch: self.epoch,
+            },
             method,
             json!({"action": self.action, "context":context}),
         )
@@ -424,6 +450,14 @@ impl Resident<'_> {
 }
 
 impl Registry {
+    fn account_epoch(&self, package: &Package) -> Result<Option<u64>, String> {
+        let manifest = package.manifest();
+        if manifest.account.is_none() {
+            return Ok(None);
+        }
+        self.session_epoch(&manifest.id, package.digest()).map(Some).map_err(|e| e.to_string())
+    }
+
     pub fn resident(&self, id: &str, digest: [u8; 32], action: &str) -> Result<Resident<'_>, String> {
         let package = self.authorized(id).map_err(|e| e.to_string())?;
         use crate::manifest::ActionMode;
@@ -436,6 +470,7 @@ impl Registry {
             return Err("unavailable background action".into());
         }
         let routes = self.resolution().map_err(|e| e.to_string())?;
+        let epoch = self.account_epoch(&package)?;
         let path = executable(&package)?;
         let process = native::Process::start(&path)?;
         Ok(Resident {
@@ -443,6 +478,7 @@ impl Registry {
             path: Some(path),
             package,
             registry: self,
+            epoch,
             routes,
             action: action.into(),
             started: false,
@@ -452,6 +488,18 @@ impl Registry {
     fn invoke_package(
         &self,
         package: &Package,
+        method: &str,
+        params: Value,
+        selected: Option<(&str, &str)>,
+        host: &mut dyn Host,
+    ) -> Result<Value, String> {
+        self.invoke_package_at(package, self.account_epoch(package)?, method, params, selected, host)
+    }
+
+    fn invoke_package_at(
+        &self,
+        package: &Package,
+        epoch: Option<u64>,
         method: &str,
         params: Value,
         selected: Option<(&str, &str)>,
@@ -467,7 +515,7 @@ impl Registry {
         if matches!(selected, Some(("honeyamp.playlist-rules", _))) {
             session.remaining = 256;
         }
-        session.call(Guest::Installed { registry: self, routes: &routes, package }, method, params)
+        session.call(Guest::Installed { registry: self, routes: &routes, package, epoch }, method, params)
     }
 
     /// Invoke on a worker thread. Every continuation and nested call shares
@@ -693,16 +741,18 @@ impl Registry {
         {
             return Err("unavailable source or playback capability".into());
         }
+        // The account hint and the guest that consumes it must share a session.
+        let epoch = self.account_epoch(&package)?;
         let mut input =
             request.localized_params(package.manifest().provides[request.interface()].minor, host.locale())?;
         if input.get("action_labels").is_some()
-            && package.manifest().account.is_some()
-            && self.account_key(id, digest).is_ok_and(|key| host.account_active(&key))
+            && epoch.is_some()
+            && self.account_key_at(id, digest, epoch).is_ok_and(|key| host.account_active(&key))
         {
             input["likes"] = json!(true);
         }
         let params = interface_request(request.interface(), request.method(), input)?;
-        let result = self.invoke_package(&package, "interface.call", params, selected, host)?;
+        let result = self.invoke_package_at(&package, epoch, "interface.call", params, selected, host)?;
         let reply = request.reply(result)?;
         if let source::Reply::Descriptor(descriptor) = &reply
             && let Some(service) = &descriptor.external_service
@@ -757,10 +807,14 @@ impl Registry {
             Err(Error::Disabled | Error::Missing) => return Ok(None),
             Err(error) => return Err(error.to_string()),
         };
-        if !provides_v1(package.manifest(), interface) || !accept(package.manifest(), package.digest()) {
+        if !provides_v1(package.manifest(), interface) {
+            return Ok(None);
+        }
+        let epoch = self.account_epoch(&package)?;
+        if !accept(package.manifest(), package.digest()) {
             return Ok(None);
         }
         let request = interface_request(interface, method, params)?;
-        self.invoke_package(&package, "interface.call", request, Some((interface, id)), host).map(Some)
+        self.invoke_package_at(&package, epoch, "interface.call", request, Some((interface, id)), host).map(Some)
     }
 }

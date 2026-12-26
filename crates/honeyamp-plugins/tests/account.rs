@@ -198,6 +198,124 @@ fn sign_in_required_can_resume_but_logout_during_the_operation_cannot() {
 }
 
 #[test]
+fn replacing_a_session_at_the_same_address_discards_successes_and_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut settings = Registry::open(&path).unwrap();
+    let effect = json!({"method":"account.request","params":{"path":"/tracks"},"on_error":true});
+    let guest = package(manifest(), effect);
+    install(&mut settings, &guest);
+    let db = Registry::open(&path).unwrap();
+    let request = |host: &mut dyn Host| db.invoke("music", "start", json!({}), host);
+    for reply in [Ok(json!({"status":200})), Err("signed out".to_string())] {
+        let mut host = Mock(|address: &str, current: &dyn Fn() -> bool| {
+            settings
+                .replace_session("music", guest.digest(), address, || {
+                    // Login still needs the grant to save credentials, but guest calls must stop.
+                    assert!(db.account_key("music", guest.digest()).unwrap() == address);
+                    assert!(!current());
+                })
+                .unwrap();
+            assert!(db.account_key("music", guest.digest()).unwrap() == address);
+            assert!(!current());
+            reply.clone()
+        });
+        assert_eq!(request(&mut host).unwrap_err(), "account approval changed");
+    }
+    let mut fresh = Mock(|_: &str, _: &dyn Fn() -> bool| Ok(json!({"status":200})));
+    assert_eq!(request(&mut fresh).unwrap()["params"]["result"]["status"], 200);
+}
+
+#[test]
+fn a_session_change_before_dispatch_or_during_a_host_effect_ends_the_invocation() {
+    use honeyamp_plugins::source::{Request, SOURCE};
+
+    struct Change<'a> {
+        settings: &'a Registry,
+        digest: [u8; 32],
+        calls: usize,
+    }
+
+    impl Host for Change<'_> {
+        fn account_active(&self, key: &str) -> bool {
+            self.settings.replace_session("music", self.digest, key, || ()).unwrap();
+            true
+        }
+
+        fn call(&mut self, method: &str, _: Value) -> Result<Value, String> {
+            assert_eq!(method, "player.state");
+            self.calls += 1;
+            let key = self.settings.account_key("music", self.digest).unwrap();
+            self.settings.replace_session("music", self.digest, &key, || ()).unwrap();
+            Ok(json!(true))
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut settings = Registry::open(&path).unwrap();
+    let mut m = manifest();
+    m["provides"][SOURCE] = json!("1.3.0");
+    m["permissions"].as_array_mut().unwrap().push(json!("player_read"));
+    let guest = package(m, json!({"method":"player.state","params":{}}));
+    install(&mut settings, &guest);
+    settings.select(SOURCE, Some("music")).unwrap();
+    settings.select("catalog", Some("music")).unwrap();
+    let db = Registry::open(&path).unwrap();
+    let mut host = Change { settings: &settings, digest: guest.digest(), calls: 0 };
+    let request = Request::Browse { tab: "home".into(), cursor: None };
+    let result = db.invoke_source("music", guest.digest(), &request, &mut host);
+    assert_eq!(result.unwrap_err(), "account approval changed");
+    assert_eq!(host.calls, 0, "the guest must never receive the old account hint");
+
+    let result = db.invoke_selected_matching("catalog", "lookup", json!({}), &mut host, |_, digest| {
+        let key = db.account_key("music", digest).unwrap();
+        db.replace_session("music", digest, &key, || ()).unwrap();
+        true
+    });
+    assert_eq!(result.unwrap_err(), "account approval changed");
+    assert_eq!(host.calls, 0);
+
+    assert_eq!(db.invoke("music", "start", json!({}), &mut host).unwrap_err(), "account approval changed");
+    assert_eq!(host.calls, 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_resident_cannot_reuse_its_process_across_sessions() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut settings = Registry::open(&path).unwrap();
+    let mut m = manifest();
+    m["runtime"] = json!("native");
+    m["permissions"].as_array_mut().unwrap().push(json!("native_code"));
+    m["actions"]["watch"] = json!({"mode":"service","label":"Watch","description":"Watch for changes"});
+    let executable = br#"#!/bin/sh
+while IFS= read -r request; do
+    printf '%s\n' '{"result":true}'
+done
+"#;
+    let guest = Package::build(&parse(&m).unwrap(), executable).unwrap();
+    let digest = guest.digest();
+    install(&mut settings, &guest);
+    let db = Registry::open(&path).unwrap();
+    let start = || db.resident("music", digest, "watch").unwrap();
+    let mut action = start();
+    let mut host = Mock(|_: &str, _: &dyn Fn() -> bool| unreachable!());
+    assert_eq!(action.step(json!({}), &mut host), Ok(json!(true)));
+    assert!(!action.session_changed());
+    let key = db.account_key("music", digest).unwrap();
+    settings.replace_session("music", digest, &key, || assert!(action.session_changed())).unwrap();
+    assert!(action.session_changed());
+    assert_eq!(action.step(json!({}), &mut host).unwrap_err(), "account approval changed");
+    let mut fresh = start();
+    assert_eq!(fresh.step(json!({}), &mut host), Ok(json!(true)));
+    settings.revoke("music").unwrap();
+    assert!(!fresh.session_changed());
+    assert_eq!(fresh.step(json!({}), &mut host).unwrap_err(), "plugin permission denied");
+}
+
+#[test]
 fn fresh_install_grants_account_access_only_if_activation_succeeds() {
     let mut db = Registry::open(":memory:".as_ref()).unwrap();
     let mut m = manifest();
@@ -381,10 +499,86 @@ fn cache_scope_changes_even_if_the_keychain_address_stays_the_same() {
     assert_ne!(db.session_epoch("music", digest).unwrap(), playing);
     assert_eq!(Registry::open(&path).unwrap().cache_epoch("music", digest).unwrap(), second);
     assert!(db.account_key("music", digest).unwrap() == address);
+    let superseded = db.replace_session("music", digest, &address, || {
+        other.replace_session("music", digest, &address, || ()).unwrap();
+    });
+    assert!(matches!(superseded, Err(honeyamp_plugins::registry::Error::Changed)));
+    let before_logout = epoch();
     other.sign_out("music", digest).unwrap();
-    assert_ne!(epoch(), second);
+    assert_ne!(epoch(), before_logout);
     other.revoke("music").unwrap();
     assert!(db.cache_epoch("music", digest).is_err());
+}
+
+#[test]
+fn session_changes_clear_only_the_affected_plugins_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut settings = Registry::open(&path).unwrap();
+    let effect = json!({"method":"storage.set","params":{"area":"cache","key":"page","value":1,"if_revision":0}});
+    let guest = package(manifest(), effect.clone());
+    install(&mut settings, &guest);
+    let mut other = manifest();
+    other["id"] = json!("other");
+    install(&mut settings, &package(other, effect));
+    let db = Registry::open(&path).unwrap();
+    let write = |id| db.invoke(id, "start", json!({}), &mut Mock(|_: &str, _: &dyn Fn() -> bool| unreachable!()));
+    let conflict = "invalid plugin: storage revision changed";
+    let digest = guest.digest();
+    let key = db.account_key("music", digest).unwrap();
+    write("music").unwrap();
+    write("other").unwrap();
+    assert!(settings.rotate_account("music", digest, &key, |_| false).is_err());
+    assert!(settings.replace_session("music", digest, "stale", || panic!()).is_err());
+    assert_eq!(write("music").unwrap_err(), conflict);
+    settings
+        .replace_session("music", digest, &key, || {
+            assert!(write("music").is_err());
+            assert_eq!(write("other").unwrap_err(), conflict);
+        })
+        .unwrap();
+    write("music").unwrap();
+    settings.sign_out("music", digest).unwrap();
+    write("music").unwrap();
+    settings.revoke("music").unwrap();
+    settings.approve("music", digest).unwrap();
+    write("music").unwrap();
+    assert_eq!(write("other").unwrap_err(), conflict);
+}
+
+#[test]
+fn migration_discards_unscoped_account_cache_once_even_for_disabled_plugins() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut settings = Registry::open(&path).unwrap();
+    let guest = music(manifest());
+    install(&mut settings, &guest);
+    let mut disabled = manifest();
+    disabled["id"] = json!("disabled");
+    settings.install(&music(disabled), "local").unwrap();
+    let plain = json!({"id":"plain","api":1,"name":"Plain","version":"1.0.0","runtime":"wasm"});
+    install(&mut settings, &package(plain, json!({})));
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    sql.execute_batch(
+        "PRAGMA user_version=2;
+         INSERT INTO plugin_storage(id,area,key,value) SELECT id,'cache','page',CAST('1' AS BLOB) FROM packages;
+         INSERT INTO plugin_storage(id,area,key,value) VALUES('music','data','page',CAST('1' AS BLOB));",
+    )
+    .unwrap();
+    let entries = || {
+        let mut query = sql.prepare("SELECT id || '.' || area FROM plugin_storage ORDER BY id,area").unwrap();
+        query.query_map([], |r| r.get::<_, String>(0)).unwrap().collect::<Result<Vec<_>, _>>().unwrap()
+    };
+    let mut db = Registry::open(&path).unwrap();
+    assert_eq!(entries(), ["music.data", "plain.cache"]);
+    sql.execute("INSERT INTO plugin_storage(id,area,key,value) VALUES('music','cache','page',CAST('2' AS BLOB))", [])
+        .unwrap();
+    drop(Registry::open(&path).unwrap());
+    assert_eq!(entries(), ["music.cache", "music.data", "plain.cache"]);
+    db.sign_out("music", guest.digest()).unwrap();
+    assert_eq!(entries(), ["music.data", "plain.cache"]);
+    db.uninstall("music").unwrap();
+    assert_eq!(entries(), ["plain.cache"]);
 }
 
 #[test]
