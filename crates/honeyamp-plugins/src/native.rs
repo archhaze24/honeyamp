@@ -26,7 +26,7 @@ pub fn invoke(executable: &Path, request: &[u8], timeout: Duration) -> Result<Ve
     result
 }
 
-fn spawn(executable: &Path) -> Result<Child, String> {
+fn plugin_command(executable: &Path) -> Result<Command, String> {
     if !executable.is_absolute() {
         return Err("native plugin path must be absolute".into());
     }
@@ -45,10 +45,21 @@ fn spawn(executable: &Path) -> Result<Child, String> {
         command.env("HONEYAMP_EXEC_PATH", search);
     }
     #[cfg(windows)]
-    if let Some(root) = std::env::var_os("SystemRoot") {
-        command.env("SystemRoot", root);
+    {
+        use std::os::windows::process::CommandExt;
+
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            command.env("SystemRoot", root);
+        }
     }
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    Ok(command)
+}
+
+fn spawn(executable: &Path) -> Result<Child, String> {
+    let mut command = plugin_command(executable)?;
     // A concurrent fork can briefly hold the package writer until exec.
     // ETXTBSY means no guest started. Never retry a running guest's failure.
     let mut delays = [1, 2, 4, 8, 16, 32].into_iter();
@@ -407,6 +418,47 @@ fn exchange(child: &mut Child, request: Vec<u8>, start: Instant, timeout: Durati
         let remaining = timeout.checked_sub(start.elapsed()).ok_or("native plugin timed out")?;
         thread::sleep(remaining.min(Duration::from_millis(5)));
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn plugin_uses_pipes_without_a_visible_console() {
+    use std::ffi::c_void;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetConsoleWindow() -> *mut c_void;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn IsWindowVisible(window: *mut c_void) -> i32;
+    }
+
+    const PARENT: &str = "HONEYAMP_TEST_PARENT_CONSOLE";
+    // A terminal can have a hidden window. Check both inheritance and visibility.
+    // SAFETY: GetConsoleWindow takes no arguments and returns a borrowed handle.
+    let window = unsafe { GetConsoleWindow() };
+    if let Ok(parent) = std::env::var(PARENT) {
+        if !window.is_null() {
+            assert_ne!(format!("{window:p}"), parent);
+            // SAFETY: The handle belongs to this process's console.
+            assert_eq!(unsafe { IsWindowVisible(window) }, 0);
+        }
+        let mut request = Vec::new();
+        std::io::stdin().read_to_end(&mut request).unwrap();
+        assert_eq!(request, b"request");
+        return;
+    }
+
+    let mut child = plugin_command(&std::env::current_exe().unwrap())
+        .unwrap()
+        .args(["--exact", "native::plugin_uses_pipes_without_a_visible_console"])
+        .env(PARENT, format!("{window:p}"))
+        .spawn()
+        .unwrap();
+    assert!(child.stderr.is_none());
+    let reply = exchange(&mut child, b"request".to_vec(), Instant::now(), Duration::from_secs(10)).unwrap();
+    assert!(String::from_utf8_lossy(&reply).contains("1 passed"));
 }
 
 #[cfg(all(test, unix))]

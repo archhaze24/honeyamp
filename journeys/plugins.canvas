@@ -678,7 +678,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Start a background task\n\n`Enter`\n\nThe user selects a background task in the palette or plays a selection through a source's external player.\n\n**Response** The command name starts with Stop while the task runs. An indicator appears if the plugin reports progress.\n\n[[plugins#P60|P60]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L548) · [[playback.canvas|Playback and audio]]"
+      "text": "### Start a background task\n\n`Enter`\n\nThe user selects a background task in the palette or plays a selection through a source's external player.\n\n**Response** The command starts with Stop while the task runs. Progress appears when reported. On Windows, the task starts without a console window.\n\n[[plugins#P60|P60]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L548) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "P61",

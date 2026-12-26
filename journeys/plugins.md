@@ -984,7 +984,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** The response message appears in the main window. With eight actions running, the player rejects new ones.
 
-**Check** Test the short name in the palette and the full command as a shortcut.
+**Check** Try `:toggle-gamepad` and its full form `:plugin honeyamp.gamepad listen`. Windows runs both without opening a console window.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1002) · [plugin](commands.md#plugin)
 
@@ -1032,7 +1032,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Event** The user selects a background task in the palette or plays a selection through a source's external player.
 
-**Response** The command name starts with Stop while the task runs. An indicator appears if the plugin reports progress.
+**Response** The command starts with Stop while the task runs. Progress appears when reported. On Windows, the task starts without a console window.
 
 **Check** Updating a plugin stops its tasks. Counter's library monitor restarts if it was running and automatic startup stays on. A manual stop still holds. Stopping a device task or using :stop returns to the paused local queue.
 

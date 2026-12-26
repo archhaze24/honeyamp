@@ -919,7 +919,7 @@
       "trigger": "The user presses Enter on a plugin action.",
       "state": "Action list.",
       "response": "The response message appears in the main window. With eight actions running, the player rejects new ones.",
-      "check": "Test the short name in the palette and the full command as a shortcut.",
+      "check": "Try `:toggle-gamepad` and its full form `:plugin honeyamp.gamepad listen`. Windows runs both without opening a console window.",
       "keys": "Enter",
       "commands": [
         "plugin"
@@ -976,7 +976,7 @@
       "title": "Start a background task",
       "trigger": "The user selects a background task in the palette or plays a selection through a source's external player.",
       "state": "Command palette or music service.",
-      "response": "The command name starts with Stop while the task runs. An indicator appears if the plugin reports progress.",
+      "response": "The command starts with Stop while the task runs. Progress appears when reported. On Windows, the task starts without a console window.",
       "check": "Updating a plugin stops its tasks. Counter's library monitor restarts if it was running and automatic startup stays on. A manual stop still holds. Stopping a device task or using :stop returns to the paused local queue.",
       "keys": "Enter",
       "commands": [
