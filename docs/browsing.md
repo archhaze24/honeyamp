@@ -324,13 +324,21 @@ Moving keeps them, so you can move the same block again. Esc clears the marks.
 If you remove the track under the cursor, the cursor moves to the next surviving track, or the previous one at the end.
 Removing whole albums works the same way with album headers.
 
-Turn shuffle off (`:shuffle off`), then drag any track or album header to the insertion line. Unfold an
-album to drop a track between its songs. Hold near the top or bottom to scroll. Press Esc or drop outside the
-queue to cancel. Moving the playing track keeps your place in the song. Playback continues in the new order.
+In the main window press `:` to open the command palette, type `shuffle off` and press Enter.
+Drag a track or album header to the insertion line. Unfold an album
+to drop a track between its songs. Hold near the top or bottom to scroll. Press Esc or drop outside the queue to cancel.
+
+Dragging keeps keyboard focus where it was. To remove an item with the mouse, right-click it and choose **Remove from queue**.
+To use Delete, focus the queue first with `g` then `q` or Ctrl+L. The keyboard outline follows the item you drag.
+Delete removes the outlined item. Without that outline, Delete acts in the area that has focus.
+Press `u` to undo your last action.
+
+Moving the playing track keeps your place in the song. Playback continues in the new order.
 Move a song above the playing track to skip it, or move an earlier song below it to hear it again.
 
-You can also press Shift+↑ or Shift+↓, or right-click and choose **Move up** or **Move down**. A track moves
-by one song even across the edge of a folded album. One or more marked album headers move past the next or previous group of tracks. A mixed selection moves by one song.
+You can also press Shift+↑ or Shift+↓, or right-click and choose **Move up** or **Move down**.
+Press ↑ from the first song to reach its album header. Shift+↑ or Shift+↓ on that header moves the whole album past its neighbor. Several adjacent marked headers move together.
+A track or a mix of headers and tracks moves by one song, even across the edge of a folded album.
 
 Right-click a queue entry to play it, show its album, open its folder or remove it. Right-click the queue panel
 background to go to the playing track, add a random album or clear the queue.

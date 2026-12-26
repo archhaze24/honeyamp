@@ -78,6 +78,17 @@ impl Moved {
     pub(super) fn contains(&self, id: u64, album: bool) -> bool {
         self.album == album && self.ids.contains(&id)
     }
+
+    // Undo sends the restored queue without a move request. Reuse the drag
+    // fade or keyboard lift only if the same entries changed position and
+    // both the moved group and the other tracks kept their internal order.
+    fn reversed(&self, old: impl Iterator<Item = u64> + Clone, new: impl Iterator<Item = u64> + Clone) -> bool {
+        let moved = |id: &u64| self.ids.contains(id);
+        let other = |id: &u64| !moved(id);
+        old.clone().position(|id| moved(&id)) != new.clone().position(|id| moved(&id))
+            && old.clone().filter(moved).eq(new.clone().filter(moved))
+            && old.filter(other).eq(new.filter(other))
+    }
 }
 
 pub(super) struct Reflow {
@@ -111,7 +122,18 @@ impl QueueView {
     // A block is named after its first occurrence. Moving that song must not
     // make the stationary cover and all its remaining tracks disappear.
     pub(super) fn match_blocks(&mut self, next: &[QueueAlbum]) {
+        self.reorder.accept_drop();
+        let movement = self.moving.take();
+        let previous = self.last_move.take();
         let Some(flow) = &mut self.reflow else { return };
+        flow.moved = movement;
+        self.last_move = flow.moved.clone();
+        if flow.moved.is_none() {
+            fn entries(albums: &[QueueAlbum]) -> impl Iterator<Item = u64> + Clone {
+                albums.iter().flat_map(|album| &album.tracks).map(|track| track.id)
+            }
+            flow.moved = previous.filter(|m| m.reversed(entries(&self.albums), entries(next)));
+        }
         let mut origins = HashMap::new();
         for album in &self.albums {
             if let Some(m) = flow.moved.as_ref().filter(|m| m.album && m.ids.contains(&album.id)) {
@@ -227,7 +249,6 @@ impl QueueView {
 
     pub(super) fn capture(&mut self, cx: &App) {
         let clock = Clock::global(cx);
-        let moved = std::mem::take(&mut self.moving);
         if self.viewport == 0.0 || self.albums.is_empty() || clock.reduce_motion() {
             self.reflow = None;
             return;
@@ -255,7 +276,7 @@ impl QueueView {
             total: self.painted_total(now),
             blocks,
             rows,
-            moved,
+            moved: None,
             travel: 0.0..0.0,
         });
     }
@@ -278,6 +299,19 @@ impl QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn undo_reuses_the_moved_rows_only_for_a_reorder() {
+        let movement = Moved { ids: Arc::new(HashSet::from([2])), album: false, slide: false };
+        let after_drag = [1, 3, 4, 5, 6, 2];
+        let undo = |next: &[u64]| movement.reversed(after_drag.into_iter(), next.iter().copied());
+        assert!(undo(&[1, 2, 3, 4, 5, 6]));
+        assert!(!undo(&after_drag));
+        assert!(!undo(&[1, 3, 4, 5, 6]));
+        assert!(!undo(&[1, 3, 4, 5, 6, 7, 2]));
+        assert!(!undo(&[1, 2, 4, 3, 5, 6]));
+    }
+
     #[test]
     fn recapturing_an_undo_keeps_occluded_tracks_hidden() {
         let growth = ROW * 2.0;

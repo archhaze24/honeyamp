@@ -161,7 +161,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play a numbered result\n\n`⌥/Ctrl + 1…9`\n\nThe user holds the modifier and presses a digit.\n\n**Response** The player starts the numbered result. Numbering begins at the first fully visible row.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-page.gif) · [[search#F09|F09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [[playback.canvas|Playback and audio]]"
+      "text": "### Play a numbered result\n\n`⌥/Ctrl + 1…9`\n\nHold Option on macOS or Ctrl on Windows and Linux to show numbers. Press a digit from 1 to 9.\n\n**Response** Numbers start at the first fully visible result. Search closes. The album replaces the queue and playback starts at the chosen song.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-page.gif) · [[search#F09|F09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "search-result",

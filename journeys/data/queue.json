@@ -106,7 +106,7 @@
         "goto-queue"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L967",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L998",
       "clips": [
         "queue-fold.gif"
       ]
@@ -125,7 +125,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1143",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1174",
       "see": [
         "library"
       ]
@@ -145,7 +145,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1162",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1193",
       "clips": [
         "queue-fold.gif"
       ]
@@ -164,7 +164,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1143",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1174",
       "see": [
         "playback"
       ],
@@ -187,7 +187,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1344",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1534",
       "see": [
         "library"
       ]
@@ -260,7 +260,7 @@
         "queue-move-up"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L189",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L217",
       "clips": [
         "queue-move.gif"
       ]
@@ -270,15 +270,17 @@
       "box": [1280, 2160, 452, 358],
       "color": "6",
       "title": "Drag a queue item",
-      "trigger": "The user drags a row or block.",
-      "state": "Shuffle off and no marks.",
-      "response": "A line shows the insertion point. Esc removes it immediately. Dropping outside the queue also cancels the move.",
-      "check": "Dropping inside an album requires expanding it first. Playback keeps its position. After a move, u restores the order.",
+      "trigger": "The user presses g then q and drags a track or album header.",
+      "state": "Shuffle is off. No items are marked.",
+      "response": "A line marks where the item will land. Hold near an edge to scroll. Press Esc or release outside the queue to cancel.",
+      "check": "Drop a song at the end. Delete removes the outlined song you just moved. Press u to restore it there.",
       "keys": "Drag",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L235",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue/reorder.rs#L296",
       "clips": [
         "queue-drag.gif",
+        "queue-blocks.gif",
+        "queue-cancel.gif",
         "replay-queue-cancel.gif"
       ]
     },
@@ -304,7 +306,7 @@
       "title": "Remove queue items",
       "trigger": "The user removes a row, header or marked selection.",
       "state": "Row, header or marks.",
-      "response": "Removed rows disappear, neighbors shift and the outline follows the new target.",
+      "response": "Neighbors close the gap. The outline moves to the next surviving item or to the previous one at the end.",
       "check": "Removing the playing song starts the next song or stops playback. The u key undoes the removal.",
       "keys": "x · dd · Delete",
       "commands": [
@@ -315,7 +317,8 @@
       "clips": [
         "queue-single.gif",
         "queue-marks.gif",
-        "queue-move.gif"
+        "queue-move.gif",
+        "queue-reach.gif"
       ]
     },
     {
@@ -332,7 +335,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1128",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1159",
       "clips": [
         "interrupt-reveal.gif"
       ]
@@ -469,13 +472,13 @@
       "id": "queue-cancel",
       "box": [640, 2700, 452, 280],
       "color": "2",
-      "text": "### Move canceled\n\n`Esc` hides the line immediately. Releasing outside the queue also preserves the original order.\n\n[Watch](media:replay-queue-cancel.gif)"
+      "text": "### Move canceled\n\n`Esc` hides the line immediately. Releasing outside the queue also preserves the original order.\n\n[Watch both actions](media:queue-cancel.gif)"
     },
     {
       "id": "queue-drop",
       "box": [1920, 2700, 452, 280],
       "color": "4",
-      "text": "### New order\n\nWhen the user releases the mouse button inside the queue, the row moves to the line. Playback continues without interruption."
+      "text": "### New order\n\nRelease to move the item without interrupting playback. To drop a song between tracks in an album, expand it first.\n\n[Drag to the end and press Delete](media:queue-reach.gif)"
     }
   ],
   "edges": [
@@ -900,7 +903,7 @@
       "fromSide": "right",
       "toNode": "queue-drop",
       "toSide": "left",
-      "label": "Paste",
+      "label": "Drop",
       "color": "4"
     },
     {

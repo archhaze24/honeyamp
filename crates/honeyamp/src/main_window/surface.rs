@@ -451,8 +451,7 @@ impl MainWindow {
         let next = up_next(&albums, playing);
         self.screen.update(cx, |screen, cx| screen.set_up_next(next, cx));
         self.queue.update(cx, |queue, cx| {
-            queue.set_albums(albums, cx);
-            queue.set_playing(playing, cx);
+            queue.set_queue(albums, playing, cx);
             queue.set_remaining(remaining, cx);
         });
     }

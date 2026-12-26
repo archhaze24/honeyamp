@@ -111,6 +111,8 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- When the queue has keyboard focus, the cursor follows the song you drag. Delete removes that song.
+- Playing a search result no longer makes the current album briefly collapse when you choose another song on it.
 - [Rescanning](docs/library.md#scanning) right after an import no longer reports changes to albums you haven't edited.
 - Opening a side panel no longer makes a row of album covers disappear and reappear as the grid changes width.
 - In a narrow window, closing full-screen lyrics over the queue lets you play the highlighted track with Enter right away.

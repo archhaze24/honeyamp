@@ -839,6 +839,18 @@
     "sha256": "f745bbc5f5320357e774530a426b6022344209c81de308c5f3ead999b41c67e8",
     "size": [310, 572]
   },
+  "queue-blocks.gif": {
+    "caption": "Drag the Blue album below Copper and undo the move",
+    "revision": "f507b322c22b46098dc6ddcbd75a706c42f40b50",
+    "sha256": "4b439408c93898ced56672a47fc7e4249b02e2d1d4970cbde2c6a7c48e49f304",
+    "size": [304, 394]
+  },
+  "queue-cancel.gif": {
+    "caption": "Press Esc during a drag, then cancel a second drag by releasing outside the queue",
+    "revision": "f507b322c22b46098dc6ddcbd75a706c42f40b50",
+    "sha256": "98f163e9d5f31bfb82c9efe428d2a2b987b452cfd26ef5b023e8153c804972cc",
+    "size": [304, 352]
+  },
   "queue-clear.gif": {
     "caption": "The queue clears and u restores it",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -846,10 +858,10 @@
     "size": [310, 572]
   },
   "queue-drag.gif": {
-    "caption": "A track moves to the insertion line and Undo moves it back",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "a79baedc9ed82798e6777dde9f25c224ef3d6d15710c103fa9a502ce4ab1619c",
-    "size": [310, 572]
+    "caption": "Drag Song 02 below Song 06, then press u to put it back",
+    "revision": "f507b322c22b46098dc6ddcbd75a706c42f40b50",
+    "sha256": "f9cb89c73a9e4844a59991a44764c4a43fc2b56a6bf121fc65e243ec04971a8b",
+    "size": [304, 352]
   },
   "queue-fold.gif": {
     "caption": "The cursor moves to a song and its queue block folds and unfolds",
@@ -864,10 +876,10 @@
     "size": [310, 572]
   },
   "queue-move.gif": {
-    "caption": "A queue block moves and then disappears on removal",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "5584422da350953a5414c363e6cf117d72c8a808994c01ba1c02198b6267cbaf",
-    "size": [310, 572]
+    "caption": "Shift+Down moves Song 02 below Song 03. Remove it with x and restore it with u",
+    "revision": "f507b322c22b46098dc6ddcbd75a706c42f40b50",
+    "sha256": "9fad24b45ac249abb166f22450997184ba7182308a796c000aece56e2e0ac656",
+    "size": [304, 352]
   },
   "queue-playing.gif": {
     "caption": "The playback indicator moves to the next playing row",
@@ -880,6 +892,12 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "a48ad9dfd713c48480ab8e0f2abc5434e5c951bce53d514a2c1c233e8d10de19",
     "size": [310, 572]
+  },
+  "queue-reach.gif": {
+    "caption": "Drag Song 02 to the end of the queue, press Delete and restore it with u",
+    "revision": "f507b322c22b46098dc6ddcbd75a706c42f40b50",
+    "sha256": "b6f7fe3ebee54006804c40e7fb9b120335356d573e9cc09eda22c5f3d72bae23",
+    "size": [304, 578]
   },
   "queue-single.gif": {
     "caption": "Undo restores a single song to the queue",
@@ -948,7 +966,7 @@
     "size": [720, 463]
   },
   "replay-queue-cancel.gif": {
-    "caption": "A queue drag cancels while the insertion line is visible",
+    "caption": "Cancel a drag while Song 01 keeps playing",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "7a7c3ae56eb4fd517fc9d08a83d77b26074837e588423d5f96930da38357db03",
     "size": [300, 343]

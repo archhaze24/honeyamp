@@ -624,6 +624,7 @@ pub struct QueueView {
     reorder: reorder::Reorder,
     reflow: Option<reflow::Reflow>,
     moving: Option<reflow::Moved>,
+    last_move: Option<reflow::Moved>,
     cursor_ring: Option<CursorRing>,
     albums: Vec<QueueAlbum>,
     /// Block ids survive reordering. Resolve the cursor and playing marker without
@@ -709,6 +710,7 @@ impl QueueView {
             reorder: reorder::Reorder::default(),
             reflow: None,
             moving: None,
+            last_move: None,
             cursor_ring: None,
             albums: Vec::new(),
             positions: HashMap::new(),
@@ -838,11 +840,20 @@ impl QueueView {
 
     /// Follow the same occurrence through moves and regrouping. When it
     /// disappears, prefer the next surviving occurrence in the old queue.
-    pub fn set_albums(&mut self, albums: Vec<QueueAlbum>, cx: &mut Context<Self>) {
+    /// Apply the playing position with the new blocks. Laying them out with
+    /// the previous entry first would briefly fold the playing album.
+    pub fn set_queue(&mut self, albums: Vec<QueueAlbum>, playing: Option<(u64, usize)>, cx: &mut Context<Self>) {
         let changed = self.albums.len() != albums.len()
             || !self.albums.iter().zip(&albums).all(|(a, b)| {
                 a.id == b.id && a.whole == b.whole && a.tracks.iter().map(|t| t.id).eq(b.tracks.iter().map(|t| t.id))
             });
+        let playing_changed = self.playing != playing;
+        let entry_changed = self.playing.map(|p| p.0) != playing.map(|p| p.0);
+        let anchor = if playing_changed && !changed && self.keyboard_focus && self.cursor.is_some() {
+            self.anchor()
+        } else {
+            None
+        };
         if changed {
             self.cover_window = None;
             self.playlist_rows.clear();
@@ -853,6 +864,8 @@ impl QueueView {
             self.cancel_drag(cx);
             self.reorder.begin_frame(self.reorder.scroll);
             self.visual.relocate(&self.albums, &albums);
+        } else if entry_changed && self.reflow.is_none() {
+            self.capture(cx);
         }
         self.covered.clear();
         for (index, album) in albums.iter().enumerate() {
@@ -871,6 +884,14 @@ impl QueueView {
             self.closed.retain(|id| self.positions.contains_key(id));
             self.unfolded.retain(|id, _| self.positions.contains_key(id));
         }
+        if entry_changed {
+            self.playing_accent = None;
+        }
+        if changed || playing_changed {
+            self.highlight_glides =
+                playing_changed && self.playing.is_some() && playing.is_some() && self.reflow.is_none();
+        }
+        self.playing = playing;
         self.albums = albums;
         self.relayout(cx);
         if self.cursor.is_none()
@@ -879,6 +900,16 @@ impl QueueView {
             self.set_cursor(album, stop);
         }
         self.reorder.reveal |= changed;
+        if playing_changed {
+            self.schedule_fold(cx);
+            if anchor.is_some() {
+                self.restore_anchor(anchor);
+            } else if !(self.keyboard_focus && self.cursor.is_some())
+                && let Some((album, stop)) = self.playing_stop()
+            {
+                self.reveal(album, stop, cx);
+            }
+        }
         cx.notify();
     }
 
@@ -1273,35 +1304,6 @@ impl QueueView {
         }
     }
 
-    /// Marks the playing track as `(entry id, track)` and brings it into view.
-    /// Tracks before it are shown as played.
-    pub fn set_playing(&mut self, playing: Option<(u64, usize)>, cx: &mut Context<Self>) {
-        if self.playing == playing {
-            return;
-        }
-        // From one track to the next the highlight glides; when playing starts it is
-        // simply there.
-        self.highlight_glides = self.playing.is_some() && playing.is_some();
-        // Colours told for the entry before belong to its album, not to the new one.
-        if self.playing.map(|(entry, _)| entry) != playing.map(|(entry, _)| entry) {
-            self.playing_accent = None;
-        }
-        if self.playing.map(|p| p.0) != playing.map(|p| p.0) && self.reflow.is_none() {
-            self.capture(cx);
-        }
-        let anchor = self.anchor().filter(|_| self.keyboard_focus && self.cursor.is_some());
-        self.playing = playing;
-        self.relayout(cx);
-        // An unfolded album that stopped playing may fold by itself again.
-        self.schedule_fold(cx);
-        if anchor.is_some() {
-            self.restore_anchor(anchor);
-        } else if let Some((album, stop)) = self.playing_stop() {
-            self.reveal(album, stop, cx);
-        }
-        cx.notify();
-    }
-
     /// Fade the play order separately so the clock never pulses with it.
     pub fn set_mode(&mut self, mode: &'static str, cx: &mut Context<Self>) {
         if *self.mode.current() != mode {
@@ -1462,7 +1464,7 @@ impl QueueView {
             slot.set(None);
         }
         let overlay = self.marker.as_ref().filter(|_| {
-            self.reflow.is_none() && lifted.is_none() && !self.reorder.dragged && self.empty_shown.value(now) == 0.0
+            self.reflow.is_none() && lifted.is_none() && !self.reorder.dimmed() && self.empty_shown.value(now) == 0.0
         });
         let marker = || {
             if let Some(slot) = overlay {
@@ -1670,7 +1672,7 @@ impl QueueView {
                 .top(px(top))
                 .w(px(block_width))
                 .h(px(layout.height))
-                .opacity(layout.alpha * self.reorder.opacity(block, None))
+                .opacity(layout.alpha * self.reorder.opacity(block, None, now))
                 .when(self.reflow.is_some(), |block| block.overflow_hidden())
                 .rounded(px(14.0))
                 .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
@@ -1779,7 +1781,7 @@ impl QueueView {
                         .absolute()
                         .left(px(4.0))
                         .top(px(y))
-                        .opacity(alpha * self.reorder.opacity(block, Some(row)))
+                        .opacity(alpha * self.reorder.opacity(block, Some(row), now))
                         .w(px(block_width - 8.0))
                         .h(px(row_height))
                         .px(px(8.0))
@@ -1904,9 +1906,13 @@ impl QueueView {
             let closed = header && self.geometry.folded[album];
             let inset = if closed { 0.0 } else { 4.0 };
             let y = self.geometry.stop_top(album, stop) + if header && !closed { BLOCK_TOP - 5.0 } else { 0.0 };
-            let mut offset = self.block_frame(album, now).top - self.geometry.tops[album];
+            let frame = self.block_frame(album, now);
+            let mut offset = frame.top - self.geometry.tops[album];
+            let mut alpha = frame.alpha;
             if let Some(row) = Geometry::track_of(stop) {
-                offset += self.row_frame(album, row, now).0 - self.geometry.row_offset(album, row);
+                let (top, opacity) = self.row_frame(album, row, now);
+                offset += top - self.geometry.row_offset(album, row);
+                alpha *= opacity;
             }
             let h = if header && !closed { COVER + 10.0 } else { self.geometry.stop_height(album, stop) };
             let corner = if closed {
@@ -1920,16 +1926,20 @@ impl QueueView {
             let ring = self.cursor_ring.get_or_insert_with(|| CursorRing::new(shape));
             // Reflow carries the cursor. A second spring would send it past
             // the selected item. Skip long jumps across the viewport too.
-            if offset != 0.0 || (ring.shape[0].target() - y).abs() > height {
+            if alpha < 1.0 {
+                // A drop fades in at its destination. Its ring belongs to
+                // the same row, never to the empty space on the way there.
+                ring.shape = shape.map(Spring::rest);
+            } else if offset != 0.0 || (ring.shape[0].target() - y).abs() > height {
                 ring.shape[0].snap(y);
             }
-            if ring.update(shape, cursor.is_some(), Clock::global(cx), now) {
+            if !self.reorder.awaiting_drop() && ring.update(shape, cursor.is_some(), Clock::global(cx), now) {
                 crate::debug::animate(window, cx, "queue cursor");
             }
             // Shift-click starts at the visible ring, including during reflow.
             let [top, size, inset, corner] = ring.shape.each_ref().map(|spring| spring.value(now));
             let ring_top = top + offset - scroll;
-            if cursor.is_some() && ring_top < height && ring_top + size > 0.0 {
+            if alpha > 0.0 && cursor.is_some() && ring_top < height && ring_top + size > 0.0 {
                 self.visual.painted_cursor = self.cursor;
             }
             content.push(
@@ -1941,7 +1951,7 @@ impl QueueView {
                     .h(px(size))
                     .rounded(px(corner))
                     .border_1()
-                    .border_color(palette.white(0.6 * ring.shown.value(now)))
+                    .border_color(palette.white(0.6 * alpha * ring.shown.value(now)))
                     .into_any_element(),
             );
         } else {

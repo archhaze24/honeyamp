@@ -146,13 +146,13 @@ Search results, the command palette and the desktop popup.
 
 `⌥/Ctrl + 1…9`
 
-**Start** Local results.
+**Start** While an album plays, press comma then f in the local library. Type the title of another song on it.
 
-**Event** The user holds the modifier and presses a digit.
+**Event** Hold Option on macOS or Ctrl on Windows and Linux to show numbers. Press a digit from 1 to 9.
 
-**Response** The player starts the numbered result. Numbering begins at the first fully visible row.
+**Response** Numbers start at the first fully visible result. Search closes. The album replaces the queue and playback starts at the chosen song.
 
-**Check** Adding Shift queues the result. Numbering skips headings.
+**Check** The album opens without briefly folding. Press u to restore the previous queue. Add Shift to the number shortcut to append just the song.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [pick-result](commands.md#pick-result) · [Playback and audio](playback.md)
 

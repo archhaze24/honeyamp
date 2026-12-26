@@ -176,10 +176,10 @@
       "box": [3200, 0, 452, 358],
       "color": "4",
       "title": "Play a numbered result",
-      "trigger": "The user holds the modifier and presses a digit.",
-      "state": "Local results.",
-      "response": "The player starts the numbered result. Numbering begins at the first fully visible row.",
-      "check": "Adding Shift queues the result. Numbering skips headings.",
+      "trigger": "Hold Option on macOS or Ctrl on Windows and Linux to show numbers. Press a digit from 1 to 9.",
+      "state": "While an album plays, press comma then f in the local library. Type the title of another song on it.",
+      "response": "Numbers start at the first fully visible result. Search closes. The album replaces the queue and playback starts at the chosen song.",
+      "check": "The album opens without briefly folding. Press u to restore the previous queue. Add Shift to the number shortcut to append just the song.",
       "keys": "⌥/Ctrl + 1…9",
       "commands": [
         "pick-result"

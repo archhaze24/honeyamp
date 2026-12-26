@@ -128,7 +128,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Queue the same song twice. Drag on the first copy, press ] for Next and release. The second copy should play from the beginning. On long tracks, the bar should stay the same width as the clock reaches 10:00 or 1:00:00.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L467) · [seek](commands.md#seek)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L466) · [seek](commands.md#seek)
 
 - GIF · [A drag seeks along the waveform before a step back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-seek.gif)
 - GIF · [The waveform stays in place as the track changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-time-stable.gif)

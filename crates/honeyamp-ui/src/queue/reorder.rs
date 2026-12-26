@@ -15,11 +15,16 @@ pub struct QueueMove {
 
 impl EventEmitter<QueueMove> for QueueView {}
 
+const HELD: f32 = 0.42;
+
 #[derive(Default)]
 pub(super) struct Reorder {
     enabled: bool,
     bounds: Bounds<Pixels>,
     press: Option<(Point<Pixels>, Selection)>,
+    // Keep the source dim until the player accepts the drop. If the
+    // request is rejected, fade it back in at its original position.
+    released: Option<(Selection, Tween)>,
     selection_press: Option<Point<Pixels>>,
     last_frame: Option<Time>,
     pub(super) dragged: bool,
@@ -73,12 +78,29 @@ impl Reorder {
         Some((Gap { album, row }, line))
     }
 
-    pub(super) fn opacity(&self, album: usize, row: Option<usize>) -> f32 {
-        if self.dragged && self.press.is_some_and(|(_, source)| source.album == album && source.row == row) {
-            0.42
+    pub(super) fn awaiting_drop(&self) -> bool {
+        self.released.is_some()
+    }
+
+    pub(super) fn dimmed(&self) -> bool {
+        (self.dragged && self.press.is_some()) || self.awaiting_drop()
+    }
+
+    pub(super) fn opacity(&self, album: usize, row: Option<usize>, now: Time) -> f32 {
+        let target = Selection { album, row };
+        if self.dragged && self.press.is_some_and(|(_, source)| source == target) {
+            HELD
+        } else if let Some((source, fade)) = &self.released
+            && *source == target
+        {
+            fade.value(now)
         } else {
             1.0
         }
+    }
+
+    pub(super) fn accept_drop(&mut self) {
+        self.released = None;
     }
 
     pub(super) fn cancel(&mut self) {
@@ -88,10 +110,16 @@ impl Reorder {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Selection {
     album: usize,
     row: Option<usize>,
+}
+
+impl Selection {
+    fn drop_cursor(self, focused: bool) -> Option<(usize, usize)> {
+        focused.then_some((self.album, self.row.map_or(0, |row| row + 1)))
+    }
 }
 
 // A gap before a track or at the very end of a block.
@@ -265,7 +293,7 @@ impl QueueView {
         Some((gap, line - self.reorder.scroll))
     }
 
-    pub(super) fn release_queue(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn release_queue(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.reorder.selection_press = None;
         let Some((_, source)) = self.reorder.press else { return };
         self.reorder.cancel();
@@ -273,6 +301,14 @@ impl QueueView {
             if let Some((gap, _)) = self.destination(event.position)
                 && let Some(movement) = self.request_move(source, gap)
             {
+                // Follow the dragged occurrence through the reorder. Revealing
+                // the old cursor would scroll back past a distant drop.
+                if let Some((album, stop)) = source.drop_cursor(self.focus.is_focused(window)) {
+                    self.set_cursor(album, stop);
+                }
+                let clock = Clock::global(cx);
+                let fade = clock.tween_at(clock.now().after(0.08), HELD, 1.0, Motion::FADE);
+                self.reorder.released = Some((source, fade));
                 self.place(movement, false, cx);
             }
             cx.notify();
@@ -281,6 +317,14 @@ impl QueueView {
 
     pub(super) fn scroll_drag(&mut self, bounds: Bounds<Pixels>, now: Time, window: &Window, cx: &App) {
         self.reorder.bounds = bounds;
+        if let Some((_, fade)) = &self.reorder.released {
+            if fade.done(now) {
+                self.reorder.released = None;
+                self.moving = None;
+            } else {
+                crate::debug::animate(window, cx, "queue drop");
+            }
+        }
         let previous = self.reorder.last_frame.take();
         let pointer = window.mouse_position();
         if self.reorder.press.is_none() || !self.reorder.dragged || !bounds.contains(&pointer) {
@@ -311,6 +355,17 @@ impl QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_focused_drop_moves_the_cursor_to_the_dragged_item() {
+        let geometry = Geometry::new(vec![Block { tracks: 24, folded: false }, Block { tracks: 2, folded: true }]);
+        let song = geometry.hit(geometry.track_top(0, 1) + ROW / 2.0).unwrap();
+        let header = geometry.hit(geometry.tops[1] + FOLDED / 2.0).unwrap();
+        let previous = Some((0, 1));
+        assert_eq!(song.drop_cursor(false).or(previous), previous);
+        assert_eq!(song.drop_cursor(true).or(previous), Some((0, 2)));
+        assert_eq!(header.drop_cursor(true).or(previous), Some((1, 0)));
+    }
 
     #[test]
     fn disc_headings_are_visible_but_never_selected_or_dragged() {
