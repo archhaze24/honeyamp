@@ -1242,6 +1242,7 @@ playlist-title = Gib einen Namen für die Wiedergabeliste ein.
 playlist-empty-hint = Drücke in der Mediathek bei einem Titel P
 playlist-nothing = Keine passenden Wiedergabelisten
 playlist-mark = Markieren
+playlist-unmark = Titel { $number } abwählen
 playlist-range = Bereich
 playlist-move = Verschieben
 playlist-play = Wiedergabeliste abspielen

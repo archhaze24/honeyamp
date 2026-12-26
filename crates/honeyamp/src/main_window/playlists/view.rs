@@ -89,7 +89,7 @@ fn collage_colors(art: &[AlbumKey], images: &HashMap<AlbumKey, Arc<RenderImage>>
 }
 
 impl Board {
-    fn title(&self, source: &PlaylistTrack) -> String {
+    pub(super) fn title(&self, source: &PlaylistTrack) -> String {
         match self.metadata.display(source) {
             PlaylistTrack::Stream(remote) => label(&remote.title),
             PlaylistTrack::Provider { .. } => tr("playlist-unavailable").to_owned(),
@@ -276,7 +276,7 @@ impl Board {
                 if g.open_album() == Some(key) {
                     let tracks = g.in_tracks();
                     g.refresh(key, details, cx);
-                    if tracks && !ed.playlist.entries.is_empty() {
+                    if tracks && !ed.playlist.entries.is_empty() && g.track_cursor() != Some((key, ed.cursor)) {
                         g.put_track_cursor(ed.cursor, cx);
                     }
                 } else {

@@ -4091,6 +4091,7 @@ fn grid_cursor_action(command: &Command) -> bool {
             | Command::PlayFromLine
             | Command::PlayNext
             | Command::QueueAdd
+            | Command::AddToPlaylist
             | Command::LyricsFetch(honeyamp_core::command::LyricsFetchScope::Album)
             | Command::Visual
             | Command::VisualRange
@@ -4196,6 +4197,12 @@ mod tests {
         let tile = AlbumKey(42);
         let destination = Place::reveal("Artists", tile);
         assert_eq!(destination, Place { selected: Some(tile), ..place("Artists") });
+    }
+
+    #[test]
+    fn adding_to_a_playlist_reveals_a_hidden_cursor_and_ignores_key_repeat() {
+        assert!(grid_cursor_action(&Command::AddToPlaylist));
+        assert!(!grid_cursor_action(&Command::NewPlaylist));
     }
 
     #[test]

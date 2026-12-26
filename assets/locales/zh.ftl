@@ -1223,6 +1223,7 @@ playlist-title = 请输入播放列表名称。
 playlist-empty-hint = 在音乐库中选中曲目后按 P
 playlist-nothing = 没有匹配的播放列表
 playlist-mark = 标记
+playlist-unmark = 取消标记第 { $number } 首
 playlist-range = 范围
 playlist-move = 移动
 playlist-play = 播放此列表

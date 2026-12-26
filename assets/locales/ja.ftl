@@ -1223,6 +1223,7 @@ playlist-title = プレイリスト名を入力してください。
 playlist-empty-hint = ライブラリで曲を選んで P を押します
 playlist-nothing = 一致するプレイリストがありません
 playlist-mark = マーク
+playlist-unmark = トラック { $number } のマークを外す
 playlist-range = 範囲
 playlist-move = 移動
 playlist-play = プレイリストを再生

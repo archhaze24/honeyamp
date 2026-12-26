@@ -1245,6 +1245,7 @@ playlist-title = Saisissez un nom pour la liste de lecture.
 playlist-empty-hint = Appuyez sur P sur un morceau de la bibliothèque
 playlist-nothing = Aucune liste de lecture correspondante
 playlist-mark = Marquer
+playlist-unmark = Désélectionner la piste { $number }
 playlist-range = Plage
 playlist-move = Déplacer
 playlist-play = Lire la liste de lecture

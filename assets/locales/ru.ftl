@@ -1276,6 +1276,7 @@ playlist-title = Введите название плейлиста.
 playlist-empty-hint = Выбери трек в библиотеке и нажми P
 playlist-nothing = Подходящих плейлистов нет
 playlist-mark = Отметить
+playlist-unmark = Снять отметку с трека { $number }
 playlist-range = Диапазон
 playlist-move = Переместить
 playlist-play = Воспроизвести плейлист

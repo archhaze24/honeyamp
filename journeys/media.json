@@ -450,28 +450,28 @@
     "size": [658, 570]
   },
   "focus-playlist-context.gif": {
-    "caption": "An album opens from a playlist and Back restores the playlist",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "dc8d65db51247c5d1531de11dc1de7567dbfa6a4684aba8512946539d4d3c52c",
-    "size": [456, 442]
+    "caption": "Opening the second track's album and going back restores the playlist and cursor",
+    "revision": "f18e37f95c958f445263f429469d39bf191566ed",
+    "sha256": "8e3388be79da080f1709d394f568bbe7ec9370e9c1633d24c7d322ec7b846ab1",
+    "size": [504, 614]
   },
   "focus-playlist-cover-menu.gif": {
-    "caption": "The playlist cover menu closes without a selection",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "15041bb750e9af8445c534fbdc4376aa9d1345b13238a5bfacd4da885a9faff9",
-    "size": [518, 458]
+    "caption": "Choosing a custom cover for Autumn and removing it restores the original collage",
+    "revision": "f18e37f95c958f445263f429469d39bf191566ed",
+    "sha256": "c9b9c696fafa8598ee56224a2d937c582c1c0530b99a52955fb297c786d81752",
+    "size": [512, 438]
   },
   "focus-playlist-create.gif": {
-    "caption": "The marked tracks become a new named playlist",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "dbf38742422b8e87f8d15e463bee169c486f94af14cd2d34213c450eec47ad57",
-    "size": [540, 340]
+    "caption": "Saving three marked tracks creates Winter with all three in order",
+    "revision": "f18e37f95c958f445263f429469d39bf191566ed",
+    "sha256": "6a293f501e10a3714c25bb7f22d81d1dba01db694c0ac8a2caaad22eaeb5f6c9",
+    "size": [536, 620]
   },
   "focus-playlist-delete.gif": {
-    "caption": "Focus moves from Cancel to the delete confirmation",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "a502e3423e446e58d48f8b3e530ef6d6f3b689d38d31c95195fceaedb48e7a37",
-    "size": [488, 408]
+    "caption": "Cancel keeps Autumn. Confirming deletion removes its tile while the queued copy plays on",
+    "revision": "f18e37f95c958f445263f429469d39bf191566ed",
+    "sha256": "2cf214363541dad0060599ef8fd0d8ae6cc5677daef10fe83697bc4510afd70c",
+    "size": [810, 446]
   },
   "focus-playlist-drag.gif": {
     "caption": "Neighboring rows shift during a drag",
@@ -492,10 +492,10 @@
     "size": [655, 326]
   },
   "focus-playlist-menu.gif": {
-    "caption": "A playlist row opens its actions menu",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "f32650e6b4d505d3880aa87d48e9cd7da5d9ab835b4d0cae30427315fe3203d8",
-    "size": [655, 466]
+    "caption": "M opens the first row's menu. A right-click targets the unmarked third row for removal, then Undo restores it",
+    "revision": "f18e37f95c958f445263f429469d39bf191566ed",
+    "sha256": "e95a7aae1cf6186fc2d6edce3e5d785a19ddf7bc24f80e52bb6a8ffd77bb9931",
+    "size": [560, 482]
   },
   "focus-playlist-middle.gif": {
     "caption": "A track slides back into the middle of the playlist after removal",
@@ -510,10 +510,10 @@
     "size": [510, 442]
   },
   "focus-playlist-open.gif": {
-    "caption": "The playlist expands and focus moves from the cover to the first row",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "ab091ecb6d4471be0092d0fb8087ff7202fef66131a1d9385d362af31d37157a",
-    "size": [658, 570]
+    "caption": "Enter opens Winter. Pressing j moves the outline to the first track",
+    "revision": "f18e37f95c958f445263f429469d39bf191566ed",
+    "sha256": "53a2a6946f77dd2893bd5736f7c06093983db198a1ac4b3e72f671bd5a906bd3",
+    "size": [504, 592]
   },
   "focus-playlist-play.gif": {
     "caption": "Playback starts at the second copy and queues the remaining tracks",

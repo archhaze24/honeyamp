@@ -1242,6 +1242,7 @@ playlist-title = Give yer playlist a name.
 playlist-empty-hint = Press P on a shanty in yer library
 playlist-nothing = No matching playlists
 playlist-mark = Mark
+playlist-unmark = Unmark shanty { $number }
 playlist-range = Haul
 playlist-move = Move
 playlist-play = Play playlist

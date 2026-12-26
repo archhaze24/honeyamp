@@ -1239,6 +1239,7 @@ playlist-title = Çalma listesi için bir ad girin.
 playlist-empty-hint = Arşivde bir parça seçip P tuşuna basın
 playlist-nothing = Eşleşen çalma listesi yok
 playlist-mark = İşaretle
+playlist-unmark = { $number }. parçanın işaretini kaldır
 playlist-range = Aralık
 playlist-move = Taşı
 playlist-play = Listeyi çal

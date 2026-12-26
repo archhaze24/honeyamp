@@ -1242,6 +1242,7 @@ playlist-title = Enter a playlist name.
 playlist-empty-hint = Press P on a track in the library
 playlist-nothing = No matching playlists
 playlist-mark = Mark
+playlist-unmark = Unmark track { $number }
 playlist-range = Range
 playlist-move = Move
 playlist-play = Play playlist

@@ -9,7 +9,19 @@ fn targets_cursor(action: &Action, marked: bool) -> bool {
     }
 }
 
+fn command_targets_cursor(cmd: &Command, marked: bool) -> bool {
+    match cmd {
+        Command::Open | Command::Activate | Command::ContextMenu | Command::Visual | Command::VisualRange => true,
+        Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist => !marked,
+        _ => false,
+    }
+}
+
 impl Board {
+    pub(super) fn has_marks(&self) -> bool {
+        self.editor.as_ref().is_some_and(|editor| !editor.marks().is_empty())
+    }
+
     pub(in crate::main_window) fn navigation_pick(&self, cx: &App) -> Option<Pick> {
         let grid = self.grid.as_ref()?.read(cx);
         let (_, row) = grid.track_cursor().filter(|_| grid.in_tracks())?;
@@ -86,8 +98,7 @@ impl MainWindow {
             _ => return false,
         };
         // A held key that reveals the target must not edit it on auto-repeat.
-        let marked = self.playlists.editor.as_ref().is_some_and(|editor| !editor.marks().is_empty());
-        if targets_cursor(&action, marked)
+        if targets_cursor(&action, self.playlists.has_marks())
             && let Some(grid) = &self.playlists.grid
             && grid.update(cx, |g, cx| g.reveal_hidden_cursor(cx))
         {
@@ -112,6 +123,11 @@ impl MainWindow {
         use Direction::*;
         let Some(grid) = self.playlists.grid.clone() else { return false };
         self.playlists.sync_cursor(cx);
+        if command_targets_cursor(cmd, self.playlists.has_marks())
+            && grid.update(cx, |g, cx| g.reveal_hidden_cursor(cx))
+        {
+            return true;
+        }
         let g = grid.read(cx);
         let row = g.track_cursor().filter(|_| g.in_tracks()).map(|(_, i)| i);
         let new = g.selected_key() == Some(view::NEW) && row.is_none();
@@ -120,11 +136,7 @@ impl MainWindow {
             .menu_anchor()
             .unwrap_or_else(|| point(window.viewport_size().width * 0.45, window.viewport_size().height * 0.4));
         match cmd {
-            Command::Open | Command::Activate => grid.update(cx, |g, cx| {
-                if !g.reveal_hidden_cursor(cx) {
-                    g.activate(cx);
-                }
-            }),
+            Command::Open | Command::Activate => grid.update(cx, |g, cx| g.activate(cx)),
             Command::PlayAlbum | Command::PlaySelection => self.playlist_action(Action::PlayAll, window, cx),
             Command::PlayNext | Command::QueueAdd => self.send_playlist(
                 None,
@@ -207,7 +219,20 @@ impl MainWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, targets_cursor};
+    use super::{Action, Command, command_targets_cursor, targets_cursor};
+
+    #[test]
+    fn keyboard_menus_and_new_marks_must_reveal_their_target_even_with_other_rows_marked() {
+        for cmd in [Command::ContextMenu, Command::Visual, Command::VisualRange, Command::Activate, Command::Open] {
+            assert!(command_targets_cursor(&cmd, false));
+            assert!(command_targets_cursor(&cmd, true));
+        }
+        for cmd in [Command::PlayNext, Command::QueueAdd, Command::AddToPlaylist] {
+            assert!(command_targets_cursor(&cmd, false));
+            assert!(!command_targets_cursor(&cmd, true));
+        }
+        assert!(!command_targets_cursor(&Command::Close, false));
+    }
 
     #[test]
     fn only_explicit_row_marks_let_edits_skip_revealing_the_cursor() {

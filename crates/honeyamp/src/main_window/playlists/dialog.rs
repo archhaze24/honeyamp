@@ -22,6 +22,11 @@ use rules::{Cell, Rules};
 const ROW: f32 = 36.0;
 const MAX_ROWS: usize = 8;
 
+fn choice_hidden(index: usize, offset: f32, height: f32) -> bool {
+    let top = index as f32 * ROW + offset;
+    height > 0.0 && (top < -0.5 || top + ROW > height + 0.5)
+}
+
 pub(super) enum Kind {
     New(Vec<PlaylistTrack>),
     Rename(PlaylistSummary),
@@ -88,6 +93,13 @@ impl Dialog {
             Kind::AddTo(_) => self.destinations.len() + 1,
             _ => 0,
         }
+    }
+
+    fn hidden_destination(&self) -> bool {
+        let Focus::Row(index) = self.focus else { return false };
+        let state = self.scroll.0.borrow();
+        let scroll = &state.base_handle;
+        choice_hidden(index, scroll.offset().y.into(), scroll.bounds().size.height.into())
     }
 
     fn focus(&mut self, focus: Focus, window: &mut Window, cx: &mut Context<MainWindow>) {
@@ -260,6 +272,8 @@ impl MainWindow {
             Key::Escape => action = Some(Focus::Cancel),
             _ if mods.ctrl || mods.cmd || mods.alt => return,
             Key::Enter if typing => action = Some(Focus::Confirm),
+            // After wheel scrolling, reveal the destination before appending.
+            Key::Enter if dialog.hidden_destination() => focus = Some(dialog.focus),
             Key::Enter => action = Some(dialog.focus),
             Key::Tab => focus = Some(dialog.step(mods.shift, true, cx)),
             Key::Up => focus = Some(dialog.rule_vertical(true, cx)),
@@ -518,5 +532,21 @@ impl Dialog {
                     .hover(|button| button.opacity(0.86))
                     .on_click(cx.listener(move |this, _, window, cx| this.playlist_dialog_action(focus, window, cx)))
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_ROWS, ROW, choice_hidden};
+
+    #[test]
+    fn the_picker_reveals_a_scrolled_or_clipped_destination_before_activation() {
+        let height = MAX_ROWS as f32 * ROW;
+        assert!(choice_hidden(1, -13.0 * ROW, height));
+        assert!(!choice_hidden(13, -13.0 * ROW, height));
+        assert!(!choice_hidden(20, -13.0 * ROW, height));
+        assert!(choice_hidden(13, -13.0 * ROW - 1.0, height));
+        assert!(choice_hidden(20, -13.0 * ROW + 1.0, height));
+        assert!(!choice_hidden(0, 0.0, 0.0));
     }
 }

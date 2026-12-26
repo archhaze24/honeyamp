@@ -159,7 +159,9 @@ impl PlaylistFilter {
 impl Board {
     fn open_by_id(&mut self, id: i64) -> bool {
         let Some(list) = self.lists.iter().find(|list| list.summary.id == id) else { return false };
-        if self.editor.as_ref().is_none_or(|editor| editor.playlist.summary != list.summary) {
+        if let Some(editor) = self.editor.as_mut().filter(|editor| editor.playlist.summary.id == id) {
+            editor.refresh(list);
+        } else {
             self.editor = Some(Editor::new(list.clone()));
         }
         true
@@ -257,18 +259,13 @@ impl Board {
             }
         }
         self.visible.extend(nested);
-        if let Some(editor) = &self.editor {
+        if let Some(editor) = &mut self.editor {
             let id = editor.playlist.summary.id;
             if let Some((index, list)) =
                 self.visible.iter().enumerate().map(|(i, &n)| (i, &self.lists[n])).find(|(_, l)| l.summary.id == id)
             {
                 self.cursor = index;
-                if editor.playlist.summary.revision != list.summary.revision {
-                    let row = editor.cursor;
-                    let mut next = Editor::new(list.clone());
-                    next.focus(row);
-                    self.editor = Some(next);
-                }
+                editor.refresh(list);
                 return;
             }
         }
@@ -522,12 +519,26 @@ impl MainWindow {
 
 impl MainWindow {
     fn playlist_menu(&mut self, row: Option<usize>, position: Point<Pixels>, cx: &mut Context<Self>) {
+        use super::mouse::shortcut_hint;
+        use honeyamp_core::keymap::Context as KeyContext;
+
         let Some(list) = self.playlists.current() else { return };
+        let editor = self.playlists.editor.as_ref();
+        let in_tracks = self.playlists.in_tracks(cx);
+        let context = if in_tracks { KeyContext::Album } else { KeyContext::Grid };
+        let fixed = |key: &'static str| (!crate::controller::active(cx)).then(|| SharedString::from(key));
         let mut items = Vec::new();
-        let mut item = |label: &'static str, key: &str, action: Action| {
+        let mut item = |label: &'static str, hint: Option<SharedString>, action: Action| {
+            let destructive = matches!(action, Action::Remove | Action::Delete);
             let summary = list.summary.clone();
             let owner = cx.weak_entity();
-            items.push(MenuItem::new(tr(label), (!key.is_empty()).then(|| key.to_string().into()), move |w, cx| {
+            let disabled = matches!((&action, editor, row),
+                (Action::Move(down), Some(e), Some(i)) if !e.menu_move_available(i, *down));
+            let label: SharedString = match (label, row) {
+                ("playlist-unmark", Some(i)) => honeyamp_i18n::format(label, &[("number", (i + 1).into())]).into(),
+                _ => tr(label).into(),
+            };
+            let entry = MenuItem::new(label, hint, move |w, cx| {
                 let _ = owner.update(cx, |this, cx| {
                     let board = &mut this.playlists;
                     if !board.active || board.current().is_none_or(|list| list.summary != summary) {
@@ -543,40 +554,64 @@ impl MainWindow {
                             if editor.marks().is_empty() {
                                 g.clear_visual(cx);
                             }
-                            g.put_track_cursor(row, cx);
+                            // An edit will position the cursor after the store replies.
+                            // Scrolling to the old row first makes the panel jump twice.
+                            if !matches!(action, Action::Move(_) | Action::Remove) {
+                                g.put_track_cursor(row, cx);
+                            }
                         });
                     }
                     this.playlist_action(action.clone(), w, cx);
                 });
-            }));
+            })
+            .disabled(disabled);
+            items.push(if destructive { entry.destructive() } else { entry });
         };
-        if let Some(i) = row {
-            item("playlist-play", "Enter", Action::Play(i));
-            item("playlist-mark", "v", Action::Mark(i));
-            item("playlist-add", "P", Action::AddTo);
-            item("playlist-up", "⇧↑", Action::Move(false));
-            item("playlist-down", "⇧↓", Action::Move(true));
-            item("playlist-remove", "x", Action::Remove);
+        let (title, kind) = if let Some(i) = row {
+            let (Some(editor), Some(entry)) = (editor, list.entries.get(i)) else { return };
+            let marked = editor.marks().contains(&entry.id);
+            let focused = in_tracks && editor.cursor == i;
+            // Right-clicking outside a selection leaves its marks intact until
+            // an action is chosen. A key might still refer to the marked rows.
+            let same_target = marked || (editor.marks().is_empty() && focused);
+            let hint = |cmd| if same_target { shortcut_hint(cx, context, &cmd) } else { None };
+            let key = |key| if same_target { fixed(key) } else { None };
+            item(if marked { "app-selection" } else { "app-here" }, hint(Command::Activate), Action::Play(i));
+            let mark = if focused { shortcut_hint(cx, context, &Command::Visual) } else { None };
+            item(if marked { "playlist-unmark" } else { "playlist-mark" }, mark, Action::Mark(i));
+            item("playlist-add", hint(Command::AddToPlaylist), Action::AddTo);
+            item("playlist-up", key("⇧↑"), Action::Move(false));
+            item("playlist-down", key("⇧↓"), Action::Move(true));
+            item("playlist-remove", key("x"), Action::Remove);
+            if marked && editor.marks().len() > 1 {
+                (honeyamp_i18n::format("ui-tracks", &[("count", editor.marks().len().into())]), tr("app-selected"))
+            } else {
+                (format!("{}. {}", i + 1, self.playlists.title(&entry.track)), tr("app-track"))
+            }
         } else {
-            if self.playlists.current().is_some_and(|list| !list.entries.is_empty()) {
-                item("playlist-play", "p", Action::Whole(None));
-                item("ui-play-next-short", "", Action::Whole(Some(Placement::Next)));
-                item("ui-enqueue-short", "", Action::Whole(Some(Placement::End)));
+            if !list.entries.is_empty() {
+                let whole = !self.playlists.has_marks();
+                let play = if whole { shortcut_hint(cx, context, &Command::PlayAlbum) } else { None };
+                let queue = |cmd| if whole && !in_tracks { shortcut_hint(cx, context, &cmd) } else { None };
+                item("playlist-play", play, Action::Whole(None));
+                item("ui-play-next-short", queue(Command::PlayNext), Action::Whole(Some(Placement::Next)));
+                item("ui-enqueue-short", queue(Command::QueueAdd), Action::Whole(Some(Placement::End)));
             }
-            item("playlist-cover-choose", "", Action::ChooseCover);
-            if self.playlists.current().is_some_and(|list| self.playlists.art.user_cover(list.summary.id)) {
-                item("playlist-cover-remove", "", Action::RemoveCover);
+            item("playlist-cover-choose", None, Action::ChooseCover);
+            if self.playlists.art.user_cover(list.summary.id) {
+                item("playlist-cover-remove", None, Action::RemoveCover);
             }
-            item("playlist-rename", "r", Action::Rename);
+            item("playlist-rename", fixed("r"), Action::Rename);
             if crate::api::rule_provider(cx).is_some() {
-                item("playlist-rules", "", Action::Rules);
+                item("playlist-rules", None, Action::Rules);
             }
-            item("playlist-delete", "D", Action::Delete);
+            item("playlist-delete", fixed("D"), Action::Delete);
             if !list.entries.is_empty() {
                 items.extend(crate::file_share::collection::playlist(list, cx));
             }
-        }
-        ContextMenu::new(position, items).present(&mut self.context_menu, cx);
+            (list.summary.name.clone(), tr("queue-playlist"))
+        };
+        ContextMenu::new(position, items).with_title(title, kind).present(&mut self.context_menu, cx);
         cx.notify();
     }
 

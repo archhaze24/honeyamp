@@ -1223,6 +1223,7 @@ playlist-title = Masukkan nama daftar putar.
 playlist-empty-hint = Tekan P pada lagu di koleksi
 playlist-nothing = Tidak ada daftar putar yang cocok
 playlist-mark = Tandai
+playlist-unmark = Hapus tanda lagu { $number }
 playlist-range = Rentang
 playlist-move = Pindahkan
 playlist-play = Putar daftar putar

@@ -1223,6 +1223,7 @@ playlist-title = 플레이리스트 이름을 입력하세요.
 playlist-empty-hint = 보관함에서 곡을 선택하고 P를 누르세요
 playlist-nothing = 일치하는 플레이리스트가 없습니다
 playlist-mark = 표시
+playlist-unmark = { $number }번 트랙 표시 해제
 playlist-range = 범위
 playlist-move = 이동
 playlist-play = 플레이리스트 재생

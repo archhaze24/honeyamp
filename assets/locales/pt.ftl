@@ -1245,6 +1245,7 @@ playlist-title = Digite um nome para a playlist.
 playlist-empty-hint = Pressione P em uma faixa da biblioteca
 playlist-nothing = Nenhuma playlist encontrada
 playlist-mark = Marcar
+playlist-unmark = Desmarcar faixa { $number }
 playlist-range = Intervalo
 playlist-move = Mover
 playlist-play = Reproduzir playlist

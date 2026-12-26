@@ -143,8 +143,14 @@ Each music source has its own playlists and saved queue. Switching tabs leaves p
 Press `:resume-library` then Enter to resume the library you are browsing. Play next and Add to queue
 always change the queue you are listening to.
 
-Press `P` on an album, a track or a [selection](#selecting-several-albums-or-tracks).
-Choose a playlist or create one. Tracks are added in selection order, including duplicates.
+Press `P` (Shift+P) on an album, a track or a [selection](#selecting-several-albums-or-tracks).
+**New playlist** starts selected. Press Enter, type a name and press Enter again to create it.
+To add to an existing playlist, press ↓ to choose it and Enter to add the tracks in selection order, including duplicates.
+You can also right-click an album or track and choose **Add to playlist…**. On a marked item this adds
+all marked items. On an unmarked item it adds only that item.
+
+With nothing marked, the first `P` brings a track or album you scrolled past back into view. Press `P` again to choose a playlist.
+If you scroll past the highlighted playlist in the picker, Enter shows it again. A second Enter adds the tracks.
 To start with an empty playlist, press `,` then `n` in the grid.
 
 With a [rules plugin](plugins.md#smart-playlists) selected, choose **Smart playlist** in the new playlist dialog in Local.
@@ -153,7 +159,7 @@ Choose **Add group** for an alternative. Check the preview and save. To edit rul
 
 Press `gs` to open **Playlists**. With the default tab order, Command+5 on macOS or Alt+5 on Windows and Linux also works. Press Enter to open a playlist. The cursor stays on its cover.
 Press `j` or ↓ to move to the first track. The playlist name stays visible as you scroll.
-Press Esc to close the playlist. Browsing leaves the queue alone.
+Esc clears marks first. With no marks, Esc closes the playlist. Browsing leaves the queue alone.
 Press `gp` to select the playing playlist's cover without changing whether it's open.
 
 To share a local playlist, right-click its cover and choose **Copy playlist as ZIP**. Click **Copy ZIP**
@@ -164,19 +170,28 @@ With the cursor on the cover, press `M` or right-click it, then select **Choose 
 Pick a JPEG or PNG up to 8 MiB and 4096 pixels per side. The player saves a copy.
 **Remove custom cover** restores the latest image supplied by a plugin or, if there’s none, the album collage.
 
-Press Enter on a track to play from there to the end, replacing the queue. If that exact row is already in the copy now playing, Enter jumps to it and keeps the queue. Each occurrence of a song counts separately. If you queued the playlist twice, `gq` shows which copy is playing. To keep the queue intact, select a track there and press Enter.
-Press `p` to play the whole playlist, or just the tracks you've marked.
-With the cursor on the cover, press `a` to append the playlist or `i` to play it next.
+Press Enter on a track to play from there to the end, replacing the queue. If that row is in the copy now playing,
+Enter jumps to it and keeps the queue. Each occurrence of a song counts separately. If you queued the playlist
+twice, press `gq` to see which copy is playing. To keep the queue intact, select a track there and press Enter.
+
+Press `p` to play the whole playlist. On the cover, press `a` to append the playlist or `i` to play it next.
+On a track, `a` and `i` queue just that copy. If you marked tracks, Enter, `p`, `a` and `i` use the marks.
+The **Play** button in the playlist header always plays the whole list.
+
+Right-click a track or press `M`. Check the heading at the top of the menu before choosing **Remove from playlist**.
+A row number and title mean only that copy will go, even if other tracks are marked. A count means the whole
+selection will go. **Unmark** clears the mark on the indicated row. Esc closes the menu and keeps your marks.
 
 - Drag a track to the insertion line to move it.
 - On a local track, press `gca`, `gcr`, `gcy` or `gcn` to see its album, artist, year or genre. Press `gb` to return.
 - Mark with `v` or select a range with `V`. Shift+↑ and Shift+↓ move a track or a continuous
-  block in the playlist. Moves are saved automatically. To change only the order of the marked tracks,
+  block in the playlist. Moves and removals are saved automatically. To change only the order of the marked tracks,
   press Shift+Space, use Shift+↑ or Shift+↓, then press Esc. Press Esc again to clear the marks.
-- Press `x` to remove all marked tracks. With no marks, `x` removes the track under the cursor.
+- Press `x` to remove all marked tracks. To remove one copy, clear the marks with Esc if there are any.
+  Move to the row with ↑ or ↓ and press `x`.
   If you scrolled that track out of view, the first press shows it. Press again to remove it. Undo a move or removal with
   Command+Z on macOS or Ctrl+Z elsewhere.
-- Press `r` to rename the playlist. Press Shift+D to delete it after confirmation.
+- Press `r` to rename the playlist. Your marks stay in place. Press Shift+D to delete the playlist after confirmation.
   Your music files stay in place.
 
 Turning off [playlists](configuration.md#library) hides the tab and keeps your lists.

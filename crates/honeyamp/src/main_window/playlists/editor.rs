@@ -42,6 +42,26 @@ impl Editor {
         Self { playlist, cursor: 0, marks: Vec::new(), history: Vec::new() }
     }
 
+    pub(super) fn refresh(&mut self, list: &Playlist) {
+        if self.playlist.summary == list.summary {
+            return;
+        }
+        // A rename or cover change leaves the same rows on screen. The grid
+        // won't emit VisualChanged, and the undo positions are still valid.
+        if self.playlist.entries == list.entries {
+            self.playlist.summary.clone_from(&list.summary);
+            return;
+        }
+        // An external edit invalidates positional undo. Keep marked copies by ID.
+        self.history.clear();
+        if !self.marks.is_empty() {
+            let remaining: HashSet<_> = list.entries.iter().map(|e| e.id).collect();
+            self.marks.retain(|id| remaining.contains(id));
+        }
+        self.playlist.clone_from(list);
+        self.focus(self.cursor);
+    }
+
     pub(crate) fn focus(&mut self, row: usize) {
         self.cursor = row.min(self.playlist.entries.len().saturating_sub(1));
     }
@@ -89,6 +109,19 @@ impl Editor {
         let first = entries.iter().position(|entry| marked.contains(&entry.id))?;
         let rows = first..first + marked.len();
         entries.get(rows.clone())?.iter().all(|entry| marked.contains(&entry.id)).then_some(rows)
+    }
+
+    /// A right-click outside the marks acts on the clicked copy alone.
+    pub(super) fn menu_move_available(&self, row: usize, down: bool) -> bool {
+        let Some(entry) = self.playlist.entries.get(row) else { return false };
+        let block = if self.marks.contains(&entry.id) {
+            // Keep the action that explains why separate marks cannot move together.
+            let Some(block) = self.move_block() else { return true };
+            block
+        } else {
+            row..row + 1
+        };
+        if down { block.end < self.playlist.entries.len() } else { block.start > 0 }
     }
 
     pub(crate) fn move_rows(&self, down: bool) -> Option<Edit> {
@@ -342,6 +375,57 @@ mod tests {
         assert_eq!(editor.marks(), [42]);
         editor.clear();
         assert!(editor.marks().is_empty());
+    }
+
+    #[test]
+    fn renaming_an_open_list_keeps_marked_copies_and_position_based_undo() {
+        use super::super::{Board, FilterOrder};
+        let mut editor = Editor::new(playlist(&[17, 42, 8]));
+        editor.apply(editor.move_rows(true).unwrap(), playlist(&[42, 17, 8]));
+        editor.set_marks([1, 0]);
+        editor.focus(2);
+        let mut renamed = editor.playlist.clone();
+        renamed.summary.name = "Autumn".into();
+        renamed.summary.revision += 1;
+        let mut board = Board { lists: vec![renamed.clone()], editor: Some(editor), ..Default::default() };
+        board.refilter(FilterOrder::View);
+        let editor = board.editor.unwrap();
+        assert_eq!(editor.playlist, renamed);
+        assert_eq!(editor.cursor, 2);
+        assert_eq!(editor.marks(), [17, 42]);
+        assert_eq!(editor.delete().unwrap().items, [Existing(8)]);
+        assert_eq!(editor.undo().unwrap().items, [Existing(17), Existing(42), Existing(8)]);
+    }
+
+    #[test]
+    fn external_edits_keep_only_surviving_marks_and_drop_stale_undo_positions() {
+        let mut editor = Editor::new(playlist(&[17, 42, 8]));
+        editor.apply(editor.move_rows(true).unwrap(), playlist(&[42, 17, 8]));
+        editor.set_marks([0, 1]);
+        editor.focus(2);
+        let mut refreshed = playlist(&[17, 8]);
+        refreshed.summary.revision += 1;
+        editor.refresh(&refreshed);
+        assert_eq!(editor.cursor, 1);
+        assert_eq!(editor.marks(), [17]);
+        assert_eq!(editor.delete().unwrap().items, [Existing(8)]);
+        assert!(editor.undo().is_none());
+    }
+
+    #[test]
+    fn move_hints_use_the_clicked_rows_instead_of_the_keyboard_cursor() {
+        let mut editor = Editor::new(playlist(&[17, 42, 8, 24]));
+        editor.set_marks([0, 1]);
+        editor.focus(2);
+        assert!(!editor.menu_move_available(1, false));
+        assert!(editor.menu_move_available(1, true));
+        assert!(editor.menu_move_available(3, false));
+        assert!(!editor.menu_move_available(3, true));
+        editor.set_marks([2, 3]);
+        assert!(!editor.menu_move_available(2, true));
+        assert!(!editor.menu_move_available(0, false));
+        editor.set_marks([0, 2]);
+        assert!(editor.menu_move_available(0, false), "show the reason for disjoint marks");
     }
 
     #[test]
