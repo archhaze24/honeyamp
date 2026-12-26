@@ -132,7 +132,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Combine search fields\n\n`year: · genre: · artist: · album:`\n\nThe user combines field filters with text and quotes phrases.\n\n**Response** Results include only records matching every condition.\n\n[[search#F06|F06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [[routes#Route 03|↗03]]"
+      "text": "### Combine search fields\n\n`year: · genre: · artist: · album:`\n\nThe user combines field filters with text and quotes phrases.\n\n**Response** Results include only records matching every condition.\n\n[[search#F06|F06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L529) · [[routes#Route 03|↗03]]"
     },
     {
       "id": "F07",

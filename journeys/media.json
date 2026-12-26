@@ -569,6 +569,12 @@
     "sha256": "a3461acc07ada565ce3e977e3e184504ea792b19d02e36bc1744670904d40bfa",
     "size": [438, 494]
   },
+  "grid-guest.gif": {
+    "caption": "The gcr shortcut filters by a guest artist, Enter shows the match and gb restores the original selection",
+    "revision": "cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74",
+    "sha256": "af8ad99853349abbda34183f0c31c5809369caefcfb350b75e98957614785ae1",
+    "size": [1120, 720]
+  },
   "grid-hover.gif": {
     "caption": "Hovering over a tile highlights its title",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -588,10 +594,10 @@
     "size": [420, 440]
   },
   "grid-letter.gif": {
-    "caption": "The alphabet index on the right jumps to a letter",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "3e68bbc8f74f1056f172ce6273d82a762a2f57c275cf69c82b43c339509de5dc",
-    "size": [400, 452]
+    "caption": "Clicking O selects Orange and Enter opens the album",
+    "revision": "cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74",
+    "sha256": "5fb1665e7665a36aacb0f0f2334ad901b0a006fa15b62b153a2f945310542a1b",
+    "size": [504, 574]
   },
   "grid-link.gif": {
     "caption": "The artist link opens the artist view and Back restores the album",

@@ -540,17 +540,25 @@ impl SearchHandle {
     }
 
     pub(crate) fn filter(&self, text: &str) {
-        text.clone_into(&mut self.filter_text.lock().unwrap_or_else(PoisonError::into_inner));
-        self.send(Job::Filter(text.to_string(), self.filters.next_query()));
+        self.queue_filter(Some(text));
     }
 
     /// Filters the view again with the text in use, when there is one: after the view or
     /// the index changed.
     pub(crate) fn refilter(&self) {
-        let text = self.filter_text.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        if !text.trim().is_empty() {
-            self.send(Job::Filter(text, self.filters.next_query()));
+        self.queue_filter(None);
+    }
+
+    fn queue_filter(&self, edit: Option<&str>) {
+        // Keep edits and refreshes in the same order through cancellation and posting.
+        // The channel is unbounded, so this never waits for the search to finish.
+        let mut current = self.filter_text.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(text) = edit {
+            text.clone_into(&mut current);
+        } else if current.trim().is_empty() {
+            return;
         }
+        self.send(Job::Filter(current.clone(), self.filters.next_query()));
     }
 
     /// Makes `view` the one the filter applies to, and filters it.
@@ -890,6 +898,51 @@ pub(super) fn filter_now(shared: &SearchShared, view: Arc<ArrangedView>, text: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_refreshes_never_cancel_a_newer_filter_with_older_text() {
+        let (jobs, receiver) = mpsc::channel();
+        let handle = SearchHandle {
+            jobs,
+            shared: Arc::new(SearchShared::new(Some(1)).unwrap()),
+            searches: Arc::default(),
+            filters: Arc::default(),
+            filter_text: Arc::default(),
+        };
+        handle.filter("0");
+        let start = std::sync::Barrier::new(2);
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                start.wait();
+                for _ in 0..256 {
+                    handle.refilter();
+                }
+            });
+            start.wait();
+            for edit in 1..=256 {
+                handle.filter(&edit.to_string());
+            }
+        });
+
+        let mut previous = 0;
+        let posted = receiver.try_iter().collect::<Vec<_>>();
+        assert_eq!(posted.len(), 1 + 256 + 256);
+        for (index, job) in posted.iter().enumerate() {
+            let Job::Filter(text, cancel) = job else { panic!("expected a filter") };
+            let edit = text.parse::<usize>().unwrap();
+            assert!(edit >= previous, "a refresh posted {edit} after {previous}");
+            assert_eq!(cancel.is_cancelled(), index + 1 < posted.len(), "only the last job stays active");
+            previous = edit;
+        }
+        assert_eq!(previous, 256);
+
+        handle.filter("");
+        handle.refilter();
+        assert!(
+            matches!(receiver.try_recv(), Ok(Job::Filter(text, cancel)) if text.is_empty() && !cancel.is_cancelled())
+        );
+        assert!(receiver.try_recv().is_err());
+    }
 
     #[test]
     fn album_suggestions_fit_the_budget_and_keep_recent_plays_as_fallbacks() {

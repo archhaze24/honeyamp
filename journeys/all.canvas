@@ -909,7 +909,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Jump by letter\n\n`Click a letter`\n\nThe user clicks a letter in the index.\n\n**Response** The grid jumps to the section start. The index marker follows scrolling.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-index.gif) · [[library#B05|B05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L796)"
+      "text": "### Jump by letter\n\n`Click a letter`\n\nThe user clicks a letter in the index.\n\n**Response** The first tile for that letter takes focus. The marker follows scrolling and the outline pulses on arrival.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-index.gif) · [[library#B05|B05]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1447)"
     },
     {
       "id": "B06",
@@ -928,7 +928,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Resize covers\n\n`⌘/Ctrl + = · − · 0`\n\nThe user changes cover size or resets it to 100%.\n\n**Response** Covers may overlap as the column count changes. Reversing starts from the current positions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-zoom.gif) · [[library#B07|B07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2839)"
+      "text": "### Resize covers\n\n`⌘/Ctrl + = · − · 0`\n\nThe user changes cover size or resets it to 100%.\n\n**Response** Covers may overlap as the column count changes. Reversing starts from the current positions.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-zoom.gif) · [[library#B07|B07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2840)"
     },
     {
       "id": "library-tile",
@@ -957,7 +957,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Switch albums\n\n`Click a cover`\n\nThe user selects a neighboring cover in the same row.\n\n**Response** The panel color changes as the pointer moves. Reversing starts from the visible color. A delay remains inside groups.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-other.gif) · [[library#B09|B09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3453)"
+      "text": "### Switch albums\n\n`Click a cover`\n\nThe user selects a neighboring cover in the same row.\n\n**Response** The panel takes the new album's color as the pointer moves. Reversing starts from the visible color.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-other.gif) · [[library#B09|B09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3454)"
     },
     {
       "id": "B10",
@@ -1007,7 +1007,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Follow a label\n\n`Enter`\n\nThe user selects an artist, year or genre in the panel.\n\n**Response** The player opens the corresponding library group.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-link.gif) · [[library#B17|B17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2947)"
+      "text": "### Follow a label\n\n`Enter`\n\nThe user selects an artist, year or genre in the panel.\n\n**Response** The player opens the artist, year or genre. If the artist has no albums of their own, the player filters by their full name.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-link.gif) · [[library#B17|B17]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L306)"
     },
     {
       "id": "B18",
@@ -1017,7 +1017,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Explore a selected track\n\n`gca · gcr · gcy · gcn`\n\nThe user enters a jump command on a track row.\n\n**Response** The player finds that recording's album, artist, year or genre.\n\n[[library#B18|B18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1955)"
+      "text": "### Explore a selected track\n\n`gca · gcr · gcy · gcn`\n\nThe user enters a jump command on a track row.\n\n**Response** The player finds that recording's album, artist, year or genre.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-guest.gif) · [[library#B18|B18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1955)"
     },
     {
       "id": "B19",
@@ -1056,7 +1056,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Filter a tab\n\n`/ · ⌘/Ctrl+F`\n\nThe user types in the filter field.\n\n**Response** Unmatched covers slide behind the side panes. The index disappears and the remaining tiles shift.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-filter.gif) · [[library#B21|B21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3246) · [[routes#Route 02|↗02]]"
+      "text": "### Filter a tab\n\n`/ · ⌘/Ctrl+F`\n\nThe user types in the filter field.\n\n**Response** Unmatched covers slide behind the side panes. The index disappears and the remaining tiles shift.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-filter.gif) · [[library#B21|B21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L552) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "B22",
@@ -1084,7 +1084,7 @@
       "y": 2700,
       "width": 452,
       "height": 358,
-      "text": "### Order matches\n\n`:filter-order view`\n\nThe user chooses the view order.\n\n**Response** Matches follow the tab's sort order instead of relevance.\n\n[[library#B24|B24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L305)"
+      "text": "### Order matches\n\n`:filter-order view`\n\nThe user chooses the view order.\n\n**Response** Matches follow the tab's sort order instead of relevance.\n\n[[library#B24|B24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L308)"
     },
     {
       "id": "B25",
@@ -1094,7 +1094,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Inspect a match\n\n`Enter`\n\nThe user expands a matching album.\n\n**Response** The reason appears below the title and the player highlights matching tracks.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-result.gif) · [[library#B25|B25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L458)"
+      "text": "### Inspect a match\n\n`Enter`\n\nThe user expands a matching album.\n\n**Response** The player highlights matching tracks. A guest artist filter marks only tracks with that credit, even when the album's main artist differs.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-result.gif) · [[library#B25|B25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L467)"
     },
     {
       "id": "B26",
@@ -1141,7 +1141,7 @@
       "y": 540,
       "width": 454,
       "height": 362,
-      "text": "![The alphabet index on the right jumps to a letter|228](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-letter.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-letter.gif)"
+      "text": "![Clicking O selects Orange and Enter opens the album|226](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-letter.gif)\n\n[View GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-letter.gif)"
     },
     {
       "id": "library-clip-grid-link",
@@ -1293,7 +1293,7 @@
       "y": 1080,
       "width": 452,
       "height": 358,
-      "text": "### Combine search fields\n\n`year: · genre: · artist: · album:`\n\nThe user combines field filters with text and quotes phrases.\n\n**Response** Results include only records matching every condition.\n\n[[search#F06|F06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [[routes#Route 03|↗03]]"
+      "text": "### Combine search fields\n\n`year: · genre: · artist: · album:`\n\nThe user combines field filters with text and quotes phrases.\n\n**Response** Results include only records matching every condition.\n\n[[search#F06|F06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L529) · [[routes#Route 03|↗03]]"
     },
     {
       "id": "F07",
@@ -1874,7 +1874,7 @@
       "y": 5406,
       "width": 452,
       "height": 358,
-      "text": "### Switch playlist covers\n\nThe user opens another playlist in the same row.\n\n**Response** The panel changes height and its top pointer moves to the new cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-switch.gif) · [[playlists#L29|L29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2504)"
+      "text": "### Switch playlist covers\n\nThe user opens another playlist in the same row.\n\n**Response** The panel changes height and its top pointer moves to the new cover.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-switch.gif) · [[playlists#L29|L29]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2529)"
     },
     {
       "id": "L30",

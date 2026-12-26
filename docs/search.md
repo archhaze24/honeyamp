@@ -156,8 +156,13 @@ Words of the form `field:value` narrow the results:
 | `artist:name` | items whose artist has words starting with these words |
 | `album:title` | albums whose title has words starting with these words, and their tracks |
 
-A value ends at the next space; quote a value with spaces: `artist:"sigur ros"`. Filters combine with each other
-and with free text: `year:1990s genre:"dream pop"` keeps the dream pop of the 1990s.
+Put quotes around a value with spaces, as in `artist:"sigur ros"`. Inside quotes, type `\"` for a literal
+quote and `\\` for a backslash. You can combine filters with each other and with free text.
+For example, `year:1990s genre:"dream pop"` finds dream pop from the 1990s.
+
+To find guest appearances, open **Albums** in the local library, press `/` and type an artist filter such as
+`artist:"sigur ros"`. Press Enter to leave the field. Select an album and press Enter again to see which
+tracks credit the artist. If a guest appears only in the track title, try their name without `artist:`.
 
 ## Order
 

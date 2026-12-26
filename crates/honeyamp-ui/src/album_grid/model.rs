@@ -1448,8 +1448,9 @@ impl Model {
         let Some(last) = self.albums.len().checked_sub(1) else { return false };
         let album = album.min(last);
         let Some(layout) = self.layout(now) else {
-            return self.select(album, clock, now);
+            return self.focus_tile(album, clock, now);
         };
+        self.focus = GridFocus::Tiles;
         if album != self.selected {
             // The ring jumps with the view instead of flying across it.
             self.ring = (Spring::rest(0.0), Spring::rest(0.0));
@@ -4751,6 +4752,24 @@ mod tests {
         let layout = model.layout(Time(5.0)).expect("laid out");
         let goal = layout.row_top(layout.row_of(27), true) - model.metrics.pad_top;
         assert!((model.scroll.target() - goal).abs() < 0.01, "row 5 at the top, not at the bottom");
+    }
+
+    #[test]
+    fn a_letter_jump_moves_the_cursor_out_of_the_open_album() {
+        let (mut model, clock) = grid();
+        model.open(AlbumKey(0), details(12), &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.put_track_cursor(2, &clock, Time(2.0)));
+        assert_eq!(model.focus(), GridFocus::Tracks);
+
+        assert!(model.select_at_top(27, &clock, Time(3.0)));
+        model.land(true, &clock, Time(3.0));
+        model.prepare(Time(5.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.focus(), GridFocus::Tiles);
+        assert_eq!(model.open_index(), Some(0));
+        assert!(!model.reveal_hidden_cursor(&clock, Time(5.0)));
+        assert!(model.step(GridStep::Right, &clock, Time(5.0)));
+        assert_eq!(model.selected, 28);
     }
 
     #[test]

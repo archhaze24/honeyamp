@@ -194,11 +194,11 @@
       "title": "Jump by letter",
       "trigger": "The user clicks a letter in the index.",
       "state": "Items sorted by name.",
-      "response": "The grid jumps to the section start. The index marker follows scrolling.",
-      "check": "Filtering hides the index. Clearing the filter highlights the correct letter immediately.",
+      "response": "The first tile for that letter takes focus. The marker follows scrolling and the outline pulses on arrival.",
+      "check": "From a track in another album, click a letter and press Enter. The selected tile opens. Filtering hides the index until the filter clears.",
       "keys": "Click a letter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L796",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1447",
       "clips": [
         "grid-index.gif",
         "grid-clear.gif",
@@ -237,7 +237,7 @@
         "zoom"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2839",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2840",
       "clips": [
         "grid-zoom.gif",
         "zoom-reversal.gif"
@@ -277,7 +277,7 @@
       "title": "Switch albums",
       "trigger": "The user selects a neighboring cover in the same row.",
       "state": "Open album.",
-      "response": "The panel color changes as the pointer moves. Reversing starts from the visible color. A delay remains inside groups.",
+      "response": "The panel takes the new album's color as the pointer moves. Reversing starts from the visible color.",
       "check": "Height and contents follow the album. Hidden rows ignore clicks. Clicking again closes the panel.",
       "keys": "Click a cover",
       "commands": [
@@ -285,7 +285,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3453",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3454",
       "clips": [
         "grid-other.gif",
         "replay-pointer-albums.gif",
@@ -388,15 +388,15 @@
       "title": "Follow a label",
       "trigger": "The user selects an artist, year or genre in the panel.",
       "state": "Open album or left pane.",
-      "response": "The player opens the corresponding library group.",
-      "check": "A guest artist opens an artist: filter. Either gb or Esc returns to the previous view.",
+      "response": "The player opens the artist, year or genre. If the artist has no albums of their own, the player filters by their full name.",
+      "check": "Use `gb` to return to the original album and cursor position.",
       "keys": "Enter",
       "commands": [
         "activate",
         "back"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2947",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L306",
       "clips": [
         "grid-link.gif",
         "grid-meta.gif"
@@ -410,13 +410,16 @@
       "trigger": "The user enters a jump command on a track row.",
       "state": "Selected row.",
       "response": "The player finds that recording's album, artist, year or genre.",
-      "check": "The gb shortcut returns to the original position.",
+      "check": "Press `gcr` on a guest credited only on tracks. Open the match, then press `gb` to return to the original track.",
       "keys": "gca · gcr · gcy · gcn",
       "commands": [
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1955"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1955",
+      "clips": [
+        "grid-guest.gif"
+      ]
     },
     {
       "id": "B19",
@@ -466,13 +469,13 @@
       "trigger": "The user types in the filter field.",
       "state": "Library tab.",
       "response": "Unmatched covers slide behind the side panes. The index disappears and the remaining tiles shift.",
-      "check": "If nothing matches, the user shortens the query. The magnifying glass opens a separate search.",
+      "check": "A rescan or a change of view keeps the latest query. Shorten it if nothing matches. The magnifying glass opens a separate search.",
       "keys": "/ · ⌘/Ctrl+F",
       "commands": [
         "filter"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3246",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L552",
       "clips": [
         "grid-filter.gif",
         "grid-exclude.gif",
@@ -532,7 +535,7 @@
         "filter-order"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L305"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L308"
     },
     {
       "id": "B25",
@@ -541,16 +544,17 @@
       "title": "Inspect a match",
       "trigger": "The user expands a matching album.",
       "state": "Tag or lyrics match.",
-      "response": "The reason appears below the title and the player highlights matching tracks.",
+      "response": "The player highlights matching tracks. A guest artist filter marks only tracks with that credit, even when the album's main artist differs.",
       "check": "For lyrics matches, Cmd+Enter on Mac or Alt+Enter on PC starts at the matching line.",
       "keys": "Enter",
       "commands": [
         "play-from-line"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L458",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L467",
       "clips": [
-        "grid-result.gif"
+        "grid-result.gif",
+        "grid-guest.gif"
       ]
     },
     {

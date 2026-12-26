@@ -293,13 +293,22 @@ pub(crate) fn link_target(link: &Link, views: &[View]) -> Option<LinkTarget> {
     }
 }
 
+fn artist_filter(name: &str) -> String {
+    if name.contains(char::is_whitespace) || name.contains('"') {
+        let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
+        format!("artist:\"{escaped}\"")
+    } else {
+        format!("artist:{name}")
+    }
+}
+
 /// Where a credited artist appears in the browse views.
 pub(crate) fn artist_link(library: &Library, id: ArtistId, by_artist: bool) -> Option<Link> {
     let artist = library.artist(id)?;
     if by_artist && library.albums.iter().any(|album| album.artists.contains(&id)) {
         Some(Link::Group { by: GroupBy::Artist, key: GroupKey::Artist(artist.key) })
     } else {
-        Some(Link::Filter(format!("artist:{}", artist.name)))
+        Some(Link::Filter(artist_filter(&artist.name)))
     }
 }
 
@@ -949,6 +958,18 @@ fn summary(query: &str, total: usize, correction: Option<String>) -> String {
 mod tests {
     use super::*;
     use honeyamp_core::player::{QueueAlbum as CoreBlock, QueueTrack as CoreTrack};
+
+    #[test]
+    fn artist_links_keep_the_whole_name_in_one_filter() {
+        use honeyamp_search::{Filter, Query};
+
+        assert_eq!(artist_filter("Sky"), "artist:Sky");
+        for name in ["Velvet North", r#"J "Sky" Jones"#, r#"A \ "B" year:2020"#, r#"A "B"\"#] {
+            let query = Query::parse(&artist_filter(name));
+            assert_eq!(query.filters(), [Filter::Artist(name.into())]);
+            assert_eq!(query.text(), "");
+        }
+    }
 
     #[test]
     fn filtered_groups_keep_their_colours_and_reindex_their_letters() {

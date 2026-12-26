@@ -184,7 +184,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Filter a tab\n\n`/ · ⌘/Ctrl+F`\n\nThe user types in the filter field.\n\n**Response** Unmatched covers slide behind the side panes. The index disappears and the remaining tiles shift.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-filter.gif) · [[library#B21|B21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3246) · [[routes#Route 02|↗02]]"
+      "text": "### Filter a tab\n\n`/ · ⌘/Ctrl+F`\n\nThe user types in the filter field.\n\n**Response** Unmatched covers slide behind the side panes. The index disappears and the remaining tiles shift.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-filter.gif) · [[library#B21|B21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L552) · [[routes#Route 02|↗02]]"
     },
     {
       "id": "r02-a-1-B22",
@@ -352,7 +352,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Combine search fields\n\n`year: · genre: · artist: · album:`\n\nThe user combines field filters with text and quotes phrases.\n\n**Response** Results include only records matching every condition.\n\n[[search#F06|F06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [[routes#Route 03|↗03]]"
+      "text": "### Combine search fields\n\n`year: · genre: · artist: · album:`\n\nThe user combines field filters with text and quotes phrases.\n\n**Response** Results include only records matching every condition.\n\n[[search#F06|F06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L529) · [[routes#Route 03|↗03]]"
     },
     {
       "id": "r03-a-3-F07",

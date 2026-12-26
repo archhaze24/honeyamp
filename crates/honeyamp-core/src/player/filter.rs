@@ -18,7 +18,7 @@ use std::fmt;
 use std::time::Duration;
 
 use honeyamp_library::{Album, AlbumId, AlbumKey, ArtistKey, Library, TrackId, TrackKey};
-use honeyamp_search::{Kind, LyricMatches, MatchedIn, NameMatches, Place, Query, Relevance, Tier};
+use honeyamp_search::{Filter, Kind, LyricMatches, MatchedIn, NameMatches, Place, Query, Relevance, Tier};
 
 use crate::browse::{ArrangedView, GroupKey, UnitKey, Units, ViewGroup};
 use crate::catalog::Catalog;
@@ -248,17 +248,22 @@ impl<'v> Matched<'v> {
             matched.albums[album.index()] |= if flags == 0 { ALBUM_NAME } else { flags };
             matched.album_fields[album.index()] = found;
         }
+        let artist_filter = query.filters().iter().any(|filter| matches!(filter, Filter::Artist(_)));
         for (at, &id) in names.tracks.iter().enumerate() {
-            let Some(track) = ids.track(id) else { continue };
             let found = names.tracks_in.get(at).copied().unwrap_or_default();
+            if found.filters && !artist_filter {
+                continue;
+            }
+            let Some(track) = ids.track(id) else { continue };
+            let Some(album) = library.track(track).map(|track| track.album) else { continue };
             let mut flags = 0;
             if found.name {
                 flags |= TRACK_TITLE;
             }
-            if found.artist {
+            // A guest can match an artist filter on a track even when the album artist does not.
+            if found.artist || (found.filters && !matched.album_fields[album.index()].filters) {
                 flags |= TRACK_ARTIST;
             }
-            // Selected by filters or fields alone, a track comes with its album.
             if flags == 0 {
                 continue;
             }
@@ -266,9 +271,7 @@ impl<'v> Matched<'v> {
                 *slot = names.tracks_relevance.get(at).copied();
             }
             matched.tracks[track.index()] |= flags;
-            if let Some(album) = library.track(track).map(|track| track.album) {
-                matched.albums[album.index()] |= ALBUM_TRACK;
-            }
+            matched.albums[album.index()] |= ALBUM_TRACK;
         }
         let index_library = index.library();
         matched.artists = names
@@ -653,6 +656,40 @@ mod tests {
         // Filters alone select albums, without marking every track.
         let filtered = last("year:1997");
         assert!(filtered.units.iter().all(|unit| unit.albums[0].name && unit.albums[0].tracks.is_empty()));
+    }
+
+    #[test]
+    fn artist_filters_keep_guest_tracks_without_marking_an_entire_album() {
+        let catalog = library(&[AlbumSpec::new("Sessions", "Grey Rooms", 2016)
+            .genres(&["Jazz"])
+            .tracks(&["Open", "First", "Second", "Close"])
+            .guest(1, "Sky")
+            .guest(2, "Sky")
+            .guest(3, "Velvet North")]);
+        let shared = SearchShared::new(Some(2)).expect("search starts");
+        index_with_lyrics(&shared, catalog.clone(), &[]);
+        let view = view_of(&catalog, "Albums");
+        let last = |text| filter_now(&shared, view.clone(), text).pop().expect("a filter");
+
+        let guest = last("artist:Sky");
+        assert_eq!(names(&view, &guest), ["Sessions"]);
+        let album = &guest.units[0].albums[0];
+        assert!(!album.name && album.by_track_artist() && !album.by_track());
+        let title = |track: &TrackMatch| catalog.library().track(track.id).unwrap().title.as_str();
+        assert_eq!(album.tracks.iter().map(title).collect::<Vec<_>>(), ["First", "Second"]);
+        assert!(last("artist:Sky year:2017").units.is_empty());
+        for text in ["artist:Grey", "year:2016", "genre:Jazz", "album:Sessions"] {
+            let direct = last(text);
+            let album = &direct.units[0].albums[0];
+            assert!(album.name && album.tracks.is_empty(), "{text}");
+        }
+
+        let artists = view_of(&catalog, "Artists");
+        let filter = filter_now(&shared, artists.clone(), r#"artist:"Velvet North" year:2016"#).pop().unwrap();
+        assert_eq!(names(&artists, &filter), ["Grey Rooms"]);
+        let tracks = &filter.units[0].albums[0].tracks;
+        assert_eq!(tracks.iter().map(title).collect::<Vec<_>>(), ["Close"]);
+        assert!(tracks[0].artist);
     }
 
     #[test]

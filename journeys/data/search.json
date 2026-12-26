@@ -131,9 +131,10 @@
       "trigger": "The user combines field filters with text and quotes phrases.",
       "state": "Search field.",
       "response": "Results include only records matching every condition.",
-      "check": "Removing a condition broadens results. Search ignores case and diacritics.",
+      "check": "Quoted artist names can include escaped quotes and backslashes. Removing a condition broadens results. Search ignores case and diacritics.",
       "keys": "year: · genre: · artist: · album:",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#field-filters",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-search/src/query.rs#L529"
     },
     {
       "id": "F07",

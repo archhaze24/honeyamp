@@ -90,15 +90,15 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Event** The user clicks a letter in the index.
 
-**Response** The grid jumps to the section start. The index marker follows scrolling.
+**Response** The first tile for that letter takes focus. The marker follows scrolling and the outline pulses on arrival.
 
-**Check** Filtering hides the index. Clearing the filter highlights the correct letter immediately.
+**Check** From a track in another album, click a letter and press Enter. The selected tile opens. Filtering hides the index until the filter clears.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L796)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1447)
 
 - GIF · [Letters in the index light up under the pointer](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-index.gif)
 - GIF · [Backspace restores the covers and alphabet index](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-clear.gif)
-- GIF · [The alphabet index on the right jumps to a letter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-letter.gif)
+- GIF · [Clicking O selects Orange and Enter opens the album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-letter.gif)
 
 ### B06
 
@@ -132,7 +132,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Do tiles return to their places if the user reverses midway? The :ui-scale command scales the entire interface.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2839) · [zoom](commands.md#zoom)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2840) · [zoom](commands.md#zoom)
 
 - GIF · [The grid adjusts its columns as covers resize](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-zoom.gif)
 - GIF · [The zoom reverses as the grid reaches two columns](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/zoom-reversal.gif)
@@ -168,11 +168,11 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Event** The user selects a neighboring cover in the same row.
 
-**Response** The panel color changes as the pointer moves. Reversing starts from the visible color. A delay remains inside groups.
+**Response** The panel takes the new album's color as the pointer moves. Reversing starts from the visible color.
 
 **Check** Height and contents follow the album. Hidden rows ignore clicks. Clicking again closes the panel.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3453) · [close](commands.md#close) · [open](commands.md#open)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3454) · [close](commands.md#close) · [open](commands.md#open)
 
 - GIF · [The album panel switches covers in the same row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-other.gif)
 - GIF · [A click switches albums and another switches back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums.gif)
@@ -309,11 +309,11 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Event** The user selects an artist, year or genre in the panel.
 
-**Response** The player opens the corresponding library group.
+**Response** The player opens the artist, year or genre. If the artist has no albums of their own, the player filters by their full name.
 
-**Check** A guest artist opens an artist: filter. Either gb or Esc returns to the previous view.
+**Check** Use `gb` to return to the original album and cursor position.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2947) · [activate](commands.md#activate) · [back](commands.md#back)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L306) · [activate](commands.md#activate) · [back](commands.md#back)
 
 - GIF · [The artist link opens the artist view and Back restores the album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-link.gif)
 - GIF · [The collapsed genre list responds to hover and click](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-meta.gif)
@@ -330,9 +330,11 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Response** The player finds that recording's album, artist, year or genre.
 
-**Check** The gb shortcut returns to the original position.
+**Check** Press `gcr` on a guest credited only on tracks. Open the match, then press `gb` to return to the original track.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1955) · [goto-cursor](commands.md#goto-cursor)
+
+- GIF · [The gcr shortcut filters by a guest artist, Enter shows the match and gb restores the original selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-guest.gif)
 
 ### B19
 
@@ -378,9 +380,9 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Response** Unmatched covers slide behind the side panes. The index disappears and the remaining tiles shift.
 
-**Check** If nothing matches, the user shortens the query. The magnifying glass opens a separate search.
+**Check** A rescan or a change of view keeps the latest query. Shorten it if nothing matches. The magnifying glass opens a separate search.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3246) · [filter](commands.md#filter) · [Route 02](routes.md#route-02)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/search.rs#L552) · [filter](commands.md#filter) · [Route 02](routes.md#route-02)
 
 - GIF · [The cover outline pulses when Enter confirms the filter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-filter.gif)
 - GIF · [The open album disappears when the filter excludes it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-exclude.gif)
@@ -438,7 +440,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** The :filter-order command switches orders. The player remembers the choice.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L305) · [filter-order](commands.md#filter-order)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/filter.rs#L308) · [filter-order](commands.md#filter-order)
 
 ### B25
 
@@ -450,13 +452,14 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Event** The user expands a matching album.
 
-**Response** The reason appears below the title and the player highlights matching tracks.
+**Response** The player highlights matching tracks. A guest artist filter marks only tracks with that credit, even when the album's main artist differs.
 
 **Check** For lyrics matches, Cmd+Enter on Mac or Alt+Enter on PC starts at the matching line.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L458) · [play-from-line](commands.md#play-from-line)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/convert.rs#L467) · [play-from-line](commands.md#play-from-line)
 
 - GIF · [Enter opens the track list for a filtered album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-result.gif)
+- GIF · [The gcr shortcut filters by a guest artist, Enter shows the match and gb restores the original selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-guest.gif)
 
 ### B26
 

@@ -525,6 +525,25 @@ impl Query {
     }
 }
 
+/// Returns the decoded value and the byte count up to and including the closing quote, if present.
+fn quoted_value(input: &str) -> (String, usize) {
+    let mut chars = input.char_indices().peekable();
+    let mut value = String::new();
+    while let Some((at, ch)) = chars.next() {
+        if ch == '"' {
+            return (value, at + 1);
+        }
+        if ch == '\\'
+            && let Some((_, escaped)) = chars.next_if(|&(_, c)| matches!(c, '\\' | '"'))
+        {
+            value.push(escaped);
+        } else {
+            value.push(ch);
+        }
+    }
+    (value, input.len())
+}
+
 /// Separates filters from free text, and finds the filters that have no value yet.
 fn split(raw: &str) -> (String, Vec<Filter>, Vec<FilterField>) {
     let mut text = String::new();
@@ -543,15 +562,14 @@ fn split(raw: &str) -> (String, Vec<Filter>, Vec<FilterField>) {
         if let Some((name, value)) = token.split_once(':')
             && let Some(field) = FilterField::parse(name)
         {
-            let value = match value.strip_prefix('"') {
-                // A quoted value runs to the closing quote, or to the end while it is typed.
-                Some(_) => {
-                    let quoted = &rest[name.len() + 2..];
-                    let close = quoted.find('"');
-                    consumed = name.len() + 2 + close.map_or(quoted.len(), |at| at + 1);
-                    &quoted[..close.unwrap_or(quoted.len())]
-                }
-                None => value,
+            let quoted;
+            let value = if value.starts_with('"') {
+                let start = name.len() + 2;
+                quoted = quoted_value(&rest[start..]);
+                consumed = start + quoted.1;
+                quoted.0.as_str()
+            } else {
+                value
             };
             if value.trim().is_empty() {
                 // A filter that is still being typed: neither a filter nor text yet.
@@ -730,6 +748,23 @@ mod tests {
         );
         assert_eq!(query.prepared.artist[0].main.len(), 2);
         assert!(!query.is_empty() && query.has_text());
+    }
+
+    #[test]
+    fn quoted_filters_keep_escaped_quotes_and_backslashes() {
+        let query = Query::parse(r#"artist:"J \"Sky\" Jones" album:"A\\B\C" year:1997 song"#);
+        assert_eq!(query.text(), "song");
+        assert_eq!(
+            query.filters(),
+            [
+                Filter::Artist(r#"J "Sky" Jones"#.into()),
+                Filter::Album(r"A\B\C".into()),
+                Filter::Year { from: 1997, to: 1997 },
+            ]
+        );
+        let partial = Query::parse(r#"artist:"Sky \"North\" \"#);
+        assert_eq!(partial.filters(), [Filter::Artist(r#"Sky "North" \"#.into())]);
+        assert_eq!(partial.text(), "");
     }
 
     #[test]

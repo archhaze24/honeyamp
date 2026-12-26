@@ -1837,7 +1837,11 @@ impl AlbumGrid {
                 .open_panel()
                 .and_then(Panel::album_body)
                 .is_some_and(|body| !body.row_motion.done(now) && body.row_offset(body.cursor, now).abs() > 0.001);
+        // A long animated jump can move less than one screen per frame.
+        // Leave the ring on its destination instead of sweeping it across unrelated rows.
+        let long_jump = (self.model.scroll_offset() - scroll).abs() > height;
         if follows_row
+            || long_jump
             || delta.abs() > px(height)
             || clock.reduce_motion()
             || self.morph.is_some_and(|morph| !morph.moving(now))
