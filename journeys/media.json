@@ -1727,10 +1727,10 @@
     "size": [474, 550]
   },
   "window-about.gif": {
-    "caption": "The version card opens and the logo glows",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "4c59bc61a611072b48c28a547e0f3a4c4035f63e5d3e28dc5ca6052110e1b1df",
-    "size": [521, 448]
+    "caption": "About opens, expands to show Thanks and returns to the version card",
+    "revision": "d48e5f8d443ebcb129a9bd1fa4817f083e76430a",
+    "sha256": "870c5ff4e2968164053edf4d60a8b2990921514dac79c10ce4c0c84f1930d2ab",
+    "size": [740, 548]
   },
   "window-debug.gif": {
     "caption": "The diagnostics panel opens and updates",

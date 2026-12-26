@@ -11,11 +11,14 @@
 //!
 //! Both cards have the colours of the rest of the window: the ground of the command
 //! palette and the accent of the cover that plays (neutral for a colourless cover),
-//! following the tint as it changes. They fade and rise in over the window; one card
-//! gives way to the other in two halves, the old one fading out before the new one
-//! fades in, never both at once.
+//! following the tint as it changes. A single opaque frame fits both pages, so
+//! the window behind it never flashes through a turn.
 
-use std::sync::{Arc, LazyLock};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    sync::{Arc, LazyLock},
+};
 
 use gpui::{
     App, Context, FontWeight, Global, MouseButton, RenderImage, Rgba, ScrollHandle, SharedString, Window, div, img,
@@ -52,8 +55,7 @@ const RADIUS: f32 = 16.0;
 const BODY_HEIGHT: f32 = 400.0;
 /// How far below its place a card starts as it fades in.
 const RISE: f32 = 6.0;
-/// One card giving way to the other: the old one goes in the first half, the new one
-/// comes in the second.
+/// Keep a linear position for reversals. Ease layout and text separately.
 const PAGE_SWAP: Motion = Motion { seconds: 0.34, easing: Easing::Linear, moves: false };
 /// Allow for rounding at a fractional scale.
 fn row_visible(top: f32, bottom: f32, height: f32) -> bool {
@@ -67,6 +69,7 @@ const GITHUB: &str = "https://github.com/archhaze24/honeyamp";
 const LICENSE: &str = "https://github.com/archhaze24/honeyamp/blob/main/LICENSE";
 /// The links of the About card, in the order the keys walk them.
 const LINKS: [&str; 3] = ["card-github", "card-license", "card-thanks"];
+const THANKS_LINK: usize = LINKS.len() - 1;
 
 /// What inspired honeyamp: the name, what it is, its site.
 const INSPIRED: [(&str, &str, &str); 3] = [
@@ -238,8 +241,10 @@ enum Page {
 /// the link chosen on each and the list of the Thanks card with its smooth scroll.
 pub(super) struct AboutState {
     page: Page,
-    from: Page,
-    change: Tween,
+    /// About is at 0, Thanks at 1.
+    position: Tween,
+    /// Natural page heights at their own widths, including wrapped translations.
+    heights: [Rc<Cell<f32>>; 2],
     /// The link chosen on the About card (into [`LINKS`]); none until a key chooses one.
     link: Option<usize>,
     /// The row chosen on the Thanks card (into [`ThanksRow::all`]).
@@ -265,8 +270,8 @@ impl Default for AboutState {
     fn default() -> Self {
         Self {
             page: Page::About,
-            from: Page::About,
-            change: Tween::fixed(1.0),
+            position: Tween::fixed(0.0),
+            heights: Default::default(),
             link: None,
             row: None,
             row_children: Vec::new(),
@@ -355,22 +360,48 @@ impl AboutState {
     }
 
     fn turn_to(&mut self, page: Page, cx: &App) {
+        let clock = Clock::global(cx);
+        self.turn_at(page, clock, clock.now());
+    }
+
+    fn turn_at(&mut self, page: Page, clock: &Clock, now: Time) {
         if self.page == page {
             return;
         }
-        let clock = Clock::global(cx);
-        self.from = self.page;
+        let at = self.position.value(now);
+        let target = f32::from(page == Page::Thanks);
+        let seconds = (target - at).abs() * PAGE_SWAP.seconds;
+        self.position = clock.tween_at(now, at, target, Motion { seconds, ..PAGE_SWAP });
         self.page = page;
-        self.change = clock.tween(0.0, 1.0, PAGE_SWAP);
-        if page == Page::Thanks {
+        if page == Page::About {
+            self.link = Some(THANKS_LINK);
+        } else if at <= 0.5 {
+            // A reversal while Thanks is still visible keeps its cursor and scroll.
             self.row = None;
+            self.row_children.clear();
             self.row_fades.clear();
             self.glide = None;
             self.scroll.set_offset(point(px(0.0), px(0.0)));
-        } else {
-            // Back on the About card, Thanks stays chosen.
-            self.link = Some(2);
         }
+    }
+
+    fn visible_page(&self, now: Time) -> (Page, f32) {
+        let offset = self.position.value(now) * 2.0 - 1.0;
+        let page = if offset < 0.0 { Page::About } else { Page::Thanks };
+        (page, Easing::OutCubic.apply(offset.abs()))
+    }
+
+    fn accepts_links(&self, page: Page, now: Time) -> bool {
+        let (visible, opacity) = self.visible_page(now);
+        page == self.page && page == visible && opacity > 0.5
+    }
+
+    fn frame_amount(&self, now: Time, reduced: bool) -> f32 {
+        if reduced {
+            return f32::from(self.visible_page(now).0 == Page::Thanks);
+        }
+        // Make room for the Thanks header before it becomes readable.
+        Easing::InOutCubic.apply((self.position.value(now) / 0.72).min(1.0))
     }
 
     fn selected_row_visible(&self) -> bool {
@@ -458,7 +489,9 @@ impl MainWindow {
                         (Some(at), false) => (at + last) % LINKS.len(),
                     });
                 } else if plain(Key::Enter) {
-                    if let Some(link) = state.link {
+                    if let Some(link) = state.link
+                        && (link == THANKS_LINK || state.accepts_links(Page::About, Clock::global(cx).now()))
+                    {
                         self.open_about_link(link, window, cx);
                     }
                 } else {
@@ -480,7 +513,7 @@ impl MainWindow {
                 } else if plain(Key::Enter) {
                     // A wheel scroll can hide the chosen link. Reveal it before
                     // handing anything to the browser on a fresh press.
-                    if !state.selected_row_visible() {
+                    if !state.accepts_links(Page::Thanks, Clock::global(cx).now()) || !state.selected_row_visible() {
                         state.follow_row(cx);
                     } else if let Some(url) =
                         state.row.and_then(|row| ThanksRow::all().get(row).copied()).and_then(ThanksRow::url)
@@ -561,52 +594,88 @@ impl MainWindow {
                 self.about_state.glide = None;
             }
         }
-        // One card gives way to the other in two halves.
         let state = &mut self.about_state;
-        let change = state.change.value(now);
-        if !state.change.done(now) {
+        let (visible, presence) = state.visible_page(now);
+        let turning = !state.position.done(now);
+        if turning {
             honeyamp_ui::debug::animate(window, cx, "about page");
         }
-        let (page, presence) = if change < 0.5 {
-            (state.from, 1.0 - Easing::InOutCubic.apply(change * 2.0))
-        } else {
-            (state.page, Easing::InOutCubic.apply(change * 2.0 - 1.0))
-        };
-        let rise = if reduce { 0.0 } else { (1.0 - shown * presence) * RISE };
-        let (fades, count, selected) = match page {
-            Page::About => (&mut state.link_fades, LINKS.len(), state.link),
-            Page::Thanks => (&mut state.row_fades, ThanksRow::all().len(), state.row),
-        };
-        fades.resize(count, Tween::fixed(0.0));
-        let clock = Clock::global(cx);
-        for (index, fade) in fades.iter_mut().enumerate() {
-            let target = f32::from(selected == Some(index));
-            if fade.target() != target {
-                *fade = clock.tween_at(now, fade.value(now), target, Motion { seconds: 0.11, ..Motion::FADE });
-            }
+        let amount = state.frame_amount(now, reduce);
+        let available = (f32::from(window.viewport_size().width) - 20.0).max(3.0);
+        let height = f32::from(window.viewport_size().height);
+        let width = ABOUT_WIDTH.min(available) + amount * (THANKS_WIDTH.min(available) - ABOUT_WIDTH.min(available));
+        let [small, large] = state.heights.each_ref().map(|height| height.get());
+        let measured = turning && small > 0.0 && large > 0.0;
+        let mut frame_card = card_frame(width, &palette, ambience.glow(), 1.0 - 0.4 * amount)
+            .overflow_hidden()
+            .when(measured, |surface| surface.h(px(2.0 + small + amount * (large - small))));
+        let interactive = self.about && state.accepts_links(visible, now);
+        let rise = if reduce { 0.0 } else { (1.0 - shown) * RISE };
+        let other = if visible == Page::About { Page::Thanks } else { Page::About };
+        // Its old size may be stale after a resize or language change.
+        if !turning {
+            state.heights[other as usize].set(0.0);
         }
-        if fades.iter().any(|fade| !fade.done(now)) {
-            honeyamp_ui::debug::animate(window, cx, "about links");
-        }
-        let highlight = |index: usize| fades[index].value(now);
-        let entity = cx.entity();
-        let card = match page {
-            Page::About => about_card(image, highlight, ambience, &palette, &frame.display_font, entity),
-            Page::Thanks => {
-                let room = f32::from(window.viewport_size().height) - 2.0 * 24.0 - 120.0;
-                let (card, children) = thanks_card(
-                    image,
-                    (highlight, &state.scroll),
-                    room.clamp(160.0, BODY_HEIGHT),
-                    ambience,
-                    &palette,
-                    &frame.display_font,
-                    entity,
-                );
-                self.about_state.row_children = children;
-                card
+        // Lay out the destination under the visible page as soon as the turn starts.
+        // Never rewrap text to fit an intermediate width.
+        for page in [other, visible] {
+            if page != visible && (!turning || measured) {
+                continue;
             }
-        };
+            let (fades, count, selected) = match page {
+                Page::About => (&mut state.link_fades, LINKS.len(), state.link),
+                Page::Thanks => (&mut state.row_fades, ThanksRow::all().len(), state.row),
+            };
+            fades.resize(count, Tween::fixed(0.0));
+            let clock = Clock::global(cx);
+            for (index, fade) in fades.iter_mut().enumerate() {
+                let target = f32::from(selected == Some(index));
+                if fade.target() != target {
+                    *fade = clock.tween_at(now, fade.value(now), target, Motion { seconds: 0.11, ..Motion::FADE });
+                }
+            }
+            if fades.iter().any(|fade| !fade.done(now)) {
+                honeyamp_ui::debug::animate(window, cx, "about links");
+            }
+            let highlight = |index: usize| fades[index].value(now);
+            let entity = cx.entity();
+            let card = match page {
+                Page::About => {
+                    about_card(image.clone(), highlight, ambience, &palette, &frame.display_font, height, entity)
+                }
+                Page::Thanks => {
+                    let room = height - 2.0 * 24.0 - 120.0;
+                    let (card, children) = thanks_card(
+                        image.clone(),
+                        (highlight, &state.scroll),
+                        room.clamp(68.0, BODY_HEIGHT),
+                        ambience,
+                        &palette,
+                        &frame.display_font,
+                        entity,
+                    );
+                    state.row_children = children;
+                    card
+                }
+            };
+            let height = state.heights[page as usize].clone();
+            let natural = if page == Page::About { ABOUT_WIDTH } else { THANKS_WIDTH };
+            let content = card.flex_none().w(px(natural.min(available) - 2.0));
+            let layer = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .when(measured || page != visible, |layer| layer.absolute().inset_0())
+                .opacity(if page == visible { presence } else { 0.0 })
+                .on_children_prepainted(move |children, _, _| {
+                    if let Some(bounds) = children.first() {
+                        height.set(f32::from(bounds.size.height));
+                    }
+                })
+                .child(content);
+            frame_card = frame_card.child(layer);
+        }
         let closer = cx.entity();
         Some(
             div()
@@ -621,7 +690,12 @@ impl MainWindow {
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                     closer.update(cx, |this, cx| this.set_about(false, cx));
                 })
-                .child(card.mt(px(rise)).opacity(shown * presence)),
+                .child(
+                    frame_card
+                        .mt(px(rise))
+                        .opacity(shown)
+                        .when(!interactive, |card| card.child(div().absolute().inset_0().occlude())),
+                ),
         )
     }
 }
@@ -727,7 +801,7 @@ fn specks(dots: Vec<Dot>, light: Rgba, glow: Rgba) -> gpui::Canvas<()> {
 /// on the other.
 fn about_hero(image: Option<Arc<RenderImage>>, ambience: Ambience, palette: &Palette) -> gpui::Div {
     let height = ICON_SIZE + 2.0 * (FLIGHT_REACH.1 - ICON_SIZE / 2.0).max(8.0);
-    let (centre_x, centre_y) = ((ABOUT_WIDTH - 48.0) / 2.0, height / 2.0);
+    let centre_y = height / 2.0;
     let glow_side = ICON_SIZE * 0.9;
     let mut front = Vec::new();
     let mut back = Vec::new();
@@ -754,7 +828,8 @@ fn about_hero(image: Option<Arc<RenderImage>>, ambience: Ambience, palette: &Pal
         .child(
             icon_glow(glow_side, ambience.glow(), 1.0, palette)
                 .top(px(centre_y - glow_side / 2.0))
-                .left(px(centre_x - glow_side / 2.0)),
+                .left(gpui::relative(0.5))
+                .ml(px(-glow_side / 2.0)),
         )
         .child(specks(back, light, glow).absolute().inset_0())
         .child(app_icon(image, ICON_SIZE, 22.0, ambience.lift()))
@@ -803,17 +878,25 @@ fn about_card(
     ambience: Ambience,
     palette: &Palette,
     display: &SharedString,
+    height: f32,
     entity: gpui::Entity<MainWindow>,
 ) -> gpui::Div {
+    let short = height < 426.0;
     let hover = palette.white(0.06);
-    let links = div().mt(px(18.0)).flex().justify_center().gap(px(6.0)).children(LINKS.iter().enumerate().map(
-        |(index, label)| {
+    let links = div()
+        .mt(px(if short { 8.0 } else { 18.0 }))
+        .flex()
+        .flex_none()
+        .flex_wrap()
+        .justify_center()
+        .gap(px(6.0))
+        .children(LINKS.iter().enumerate().map(|(index, label)| {
             let entity = entity.clone();
             let button = chosen(
                 div()
                     .id(("about-link", index))
                     .h(px(28.0))
-                    .px(px(12.0))
+                    .px(px(if short { 7.0 } else { 10.0 }))
                     .flex()
                     .items_center()
                     .rounded(px(8.0))
@@ -824,6 +907,9 @@ fn about_card(
                     .text_color(honeyamp_ui::tint::mix(palette.text_2, palette.text, highlight(index)))
                     .on_click(move |_, window, cx| {
                         entity.update(cx, |this, cx| {
+                            if !this.about || !this.about_state.accepts_links(Page::About, Clock::global(cx).now()) {
+                                return;
+                            }
                             this.about_state.link = Some(index);
                             this.open_about_link(index, window, cx);
                         });
@@ -833,15 +919,24 @@ fn about_card(
             )
             .child(tr(label));
             honeyamp_ui::controls::HoverTint::new(button, palette.white(0.0), hover)
-        },
-    ));
-    card_frame(ABOUT_WIDTH, palette, ambience.glow(), 1.0)
+        }));
+    let icon = if short {
+        let side = 60.0;
+        div()
+            .relative()
+            .size(px(side))
+            .flex_none()
+            .child(icon_glow(side, ambience.glow(), 0.7, palette))
+            .child(app_icon(image, side, 12.0, ambience.lift()))
+    } else {
+        about_hero(image, ambience, palette)
+    };
+    let details = div()
+        .flex()
+        .flex_none()
+        .flex_col()
         .items_center()
-        .px(px(24.0))
-        .pt(px(20.0))
-        .pb(px(18.0))
-        .text_color(palette.text)
-        .child(about_hero(image, ambience, palette))
+        .child(icon)
         .child(
             div()
                 .mt(px(4.0))
@@ -885,7 +980,16 @@ fn about_card(
                 .line_height(px(17.0))
                 .text_color(palette.text_3)
                 .child(tr("card-about-albums")),
-        )
+        );
+    div()
+        .flex()
+        .flex_col()
+        .max_h(px((height - 22.0).max(64.0)))
+        .px(px(if short { 10.0 } else { 20.0 }))
+        .pt(px(if short { 8.0 } else { 20.0 }))
+        .pb(px(if short { 8.0 } else { 18.0 }))
+        .text_color(palette.text)
+        .child(div().id("about-details").min_h_0().overflow_y_scroll().child(details))
         .child(links)
 }
 
@@ -912,13 +1016,16 @@ fn thanks_card(
         let at = rows.iter().position(|row| *row == target);
         move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
             entity.update(cx, |this, cx| {
+                if !this.about || !this.about_state.accepts_links(Page::Thanks, Clock::global(cx).now()) {
+                    return;
+                }
                 this.about_state.row = at;
                 this.about_state.glide = None;
+                if let Some(url) = target.url() {
+                    cx.open_url(&url);
+                }
                 cx.notify();
             });
-            if let Some(url) = target.url() {
-                cx.open_url(&url);
-            }
         }
     };
     let heading = |text: &'static str| {
@@ -985,7 +1092,8 @@ fn thanks_card(
         chosen(
             div()
                 .id(id)
-                .h(px(32.0))
+                .min_h(px(32.0))
+                .py(px(6.0))
                 .px(px(8.0))
                 .flex()
                 .items_center()
@@ -1011,8 +1119,16 @@ fn thanks_card(
             row_frame(("inspired", index), target)
                 .child(div().flex_none().text_size(px(13.0)).text_color(palette.text).child(*name))
                 .child(div().flex_none().text_size(px(12.0)).text_color(palette.accent_soft).child("↗"))
-                .child(div().flex_1().min_w_0())
-                .child(div().flex_none().text_size(px(11.5)).text_color(palette.text_3).child(tr(what))),
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_right()
+                        .text_size(px(11.5))
+                        .line_height(px(16.0))
+                        .text_color(palette.text_3)
+                        .child(tr(what)),
+                ),
             target,
         ));
     }
@@ -1100,6 +1216,8 @@ fn thanks_card(
         .child(app_icon(image, SMALL_ICON, 8.0, ambience.lift()).absolute().top_0().left_0());
     let header = div().flex().items_center().gap(px(12.0)).px(px(8.0)).child(small_icon).child(
         div()
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
             .child(
@@ -1114,7 +1232,9 @@ fn thanks_card(
                 div().text_size(px(12.0)).line_height(px(16.0)).text_color(palette.text_3).child(tr("card-credits")),
             ),
     );
-    let card = card_frame(THANKS_WIDTH, palette, ambience.glow(), 0.6)
+    let card = div()
+        .flex()
+        .flex_col()
         .px(px(14.0))
         .pt(px(18.0))
         .pb(px(10.0))
@@ -1128,6 +1248,58 @@ fn thanks_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reversing_a_page_turn_keeps_the_visible_card_and_disables_outgoing_links() {
+        let mut clock = Clock::new();
+        for reduced in [false, true] {
+            clock.set_reduce_motion(reduced);
+            let mut state = AboutState::default();
+            state.turn_at(Page::Thanks, &clock, Time(0.0));
+            let early = Time(0.08);
+            let about = state.visible_page(early);
+            assert_eq!(about.0, Page::About);
+            assert!(about.1 > 0.0 && about.1 < 1.0);
+            assert!(!state.accepts_links(Page::About, early));
+            state.turn_at(Page::About, &clock, early);
+            assert_eq!(state.visible_page(early), about);
+            assert!(state.accepts_links(Page::About, early));
+            assert_eq!(state.visible_page(Time(0.17)), (Page::About, 1.0));
+
+            state.turn_at(Page::Thanks, &clock, Time(1.0));
+            let late = Time(1.25);
+            let thanks = state.visible_page(late);
+            assert_eq!(thanks.0, Page::Thanks);
+            assert!(thanks.1 > 0.0 && thanks.1 < 1.0);
+            state.row = Some(3);
+            state.turn_at(Page::About, &clock, late);
+            assert_eq!(state.visible_page(late), thanks);
+            assert!(!state.accepts_links(Page::Thanks, late));
+            assert!(!state.accepts_links(Page::About, late));
+            state.turn_at(Page::Thanks, &clock, Time(1.27));
+            assert_eq!(state.row, Some(3));
+            assert_eq!(state.visible_page(Time(1.4)), (Page::Thanks, 1.0));
+        }
+    }
+
+    #[test]
+    fn page_turns_can_reverse_at_any_frame() {
+        let clock = Clock::new();
+        for ms in 0..=340 {
+            let at = Time(ms as f64 / 1000.0);
+            let mut state = AboutState::default();
+            state.turn_at(Page::Thanks, &clock, Time(0.0));
+            let amount = state.frame_amount(at, false);
+            let page = state.visible_page(at);
+            assert!(matches!(state.frame_amount(at, true), 0.0 | 1.0));
+            assert!(!state.accepts_links(Page::About, at));
+            state.turn_at(Page::About, &clock, at);
+            assert_eq!(state.visible_page(at), page);
+            assert_eq!(state.frame_amount(at, false), amount);
+            assert!(!state.accepts_links(Page::Thanks, at));
+            assert_eq!(state.frame_amount(Time(0.8), false), 0.0);
+        }
+    }
 
     #[test]
     fn only_a_visible_link_can_open() {

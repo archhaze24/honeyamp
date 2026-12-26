@@ -194,19 +194,19 @@ Panels, focus, shortcuts, window size and background playback.
 
 **About the player**
 
-`:about · Esc`
+`:about · Enter · h · Enter · Esc`
 
-**Start** ⋯ menu or command palette.
+**Start** Main window.
 
-**Event** The user opens About from the window menu or enters `:about`.
+**Event** Choose About in the ⋯ menu or type `:about` and press Enter. Press `h` then Enter for Thanks.
 
-**Response** A version card appears with a glowing logo.
+**Response** The card expands to show the credits. Use the arrow keys to select a link and Enter to open it.
 
-**Check** Esc returns to the window.
+**Check** Esc returns to About with Thanks selected. Press Esc again to close.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [about](commands.md#about)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/about.rs#L543) · [about](commands.md#about)
 
-- GIF · [The version card opens and the logo glows](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-about.gif)
+- GIF · [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d48e5f8d443ebcb129a9bd1fa4817f083e76430a/clips/window-about.gif)
 
 ### W12
 

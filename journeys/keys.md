@@ -217,7 +217,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Shift+F10 → j k → Enter`   [W08 · Context menu](window.md#w08)
 - `g · ,`   [W09 · Shortcut hints](window.md#w09)
 - `5j`   [W10 · Command count](window.md#w10)
-- `:about · Esc`   [W11 · About the player](window.md#w11)
+- `:about · Enter · h · Enter · Esc`   [W11 · About the player](window.md#w11)
 - `,D · :debug`   [W12 · Diagnostics](window.md#w12)
 - `Ctrl+⌘+F / F11`   [W14 · Full screen](window.md#w14)
 - `⌘+M · ⌘+H`   [W15 · Hide on macOS](window.md#w15)

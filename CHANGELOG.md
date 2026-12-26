@@ -110,6 +110,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Switching between About and Thanks no longer flashes the library behind the card. Links stay visible in short windows.
 - A seek at the end of one track no longer skips the start of the next, even with two copies of the same song in the queue.
 - Stop resets the track to the beginning even if you quit and reopen honeyamp.
 - Undo keeps your new position if you seek after editing the queue while a restored track is paused.

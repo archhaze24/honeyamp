@@ -224,7 +224,7 @@ The clips use sample data. Service demos can use a test provider. The examples m
 - [The layout switches modes as the window width changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-resize.gif) · [W04 · Panels in narrow windows](window.md#w04) · [W05 · Switch layouts](window.md#w05)
 - [The Orbit demo service returns to Home when the window reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif) · [W23 · Return from the background](window.md#w23) · [Y53 · Restore Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y53)
 - [Esc cancels a seek in the mini player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/tray-cancel.gif) · [W17 · Mini player](window.md#w17)
-- [The version card opens and the logo glows](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-about.gif) · [W11 · About the player](window.md#w11)
+- [About opens, expands to show Thanks and returns to the version card](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d48e5f8d443ebcb129a9bd1fa4817f083e76430a/clips/window-about.gif) · [W11 · About the player](window.md#w11)
 - [The diagnostics panel opens and updates](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-debug.gif) · [W12 · Diagnostics](window.md#w12)
 - [The layout changes as the window widens and narrows](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-expand.gif) · [W05 · Switch layouts](window.md#w05)
 - [Tab moves focus between panels and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-focus.gif) · [W01 · Cycle focus](window.md#w01) · [W02 · Move focus by direction](window.md#w02)
@@ -237,7 +237,7 @@ The clips use sample data. Service demos can use a test provider. The examples m
 - [Tab and Shift+Tab move between the grid, queue and lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif) · [W01 · Cycle focus](window.md#w01) · [W02 · Move focus by direction](window.md#w02)
 - [The mini player opens for seeking on the waveform](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray-seek.gif) · [R07 · Seek with the pointer](playback.md#r07) · [W17 · Mini player](window.md#w17)
 - [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif) · [R03 · Change tracks](playback.md#r03) · [W17 · Mini player](window.md#w17)
-- No clip · Open About and switch to Thanks and back during playback. The logo should appear without a flash. Its glow stays wide through sustained loud music and fades gradually as the volume falls. Reduced motion keeps the card still. · [W11 · About the player](window.md#w11)
+- No clip · As Thanks opens, press Esc and immediately press Enter. Thanks opens again without launching a browser or flashing the library. Turn on Reduce motion in Settings and repeat. The frame changes size in one step and the glow stays still. · [W11 · About the player](window.md#w11)
 
 ## Settings
 
