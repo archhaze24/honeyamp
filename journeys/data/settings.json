@@ -207,7 +207,7 @@
       "check": "Arrow keys, `hjkl`, Tab and Shift+Tab cycle through options. Enter or a click saves the choice. Esc or a click outside cancels.",
       "keys": "Enter · → · l",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L919",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L936",
       "clips": [
         "settings-choice.gif"
       ]
@@ -223,7 +223,7 @@
       "check": "Scroll the editor off screen and type. The field returns with your draft. Esc cancels.",
       "keys": "Enter · → · l",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L706",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L713",
       "clips": [
         "replay-settings-selection-after.gif",
         "settings-number.gif",
@@ -241,7 +241,7 @@
       "check": "Invalid input keeps the draft open. Editing brings it into view and clears the error.",
       "keys": "Enter · Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1415",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1417",
       "clips": [
         "settings-number.gif"
       ]
@@ -263,7 +263,7 @@
       "check": "The comma shortcut also closes nested dialogs. Esc closes one level at a time.",
       "keys": "Esc · ⌘/Ctrl+,",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1342",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L1359",
       "see": [
         "window"
       ],
@@ -351,7 +351,7 @@
       "check": "Cancel while the dialog is opening. Reopen it and check the folder list.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#library",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L706",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L713",
       "clips": [
         "settings-folders.gif"
       ]
@@ -867,7 +867,7 @@
       "check": "Scroll past the selected button. The first Enter reveals it. The next clears audio only. There is no undo.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L477"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L481"
     },
     {
       "id": "S53",
@@ -979,7 +979,7 @@
       "check": "Esc or Cancel closes the draft.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L706",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L713",
       "clips": [
         "settings-link.gif"
       ]

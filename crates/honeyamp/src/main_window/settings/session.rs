@@ -145,7 +145,7 @@ impl MainWindow {
             self.open_settings(window, cx);
         }
         let Some(view) = self.settings.as_mut() else { return false };
-        if (!close_settings && view.working)
+        if (!close_settings && view.working.is_some())
             || view.closing.is_some()
             || view.dialog.is_some()
             || view.menu.is_some()

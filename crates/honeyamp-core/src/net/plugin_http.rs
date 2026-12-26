@@ -9,13 +9,15 @@ use std::time::Duration;
 
 use super::HttpResponse;
 
+use honeyamp_plugins::{catalog::Release, package::MAX_PACKAGE};
 use ureq::config::Config;
-use ureq::http::Uri;
+use ureq::http::{Response, Uri};
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
 const INVALID_URL: &str = "expected an HTTPS URL with a public DNS name on port 443";
 const DENIED: &str = "network access denied";
+const PACKAGE_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// A profile can pin one plugin's approved HTTPS host to one private DNS answer.
 #[derive(Clone, PartialEq, Eq, serde::Deserialize)]
@@ -183,6 +185,52 @@ impl Resolver for PluginResolver {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PackageFetchError {
+    Denied,
+    Retrieval,
+    Size,
+}
+
+/// Fetch the exact URL and byte count from a signed catalog entry. The caller
+/// still needs to verify the digest, manifest and current trust in the release.
+///
+/// # Errors
+/// Distinguishes loss of network consent, a failed request and a size mismatch.
+pub fn fetch_package(release: &Release, allowed: impl Fn() -> bool) -> Result<Vec<u8>, PackageFetchError> {
+    let size = usize::try_from(release.size).map_err(|_| PackageFetchError::Size)?;
+    if !(1..=MAX_PACKAGE).contains(&size) {
+        return Err(PackageFetchError::Size);
+    }
+    let (uri, _) = target(&release.url).map_err(|_| PackageFetchError::Retrieval)?;
+    let agent = package_agent();
+    if !allowed() {
+        return Err(PackageFetchError::Denied);
+    }
+    package_response(agent.get(uri).call(), size, allowed)
+}
+
+fn package_response(
+    response: Result<Response<ureq::Body>, ureq::Error>,
+    size: usize,
+    allowed: impl Fn() -> bool,
+) -> Result<Vec<u8>, PackageFetchError> {
+    if !allowed() {
+        return Err(PackageFetchError::Denied);
+    }
+    let response = response.map_err(|_| PackageFetchError::Retrieval)?;
+    if response.status() != 200 {
+        return Err(PackageFetchError::Retrieval);
+    }
+    let reader = response.into_body().into_reader().take(size as u64 + 1);
+    let bytes = read_bounded(reader, size, &allowed)
+        .map_err(|error| if allowed() { error } else { PackageFetchError::Denied })?;
+    if bytes.len() != size {
+        return Err(PackageFetchError::Size);
+    }
+    Ok(bytes)
+}
+
 /// Fetches one resource on the exact approved host without following redirects.
 ///
 /// # Errors
@@ -310,10 +358,24 @@ pub(super) fn agent(timeout: std::time::Duration) -> ureq::Agent {
 }
 
 pub(super) fn agent_for(timeout: Duration, server: Option<&PrivateServer>) -> ureq::Agent {
+    configured_agent(timeout.min(super::REQUEST_TIMEOUT), None, server)
+}
+
+fn package_agent() -> ureq::Agent {
+    // Allow time to transfer a large package, while still bounding each stalled read.
+    configured_agent(PACKAGE_TIMEOUT, Some(super::REQUEST_TIMEOUT), None)
+}
+
+fn configured_agent(timeout: Duration, phase: Option<Duration>, server: Option<&PrivateServer>) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         .tls_config(super::tls_config())
         .user_agent(super::USER_AGENT)
-        .timeout_global(Some(timeout.min(super::REQUEST_TIMEOUT)))
+        .timeout_global(Some(timeout))
+        .timeout_resolve(phase)
+        .timeout_connect(phase)
+        .timeout_send_request(phase)
+        .timeout_recv_response(phase)
+        .timeout_per_read(phase)
         .proxy(None)
         .https_only(true)
         .max_redirects(0)
@@ -323,23 +385,34 @@ pub(super) fn agent_for(timeout: Duration, server: Option<&PrivateServer>) -> ur
     ureq::Agent::with_parts(config, DefaultConnector::default(), PluginResolver(server.cloned()))
 }
 
-pub(super) fn read_body(
+pub(super) fn read_body(reader: impl Read, max_bytes: usize, allowed: impl Fn() -> bool) -> Result<Vec<u8>, String> {
+    read_bounded(reader, max_bytes, allowed).map_err(|error| {
+        match error {
+            PackageFetchError::Denied => DENIED,
+            PackageFetchError::Retrieval => "failed to read HTTPS response",
+            PackageFetchError::Size => "HTTPS response too large",
+        }
+        .into()
+    })
+}
+
+fn read_bounded(
     mut reader: impl Read,
     max_bytes: usize,
     allowed: impl Fn() -> bool,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, PackageFetchError> {
     let mut body = Vec::new();
     let mut buffer = [0; 8192];
     loop {
         if !allowed() {
-            return Err(DENIED.into());
+            return Err(PackageFetchError::Denied);
         }
-        let count = reader.read(&mut buffer).map_err(|_| "failed to read HTTPS response")?;
+        let count = reader.read(&mut buffer).map_err(|_| PackageFetchError::Retrieval)?;
         if count == 0 {
-            return if allowed() { Ok(body) } else { Err(DENIED.into()) };
+            return if allowed() { Ok(body) } else { Err(PackageFetchError::Denied) };
         }
         if count > max_bytes - body.len() {
-            return Err("HTTPS response too large".into());
+            return Err(PackageFetchError::Size);
         }
         body.extend_from_slice(&buffer[..count]);
     }
@@ -421,6 +494,85 @@ address = "{address}"
         assert!(fetch(url, "example.org", 1, || panic!("wrong host")).is_err());
         assert_eq!(fetch(url, "api.example.org", 1, || false).unwrap_err(), DENIED);
         assert_eq!(fetch_status_for(url, "api.example.org", 1, Duration::ZERO, || true).unwrap_err(), DENIED);
+    }
+
+    #[test]
+    fn only_package_transfers_get_a_longer_deadline() {
+        let package = package_agent();
+        let config = package.config();
+        let limits = config.timeouts();
+        let normal = crate::net::REQUEST_TIMEOUT;
+        assert_eq!(limits.global, Some(Duration::from_secs(120)));
+        assert_eq!(limits.resolve, Some(normal));
+        assert_eq!(limits.connect, Some(normal));
+        assert_eq!(limits.send_request, Some(normal));
+        assert_eq!(limits.recv_response, Some(normal));
+        assert_eq!(config.timeout_per_read(), Some(normal));
+        assert_eq!(limits.recv_body, None);
+        assert!(config.https_only() && config.proxy().is_none());
+        assert_eq!(config.max_redirects(), 0);
+        assert_eq!(agent(PACKAGE_TIMEOUT).config().timeouts().global, Some(normal));
+        let short = Duration::from_secs(2);
+        assert_eq!(agent_for(short, None).config().timeouts().global, Some(short));
+    }
+
+    #[test]
+    fn package_preflight_checks_the_signed_url_size_and_consent() {
+        let mut release = Release {
+            id: "example.cloud".into(),
+            version: "1.0.0".parse().unwrap(),
+            url: "https://example.org/cloud.hamp".into(),
+            size: 3,
+            sha256: [0; 32],
+        };
+        assert_eq!(fetch_package(&release, || false), Err(PackageFetchError::Denied));
+        for size in [0, MAX_PACKAGE as u64 + 1, u64::MAX] {
+            release.size = size;
+            assert_eq!(fetch_package(&release, || panic!()), Err(PackageFetchError::Size));
+        }
+        release.size = 3;
+        release.url = "https://127.0.0.1/cloud.hamp".into();
+        assert_eq!(fetch_package(&release, || panic!()), Err(PackageFetchError::Retrieval));
+    }
+
+    fn package_reply(status: u16, reader: impl Read + Send + Sync + 'static) -> Response<ureq::Body> {
+        Response::builder().status(status).body(ureq::Body::builder().reader(reader)).unwrap()
+    }
+
+    #[test]
+    fn packages_require_the_exact_byte_count_even_without_content_length() {
+        let reply = |bytes: &'static [u8]| package_response(Ok(package_reply(200, bytes)), 3, || true);
+        assert_eq!(reply(b"abc").unwrap(), b"abc");
+        assert_eq!(reply(b"ab"), Err(PackageFetchError::Size));
+        assert_eq!(reply(b"abcd"), Err(PackageFetchError::Size));
+        let body = || Ok(package_reply(200, std::io::repeat(1).take(8193)));
+        assert_eq!(package_response(body(), 8193, || true).unwrap().len(), 8193);
+        assert_eq!(package_response(body(), 8192, || true), Err(PackageFetchError::Size));
+        for status in [206, 302, 404, 503] {
+            let result = package_response(Ok(package_reply(status, b"private".as_slice())), 3, || true);
+            assert_eq!(result, Err(PackageFetchError::Retrieval));
+        }
+    }
+
+    #[test]
+    fn a_stalled_package_is_a_retrieval_error_unless_consent_was_revoked() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        struct Stalled(Arc<AtomicBool>);
+        impl Read for Stalled {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                self.0.store(false, Ordering::Relaxed);
+                Err(std::io::ErrorKind::TimedOut.into())
+            }
+        }
+        let granted = Arc::new(AtomicBool::new(true));
+        let stalled = || Ok(package_reply(200, b"abc".as_slice().chain(Stalled(granted.clone()))));
+        let denied = package_response(stalled(), 3, || granted.load(Ordering::Relaxed));
+        assert_eq!(denied, Err(PackageFetchError::Denied));
+        assert_eq!(package_response(stalled(), 3, || true), Err(PackageFetchError::Retrieval));
+        assert_eq!(package_response(Err(ureq::Error::HostNotFound), 3, || true), Err(PackageFetchError::Retrieval));
+        assert_eq!(package_response(Err(ureq::Error::HostNotFound), 3, || false), Err(PackageFetchError::Denied));
     }
 
     #[test]

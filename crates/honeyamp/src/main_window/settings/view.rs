@@ -507,8 +507,17 @@ impl View<'_> {
         .map(str::to_owned)
     }
 
-    fn plugin_action(&self, action: &'static str) -> Div {
-        let busy = self.effects.value("plugin-busy", self.state.working);
+    fn plugin_action(&self, item: Item, action: &'static str) -> Div {
+        let active = self.state.show_busy()
+            && match (&self.state.downloading, item) {
+                (Some(pending), Item::Release(i, j)) => {
+                    let source = &self.state.rows.sources[i];
+                    pending.matches(source, &source.releases[j])
+                }
+                (Some(_), _) => false,
+                (None, _) => true,
+            };
+        let busy = self.effects.value(format!("plugin-busy-{item:?}"), active);
         let action = tr(action);
         let working = tr("plugins-busy");
         // Reserve both widths so the focus ring and the adjacent title stay put.
@@ -536,7 +545,13 @@ impl View<'_> {
                         (
                             format!("{name} · {}", release.version),
                             format!("{} · {domain}", release.id),
-                            if is_update { "plugins-update" } else { "plugins-source-package" },
+                            if is_update {
+                                "plugins-update"
+                            } else if state.prepared.as_ref().is_some_and(|p| p.available(source, release)) {
+                                "plugins-source-review"
+                            } else {
+                                "plugins-source-package"
+                            },
                         )
                     } else {
                         let label = if source.expires <= super::catalog::now() {
@@ -574,7 +589,9 @@ impl View<'_> {
                                     .child(bold().truncate().child(name))
                                     .child(small().truncate().child(details)),
                             )
-                            .child(small().text_color(self.palette.accent_soft).child(self.plugin_action(action))),
+                            .child(
+                                small().text_color(self.palette.accent_soft).child(self.plugin_action(item, action)),
+                            ),
                     );
                 }
                 Item::AddPlugin => "plugins-add",
@@ -629,7 +646,7 @@ impl View<'_> {
             };
             let button = self.button("settings-action", index, Event::Activate(index), focused);
             let button = match item {
-                Item::Official | Item::AddPlugin => button.child(self.plugin_action(label)),
+                Item::Official | Item::AddPlugin => button.child(self.plugin_action(item, label)),
                 _ => button.child(tr(label)),
             };
             return row().py(px(12.0)).when(item == Item::ResetAll, |line| line.justify_end()).child(button);
@@ -1162,7 +1179,7 @@ impl View<'_> {
                         input,
                     )));
                 }
-                if state.working { "plugins-busy" } else { "plugins-login" }
+                if state.show_busy() { "plugins-busy" } else { "plugins-login" }
             }
             Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => {
                 let client = matches!(dialog.prompt, Prompt::Client { .. });
@@ -1250,7 +1267,7 @@ impl View<'_> {
                 && review.web_button()
             {
                 let label = match state.web_sessions.get(&review.manifest.id) {
-                    _ if state.working => "plugins-busy",
+                    _ if state.show_busy() => "plugins-busy",
                     Some(Ok(true)) => "plugins-logout",
                     Some(Ok(false)) => "plugins-login",
                     Some(Err(_)) => "playlist-retry",

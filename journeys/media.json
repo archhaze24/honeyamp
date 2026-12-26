@@ -750,7 +750,7 @@
     "size": [980, 620]
   },
   "interrupt-package.gif": {
-    "caption": "Esc returns from the selected package's file check",
+    "caption": "Esc closes the local package review without installing the plugin",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "cd14059812cec2e9fbc25392a5aaa54d5c90a00b110a65dd9eb0e4d31e858104",
     "size": [724, 620]

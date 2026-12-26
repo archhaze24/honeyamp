@@ -120,7 +120,8 @@ pub(in crate::main_window) struct Review {
 }
 
 impl Review {
-    pub(super) fn install(package: Package, installed: &[Installed]) -> Self {
+    pub(super) fn install(package: impl Into<Arc<Package>>, installed: &[Installed]) -> Self {
+        let package = package.into();
         let manifest = package.manifest().clone();
         let update = installed.iter().any(|entry| entry.manifest.id == manifest.id);
         Self {
@@ -128,7 +129,7 @@ impl Review {
             digest: package.digest(),
             source: "local".into(),
             release: None,
-            operation: Operation::Install(Arc::new(package)),
+            operation: Operation::Install(package),
             enable_after_install: !update,
             update,
             affected: Vec::new(),
@@ -439,8 +440,28 @@ impl Settings {
         .detach();
     }
 
+    // Short registry reads and cached reviews should not flash a busy label.
+    pub(super) fn plugin_job_started(&mut self, cx: &mut Context<MainWindow>) {
+        let at = Instant::now() + Duration::from_millis(120);
+        self.working = Some(at);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(at.saturating_duration_since(Instant::now())).await;
+            this.update(cx, |this, cx| {
+                if this.settings.as_ref().is_some_and(|s| s.working == Some(at)) {
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(super) fn show_busy(&self) -> bool {
+        self.working.is_some_and(|at| Instant::now() >= at)
+    }
+
     pub(super) fn plugin_job_finished(&mut self) {
-        self.working = false;
+        self.working = None;
         if self.error.as_deref() == Some(tr("plugins-busy")) {
             self.error = None;
         }
@@ -476,8 +497,8 @@ impl MainWindow {
     ) {
         // A read after a catalog update also synchronizes global grants without a live view.
         let (handle, owns_busy) = match self.settings.as_mut() {
-            Some(view) if !view.working && view.closing.is_none() => {
-                view.working = true;
+            Some(view) if view.working.is_none() && view.closing.is_none() => {
+                view.plugin_job_started(cx);
                 (Some(view.handle.clone()), true)
             }
             view if action.is_none() && setting.is_none() && route.is_none() => {
@@ -684,7 +705,7 @@ impl MainWindow {
         if self
             .settings
             .as_ref()
-            .is_some_and(|v| v.working || v.dialog.is_some() || v.menu.is_some() || v.closing.is_some())
+            .is_some_and(|v| v.working.is_some() || v.dialog.is_some() || v.menu.is_some() || v.closing.is_some())
         {
             return false;
         }

@@ -76,7 +76,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - See a plugin’s author in Settings and during installation. Select the name to open the author’s profile when a link is available.
 - Plugins can add their own [settings](docs/plugins.md#plugin-settings) to the sidebar. Search for them or reset changes under Settings → Modified.
 - Connect the [official plugin catalog](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog) from Settings → Plugins.
-- Install plugins from local files or [signed catalogs](docs/plugins.md#connect-a-plugin-catalog). Check for updates in Settings.
+- Install plugins from local files or [signed catalogs](docs/plugins.md#connect-a-plugin-catalog). After canceling, choose **Review package** to reopen a download that Settings still has in memory.
 - If a plugin targets a different system or processor, honeyamp shows the build you need. Look for that label in the plugin author's downloads, for example `Windows x64`.
 - In Settings → Plugins → Installed, each plugin shows its current status. Click a plugin or press Enter to review permissions, enable, disable or uninstall it. After an update you can also restore the previous version. Press Esc to go back without confirming a change.
 

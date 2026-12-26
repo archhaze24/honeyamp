@@ -916,17 +916,27 @@ In **Plugins**, click a tab or press `[` and `]` to switch tabs.
 
 Turn on network access in Settings → Network. Choose **Plugins → Catalog → Connect official catalog** to browse
 [the honeyamp catalog](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog).
-The player verifies it with the built-in public key.
+The player checks the signature with a built-in key. It confirms who published the catalog.
+Review each plugin’s access before you install it.
 
-For another catalog, ask its publisher for the direct HTTPS URL and Ed25519 public key (64 hex digits).
+For another catalog, ask its publisher for the public HTTPS address ending in `.json` and the Ed25519 public key (64 hex digits).
 Compare the key with a copy from a separate channel you trust. If they match, enter both values
 under **Plugins → Sources → Add source…** and choose **Trust and connect**.
 
 Under **Sources**, use **Check for updates** beside a source to refresh its list.
-**Catalog** shows new plugins and newer versions of installed plugins. From the sidebar,
-press `l` to enter the list, move with `j` and `k`, then press Enter to download and review a package.
-New plugins start enabled. To install one without granting access, clear **Allow and enable**.
-After five seconds, press `l` from Cancel and then Enter to **Install** or **Update**.
+**Catalog** shows new plugins and updates. Press `l` to enter the list, move with `j` and `k`,
+then press Enter to download the package and see its permissions.
+For a local `.hamp` file, choose **Installed → Install from file…**. This works offline.
+
+- Press Esc on the review screen to cancel. Reopening it resets the countdown and your choices.
+  For a new plugin, **Allow and enable** is checked again.
+- For a catalog download, keep Settings open and choose **Review package** or **Update** on the same entry.
+  The player verifies the package against the saved catalog without another download. Closing Settings, refreshing the catalog,
+  turning off network access or downloading another plugin clears the saved package.
+- To install a new plugin without enabling it, press Shift+Tab from **Cancel**, then Space to clear
+  **Allow and enable**. Press Tab to return to **Cancel**.
+- After five seconds the confirmation button becomes available. Press Tab from **Cancel**, then Enter to **Install** or **Update**.
+
 Compatible [catalog updates](#updating-a-plugin-with-a-saved-account) keep enabled plugins active by default.
 Rollbacks start disabled. To enable a disabled plugin, switch to **Installed** with `[`,
 select the plugin and press Enter. Choose **Enable**, review the permissions and confirm

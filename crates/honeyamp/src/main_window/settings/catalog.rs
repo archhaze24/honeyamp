@@ -1,10 +1,11 @@
 //! Signed plugin catalogs. Connecting to a source and approving a specific
 //! package are independent decisions. Network work never holds a DB transaction.
 
+use std::sync::{Arc, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{AppContext, Context};
-use honeyamp_core::net::plugin_http::{domain, fetch};
+use honeyamp_core::net::plugin_http::{PackageFetchError, domain, fetch, fetch_package};
 use honeyamp_i18n::tr;
 use honeyamp_plugins::{
     MAX_MESSAGE, Package,
@@ -23,7 +24,7 @@ pub(in crate::main_window) enum Job {
     Connect(String, [u8; 32]),
     Refresh(String, String),
     Remove(String),
-    Download(String, Release),
+    Download(Selection),
 }
 
 impl Job {
@@ -96,39 +97,131 @@ pub(super) fn available(source: &Source, installed: &[Installed]) -> Vec<usize> 
     latest.into_values().collect()
 }
 
-struct Download {
+#[derive(Clone, PartialEq, Eq)]
+pub(in crate::main_window) struct Selection {
     id: String,
+    revision: u64,
     release: Release,
-    package: Package,
+}
+
+impl Selection {
+    fn matches(&self, source: &Source, release: &Release) -> bool {
+        self.id == source.id && self.revision == source.revision && &self.release == release
+    }
+}
+
+// One package per open Settings window. Only the bytes and parsed manifest
+// survive Cancel. Approval, the countdown and account choices start afresh.
+pub(super) struct Prepared {
+    selection: Selection,
+    online: setup::Online,
+    package: Arc<Package>,
+}
+
+impl Prepared {
+    pub(super) fn available(&self, source: &Source, release: &Release) -> bool {
+        self.online.allowed() && self.selection.matches(source, release)
+    }
+
+    fn review(&self, installed: &[Installed], update: Option<AccountUpdate>) -> Review {
+        let mut review = Review::install(self.package.clone(), installed);
+        review.source.clone_from(&self.selection.id);
+        review.release = Some(self.selection.release.clone());
+        review.keep_account = update.as_ref().is_some_and(|grant| grant.keep_by_default());
+        review.account_update = update;
+        review
+    }
+}
+
+pub(super) struct Pending {
+    selection: Arc<Selection>,
+    generation: u64,
+}
+
+impl Pending {
+    pub(super) fn matches(&self, source: &Source, release: &Release) -> bool {
+        self.selection.matches(source, release)
+    }
+}
+
+impl super::Settings {
+    pub(super) fn download(&mut self, n: usize, j: usize) -> Option<super::Action> {
+        let source = self.rows.sources.get(n)?;
+        let release = source.releases.get(j)?;
+        if source.expires <= now() {
+            self.error = Some(tr("plugins-source-expired").into());
+            return None;
+        }
+        if self.working.is_some() {
+            if let Some(pending) = self.downloading.as_mut().filter(|p| p.matches(source, release)) {
+                // A second click or Enter on this package still wants the same review.
+                pending.generation = self.picker_generation;
+            } else {
+                self.error = Some(tr("plugins-busy").into());
+            }
+            return None;
+        }
+        let selection = Selection { id: source.id.clone(), revision: source.revision, release: release.clone() };
+        Some(super::Action::Catalog(Box::new(Job::Download(selection))))
+    }
+}
+
+struct Download {
+    prepared: Prepared,
     update: Option<AccountUpdate>,
 }
 
-fn run(job: Job, online: setup::Online) -> Result<Option<Download>, String> {
-    let failed = |_| tr("plugins-source-error").to_owned();
-    if let Job::Remove(id) = job {
-        registry()?.remove_source(&id).map_err(|e| e.to_string())?;
-        return Ok(None);
-    }
-    let allowed = || online.allowed();
-    if !allowed() {
-        return Err(tr("plugins-source-offline").to_owned());
-    }
-    if let Job::Download(id, release) = job {
-        let error = || tr("plugins-source-failed").to_owned();
-        let host = domain(&release.url).map_err(|_| error())?;
-        let data = fetch(&release.url, &host, release.size as usize, allowed).map_err(|_| error())?;
-        let package = Package::parse(data).map_err(|_| error())?;
+fn prepare(
+    selection: Selection,
+    online: &setup::Online,
+    cached: Option<Arc<Package>>,
+    window: Weak<Selection>,
+) -> Result<Download, String> {
+    let allowed = || online.allowed() && window.strong_count() > 0;
+    let check = || allowed().then_some(()).ok_or_else(|| tr("plugins-source-offline").to_owned());
+    check()?;
+    let release = &selection.release;
+    let package = if let Some(package) = cached {
+        package
+    } else {
+        let bytes = fetch_package(release, allowed).map_err(|error| {
+            tr(match error {
+                PackageFetchError::Denied => "plugins-source-offline",
+                PackageFetchError::Retrieval => "plugins-source-download-failed",
+                PackageFetchError::Size => "plugins-source-size",
+            })
+            .to_owned()
+        })?;
+        let invalid = || tr("plugins-source-failed").to_owned();
+        let package = Package::parse(bytes).map_err(|_| invalid())?;
         if package.digest() != release.sha256
             || package.bytes().len() as u64 != release.size
             || package.manifest().id != release.id
             || package.manifest().version != release.version
-            || !allowed()
         {
-            return Err(error());
+            return Err(invalid());
         }
         package.check_platform()?;
-        let update = registry()?.review_catalog_update(&package, &id, &release, now()).map_err(|e| e.to_string())?;
-        return Ok(Some(Download { id, release, package, update }));
+        Arc::new(package)
+    };
+    check()?;
+    // Check the current signed catalog, expiry and grants even on a cache hit.
+    let update = registry()?
+        .review_catalog_update(&package, &selection.id, release, now())
+        .map_err(|_| tr("plugins-source-failed").to_owned())?;
+    check()?;
+    Ok(Download { prepared: Prepared { selection, package, online: online.clone() }, update })
+}
+
+fn run(job: Job, online: &setup::Online) -> Result<(), String> {
+    let failed = |_| tr("plugins-source-error").to_owned();
+    if let Job::Remove(id) = job {
+        registry()?.remove_source(&id).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    let allowed = || online.allowed();
+    if !allowed() {
+        return Err(tr("plugins-source-offline").to_owned());
     }
     let url = match &job {
         Job::Connect(url, _) | Job::Refresh(_, url) => url,
@@ -147,7 +240,7 @@ fn run(job: Job, online: setup::Online) -> Result<Option<Download>, String> {
         _ => unreachable!(),
     }
     .map_err(|_| tr("plugins-source-error").to_owned())?;
-    Ok(None)
+    Ok(())
 }
 
 fn cache_names(url: &str, online: setup::Online) -> Option<()> {
@@ -174,7 +267,7 @@ impl MainWindow {
             view.connect_after_setup = false;
             return;
         }
-        if view.working || !setup::plugin_network(cx).allowed() {
+        if view.working.is_some() || !setup::plugin_network(cx).allowed() {
             return;
         }
         view.connect_after_setup = false;
@@ -186,11 +279,11 @@ impl MainWindow {
 
     pub(in crate::main_window) fn catalog_job(&mut self, job: Job, cx: &mut Context<Self>) {
         let Some(view) = self.settings.as_mut() else { return };
-        if view.working {
+        if view.working.is_some() {
             return;
         }
         view.connect_after_setup = false;
-        view.working = true;
+        view.plugin_job_started(cx);
         let handle = view.handle.clone();
         let generation = view.picker_generation;
         let online = setup::plugin_network(cx);
@@ -198,7 +291,19 @@ impl MainWindow {
             Job::Connect(url, _) | Job::Refresh(_, url) => Some(url.clone()),
             _ => None,
         };
-        let work = cx.background_spawn(async move { (run(job, online.clone()), online) });
+        let work = if let Job::Download(selection) = job {
+            if view.prepared.as_ref().is_some_and(|p| p.selection != selection || !p.online.allowed()) {
+                view.prepared = None;
+            }
+            let cached = view.prepared.as_ref().map(|p| p.package.clone());
+            let pending = Pending { selection: Arc::new(selection.clone()), generation };
+            let window = Arc::downgrade(&pending.selection);
+            view.downloading = Some(pending);
+            cx.background_spawn(async move { (prepare(selection, &online, cached, window).map(Some), online) })
+        } else {
+            view.prepared = None;
+            cx.background_spawn(async move { (run(job, &online).map(|()| None), online) })
+        };
         cx.spawn(async move |this, cx| {
             let (result, online) = work.await;
             let changed = matches!(result, Ok(None));
@@ -214,19 +319,31 @@ impl MainWindow {
                 }
                 let Some(view) = view.filter(|v| v.closing.is_none()) else { return };
                 view.plugin_job_finished();
+                let pending = view.downloading.take();
+                let wanted = pending.as_ref().map_or(generation, |p| p.generation) == view.picker_generation
+                    && view.dialog.is_none()
+                    && view.menu.is_none();
                 match result {
-                    Ok(Some(Download { id, release, package, update }))
-                        if view.picker_generation == generation && view.dialog.is_none() && view.menu.is_none() =>
-                    {
-                        let mut review = Review::install(package, &view.rows.installed);
-                        review.source = id;
-                        review.release = Some(release);
-                        review.keep_account = update.as_ref().is_some_and(|grant| grant.keep_by_default());
-                        review.account_update = update;
-                        Self::present_package(view, review, cx);
+                    Ok(Some(Download { prepared, update })) if online.allowed() => {
+                        if wanted {
+                            let review = prepared.review(&view.rows.installed, update);
+                            Self::present_package(view, review, cx);
+                        }
+                        view.prepared = Some(prepared);
                     }
-                    Ok(_) => {}
-                    Err(e) => view.error = Some(e),
+                    Ok(Some(_)) | Err(_) if pending.is_some() && !online.allowed() => {
+                        view.prepared = None;
+                        if wanted {
+                            view.error = Some(tr("plugins-source-offline").into());
+                        }
+                    }
+                    Err(error) => {
+                        view.prepared = None;
+                        if wanted || pending.is_none() {
+                            view.error = Some(error);
+                        }
+                    }
+                    _ => {}
                 }
                 cx.notify()
             });
@@ -253,6 +370,39 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_same_release_in_the_same_catalog_revision_matches() {
+        let mut source = Source {
+            id: "example.music".into(),
+            url: "https://example.org/plugins.json".into(),
+            revision: 3,
+            expires: u64::MAX,
+            public_key: [0; 32],
+            names: Default::default(),
+            releases: vec![],
+        };
+        let mut release = Release {
+            id: "example.cloud".into(),
+            version: "1.0.0".parse().unwrap(),
+            url: "https://example.org/cloud.hamp".into(),
+            size: 33,
+            sha256: [1; 32],
+        };
+        let selection = Selection { id: source.id.clone(), revision: source.revision, release: release.clone() };
+        assert!(selection.matches(&source, &release));
+        source.revision += 1;
+        assert!(!selection.matches(&source, &release));
+        source.revision -= 1;
+        source.id.push('2');
+        assert!(!selection.matches(&source, &release));
+        source.id.pop();
+        release.sha256[0] = 2;
+        assert!(!selection.matches(&source, &release));
+        release.sha256[0] = 1;
+        release.url.push('2');
+        assert!(!selection.matches(&source, &release));
+    }
 
     #[test]
     fn catalog_preserves_spelling_before_installation() {

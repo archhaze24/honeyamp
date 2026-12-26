@@ -321,7 +321,9 @@ pub(super) struct Settings {
     pub(super) original: Config,
     pub(super) error: Option<String>,
     rows: Rows,
-    working: bool,
+    working: Option<std::time::Instant>,
+    downloading: Option<catalog::Pending>,
+    prepared: Option<catalog::Prepared>,
     from_setup: bool,
     connect_after_setup: bool,
     section: String,
@@ -459,7 +461,9 @@ impl Settings {
             dialog: None,
             fading_menu: None,
             fading_dialog: None,
-            working: false,
+            working: None,
+            downloading: None,
+            prepared: None,
             from_setup: false,
             connect_after_setup: false,
             section_bounds: Rc::default(),
@@ -540,6 +544,9 @@ impl Settings {
         self.rows.selections = selections;
         self.rows.set_plugins(installed);
         self.rows.sources = sources;
+        if !config.network.enabled {
+            self.prepared = None;
+        }
         self.original = config.clone();
         self.error = None;
         self.dismiss_dialog();
@@ -709,8 +716,10 @@ impl Settings {
             return None;
         }
         match item {
-            Item::Official if !self.working => return Some(Action::Catalog(Box::new(catalog::Job::official()))),
-            Item::PluginClient(i) if !self.working => {
+            Item::Official if self.working.is_none() => {
+                return Some(Action::Catalog(Box::new(catalog::Job::official())));
+            }
+            Item::PluginClient(i) if self.working.is_none() => {
                 let plugin = self.rows.installed.get(i)?;
                 let prompt = Prompt::Client {
                     id: plugin.manifest.id.clone(),
@@ -722,27 +731,17 @@ impl Settings {
                 self.prompt(prompt, 0);
                 self.edit_input("", window, cx);
             }
-            Item::AddSource if !self.working => self.add_source(window, cx),
-            Item::RefreshSource(n) if !self.working => {
+            Item::AddSource if self.working.is_none() => self.add_source(window, cx),
+            Item::RefreshSource(n) if self.working.is_none() => {
                 let source = self.rows.sources.get(n)?;
                 return Some(Action::Catalog(Box::new(catalog::Job::Refresh(source.id.clone(), source.url.clone()))));
             }
-            Item::Release(n, j) if !self.working => {
-                let source = self.rows.sources.get(n)?;
-                if source.expires <= catalog::now() {
-                    self.error = Some(tr("plugins-source-expired").into());
-                    return None;
-                }
-                return Some(Action::Catalog(Box::new(catalog::Job::Download(
-                    source.id.clone(),
-                    source.releases.get(j)?.clone(),
-                ))));
-            }
-            Item::RemoveSource(n) if !self.working => {
+            Item::Release(n, j) => return self.download(n, j),
+            Item::RemoveSource(n) if self.working.is_none() => {
                 self.prompt(Prompt::RemoveSource(self.rows.sources.get(n)?.id.clone()), 0)
             }
-            Item::AddPlugin if !self.working => return Some(Action::PickPlugin),
-            Item::Plugin(i) if !self.working => {
+            Item::AddPlugin if self.working.is_none() => return Some(Action::PickPlugin),
+            Item::Plugin(i) if self.working.is_none() => {
                 let review = Review::details(self.rows.installed.get(i)?);
                 self.select(index);
                 self.review_plugin(review);
@@ -786,7 +785,8 @@ impl Settings {
     }
 
     fn plugin_edit_busy(&mut self, item: Item) -> bool {
-        if self.working && matches!(item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_)) {
+        if self.working.is_some() && matches!(item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_))
+        {
             self.error = Some(tr("plugins-busy").into());
             return true;
         }
@@ -849,7 +849,7 @@ impl Settings {
                 return None;
             }
             Prompt::Plugin(review) if index > cancel => {
-                if review.remaining() > 0 || self.working {
+                if review.remaining() > 0 || self.working.is_some() {
                     return None;
                 }
                 if review.actions().is_some() {
@@ -874,7 +874,7 @@ impl Settings {
             Prompt::ClearFolders if index > cancel => action = Some(Action::Folders(Vec::new())),
             Prompt::RemoveLink(key) if index > cancel => action = Some(Action::Extra(key.clone(), None)),
             Prompt::Session(form) => {
-                if self.working {
+                if self.working.is_some() {
                     return None;
                 }
                 if index < cancel {
@@ -918,7 +918,7 @@ impl Settings {
                 return Some(Action::Catalog(Box::new(job)));
             }
             Prompt::Client { id, digest, secret, login, .. } if index > cancel => {
-                if self.working {
+                if self.working.is_some() {
                     self.error = Some(tr("plugins-busy").into());
                     return None;
                 }
@@ -1298,6 +1298,7 @@ impl Settings {
                     if current.abs_diff(next) > 1 {
                         self.motion.jump();
                     }
+                    self.picker_generation += 1;
                     self.focus = Focus::Config;
                     return handled;
                 }
@@ -1314,6 +1315,7 @@ impl Settings {
         } else if left && self.before_search.is_some() {
             Event::Search
         } else if left {
+            self.picker_generation += 1;
             self.focus = Focus::Sidebar;
             self.sidebar.follow(self.section_index());
             return handled;
