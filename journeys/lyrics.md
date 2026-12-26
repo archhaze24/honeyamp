@@ -581,14 +581,14 @@ Motion without a recording · Track change
 
 **Event** The user presses v in full screen.
 
-**Response** Backgrounds cycle. Repeating starts each layer's transition at its visible brightness. The player saves the choice.
+**Response** The next background fades in. Press v again to keep cycling without a flash. The player remembers your choice.
 
-**Check** Does the choice persist? The :lyrics-visual command followed by a name selects a background directly.
+**Check** Type `:lyrics-visual aurora` to select Aurora directly.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [lyrics-visual](commands.md#lyrics-visual)
 
 - GIF · [Glow changes during playback and on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-glow.gif)
-- GIF · [Aurora reverses early and then completes a full transition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/visual-cancel-after.gif)
+- GIF · [Aurora reverses early and then completes a full transition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c2c64c77d8db61b0bcdb991e31ce6bc382e712a3/clips/visual-cancel-after.gif)
 - GIF · [Halo bands move around the cover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-halo.gif)
 - GIF · [Bright dots move across the Drift background](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-drift.gif)
 - GIF · [The animated background switches off](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-off.gif)
@@ -605,7 +605,7 @@ Motion without a recording · Track change
 
 **Check** The v key switches to Aurora.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L332) · [lyrics-visual](commands.md#lyrics-visual)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L352) · [lyrics-visual](commands.md#lyrics-visual)
 
 - GIF · [Glow changes during playback and on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-glow.gif)
 
@@ -617,14 +617,14 @@ Motion without a recording · Track change
 
 **Event** The user switches from Glow to Aurora.
 
-**Response** Three colored clouds move in response to low, middle and high frequencies.
+**Response** Three clouds drift across the screen. Each swells and brightens smoothly with the bass, mids or treble.
 
-**Check** New profiles start with Aurora. The v key switches to Halo.
+**Check** New profiles start with Aurora. Space pauses the music and stops the clouds. Press v for Halo.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L365) · [lyrics-visual](commands.md#lyrics-visual)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L385) · [lyrics-visual](commands.md#lyrics-visual)
 
-- GIF · [Aurora starts and stops moving](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-aurora.gif)
-- GIF · [Aurora reverses early and then completes a full transition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/visual-cancel-after.gif)
+- GIF · [Aurora starts and stops moving](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c2c64c77d8db61b0bcdb991e31ce6bc382e712a3/clips/focus-full-aurora.gif)
+- GIF · [Aurora reverses early and then completes a full transition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c2c64c77d8db61b0bcdb991e31ce6bc382e712a3/clips/visual-cancel-after.gif)
 
 ### T36
 
@@ -638,7 +638,7 @@ Motion without a recording · Track change
 
 **Check** The ring shrinks with the cover in a narrow window. The v key switches to Drift.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L403) · [lyrics-visual](commands.md#lyrics-visual)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L422) · [lyrics-visual](commands.md#lyrics-visual)
 
 - GIF · [Halo bands move around the cover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-halo.gif)
 
@@ -654,7 +654,7 @@ Motion without a recording · Track change
 
 **Check** The v key turns the background off.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L492) · [lyrics-visual](commands.md#lyrics-visual)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L511) · [lyrics-visual](commands.md#lyrics-visual)
 
 - GIF · [Bright dots move across the Drift background](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-drift.gif)
 
@@ -673,7 +673,7 @@ Motion without a recording · Track change
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L69) · [lyrics-visual](commands.md#lyrics-visual)
 
 - GIF · [The animated background switches off](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-off.gif)
-- GIF · [Aurora reverses early and then completes a full transition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/visual-cancel-after.gif)
+- GIF · [Aurora reverses early and then completes a full transition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c2c64c77d8db61b0bcdb991e31ce6bc382e712a3/clips/visual-cancel-after.gif)
 
 ### T39
 
@@ -705,13 +705,13 @@ Motion without a recording · Track change
 
 **Event** The user presses Space or clicks Pause.
 
-**Response** Background motion slows and the spectrum settles. Another press resumes playback.
+**Response** The background and spectrum settle to a stop. Press Space again to resume.
 
-**Check** Reduced motion keeps the background still. Saver mode hides both background and spectrum.
+**Check** Settings → Appearance → Reduce motion keeps the background still. `:power-mode saver` hides it and the spectrum.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L186) · [play-pause](commands.md#play-pause) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L204) · [play-pause](commands.md#play-pause) · [Playback and audio](playback.md)
 
-- GIF · [Aurora starts and stops moving](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-aurora.gif)
+- GIF · [Aurora starts and stops moving](https://raw.githubusercontent.com/archhaze24/honeyamp-media/c2c64c77d8db61b0bcdb991e31ce6bc382e712a3/clips/focus-full-aurora.gif)
 - GIF · [The spectrum below the cover stops on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-bars.gif)
 
 ### T41

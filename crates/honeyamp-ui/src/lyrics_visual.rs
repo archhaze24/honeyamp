@@ -111,12 +111,27 @@ pub struct LyricsVisualView {
     calm: [f32; BANDS],
     /// When `calm` last moved on.
     calmed: Option<Time>,
+    /// Aurora's bass, middle and treble before the fade to rest.
+    clouds: [f32; 3],
 }
 
 /// How quickly the visuals swell with the music and ebb after it (time constants, in
 /// seconds): much slower than the bars of the spectrum, which follow every beat.
 const SWELL: f32 = 0.12;
 const EBB: f32 = 0.5;
+
+/// Aurora fills much of the window. Soften rapid changes in the clouds' size
+/// and opacity without delaying their drift or the response of other visuals.
+fn cloud_levels(previous: &mut [f32; 3], levels: &Levels, dt: f32) -> [f32; 3] {
+    const RESPONSE: f32 = 0.05;
+    let bands = Bands::of(&Levels { live: 1.0, ..*levels });
+    let gain = 1.0 - (-dt / RESPONSE).exp();
+    for (level, to) in previous.iter_mut().zip([bands.bass, bands.middle, bands.treble]) {
+        *level += (to - *level) * gain;
+    }
+    // A paused or reduced-motion view must reach rest on its last frame.
+    previous.map(|level| level * levels.live)
+}
 
 impl LyricsVisualView {
     /// A visual at rest.
@@ -133,18 +148,21 @@ impl LyricsVisualView {
             cover: None,
             calm: [0.0; BANDS],
             calmed: None,
+            clouds: [0.0; 3],
         }
     }
 
     /// Moves the calm spectrum on towards `levels`, to `now`.
-    fn calm_on(&mut self, now: Time, levels: &Levels) -> Levels {
+    fn calm_on(&mut self, now: Time, levels: &Levels) -> (Levels, [f32; 3]) {
         let dt = self.calmed.map_or(0.0, |last| now.since(last).clamp(0.0, 0.1));
         self.calmed = Some(now);
         for (calm, &level) in self.calm.iter_mut().zip(&levels.bands) {
             let time = if level > *calm { SWELL } else { EBB };
             *calm += (level - *calm) * (1.0 - (-dt / time).exp());
         }
-        Levels { bands: self.calm, live: levels.live }
+        let levels = Levels { bands: self.calm, live: levels.live };
+        let clouds = cloud_levels(&mut self.clouds, &levels, dt);
+        (levels, clouds)
     }
 
     /// The variant chosen; in the saver tier none is drawn meanwhile.
@@ -228,6 +246,7 @@ impl Bands {
 #[derive(Clone, Copy, Debug)]
 struct Scene {
     bands: Bands,
+    clouds: [f32; 3],
     levels: [f32; BANDS],
     flow: f32,
     light: Rgba,
@@ -252,7 +271,7 @@ impl Render for LyricsVisualView {
         }
         let pace = if self.drawn == LyricsVisual::Aurora { Pace::Aurora } else { Pace::Visual };
         let heard = spectrum::levels(window, cx, "lyrics visual", pace);
-        let levels = self.calm_on(now, &heard);
+        let (levels, clouds) = self.calm_on(now, &heard);
         if fading {
             crate::debug::animate(window, cx, "lyrics visual change");
         }
@@ -260,6 +279,7 @@ impl Render for LyricsVisualView {
         let flow = self.flow_on(now, bands.energy, bands.live);
         let scene = Scene {
             bands,
+            clouds,
             levels: std::array::from_fn(|band| levels.bands[band] * levels.live),
             flow,
             light: frame.palette.light,
@@ -366,9 +386,8 @@ fn aurora(scene: &Scene, alpha: f32, bounds: Bounds<Pixels>, window: &mut Window
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     // Above the transport row, with room for the clouds' soft edges below.
     let area = (height - lyrics_screen::ROW_HEIGHT).max(1.0);
-    let parts = [scene.bands.bass, scene.bands.middle, scene.bands.treble];
     let colors = [scene.light, scene.light_2, mix(scene.light, scene.light_2, 0.5)];
-    for ((cloud, part), color) in CLOUDS.iter().zip(parts).zip(colors) {
+    for ((cloud, part), color) in CLOUDS.iter().zip(scene.clouds).zip(colors) {
         let turn = |speed: f32, phase: f32| ((scene.flow * speed + phase) * TAU).sin();
         let x = width * (cloud.home.0 + cloud.reach.0 * turn(cloud.speed.0, cloud.phase.0));
         let y = area * (cloud.home.1 + cloud.reach.1 * turn(cloud.speed.1, cloud.phase.1));
@@ -596,6 +615,37 @@ mod tests {
         let settling = Levels { bands: [0.5; BANDS], live: 0.5 };
         assert!((Bands::of(&settling).energy - 0.25).abs() < 1e-6);
         assert_eq!(Bands::of(&Levels::REST), Bands::default());
+    }
+
+    #[test]
+    fn aurora_follows_each_cloud_over_elapsed_time_and_rests_without_an_extra_frame() {
+        let levels = Levels {
+            bands: std::array::from_fn(|i| {
+                if i < 3 {
+                    1.0
+                } else if i < 8 {
+                    0.5
+                } else {
+                    0.0
+                }
+            }),
+            live: 1.0,
+        };
+        for fps in [30, 60, 120] {
+            let mut clouds = [0.0; 3];
+            for _ in 0..fps / 10 {
+                cloud_levels(&mut clouds, &levels, 1.0 / fps as f32);
+            }
+            let expected = 1.0 - (-2.0_f32).exp();
+            assert!((clouds[0] - expected).abs() < 1e-6);
+            assert!((clouds[1] - 0.5 * expected).abs() < 1e-6);
+            assert_eq!(clouds[2], 0.0);
+            let held = clouds;
+            assert_eq!(cloud_levels(&mut clouds, &levels, 0.0), held);
+            assert_eq!(cloud_levels(&mut clouds, &Levels::REST, 0.0), [0.0; 3]);
+            let resuming = Levels { live: 0.1, ..levels };
+            assert_eq!(cloud_levels(&mut clouds, &resuming, 0.0), held.map(|v| v * 0.1));
+        }
     }
 
     #[test]

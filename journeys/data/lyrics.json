@@ -826,8 +826,8 @@
       "title": "Choose a background",
       "trigger": "The user presses v in full screen.",
       "state": "Full screen lyrics.",
-      "response": "Backgrounds cycle. Repeating starts each layer's transition at its visible brightness. The player saves the choice.",
-      "check": "Does the choice persist? The :lyrics-visual command followed by a name selects a background directly.",
+      "response": "The next background fades in. Press v again to keep cycling without a flash. The player remembers your choice.",
+      "check": "Type `:lyrics-visual aurora` to select Aurora directly.",
       "keys": "v",
       "commands": [
         "lyrics-visual"
@@ -853,7 +853,7 @@
         "lyrics-visual"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L332",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L352",
       "clips": [
         "focus-full-glow.gif"
       ]
@@ -864,13 +864,13 @@
       "title": "Aurora background",
       "trigger": "The user switches from Glow to Aurora.",
       "state": "Full screen lyrics.",
-      "response": "Three colored clouds move in response to low, middle and high frequencies.",
-      "check": "New profiles start with Aurora. The v key switches to Halo.",
+      "response": "Three clouds drift across the screen. Each swells and brightens smoothly with the bass, mids or treble.",
+      "check": "New profiles start with Aurora. Space pauses the music and stops the clouds. Press v for Halo.",
       "commands": [
         "lyrics-visual"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L365",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L385",
       "clips": [
         "focus-full-aurora.gif",
         "visual-cancel-after.gif"
@@ -888,7 +888,7 @@
         "lyrics-visual"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L403",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L422",
       "clips": [
         "focus-full-halo.gif"
       ]
@@ -905,7 +905,7 @@
         "lyrics-visual"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L492",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L511",
       "clips": [
         "focus-full-drift.gif"
       ]
@@ -957,14 +957,14 @@
       "title": "Pause with lyrics open",
       "trigger": "The user presses Space or clicks Pause.",
       "state": "Full screen lyrics.",
-      "response": "Background motion slows and the spectrum settles. Another press resumes playback.",
-      "check": "Reduced motion keeps the background still. Saver mode hides both background and spectrum.",
+      "response": "The background and spectrum settle to a stop. Press Space again to resume.",
+      "check": "Settings → Appearance → Reduce motion keeps the background still. `:power-mode saver` hides it and the spectrum.",
       "keys": "Space",
       "commands": [
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L186",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_visual.rs#L204",
       "see": [
         "playback"
       ],

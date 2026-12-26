@@ -97,7 +97,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - The keyboard highlight moves between lyric lines, track links and rows in the list of marked tracks and albums. In music services, artist links and search tabs change color gradually on hover.
 - On a music service's track page, the keyboard highlight moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the end of the queue.
 - When you sign in with a code, the waveform stays in place. The Enter hint moves to **Open in browser** as soon as you copy the code, and the button fades to yellow.
-- New profiles use Aurora, an animated background behind full-screen lyrics. Existing profiles keep their background. On battery, Auto power mode runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
+- Aurora, the default background for full-screen lyrics in new profiles, pulses more gently on fast beats. Existing profiles keep their background. On battery, Auto power mode runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
 - Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
 - Searching lyrics is faster in large libraries. The lyrics index uses more memory, while the index for track, album and artist names uses less.

@@ -133,9 +133,9 @@
   },
   "focus-full-aurora.gif": {
     "caption": "Aurora starts and stops moving",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "f302e725cf69d4fb2498f69c6bdc8e5085cf57ec6a4be535912876c2975fa422",
-    "size": [474, 296]
+    "revision": "c2c64c77d8db61b0bcdb991e31ce6bc382e712a3",
+    "sha256": "858d8dcd026b1ae30c32b2c0270ea402b21957aa460e14855934a77f6b8c7dc5",
+    "size": [624, 390]
   },
   "focus-full-back.gif": {
     "caption": "Esc closes full-screen lyrics in a narrow window",
@@ -1841,9 +1841,9 @@
   },
   "visual-cancel-after.gif": {
     "caption": "Aurora reverses early and then completes a full transition",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "91b2491de9c55a7f23fcc6276836c1a0106551a17ec87a4b237ebf52f202b151",
-    "size": [474, 550]
+    "revision": "c2c64c77d8db61b0bcdb991e31ce6bc382e712a3",
+    "sha256": "fc0cf47a7384a3a445a73f7916061a4dd14402a6b092a125ba51055c3236abf8",
+    "size": [624, 390]
   },
   "visual-cancel-before.gif": {
     "caption": "Before the fix, Aurora flashes as it turns off",
