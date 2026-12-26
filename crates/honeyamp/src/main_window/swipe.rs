@@ -13,7 +13,7 @@ impl MainWindow {
             self.panel_swipe = None;
         } else if self.panel_swipe.is_none() {
             let grid = self.grid.read(cx).swipe_bounds();
-            let source = self.center.read(cx).source_swipe.bounds();
+            let page = self.center.read(cx).page_swipe.bounds();
             let player = self.player_bar.read(cx).swipe_bounds();
             let lyrics = self.screen.read(cx).swipe_bounds();
             let surfaces = move || {
@@ -24,7 +24,7 @@ impl MainWindow {
                     bottom: f64::from(f32::from(bounds.bottom())),
                 };
                 SwipeSurfaces {
-                    views: source.get().or_else(|| grid.get()).map(rect),
+                    views: page.get().or_else(|| grid.get()).map(rect),
                     player_track: player.get().map(rect),
                     fullscreen_track: lyrics.get().map(rect),
                 }
@@ -164,11 +164,13 @@ impl MainWindow {
         use crate::platform::panel_swipe::SwipeSurface;
 
         match surface {
-            SwipeSurface::Views if self.source.active => self.center.update(cx, |center, cx| {
-                if center.source_swipe.set_progress(progress, Clock::global(cx)) {
-                    cx.notify();
-                }
-            }),
+            SwipeSurface::Views if self.center.read(cx).page_swipe.bounds().get().is_some() => {
+                self.center.update(cx, |center, cx| {
+                    if center.page_swipe.set_progress(progress, Clock::global(cx)) {
+                        cx.notify();
+                    }
+                })
+            }
             SwipeSurface::Views => self.grid.update(cx, |view, cx| view.set_swipe_progress(progress, cx)),
             SwipeSurface::PlayerTrack => self.player_bar.update(cx, |view, cx| view.set_swipe_progress(progress, cx)),
             SwipeSurface::FullscreenTrack => self.screen.update(cx, |view, cx| view.set_swipe_progress(progress, cx)),
@@ -288,10 +290,11 @@ impl MainWindow {
         if let Some(wait) = update.schedule {
             if wait.is_zero() {
                 let entity = cx.entity().downgrade();
+                // on_next_frame schedules the frame itself. There is no current
+                // view to invalidate from a precision touchpad input callback.
                 window.on_next_frame(move |window, cx| {
                     entity.update(cx, |this, cx| this.release_pointer_swipe(window, cx)).ok();
                 });
-                window.request_animation_frame();
             } else {
                 // A single sleeping timer follows the end of the burst. No
                 // per-packet timers or idle animation frames.

@@ -376,7 +376,7 @@ The clips use sample data. Service demos can use a test provider. The examples m
 - [Focus moves from the first row to the buttons, the artist and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track-focus.gif) · [U18 · Focus track controls](service.md#u18) · [U19 · Highlight an artist](service.md#u19)
 - [The list returns and the third track reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-track.gif) · [U17 · Open a track page](service.md#u17) · [U25 · Return to an item](service.md#u25) · [Y35 · View a track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y35)
 - [Enter brings the focus outline back into view after scrolling](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-wheel.gif) · [U14 · Scroll a list](service.md#u14)
-- No clip · Tab moves · [U04 · Swipe on Mac](service.md#u04)
+- No clip · Tab moves · [U04 · Swipe between tabs](service.md#u04)
 
 ## Yandex Music
 

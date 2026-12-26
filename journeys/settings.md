@@ -557,13 +557,13 @@ Navigation, edits, validation, resets and their effect on the player.
 
 `Enter`
 
-**Start** Appearance section.
+**Start** Settings → Appearance → Trackpad.
 
-**Event** The user enables panel gestures and swipes with two fingers.
+**Event** Enable Swipe for sidebars. Swipe inward from either edge with two fingers.
 
-**Response** The swipe opens or closes a side panel.
+**Response** Release to open the panel. Swipe outward inside the panel to close it.
 
-**Check** Pressing `r` enables the gesture on macOS and Windows and disables it on Linux.
+**Check** Reset this gesture with `r`. It defaults to on for Mac and Windows precision touchpads and off on Wayland.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)
 
@@ -573,13 +573,13 @@ Navigation, edits, validation, resets and their effect on the player.
 
 `Enter`
 
-**Start** Appearance section.
+**Start** Settings → Appearance → Trackpad.
 
-**Event** The user enables tab gestures and swipes across the grid.
+**Event** Enable Swipe between views. Swipe with two fingers over the library grid.
 
-**Response** The player switches tabs.
+**Response** Left opens the next view and right the previous one. Follow the grid on Windows and Wayland, your fingers on Mac.
 
-**Check** Pressing `r` enables the gesture on macOS and Windows and disables it on Linux.
+**Check** Reset this gesture with `r`. It defaults to on for Mac and Windows precision touchpads and off on Wayland.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)
 
@@ -589,13 +589,13 @@ Navigation, edits, validation, resets and their effect on the player.
 
 `Enter`
 
-**Start** Appearance section.
+**Start** Settings → Appearance → Trackpad.
 
-**Event** The user enables track gestures and swipes across the cover.
+**Event** Enable Swipe between tracks. Swipe with two fingers over the playing cover, title or full screen lyrics.
 
-**Response** The player changes tracks. The same gesture works on the title and full screen lyrics.
+**Response** Left runs Next, right runs Previous. Follow the cover on Windows and Wayland, your fingers on Mac.
 
-**Check** Pressing `r` enables the gesture on macOS and Windows and disables it on Linux.
+**Check** Reset this gesture with `r`. It defaults to on for Mac and Windows precision touchpads and off on Wayland.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Playback and audio](playback.md)
 

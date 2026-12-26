@@ -38,7 +38,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Reverse the swipe before release to keep the panel closed. The playback position stays put while paused.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L178)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L180)
 
 - GIF · [Reversing the first swipe keeps the grid visible. Two more swipes open and close the lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/window-swipe.gif)
 
@@ -338,7 +338,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** The button stays hidden if a required tag is missing.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1188) · [activate](commands.md#activate)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1219) · [activate](commands.md#activate)
 
 ### T20
 
@@ -551,7 +551,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** The user swipes on a physical trackpad. After f, panes stay closed. In a narrow window with an expanded left pane, its edge handles closing first. Center swipes switch tracks with trackpad_track_swipes enabled and an active album. Reversing before the threshold cancels.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L178) · [next](commands.md#next) · [previous](commands.md#previous)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L180) · [next](commands.md#next) · [previous](commands.md#previous)
 
 Motion without a recording · Track change
 

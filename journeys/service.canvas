@@ -110,7 +110,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Swipe on Mac\n\n`Swipe on Mac`\n\nWith gestures enabled, the user swipes toward the next or previous tab.\n\n**Response** The content follows the fingers and eases to a stop. A canceled swipe slides back.\n\n◌ Tab moves · [[service#U04|U04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L178)"
+      "text": "### Swipe between tabs\n\n`Two-finger swipe`\n\nTurn on Swipe between views. Move the page left for the next tab or right for the previous tab.\n\n**Response** When scrolling stops, the tab changes once. A short or reversed swipe brings the page back.\n\n◌ Tab moves · [[service#U04|U04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L180)"
     },
     {
       "id": "U56",

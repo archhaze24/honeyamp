@@ -170,11 +170,11 @@ On Linux with Wayland, enable each gesture you want under `[appearance]`. For ex
 set `trackpad_view_swipes = true` to switch views. X11 does not support these swipes.
 On Windows and Wayland, left and right refer to the direction the content moves. On macOS they refer to your fingers.
 For `trackpad_sidebar_swipes`, start near the left edge of the window for Now Playing or the right edge for
-Queue. Swipe two fingers toward the middle to open the panel. To close it, start inside the panel and swipe toward
+Queue. Swipe toward the middle to open the panel. To close it, start inside the panel and swipe toward
 the same edge. If the panel fills the window, start near the left window edge for Now Playing or the right window edge
 for Queue. The panel follows the gesture unless Reduce Motion is on.
 
-With `trackpad_view_swipes = true`, swipe left over the grid to go to the next view or right to go to the previous one.
+With `trackpad_view_swipes = true`, swipe left over the grid or a service page for the next tab, or right for the previous one.
 This follows the configured order, including views under **More**, and restores each view’s cursor and scroll position. Switching views keeps your marks.
 With `trackpad_track_swipes = true`, the same directions run **Next** and **Previous** over the playing cover and title
 in the player bar, or across the cover and lyrics in full-screen lyrics. The waveform and transport buttons stay

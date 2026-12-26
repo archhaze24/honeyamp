@@ -368,7 +368,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 
 - `gt · gT`   [U02 · Switch tabs](service.md#u02)
 - `g → letter · ⌘/Alt + number`   [U03 · Jump to a tab](service.md#u03)
-- `Swipe on Mac`   [U04 · Swipe on Mac](service.md#u04)
+- `Two-finger swipe`   [U04 · Swipe between tabs](service.md#u04)
 - `gp`   [U05 · Find the playing album](service.md#u05)
 - `gP`   [U06 · Find the playing track](service.md#u06)
 - `:resume-library`   [U07 · Resume a library queue](service.md#u07)

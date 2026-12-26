@@ -419,7 +419,7 @@
       "y": 3240,
       "width": 452,
       "height": 358,
-      "text": "### Side panel gestures\n\n`Enter`\n\nThe user enables panel gestures and swipes with two fingers.\n\n**Response** The swipe opens or closes a side panel.\n\n[[settings#S32|S32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)"
+      "text": "### Side panel gestures\n\n`Enter`\n\nEnable Swipe for sidebars. Swipe inward from either edge with two fingers.\n\n**Response** Release to open the panel. Swipe outward inside the panel to close it.\n\n[[settings#S32|S32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)"
     },
     {
       "id": "S33",
@@ -428,7 +428,7 @@
       "y": 3780,
       "width": 452,
       "height": 358,
-      "text": "### Tab gestures\n\n`Enter`\n\nThe user enables tab gestures and swipes across the grid.\n\n**Response** The player switches tabs.\n\n[[settings#S33|S33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)"
+      "text": "### Tab gestures\n\n`Enter`\n\nEnable Swipe between views. Swipe with two fingers over the library grid.\n\n**Response** Left opens the next view and right the previous one. Follow the grid on Windows and Wayland, your fingers on Mac.\n\n[[settings#S33|S33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)"
     },
     {
       "id": "S34",
@@ -438,7 +438,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Track gestures\n\n`Enter`\n\nThe user enables track gestures and swipes across the cover.\n\n**Response** The player changes tracks. The same gesture works on the title and full screen lyrics.\n\n[[settings#S34|S34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [[playback.canvas|Playback and audio]]"
+      "text": "### Track gestures\n\n`Enter`\n\nEnable Swipe between tracks. Swipe with two fingers over the playing cover, title or full screen lyrics.\n\n**Response** Left runs Next, right runs Previous. Follow the cover on Windows and Wayland, your fingers on Mac.\n\n[[settings#S34|S34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "settings-look",

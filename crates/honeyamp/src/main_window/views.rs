@@ -671,7 +671,7 @@ impl LetterRail {
 /// the full-screen lyrics too.)
 pub(crate) struct CenterView {
     pub(super) source: Option<gpui::WeakEntity<super::MainWindow>>,
-    pub(super) source_swipe: honeyamp_ui::motion::SwipeFeedback,
+    pub(super) page_swipe: honeyamp_ui::motion::SwipeFeedback,
     pub(super) playlists: Option<gpui::WeakEntity<super::MainWindow>>,
     pub(super) playlist_grid: Option<Entity<AlbumGrid>>,
     grid: Entity<AlbumGrid>,
@@ -738,7 +738,7 @@ impl CenterView {
             playlists: None,
             playlist_grid: None,
             source: None,
-            source_swipe: honeyamp_ui::motion::SwipeFeedback::content(56.),
+            page_swipe: honeyamp_ui::motion::SwipeFeedback::content(56.),
             selection: selection::SelectionBar::new(),
             rail: LetterRail::new(),
             index_generation: 0,
@@ -830,7 +830,7 @@ impl Render for CenterView {
         if let Some(owner) = self.source.as_ref().and_then(|owner| owner.upgrade()) {
             let clock = Clock::global(cx);
             let now = clock.now();
-            let (offset, settling) = self.source_swipe.sample(now, clock);
+            let (offset, settling) = self.page_swipe.sample(now, clock);
             if settling || !self.view_shown.done(now) {
                 honeyamp_ui::debug::animate(window, cx, "source switch");
             }
@@ -839,7 +839,7 @@ impl Render for CenterView {
                 .relative()
                 .when(offset != px(0.), |view| view.overflow_hidden())
                 .track_focus(&self.grid.read(cx).focus_handle(cx))
-                .child(self.source_swipe.measure().size_full())
+                .child(self.page_swipe.measure().size_full())
                 .child(
                     div()
                         .relative()
@@ -849,9 +849,22 @@ impl Render for CenterView {
                         .child(super::source::render(owner, window, cx)),
                 );
         }
-        self.source_swipe.clear();
         let frame = Frame::begin(window, cx);
-        if let Some(owner) = self.playlists.as_ref().and_then(|owner| owner.upgrade()) {
+        // The album grid measures the visible rows for navigation. An empty
+        // page and the separate playlist grid need their own stationary area.
+        let empty = self.grid.read(cx).is_empty();
+        let playlists = self.playlists.as_ref().and_then(|owner| owner.upgrade());
+        let offset = if empty || playlists.is_some() {
+            let (offset, settling) = self.page_swipe.sample(frame.now, Clock::global(cx));
+            if settling {
+                honeyamp_ui::debug::animate(window, cx, "view switch");
+            }
+            offset
+        } else {
+            self.page_swipe.clear();
+            px(0.)
+        };
+        if let Some(owner) = playlists {
             let grid = self.active_grid(cx);
             let rows = self.selection.visible_order_rows(grid.read(cx));
             owner.update(cx, |this, cx| this.playlists.sync_covers(rows, cx));
@@ -860,10 +873,24 @@ impl Render for CenterView {
                 .size_full()
                 .flex()
                 .flex_col()
-                .child(div().flex_1().min_h_0().w_full().child(grid.cached(StyleRefinement::default().size_full())))
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .when(offset != px(0.), |view| view.overflow_hidden())
+                        .child(self.page_swipe.measure().size_full())
+                        .child(
+                            div()
+                                .relative()
+                                .size_full()
+                                .left(offset)
+                                .child(grid.cached(StyleRefinement::default().size_full())),
+                        ),
+                )
                 .children(selection);
         }
-        let empty = self.grid.read(cx).is_empty();
         let message = empty.then(|| self.empty_action());
         if self.empty != message {
             self.empty = message;
@@ -955,13 +982,17 @@ impl Render for CenterView {
                     .children(selection),
             )
             .children(index)
+            .when(empty, |center| center.child(self.page_swipe.measure().size_full()))
+            .when(offset != px(0.), |view| view.overflow_hidden())
             .when_some(message.filter(|m| *m != EmptyAction::Reading || self.reading_visible), |center, message| {
                 let (heading, detail, action) = message.content();
                 center.child(
                     empty_message(&frame, heading, Some(detail), action)
                         .opacity(self.empty_shown.value(frame.now))
                         .absolute()
-                        .inset_0(),
+                        .inset_0()
+                        .left(offset)
+                        .right(-offset),
                 )
             })
     }

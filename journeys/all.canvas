@@ -1055,7 +1055,7 @@
       "y": 2160,
       "width": 452,
       "height": 358,
-      "text": "### Open an external link\n\nThe user clicks the link button on the left.\n\n**Response** The system browser opens the address.\n\n[[library#B20|B20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1188)"
+      "text": "### Open an external link\n\nThe user clicks the link button on the left.\n\n**Response** The system browser opens the address.\n\n[[library#B20|B20]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1219)"
     },
     {
       "id": "library-group",
@@ -2998,7 +2998,7 @@
       "y": 5946,
       "width": 452,
       "height": 358,
-      "text": "### Swipe from the edge\n\n`Edge swipe`\n\nThe user swipes inward from the left edge with two fingers.\n\n**Response** With panel gestures on, the panel follows the fingers. Swipe back to close it. In a narrow window the playback buttons move between layouts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/window-swipe.gif) · [[lyrics#T02|T02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L178)"
+      "text": "### Swipe from the edge\n\n`Edge swipe`\n\nThe user swipes inward from the left edge with two fingers.\n\n**Response** With panel gestures on, the panel follows the fingers. Swipe back to close it. In a narrow window the playback buttons move between layouts.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/window-swipe.gif) · [[lyrics#T02|T02]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L180)"
     },
     {
       "id": "lyrics-panel",
@@ -3174,7 +3174,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Follow an external link\n\n`Enter`\n\nThe user presses Enter on an external link button.\n\n**Response** The browser opens the address configured in links with song details filled in.\n\n[[lyrics#T19|T19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1188)"
+      "text": "### Follow an external link\n\n`Enter`\n\nThe user presses Enter on an external link button.\n\n**Response** The browser opens the address configured in links with song details filled in.\n\n[[lyrics#T19|T19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1219)"
     },
     {
       "id": "T08",
@@ -3338,7 +3338,7 @@
       "y": 5946,
       "width": 452,
       "height": 358,
-      "text": "### Swipe to change tracks\n\n`Two-finger swipe`\n\nThe user swipes sideways with two fingers over lyrics or artwork.\n\n**Response** A left swipe starts the next song. A right swipe invokes Previous. Opening with f disables pane gestures.\n\n◌ Track change · [[lyrics#T31|T31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L178)"
+      "text": "### Swipe to change tracks\n\n`Two-finger swipe`\n\nThe user swipes sideways with two fingers over lyrics or artwork.\n\n**Response** A left swipe starts the next song. A right swipe invokes Previous. Opening with f disables pane gestures.\n\n◌ Track change · [[lyrics#T31|T31]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L180)"
     },
     {
       "id": "T32",
@@ -4409,7 +4409,7 @@
       "y": 14564,
       "width": 452,
       "height": 358,
-      "text": "### Side panel gestures\n\n`Enter`\n\nThe user enables panel gestures and swipes with two fingers.\n\n**Response** The swipe opens or closes a side panel.\n\n[[settings#S32|S32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)"
+      "text": "### Side panel gestures\n\n`Enter`\n\nEnable Swipe for sidebars. Swipe inward from either edge with two fingers.\n\n**Response** Release to open the panel. Swipe outward inside the panel to close it.\n\n[[settings#S32|S32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)"
     },
     {
       "id": "S33",
@@ -4418,7 +4418,7 @@
       "y": 15104,
       "width": 452,
       "height": 358,
-      "text": "### Tab gestures\n\n`Enter`\n\nThe user enables tab gestures and swipes across the grid.\n\n**Response** The player switches tabs.\n\n[[settings#S33|S33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)"
+      "text": "### Tab gestures\n\n`Enter`\n\nEnable Swipe between views. Swipe with two fingers over the library grid.\n\n**Response** Left opens the next view and right the previous one. Follow the grid on Windows and Wayland, your fingers on Mac.\n\n[[settings#S33|S33]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)"
     },
     {
       "id": "S34",
@@ -4428,7 +4428,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Track gestures\n\n`Enter`\n\nThe user enables track gestures and swipes across the cover.\n\n**Response** The player changes tracks. The same gesture works on the title and full screen lyrics.\n\n[[settings#S34|S34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [[playback.canvas|Playback and audio]]"
+      "text": "### Track gestures\n\n`Enter`\n\nEnable Swipe between tracks. Swipe with two fingers over the playing cover, title or full screen lyrics.\n\n**Response** Left runs Next, right runs Previous. Follow the cover on Windows and Wayland, your fingers on Mac.\n\n[[settings#S34|S34]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "settings-look",
@@ -5938,7 +5938,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Swipe on Mac\n\n`Swipe on Mac`\n\nWith gestures enabled, the user swipes toward the next or previous tab.\n\n**Response** The content follows the fingers and eases to a stop. A canceled swipe slides back.\n\n◌ Tab moves · [[service#U04|U04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L178)"
+      "text": "### Swipe between tabs\n\n`Two-finger swipe`\n\nTurn on Swipe between views. Move the page left for the next tab or right for the previous tab.\n\n**Response** When scrolling stops, the tab changes once. A short or reversed swipe brings the page back.\n\n◌ Tab moves · [[service#U04|U04]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L180)"
     },
     {
       "id": "U56",

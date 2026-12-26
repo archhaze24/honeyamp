@@ -104,7 +104,7 @@
 
 ### [configuration / appearance](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)
 
-[S25 · Window tint](settings.md#s25) · [S26 · Interface scale](settings.md#s26) · [S27 · Interface font](settings.md#s27) · [S28 · Reduce motion](settings.md#s28) · [S29 · Full screen mode](settings.md#s29) · [S30 · Track waveform](settings.md#s30) · [S31 · Spectrum](settings.md#s31) · [S32 · Side panel gestures](settings.md#s32) · [S33 · Tab gestures](settings.md#s33) · [S34 · Track gestures](settings.md#s34) · [S71 · Highlight a value](settings.md#s71) · [S72 · Value tooltip](settings.md#s72)
+[S25 · Window tint](settings.md#s25) · [S26 · Interface scale](settings.md#s26) · [S27 · Interface font](settings.md#s27) · [S28 · Reduce motion](settings.md#s28) · [S29 · Full screen mode](settings.md#s29) · [S30 · Track waveform](settings.md#s30) · [S31 · Spectrum](settings.md#s31) · [S32 · Side panel gestures](settings.md#s32) · [S33 · Tab gestures](settings.md#s33) · [S34 · Track gestures](settings.md#s34) · [S71 · Highlight a value](settings.md#s71) · [S72 · Value tooltip](settings.md#s72) · [U04 · Swipe between tabs](service.md#u04)
 
 ### [configuration / applying changes](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#applying-changes)
 
@@ -176,7 +176,7 @@
 
 ### [keyboard / going places g](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g)
 
-[U02 · Switch tabs](service.md#u02) · [U03 · Jump to a tab](service.md#u03) · [U04 · Swipe on Mac](service.md#u04) · [U05 · Find the playing album](service.md#u05) · [U06 · Find the playing track](service.md#u06) · [U07 · Resume a library queue](service.md#u07)
+[U02 · Switch tabs](service.md#u02) · [U03 · Jump to a tab](service.md#u03) · [U05 · Find the playing album](service.md#u05) · [U06 · Find the playing track](service.md#u06) · [U07 · Resume a library queue](service.md#u07)
 
 ### [keyboard / keyboard](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard)
 

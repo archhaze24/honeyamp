@@ -60,19 +60,19 @@ Source switching, browsing, searching, streaming and recovering from failures.
 
 ### U04
 
-**Swipe on Mac**
+**Swipe between tabs**
 
-`Swipe on Mac`
+`Two-finger swipe`
 
 **Start** Service page.
 
-**Event** With gestures enabled, the user swipes toward the next or previous tab.
+**Event** Turn on Swipe between views. Move the page left for the next tab or right for the previous tab.
 
-**Response** The content follows the fingers and eases to a stop. A canceled swipe slides back.
+**Response** When scrolling stops, the tab changes once. A short or reversed swipe brings the page back.
 
-**Check** Canceling resets the offset to zero.
+**Check** On Mac, follow your fingers. On Windows precision touchpads and Wayland, follow the page.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L178)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/swipe.rs#L180)
 
 Motion without a recording · Tab moves
 
