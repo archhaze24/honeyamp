@@ -75,7 +75,7 @@
       "trigger": "The user invokes global search.",
       "state": "Desktop.",
       "response": "A separate window opens on the primary display. Esc closes it.",
-      "check": "Losing focus closes the window by default. On Wayland the compositor may assign the shortcut.",
+      "check": "Losing focus closes the window by default. On Wayland the compositor may assign the shortcut. Demo mode registers no global shortcuts.",
       "keys": "⌥+Space / Ctrl+Alt+Space",
       "commands": [
         "search-popup"

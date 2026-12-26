@@ -52,7 +52,7 @@ Search results, the command palette and the desktop popup.
 
 **Response** A separate window opens on the primary display. Esc closes it.
 
-**Check** Losing focus closes the window by default. On Wayland the compositor may assign the shortcut.
+**Check** Losing focus closes the window by default. On Wayland the compositor may assign the shortcut. Demo mode registers no global shortcuts.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [search-popup](commands.md#search-popup) · [Window and focus](window.md)
 

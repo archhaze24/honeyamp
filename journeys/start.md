@@ -181,7 +181,7 @@ Installation, setup, permissions and the first track.
 
 **Event** The user quits the player, backs up configuration and data, then updates the app.
 
-**Response** On first launch, settings saved in the player override matching values in `config.toml`. The database format changes.
+**Response** The first launch outside demo mode upgrades the database. Settings saved in the player override matching values in `config.toml`.
 
 **Check** To roll back, the user quits the player and restores both backups together. The old version cannot open the upgraded database.
 
@@ -205,14 +205,14 @@ Installation, setup, permissions and the first track.
 
 **Demo mode**
 
-`honeyamp --demo`
+`./honeyamp --demo (Linux)`
 
-**Start** Terminal without a personal music library.
+**Start** Terminal. An older library can be present.
 
-**Event** The user runs `honeyamp --demo`.
+**Event** Quit honeyamp and run the new build with `--demo`.
 
-**Response** The player shows a sample library without connecting music folders.
+**Response** Sample albums play silently in a temporary profile. The demo leaves the existing database and settings untouched.
 
-**Check** After the user quits and launches a clean profile without `--demo`, the library should contain no demo tracks.
+**Check** Quit the demo. The old version can still open the library without any demo tracks.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/paths.rs#L25) · [Library](library.md)

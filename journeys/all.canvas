@@ -308,7 +308,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Upgrade the app\n\nThe user quits the player, backs up configuration and data, then updates the app.\n\n**Response** On first launch, settings saved in the player override matching values in `config.toml`. The database format changes.\n\n[[start#A11|A11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files)"
+      "text": "### Upgrade the app\n\nThe user quits the player, backs up configuration and data, then updates the app.\n\n**Response** The first launch outside demo mode upgrades the database. Settings saved in the player override matching values in `config.toml`.\n\n[[start#A11|A11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files)"
     },
     {
       "id": "A12",
@@ -328,7 +328,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Demo mode\n\n`honeyamp --demo`\n\nThe user runs `honeyamp --demo`.\n\n**Response** The player shows a sample library without connecting music folders.\n\n[[start#A13|A13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [[library.canvas|Library]]"
+      "text": "### Demo mode\n\n`./honeyamp --demo (Linux)`\n\nQuit honeyamp and run the new build with `--demo`.\n\n**Response** Sample albums play silently in a temporary profile. The demo leaves the existing database and settings untouched.\n\n[[start#A13|A13]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/paths.rs#L25) · [[library.canvas|Library]]"
     },
     {
       "id": "start-check",

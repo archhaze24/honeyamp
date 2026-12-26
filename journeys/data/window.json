@@ -357,7 +357,7 @@
       "trigger": "The user enables launch at login in the menu or enters `:launch-at-login on`.",
       "state": "System menu or command palette.",
       "response": "A check mark appears. At the next login the player starts in the background and the icon appears.",
-      "check": "The command `:launch-at-login off` disables automatic startup.",
+      "check": "Use `:launch-at-login off` to disable automatic startup. Demo mode leaves the system setting unchanged.",
       "keys": ":launch-at-login on",
       "commands": [
         "launch-at-login"

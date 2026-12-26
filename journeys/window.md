@@ -336,7 +336,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** A check mark appears. At the next login the player starts in the background and the icon appears.
 
-**Check** The command `:launch-at-login off` disables automatic startup.
+**Check** Use `:launch-at-login off` to disable automatic startup. Demo mode leaves the system setting unchanged.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [launch-at-login](commands.md#launch-at-login)
 

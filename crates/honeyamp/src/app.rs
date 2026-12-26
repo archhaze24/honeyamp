@@ -146,6 +146,7 @@ pub(crate) enum AppEvent {
 pub(crate) struct AppState {
     pub(crate) gnome_overlay: bool,
     options: StartOptions,
+    demo: bool,
     /// The config in use.
     pub(crate) config: Config,
     /// The config file, if a home folder is known.
@@ -188,9 +189,13 @@ impl Backend {
     }
 }
 
-/// Starts the app, or asks the running one to show its window. `make_backend` makes
-/// the player and the cover provider once the app runs.
-pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App) -> Backend + 'static) -> ExitCode {
+/// Starts the app, or asks the running one to show its window. The demo supplies
+/// its own player and a temporary profile. Other launches use `make_backend`.
+pub fn start(
+    options: StartOptions,
+    demo: bool,
+    make_backend: impl FnOnce(&Config, &mut App) -> Backend + 'static,
+) -> ExitCode {
     let endpoint = match Endpoint::locate() {
         Ok(endpoint) => endpoint,
         Err(error) => {
@@ -215,12 +220,6 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
     };
 
     let (events, receiver) = async_channel::unbounded::<AppEvent>();
-    let vault = events.clone();
-    honeyamp_core::net::account::install(move |address, operation| {
-        let (reply, rx) = mpsc::sync_channel(1);
-        vault.try_send(AppEvent::Credential { address, operation, reply }).map_err(|_| "Player unavailable.")?;
-        rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "Credential store timed out.")?
-    });
     let to_app = events.clone();
     let instance = match primary.serve(move |request| ask_app(&to_app, request)) {
         Ok(guard) => guard,
@@ -229,6 +228,23 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             return ExitCode::FAILURE;
         }
     };
+    // Keep the normal control socket, then isolate all profile access before
+    // loading settings or starting any workers that can open a database.
+    let mut demo_profile = match demo.then(paths::demo_profile).transpose() {
+        Ok(profile) => profile,
+        Err(error) => {
+            log::warn(format_args!("cannot create a temporary demo profile: {error}"));
+            return ExitCode::FAILURE;
+        }
+    };
+    if !demo {
+        let vault = events.clone();
+        honeyamp_core::net::account::install(move |address, operation| {
+            let (reply, rx) = mpsc::sync_channel(1);
+            vault.try_send(AppEvent::Credential { address, operation, reply }).map_err(|_| "Player unavailable.")?;
+            rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "Credential store timed out.")?
+        });
+    }
     #[cfg(target_os = "linux")]
     crate::platform::scope::enter();
     let (config, config_path, config_notice) = load_config();
@@ -262,7 +278,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
         honeyamp_ui::debug::from_env(cx);
         // Before the backend, which reports what plays to it from the start.
         media::install(events.clone(), cx);
-        let backend = make_backend(&config, cx);
+        let backend = if demo { crate::demo::backend() } else { make_backend(&config, cx) };
         player::install(backend.player, cx);
         covers::install(backend.covers, cx);
         // The keys of the popup come from the keymap, ahead of its text field.
@@ -272,11 +288,13 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
         let tray = tray::create(events.clone(), tray::panel_is_light(cx))
             .inspect_err(|error| log::warn(format_args!("no tray icon: {error}")))
             .ok();
-        let hotkey = hotkey::register(&config.hotkeys, events.clone(), cx);
+        // Demo defaults must not take over a desktop shortcut.
+        let hotkey = if demo { None } else { hotkey::register(&config.hotkeys, events.clone(), cx) };
         cx.set_global(AppState {
             gnome_overlay,
             events: events.clone(),
             options,
+            demo,
             config,
             config_path,
             config_notice,
@@ -296,13 +314,17 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
         window_state::install(cx);
         cx.on_window_closed(window_closed).detach();
         // Quitting from the Dock or by logging out does not pass through `quit`.
-        cx.on_app_quit(|cx| {
+        cx.on_app_quit(move |cx| {
             save_before_quitting(cx);
+            // macOS can exit without unwinding the main thread.
+            drop(demo_profile.take());
             async {}
         })
         .detach();
         // An app moved or replaced since the login item was made still starts at login.
-        login::refresh();
+        if !demo {
+            login::refresh();
+        }
         if state(cx).options.background {
             // In the menu bar only: out of the Dock and the app switcher (macOS) until
             // the window opens.
@@ -855,6 +877,11 @@ pub(crate) fn run_in_main_window(command: Command, cx: &mut App) -> Outcome {
 /// the menus' check marks. The system is asked for the state each time: the user may
 /// change it in the system's settings too.
 pub(crate) fn set_launch_at_login(switch: command::Switch, cx: &mut App) -> Outcome {
+    if state(cx).demo {
+        // The tray item checks itself on click.
+        show_launch_at_login(cx);
+        return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+    }
     let wanted = switch.apply(login::state().is_set());
     let state = login::set(wanted).map_err(DispatchError::LoginItem)?;
     show_launch_at_login(cx);
@@ -1169,6 +1196,52 @@ pub(crate) fn quit(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn demo_profile_is_temporary_and_shared_with_workers() {
+        // The profile applies to the whole process, including background jobs.
+        // Run this test in isolation even under the default parallel test runner.
+        const CHILD: &str = "HONEYAMP_TEST_DEMO_PROFILE";
+        if std::env::var_os(CHILD).is_none() {
+            let result = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "app::tests::demo_profile_is_temporary_and_shared_with_workers"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed"),
+                "{result:?}"
+            );
+            return;
+        }
+
+        let profile = paths::demo_profile().unwrap();
+        let root = profile.path().to_path_buf();
+        let config = root.join("config.toml");
+        assert_eq!(paths::config_file().as_ref(), Some(&config));
+        std::fs::write(&config, "[appearance]\nfont_family = 'Demo'").unwrap();
+        assert_eq!(load_config().0.appearance.font_family, "Demo");
+
+        let worker_root = root.clone();
+        std::thread::spawn(move || {
+            assert_eq!(paths::cache_dir(), Some(worker_root.join("cache")));
+            assert_eq!(paths::data_dir().as_ref(), Some(&worker_root));
+            assert_eq!(paths::user_store_file(), Some(worker_root.join("user-data.sqlite")));
+            let store = crate::api::search_playlist_store().unwrap();
+            assert_eq!(store.window_frame().unwrap(), None);
+            let plugins = paths::data_dir().unwrap().join("plugins.sqlite");
+            let registry = honeyamp_plugins::Registry::open(&plugins).unwrap();
+            assert!(registry.list().unwrap().is_empty());
+        })
+        .join()
+        .unwrap();
+        assert!(root.join("user-data.sqlite").is_file());
+        assert!(root.join("plugins.sqlite").is_file());
+        assert!(paths::demo_profile().is_err());
+        drop(profile);
+        assert!(!root.exists());
+        assert_eq!(paths::config_file(), Some(config));
+    }
 
     #[test]
     fn ignored_keys_are_named_in_a_short_sentence() {

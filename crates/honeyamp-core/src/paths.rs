@@ -14,11 +14,31 @@
 //! Each function returns `None` when the home folder cannot be determined.
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 const APP: &str = "honeyamp";
+static DEMO: OnceLock<PathBuf> = OnceLock::new();
+
+/// Give the demo its own config, databases and cache on every thread. Call once
+/// after claiming the instance and keep the directory until the app quits.
+/// Late workers must never fall back to the user's files, even after cleanup.
+pub fn demo_profile() -> std::io::Result<tempfile::TempDir> {
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    let dir = builder.prefix("honeyamp-demo-").tempdir()?;
+    DEMO.set(dir.path().to_path_buf()).map_err(|_| std::io::Error::other("demo profile already installed"))?;
+    Ok(dir)
+}
 
 /// The config file.
 pub fn config_file() -> Option<PathBuf> {
+    if let Some(dir) = DEMO.get() {
+        return Some(dir.join("config.toml"));
+    }
     config_file_in(std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from), dirs::home_dir())
 }
 
@@ -32,7 +52,7 @@ fn config_file_in(xdg_config_home: Option<PathBuf>, home: Option<PathBuf>) -> Op
 
 /// The folder of the user data.
 pub fn data_dir() -> Option<PathBuf> {
-    dirs::data_dir().map(|dir| dir.join(APP))
+    DEMO.get().cloned().or_else(|| dirs::data_dir().map(|dir| dir.join(APP)))
 }
 
 /// The user data database inside [`data_dir`].
@@ -75,6 +95,9 @@ pub(crate) fn sqlite_read_only_uri(path: &Path) -> Result<String, crate::store::
 
 /// The cache folder.
 pub fn cache_dir() -> Option<PathBuf> {
+    if let Some(dir) = DEMO.get() {
+        return Some(dir.join("cache"));
+    }
     dirs::cache_dir().map(|dir| dir.join(APP))
 }
 

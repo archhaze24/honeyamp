@@ -197,7 +197,7 @@
       "title": "Upgrade the app",
       "trigger": "The user quits the player, backs up configuration and data, then updates the app.",
       "state": "Before an upgrade.",
-      "response": "On first launch, settings saved in the player override matching values in `config.toml`. The database format changes.",
+      "response": "The first launch outside demo mode upgrades the database. Settings saved in the player override matching values in `config.toml`.",
       "check": "To roll back, the user quits the player and restores both backups together. The old version cannot open the upgraded database.",
       "commands": [
         "quit"
@@ -224,12 +224,13 @@
       "box": [1280, 0, 452, 358],
       "color": "4",
       "title": "Demo mode",
-      "trigger": "The user runs `honeyamp --demo`.",
-      "state": "Terminal without a personal music library.",
-      "response": "The player shows a sample library without connecting music folders.",
-      "check": "After the user quits and launches a clean profile without `--demo`, the library should contain no demo tracks.",
-      "keys": "honeyamp --demo",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
+      "trigger": "Quit honeyamp and run the new build with `--demo`.",
+      "state": "Terminal. An older library can be present.",
+      "response": "Sample albums play silently in a temporary profile. The demo leaves the existing database and settings untouched.",
+      "check": "Quit the demo. The old version can still open the library without any demo tracks.",
+      "keys": "./honeyamp --demo (Linux)",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/paths.rs#L25",
       "see": [
         "library"
       ]

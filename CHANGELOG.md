@@ -7,7 +7,7 @@ All notable changes to honeyamp are documented here. The format follows
 ## [Unreleased]
 
 Before upgrading, quit honeyamp and [back up your config file and data folder](docs/getting-started.md#where-honeyamp-keeps-its-files).
-On first launch, preferences saved in the player overwrite matching values in `config.toml`.
+On first launch outside demo mode, preferences saved in the player overwrite matching values in `config.toml`.
 Older builds cannot open the upgraded database.
 In the new player, [update the Playlist Rules example in place](docs/plugins.md#smart-playlists) if you use it.
 Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling first can erase the old rules.
@@ -110,6 +110,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Trying [`honeyamp --demo`](docs/cli.md) no longer upgrades your library database or changes your saved settings.
 - Switching between About and Thanks no longer flashes the library behind the card. Links stay visible in short windows.
 - A seek at the end of one track no longer skips the start of the next, even with two copies of the same song in the queue.
 - Stop resets the track to the beginning even if you quit and reopen honeyamp.

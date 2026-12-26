@@ -25,7 +25,7 @@ honeyamp [OPTIONS] [COMMAND]
 
 | Option | What it does |
 |---|---|
-| `--demo` | Show made-up albums with simulated playback instead of your library, to try the interface |
+| `--demo` | Browse sample albums and try the controls without sound |
 | `--null-audio` | Play into nothing, at the pace of a sound card, for machines without one |
 | `--no-autohide` | Keep the search popup open when it loses the keyboard focus |
 | `--background` | Start in the menu bar (macOS) or the tray (Linux, Windows) without opening the window; a running player is left as it is |
@@ -33,6 +33,14 @@ honeyamp [OPTIONS] [COMMAND]
 | `-V`, `--version` | Print the version; a build from source adds its commit, as in `0.1.0-dev+a3b75ad` |
 
 `--demo`, `--null-audio`, `--no-autohide` and `--background` only matter when the command starts the player.
+
+To preview a [development build](getting-started.md#development-builds), quit honeyamp and run the new
+executable with `--demo`. For example, in the extracted Linux folder, check `./honeyamp --version`, then
+run `./honeyamp --demo`. The demo uses temporary settings, leaves the desktop search shortcut free and
+cannot change launch at login. Quit the demo and reopen your old version to keep using it.
+[Back up your files](getting-started.md#where-honeyamp-keeps-its-files) before running the new version without
+`--demo`. That first regular launch upgrades the database.
+
 `--background` is how honeyamp starts at login once `:launch-at-login on` is set (see [macOS](macos.md#launch-at-login),
 [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login)).
 

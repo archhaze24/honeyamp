@@ -88,10 +88,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
         }
     };
     match invocation {
-        Ok(Invocation::Start { options, demo, null_audio }) => app::start(options, move |config, cx| {
-            if demo {
-                return demo::backend();
-            }
+        Ok(Invocation::Start { options, demo, null_audio }) => app::start(options, demo, move |config, cx| {
             backend::start(config, backend::BackendOptions { null_audio }, cx).unwrap_or_else(|error| {
                 eprintln!("honeyamp: the player cannot start, so nothing will play: {error}");
                 app::Backend::none()
