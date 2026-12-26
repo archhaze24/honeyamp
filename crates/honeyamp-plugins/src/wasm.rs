@@ -7,10 +7,12 @@ use crate::{MAX_MESSAGE, MAX_MODULE};
 const BASE_FUEL: u64 = 10_000_000;
 const MAX_FUEL: u64 = 256_000_000;
 
-// Parsing the host's reply costs more for larger catalogs. Keep a hard ceiling
-// even if a guest pads its continuation state to the message limit.
+// Compact service replies can expand into a hundred queue rows with metadata
+// and actions. Allow more work per byte for the first 32 KiB. Large responses
+// still have the same ceiling, even if a guest pads its continuation state.
 fn fuel(bytes: usize) -> u64 {
-    (BASE_FUEL + 640 * bytes as u64).min(MAX_FUEL)
+    let compact = bytes.min(32 * 1024);
+    (BASE_FUEL + 2048 * compact as u64 + 640 * (bytes - compact) as u64).min(MAX_FUEL)
 }
 
 const MAX_MEMORY: usize = 32 * 1024 * 1024;
@@ -159,6 +161,10 @@ mod tests {
     #[test]
     fn scales_work_for_large_replies_up_to_a_fixed_ceiling() {
         assert_eq!(fuel(0), BASE_FUEL);
+        let boundary = 32 * 1024;
+        assert!(fuel(boundary - 1) < fuel(boundary));
+        assert!(fuel(boundary) < fuel(boundary + 1));
+        assert!(fuel(boundary + 1) < MAX_FUEL);
         assert_eq!(fuel(MAX_MESSAGE), MAX_FUEL);
         let module = plugin(
             "",

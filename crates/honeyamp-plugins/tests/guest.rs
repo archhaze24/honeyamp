@@ -23,6 +23,37 @@ fn rust_guest_has_identical_native_and_wasm_results() {
         assert_eq!(reply, expected);
     }
 }
+
+#[test]
+#[ignore = "requires the release Web Music Wasm build"]
+fn web_music_resumes_a_full_page_of_short_tracks() {
+    use serde_json::{Value, json};
+
+    let wasm = std::fs::read(target_dir().join("wasm32-unknown-unknown/release/examples/web_music.wasm")).unwrap();
+    let ids = (1..=100).map(|i| i.to_string()).collect::<Vec<_>>();
+    let rows = ids
+        .iter()
+        .rev()
+        .map(|id| {
+            json!({
+                "id":id,"title":id,"artist":"A","album":"B","duration_ms":90000,"seekable":false
+            })
+        })
+        .collect::<Vec<_>>();
+    let request = json!({"api":1,"method":"resume","params":{
+        "state":{"step":"tracks","lookup":{"ids":ids}},
+        "result":{"status":200,"text":json!({"tracks":rows}).to_string()}
+    }});
+    let reply = honeyamp_plugins::wasm::invoke(&wasm, &serde_json::to_vec(&request).unwrap()).unwrap();
+    let value: Value = serde_json::from_slice(&reply).unwrap();
+    let items = value["result"].as_array().unwrap();
+    assert_eq!(items.len(), ids.len());
+    for (row, id) in items.iter().zip(ids) {
+        assert_eq!(row["stream"]["title"], id);
+        assert_eq!(row["stream"]["sequential"], true);
+    }
+}
+
 struct NoHost;
 impl honeyamp_plugins::Host for NoHost {
     fn call(&mut self, _: &str, _: serde_json::Value) -> Result<serde_json::Value, String> {
