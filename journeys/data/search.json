@@ -54,18 +54,21 @@
       "box": [640, 540, 452, 358],
       "color": "6",
       "title": "Search over the player",
-      "trigger": "The user opens the search popup.",
+      "trigger": "In the main window, press comma then f, or run :search-popup.",
       "state": "Main window.",
-      "response": "The search field and results appear over the player. The main window stays open.",
-      "check": "Repeating the command, pressing Esc or clicking outside closes the popup.",
+      "response": "Search opens over the player. Once the field has focus, typing ,f adds those characters to the query.",
+      "check": "Press Esc, click outside or run :search-popup again in the empty field. The popup closes without opening another window.",
       "keys": ",f · :search-popup",
       "commands": [
         "search-popup"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search",
       "clips": [
+        "search-toggle.gif",
+        "search-pointer.gif",
         "search-open.gif"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3288"
     },
     {
       "id": "F03",
@@ -141,45 +144,49 @@
       "box": [2560, 540, 452, 358],
       "color": "5",
       "title": "Select a result",
-      "trigger": "The user moves between rows.",
+      "trigger": "Move with the arrow keys, then scroll the selected row out of sight.",
       "state": "Search results.",
-      "response": "The highlight moves and the list keeps the selected row visible. The footer shows assigned gamepad buttons in either search window.",
-      "check": "If the selection is out of view, Enter reveals it first. A second press performs the action.",
+      "response": "The selection stays on that result. Enter brings it back into view. Press Enter again to use it.",
+      "check": "Both search windows show shortcuts for the selected result, including assigned gamepad buttons.",
       "keys": "↑ ↓ · Ctrl+N/P · Ctrl+J/K",
       "commands": [
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
       "clips": [
+        "search-wheel.gif",
         "search-open.gif"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L998"
     },
     {
       "id": "F08",
       "box": [2560, 0, 452, 358],
       "title": "Page through results",
-      "trigger": "The user pages through a long list.",
+      "trigger": "Press Page Down twice, then Page Up.",
       "state": "Many results.",
-      "response": "The list and highlight advance by a page. Visible numbers update.",
-      "check": "Navigation stops at either end.",
+      "response": "The list and highlight move by one page at a time.",
+      "check": "Hold Option on macOS or Ctrl on Windows and Linux while scrolling. Numbers follow the visible results. Paging stops at both ends.",
       "keys": "Page Up · Page Down",
       "commands": [
         "page"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
       "clips": [
-        "search-page.gif"
-      ]
+        "search-page.gif",
+        "search-reverse.gif"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1056"
     },
     {
       "id": "F09",
       "box": [3200, 0, 452, 358],
       "color": "4",
       "title": "Play a numbered result",
-      "trigger": "Hold Option on macOS or Ctrl on Windows and Linux to show numbers. Press a digit from 1 to 9.",
+      "trigger": "Hold Option on macOS or Ctrl on Windows and Linux. Press the number beside the song in Tracks.",
       "state": "While an album plays, press comma then f in the local library. Type the title of another song on it.",
       "response": "Numbers start at the first fully visible result. Search closes. The album replaces the queue and playback starts at the chosen song.",
-      "check": "The album opens without briefly folding. Press u to restore the previous queue. Add Shift to the number shortcut to append just the song.",
+      "check": "The album in the queue stays expanded. Press u to undo. To append a single song instead of playing it, hold Shift with the number shortcut.",
       "keys": "⌥/Ctrl + 1…9",
       "commands": [
         "pick-result"
@@ -189,8 +196,10 @@
         "playback"
       ],
       "clips": [
-        "search-page.gif"
-      ]
+        "search-page.gif",
+        "search-append.gif"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1027"
     },
     {
       "id": "search-result",
@@ -262,10 +271,11 @@
       "trigger": "The user jumps to a result or related view.",
       "state": "Search result.",
       "response": "The main window shows the selected item, album, artist, year or genre.",
-      "check": "Outside search, the number shortcuts select tabs.",
+      "check": "Press gb in the library to return to the item you left. With the library focused, the number shortcuts select tabs.",
       "keys": "⌘/Alt+O · ⌘/Alt + 1…4",
       "commands": [
-        "open-in-window"
+        "open-in-window",
+        "back"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
       "see": [
@@ -277,10 +287,10 @@
       "box": [1920, 1620, 452, 358],
       "color": "4",
       "title": "Reveal a file",
-      "trigger": "The user requests the location of an album, track or matching lyric.",
+      "trigger": "Press Command+Shift+O on macOS or Ctrl+Shift+O on Windows and Linux. Or choose Open folder in the result menu.",
       "state": "Album, song or lyric result.",
       "response": "The file manager opens the corresponding folder.",
-      "check": "The shortcut first reveals a hidden row. The palette command uses the main window selection.",
+      "check": "If the row is out of sight, press the shortcut twice. The first press brings the row back. The open-folder command uses the main window selection.",
       "keys": "⌘/Ctrl+Shift+O",
       "commands": [
         "open-folder"
@@ -309,36 +319,41 @@
       "box": [2560, 1080, 452, 358],
       "color": "6",
       "title": "Open a result menu",
-      "trigger": "The user opens a row's menu.",
+      "trigger": "Right-click a result or press Shift+F10.",
       "state": "Result row.",
       "response": "The menu lists available commands and shortcuts.",
-      "check": "Clicking the heading copies its text. Esc closes the menu.",
+      "check": "Clicking the heading copies the result. Press Esc and reopen the same menu mid-fade. Its lower rows stay visible.",
       "keys": "Shift+F10 · Right-click",
       "commands": [
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results",
       "clips": [
-        "search-menu.gif"
-      ]
+        "search-menu.gif",
+        "search-menu-resume.gif",
+        "search-pointer.gif"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L657"
     },
     {
       "id": "F17",
       "box": [0, 1620, 452, 358],
       "color": "6",
       "title": "Open the command palette",
-      "trigger": "The user opens the palette from the main window or lyrics.",
+      "trigger": "Open the command palette with the colon key.",
       "state": "Main window, including lyrics.",
       "response": "The input field receives focus and frequent commands appear.",
-      "check": "Gamepad navigation leaves the field empty. Esc or a click outside closes the palette.",
+      "check": "Esc or a click outside closes the palette. Click Play while the palette is open. Playback should stay as it was. Gamepad navigation leaves the field empty.",
       "keys": ": · ⌘/Alt+Shift+P",
       "commands": [
         "command-palette"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line",
       "clips": [
+        "search-dismiss.gif",
         "search-command.gif"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3547"
     },
     {
       "id": "F18",
@@ -378,10 +393,10 @@
       "box": [1280, 1620, 452, 358],
       "color": "6",
       "title": "Switch search modes",
-      "trigger": "The user types : or ? first.",
-      "state": "Search window.",
-      "response": "Commands or help appear. Backspace in an empty field returns to search.",
-      "check": "A navigation command opens the main window.",
+      "trigger": "Type ? for shortcuts or : for commands.",
+      "state": "Empty search field.",
+      "response": "Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.",
+      "check": "Repeat the switch before the transition ends. Run :goto-queue to move focus to the queue in the main window.",
       "keys": ": · ? · Backspace",
       "commands": [
         "command-palette",
@@ -389,18 +404,21 @@
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup",
       "clips": [
-        "search-switch.gif"
-      ]
+        "search-switch.gif",
+        "search-reverse.gif",
+        "search-command-queue.gif"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L281"
     },
     {
       "id": "F21",
       "box": [1280, 2160, 452, 358],
       "color": "5",
       "title": "Find a shortcut",
-      "trigger": "The user searches for an action or shortcut such as gp.",
+      "trigger": "Type ?playing playlist to look up the shortcut, or ?gp to check what those keys do.",
       "state": "Any pane.",
       "response": "Help lists shortcuts by context. After gamepad input it shows assigned buttons. The next keystroke restores keyboard shortcuts.",
-      "check": "Unavailable commands explain why. Esc clears the field first, then closes help.",
+      "check": "Unavailable shortcuts show where they work. Esc clears the field first, then closes help. Clicking outside closes help without activating controls underneath.",
       "keys": "? · :help",
       "commands": [
         "help"
@@ -410,7 +428,8 @@
         "window"
       ],
       "clips": [
-        "search-help.gif"
+        "search-help.gif",
+        "search-dismiss.gif"
       ]
     },
     {
@@ -667,6 +686,15 @@
     {
       "id": "e-F16-F14",
       "fromNode": "F16",
+      "toNode": "F14",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Open folder"
+    },
+    {
+      "id": "e-F07-F14",
+      "fromNode": "F07",
       "toNode": "F14",
       "fromSide": "left",
       "toSide": "right",

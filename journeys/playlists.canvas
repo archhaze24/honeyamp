@@ -147,7 +147,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Open the selection menu\n\n`Right-click`\n\nThe user right-clicks a marked item.\n\n**Response** The menu offers actions for the entire selection.\n\n[[playlists#L08|L08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L544)"
+      "text": "### Open the selection menu\n\n`Right-click`\n\nThe user right-clicks a marked item.\n\n**Response** The menu offers actions for the entire selection.\n\n[[playlists#L08|L08]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L546)"
     },
     {
       "id": "L09",

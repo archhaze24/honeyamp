@@ -229,7 +229,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Seeking still targets the chosen line after playback advances. The player cancels if that line disappears or another takes its place.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L696)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L699)
 
 - GIF · [The line menu opens the lyrics timing controls](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-context.gif)
 - GIF · [Ctrl+C copies a lyric line from its menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/menu-line-key.gif)

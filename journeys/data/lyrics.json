@@ -471,7 +471,7 @@
       "check": "Seeking still targets the chosen line after playback advances. The player cancels if that line disappears or another takes its place.",
       "keys": "Right-click",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L696",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L699",
       "clips": [
         "focus-lyric-context.gif",
         "menu-line-key.gif"

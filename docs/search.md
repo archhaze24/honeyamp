@@ -6,21 +6,30 @@ Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or cl
 
 In the main window, click the magnifying glass or press Command+Shift+F on macOS or Alt+Shift+F
 on Windows and Linux. In the local library, this opens the search popup inside the player.
-In a music service, type a query and press Enter to search the **Entire catalog**.
+In a music service, the magnifying glass opens the **Entire catalog** field on the service page.
+Type a query and press Enter to submit it. The [popup](#the-popup) is a separate way to search while you type.
 If the service asks you to wait, press Enter in the search field after the wait to try again.
 
 To [filter the current list](browsing.md#the-live-filter), press `/` or Command+F on macOS,
 Ctrl+F on Windows and Linux. In a service list, press Tab to switch between the list and the
-catalog without retyping your query. On Home, both shortcuts search the catalog.
+catalog without retyping your query. The service's Home page always searches the catalog.
 
-Press comma then `f`, or run `:search-popup`, to toggle the popup inside the player.
+In the main window, press comma then `f` to open the popup. Once the field has focus, those keys type `,f`.
+Run `:search-popup` to open it. Running the command in the empty search field closes it.
 The global shortcut and `honeyamp search-popup` open a separate window on the primary display.
 The command `search [query]` optionally fills in the query, as in `honeyamp cmd search slowdive`.
 
 ## The popup
 
-Press Esc, choose a result or click outside the popup to close it. The separate window also closes
-when it loses focus by default. For service results, hold Command on macOS or Alt on Windows and Linux to see the alternate action.
+Type a query and use Down or Up to select a result. Press Esc or click outside to cancel.
+The separate window also closes when it loses focus by default.
+
+In the [local library](#local-library-results), Enter on a track replaces the queue with its album and starts at that track.
+To queue just that song, press Ctrl+Enter to play it next or Shift+Enter to append it.
+
+### Music service results
+
+Hold Command on macOS or Alt on Windows and Linux to see the alternate action.
 
 | Result | Enter | Command+Enter or Alt+Enter |
 |---|---|---|
@@ -31,16 +40,15 @@ when it loses focus by default. For service results, hold Command on macOS or Al
 
 Press Command+1 on macOS or Alt+1 on Windows and Linux to open the selected result's album.
 Use Command+2 or Alt+2 for the artist. These shortcuts require a link to the album or artist.
-In the main window, the same keys select tabs.
+When the library has focus, the same keys select tabs.
 
-With Data Saver on, only the first page of your collection gets priority. The service sets the page size.
-Other saved tracks can still appear in the catalog results.
+With Data Saver on, the player requests only the first batch of matches in your collection.
+The service decides which matches to send first. Other saved tracks can still appear in the catalog results.
 
 ### Local library results
 
 Each section shows up to 20 results and highlights the matching text.
-An exact playlist name puts **Playlists** first. With nothing typed it shows what you listened to
-lately: the playing track first, then the albums played last.
+An empty search shows the current track followed by your most recently played albums.
 
 Artist results show [artist pictures](browsing.md#artist-pictures) when available. Cached pictures appear with
 the result, even offline. With the network on, a picture found while you search fades in over the cover.
@@ -59,7 +67,10 @@ covers instead.
 | Option+1 to 9 | Ctrl+1 to 9 | Play a numbered result. Count from 1 at the first fully visible result, skipping headings |
 | Option+Shift+1 to 9 | Ctrl+Shift+1 to 9 | Add the numbered result to the queue |
 | Down, Up, Ctrl+N, Ctrl+P, Ctrl+J, Ctrl+K | Same | Select the next or previous result |
+| Page Down, Page Up | Same | Move one page through the results |
 | Esc | Esc | Close the popup |
+
+After opening a result or a related view in the library, press `g` then `b` to return to the item you left.
 
 Hold Option on macOS or Ctrl on Windows and Linux to see the row numbers. On Windows and Linux, if you set the
 [app modifier](configuration.md#keymap) to Ctrl, keep using Alt+1 to 4 for related views and Alt+Enter to play from
@@ -77,7 +88,9 @@ To copy a title or line while keeping the query text selected, press Shift+F10 o
 result or right-click any result. Press the same copy shortcut or click the title at the top of the menu.
 The highlight stays where it was.
 
-Click a result or press Enter on the selected result to play:
+Click a result or press Enter to replace the queue and close search. Inside the player, focus returns to the previous pane.
+If you used the separate window, switch back to the player. Press `u` to restore the previous queue and playback position.
+What plays depends on the result.
 
 - an album: the album;
 - a playlist: the whole playlist in its saved order;
@@ -146,6 +159,8 @@ A result without a timestamp plays the track from the beginning. Online lyrics a
 
 ### Field filters
 
+To find a local album by duration, use the [command palette](commands.md#commands). For example, `:dig 40` suggests albums that fit in 40 minutes.
+
 Words of the form `field:value` narrow the results:
 
 | Filter | Keeps |
@@ -169,7 +184,7 @@ tracks credit the artist. If a guest appears only in the track title, try their 
 Results come by how precisely they match: a whole field first, then a whole word, the beginning of a word, the inside
 of a word, and last a loose guess. Within the same precision, a match in the name comes before one in another field.
 Only then do your earlier choices and your play counts count: a result you chose for a similar query rises, and so do
-albums and tracks you play often. Popularity never lifts a result above a more precise one.
+albums and tracks you play often.
 
 The usual order is albums, artists, tracks, playlists, then lyrics. An exact playlist name takes priority.
 Otherwise, an exact artist or track name or a result you often pick for similar queries can move to the top.

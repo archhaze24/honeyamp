@@ -617,6 +617,12 @@
     "sha256": "7f1e53b7fe83080c1c4fed53b2670209d2eb07a169523cb7f604ced55a296856",
     "size": [436, 456]
   },
+  "grid-menu-resume.gif": {
+    "caption": "The album menu keeps its height when reopened during the fade",
+    "revision": "0820a0a99cf275b8fe096b8b7048b121a10b3768",
+    "sha256": "2f9d03d2aa09876e7be44cbafbe95a46a323eef8b6a42de9406bdafebc4782a6",
+    "size": [520, 542]
+  },
   "grid-menu.gif": {
     "caption": "The album menu opens for action selection",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -1047,6 +1053,18 @@
     ],
     "size": [510, 46]
   },
+  "search-append.gif": {
+    "caption": "Ctrl+Shift+1 adds Grain song 1 to the end of the paused queue",
+    "revision": "3abab37bc7ff5759ab33388de0e1f239626e8fc5",
+    "sha256": "77bc8103100de015b53ef663536a0eb7ef9922e6faf5e69dcd99588f864aaf40",
+    "size": [1120, 720]
+  },
+  "search-command-queue.gif": {
+    "caption": "Running :goto-queue from search moves focus to the queue. The previous row plays on Enter",
+    "revision": "3abab37bc7ff5759ab33388de0e1f239626e8fc5",
+    "sha256": "2c20913552935cd8277acde4e818c9f896cfedf47e1ecf87fdca341e15ae2643",
+    "size": [1120, 720]
+  },
   "search-command.gif": {
     "caption": "Shift+Enter sets the volume and keeps the command palette open",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -1059,11 +1077,23 @@
     "sha256": "ae0228ff663d1f23bedf6bb55aba03c1bc4af7b65322b741263c19d99fd4d2e1",
     "size": [540, 404]
   },
+  "search-dismiss.gif": {
+    "caption": "Clicks on Play dismiss the command palette and keyboard help while the track stays paused",
+    "revision": "0820a0a99cf275b8fe096b8b7048b121a10b3768",
+    "sha256": "22829bbb2036ea0516b3f5d8955eede074cbb1795d70aa814ffb03a70f85bd4a",
+    "size": [1120, 720]
+  },
   "search-help.gif": {
     "caption": "A search for gp in shortcut help closes in two steps",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "518ca90056e6fc839b8933511fa8253621da3c672ddd01f9d64f15d346d56123",
     "size": [546, 408]
+  },
+  "search-menu-resume.gif": {
+    "caption": "The result menu reopens before it finishes fading out",
+    "revision": "0820a0a99cf275b8fe096b8b7048b121a10b3768",
+    "sha256": "9360732adefb48851fe11b45c2ce58c019aeceaa1eae72c48fac18a7b94b3742",
+    "size": [748, 550]
   },
   "search-menu.gif": {
     "caption": "The keyboard opens a search result's menu",
@@ -1078,16 +1108,40 @@
     "size": [548, 380]
   },
   "search-page.gif": {
-    "caption": "Visible row numbers change as the results scroll by page",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "e7eeb0f9cf479373b8c76b1e58f347d4ffa572b56456b15d018f8f83ff053fc1",
-    "size": [590, 408]
+    "caption": "Page Down scrolls the results. Ctrl reveals the numbers and Ctrl+3 plays Amber song 2",
+    "revision": "3abab37bc7ff5759ab33388de0e1f239626e8fc5",
+    "sha256": "534a6d041bf5f08515aa7a6c1289f500cc8dc36582ecb15340534872e21e9336",
+    "size": [1120, 720]
+  },
+  "search-pointer.gif": {
+    "caption": "A right click opens a result menu. Esc closes the menu and a click outside closes search",
+    "revision": "3abab37bc7ff5759ab33388de0e1f239626e8fc5",
+    "sha256": "4812cb35ea27e8681f85b0b4d8a6680996ab039c58f21a6445249f319706b11e",
+    "size": [1120, 720]
+  },
+  "search-reverse.gif": {
+    "caption": "Search reopens during its fade, switches modes and reverses a page turn",
+    "revision": "3abab37bc7ff5759ab33388de0e1f239626e8fc5",
+    "sha256": "c0b8bb1528083c0638ed9954b2e713071f95951171e9f54e9f9c69c0d85e8170",
+    "size": [748, 490]
   },
   "search-switch.gif": {
-    "caption": "Search switches to help and back",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "02766656fa6dbc95a6b0276c85e943977222d683b98a6bcc8348174ac1ace26e",
-    "size": [526, 364]
+    "caption": "Backspace returns to the recent song from keyboard help and commands",
+    "revision": "3abab37bc7ff5759ab33388de0e1f239626e8fc5",
+    "sha256": "eed97c10e729a879eeef9434d2189de0809810a1caf8a0402b2e7407e792a5be",
+    "size": [748, 490]
+  },
+  "search-toggle.gif": {
+    "caption": "Typing ,f edits the query. Running :search-popup in the empty field closes search",
+    "revision": "3abab37bc7ff5759ab33388de0e1f239626e8fc5",
+    "sha256": "fae92d93931a0dd557fb6a2200880b11772a476ce3216c89fd02d7b22ceba63e",
+    "size": [1120, 720]
+  },
+  "search-wheel.gif": {
+    "caption": "After scrolling, Enter reveals the selected song and a second press plays it",
+    "revision": "3abab37bc7ff5759ab33388de0e1f239626e8fc5",
+    "sha256": "7b19339228df76625dbcb768e8a698f6c3c77a107ac2a541f52517e5735f7033",
+    "size": [1120, 720]
   },
   "settings-author.gif": {
     "caption": "The shortcut hint for a follows the selected plugin author",

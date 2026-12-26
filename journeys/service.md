@@ -705,7 +705,7 @@ Motion without a recording · Tab moves
 
 **Check** Does paging wrap at either end? On Mac the keys are Fn+Down and Fn+Up.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1051) · [page](commands.md#page)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1056) · [page](commands.md#page)
 
 - Demo · [Paging through results updates the number key hints](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-page.gif)
 - Demo · [The selection moves between groups and Ctrl+1 picks a result](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-groups.gif)
@@ -1045,7 +1045,7 @@ Motion without a recording · Tab moves
 
 **Check** An empty heart fades when focus leaves. The like must apply to the header track.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L430) · [like](commands.md#like)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L427) · [like](commands.md#like)
 
 - Demo · [The header heart responds to the mouse and keyboard](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-title-like.gif)
 

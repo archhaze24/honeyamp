@@ -217,6 +217,8 @@ pub struct ContextMenu {
     dismiss: Option<Dismiss>,
     outside_press: Rc<Cell<Option<MouseButton>>>,
     first_frame: Rc<OnceCell<Time>>,
+    initial_opacity: f32,
+    initial_extent: f32,
     navigation: Navigation,
     closing: Option<(Tween, f32)>,
 }
@@ -232,6 +234,8 @@ impl ContextMenu {
             dismiss: None,
             outside_press: Rc::default(),
             first_frame: Rc::default(),
+            initial_opacity: 0.4,
+            initial_extent: 0.0,
             navigation: Navigation::default(),
             closing: None,
         }
@@ -305,13 +309,44 @@ impl ContextMenu {
         true
     }
 
+    /// Replace actions and focus, but keep the motion of the same menu
+    /// if it is still visible at this anchor.
+    pub fn present(mut self, slot: &mut Option<Self>, cx: &App) {
+        if let Some(previous) = slot {
+            let clock = Clock::global(cx);
+            self.resume(previous, clock, clock.now());
+        }
+        *slot = Some(self);
+    }
+
+    fn resume(&mut self, previous: &Self, clock: &Clock, now: Time) {
+        if previous.position == self.position
+            && previous.title == self.title
+            && previous.items.len() == self.items.len()
+            && previous.first_frame.get().is_some()
+            && previous.closing.is_none_or(|(fade, _)| !fade.done(now))
+        {
+            (self.initial_opacity, self.initial_extent) = previous.appearance(clock, now);
+        }
+    }
+
+    fn appearance(&self, clock: &Clock, now: Time) -> (f32, f32) {
+        // Freeze the reveal on early dismissal instead of expanding a fading menu.
+        if let Some((fade, extent)) = self.closing {
+            return (fade.value(now), extent);
+        }
+        let start = *self.first_frame.get_or_init(|| now);
+        let opacity = clock.tween_at(start, self.initial_opacity, 1.0, SHOW).value(now);
+        let extent =
+            if clock.reduce_motion() { 1.0 } else { clock.tween_at(start, self.initial_extent, 1.0, SHOW).value(now) };
+        (opacity, extent)
+    }
+
     /// Begin dismissing from the current opacity, even during the first frame.
     pub fn close(&mut self, cx: &App) {
         let clock = Clock::global(cx);
         let now = clock.now();
-        let start = self.first_frame.get().copied().unwrap_or(now);
-        let from = clock.tween_at(start, 0.4, 1.0, SHOW).value(now);
-        let extent = if clock.reduce_motion() { 1.0 } else { clock.tween_at(start, 0.0, 1.0, SHOW).value(now) };
+        let (from, extent) = self.appearance(clock, now);
         self.closing = Some((clock.tween_at(now, from, 0.0, Motion::POPUP_HIDE), extent));
     }
 
@@ -330,17 +365,9 @@ impl RenderOnce for ContextMenu {
         let clock = Clock::global(cx);
         let now = clock.now();
         let mut highlighting = false;
-        // The interaction that opened the menu may have waited for a draw.
-        let start = *self.first_frame.get_or_init(|| now);
         let closing = self.closing.is_some();
-        // Freeze the reveal on early dismissal instead of expanding a fading menu.
-        let (opacity, extent) = if let Some((fade, extent)) = self.closing {
-            (fade.value(now), extent)
-        } else {
-            let progress = clock.tween_at(start, 0.0, 1.0, SHOW).value(now);
-            (0.4 + 0.6 * progress, if clock.reduce_motion() { 1.0 } else { progress })
-        };
-        if opacity < 1.0 {
+        let (opacity, extent) = self.appearance(clock, now);
+        if opacity < 1.0 || extent < 1.0 && !closing {
             crate::debug::animate(window, cx, "context menu");
         }
         let edge = EDGE + window.client_inset().unwrap_or_default();
@@ -536,6 +563,39 @@ impl RenderOnce for ContextMenu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reopening_a_menu_keeps_the_fade_and_reveal_but_replaces_the_actions() {
+        let mut clock = Clock::new();
+        for reduced in [false, true] {
+            clock.set_reduce_motion(reduced);
+            let menu = || ContextMenu::new(Point::default(), vec![MenuItem::new("Play", None, |_, _| {})]);
+            let mut first = menu();
+            first.navigate(true);
+            first.appearance(&clock, Time(0.));
+            let closed = Time(0.062);
+            let (opacity, extent) = first.appearance(&clock, closed);
+            first.closing = Some((clock.tween_at(closed, opacity, 0., Motion::POPUP_HIDE), extent));
+            let turn = Time(0.110);
+            let frame = first.appearance(&clock, turn);
+            assert!(frame.0 < opacity && frame.0 > 0.);
+            assert_eq!(frame.1, extent);
+            assert_eq!(extent == 1., reduced);
+            let mut next = menu();
+            next.resume(&first, &clock, turn);
+            assert_eq!(next.appearance(&clock, turn), frame);
+            assert_eq!(next.navigation.index.get(), None);
+            assert_eq!(next.appearance(&clock, Time(1.)), (1., 1.));
+
+            let mut elsewhere = menu();
+            elsewhere.position.x = px(20.);
+            elsewhere.resume(&first, &clock, turn);
+            let mut later = menu();
+            later.resume(&first, &clock, Time(1.));
+            assert_eq!(elsewhere.appearance(&clock, turn), (0.4, f32::from(reduced)));
+            assert_eq!(later.appearance(&clock, Time(1.)), (0.4, f32::from(reduced)));
+        }
+    }
 
     #[test]
     fn short_windows_use_both_sides_of_the_click_before_scrolling() {

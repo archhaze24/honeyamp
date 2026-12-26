@@ -12,6 +12,11 @@ Each suggestion shows what it does, the keys bound to it and, for a command that
 name and a space, the palette suggests the values the argument takes (`left`, `right`, the names of the views) and
 marks the one in use as `current`.
 
+To find an album that fits the time you have, type `:dig 40` in the main window with your local library selected.
+The palette suggests up to three albums that run for 40 minutes or less. Add a [filter](browsing.md#the-live-filter)
+to narrow the list, for example `:dig 40 genre:rock`. Use Up or Down to choose an album.
+Press Esc to cancel or Enter to play it. Press `u` to restore the previous queue and playback position.
+
 In the palette, type `source` to list your local library and enabled music sources. Select one and press Enter.
 Browsing another source leaves the current track playing. Use `resume-library` to resume the selected library's queue.
 Use `sync` to refresh the selected service's collection after you change it on another device.

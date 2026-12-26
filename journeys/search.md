@@ -30,14 +30,16 @@ Search results, the command palette and the desktop popup.
 
 **Start** Main window.
 
-**Event** The user opens the search popup.
+**Event** In the main window, press comma then f, or run :search-popup.
 
-**Response** The search field and results appear over the player. The main window stays open.
+**Response** Search opens over the player. Once the field has focus, typing ,f adds those characters to the query.
 
-**Check** Repeating the command, pressing Esc or clicking outside closes the popup.
+**Check** Press Esc, click outside or run :search-popup again in the empty field. The popup closes without opening another window.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#search) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3288) · [search-popup](commands.md#search-popup) · [Route 02](routes.md#route-02)
 
+- GIF · [Typing ,f edits the query. Running :search-popup in the empty field closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-toggle.gif)
+- GIF · [A right click opens a result menu. Esc closes the menu and a click outside closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-pointer.gif)
 - GIF · [The selection moves through results after a search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-open.gif)
 
 ### F03
@@ -112,14 +114,15 @@ Search results, the command palette and the desktop popup.
 
 **Start** Search results.
 
-**Event** The user moves between rows.
+**Event** Move with the arrow keys, then scroll the selected row out of sight.
 
-**Response** The highlight moves and the list keeps the selected row visible. The footer shows assigned gamepad buttons in either search window.
+**Response** The selection stays on that result. Enter brings it back into view. Press Enter again to use it.
 
-**Check** If the selection is out of view, Enter reveals it first. A second press performs the action.
+**Check** Both search windows show shortcuts for the selected result, including assigned gamepad buttons.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [move](commands.md#move) · [Route 03](routes.md#route-03)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L998) · [move](commands.md#move) · [Route 03](routes.md#route-03)
 
+- GIF · [After scrolling, Enter reveals the selected song and a second press plays it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-wheel.gif)
 - GIF · [The selection moves through results after a search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-open.gif)
 
 ### F08
@@ -130,15 +133,16 @@ Search results, the command palette and the desktop popup.
 
 **Start** Many results.
 
-**Event** The user pages through a long list.
+**Event** Press Page Down twice, then Page Up.
 
-**Response** The list and highlight advance by a page. Visible numbers update.
+**Response** The list and highlight move by one page at a time.
 
-**Check** Navigation stops at either end.
+**Check** Hold Option on macOS or Ctrl on Windows and Linux while scrolling. Numbers follow the visible results. Paging stops at both ends.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [page](commands.md#page)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1056) · [page](commands.md#page)
 
-- GIF · [Visible row numbers change as the results scroll by page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-page.gif)
+- GIF · [Page Down scrolls the results. Ctrl reveals the numbers and Ctrl+3 plays Amber song 2](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif)
+- GIF · [Search reopens during its fade, switches modes and reverses a page turn](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-reverse.gif)
 
 ### F09
 
@@ -148,15 +152,16 @@ Search results, the command palette and the desktop popup.
 
 **Start** While an album plays, press comma then f in the local library. Type the title of another song on it.
 
-**Event** Hold Option on macOS or Ctrl on Windows and Linux to show numbers. Press a digit from 1 to 9.
+**Event** Hold Option on macOS or Ctrl on Windows and Linux. Press the number beside the song in Tracks.
 
 **Response** Numbers start at the first fully visible result. Search closes. The album replaces the queue and playback starts at the chosen song.
 
-**Check** The album opens without briefly folding. Press u to restore the previous queue. Add Shift to the number shortcut to append just the song.
+**Check** The album in the queue stays expanded. Press u to undo. To append a single song instead of playing it, hold Shift with the number shortcut.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [pick-result](commands.md#pick-result) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/search_popup.rs#L1027) · [pick-result](commands.md#pick-result) · [Playback and audio](playback.md)
 
-- GIF · [Visible row numbers change as the results scroll by page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-page.gif)
+- GIF · [Page Down scrolls the results. Ctrl reveals the numbers and Ctrl+3 plays Amber song 2](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-page.gif)
+- GIF · [Ctrl+Shift+1 adds Grain song 1 to the end of the paused queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-append.gif)
 
 ### F10
 
@@ -218,9 +223,9 @@ Search results, the command palette and the desktop popup.
 
 **Response** The main window shows the selected item, album, artist, year or genre.
 
-**Check** Outside search, the number shortcuts select tabs.
+**Check** Press gb in the library to return to the item you left. With the library focused, the number shortcuts select tabs.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [open-in-window](commands.md#open-in-window) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [open-in-window](commands.md#open-in-window) · [back](commands.md#back) · [Library](library.md)
 
 ### F14
 
@@ -230,11 +235,11 @@ Search results, the command palette and the desktop popup.
 
 **Start** Album, song or lyric result.
 
-**Event** The user requests the location of an album, track or matching lyric.
+**Event** Press Command+Shift+O on macOS or Ctrl+Shift+O on Windows and Linux. Or choose Open folder in the result menu.
 
 **Response** The file manager opens the corresponding folder.
 
-**Check** The shortcut first reveals a hidden row. The palette command uses the main window selection.
+**Check** If the row is out of sight, press the shortcut twice. The first press brings the row back. The open-folder command uses the main window selection.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [open-folder](commands.md#open-folder) · [Files and history](files.md)
 
@@ -262,15 +267,17 @@ Search results, the command palette and the desktop popup.
 
 **Start** Result row.
 
-**Event** The user opens a row's menu.
+**Event** Right-click a result or press Shift+F10.
 
 **Response** The menu lists available commands and shortcuts.
 
-**Check** Clicking the heading copies its text. Esc closes the menu.
+**Check** Clicking the heading copies the result. Press Esc and reopen the same menu mid-fade. Its lower rows stay visible.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#local-library-results) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L657) · [context-menu](commands.md#context-menu)
 
 - GIF · [The keyboard opens a search result's menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-menu.gif)
+- GIF · [The result menu reopens before it finishes fading out](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-menu-resume.gif)
+- GIF · [A right click opens a result menu. Esc closes the menu and a click outside closes search](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-pointer.gif)
 
 ### F17
 
@@ -280,14 +287,15 @@ Search results, the command palette and the desktop popup.
 
 **Start** Main window, including lyrics.
 
-**Event** The user opens the palette from the main window or lyrics.
+**Event** Open the command palette with the colon key.
 
 **Response** The input field receives focus and frequent commands appear.
 
-**Check** Gamepad navigation leaves the field empty. Esc or a click outside closes the palette.
+**Check** Esc or a click outside closes the palette. Click Play while the palette is open. Playback should stay as it was. Gamepad navigation leaves the field empty.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [command-palette](commands.md#command-palette)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3547) · [command-palette](commands.md#command-palette)
 
+- GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 - GIF · [Shift+Enter sets the volume and keeps the command palette open](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-command.gif)
 
 ### F18
@@ -332,17 +340,19 @@ Search results, the command palette and the desktop popup.
 
 `: · ? · Backspace`
 
-**Start** Search window.
+**Start** Empty search field.
 
-**Event** The user types : or ? first.
+**Event** Type ? for shortcuts or : for commands.
 
-**Response** Commands or help appear. Backspace in an empty field returns to search.
+**Response** Backspace in the empty field returns to search. The current song and recent albums stay visible during the refresh.
 
-**Check** A navigation command opens the main window.
+**Check** Repeat the switch before the transition ends. Run :goto-queue to move focus to the queue in the main window.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [command-palette](commands.md#command-palette) · [help](commands.md#help)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#commands-in-the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup.rs#L281) · [command-palette](commands.md#command-palette) · [help](commands.md#help)
 
-- GIF · [Search switches to help and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-switch.gif)
+- GIF · [Backspace returns to the recent song from keyboard help and commands](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-switch.gif)
+- GIF · [Search reopens during its fade, switches modes and reverses a page turn](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-reverse.gif)
+- GIF · [Running :goto-queue from search moves focus to the queue. The previous row plays on Enter](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3abab37bc7ff5759ab33388de0e1f239626e8fc5/clips/search-command-queue.gif)
 
 ### F21
 
@@ -352,15 +362,16 @@ Search results, the command palette and the desktop popup.
 
 **Start** Any pane.
 
-**Event** The user searches for an action or shortcut such as gp.
+**Event** Type ?playing playlist to look up the shortcut, or ?gp to check what those keys do.
 
 **Response** Help lists shortcuts by context. After gamepad input it shows assigned buttons. The next keystroke restores keyboard shortcuts.
 
-**Check** Unavailable commands explain why. Esc clears the field first, then closes help.
+**Check** Unavailable shortcuts show where they work. Esc clears the field first, then closes help. Clicking outside closes help without activating controls underneath.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#keyboard) · [help](commands.md#help) · [Window and focus](window.md)
 
 - GIF · [A search for gp in shortcut help closes in two steps](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/search-help.gif)
+- GIF · [Clicks on Play dismiss the command palette and keyboard help while the track stays paused](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0820a0a99cf275b8fe096b8b7048b121a10b3768/clips/search-dismiss.gif)
 
 ### F22
 

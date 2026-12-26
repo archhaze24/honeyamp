@@ -576,7 +576,7 @@ impl MainWindow {
                 items.extend(crate::file_share::collection::playlist(list, cx));
             }
         }
-        self.context_menu = Some(ContextMenu::new(position, items));
+        ContextMenu::new(position, items).present(&mut self.context_menu, cx);
         cx.notify();
     }
 

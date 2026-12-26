@@ -30,7 +30,8 @@ use honeyamp_ui::command_palette::{PaletteHint, PaletteMode};
 use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
 use honeyamp_ui::motion::Clock;
 use honeyamp_ui::search_popup::{
-    self, RelatedHint, SearchChoice, SearchPopup, SearchPopupEvent, SearchShortcutHint, SearchShortcutHints,
+    self, RelatedHint, SearchChoice, SearchPopup, SearchPopupEvent, SearchSection, SearchShortcutHint,
+    SearchShortcutHints,
 };
 use honeyamp_ui::toast::{Toast, ToastText};
 
@@ -66,6 +67,8 @@ pub struct PopupWindow {
     hide_task: Option<Task<()>>,
     /// The command palette, while a `:` typed first has turned the popup into it.
     palette: Option<Palette>,
+    /// Local rows to paint while Backspace requests fresh recent listening.
+    recent: Vec<SearchSection>,
     context_menu: Option<ContextMenu>,
     menu_result: Option<u64>,
     toast: Option<ToastSlot>,
@@ -153,6 +156,7 @@ impl PopupWindow {
             key_timer: None,
             hide_task: None,
             palette: None,
+            recent: Vec::new(),
             context_menu: None,
             menu_result: None,
             toast: None,
@@ -173,6 +177,7 @@ impl PopupWindow {
         }
         self.keys.reset();
         self.key_timer = None;
+        self.recent.clear();
         if let Some(service) = &mut self.service {
             service.retire();
         }
@@ -219,6 +224,9 @@ impl PopupWindow {
             query.or_else(|| (self.service.is_some() || crate::api::active_library(cx).is_some()).then_some(""));
         if self.palette.is_some() {
             self.leave_command_mode(window, cx);
+            if query.is_none_or(str::is_empty) {
+                return;
+            }
         }
         if let Some(query) = query {
             if let Some(rest) = query.strip_prefix('?') {
@@ -250,6 +258,9 @@ impl PopupWindow {
             opened.hide_download();
         }
         opened.refresh(rest, cx);
+        if self.palette.is_none() && self.service.is_none() && self.query.is_empty() && self.recent.is_empty() {
+            self.recent = self.popup.read(cx).current_sections().to_vec();
+        }
         self.palette = Some(opened);
         player::with(cx, |player, _| player.end_search());
         self.keys.reset();
@@ -366,6 +377,10 @@ impl PopupWindow {
                     return;
                 }
                 palette::remember(&command, cx);
+                if command == Command::ToggleSearchPopup {
+                    self.hide(window, cx);
+                    return;
+                }
                 if let Command::Search(query) = &command {
                     self.show_search(query.as_deref(), window, cx);
                     return;
@@ -451,6 +466,9 @@ impl PopupWindow {
             return;
         }
         if self.palette.is_none() && self.query == query {
+            if !results.pending {
+                self.recent.clear();
+            }
             if self.context_menu.as_ref().is_some_and(|menu| menu.is_open())
                 && let Some(id) = self.menu_result
                 && (results.pending
@@ -460,7 +478,9 @@ impl PopupWindow {
             }
             self.popup.update(cx, |popup, cx| {
                 popup.set_results_pending(results.pending, cx);
-                popup.update_results(results.sections, results.summary, cx);
+                if !results.pending {
+                    popup.update_results(results.sections, results.summary, cx);
+                }
             });
             self.refresh_related(cx);
         }
@@ -470,6 +490,7 @@ impl PopupWindow {
         self.dismiss_context_menu(cx);
         self.query = query.to_string();
         if let Some(source) = crate::api::active_library(cx) {
+            self.recent.clear();
             self.service_search(source, cx);
             return;
         }
@@ -485,7 +506,13 @@ impl PopupWindow {
         let results = player::with(cx, |player, cx| player.search(query, side, cx));
         self.popup.update(cx, |popup, cx| {
             popup.set_results_pending(results.pending, cx);
-            popup.set_results(results.sections, results.summary, cx);
+            if results.pending && query.is_empty() && !self.recent.is_empty() {
+                // Keep the snapshot through another quick trip into the palette.
+                popup.update_results(self.recent.clone(), "", cx);
+            } else {
+                self.recent.clear();
+                popup.set_results(results.sections, results.summary, cx);
+            }
         });
         self.refresh_related(cx);
     }
@@ -716,7 +743,7 @@ impl PopupWindow {
                 host.update(cx, |popup, cx| popup.show_copied(cx)).ok();
             });
         }
-        self.context_menu = Some(menu);
+        menu.present(&mut self.context_menu, cx);
         self.menu_result = Some(id);
         cx.notify();
     }
@@ -1289,6 +1316,16 @@ mod tests {
         let close = |context| field_shortcuts(&config.keymap, context, None).close.expect("close");
         assert_eq!(close(KeyContext::CommandLine).keys, ["escape"]);
         assert!(close(KeyContext::Search).modifiers.control);
+    }
+
+    #[test]
+    fn comma_f_types_in_the_search_field() {
+        let keymap = Keymap::default();
+        let mut keys = KeySequencer::new();
+        for key in [',', 'f'] {
+            let stroke = KeyStroke::plain(Key::Char(key));
+            assert_eq!(keys.feed(&keymap, KeyContext::Search, stroke, None), Step::Unhandled);
+        }
     }
 
     #[test]

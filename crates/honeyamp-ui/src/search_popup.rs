@@ -783,6 +783,11 @@ impl SearchPopup {
         self.pending.is_some()
     }
 
+    /// Only completed rows belong to the current query.
+    pub fn current_sections(&self) -> &[SearchSection] {
+        if self.has_pending_results() { &[] } else { &self.sections }
+    }
+
     /// Shows new results and selects the first. `summary` is the note at the right
     /// of the field, such as `597 matches`.
     pub fn set_results(

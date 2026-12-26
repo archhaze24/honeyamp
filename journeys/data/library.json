@@ -133,7 +133,7 @@
         "artist-pictures"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2416",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2421",
       "see": [
         "settings"
       ]
@@ -374,18 +374,19 @@
       "trigger": "The user opens the menu for a cover or track.",
       "state": "Tile or track.",
       "response": "The menu lists actions for the item or marked selection.",
-      "check": "Esc cancels. Navigation skips unavailable actions.",
+      "check": "Esc closes the menu. Reopen it with Shift+F10 during the fade. Its lower rows stay visible. Navigation skips unavailable actions.",
       "keys": "Shift+F10 · Right-click",
       "commands": [
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L544",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L546",
       "see": [
         "queue"
       ],
       "clips": [
-        "grid-menu.gif"
+        "grid-menu.gif",
+        "grid-menu-resume.gif"
       ]
     },
     {
@@ -423,7 +424,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1955",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1961",
       "clips": [
         "grid-guest.gif"
       ]

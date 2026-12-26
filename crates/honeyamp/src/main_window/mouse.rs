@@ -300,7 +300,7 @@ impl MainWindow {
             command(honeyamp_i18n::tr("app-keys"), Command::Help(None)),
             command(honeyamp_i18n::tr("app-about"), Command::About),
         ]);
-        self.context_menu = Some(ContextMenu::new(position, items));
+        ContextMenu::new(position, items).present(&mut self.context_menu, cx);
         cx.notify();
     }
 
@@ -333,8 +333,9 @@ impl MainWindow {
             items.push(MenuItem::separator());
             items.push(item(honeyamp_i18n::tr("app-remove"), Command::QueueRemove).destructive());
             let title = honeyamp_i18n::format("ui-tracks", &[("count", entries.len().into())]);
-            self.context_menu =
-                Some(ContextMenu::new(position, items).with_title(title, honeyamp_i18n::tr("app-selected")));
+            ContextMenu::new(position, items)
+                .with_title(title, honeyamp_i18n::tr("app-selected"))
+                .present(&mut self.context_menu, cx);
             cx.notify();
             return;
         }
@@ -534,10 +535,11 @@ impl MainWindow {
         };
         let Some((title, kind)) = title else { return };
         let menu = ContextMenu::new(position, items).with_title(title.clone(), kind);
-        self.context_menu = Some(match pick {
+        match pick {
             Some(pick) => Self::copyable_menu(menu, player::clipboard_text(pick, &title, cx), cx),
             None => menu,
-        });
+        }
+        .present(&mut self.context_menu, cx);
         cx.notify();
     }
 
@@ -576,8 +578,9 @@ impl MainWindow {
                     }
                 }));
             }
-            self.context_menu =
-                Some(ContextMenu::new(position, items).with_title(count.label(), honeyamp_i18n::tr("app-selected")));
+            ContextMenu::new(position, items)
+                .with_title(count.label(), honeyamp_i18n::tr("app-selected"))
+                .present(&mut self.context_menu, cx);
             cx.notify();
             return;
         }
@@ -689,7 +692,7 @@ impl MainWindow {
         items.extend(copy_file_menu_items(pick, copy_context, cx));
         let copy = player::clipboard_text(pick, &title, cx);
         let menu = ContextMenu::new(position, items).with_title(title, kind);
-        self.context_menu = Some(Self::copyable_menu(menu, copy, cx));
+        Self::copyable_menu(menu, copy, cx).present(&mut self.context_menu, cx);
         cx.notify();
     }
 
@@ -745,7 +748,7 @@ impl MainWindow {
             items.push(action(honeyamp_i18n::tr("app-visual"), Command::LyricsVisual(None)));
         }
         let menu = ContextMenu::new(position, items);
-        self.context_menu = Some(match title {
+        match title {
             Some(title) if !title.trim().is_empty() => Self::copyable_menu(
                 menu.with_title(title.clone(), honeyamp_i18n::tr("app-lyrics")),
                 title.to_string(),
@@ -755,7 +758,8 @@ impl MainWindow {
                 let title = self.shown_track.as_ref().map(|(_, _, title)| title.clone()).unwrap_or_default();
                 menu.with_title(title, honeyamp_i18n::tr("app-lyrics"))
             }
-        });
+        }
+        .present(&mut self.context_menu, cx);
         cx.notify();
     }
 }

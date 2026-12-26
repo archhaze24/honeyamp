@@ -1607,6 +1607,12 @@ fn playlist_hit(pick: Pick) -> Option<i64> {
     convert::playlist_id(id)
 }
 
+/// Recent listening also arrives asynchronously. Only a cached answer for
+/// the same query can be used before the search worker replies.
+fn search_pending(query: &str, cached: Option<&str>, running: bool) -> bool {
+    running && cached != Some(query)
+}
+
 impl LivePlayer {
     fn play_playlist(&self, id: i64, placement: Option<Placement>, cx: &mut App) -> Result<(), PlayerError> {
         let snapshot = self.snapshot().ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("queue-playlist") })?;
@@ -2168,12 +2174,11 @@ impl Player for LivePlayer {
         }
         shared.search_sent = Some((query.to_string(), Instant::now()));
         if !retain {
-            return SearchResults { pending: shared.core.is_some() && !query.trim().is_empty(), ..Default::default() };
+            shared.search = SearchResults::default();
         }
-        // Keep the rows on screen, but let the popup act on them only for their own query.
-        let mut results = shared.search_results();
-        results.pending = shared.search_query != query;
-        results
+        // A language or cover refresh can republish this snapshot before the new rows arrive.
+        shared.search.pending = search_pending(query, retain.then_some(&shared.search_query), shared.core.is_some());
+        shared.search_results()
     }
 
     fn playlists_changed(&mut self) {
@@ -2502,6 +2507,16 @@ fn colour_prepared(shared: &Rc<RefCell<Shared>>, key: CoverKey, colour: LibraryR
 #[cfg(test)]
 mod tests {
     use super::{Duration, EntryId, Event, Update, push_event, seed_window};
+
+    #[test]
+    fn recent_listening_is_pending_until_the_empty_query_returns() {
+        use super::search_pending;
+        assert!(search_pending("", None, true));
+        assert!(!search_pending("", None, false));
+        assert!(search_pending("", Some("night"), true));
+        assert!(!search_pending("", Some(""), true));
+        assert!(!search_pending("night", Some("night"), true));
+    }
 
     #[test]
     fn playing_track_without_an_album_opens_itself_and_never_uses_an_artist_as_a_release() {

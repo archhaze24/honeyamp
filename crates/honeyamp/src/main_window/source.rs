@@ -1721,7 +1721,7 @@ impl MainWindow {
             return;
         }
         self.focus_grid(window, cx);
-        self.context_menu = Some(ContextMenu::new(position, items));
+        ContextMenu::new(position, items).present(&mut self.context_menu, cx);
         self.center.update(cx, |_, cx| cx.notify());
         cx.notify();
     }
@@ -1779,7 +1779,7 @@ impl MainWindow {
                 // Keep the exact header or track target when choosing a library folder.
                 let items = shortcuts::export_menu(source, item, cx);
                 let position = self.source.current.as_ref().unwrap().native.scroll.bounds().center();
-                self.context_menu = Some(honeyamp_ui::context_menu::ContextMenu::new(position, items));
+                honeyamp_ui::context_menu::ContextMenu::new(position, items).present(&mut self.context_menu, cx);
                 cx.notify();
             }
             return true;

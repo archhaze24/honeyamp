@@ -22,7 +22,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### back
 
-[B17 · Follow a label](library.md#b17) · [L32 · Explore a playlist track](playlists.md#l32) · [Q08 · Follow a queue link](queue.md#q08) · [T18 · Follow a library link](lyrics.md#t18) · [U25 · Return to an item](service.md#u25) · [U62 · Find a local album](service.md#u62)
+[B17 · Follow a label](library.md#b17) · [F13 · Open a related item](search.md#f13) · [L32 · Explore a playlist track](playlists.md#l32) · [Q08 · Follow a queue link](queue.md#q08) · [T18 · Follow a library link](lyrics.md#t18) · [U25 · Return to an item](service.md#u25) · [U62 · Find a local album](service.md#u62)
 
 ### bottom
 

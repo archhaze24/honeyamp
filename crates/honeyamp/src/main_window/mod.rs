@@ -3578,26 +3578,28 @@ impl MainWindow {
             .on_pick(move |index, window, cx| {
                 entity.update(cx, |this, cx| this.pick_suggestion(index, window, cx));
             });
-        let closer = cx.entity();
+        // Dismiss on the backdrop without activating the control beneath it.
+        let backdrop = div().absolute().inset_0().occlude().on_any_mouse_down(cx.listener(|this, _, window, cx| {
+            window.prevent_default();
+            cx.stop_propagation();
+            if this.command_open {
+                this.close_command_line(window, cx);
+            }
+        }));
+        let card = div()
+            .w(px(card_width))
+            .relative()
+            .occlude()
+            .child(
+                PaletteCard::new(palette, height.value(now).min(maximum), shown).reduce_motion(clock.reduce_motion()),
+            )
+            .when(!self.command_open, |card| card.child(div().absolute().inset_0().occlude()));
         Some(
-            div().absolute().left_0().right_0().top(px(top)).flex().justify_center().child(
-                div()
-                    .w(px(card_width))
-                    .relative()
-                    // A click elsewhere closes it, as a click outside the popup does.
-                    .on_mouse_down_out(move |_, window, cx| {
-                        closer.update(cx, |this, cx| {
-                            if this.command_open {
-                                this.close_command_line(window, cx);
-                            }
-                        });
-                    })
-                    .child(
-                        PaletteCard::new(palette, height.value(now).min(maximum), shown)
-                            .reduce_motion(clock.reduce_motion()),
-                    )
-                    .when(!self.command_open, |card| card.child(div().absolute().inset_0().occlude())),
-            ),
+            div()
+                .absolute()
+                .inset_0()
+                .child(backdrop)
+                .child(div().absolute().left_0().right_0().top(px(top)).flex().justify_center().child(card)),
         )
     }
 
@@ -3919,6 +3921,7 @@ impl Render for MainWindow {
             .child(crate::profile::phase_marks())
             .when(
                 !self.about
+                    && !self.command_open
                     && !confirming
                     && self.search.is_none()
                     && self.settings.is_none()
