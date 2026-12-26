@@ -81,7 +81,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Choose a source\n\nThe user selects a music source in plugin settings.\n\n**Response** A loading indicator appears on first use, then the service tabs appear.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L580) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 12|↗12]]"
+      "text": "### Choose a source\n\nThe user selects a music source in plugin settings.\n\n**Response** A loading indicator appears on first use, then the service tabs appear.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L615) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 12|↗12]]"
     },
     {
       "id": "U02",
@@ -700,7 +700,7 @@
       "width": 452,
       "height": 358,
       "color": "1",
-      "text": "### Handle a page failure\n\nThe service fails to return the requested page.\n\n**Response** An error or sign-in prompt replaces the loading indicator.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-page-error.gif) · [[service#U52|U52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1995) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)"
+      "text": "### Handle a page failure\n\nThe service fails to return the requested page.\n\n**Response** An error or sign-in prompt replaces the loading indicator. Sign in opens the service's web form (P63) or OAuth flow (P54).\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-page-error.gif) · [[service#U52|U52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1995) · [[plugins.canvas|Plugins]] · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)"
     },
     {
       "id": "U47",

@@ -53,7 +53,7 @@
       "response": "A loading indicator appears on first use, then the service tabs appear.",
       "check": "Switching libraries alone never starts playback.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L580",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L615",
       "see": [
         "plugins"
       ],
@@ -1276,7 +1276,7 @@
       "title": "Handle a page failure",
       "trigger": "The service fails to return the requested page.",
       "state": "Service page.",
-      "response": "An error or sign-in prompt replaces the loading indicator.",
+      "response": "An error or sign-in prompt replaces the loading indicator. Sign in opens the service's web form (P63) or OAuth flow (P54).",
       "check": "Click Try again or press Enter to retry or sign in. Turning on network access in Settings → Network retries a failed first page without repeating playback commands.",
       "commands": [
         "activate",
@@ -1285,6 +1285,7 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1995",
       "see": [
+        "plugins",
         "yandex"
       ],
       "clips": [

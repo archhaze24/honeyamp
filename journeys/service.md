@@ -18,7 +18,7 @@ Source switching, browsing, searching, streaming and recovering from failures.
 
 **Check** Switching libraries alone never starts playback.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L580) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 12](routes.md#route-12)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L615) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 12](routes.md#route-12)
 
 - Demo · [The sample service becomes the selected music source in Settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif)
 
@@ -915,11 +915,11 @@ Motion without a recording · Tab moves
 
 **Event** The service fails to return the requested page.
 
-**Response** An error or sign-in prompt replaces the loading indicator.
+**Response** An error or sign-in prompt replaces the loading indicator. Sign in opens the service's web form (P63) or OAuth flow (P54).
 
 **Check** Click Try again or press Enter to retry or sign in. Turning on network access in Settings → Network retries a failed first page without repeating playback commands.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1995) · [activate](commands.md#activate) · [open](commands.md#open) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1995) · [activate](commands.md#activate) · [open](commands.md#open) · [Plugins](plugins.md) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)
 
 - Demo · [A failed page load prompts a retry before another tab opens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-page-error.gif)
 

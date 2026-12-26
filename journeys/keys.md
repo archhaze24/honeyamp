@@ -336,13 +336,13 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Shift+Tab → Enter`   [P30 · Expand technical details](plugins.md#p30)
 - `Tab → Enter`   [P31 · Review permissions before enabling](plugins.md#p31)
 - `→ then Enter`   [P32 · Enable a plugin](plugins.md#p32)
-- `Tab → Enter`   [P33 · Review dependent plugins](plugins.md#p33)
+- `Tab to Disable → Enter`   [P33 · Review dependent plugins](plugins.md#p33)
 - `→ then Enter`   [P34 · Disable a plugin](plugins.md#p34)
-- `Tab → Enter`   [P35 · Review removal](plugins.md#p35)
+- `Tab to Uninstall → Enter`   [P35 · Review removal](plugins.md#p35)
 - `→ then Enter`   [P36 · Remove a package](plugins.md#p36)
 - `Enter · Space`   [P37 · Transfer an account](plugins.md#p37)
 - `Tab to Update → Enter`   [P38 · Update a package](plugins.md#p38)
-- `Tab → Enter`   [P39 · Review a rollback](plugins.md#p39)
+- `Tab to Restore previous version → Enter`   [P39 · Review a rollback](plugins.md#p39)
 - `→ then Enter`   [P40 · Restore a previous version](plugins.md#p40)
 - `Enter`   [P42 · Open the provider menu](plugins.md#p42)
 - `↑ ↓ → Enter`   [P43 · Choose a provider](plugins.md#p43)
@@ -363,6 +363,9 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Right click → Enter`   [P58 · Act on music](plugins.md#p58)
 - `Enter`   [P59 · Run a service action](plugins.md#p59)
 - `Enter`   [P60 · Start a background task](plugins.md#p60)
+- `Tab from Close → Enter`   [P63 · Open a web sign-in form](plugins.md#p63)
+- `Enter · Tab · Shift+Tab`   [P64 · Enter sign-in details](plugins.md#p64)
+- `Enter`   [P65 · Save a web session](plugins.md#p65)
 
 ## Music services
 

@@ -1,6 +1,9 @@
 //! HTTPS audio. Use stable ranges unless the provider explicitly selects a single response.
 
+mod probe;
 pub(super) mod sequential;
+
+pub(super) use probe::probe_seekable;
 
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -67,6 +70,24 @@ impl Targets {
         }
         self.redirects.iter().any(|exact| exact == host)
             || host.split_once('.').is_some_and(|(_, parent)| self.redirect_parents.iter().any(|p| p == parent))
+    }
+
+    pub(super) fn from_manifest(
+        origin: &str,
+        manifest: &honeyamp_plugins::Manifest,
+        server: Option<plugin_http::PrivateServer>,
+    ) -> Self {
+        use honeyamp_plugins::Permission;
+        let mut hosts = Vec::new();
+        let mut parents = Vec::new();
+        for permission in &manifest.permissions {
+            match permission {
+                Permission::Network(name) => hosts.push(name.clone()),
+                Permission::AudioRedirect(name) => parents.push(name.clone()),
+                _ => {}
+            }
+        }
+        Self::new(origin, hosts, parents, server)
     }
 
     pub(super) fn new(
@@ -141,6 +162,57 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> io::Result<&'a str> {
     value.to_str().map_err(|_| invalid())
 }
 
+fn check_status(response: &Response<Body>, rate_limited: impl FnOnce(Option<Duration>) -> io::Error) -> io::Result<()> {
+    if response.status() == 429 {
+        return Err(rate_limited(
+            response
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|value| super::retry_delay(value, super::unix_now())),
+        ));
+    }
+    if response.status().as_u16() >= 400 {
+        return Err(super::playback::http_error("plugins-stream-audio", response.status().as_u16().into()));
+    }
+    Ok(())
+}
+
+fn range_size(response: &Response<Body>, start: u64, last: u64) -> io::Result<(u64, usize)> {
+    let headers = response.headers();
+    if response.status() != 206
+        || headers.contains_key("transfer-encoding")
+        || (headers.contains_key("content-encoding") && header(headers, "content-encoding")? != "identity")
+    {
+        return Err(invalid());
+    }
+    let range = header(headers, "content-range")?;
+    let total = range.rsplit_once('/').and_then(|(_, n)| n.parse::<u64>().ok()).ok_or_else(invalid)?;
+    if total <= start {
+        return Err(invalid());
+    }
+    let end = last.min(total - 1);
+    let count = usize::try_from(end - start + 1).map_err(|_| invalid())?;
+    // Require explicit framing. The client also strips Content-Length on automatic decompression.
+    if range != format!("bytes {start}-{end}/{total}") || header(headers, "content-length")? != count.to_string() {
+        return Err(invalid());
+    }
+    Ok((total, count))
+}
+
+fn strong_etag(headers: &HeaderMap) -> io::Result<Option<&str>> {
+    if !headers.contains_key("etag") {
+        return Ok(None);
+    }
+    let tag = header(headers, "etag")?;
+    let weak = tag.strip_prefix("W/");
+    let opaque = weak.unwrap_or(tag).strip_prefix('"').and_then(|s| s.strip_suffix('"')).ok_or_else(invalid)?;
+    if opaque.bytes().any(|b| b <= b' ' || b == b'"') {
+        return Err(invalid());
+    }
+    Ok(weak.is_none().then_some(tag))
+}
+
 fn load(fetch: &Fetch, access: &Access, start: u64, previous: Option<&Chunk>) -> io::Result<Chunk> {
     load_range(fetch, access, start, previous, super::playback::rate_limited)
 }
@@ -155,40 +227,16 @@ fn load_range(
     let last = start.saturating_add(CHUNK - 1);
     access.check()?;
     let response = fetch(start, last, previous.and_then(|c| c.etag.as_deref()))?;
+    check_status(&response, rate_limited)?;
+    let (total, count) = range_size(&response, start, last)?;
+    if previous.is_some_and(|c| c.total != total) {
+        return Err(invalid());
+    }
     let headers = response.headers();
-    if response.status() == 429 {
-        return Err(rate_limited(
-            headers
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|value| super::retry_delay(value, super::unix_now())),
-        ));
-    }
-    if response.status().as_u16() >= 400 {
-        return Err(super::playback::http_error("plugins-stream-audio", response.status().as_u16().into()));
-    }
     let cacheable = plugin_http::storage_lifetime(headers).is_some();
-    if response.status() != 206
-        || headers.contains_key("transfer-encoding")
-        || (headers.contains_key("content-encoding") && header(headers, "content-encoding")? != "identity")
-    {
-        return Err(invalid());
-    }
-    let range = header(headers, "content-range")?;
-    let total = range.rsplit_once('/').and_then(|(_, n)| n.parse::<u64>().ok()).ok_or_else(invalid)?;
-    if total <= start || previous.is_some_and(|c| c.total != total) {
-        return Err(invalid());
-    }
-    let end = last.min(total - 1);
-    let count = usize::try_from(end - start + 1).map_err(|_| invalid())?;
-    // Require explicit framing. The client also strips Content-Length on automatic decompression.
-    if range != format!("bytes {start}-{end}/{total}") || header(headers, "content-length")? != count.to_string() {
-        return Err(invalid());
-    }
     let etag = if total > CHUNK {
-        let tag = header(headers, "etag")?;
-        let opaque = tag.strip_prefix('"').and_then(|s| s.strip_suffix('"')).ok_or_else(invalid)?;
-        if opaque.bytes().any(|b| b <= b' ' || b == b'"') || previous.is_some_and(|c| c.etag.as_deref() != Some(tag)) {
+        let tag = strong_etag(headers)?.ok_or_else(invalid)?;
+        if previous.is_some_and(|c| c.etag.as_deref() != Some(tag)) {
             return Err(invalid());
         }
         Some(tag.to_owned())

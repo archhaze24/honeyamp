@@ -39,6 +39,7 @@ struct Access {
     player: Vec<String>,
     library: Vec<String>,
     network: Vec<String>,
+    web: Vec<String>,
     redirects: Vec<String>,
     links: Vec<String>,
     account_changed: bool,
@@ -60,6 +61,23 @@ fn access(manifest: &Manifest, previous: Option<&Manifest>) -> Access {
             HistoryRead => (&mut groups.library, tr("plugins-history-read").to_owned()),
             PlaylistRead => (&mut groups.library, tr("plugins-playlist-read").to_owned()),
             PlaylistWrite => (&mut groups.library, tr("plugins-playlist-write").to_owned()),
+            Network(host) if manifest.permissions.contains(&WebRequest(host.clone())) => continue,
+            WebRequest(host) => {
+                if previous.is_some_and(|p| !p.permissions.contains(permission)) {
+                    groups.new.push(format!("{} · {host}", tr("plugins-web-title")));
+                }
+                groups.web.push(host.clone());
+                continue;
+            }
+            Session(_) | ReadSession => {
+                if previous.is_some_and(|p| !p.permissions.contains(permission)) {
+                    groups.new.push(
+                        tr(if matches!(permission, ReadSession) { "plugins-web-read" } else { "plugins-web-session" })
+                            .into(),
+                    );
+                }
+                continue;
+            }
             Network(host) => (&mut groups.network, host.clone()),
             AudioRedirect(parent) => (&mut groups.redirects, format!("*.{parent}")),
             OpenUrl(host) => (&mut groups.links, host.clone()),
@@ -232,10 +250,15 @@ impl View<'_> {
                     effects.push(tr("plugins-remove-rules").to_owned());
                 }
             }
-            if let Some(account) =
-                installed.filter(|entry| entry.enabled).and_then(|entry| entry.manifest.account.as_ref())
-            {
-                effects.push(format!("{} · {}", account.api_host, tr("plugins-sign-in-again")));
+            if let Some(entry) = installed.filter(|entry| entry.enabled && entry.manifest.has_account()) {
+                let info = tr("plugins-sign-in-again");
+                effects.push(
+                    entry
+                        .manifest
+                        .account
+                        .as_ref()
+                        .map_or_else(|| info.into(), |account| format!("{} · {info}", account.api_host)),
+                );
             }
             if review.account_update.is_some() && (!effects.is_empty() || !review.affected.is_empty()) {
                 // Keep the checkbox stationary when the user changes their mind.
@@ -259,6 +282,26 @@ impl View<'_> {
         let groups = access(manifest, old.filter(|_| review.update));
         if !groups.new.is_empty() {
             body = body.child(group("modified", "plugins-new-access", list(groups.new), true));
+        }
+        if !groups.web.is_empty() {
+            let info = column().gap(px(6.)).child(div().child(tr("plugins-web-warning"))).child(pills(groups.web));
+            body = body.child(group("network", "plugins-web-title", info, true));
+        }
+        if let Some(fields) = manifest.session_fields() {
+            let raw = manifest.permissions.contains(&Permission::ReadSession);
+            let destinations = fields.iter().map(|field| {
+                row()
+                    .flex_wrap()
+                    .gap(px(6.))
+                    .child(small().min_w_0().child(field.label.clone()))
+                    .child(bold().min_w_0().child(field.host.clone()))
+            });
+            let info = column()
+                .gap(px(6.))
+                .when(raw, |info| info.child(bold().text_color(accent).child(tr("plugins-web-read"))))
+                .child(div().child(tr("plugins-web-session")))
+                .children(destinations);
+            body = body.child(group("account", "plugins-account-title", info, raw));
         }
         if let Some(account) = &manifest.account {
             let mut account_info = column().gap(px(4.)).child(bold().child(account.api_host.clone())).child(
@@ -301,18 +344,19 @@ impl View<'_> {
         if !groups.player.is_empty() {
             body = body.child(group("general", "settings-permissions", list(groups.player), false));
         }
-        if !manifest.actions.is_empty() {
-            body = body.child(group(
-                "playback",
-                "plugins-actions",
-                pills(
-                    manifest
-                        .actions
-                        .iter()
-                        .map(|(key, a)| manifest.translated_action(honeyamp_i18n::locale(), key, &a.label).to_owned()),
-                ),
-                false,
-            ));
+        use honeyamp_plugins::manifest::ActionMode;
+        let mut actions = manifest
+            .actions
+            .iter()
+            .filter(|(_, action)| {
+                manifest.session_fields().is_none()
+                    || !matches!(action.mode, Some(ActionMode::Login | ActionMode::Logout))
+            })
+            .peekable();
+        if actions.peek().is_some() {
+            let labels =
+                actions.map(|(key, a)| manifest.translated_action(honeyamp_i18n::locale(), key, &a.label).to_owned());
+            body = body.child(group("playback", "plugins-actions", pills(labels), false));
         }
         body
     }

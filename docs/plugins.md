@@ -4,6 +4,9 @@ The `picker` and `radio_post` fields require an unreleased player build from the
 source tree as the Playlist Rules 1.2.0 example or later. To support earlier builds
 with one package, omit both fields and use text paths and GET requests for radio.
 
+For a service that uses cookies, custom headers or POST requests during search, follow the
+[Wasm web requests guide](plugin-web-requests.md). It includes a working plugin example.
+
 ## Build the echo example
 
 To build Echo from the repository root, install Rust with rustup
@@ -165,7 +168,8 @@ On success the broker invokes the plugin again with method `resume`. Read the sa
 `params.state` and the host reply in `params.result`. For this example, the title is in
 `params.result.current.title` when a track is loaded. A failed call ends the invocation by default.
 Set `"on_error":true` inside `$call` to receive `params.error` with `code` and `message` for a failed operation.
-Codes include `stale_revision`, `not_found`, `quota_exceeded`, `sign_in_required` and `host_error`. Failed permission checks still stop the call.
+Codes include `stale_revision`, `not_found`, `quota_exceeded`, `sign_in_required`, `network_disabled`, `credential_store_unavailable` and `host_error`.
+If the credential store is unavailable, suggest unlocking it and retrying. Failed permission checks still stop the call.
 Nested calls and resumes normally share 16 plugin invocations. Each [smart playlist](#smart-playlists)
 operation gets 256 instead. Both limits allow up to 8 plugins on the call stack.
 
@@ -178,7 +182,10 @@ operation gets 256 instead. Both limits allow up to 8 plugins on the call stack.
 | `input` | `input.key` and `input.text` from a native job or service |
 | `playlist_read` | `playlists.list`, `playlists.get`, `playlists.rule` for [smart playlists](#smart-playlists) |
 | `playlist_write` | `playlists.create`, `playlists.rename`, `playlists.replace`, `playlists.splice`, `playlists.set_cover`, `playlists.delete`, `playlists.stage` for [smart playlists](#smart-playlists) |
-| `{"network":"api.example.org"}` | `http.get` with that exact lowercase `params.host` |
+| `{"network":"api.example.org"}` | `http.get` for that exact lowercase host. Music sources with playback can also call `http.probe_audio` there. |
+| `{"web_request":"api.example.org"}` | [Wasm GET and POST requests](plugin-web-requests.md#declare-access) via `http.request` with `network` for the same host |
+| `{"session":[…]}` | [Sign-in fields](plugin-web-requests.md#declare-access) and `secrets.status`, `secrets.set` and `secrets.remove` |
+| `read_session` | `secrets.get` for every field and token in this plugin's session |
 | `{"audio_redirect":"cdn.example.org"}` | Follow audio redirects to direct subdomains such as `one.cdn.example.org` |
 
 Every plugin in a call chain needs permission for the operation. For `http.get`, pass
@@ -619,8 +626,9 @@ Declare both actions in the manifest and return `item_state` after the service c
 
 Use a stable track ID. The player can call `resolve` again when it opens a track, even after the
 listener switches sources. If a byte range request returns HTTP 403 or 410, the player asks for a fresh URL
-and retries that range once. Keep the same audio file and strong ETag. During playback, only HTTPS lookups via `http.get` and read-only `account.request` are available to the
-resolver. The queue and playlists store the ID and display metadata. The player omits the URL from
+and retries that range once. Keep the same audio file and strong ETag. The resolver can use
+`http.get`, read-only `account.request`, `http.probe_audio` and approved [Wasm web requests and session methods](plugin-web-requests.md).
+The queue and playlists store the ID and display metadata. The player omits the URL from
 saved sessions and `source.resolve` replies. Keep credentials out of IDs and display fields.
 
 Serve the file over HTTPS. Audio requests can follow up to three redirects to absolute
@@ -638,6 +646,8 @@ For a finite track without reliable ranges or a strong ETag, add `"sequential":t
 `stream` in the `resolve` reply and any [metadata](#playlist-metadata) or radio `next` replies. The player reads one HTTP 200 response
 from the beginning. It accepts a missing `Content-Length`. Pause works, but seeking and
 resuming at a saved position do not. Failed range requests never switch modes automatically.
+If you have to [probe each track](plugin-web-requests.md#check-whether-audio-supports-seeking)
+to determine its mode, use playback 1.0.0 for individual lookups.
 
 ### Receive playback events
 
@@ -700,6 +710,9 @@ The optional `{session}` segment matches one ID of up to 256 ASCII letters, digi
 underscores or hyphens. Queries are rejected. Browsing and stream resolution remain read-only.
 
 ### Account sign-in
+
+For services without OAuth, see [Wasm sign-in forms](plugin-web-requests.md#declare-access).
+For OAuth, choose a [browser](#configuring-a-plugin-for-browser-sign-in) or [device](#configuring-a-plugin-for-device-sign-in) flow.
 
 If the plugin requires your own app ID, register an app on the music service's developer site.
 Press `:` and choose the plugin's sign-in action. If prompted, check the token URL,
@@ -785,7 +798,7 @@ Sign-out and disabling a plugin revoke local access. To revoke the service's gra
 ### Updating a plugin with a saved account
 
 **From a catalog.** For an enabled native or WebAssembly plugin, leave the checkbox selected to keep access.
-The same signed catalog must supply the update. It must keep all `account` fields, the plugin API,
+The same signed catalog must supply the update. It must keep all `account` or `session` fields, the plugin API,
 `provides` and `requires` including versions, runtime and MP3 export folder unchanged.
 New permissions or automatic startup triggers remove the checkbox. The only exception
 is a WebAssembly plugin with an `account` that adds only audio redirects. Review the
@@ -793,7 +806,8 @@ new destinations and check the box yourself.
 If the box is missing or you clear it,
 the update starts disabled and loses the saved sign-in and app credentials. Enter them again after enabling it.
 
-**From a file.** A file can only update another file installation. The checkbox starts unchecked because the player cannot verify the publisher.
+**From a file.** A file can only update another file installation. Web sign-in forms always require a new sign-in
+after an update from a file. For OAuth, the checkbox starts unchecked because the player cannot verify the publisher.
 In Settings → Plugins → Installed, choose **Install from file…** and open the newer `.hamp` file.
 If both builds use WebAssembly, the installed plugin is enabled and all `account` fields except `radio_post` match,
 a checkbox appears below the permissions. Review the sites the plugin can contact. Radio access

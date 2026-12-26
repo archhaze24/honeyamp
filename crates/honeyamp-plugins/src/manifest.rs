@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::settings::valid_text;
 
 pub mod device;
+mod session;
+pub use session::SessionField;
 pub mod translations;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
@@ -31,6 +33,9 @@ pub enum Permission {
     PlaylistRead,
     PlaylistWrite,
     Network(String),
+    WebRequest(String),
+    Session(Vec<SessionField>),
+    ReadSession,
     AudioRedirect(String),
     Interface(String),
     NativeCode,
@@ -330,12 +335,14 @@ impl Manifest {
                 return Err("MP3 export requires a music source, playback and a portable folder name".into());
             }
         }
-        if let Some(account) = &self.account
-            && (!account.valid(&self.permissions)
+        self.validate_web()?;
+        if self.account.as_ref().is_some_and(|account| {
+            !account.valid(&self.permissions)
                 || (!account.radio_post.is_empty() && !self.provides.contains_key("honeyamp.radio"))
-                || ![ActionMode::Login, ActionMode::Logout]
-                    .iter()
-                    .all(|mode| self.actions.values().any(|a| a.mode == Some(*mode))))
+        }) || self.has_account()
+            && ![ActionMode::Login, ActionMode::Logout]
+                .iter()
+                .all(|mode| self.actions.values().any(|a| a.mode == Some(*mode)))
         {
             return Err("invalid account settings or missing login and logout actions".into());
         }
@@ -351,7 +358,7 @@ impl Manifest {
                 return Err("service startup requires a boolean setting".into());
             }
             let resident = matches!(action.mode, Some(ActionMode::Job | ActionMode::Service));
-            if matches!(action.mode, Some(ActionMode::Login | ActionMode::Logout)) && self.account.is_none() {
+            if matches!(action.mode, Some(ActionMode::Login | ActionMode::Logout)) && !self.has_account() {
                 return Err("login actions require account settings".into());
             }
             if action.targets.contains(&ActionTarget::Item) {

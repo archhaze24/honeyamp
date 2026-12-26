@@ -100,6 +100,7 @@ impl MainWindow {
                 }
             }
             Action::Catalog(job) => self.catalog_job(*job, cx),
+            Action::ReloadPlugins => self.reload_plugins(None, cx),
             Action::PluginSetting(edit) => self.update_plugins(None, Some(edit), None, cx),
             Action::Route(interface, provider) => self.update_plugins(None, None, Some((interface, provider)), cx),
             Action::PickPlugin => self.pick_plugin(None, cx),

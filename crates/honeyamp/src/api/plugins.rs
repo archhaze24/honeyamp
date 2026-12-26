@@ -25,6 +25,7 @@ use std::{
 
 use gpui::{App, AppContext};
 use honeyamp_core::{command::Command, net::playback::Remote};
+use honeyamp_plugins::broker::{WebAccess, WebOperation};
 use honeyamp_plugins::registry::Installed;
 use honeyamp_plugins::{Host, Registry, source};
 use serde::Deserialize;
@@ -57,6 +58,28 @@ struct PlayerHost {
 }
 
 impl PlayerHost {
+    fn web_for(
+        &self,
+        access: &WebAccess<'_>,
+        operation: WebOperation,
+        active: impl Fn() -> bool,
+    ) -> Result<Value, String> {
+        if self.prefetch {
+            return Err("Web requests are unavailable during prefetch.".into());
+        }
+        let network = matches!(operation, WebOperation::Request { .. } | WebOperation::ProbeAudio { .. });
+        if network && !self.online.allowed() {
+            return Err("Network access denied.".into());
+        }
+        honeyamp_core::net::account::web::call(
+            access,
+            operation,
+            self.started + Duration::from_secs(6),
+            || active() && (!network || self.online.allowed()),
+            self.online.server(&access.manifest.id),
+        )
+    }
+
     fn get_for(&self, plugin: &str, params: Value, active: impl Fn() -> bool) -> Result<Value, String> {
         http::get_for_server(
             params,
@@ -83,6 +106,10 @@ impl PlayerHost {
 }
 
 impl Host for PlayerHost {
+    fn web_request(&mut self, access: &WebAccess<'_>, operation: WebOperation) -> Result<Value, String> {
+        self.web_for(access, operation, || true)
+    }
+
     fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
         self.get_for(plugin, params, || true)
     }
@@ -226,13 +253,21 @@ impl BrowseHost {
 
     fn record_account_result(&mut self, result: &Result<Value, String>) {
         self.0.login_required = match result {
-            Ok(reply) => reply["status"] == 401,
+            Ok(reply) => reply["status"] == 401 || reply["signed_in"] == false,
             Err(message) => message == honeyamp_core::net::account::SIGN_IN,
         };
     }
 }
 
 impl Host for BrowseHost {
+    fn web_request(&mut self, access: &WebAccess<'_>, operation: WebOperation) -> Result<Value, String> {
+        let result = self.0.web_for(access, operation, || true);
+        // A successful token removal after 401 lets the plugin offer a retry
+        // using the original sign-in fields.
+        self.record_account_result(&result);
+        result
+    }
+
     fn account_active(&self, key: &str) -> bool {
         honeyamp_core::net::account::has_session(key)
     }
@@ -1194,6 +1229,13 @@ mod tests {
         let mut browse = BrowseHost(host());
         browse.record_account_result(&Err(SIGN_IN.into()));
         assert_eq!(browse.page_error("translated".into()), SIGN_IN);
+        browse.record_account_result(&Ok(json!({"signed_in":false,"keys":[]})));
+        assert_eq!(browse.page_error("translated".into()), SIGN_IN);
+        browse.record_account_result(&Ok(json!({"signed_in":true,"keys":["session"]})));
+        assert_eq!(browse.page_error("catalog".into()), "catalog");
+        browse.record_account_result(&Ok(json!({"status":401})));
+        browse.record_account_result(&Ok(Value::Null));
+        assert_eq!(browse.page_error("retry".into()), "retry");
         for status in [401, 403, 429, 200] {
             browse.record_account_result(&Ok(json!({"status":status})));
             assert_eq!(browse.page_error("translated".into()), if status == 401 { SIGN_IN } else { "translated" });

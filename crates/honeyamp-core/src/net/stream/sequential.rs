@@ -6,7 +6,10 @@ use std::{
     sync::{Arc, Mutex, atomic::AtomicBool},
     time::Instant,
 };
-use ureq::{Body, http::Response};
+use ureq::{
+    Body,
+    http::{HeaderMap, Response},
+};
 
 pub(in crate::net) fn open(
     url: &str,
@@ -49,37 +52,32 @@ pub(super) struct Reader {
 impl Reader {
     pub(super) fn from_response(response: Response<Body>, access: Access) -> io::Result<Self> {
         access.check()?;
-        let headers = response.headers();
-        if response.status() == 429 {
-            let delay = headers
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| super::super::retry_delay(v, super::super::unix_now()));
-            return Err(super::super::playback::rate_limited(delay));
-        }
-        if response.status().as_u16() >= 400 {
-            return Err(super::super::playback::http_error("plugins-stream-audio", response.status().as_u16().into()));
-        }
-        if response.status() != 200
-            || headers.contains_key("content-range")
-            || (headers.contains_key("content-encoding") && header(headers, "content-encoding")? != "identity")
-            || (headers.contains_key("transfer-encoding")
-                && (headers.contains_key("content-length")
-                    || !header(headers, "transfer-encoding")?.eq_ignore_ascii_case("chunked")))
-        {
+        super::check_status(&response, super::super::playback::rate_limited)?;
+        if response.status() != 200 {
             return Err(invalid());
         }
-        let remaining = if headers.contains_key("content-length") {
-            let value = header(headers, "content-length")?;
-            if !value.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(invalid());
-            }
-            Some(value.parse::<u64>().ok().filter(|n| *n > 0).ok_or_else(invalid)?)
-        } else {
-            None
-        };
+        let remaining = content_length(response.headers())?;
         Ok(Self { access, body: Mutex::new(Box::new(response.into_body().into_reader())), remaining })
     }
+}
+
+pub(super) fn content_length(headers: &HeaderMap) -> io::Result<Option<u64>> {
+    if headers.contains_key("content-range")
+        || (headers.contains_key("content-encoding") && header(headers, "content-encoding")? != "identity")
+        || (headers.contains_key("transfer-encoding")
+            && (headers.contains_key("content-length")
+                || !header(headers, "transfer-encoding")?.eq_ignore_ascii_case("chunked")))
+    {
+        return Err(invalid());
+    }
+    if !headers.contains_key("content-length") {
+        return Ok(None);
+    }
+    let value = header(headers, "content-length")?;
+    if !value.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(invalid());
+    }
+    value.parse::<u64>().ok().filter(|n| *n > 0).map(Some).ok_or_else(invalid)
 }
 
 impl Read for Reader {

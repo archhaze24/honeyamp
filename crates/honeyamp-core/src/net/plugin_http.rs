@@ -1,6 +1,8 @@
 //! HTTPS requests for plugin catalogs and plugin code. Each request gets a fresh
 //! agent so no connection or cookie can carry over from another grant.
 
+mod request;
+
 use std::io::Read;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
@@ -66,6 +68,48 @@ fn private_address<'de, D: serde::Deserializer<'de>>(input: D) -> Result<IpAddr,
 /// Rejects IP literals, credentials, fragments and nonstandard ports.
 pub fn domain(url: &str) -> Result<String, String> {
     target(url).map(|(_, host)| host)
+}
+
+/// Check a single approved audio resource. The probe never forwards account
+/// headers, including to a permitted redirect destination.
+pub(super) fn probe_audio(
+    manifest: &honeyamp_plugins::Manifest,
+    url: &str,
+    end: std::time::Instant,
+    allowed: impl Fn() -> bool,
+    server: Option<&PrivateServer>,
+) -> std::io::Result<bool> {
+    use honeyamp_plugins::{Permission, source::PLAYBACK};
+    let denied = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+    let host = domain(url).map_err(|_| denied())?;
+    if !manifest.provides.get(PLAYBACK).is_some_and(|v| v.major == 1 && v.pre.is_empty())
+        || !manifest.permissions.contains(&Permission::Network(host.clone()))
+        || server.is_some_and(|p| p.plugin() != manifest.id)
+    {
+        return Err(denied());
+    }
+    let targets = super::stream::Targets::from_manifest(&host, manifest, server.cloned());
+    super::stream::probe_seekable(url, &targets, end, allowed)
+}
+
+/// Send one request to the exact host granted by the broker. Anonymous
+/// requests never need to open the system credential store.
+///
+/// # Errors
+/// Returns an error on revocation, invalid input or a failed HTTPS request.
+pub(super) fn send_web(
+    host: &str,
+    params: serde_json::Value,
+    secrets: impl FnOnce() -> Result<std::collections::BTreeMap<String, String>, String>,
+    end: std::time::Instant,
+    allowed: impl Fn() -> bool,
+    server: Option<&PrivateServer>,
+) -> Result<serde_json::Value, String> {
+    if !allowed() || std::time::Instant::now() >= end {
+        return Err(DENIED.into());
+    }
+    let values = if request::uses_secrets(&params) { secrets()? } else { Default::default() };
+    request::send(host, params, &values, end, allowed, server)
 }
 
 pub(super) fn target(url: &str) -> Result<(Uri, String), String> {

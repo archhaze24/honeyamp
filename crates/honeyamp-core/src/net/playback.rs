@@ -244,6 +244,22 @@ struct Resolver<'a> {
     server: Option<&'a plugin_http::PrivateServer>,
 }
 impl Host for Resolver<'_> {
+    fn web_request(
+        &mut self,
+        access: &honeyamp_plugins::broker::WebAccess<'_>,
+        operation: honeyamp_plugins::broker::WebOperation,
+    ) -> Result<Value, String> {
+        let reply = super::account::web::call(access, operation, self.end, self.allowed, self.server)
+            .inspect_err(|error| self.failure = Some(lookup_error(error)))?;
+        if let Some(status) = reply["status"].as_u64() {
+            if status == 429 {
+                self.throttled = Some(rate_limited(reply["retry_after_seconds"].as_u64().map(Duration::from_secs)));
+            }
+            self.failure = (status >= 400).then(|| http_error("plugins-stream-account", status));
+        }
+        Ok(reply)
+    }
+
     fn account_request(
         &mut self,
         account: &honeyamp_plugins::manifest::Account,
@@ -700,8 +716,8 @@ impl StreamRequest {
         let session = db.session_epoch(&item.provider, item.digest).ok();
         let account = installed
             .manifest
-            .account
-            .map(|_| db.account_key(&item.provider, item.digest))
+            .has_account()
+            .then(|| db.account_key(&item.provider, item.digest))
             .transpose()
             .map_err(|_| denied())?;
         let mut host = Resolver {
@@ -724,16 +740,7 @@ impl StreamRequest {
         };
         let domain = plugin_http::domain(&stream.url).map_err(|_| denied())?;
         // The live check below pins the entire manifest, including all redirect hosts.
-        let mut hosts = Vec::new();
-        let mut parents = Vec::new();
-        for permission in installed.manifest.permissions {
-            match permission {
-                honeyamp_plugins::Permission::Network(name) => hosts.push(name),
-                honeyamp_plugins::Permission::AudioRedirect(name) => parents.push(name),
-                _ => {}
-            }
-        }
-        let mut targets = super::stream::Targets::new(&domain, hosts, parents, server);
+        let mut targets = super::stream::Targets::from_manifest(&domain, &installed.manifest, server);
         // Likes, actions and refreshed URLs do not change the audio representation.
         if targets.cacheable()
             && let Some(epoch) = session

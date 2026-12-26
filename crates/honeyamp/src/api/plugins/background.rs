@@ -31,6 +31,7 @@ type Key = (String, String);
 #[derive(Clone)]
 struct Spec {
     client_endpoint: Option<String>,
+    web_login: Option<Arc<honeyamp_plugins::Manifest>>,
     device_login: bool,
     auto: bool,
     panel: bool,
@@ -81,6 +82,8 @@ impl Actions {
                     self.specs.insert(
                         (entry.manifest.id.clone(), name.clone()),
                         Spec {
+                            web_login: (mode == ActionMode::Login && entry.manifest.session_fields().is_some())
+                                .then(|| Arc::new(entry.manifest.clone())),
                             device_login: mode == ActionMode::Login
                                 && entry.manifest.account.as_ref().is_some_and(|a| a.device_code_url.is_some()),
                             client_endpoint: entry
@@ -401,7 +404,6 @@ impl Worker {
         let mut registry = open_registry()?;
         if matches!(spec.mode, ActionMode::Login | ActionMode::Logout) {
             let installed = registry.get(&key.0).map_err(|e| e.to_string())?;
-            let account = installed.manifest.account.ok_or("Account unavailable.")?;
             let message = if spec.mode == ActionMode::Logout {
                 honeyamp_core::net::account::sign_out(&mut registry, &key.0, spec.digest)?;
                 honeyamp_i18n::tr("plugins-signed-out")
@@ -409,8 +411,9 @@ impl Worker {
                 if !self.player.online.allowed() {
                     return Err("Network access denied.".into());
                 }
+                let account = installed.manifest.account.as_ref().ok_or("Account unavailable.")?;
                 honeyamp_core::net::account::login(
-                    &account,
+                    account,
                     &honeyamp_core::net::account::Binding::new(&registry, &key.0, spec.digest)?,
                     |url| crate::app::open_account_browser(url, self.cancelled()),
                     |code, url| tx.try_send(Update::DeviceCode(code, url)).map_err(|_| "Sign-in cancelled.".to_owned()),
@@ -556,7 +559,26 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     if directory.running + actions.running.len() >= 8 {
         return Err("Too many plugin actions in progress.".into());
     }
-    let spec = actions.specs[&key].clone();
+    let spec = actions.specs.get(&key).ok_or("Plugin action unavailable.")?.clone();
+    if let Some(manifest) = spec.web_login {
+        let digest = spec.digest;
+        // A palette command can arrive while the main window is borrowed.
+        cx.defer(move |cx| {
+            let current =
+                cx.default_global::<Directory>().background.specs.get(&key).is_some_and(|s| s.digest == digest);
+            if !current {
+                return;
+            }
+            if app::show_main_window(cx).is_ok()
+                && let Some(window) = app::main_window(cx)
+                && window.update(cx, |main, w, cx| main.prompt_web_session(&manifest, digest, w, cx)).unwrap_or(false)
+            {
+                return;
+            }
+            app::notify_main_window(honeyamp_i18n::tr("plugins-busy").into(), cx);
+        });
+        return Ok(());
+    }
     if spec.mode == ActionMode::Logout {
         for (other, run) in &actions.running {
             if other.0 == id && actions.specs.get(other).is_some_and(|s| s.mode == ActionMode::Login) {

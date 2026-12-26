@@ -5,6 +5,7 @@ mod catalog;
 mod plugins;
 mod rows;
 mod scroll;
+mod session;
 mod view;
 
 pub(super) use view::section_icon;
@@ -28,6 +29,7 @@ pub(super) enum Action {
     Setup,
     OpenConfig,
     PickPlugin,
+    ReloadPlugins,
     PluginSetting(plugins::SettingEdit),
     Route(String, Option<String>),
     Catalog(Box<catalog::Job>),
@@ -184,6 +186,7 @@ enum Prompt {
     Folders(Vec<PathBuf>),
     AddLink,
     AddSource,
+    Session(Box<session::Form>),
     Client { id: String, digest: [u8; 32], endpoint: String, secret: Entity<TextInput>, login: Option<PendingLogin> },
     RemoveSource(String),
     RemoveLink(String),
@@ -199,6 +202,14 @@ struct Dialog {
 }
 
 impl Prompt {
+    fn field_count(&self) -> usize {
+        match self {
+            Self::Session(form) => form.fields.len(),
+            Self::AddLink | Self::AddSource | Self::Client { .. } => 2,
+            _ => 0,
+        }
+    }
+
     fn author(&self) -> Option<&honeyamp_plugins::Manifest> {
         match self {
             Self::Plugin(review) => Some(&review.manifest),
@@ -225,6 +236,7 @@ impl Dialog {
             }
             Prompt::Plugin(_) | Prompt::Permission(_) if self.index == 0 => self.scroll.follow(0),
             Prompt::Plugin(_) => {}
+            Prompt::Session(form) => self.scroll.follow(self.index.min(form.fields.len() - 1) + 1),
             Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => self.scroll.follow(self.index.min(2) + 1),
             _ if self.index == 0 => self.scroll.handle.set_offset(Default::default()),
             _ => self.scroll.handle.set_offset(-self.scroll.handle.max_offset()),
@@ -233,7 +245,7 @@ impl Dialog {
 
     fn button_count(&self) -> usize {
         let actions = match &self.prompt {
-            Prompt::Plugin(review) => review.actions().map_or(1, |a| a.len()),
+            Prompt::Plugin(review) => review.actions().map_or(1, |a| a.len() + usize::from(review.web_button())),
             _ => 1,
         };
         self.cancel() + 1 + actions
@@ -247,8 +259,7 @@ impl Dialog {
                     + usize::from(review.install_choice().is_some() || review.is_details())
             }
             prompt if prompt.author_url().is_some() => 1,
-            Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => 2,
-            _ => 0,
+            prompt => prompt.field_count(),
         }
     }
 }
@@ -257,6 +268,7 @@ pub(super) struct Settings {
     cache_usage: Option<honeyamp_core::media_cache::CacheUsage>,
     cache_busy: bool,
     client_check: u64,
+    web_sessions: std::collections::BTreeMap<String, Result<bool, String>>,
     pub(super) original: Config,
     pub(super) error: Option<String>,
     rows: Rows,
@@ -318,7 +330,13 @@ impl Settings {
     pub(super) fn reviewing_grants(&self) -> bool {
         matches!(
             self.dialog.as_ref().map(|d| &d.prompt),
-            Some(Prompt::Plugin(_) | Prompt::Permission(_) | Prompt::AddSource | Prompt::Client { .. })
+            Some(
+                Prompt::Plugin(_)
+                    | Prompt::Permission(_)
+                    | Prompt::AddSource
+                    | Prompt::Client { .. }
+                    | Prompt::Session(_)
+            )
         )
     }
 
@@ -361,6 +379,7 @@ impl Settings {
             cache_usage: None,
             cache_busy: false,
             client_check: 0,
+            web_sessions: Default::default(),
             original: config.clone(),
             section: section.into(),
             visible,
@@ -487,10 +506,7 @@ impl Settings {
     pub(super) fn editing_text(&self) -> bool {
         self.menu.as_ref().is_some_and(|m| m.filtering)
             || matches!(self.focus, Focus::Search | Focus::Edit)
-            || matches!(
-                self.dialog,
-                Some(Dialog { prompt: Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. }, index: 0 | 1, .. })
-            )
+            || self.dialog.as_ref().is_some_and(|d| d.index < d.prompt.field_count())
     }
 
     pub(super) fn plugin_input(&self) -> Option<Entity<TextInput>> {
@@ -727,7 +743,12 @@ impl Settings {
                     return None;
                 }
                 if review.actions().is_some() {
-                    let chosen = review.choose(index - cancel - 1)?;
+                    let offset = usize::from(review.web_button());
+                    if offset == 1 && index == cancel + 1 {
+                        dialog.index = index;
+                        return self.session_action(window, cx);
+                    }
+                    let chosen = review.choose(index - cancel - 1 - offset)?;
                     dialog.index = index;
                     let previous = self.dialog.take().map(Box::new);
                     self.review_plugin(chosen);
@@ -742,6 +763,34 @@ impl Settings {
             Prompt::Reset if index > cancel => action = Some(Action::ResetAll),
             Prompt::ClearFolders if index > cancel => action = Some(Action::Folders(Vec::new())),
             Prompt::RemoveLink(key) if index > cancel => action = Some(Action::Extra(key.clone(), None)),
+            Prompt::Session(form) => {
+                if self.working {
+                    return None;
+                }
+                if index < cancel {
+                    window.focus(&form.fields[index].1.read(cx).focus_handle(cx), cx);
+                    dialog.index = index;
+                    dialog.reveal();
+                    return None;
+                }
+                let values = match form.values(cx) {
+                    Ok(values) => values,
+                    Err((i, reason)) => {
+                        self.error = Some(tr(reason).into());
+                        window.focus(&form.fields[i].1.read(cx).focus_handle(cx), cx);
+                        dialog.index = i;
+                        dialog.reveal();
+                        return None;
+                    }
+                };
+                self.error = None;
+                window.focus(&self.handle, cx);
+                return Some(Action::PluginSetting(plugins::SettingEdit::Session {
+                    id: form.id.clone(),
+                    digest: form.digest,
+                    values: Some(values),
+                }));
+            }
             Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } if index < cancel => {
                 let input = match (&dialog.prompt, index) {
                     (_, 0) => &self.input,
@@ -917,6 +966,14 @@ impl Settings {
                     return None;
                 }
                 if let Some(dialog) = self.dialog.take() {
+                    if let Prompt::Session(form) = &dialog.prompt {
+                        self.error = None;
+                        window.focus(&self.handle, cx);
+                        if form.close_settings {
+                            self.closing = Some(Clock::global(cx).now());
+                            return None;
+                        }
+                    }
                     if matches!(
                         dialog.prompt,
                         Prompt::Client { login: Some(PendingLogin { close_settings: true, .. }), .. }
@@ -1039,16 +1096,16 @@ impl Settings {
                     return handled;
                 }
             }
-            let link = matches!(dialog.prompt, Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. });
-            if link && dialog.index < 2 && !matches!(key, Key::Enter | Key::Tab) {
+            let fields = dialog.prompt.field_count();
+            if dialog.index < fields && !matches!(key, Key::Enter | Key::Tab) {
                 return (false, None);
             }
-            if key == Key::Enter && link && dialog.index < 2 {
-                Event::Dialog(if dialog.index == 0 {
-                    1
-                } else if matches!(dialog.prompt, Prompt::AddSource | Prompt::Client { .. }) {
+            if key == Key::Enter && dialog.index < fields {
+                Event::Dialog(if dialog.index + 1 < fields {
+                    dialog.index + 1
+                } else if !matches!(dialog.prompt, Prompt::AddLink) {
                     window.focus(&self.handle, cx);
-                    dialog.index = 3;
+                    dialog.index = fields + 1;
                     dialog.reveal();
                     return handled;
                 } else {
@@ -1058,7 +1115,7 @@ impl Settings {
                 Event::Dialog(dialog.index)
             } else if vertical || left || right || key == Key::Tab {
                 dialog.index = destination(dialog.index, dialog.button_count(), key, shift);
-                if link && dialog.index < 2 {
+                if dialog.index < fields {
                     Event::Dialog(dialog.index)
                 } else {
                     window.focus(&self.handle, cx);

@@ -205,6 +205,51 @@ fn check_catalog_grant(runtime: Runtime) -> Result<(), Error> {
 }
 
 #[test]
+fn adding_raw_access_or_changing_a_form_cannot_inherit_a_web_session() -> Result<(), Error> {
+    let signer = SigningKey::from_bytes(&[3; 32]);
+    let mut db = Registry::open(":memory:".as_ref())?;
+    db.pin_source("example", URL, signer.verifying_key().to_bytes())?;
+    let web = |version: &str, label: &str, read: bool| {
+        let mut m = json!({
+            "api": 1, "id": "music", "name": "Music", "version": version, "runtime": "wasm",
+            "permissions":[{"network":"auth.example.org"}, {"web_request":"auth.example.org"},
+                {"session":[{"key":"session","host":"auth.example.org","label":label}]}],
+            "actions":{
+                "login":{"mode":"login","label":"Connect","description":"Save a session."},
+                "logout":{"mode":"logout","label":"Disconnect","description":"Remove a session."}
+            }
+        });
+        if read {
+            m["permissions"].as_array_mut().unwrap().push(json!("read_session"));
+        }
+        let manifest = Manifest::parse(&serde_json::to_vec(&m).unwrap()).unwrap();
+        Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap()
+    };
+    let old = web("1.0.0", "Cookie", false);
+    refresh(&mut db, &signer, 1, &old, &[])?;
+    let release = db.sources()?.remove(0).releases.remove(0);
+    db.install_reviewed(&old, "example", Some((&release, 50)), true)?;
+    let key = db.account_key("music", old.digest())?;
+    for (revision, candidate) in [(2, web("1.1.0", "Cookie", true)), (3, web("1.2.0", "New field", false))] {
+        refresh(&mut db, &signer, revision, &candidate, &[])?;
+        let release = db.sources()?.remove(0).releases.remove(0);
+        assert!(db.review_catalog_update(&candidate, "example", &release, 50)?.is_none());
+    }
+    let same_form = web("1.3.0", "Cookie", false);
+    refresh(&mut db, &signer, 4, &same_form, &[])?;
+    let release = db.sources()?.remove(0).releases.remove(0);
+    let review = db.review_catalog_update(&same_form, "example", &release, 50)?.unwrap();
+    assert!(review.keep_by_default());
+    db.install_catalog_update(&same_form, "example", &release, 50, review)?;
+    assert_eq!(db.account_key("music", same_form.digest())?, key);
+
+    let mut local = Registry::open(":memory:".as_ref())?;
+    local.install_reviewed(&old, "local", None, true)?;
+    assert!(local.review_account_update(&same_form, old.digest())?.is_none());
+    Ok(())
+}
+
+#[test]
 fn signed_updates_preserve_enabled_state_without_an_account() -> Result<(), Error> {
     let mut db = Registry::open(":memory:".as_ref())?;
     let signer = SigningKey::from_bytes(&[3; 32]);

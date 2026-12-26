@@ -63,6 +63,16 @@ struct RadioHost {
 }
 
 impl Host for RadioHost {
+    fn web_request(&mut self, access: &super::WebAccess<'_>, operation: super::WebOperation) -> Result<Value, String> {
+        // A station retry replays the whole guest call, including earlier requests.
+        if matches!(&operation,super::WebOperation::Request {params,..} if params["method"] == "POST") {
+            self.retry.permanent = true;
+        }
+        let result = self.browse.0.web_for(access, operation, || !self.cancelled());
+        self.retry.observe(&result);
+        result
+    }
+
     fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
         let result = self.browse.0.get_for(plugin, params, || !self.cancelled());
         self.retry.observe(&result);

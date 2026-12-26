@@ -1,3 +1,4 @@
+use honeyamp_plugins::broker::{WebAccess, WebOperation};
 use honeyamp_plugins::{Host, MAX_MESSAGE, Manifest, Package, Registry, manifest::Account};
 use serde_json::{Value, json};
 
@@ -115,6 +116,147 @@ fn package(m: Value, effect: Value) -> Package {
     ))
     .unwrap();
     Package::build(&parse(&m).unwrap(), &wasm).unwrap()
+}
+
+fn web() -> Value {
+    let mut m = manifest();
+    m.as_object_mut().unwrap().remove("account");
+    m["permissions"].as_array_mut().unwrap().extend([
+        json!({"web_request":"auth.example.org"}),
+        json!({"web_request":"music.example.org"}),
+        json!({"session":[
+            {"key":"session","host":"auth.example.org","label":"Session cookie"},
+            {"key":"device","host":"auth.example.org","label":"Device ID","optional":true}
+        ]}),
+    ]);
+    m
+}
+
+#[test]
+fn web_grants_are_tied_to_wasm_and_exact_hosts() {
+    let valid = web();
+    let m = parse(&valid).unwrap();
+    assert!(m.has_account());
+    assert_eq!(m.session_fields().unwrap().len(), 2);
+    assert!(m.account.is_none());
+    for bad in [
+        json!({"web_request":"*.example.org"}),
+        json!({"web_request":"third.example.org"}),
+        json!({"session":[]}),
+        json!({"session":[{"key":"slot","label":"Token","host":"auth.example.org"}]}),
+    ] {
+        let mut m = valid.clone();
+        m["permissions"].as_array_mut().unwrap().push(bad);
+        assert!(parse(&m).is_err());
+    }
+    for (field, bad) in [
+        ("key", ""),
+        ("key", "device"),
+        ("host", "other.example.org"),
+        ("label", "fake\nbutton"),
+        ("label", "  "),
+        ("label", "spoof\u{202e}"),
+        ("key", "/etc/data"),
+    ] {
+        let mut m = valid.clone();
+        m["permissions"][4]["session"][0][field] = json!(bad);
+        assert!(parse(&m).is_err(), "{field}");
+    }
+    let mut m = valid.clone();
+    m["permissions"][4]["session"][0]["optional"] = json!(true);
+    assert!(parse(&m).is_err());
+    let mut m = valid.clone();
+    m["permissions"].as_array_mut().unwrap().remove(2);
+    assert!(parse(&m).is_err());
+    let mut m = valid.clone();
+    m["account"] = manifest()["account"].take();
+    assert!(parse(&m).is_err());
+    let mut m = valid.clone();
+    m["actions"].as_object_mut().unwrap().remove("disconnect");
+    assert!(parse(&m).is_err());
+    let mut m = valid.clone();
+    m["runtime"] = json!("native");
+    m["permissions"].as_array_mut().unwrap().push(json!("native_code"));
+    assert!(parse(&m).is_err());
+    let mut m = manifest();
+    m["permissions"].as_array_mut().unwrap().push(json!("read_session"));
+    assert!(parse(&m).is_err());
+}
+
+struct Web<F>(F);
+
+impl<F: FnMut(&WebAccess<'_>, WebOperation) -> Result<Value, String>> Host for Web<F> {
+    fn web_request(&mut self, access: &WebAccess<'_>, operation: WebOperation) -> Result<Value, String> {
+        assert!(access.current());
+        (self.0)(access, operation)
+    }
+
+    fn call(&mut self, _: &str, _: Value) -> Result<Value, String> {
+        panic!("no general web fallback")
+    }
+}
+
+#[test]
+fn unapproved_hosts_and_raw_values_are_rejected_before_the_handler() {
+    let mut oauth = manifest();
+    oauth["permissions"].as_array_mut().unwrap().push(json!({"web_request":"music.example.org"}));
+    for (manifest, method, params) in [
+        (web(), "http.request", json!({"host":"other.example.org","path":"/"})),
+        (web(), "http.probe_audio", json!({"url":"https://music.example.org/track"})),
+        (web(), "secrets.get", json!({"key":"session"})),
+        (web(), "secrets.set", json!({"key":"session","value":"sample","host":"auth.example.org"})),
+        (web(), "secrets.remove", json!({"key":"device"})),
+        (web(), "secrets.set", json!({"key":"token","value":"sample","host":"other.example.org"})),
+        (web(), "account.request", json!({"path":"/"})),
+        (manifest(), "http.request", json!({"host":"music.example.org","path":"/"})),
+        (oauth, "secrets.status", json!({})),
+    ] {
+        let plugin = package(manifest, json!({"method":method,"params":params,"on_error":true}));
+        let mut db = Registry::open(":memory:".as_ref()).unwrap();
+        install(&mut db, &plugin);
+        let mut host = Web(|_: &WebAccess<'_>, _: WebOperation| panic!("permission bypass"));
+        assert!(db.invoke("music", "start", json!({}), &mut host).is_err(), "{method}");
+    }
+}
+
+#[test]
+fn saved_form_fields_require_an_extra_grant_to_read() {
+    let mut m = web();
+    m["permissions"].as_array_mut().unwrap().push(json!("read_session"));
+    let plugin = package(m, json!({"method":"secrets.get","params":{"key":"session"}}));
+    let mut db = Registry::open(":memory:".as_ref()).unwrap();
+    install(&mut db, &plugin);
+    let mut host = Web(|access: &WebAccess<'_>, op: WebOperation| {
+        assert!(matches!(op,WebOperation::Read{key} if key=="session"));
+        assert!(access.session_key().is_some());
+        Ok(json!({"value":"mock"}))
+    });
+    let reply = db.invoke("music", "start", json!({}), &mut host).unwrap();
+    assert_eq!(reply["params"]["result"], json!({"value":"mock"}));
+    assert!(!reply.to_string().contains(&db.account_key("music", plugin.digest()).unwrap()));
+}
+
+#[test]
+fn web_request_discards_a_late_reply_after_sign_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut settings = Registry::open(&path).unwrap();
+    let plugin = package(
+        web(),
+        json!({"method":"http.request","params":{"host":"auth.example.org","path":"/exchange",
+        "method":"POST","cookies":{"sid":{"secret":"session"}}},"on_error":true}),
+    );
+    install(&mut settings, &plugin);
+    let db = Registry::open(&path).unwrap();
+    let mut host = Web(|access: &WebAccess<'_>, op: WebOperation| {
+        let WebOperation::Request { host, params } = op else { panic!() };
+        assert_eq!(host, "auth.example.org");
+        assert_eq!(params["cookies"]["sid"]["secret"], "session");
+        assert_eq!(access.session_key().unwrap(), settings.sign_out("music", plugin.digest()).unwrap());
+        assert!(!access.current());
+        Ok(json!({"status":200,"text":"late"}))
+    });
+    assert_eq!(db.invoke("music", "start", json!({}), &mut host).unwrap_err(), "account approval changed");
 }
 
 fn music(m: Value) -> Package {

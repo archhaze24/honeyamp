@@ -87,6 +87,7 @@ impl Settings {
 }
 
 pub(in crate::main_window) enum SettingEdit {
+    Session { id: String, digest: [u8; 32], values: Option<std::collections::BTreeMap<String, String>> },
     Client { id: String, digest: [u8; 32], client: honeyamp_core::net::account::Client },
     Value { id: String, digest: [u8; 32], key: String, value: Option<serde_json::Value> },
 }
@@ -157,6 +158,10 @@ impl Review {
         Self::installed(entry, Operation::Details { enabled: entry.enabled, rollback: entry.rollback.clone() })
     }
 
+    pub(super) fn web_button(&self) -> bool {
+        matches!(self.operation, Operation::Details { enabled: true, .. }) && self.manifest.session_fields().is_some()
+    }
+
     pub(super) fn actions(&self) -> Option<Vec<(&'static str, Operation)>> {
         let Operation::Details { enabled, rollback } = &self.operation else { return None };
         let mut actions = vec![if *enabled {
@@ -213,7 +218,7 @@ impl Review {
 
     pub(super) fn install_choice(&self) -> Option<(&'static str, bool)> {
         if self.account_update.is_some() {
-            let label = if self.manifest.account.is_some() { "plugins-account-update" } else { "plugins-approve" };
+            let label = if self.manifest.has_account() { "plugins-account-update" } else { "plugins-approve" };
             Some((label, self.keep_account))
         } else if matches!(self.operation, Operation::Install(_)) && !self.update {
             Some(("plugins-approve", self.enable_after_install))
@@ -398,26 +403,34 @@ impl Settings {
     }
 
     // Never hold the directory queue while the system credential store responds.
-    fn check_saved_clients(&mut self, clients: Vec<(String, String)>, cx: &mut Context<MainWindow>) {
+    fn check_saved_clients(&mut self, clients: Vec<(String, String, bool)>, cx: &mut Context<MainWindow>) {
         self.client_check += 1;
         let check = self.client_check;
         let handle = self.handle.clone();
-        self.rows.saved_clients.retain(|field| clients.iter().any(|(name, _)| name == field));
+        self.rows.saved_clients.retain(|field| clients.iter().any(|(name, _, web)| !web && name == field));
+        self.web_sessions.retain(|id, _| clients.iter().any(|(name, _, web)| *web && id == name));
         if clients.is_empty() {
             return;
         }
         cx.spawn(async move |this, cx| {
-            let saved = cx
+            let (saved, sessions) = cx
                 .background_spawn(async move {
-                    clients
-                        .into_iter()
-                        .filter_map(|(name, key)| honeyamp_core::net::account::client_saved(&key).then_some(name))
-                        .collect()
+                    let mut saved = std::collections::BTreeSet::new();
+                    let mut sessions = std::collections::BTreeMap::new();
+                    for (name, key, web) in clients {
+                        if web {
+                            sessions.insert(name, honeyamp_core::net::account::web::saved(&key));
+                        } else if honeyamp_core::net::account::client_saved(&key) {
+                            saved.insert(name);
+                        }
+                    }
+                    (saved, sessions)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 if let Some(view) = this.settings.as_mut().filter(|v| v.handle == handle && v.client_check == check) {
                     view.rows.saved_clients = saved;
+                    view.web_sessions = sessions;
                     cx.notify();
                 }
             })
@@ -445,6 +458,7 @@ impl MainWindow {
         if let Some(view) = &mut self.settings {
             view.client_check += 1;
             view.rows.saved_clients.remove(&format!("plugin:{id}:oauth:client"));
+            view.web_sessions.remove(id);
             self.reload_plugins(None, cx);
         }
     }
@@ -476,6 +490,10 @@ impl MainWindow {
             Some(SettingEdit::Client { id, digest, .. }) => Some((id.clone(), *digest)),
             _ => None,
         };
+        let saved_session = match &setting {
+            Some(SettingEdit::Session { id, digest, values }) => Some((id.clone(), *digest, values.is_some())),
+            _ => None,
+        };
         let selected = action
             .as_ref()
             .zip(self.settings.as_ref())
@@ -490,6 +508,13 @@ impl MainWindow {
                 match edit {
                     SettingEdit::Value { id, digest, key, value } => {
                         registry.set_reviewed_setting(&id, digest, &key, value).map_err(|e| e.to_string())?
+                    }
+                    SettingEdit::Session { id, digest, values } => {
+                        if let Some(values) = values {
+                            honeyamp_core::net::account::Binding::new(&registry, &id, digest)?.save_web(values)?;
+                        } else {
+                            honeyamp_core::net::account::sign_out(&mut registry, &id, digest)?;
+                        }
                     }
                     SettingEdit::Client { id, digest, client } => {
                         let installed = registry.get(&id).map_err(|e| e.to_string())?;
@@ -512,11 +537,17 @@ impl MainWindow {
             let clients = installed
                 .iter()
                 .filter(|p| {
-                    check_clients && p.enabled && p.manifest.account.as_ref().is_some_and(|a| a.client_id.is_none())
+                    check_clients
+                        && p.enabled
+                        && (p.manifest.session_fields().is_some()
+                            || p.manifest.account.as_ref().is_some_and(|a| a.client_id.is_none()))
                 })
                 .filter_map(|p| {
                     let key = registry.account_key(&p.manifest.id, p.digest).ok()?;
-                    Some((format!("plugin:{}:oauth:client", p.manifest.id), key))
+                    let web = p.manifest.session_fields().is_some();
+                    let name =
+                        if web { p.manifest.id.clone() } else { format!("plugin:{}:oauth:client", p.manifest.id) };
+                    Some((name, key, web))
                 })
                 .collect::<Vec<_>>();
             Ok::<_, String>((installed, sources, selections, clients))
@@ -528,6 +559,9 @@ impl MainWindow {
                 cx.update(|cx| {
                     crate::api::set_directory(list, selections, cx);
                     if let Some((id, digest)) = &saved_client {
+                        crate::api::session_changed(id, *digest, cx);
+                    }
+                    if let Some((id, digest, _)) = &saved_session {
                         crate::api::session_changed(id, *digest, cx);
                     }
                 });
@@ -553,6 +587,9 @@ impl MainWindow {
                             review.refresh(&view.rows);
                         }
                         let position = view.reselect_item(cursor);
+                        if let Some((id, digest, signed_in)) = saved_session {
+                            view.finish_session(&id, digest, signed_in, cx);
+                        }
                         if let Some(saved) = saved_client {
                             view.resume_login(saved, cx);
                         }

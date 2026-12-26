@@ -15,6 +15,7 @@ use std::{
 
 mod device;
 mod limits;
+pub mod web;
 pub use limits::{invalidate_reads, revision};
 
 /// Implemented by the UI using the system credential store.
@@ -153,6 +154,9 @@ impl<'a> Binding<'a> {
     }
 
     pub fn configure(&self, client: Client) -> Result<()> {
+        if self.registry.get(self.id).map_err(|_| DENIED)?.manifest.account.is_none() {
+            return Err(DENIED.into());
+        }
         let lock = lock(&self.key);
         let _guard = lock.lock().map_err(|_| DENIED)?;
         self.replace(|| store(&self.key, &Personal { client, tokens: None::<Tokens> }, &|| self.current()))?;
@@ -301,6 +305,11 @@ pub fn login(
     show_code: impl FnOnce(String, String) -> Result<()>,
     allowed: impl Fn() -> bool,
 ) -> Result<()> {
+    let installed = binding.registry.get(binding.id).map_err(|_| DENIED)?;
+    if !installed.enabled || installed.digest != binding.digest || installed.manifest.account.as_ref() != Some(account)
+    {
+        return Err(DENIED.into());
+    }
     let key = binding.key.as_str();
     let allowed = || allowed() && binding.current();
     plugin_http::target(&account.authorization)?;
@@ -347,7 +356,8 @@ pub fn sign_out(registry: &mut honeyamp_plugins::Registry, id: &str, digest: [u8
     let old = registry.account_key(id, digest).map_err(|_| DENIED)?;
     let old_lock = lock(&old);
     let _guard = old_lock.lock().map_err(|_| DENIED)?;
-    let bytes = keychain(&old, Credential::Read)?;
+    let web = registry.get(id).map_err(|_| DENIED)?.manifest.session_fields().is_some();
+    let bytes = if web { None } else { keychain(&old, Credential::Read)? };
     let personal = bytes
         .as_deref()
         .map(|b| {

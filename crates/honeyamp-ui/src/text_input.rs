@@ -223,7 +223,7 @@ impl EditSession {
 pub struct TextInput {
     focus_handle: FocusHandle,
     session: EditSession,
-    secret: Option<String>,
+    secret: Option<Masked>,
     content: SharedString,
     placeholder: SharedString,
     /// The rest of a completion, shown dimmed after the text.
@@ -256,13 +256,20 @@ impl TextInput {
     /// A masked ASCII credential field with no copy, cut or undo history.
     pub fn new_secret(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut field = Self::new("", window, cx);
-        field.secret = Some(String::new());
+        field.secret = Some(Masked::default());
+        field
+    }
+
+    /// A complete Cookie header may contain spaces between name/value pairs.
+    pub fn new_web_secret(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut field = Self::new("", window, cx);
+        field.secret = Some(Masked { web: true, ..Default::default() });
         field
     }
 
     /// Read the credential only when committing the dialog.
     pub fn secret(&self) -> Option<&str> {
-        self.secret.as_deref()
+        self.secret.as_ref().filter(|s| !s.rejected).map(|s| s.value.as_str())
     }
 
     /// An empty field showing `placeholder` while it is empty.
@@ -326,7 +333,8 @@ impl TextInput {
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.session.reset();
         if let Some(secret) = &mut self.secret {
-            secret.clear();
+            secret.value.clear();
+            secret.rejected = false;
             self.content = SharedString::default();
         } else {
             self.content = single_line(text).into_owned().into();
@@ -881,29 +889,59 @@ fn index_in_content(content: &str, laid_out: &str, index: usize) -> usize {
         .unwrap_or(0)
 }
 
-/// A range from an input method as a valid range of `content`: in order, inside the
-/// text and on character boundaries.
-// OAuth secrets are printable ASCII. One mask byte per byte keeps all cursor
-// and composition offsets valid without exposing the original to the renderer.
-fn mask_edit(secret: &mut String, range: Range<usize>, text: &str) -> Option<String> {
-    if !text.bytes().all(|b| b.is_ascii_graphic()) || secret.len() - range.len() + text.len() > 1024 {
-        return None;
+// One mask byte per byte keeps cursor and composition offsets valid without
+// exposing the original to the renderer or undo history.
+#[derive(Default)]
+struct Masked {
+    value: String,
+    web: bool,
+    rejected: bool,
+}
+
+impl Masked {
+    fn edit(&mut self, range: Range<usize>, text: &str) -> Option<String> {
+        let limit = if self.web { 2048 } else { 1024 };
+        if !text.bytes().all(|b| b.is_ascii_graphic() || self.web && b == b' ')
+            || self.value.len() - range.len() + text.len() > limit
+        {
+            // A rejected replacement must not silently submit the previous value.
+            self.rejected = self.web;
+            return None;
+        }
+        self.rejected = false;
+        self.value.replace_range(range, text);
+        Some("*".repeat(text.len()))
     }
-    secret.replace_range(range, text);
-    Some("*".repeat(text.len()))
 }
 
 #[test]
 fn secret_edits_keep_byte_offsets_and_reject_invalid_pastes() {
-    let mut value = String::new();
-    assert_eq!(mask_edit(&mut value, 0..0, "abc").unwrap(), "***");
-    assert_eq!(mask_edit(&mut value, 1..2, "+&").unwrap(), "**");
-    assert!(mask_edit(&mut value, 0..4, "🔒").is_none());
-    assert_eq!(value, "a+&c");
-    assert_eq!(mask_edit(&mut value, 0..4, "").unwrap(), "");
-    assert!(value.is_empty());
+    let mut secret = Masked::default();
+    assert_eq!(secret.edit(0..0, "abc").unwrap(), "***");
+    assert_eq!(secret.edit(1..2, "+&").unwrap(), "**");
+    assert!(secret.edit(0..4, "🔒").is_none());
+    assert!(secret.edit(0..4, "one two").is_none());
+    assert_eq!(secret.value, "a+&c");
+    assert_eq!(secret.edit(0..4, "").unwrap(), "");
+    assert!(secret.value.is_empty());
 }
 
+#[test]
+fn web_secrets_accept_cookie_separators_and_reject_invalid_replacements() {
+    let mut secret = Masked { web: true, ..Default::default() };
+    let pair = "sid=one; device=two";
+    assert_eq!(secret.edit(0..0, pair).unwrap(), "*".repeat(pair.len()));
+    for text in ["one\r\ntwo", "one\ttwo", "🔒", &"x".repeat(2049)] {
+        assert!(secret.edit(0..pair.len(), text).is_none());
+        assert!(secret.rejected);
+        assert_eq!(secret.value, pair);
+    }
+    assert_eq!(secret.edit(0..pair.len(), &"x".repeat(2048)).unwrap().len(), 2048);
+    assert!(!secret.rejected);
+}
+
+/// A range from an input method as a valid range of `content`: in order, inside the
+/// text and on character boundaries.
 fn valid_range(content: &str, range: Range<usize>) -> Range<usize> {
     let boundary = |mut offset: usize| {
         offset = offset.min(content.len());
@@ -1000,14 +1038,20 @@ impl EntityInputHandler for TextInput {
     ) {
         let _work = crate::debug::ui_work(cx, "input: text commit");
         self.session.last = None;
-        let mut new_text = single_line(new_text);
+        let mut new_text =
+            if self.secret.is_some() { std::borrow::Cow::Borrowed(new_text) } else { single_line(new_text) };
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
         if let Some(secret) = &mut self.secret {
-            let Some(mask) = mask_edit(secret, range.clone(), &new_text) else { return };
+            let Some(mask) = secret.edit(range.clone(), &new_text) else {
+                if secret.rejected {
+                    cx.emit(TextInputEvent::Changed);
+                }
+                return;
+            };
             new_text = std::borrow::Cow::Owned(mask);
         }
         if range.is_empty() && new_text.is_empty() {
@@ -1040,14 +1084,20 @@ impl EntityInputHandler for TextInput {
     ) {
         let _work = crate::debug::ui_work(cx, "input: text composition");
         self.session.last = None;
-        let mut new_text = composition_line(new_text);
+        let mut new_text =
+            if self.secret.is_some() { std::borrow::Cow::Borrowed(new_text) } else { composition_line(new_text) };
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
         if let Some(secret) = &mut self.secret {
-            let Some(mask) = mask_edit(secret, range.clone(), &new_text) else { return };
+            let Some(mask) = secret.edit(range.clone(), &new_text) else {
+                if secret.rejected {
+                    cx.emit(TextInputEvent::Changed);
+                }
+                return;
+            };
             new_text = std::borrow::Cow::Owned(mask);
         }
 

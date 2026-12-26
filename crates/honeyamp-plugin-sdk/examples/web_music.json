@@ -1,0 +1,26 @@
+{
+  "api": 1,
+  "id": "example.web-music",
+  "name": "Web Music",
+  "description": "A streaming example with fictional servers. Use only test data.",
+  "author": "archhaze24",
+  "version": "1.0.0",
+  "runtime": "wasm",
+  "license": "GPL-3.0-or-later",
+  "permissions": [
+    {"network": "login.example.org"},
+    {"web_request": "login.example.org"},
+    {"network": "api.example.org"},
+    {"web_request": "api.example.org"},
+    {"network": "audio.example.org"},
+    {"session": [{"key": "session", "label": "Session cookie", "host": "login.example.org"}]}
+  ],
+  "actions": {
+    "connect": {"mode": "login", "label": "Sign in", "description": "Enter a test session cookie."},
+    "disconnect": {"mode": "logout", "label": "Sign out", "description": "Remove the session cookie and access token."}
+  },
+  "provides": {
+    "honeyamp.music-source": "1.0.0",
+    "honeyamp.playback": "1.2.0"
+  }
+}

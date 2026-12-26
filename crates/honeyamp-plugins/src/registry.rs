@@ -114,6 +114,7 @@ fn catalog_update(conn: &Connection, package: &Package, source: &str) -> Result<
                 || !matches!(p, crate::Permission::AudioRedirect(_))
         })
         || m.account != before.account
+        || m.session_fields() != before.session_fields()
         || m.provides != before.provides
         || m.requires != before.requires
         || m.mp3_export_folder != before.mp3_export_folder
@@ -122,7 +123,7 @@ fn catalog_update(conn: &Connection, package: &Package, source: &str) -> Result<
         return Ok(None);
     }
     let grant = conn.query_row("SELECT key FROM account_keys WHERE id=?1", [&m.id], |row| row.get(0)).optional()?;
-    if grant.is_some() != m.account.is_some() {
+    if grant.is_some() != m.has_account() {
         return Err(Error::Changed);
     }
     Ok(Some(AccountUpdate {
@@ -490,7 +491,7 @@ impl Registry {
             return Err(Error::Changed);
         }
         sources::check_digest(tx, id, reviewed)?;
-        if get(tx, id)?.manifest.account.is_some() {
+        if get(tx, id)?.manifest.has_account() {
             tx.execute("INSERT OR IGNORE INTO account_keys(id) VALUES(?1)", [id])?;
         }
         resolve(tx)?;

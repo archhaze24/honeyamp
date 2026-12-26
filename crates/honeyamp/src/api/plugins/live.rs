@@ -24,7 +24,7 @@ impl Scope {
     pub(super) fn new(registry: &Registry, source: SourceId, locale: &'static str) -> Option<Self> {
         let (id, digest) = &source;
         let epoch = registry.cache_epoch(id, *digest).ok()?;
-        let account = if registry.get(id).ok()?.manifest.account.is_some() {
+        let account = if registry.get(id).ok()?.manifest.has_account() {
             let key = registry.account_key(id, *digest).ok()?;
             Some((key.clone(), account::revision(&key)))
         } else {

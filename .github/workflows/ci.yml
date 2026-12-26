@@ -91,6 +91,8 @@ jobs:
           cargo build --locked -p honeyamp-plugin-sdk --example echo
           cargo build --locked -p honeyamp-plugin-sdk --example echo --target wasm32-unknown-unknown
           cargo build --locked --release -p honeyamp-plugin-sdk --example shelf --target wasm32-unknown-unknown
+          cargo build --locked --release -p honeyamp-plugin-sdk --example web_music --target wasm32-unknown-unknown
+          cargo test --locked -p honeyamp-plugin-sdk --example web_music
           cargo build --locked --release -p honeyamp-plugin-sdk --example rules --target wasm32-unknown-unknown
           cargo test --locked -p honeyamp --lib wasm_rule_cancellation -- --ignored
           cargo build --locked -p honeyamp-bundled --examples --target wasm32-unknown-unknown

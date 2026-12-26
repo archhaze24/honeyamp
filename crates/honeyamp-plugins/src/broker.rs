@@ -5,6 +5,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod web;
+pub use web::{WebAccess, WebOperation};
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -28,6 +31,10 @@ pub trait Host {
 
     fn http_get(&mut self, _plugin: &str, params: Value) -> Result<Value, String> {
         self.call("http.get", params)
+    }
+
+    fn web_request(&mut self, _access: &WebAccess<'_>, _operation: WebOperation) -> Result<Value, String> {
+        Err("web access unavailable".into())
     }
 
     fn account_request(
@@ -75,8 +82,22 @@ fn operation_error(message: &str) -> Value {
     let code = match message {
         "the playlist has changed since it was opened" | "invalid plugin: storage revision changed" => "stale_revision",
         "playlist no longer exists" => "not_found",
-        "invalid plugin: storage quota exceeded" => "quota_exceeded",
+        "invalid plugin: storage quota exceeded" | "The session is too large for the credential store." => {
+            "quota_exceeded"
+        }
+        "Network access denied." => "network_disabled",
         "Sign in to this music service." => "sign_in_required",
+        "Credential store timed out." | "System credential storage unavailable." => "credential_store_unavailable",
+        text if [
+            "Could not read the plugin session.",
+            "Could not save the plugin session.",
+            "Could not remove the plugin session.",
+        ]
+        .iter()
+        .any(|prefix| text.starts_with(prefix)) =>
+        {
+            "credential_store_unavailable"
+        }
         _ => "host_error",
     };
     let message = if message.starts_with("plugin database:") { "Plugin storage unavailable." } else { message };
@@ -137,6 +158,23 @@ fn permission(method: &str, params: &Value) -> Result<Permission, String> {
         }
         _ => return Err("unknown host method".into()),
     })
+}
+
+#[test]
+fn account_prompts_distinguish_store_errors_from_a_missing_session() {
+    for message in [
+        "Credential store timed out.",
+        "System credential storage unavailable.",
+        "Could not read the plugin session. Check access to the system credential store.",
+        "Could not save the plugin session. Check that Secret Service is running and the keyring is unlocked.",
+        "Could not remove the plugin session.",
+    ] {
+        assert_eq!(operation_error(message)["code"], "credential_store_unavailable");
+    }
+    assert_eq!(operation_error("Sign in to this music service.")["code"], "sign_in_required");
+    assert_eq!(operation_error("Could not save playlist.")["code"], "host_error");
+    assert_eq!(operation_error("Network access denied.")["code"], "network_disabled");
+    assert_eq!(operation_error("The session is too large for the credential store.")["code"], "quota_exceeded");
 }
 
 #[test]
@@ -286,6 +324,21 @@ impl<'a> Session<'a> {
                 }
                 self.check(guest, Some(&permission(&method, &params)?))?;
                 self.host.call(&method, params)
+            } else if matches!(
+                method.as_str(),
+                "http.request"
+                    | "http.probe_audio"
+                    | "secrets.status"
+                    | "secrets.get"
+                    | "secrets.set"
+                    | "secrets.remove"
+            ) {
+                let (access, operation) = self.web_operation(guest, depth, &method, params)?;
+                let result = self.host.web_request(&access, operation);
+                if !access.current() {
+                    return Err(ACCOUNT_CHANGED.into());
+                }
+                result
             } else if method == "account.request" {
                 let Guest::Installed { registry, package, epoch: Some(epoch), .. } = guest else {
                     return Err("account unavailable".into());
@@ -452,7 +505,7 @@ impl Resident<'_> {
 impl Registry {
     fn account_epoch(&self, package: &Package) -> Result<Option<u64>, String> {
         let manifest = package.manifest();
-        if manifest.account.is_none() {
+        if !manifest.has_account() {
             return Ok(None);
         }
         self.session_epoch(&manifest.id, package.digest()).map(Some).map_err(|e| e.to_string())

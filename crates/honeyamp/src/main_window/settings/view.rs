@@ -1047,6 +1047,32 @@ impl View<'_> {
             )
     }
 
+    fn dialog_field(
+        &self,
+        dialog: &Dialog,
+        index: usize,
+        name: impl Into<String>,
+        input: &Entity<super::TextInput>,
+    ) -> Div {
+        let entity = self.entity.clone();
+        let focused = dialog.index == index;
+        let amount = self.state.motion.value(name, focused);
+        row()
+            .relative()
+            .w_full()
+            .h(px(34.0))
+            .px(px(8.0))
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(white(0.13))
+            .bg(mix(white(0.05), self.palette.accent_wash(0.075), amount))
+            .when(focused, |field| field.child(self.state.motion.marker()))
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                entity.update(cx, |this, cx| this.settings_event(Event::Dialog(index), window, cx));
+            })
+            .child(input.clone())
+    }
+
     fn dialog(&self, dialog: &Dialog, progress: f32) -> Div {
         let state = self.state;
         let cancel = dialog.cancel();
@@ -1125,6 +1151,40 @@ impl View<'_> {
                     .child(small().child(tr("plugins-source-warning")));
                 "plugins-source-remove"
             }
+            Prompt::Session(form) => {
+                let author = form.author.as_deref().unwrap_or(tr("ui-power-unknown"));
+                let heading = column()
+                    .gap(px(5.))
+                    .flex_none()
+                    .child(title(tr("plugins-login")))
+                    .child(bold().child(form.name.clone()))
+                    .child(small().child(format!("{} · {author} · {}", tr("plugins-author"), form.id)))
+                    .child(small().child(tr("plugins-web-save")))
+                    .when(form.read, |heading| {
+                        heading.child(bold().text_color(self.palette.accent_soft).child(tr("plugins-web-read")))
+                    });
+                content = content.child(heading);
+                for (i, (field, input)) in form.fields.iter().enumerate() {
+                    let name = if field.optional {
+                        format!("{} · {}", field.label, tr("plugins-optional"))
+                    } else {
+                        field.label.clone()
+                    };
+                    let label = row()
+                        .flex_wrap()
+                        .justify_between()
+                        .gap(px(4.))
+                        .child(bold().min_w_0().child(name))
+                        .child(small().min_w_0().text_color(self.palette.accent_soft).child(field.host.clone()));
+                    content = content.child(column().flex_none().gap(px(6.)).child(label).child(self.dialog_field(
+                        dialog,
+                        i,
+                        format!("web-field-{i}"),
+                        input,
+                    )));
+                }
+                if state.working { "plugins-busy" } else { "plugins-login" }
+            }
             Prompt::AddLink | Prompt::AddSource | Prompt::Client { .. } => {
                 let client = matches!(dialog.prompt, Prompt::Client { .. });
                 let second = match &dialog.prompt {
@@ -1147,23 +1207,7 @@ impl View<'_> {
                     ["settings-link-label", "settings-link-url"]
                 };
                 for (index, (name, input)) in [(labels[0], &state.input), (labels[1], second)].into_iter().enumerate() {
-                    let entity = self.entity.clone();
-                    let focused = dialog.index == index;
-                    let amount = state.motion.value(name, focused);
-                    let field = row()
-                        .relative()
-                        .w_full()
-                        .h(px(34.0))
-                        .px(px(8.0))
-                        .rounded(px(8.0))
-                        .border_1()
-                        .border_color(white(0.13))
-                        .bg(mix(white(0.05), self.palette.accent_wash(0.075), amount))
-                        .when(focused, |field| field.child(state.motion.marker()))
-                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                            entity.update(cx, |this, cx| this.settings_event(Event::Dialog(index), window, cx));
-                        })
-                        .child(input.clone());
+                    let field = self.dialog_field(dialog, index, name, input);
                     content =
                         content.child(column().flex_none().gap(px(6.0)).child(small().child(tr(name))).child(field));
                 }
@@ -1200,9 +1244,34 @@ impl View<'_> {
                 self.button("settings-cancel", 0, Event::Cancel, dialog.index == cancel)
                     .child(tr(if actions.is_some() { "ui-close" } else { "settings-cancel" })),
             );
+        let session_error = match &dialog.prompt {
+            Prompt::Plugin(review) if review.web_button() => {
+                state.web_sessions.get(&review.manifest.id).and_then(|v| v.as_ref().err())
+            }
+            _ => None,
+        };
         let buttons = if let Some(actions) = actions {
+            let mut first = cancel + 1;
+            let mut buttons = buttons;
+            if let Prompt::Plugin(review) = &dialog.prompt
+                && review.web_button()
+            {
+                let label = match state.web_sessions.get(&review.manifest.id) {
+                    _ if state.working => "plugins-busy",
+                    Some(Ok(true)) => "plugins-logout",
+                    Some(Ok(false)) => "plugins-login",
+                    Some(Err(_)) => "playlist-retry",
+                    None => "plugins-busy",
+                };
+                buttons = buttons.child(
+                    self.button("plugin-session", 0, Event::Dialog(first), dialog.index == first)
+                        .text_color(self.palette.accent_soft)
+                        .child(tr(label)),
+                );
+                first += 1;
+            }
             buttons.children(actions.into_iter().enumerate().map(|(i, (label, _))| {
-                let index = cancel + 1 + i;
+                let index = first + i;
                 self.button("plugin-action", i, Event::Dialog(index), dialog.index == index).child(tr(label))
             }))
         } else {
@@ -1251,7 +1320,7 @@ impl View<'_> {
                     Prompt::Plugin(review) if review.account_update.is_none() => self.install_choice(review, dialog),
                     _ => None,
                 })
-                .when_some(state.error.clone(), |dialog, error| {
+                .when_some(state.error.as_ref().or(session_error).cloned(), |dialog, error| {
                     dialog.child(
                         small()
                             .id("settings-dialog-error")

@@ -45,7 +45,7 @@ impl<'a> SourceCache<'a> {
         let epoch = registry.cache_epoch(id, digest).ok()?;
         let plugin = registry.get(id).ok()?;
         let account =
-            if plugin.manifest.account.is_some() { registry.account_key(id, digest).ok()? } else { String::new() };
+            if plugin.manifest.has_account() { registry.account_key(id, digest).ok()? } else { String::new() };
         let scope = key(&[id.as_bytes(), &digest, &epoch.to_le_bytes(), account.as_bytes()]);
         Some(Self { registry, id, digest, epoch, scope, store, locale })
     }
