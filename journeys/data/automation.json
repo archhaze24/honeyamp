@@ -118,12 +118,15 @@
       "title": "Quit from the terminal",
       "trigger": "The user runs `honeyamp quit`.",
       "state": "Terminal.",
-      "response": "The player exits and playback stops.",
+      "response": "The player stops local playback, asks any connected music service to pause its device and exits.",
       "check": "Running the command again succeeds even if the player is already closed.",
       "commands": [
         "quit"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop",
+      "see": [
+        "playback"
+      ]
     },
     {
       "id": "X07",

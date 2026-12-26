@@ -290,6 +290,10 @@
 
 [P11 · Connect the official catalog](plugins.md#p11) · [P12 · Add a source](plugins.md#p12) · [P13 · Enter a catalog URL](plugins.md#p13) · [P14 · Enter a catalog key](plugins.md#p14) · [P15 · Check a source for updates](plugins.md#p15) · [P16 · Review disconnection](plugins.md#p16) · [P17 · Disconnect a source](plugins.md#p17) · [P18 · Download a package](plugins.md#p18) · [P19 · Search during download](plugins.md#p19)
 
+### [plugins / external playback](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#external-playback)
+
+[R27 · Stop playback on another device](playback.md#r27)
+
 ### [plugins / interactive panels](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels)
 
 [P62 · Use a plugin panel](plugins.md#p62)

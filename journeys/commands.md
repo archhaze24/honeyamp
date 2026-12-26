@@ -298,7 +298,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### plugin
 
-[P54 · Sign in to a plugin](plugins.md#p54) · [P55 · Sign out of a plugin](plugins.md#p55) · [P56 · Find a plugin command](plugins.md#p56) · [P57 · Run a plugin command](plugins.md#p57) · [P58 · Act on music](plugins.md#p58) · [P59 · Run a service action](plugins.md#p59) · [P60 · Start a background task](plugins.md#p60) · [P61 · Stop a task](plugins.md#p61) · [X14 · Plugin actions](automation.md#x14) · [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09) · [Y15 · Check the account](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y15) · [Y16 · Sign out](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y16) · [Y49 · Handle an expired session](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y49)
+[P54 · Sign in to a plugin](plugins.md#p54) · [P55 · Sign out of a plugin](plugins.md#p55) · [P56 · Find a plugin command](plugins.md#p56) · [P57 · Run a plugin command](plugins.md#p57) · [P58 · Act on music](plugins.md#p58) · [P59 · Run a service action](plugins.md#p59) · [P60 · Start a background task](plugins.md#p60) · [P61 · Stop a task](plugins.md#p61) · [R27 · Stop playback on another device](playback.md#r27) · [X14 · Plugin actions](automation.md#x14) · [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09) · [Y15 · Check the account](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y15) · [Y16 · Sign out](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y16) · [Y49 · Handle an expired session](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y49)
 
 ### power-mode
 
@@ -342,7 +342,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### quit
 
-[A11 · Upgrade the app](start.md#a11) · [W22 · Quit and restore playback](window.md#w22) · [X06 · Quit from the terminal](automation.md#x06)
+[A11 · Upgrade the app](start.md#a11) · [R27 · Stop playback on another device](playback.md#r27) · [W22 · Quit and restore playback](window.md#w22) · [X06 · Quit from the terminal](automation.md#x06)
 
 ### reload-config
 
@@ -402,7 +402,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### stop
 
-[R05 · Stop playback](playback.md#r05) · [R18 · Reach the queue end](playback.md#r18)
+[R05 · Stop playback](playback.md#r05) · [R18 · Reach the queue end](playback.md#r18) · [R27 · Stop playback on another device](playback.md#r27)
 
 ### sync
 

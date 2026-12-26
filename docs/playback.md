@@ -21,6 +21,10 @@ random album to the end.
 | `R` | Cycle through repeat modes |
 | `,x` | Stop |
 
+When a music service controls playback on another device, click × on the playback bar or
+use Stop (`,x` or `:stop`) to pause that device. Your local queue stays paused. Quitting honeyamp also
+requests a pause. If the service crashes or loses access, the device may keep playing.
+
 "Previous" restarts the track once more than 3 seconds of it were played, and goes to the previous track before that.
 To change the threshold, press `:` in the main window to open the [command palette](commands.md), type `open-config`,
 and press Enter. In the [config file](configuration.md#playback), look for `previous_restarts_after_seconds` under

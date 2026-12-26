@@ -407,6 +407,16 @@
       "height": 358,
       "color": "2",
       "text": "### Handle revoked access\n\n`:resume-library`\n\nA service loses streaming permission.\n\n**Response** The stream pauses. Resuming reports an access error. Once access returns, the user selects a track again.\n\n[[playback#R26|R26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3625)"
+    },
+    {
+      "id": "R27",
+      "type": "text",
+      "x": -640,
+      "y": 0,
+      "width": 452,
+      "height": 358,
+      "color": "2",
+      "text": "### Stop playback on another device\n\n`,x · :stop · ×`\n\nWhen the device's song appears, click × on the playback bar.\n\n**Response** The device pauses. The local queue stays paused at 0:30.\n\n[[playback#R27|R27]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#external-playback) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L261) · [[plugins.canvas|Plugins]] · [[automation.canvas|CLI and API]]"
     }
   ],
   "edges": [
@@ -792,6 +802,15 @@
       "label": "Fail / retry",
       "color": "2",
       "fromEnd": "arrow"
+    },
+    {
+      "id": "e-playback-track-R27",
+      "fromNode": "playback-track",
+      "toNode": "R27",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Device"
     }
   ]
 }

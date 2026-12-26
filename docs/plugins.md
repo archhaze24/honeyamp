@@ -330,7 +330,7 @@ Keep requesting ticks but pause the simulation when `context.panel.focused` is f
 
 To control another player, declare a native `service` with `playback_control` and omit
 `start_when`. Start it from a user action. Connect to the device and read its state
-before requesting control. Report the device state on every turn, for example
+before requesting control. Report its state in each reply until you stop, for example
 `{"next_ms":100,"external":{"playing":false,"title":"Track","position_ms":0,"duration_ms":123000}}`.
 The first `external` report in `action.run` requests control. Include `playing` and a
 nonempty `title`. If no track is loaded, use the device name and set `playing` to false.
@@ -368,9 +368,12 @@ to append a track without starting playback. Play next is unavailable for extern
 
 Handle `play`, `pause`, `next`, `previous` and `seek` through the same field.
 For `seek`, read the absolute position from `context.external_control.position_ms`.
-Click the × on the playback bar to send `stop`. On `stop`, pause the device and return `{}`. The local queue stays paused.
-Honeyamp requests a stop on normal exit. If the service crashes or loses permission,
-the device may keep playing.
+Click × on the playback bar to send `stop`. Pause the device and return `{}` even if
+`stop` comes right after `acquired`. The device may already be playing when the user connects.
+The local queue stays paused.
+If honeyamp quits before granting control, leave the device alone. Once it grants control,
+honeyamp sends `acquired` before `stop`, even on immediate exit. It waits up to 500 ms on exit.
+If the service times out, crashes or loses permission, the device may keep playing.
 
 ## Smart playlists
 

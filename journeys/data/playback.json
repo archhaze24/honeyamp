@@ -129,7 +129,7 @@
       "color": "2",
       "title": "Stop playback",
       "trigger": "The user invokes Stop.",
-      "state": "Playback active.",
+      "state": "A track is playing through honeyamp.",
       "response": "Playback stops and the position resets to zero. The queue stays intact.",
       "check": "Pause for 30 seconds to test a periodic save. Stop, quit and reopen honeyamp. Space starts the same track from the beginning.",
       "keys": ",x · :stop",
@@ -581,6 +581,28 @@
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3625"
+    },
+    {
+      "id": "R27",
+      "box": [-640, 0, 452, 358],
+      "color": "2",
+      "title": "Stop playback on another device",
+      "trigger": "When the device's song appears, click × on the playback bar.",
+      "state": "Pause a local track at 0:30. Play a song on the device. Connect with the plugin's action, such as `:plugin honeyamp.spotify connect-session`.",
+      "response": "The device pauses. The local queue stays paused at 0:30.",
+      "check": "Resume on the device and reconnect. Double click ×. Resume and reconnect again, then run `:quit`. The device pauses each time.",
+      "keys": ",x · :stop · ×",
+      "commands": [
+        "plugin",
+        "stop",
+        "quit"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#external-playback",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L261",
+      "see": [
+        "plugins",
+        "automation"
+      ]
     }
   ],
   "edges": [
@@ -966,6 +988,15 @@
       "label": "Fail / retry",
       "color": "2",
       "fromEnd": "arrow"
+    },
+    {
+      "id": "e-playback-track-R27",
+      "fromNode": "playback-track",
+      "toNode": "R27",
+      "fromSide": "left",
+      "toSide": "right",
+      "color": "4",
+      "label": "Device"
     }
   ]
 }

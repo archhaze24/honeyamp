@@ -89,7 +89,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 `,x · :stop`
 
-**Start** Playback active.
+**Start** A track is playing through honeyamp.
 
 **Event** The user invokes Stop.
 
@@ -452,3 +452,19 @@ Transport controls, output devices, frame rates and session recovery.
 **Check** Start a two-song stream queue. Run :network off, then :resume-library. Playback stays paused. Run :network on and select the song again.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3625) · [resume-library](commands.md#resume-library)
+
+### R27
+
+**Stop playback on another device**
+
+`,x · :stop · ×`
+
+**Start** Pause a local track at 0:30. Play a song on the device. Connect with the plugin's action, such as `:plugin honeyamp.spotify connect-session`.
+
+**Event** When the device's song appears, click × on the playback bar.
+
+**Response** The device pauses. The local queue stays paused at 0:30.
+
+**Check** Resume on the device and reconnect. Double click ×. Resume and reconnect again, then run `:quit`. The device pauses each time.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#external-playback) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/external.rs#L261) · [plugin](commands.md#plugin) · [stop](commands.md#stop) · [quit](commands.md#quit) · [Plugins](plugins.md) · [CLI and API](automation.md)

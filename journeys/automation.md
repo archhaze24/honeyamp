@@ -84,11 +84,11 @@ Starting the app, sending commands and editing playlists from another program.
 
 **Event** The user runs `honeyamp quit`.
 
-**Response** The player exits and playback stops.
+**Response** The player stops local playback, asks any connected music service to pause its device and exits.
 
 **Check** Running the command again succeeds even if the player is already closed.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop) · [quit](commands.md#quit) · [Route 16](routes.md#route-16)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop) · [quit](commands.md#quit) · [Playback and audio](playback.md) · [Route 16](routes.md#route-16)
 
 ### X07
 

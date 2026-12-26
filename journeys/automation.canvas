@@ -105,7 +105,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Quit from the terminal\n\nThe user runs `honeyamp quit`.\n\n**Response** The player exits and playback stops.\n\n[[automation#X06|X06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop) · [[routes#Route 16|↗16]]"
+      "text": "### Quit from the terminal\n\nThe user runs `honeyamp quit`.\n\n**Response** The player stops local playback, asks any connected music service to pause its device and exits.\n\n[[automation#X06|X06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#binding-keys-in-the-desktop) · [[playback.canvas|Playback and audio]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "X07",

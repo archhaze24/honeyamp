@@ -1034,9 +1034,9 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** The command name starts with Stop while the task runs. An indicator appears if the plugin reports progress.
 
-**Check** Updating a plugin stops its tasks. If Counter's library monitor was running, it restarts when both the plugin and automatic startup stay on. A manual stop still holds. For device playback, Stop restores the paused local queue.
+**Check** Updating a plugin stops its tasks. Counter's library monitor restarts if it was running and automatic startup stays on. A manual stop still holds. Stopping a device task or using :stop returns to the paused local queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L534) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L534) · [plugin](commands.md#plugin) · [Playback and audio](playback.md)
 
 ### P61
 

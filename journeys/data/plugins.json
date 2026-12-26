@@ -976,13 +976,16 @@
       "trigger": "The user selects a background task in the palette or plays a selection through a source's external player.",
       "state": "Command palette or music service.",
       "response": "The command name starts with Stop while the task runs. An indicator appears if the plugin reports progress.",
-      "check": "Updating a plugin stops its tasks. If Counter's library monitor was running, it restarts when both the plugin and automatic startup stay on. A manual stop still holds. For device playback, Stop restores the paused local queue.",
+      "check": "Updating a plugin stops its tasks. Counter's library monitor restarts if it was running and automatic startup stays on. A manual stop still holds. Stopping a device task or using :stop returns to the paused local queue.",
       "keys": "Enter",
       "commands": [
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L534"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L534",
+      "see": [
+        "playback"
+      ]
     },
     {
       "id": "P61",

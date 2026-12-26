@@ -250,11 +250,26 @@ pub(super) struct Worker {
 #[derive(Default)]
 pub(super) struct Controls {
     action: Arc<ActionStop>,
+    // Granting control is a protocol step. Stop can discard user commands,
+    // but the plugin must know it owns the device before it can pause it.
+    acknowledge: bool,
     pending: VecDeque<Control>,
     stopping: bool,
 }
 
 impl Controls {
+    fn next_control(&mut self) -> Option<Control> {
+        if std::mem::take(&mut self.acknowledge) {
+            // Tick requests coalesce. A command queued before this tick
+            // needs another wake, especially during the short quit grace.
+            if !self.pending.is_empty() {
+                self.action.request_tick();
+            }
+            return Some(Control::Named("acquired"));
+        }
+        self.pending.pop_front()
+    }
+
     pub(super) fn select(
         &mut self,
         kind: honeyamp_plugins::source::Kind,
@@ -311,7 +326,7 @@ impl Worker {
 
     pub(super) fn context(&mut self, context: &mut Value) {
         let Some(state) = &self.latest else { return };
-        let control = self.commands.lock().expect("external controls").pending.pop_front();
+        let control = self.commands.lock().expect("external controls").next_control();
         if let Some(control) = control {
             self.stopping = matches!(control, Control::Named("stop"));
             if let Some(command) = control.resolve(state) {
@@ -374,6 +389,15 @@ struct Session {
 }
 
 impl Session {
+    fn request_stop(&self, chip: u64) -> bool {
+        if self.chip != chip || !self.acquired {
+            return false;
+        }
+        // A second click must leave the worker alive to deliver the first Stop.
+        self.commands.lock().expect("external controls").stop();
+        true
+    }
+
     fn confirm(&mut self, local: &PlayerState) -> bool {
         if self.acquired || local.external_session != Some(self.chip) || local.playback == Playback::Playing {
             return false;
@@ -382,7 +406,8 @@ impl Session {
         if self.grant.try_send(true).is_err() {
             return false;
         }
-        controls.pending.push_front(Control::Named("acquired"));
+        controls.acknowledge = true;
+        controls.action.request_tick();
         self.acquired = true;
         true
     }
@@ -485,15 +510,12 @@ pub(crate) fn control(command: &Command, steps: u32, cx: &App) -> Result<bool, S
 }
 
 pub(super) fn shutdown(cx: &App) -> Option<u64> {
-    let session = cx.try_global::<Slot>()?.0.as_ref().filter(|s| s.acquired)?;
-    session.commands.lock().expect("external controls").stop();
-    Some(session.chip)
+    let session = cx.try_global::<Slot>()?.0.as_ref()?;
+    session.request_stop(session.chip).then_some(session.chip)
 }
 
 pub(super) fn stop(chip: u64, cx: &App) -> bool {
-    cx.try_global::<Slot>().and_then(|slot| slot.0.as_ref()).is_some_and(|session| {
-        session.chip == chip && session.acquired && session.commands.lock().expect("external controls").stop()
-    })
+    cx.try_global::<Slot>().and_then(|slot| slot.0.as_ref()).is_some_and(|session| session.request_stop(chip))
 }
 
 pub(super) fn finish(chip: u64, cx: &mut App) {
@@ -653,6 +675,47 @@ mod tests {
             worker.report(&reply, true).unwrap();
         }
         assert_eq!(rx.try_recv().unwrap(), initial);
+    }
+
+    #[test]
+    fn immediate_stop_keeps_acquisition_and_wakes_both_device_steps() {
+        let (reports, _rx) = async_channel::bounded(2);
+        let (tx, grant) = mpsc::sync_channel(1);
+        let commands = Arc::new(Mutex::new(Controls::default()));
+        let action = commands.lock().unwrap().action.clone();
+        let mut worker = Worker { reports, grant, commands: commands.clone(), latest: None, stopping: false };
+        let mut session = Session {
+            source: ("test".into(), [0; 32]),
+            name: "Test".into(),
+            chip: 2,
+            grant: tx,
+            commands,
+            acquired: false,
+            state: Snapshot::parse(track()).unwrap(),
+            refreshed: Instant::now(),
+        };
+        let local = PlayerState { external_session: Some(2), playback: Playback::Paused, ..Default::default() };
+        assert!(!session.request_stop(2));
+        assert!(session.confirm(&local));
+        assert!(!session.request_stop(3));
+        let reply = json!({"next_ms":1000,"external":track()});
+        worker.report(&reply, true).unwrap();
+        session.commands.lock().unwrap().enqueue(Control::Named("next"), 2).unwrap();
+        assert!(session.request_stop(2));
+        assert!(session.request_stop(2));
+        for name in ["acquired", "stop"] {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            action.wait_until(deadline).unwrap();
+            assert!(Instant::now() < deadline, "slept through {name}");
+            let mut context = json!({});
+            worker.context(&mut context);
+            assert_eq!(context["external_control"]["command"], name);
+            if name == "acquired" {
+                worker.report(&reply, true).unwrap();
+            }
+        }
+        assert!(session.commands.lock().unwrap().pending.is_empty());
+        worker.report(&json!({}), true).unwrap();
     }
 
     #[test]

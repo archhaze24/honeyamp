@@ -167,6 +167,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:resume-library`   [R24 · Restore a partial queue](playback.md#r24)
 - `:resume-library`   [R25 · Retry a failed restore](playback.md#r25)
 - `:resume-library`   [R26 · Handle revoked access](playback.md#r26)
+- `,x · :stop · ×`   [R27 · Stop playback on another device](playback.md#r27)
 
 ## Lyrics and Now Playing
 
