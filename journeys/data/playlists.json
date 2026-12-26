@@ -92,7 +92,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1078",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1076",
       "clips": [
         "marked-album.gif",
         "focus-mark-clear.gif"
@@ -333,7 +333,7 @@
         "play-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1712",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1727",
       "see": [
         "playback"
       ]
@@ -352,7 +352,7 @@
         "play-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1712",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1727",
       "see": [
         "queue"
       ]
@@ -371,7 +371,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1712",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1727",
       "see": [
         "queue"
       ]
@@ -406,7 +406,7 @@
       "check": "Each copy of a track occupies a separate playlist row.",
       "keys": "↑ ↓ → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L413",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L412",
       "clips": [
         "focus-playlist-add.gif"
       ]
@@ -421,7 +421,7 @@
       "response": "The dialog closes. A playlist with the marked tracks appears in the grid.",
       "check": "An empty name prevents saving. Esc cancels entry.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L189",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L192",
       "clips": [
         "focus-playlist-create.gif"
       ]
@@ -654,7 +654,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L584",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L583",
       "see": [
         "playback"
       ],
@@ -698,7 +698,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L584",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L583",
       "see": [
         "queue"
       ]
@@ -717,7 +717,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L525",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L524",
       "clips": [
         "focus-playlist-menu.gif"
       ]
@@ -844,7 +844,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L643"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L642"
     },
     {
       "id": "L44",
@@ -857,7 +857,7 @@
       "check": "Esc cancels the edit.",
       "keys": "r → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L189",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L192",
       "clips": [
         "focus-playlist-rename.gif"
       ]
@@ -867,13 +867,13 @@
       "box": [1280, 2700, 452, 358],
       "color": "2",
       "title": "Delete a playlist",
-      "trigger": "The user presses Shift+D. Cancel has focus.",
+      "trigger": "Press Shift+D. Cancel has focus.",
       "state": "Playlist grid.",
       "response": "Enter cancels. Selecting Delete and pressing Enter removes the tile. The queue and files remain.",
-      "check": "Tab or → selects Delete. The left arrow selects Cancel. Esc closes the dialog from either button. After deletion and restart, the previous queue is paused.",
+      "check": "Tab or → selects Delete. ← selects Cancel. Esc closes the dialog. A settings command cannot hide it.",
       "keys": "Shift+D · Tab or → · Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L239",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L242",
       "clips": [
         "focus-playlist-delete.gif"
       ]

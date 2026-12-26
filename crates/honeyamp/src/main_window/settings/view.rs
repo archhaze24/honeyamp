@@ -56,7 +56,7 @@ fn title(text: &'static str) -> Div {
     bold().text_size(px(21.0)).line_height(px(27.0)).child(text)
 }
 
-fn section_icon(section: &str, color: Rgba) -> gpui::Svg {
+pub(in crate::main_window) fn section_icon(section: &str, color: Rgba) -> gpui::Svg {
     macro_rules! path {
         ($d:literal) => {
             concat!(
@@ -1315,7 +1315,9 @@ impl MainWindow {
             honeyamp_ui::debug::animate(window, cx, "settings scroll");
         }
         let opened = *state.opened.get_or_insert(now);
-        let amount = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(now);
+        let progress = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(state.closing.unwrap_or(now));
+        // Let the outgoing setup labels fade before the catalog text appears.
+        let amount = if state.from_setup { (progress * 2.0 - 1.0).max(0.0) } else { progress };
         let transition = |seconds| {
             state
                 .changed
@@ -1338,6 +1340,13 @@ impl MainWindow {
         let closing = state
             .closing
             .map_or(1.0, |time| clock.tween_at(time, 1.0, 0.0, Motion { seconds: 0.15, ..Motion::REFLOW }).value(now));
+        // A setup card is replacing Settings. Keep the library covered until
+        // the new card has its own backdrop.
+        let replacing = self.welcome.is_some() && state.closing.is_some();
+        let dim = if state.from_setup { 1.0 - 0.52 * amount } else { 0.48 * amount };
+        let backdrop = dim * closing + if replacing { 1.0 - closing } else { 0.0 };
+        let menu_opacity = menu_opacity * amount * closing;
+        let dialog_opacity = dialog_opacity * amount * closing;
         state.motion.opacity(match layer {
             1 => menu_opacity,
             2 => dialog_opacity,
@@ -1456,7 +1465,7 @@ impl MainWindow {
             .opacity(amount * closing)
             .w(px(width))
             .h(px(height))
-            .rounded(px(theme::radius::BAR))
+            .rounded(px(theme::radius::CARD))
             .border_1()
             .border_color(white(0.19))
             .bg(rgb(0x1b1b1d))
@@ -1486,7 +1495,7 @@ impl MainWindow {
             .occlude()
             .justify_center()
             .track_focus(&state.handle)
-            .bg(Rgba { a: 0.48 * amount * closing, ..rgb(0) })
+            .bg(Rgba { a: backdrop, ..rgb(0) })
             .font_family(frame.font)
             .text_size(px(13.0))
             .line_height(px(19.0))

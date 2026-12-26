@@ -138,6 +138,9 @@ impl Dialog {
 
 impl MainWindow {
     pub(super) fn open_playlist_dialog(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog_open() || super::super::setup::loading(cx) {
+            return;
+        }
         let prior = window.focused(cx);
         let input = cx.new(|cx| TextInput::new(tr("playlist-name"), window, cx));
         cx.subscribe_in(&input, window, |this, input, event: &TextInputEvent, _, cx| {

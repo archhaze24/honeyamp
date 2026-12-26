@@ -1,6 +1,6 @@
 //! Rendering and pointer input for the setup card.
 
-use std::sync::Arc;
+use std::{cell::Cell, collections::HashMap, path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui::{
     Context, Div, Entity, FontWeight, MouseButton, RenderImage, Rgba, SharedString, Stateful, Window, div, img,
@@ -10,14 +10,17 @@ use honeyamp_i18n::tr;
 use honeyamp_ui::{
     icon::{Icon, icon},
     images::ImageStore,
-    motion::{Clock, Motion},
+    motion::{Clock, Easing, Motion, Time, Tween},
     scrollbar,
     theme::{self, Frame},
     tint::mix,
 };
 
-use super::{Control, MainWindow, Page, Picker, Welcome};
-use crate::main_window::about::{about_icon, opening_flare};
+use super::{Control, Entrance, MainWindow, Page, Picker, Welcome};
+use crate::main_window::{
+    about::{about_icon, opening_flare},
+    settings::section_icon,
+};
 
 const GOLD: u32 = 0xf4b84a;
 const INK: u32 = 0xfbf7f4;
@@ -103,12 +106,133 @@ fn help() -> Div {
         .child(tr("ui-select"))
 }
 
+/// Track the actual focused row, including clipping by the outer page and
+/// the folder list. A wheel gesture may scroll it away until the next key.
+#[derive(Default)]
+pub(super) struct Focus {
+    follow: Cell<bool>,
+    measured: Cell<Option<(Control, gpui::Size<gpui::Pixels>)>>,
+    hidden: Cell<Option<Control>>,
+}
+
+impl Focus {
+    pub(super) fn follow(&self) {
+        self.follow.set(true);
+    }
+
+    pub(super) fn hidden(&self, control: Control) -> bool {
+        self.hidden.get() == Some(control)
+    }
+
+    fn marker(self: &Rc<Self>, state: &Welcome, control: Control) -> gpui::Canvas<()> {
+        let focus = self.clone();
+        let body = state.body_scroll[state.page as usize].clone();
+        let list = matches!(control, Control::Remove(_)).then(|| state.folders_scroll.clone());
+        gpui::canvas(
+            move |bounds, window, _| {
+                let clip = window.content_mask().bounds;
+                let info = Some((control, window.viewport_size()));
+                let moved = focus.measured.replace(info) != info;
+                let visible = bounds.top() >= clip.top() - px(0.5)
+                    && bounds.bottom().min(bounds.top() + body.bounds().size.height) <= clip.bottom() + px(0.5);
+                focus.hidden.set((!visible).then_some(control));
+                if focus.follow.replace(false) || moved {
+                    let margin = if list.is_some() { px(15.0) } else { px(2.0) };
+                    let mut top = bounds.top() - margin;
+                    let mut bottom = bounds.bottom() + margin;
+                    for view in list.iter().chain([&body]) {
+                        let pane = view.bounds();
+                        let delta = if top < pane.top() || bottom - top > pane.size.height {
+                            pane.top() - top
+                        } else {
+                            (pane.bottom() - bottom).min(px(0.0))
+                        };
+                        let at = view.offset();
+                        let y = (at.y + delta).clamp(-view.max_offset().y, px(0.0));
+                        if (y - at.y).abs() > px(0.5) {
+                            view.set_offset(gpui::point(at.x, y));
+                            top += y - at.y;
+                            bottom += y - at.y;
+                            window.refresh();
+                        }
+                    }
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
+    }
+}
+
+struct FolderRow {
+    path: PathBuf,
+    index: usize,
+    size: Tween,
+}
+
+/// A removed folder keeps its space while the gap closes. It has no live button.
+#[derive(Default)]
+pub(super) struct FolderRows(Vec<FolderRow>);
+
+impl FolderRows {
+    pub(super) fn item(&self, index: usize) -> usize {
+        self.0.iter().position(|row| row.index == index && row.size.target() > 0.0).unwrap_or(index)
+    }
+
+    fn sync(&mut self, paths: &[PathBuf], now: Time, clock: &Clock) -> bool {
+        if paths.is_empty() {
+            self.0.clear();
+            return false;
+        }
+        self.0.retain(|row| row.size.target() > 0.0 || !row.size.done(now));
+        if !self.0.iter().filter(|row| row.size.target() > 0.0).map(|row| &row.path).eq(paths) {
+            // The first list appears as a whole in place of the two choices.
+            let initial = self.0.is_empty();
+            let previous = std::mem::take(&mut self.0);
+            let mut sizes = previous.iter().map(|row| (&row.path, row.size)).collect::<HashMap<_, _>>();
+            for (index, path) in paths.iter().enumerate() {
+                let size = match sizes.remove(path) {
+                    Some(size) if size.target() > 0.0 => size,
+                    Some(size) => clock.tween_at(now, size.value(now), 1.0, Motion::SIDEBAR),
+                    None if initial => Tween::fixed(1.0),
+                    None => clock.tween_at(now, 0.0, 1.0, Motion::SIDEBAR),
+                };
+                self.0.push(FolderRow { path: path.clone(), index, size });
+            }
+            // Keep consecutive removals in their old order, including ones
+            // that were still shrinking when a neighbouring row disappeared.
+            let mut index = 0;
+            for row in &previous {
+                let Some(&size) = sizes.get(&row.path) else {
+                    index += 1;
+                    continue;
+                };
+                let size = if size.target() == 0.0 {
+                    size
+                } else {
+                    clock.tween_at(now, size.value(now), 0.0, Motion::SIDEBAR)
+                };
+                if !size.done(now) {
+                    self.0.push(FolderRow { path: row.path.clone(), index, size });
+                }
+            }
+            self.0.sort_by_key(|row| (row.index, row.size.target() > 0.0));
+        }
+        self.0.iter().any(|row| !row.size.done(now))
+    }
+}
+
 struct Card<'a> {
     state: &'a Welcome,
     entity: Entity<MainWindow>,
     image: Option<Arc<RenderImage>>,
     display_font: SharedString,
     narrow: bool,
+    compact: bool,
+    short: bool,
+    choices: bool,
+    now: Time,
 }
 
 impl Card<'_> {
@@ -120,27 +244,67 @@ impl Card<'_> {
         let entity = self.entity.clone();
         let active = self.focused(control);
         let primary = control == Control::Primary;
-        let outlined = active && !primary;
+        let scrolling = matches!(
+            control,
+            Control::Remove(_)
+                | Control::Network
+                | Control::Plugin(_)
+                | Control::Services
+                | Control::Add
+                | Control::CustomCatalog
+        );
+        let enabled = match control {
+            Control::Add | Control::Services | Control::Remove(_) => self.state.page == Page::Library,
+            Control::Network | Control::Plugin(_) => self.state.page == Page::Network,
+            Control::CustomCatalog => self.state.page == Page::Network && self.state.network && self.state.services,
+            Control::Primary => self.state.can_continue(),
+            _ => true,
+        };
         let hover = if primary { rgb(0xffcb6a) } else { white(0.095) };
+        let page = self.state.page;
+        let folder = match control {
+            Control::Remove(index) => self.state.folders.get(index).cloned(),
+            _ => None,
+        };
+        let radius = match control {
+            Control::Add | Control::Services if self.choices => 13.0,
+            Control::Network | Control::Plugin(_) => 10.0,
+            _ => 8.0,
+        };
         row()
             .id(SharedString::from(format!("setup-{control:?}")))
-            .cursor_pointer()
             .gap(px(8.0))
-            .rounded(px(8.0))
+            .rounded(px(radius))
             .border_1()
             .border_color(white(0.0))
-            .when(outlined, |button| button.relative().child(self.state.motion.marker()))
-            .when(self.state.mouse, |button| button.hover(move |style| style.bg(hover)))
-            .on_click(move |_, _, cx| {
-                entity.update(cx, |this, cx| {
-                    if let Some(state) = this.welcome.as_mut() {
-                        state.mouse = true;
-                        if let Some(action) = state.activate(control) {
-                            this.welcome_action(action, cx);
+            .when(active && !primary, |button| {
+                button.relative().child(self.state.motion.marker_in_pane(px(radius), scrolling))
+            })
+            .when(scrolling && enabled && self.state.cursor == control, |button| {
+                button.relative().child(self.state.focus.marker(self.state, control))
+            })
+            .when(enabled, |button| button.cursor_pointer())
+            .when(enabled && self.state.mouse, |button| button.hover(move |style| style.bg(hover)))
+            .when(enabled, |button| {
+                button.on_click(move |_, _, cx| {
+                    entity.update(cx, |this, cx| {
+                        if let Some(state) = this.welcome.as_mut() {
+                            if state.page != page || state.closing.is_some() || state.picker.is_some() {
+                                return;
+                            }
+                            if let Control::Remove(index) = control
+                                && (folder.is_none() || state.folders.get(index) != folder.as_ref())
+                            {
+                                return;
+                            }
+                            state.mouse = true;
+                            if let Some(action) = state.activate(control) {
+                                this.welcome_action(action, cx);
+                            }
+                            cx.notify();
                         }
-                        cx.notify();
-                    }
-                });
+                    });
+                })
             })
     }
 
@@ -153,8 +317,8 @@ impl Card<'_> {
             .when(side > 40.0, |logo| {
                 logo.child(div().absolute().size(px(side * 0.79)).rounded(px(side * 0.19)).shadow(theme::glow(
                     warm(0.36 + 0.48 * flare),
-                    side * (0.23 + 0.13 * flare),
-                    1.0 + side * 0.14 * flare,
+                    side * (0.16 + 0.09 * flare),
+                    1.0 + side * 0.08 * flare,
                 )))
             })
             .when_some(self.image.clone(), |logo, image| logo.child(img(image).size(px(side))))
@@ -171,34 +335,21 @@ impl Card<'_> {
     }
 
     fn language(&self) -> Div {
-        let hero = self.state.page == Page::Start;
         let bounds = self.state.language_bounds.clone();
         let menu = self.state.picker.is_some();
         let button = self
             .button(Control::Language)
-            .px(px(if hero { 14.0 } else { 8.0 }))
-            .h(px(if hero { 42.0 } else { 34.0 }))
-            .when(hero, |button| {
-                // A globe with one meridian and the equator.
-                let globe = row()
-                    .size(px(16.0))
-                    .relative()
-                    .justify_center()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(rgb(GOLD))
-                    .child(div().absolute().w(px(7.0)).h(px(14.0)).rounded_full().border_1().border_color(rgb(GOLD)))
-                    .child(div().w_full().h(px(1.0)).bg(rgb(GOLD)));
-                button
-                    .bg(white(0.045))
-                    .text_size(px(14.0))
-                    .when(!self.focused(Control::Language), |button| button.border_color(white(0.125)))
-                    .child(globe)
-                    .child(format!("{} · {}", tr("platform-language"), self.state.language.name()))
+            .h(px(34.0))
+            .px(px(9.0))
+            .text_color(rgb(INK))
+            .when(!self.narrow, |button| button.child(section_icon("network", rgb(DIM))))
+            .child(if self.narrow {
+                self.state.language.name().to_owned()
+            } else {
+                format!("{} · {}", tr("platform-language"), self.state.language.name())
             })
-            .when(!hero, |button| button.text_color(rgb(DIM)).child(self.state.language.name()))
-            .child(keycap("g"))
-            .when(hero, |button| button.child(icon(Icon::ChevronDown, 14.0, rgb(DIM))));
+            .when(!self.narrow, |button| button.child(keycap("g")))
+            .child(icon(Icon::ChevronDown, 13.0, rgb(DIM)));
         row()
             .on_children_prepainted(move |children, window, _| {
                 if let Some(&next) = children.first()
@@ -211,39 +362,51 @@ impl Card<'_> {
             .child(button)
     }
 
-    fn header(&self) -> Div {
-        let brand = matches!(self.state.page, Page::Library | Page::Network);
-        let dots = row().justify_center().gap(px(6.0)).children(
-            [Page::Start, Page::Library, Page::Network, Page::Ready].map(|page| {
-                let active = self.state.motion.value(format!("step-{page:?}"), page == self.state.page);
-                div().rounded_full().w(px(5.0 + 13.0 * active)).h(px(5.0)).bg(mix(white(0.25), rgb(GOLD), active))
-            }),
-        );
+    fn header(&self, step: f32) -> Div {
+        let dots = row().justify_center().gap(px(6.0)).children([1.0 - step, step].map(|active| {
+            div().rounded_full().w(px(6.0 + 16.0 * active)).h(px(6.0)).bg(mix(white(0.25), rgb(GOLD), active))
+        }));
         row()
-            .h(px(53.0))
+            .h(px(if self.compact { 46.0 } else { 58.0 }))
             .flex_none()
-            .px(px(if self.narrow { 10.0 } else { 19.0 }))
-            .when(brand, |header| {
-                header.child(
-                    row()
-                        .flex_1()
-                        .gap(px(6.0))
-                        .text_size(px(if self.narrow { 13.0 } else { 15.0 }))
-                        .child(self.logo(if self.narrow { 29.0 } else { 37.0 }, 0.0))
-                        .child("honeyamp"),
-                )
-            })
-            .when(!brand, |header| header.justify_center())
-            .when(!brand || !self.narrow, |header| header.child(dots))
-            .when(brand, |header| header.child(row().flex_1().justify_end().child(self.language())))
+            .justify_between()
+            .px(px(if self.narrow { 12.0 } else { 21.0 }))
+            .child(
+                row()
+                    .gap(px(9.0))
+                    .when(self.short && !self.state.permissions_only, |header| header.child(self.logo(33.0, 0.0)))
+                    .when(!self.state.permissions_only, |header| header.child(dots)),
+            )
+            .child(self.language())
     }
 
-    fn start(&self, flare: f32) -> Div {
-        column()
-            .items_center()
-            .child(self.logo(120.0, flare))
-            .child(self.title("welcome-title", 34.0).text_center().mt(px(9.0)).mb(px(26.0)))
-            .child(self.language())
+    fn choice(&self, control: Control, glyph: gpui::Svg, title: &'static str, detail: &'static str) -> Stateful<Div> {
+        let local = control == Control::Add;
+        self.button(control)
+            .w_full()
+            .px(px(if self.narrow { 12.0 } else { 17.0 }))
+            .py(px(if self.compact { 9.0 } else { 15.0 }))
+            .gap(px(if self.narrow { 9.0 } else { 14.0 }))
+            .bg(if local { warm(0.078) } else { white(0.04) })
+            .border_color(if local { warm(0.25) } else { white(0.10) })
+            .child(
+                row()
+                    .flex_none()
+                    .size(px(37.0))
+                    .rounded(px(10.0))
+                    .justify_center()
+                    .bg(if local { warm(0.11) } else { white(0.06) })
+                    .child(glyph),
+            )
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(3.0))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(15.0)).child(tr(title)))
+                    .when(!self.short, |label| label.child(small().child(tr(detail)))),
+            )
+            .child(icon(Icon::ChevronRight, 16.0, if local { rgb(GOLD) } else { rgb(DIM) }))
     }
 
     fn intro(&self, title: &'static str, subtitle: &'static str) -> Div {
@@ -252,63 +415,103 @@ impl Card<'_> {
             .child(div().mt(px(10.0)).mb(px(13.0)).text_color(rgb(DIM)).child(tr(subtitle)))
     }
 
-    fn library(&self) -> Div {
+    fn library(&self, flare: f32) -> Div {
         let state = self.state;
-        let empty = state.folders.is_empty();
-        let add = self
-            .button(Control::Add)
-            .bg(white(0.055))
-            .when(!self.focused(Control::Add), |button| button.border_color(white(0.09)))
-            .px(px(if empty { 20.0 } else { 11.0 }))
-            .h(px(if empty { 43.0 } else { 35.0 }))
-            .child(icon(Icon::Add, 13.0, rgb(INK)))
-            .child(tr(if empty { "welcome-add" } else { "welcome-another" }));
-        let content = if empty {
-            group().child(row().justify_center().py(px(56.0)).child(add))
-        } else {
-            let rows = state.folders.iter().enumerate().map(|(index, path)| {
-                let remove = Control::Remove(index);
-                let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
-                row()
-                    .gap(px(12.0))
-                    .px(px(12.0))
-                    .h(px(62.0))
-                    .rounded(px(10.0))
-                    .border_1()
-                    .border_color(white(0.0))
-                    .child(icon(Icon::Folder, 20.0, rgb(GOLD)))
-                    .child(
-                        column()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(name))
-                            .child(small().truncate().child(path.display().to_string())),
+        if self.choices {
+            return column()
+                .items_center()
+                .when(!self.short, |body| {
+                    body.child(self.logo(if self.compact { 56.0 } else { 89.0 }, flare)).child(
+                        self.title("welcome-title", 29.0).text_center().mt(px(6.0)).mb(px(if self.compact {
+                            15.0
+                        } else {
+                            26.0
+                        })),
                     )
-                    .child(
-                        self.button(remove)
-                            .size(px(32.0))
-                            .justify_center()
-                            .bg(white(0.05))
-                            .border_color(white(0.09))
-                            .child(icon(Icon::Close, 14.0, rgb(INK))),
-                    )
-            });
-            column()
+                })
+                .child(self.choice(Control::Add, icon(Icon::Folder, 22.0, rgb(GOLD)), "welcome-add", "welcome-folders"))
                 .child(
-                    group().child(
-                        div()
-                            .id("setup-folders")
-                            .max_h(px(186.0))
-                            .overflow_y_scroll()
-                            .track_scroll(&state.folders_scroll)
-                            .children(rows),
-                    ),
+                    self.choice(
+                        Control::Services,
+                        section_icon("radio", rgb(INK)).size(px(23.0)),
+                        "welcome-services",
+                        "welcome-services-info",
+                    )
+                    .mt(px(10.0)),
+                );
+        }
+        let rows = state.folder_rows.0.iter().enumerate().map(|(slot, item)| {
+            let path = &item.path;
+            let size = item.size.value(self.now);
+            let close = if item.size.target() > 0.0 && state.folders.get(item.index) == Some(path) {
+                self.button(Control::Remove(item.index))
+            } else {
+                row().id(("leaving-folder", slot)).rounded(px(8.0)).border_1()
+            };
+            let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
+            row()
+                .gap(px(12.0))
+                .px(px(12.0))
+                .h(px(62.0 * size))
+                .opacity(size)
+                .overflow_hidden()
+                .rounded(px(10.0))
+                .border_1()
+                .border_color(white(0.0))
+                .child(icon(Icon::Folder, 20.0, rgb(GOLD)))
+                .child(
+                    column()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(name))
+                        .child(small().truncate().child(honeyamp_core::paths::display(path))),
                 )
-                .child(row().mt(px(12.0)).child(add))
-        };
-        self.intro("welcome-library", "welcome-folders")
-            .child(content)
-            .child(small().mt(px(14.0)).child(tr("welcome-order")))
+                .child(close.size(px(32.0)).justify_center().bg(white(0.05)).border_color(white(0.09)).child(icon(
+                    Icon::Close,
+                    14.0,
+                    rgb(INK),
+                )))
+        });
+        self.intro("welcome-library", "welcome-order")
+            .child(
+                group().child(
+                    div()
+                        .id("setup-folders")
+                        .max_h(px(if self.short {
+                            62.0
+                        } else if self.compact {
+                            124.0
+                        } else {
+                            186.0
+                        }))
+                        .overflow_y_scroll()
+                        .track_scroll(&state.folders_scroll)
+                        .children(rows),
+                ),
+            )
+            .child(
+                row()
+                    .flex_wrap()
+                    .mt(px(12.0))
+                    .gap(px(8.0))
+                    .child(
+                        self.button(Control::Add)
+                            .bg(white(0.055))
+                            .border_color(white(0.09))
+                            .px(px(11.0))
+                            .h(px(36.0))
+                            .child(icon(Icon::Add, 13.0, rgb(INK)))
+                            .child(tr("welcome-another")),
+                    )
+                    .child(
+                        self.button(Control::Services)
+                            .px(px(11.0))
+                            .h(px(36.0))
+                            .child(section_icon("radio", rgb(DIM)))
+                            .child(tr("welcome-services"))
+                            .child(icon(Icon::ChevronRight, 14.0, rgb(DIM))),
+                    ),
+            )
     }
 
     fn permission(&self, control: Control, title: &'static str, info: &'static str, indicator: Div) -> Div {
@@ -373,57 +576,46 @@ impl Card<'_> {
                 .child(div().opacity(amount).relative().top(px(3.0 * (1.0 - amount))).child("✓"));
             permissions = permissions.child(self.permission(Control::Plugin(index), name, description, checkbox));
         }
-        let bounds = self.state.permissions.clone();
-        self.intro("welcome-network", "welcome-network-info")
-            .child(permissions.on_children_prepainted(move |children, _, _| {
-                if let Ok(rows) = children.try_into() {
-                    bounds.set(rows);
-                }
-            }))
-            .child(small().mt(px(14.0)).child(tr("welcome-revoke")))
+        let intro = if self.state.services {
+            self.intro("welcome-services", "welcome-catalog-info")
+        } else {
+            self.intro("welcome-network", "welcome-network-info")
+        };
+        let body = intro.child(permissions);
+        if self.state.services {
+            body.child(
+                self.button(Control::CustomCatalog)
+                    .mt(px(10.0))
+                    .px(px(11.0))
+                    .h(px(36.0))
+                    .text_color(rgb(INK))
+                    .opacity(0.55 + 0.45 * amount)
+                    .child(tr("welcome-other-catalog"))
+                    .child(icon(Icon::ChevronRight, 14.0, rgb(DIM))),
+            )
+        } else {
+            body.child(small().mt(px(14.0)).child(tr("welcome-revoke")))
+        }
     }
 
-    fn ready(&self) -> Div {
-        let mut keys = group().w_full().max_w(px(410.0));
-        let mut first = true;
-        for (label, caps) in [
-            ("welcome-search", self.state.search.as_deref().map(search_keys)),
-            ("welcome-command", Some(keycap(":"))),
-            ("welcome-shortcut", Some(keycap("?"))),
-            ("welcome-cursor", Some(movement())),
-        ] {
-            let Some(caps) = caps else { continue };
-            keys = keys.child(
-                row()
-                    .gap(px(6.0))
-                    .px(px(12.0))
-                    .py(px(10.0))
-                    .when(!first, |line| line.border_t_1().border_color(white(0.09)))
-                    .child(div().flex_1().min_w_0().child(tr(label)))
-                    .child(caps),
-            );
-            first = false;
-        }
-        column()
-            .items_center()
-            .child(self.logo(72.0, 0.0))
-            .child(self.title("welcome-ready", 28.0).text_center().mt(px(2.0)).mb(px(7.0)))
-            .child(div().text_center().text_color(rgb(DIM)).mb(px(15.0)).child(tr("welcome-try")))
-            .child(keys)
-            .when(self.state.search.is_some(), |body| {
-                body.child(small().mt(px(14.0)).text_center().child(tr("welcome-tip")))
-            })
+    fn tips(&self) -> Div {
+        let labels = ["welcome-search", "welcome-command", "welcome-shortcut"];
+        let tips = self.state.shortcuts.iter().zip(labels).filter_map(|(keys, label)| {
+            let keys = keys.as_ref()?;
+            Some(row().gap(px(6.0)).child(search_keys(keys)).child(tr(label)))
+        });
+        small().flex().flex_wrap().justify_center().items_center().gap(px(14.0)).px(px(12.0)).children(tips)
     }
 
     fn footer(&self, window: &Window, family: SharedString) -> Div {
         let state = self.state;
         let active = self.focused(Control::Primary);
-        let gold = active || state.mouse;
+        let gold = state.can_continue() && (active || state.mouse);
         let amount = state.motion.value("primary", gold);
         let next = match state.page {
-            Page::Ready => "welcome-open",
-            Page::Network if state.network => "welcome-confirm",
-            _ => "welcome-continue",
+            Page::Library => "welcome-continue",
+            Page::Network if state.services => "welcome-catalog",
+            Page::Network => "welcome-open",
         };
         let size = if self.narrow { 11.0 } else { 13.0 };
         let mut font = gpui::font(family);
@@ -438,33 +630,29 @@ impl Card<'_> {
         };
         let text_width = window.text_system().shape_line(tr(next).into(), px(size), &[run], None).width;
         let padding = if self.narrow { 9.0 } else { 18.0 };
-        let enter = state.page == Page::Ready && gold;
-        let icon_amount = state.motion.dimension("primary-enter".into(), f32::from(enter));
-        let width = f32::from(text_width).ceil() + 2.0 * (padding + 1.0) + if enter { 21.0 } else { 0.0 };
+        let width = f32::from(text_width).ceil() + 2.0 * (padding + 1.0);
         let mut primary = self
             .button(Control::Primary)
             .relative()
             .overflow_hidden()
             .w(px(state.motion.dimension("primary-width".into(), width)))
+            .opacity(0.45 + 0.55 * state.motion.value("available", state.can_continue()))
             .h(px(37.0))
             .font_weight(FontWeight::SEMIBOLD)
             .bg(mix(rgb(0x2b2b2e), rgb(GOLD), amount))
             .text_color(mix(rgb(INK), rgb(DARK), amount));
-        for key in ["welcome-continue", "welcome-confirm", "welcome-open"] {
+        for key in ["welcome-continue", "welcome-catalog", "welcome-open"] {
             let alpha = state.motion.dimension(key.into(), f32::from(next == key));
-            if alpha > 0.5 {
+            if alpha > 0.0 {
+                let direction = if key == "welcome-continue" { -1.0 } else { 1.0 };
                 primary = primary.child(
                     row()
                         .absolute()
                         .inset_0()
                         .justify_center()
                         .whitespace_nowrap()
-                        .opacity(2.0 * alpha - 1.0)
-                        .child(tr(key))
-                        .when(key == "welcome-open" && icon_amount > 0.0, |label| {
-                            let glyph = icon(Icon::Enter, 13.0, rgb(DARK));
-                            label.child(row().justify_end().w(px(21.0 * icon_amount)).opacity(icon_amount).child(glyph))
-                        }),
+                        .opacity(alpha)
+                        .child(div().relative().top(px(direction * 19.0 * (1.0 - alpha))).child(tr(key))),
                 );
             }
         }
@@ -489,19 +677,23 @@ impl Card<'_> {
             .text_size(px(size))
             .when(state.back().is_some(), |footer| footer.child(quiet(Control::Back, "platform-back")))
             .child(div().flex_1())
-            .when(state.page != Page::Ready, |footer| footer.child(quiet(Control::Skip, "welcome-skip")))
+            .child(quiet(
+                Control::Skip,
+                if matches!(state.entrance, Entrance::Reopen(_)) { "ui-close" } else { "welcome-skip" },
+            ))
             .child(
                 div()
                     .p(px(3.0))
                     .rounded(px(12.0))
                     .border_1()
                     .border_color(white(0.0))
-                    .when(active, |button| button.relative().child(state.motion.marker()))
+                    .when(active, |button| button.relative().child(state.motion.marker_with_radius(px(12.0))))
                     .child(primary),
             )
     }
 
-    fn picker(&self, picker: &Picker, viewport: (f32, f32)) -> Div {
+    fn picker(&self, picker: &Picker, viewport: (f32, f32), alpha: f32) -> Div {
+        let open = self.state.picker.is_some();
         let anchor = self.state.language_bounds.get();
         let width = f32::from(anchor.size.width).max(190.0).min((viewport.0 - 16.0).max(1.0));
         let left = (f32::from(anchor.right()) - width).min(viewport.0 - width - 8.0).max(8.0);
@@ -532,8 +724,10 @@ impl Card<'_> {
                     .text_color(rgb(DIM))
                     .child(div().flex_1().min_w_0().truncate().child(label.to_owned()))
                     .child("/")
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        entity.update(cx, |this, cx| this.search_languages(window, cx));
+                    .when(open, |field| {
+                        field.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            entity.update(cx, |this, cx| this.search_languages(window, cx));
+                        })
                     })
             });
         let choices = picker.choices.iter().copied().enumerate().map(|(index, language)| {
@@ -544,24 +738,28 @@ impl Card<'_> {
                 .px(px(10.0))
                 .rounded(px(7.0))
                 .cursor_pointer()
-                .when((active || !self.state.mouse) && index == picker.index, |item| {
+                .when(open && (active || !self.state.mouse) && index == picker.index, |item| {
                     item.relative().bg(white(0.08)).when(!active, |item| item.child(self.state.motion.marker()))
                 })
                 .when(self.state.mouse, |item| item.hover(|style| style.bg(white(0.07))))
                 .child(language.name())
                 .child(div().flex_1())
                 .when(language == self.state.language, |item| item.text_color(rgb(GOLD)).child("✓"))
-                .on_click(move |_, window, cx| {
-                    entity.update(cx, |this, cx| {
-                        if let Some(state) = this.welcome.as_mut() {
-                            if let Some(picker) = &mut state.picker {
-                                picker.blur(window, cx);
+                .when(open, |item| {
+                    item.on_click(move |_, window, cx| {
+                        entity.update(cx, |this, cx| {
+                            if let Some(state) = this.welcome.as_mut()
+                                && state.picker.as_ref().and_then(|picker| picker.choices.get(index)) == Some(&language)
+                            {
+                                if let Some(picker) = &mut state.picker {
+                                    picker.blur(window, cx);
+                                }
+                                let action = state.choose(language);
+                                this.welcome_action(action, cx);
+                                cx.notify();
                             }
-                            let action = state.choose(language);
-                            this.welcome_action(action, cx);
-                            cx.notify();
-                        }
-                    });
+                        });
+                    })
                 })
         });
         let entity = self.entity.clone();
@@ -571,22 +769,28 @@ impl Card<'_> {
         div()
             .absolute()
             .inset_0()
-            .child(div().absolute().inset_0().occlude().on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                entity.update(cx, |this, cx| {
-                    if let Some(state) = this.welcome.as_mut() {
-                        if let Some(mut picker) = state.picker.take() {
-                            picker.blur(window, cx);
-                        }
-                        cx.notify();
-                    }
-                });
-            }))
+            .when(open, |overlay| {
+                overlay.child(div().absolute().inset_0().occlude().on_mouse_down(
+                    MouseButton::Left,
+                    move |_, window, cx| {
+                        entity.update(cx, |this, cx| {
+                            if let Some(state) = this.welcome.as_mut() {
+                                if let Some(picker) = &mut state.picker {
+                                    picker.blur(window, cx);
+                                }
+                                state.close_picker();
+                                cx.notify();
+                            }
+                        });
+                    },
+                ))
+            })
             .child(
                 div()
-                    .occlude()
+                    .when(open, |card| card.occlude())
                     .absolute()
-                    .opacity(self.state.motion.value("menu", true))
-                    .top(px(top + (if up { 4.0 } else { -4.0 }) * (1.0 - self.state.motion.value("menu", true))))
+                    .opacity(alpha)
+                    .top(px(top + (if up { 4.0 } else { -4.0 }) * (1.0 - alpha)))
                     .left(px(left))
                     .w(px(width))
                     .h(px(height))
@@ -625,6 +829,29 @@ impl Card<'_> {
     }
 }
 
+impl Entrance {
+    fn sample(self, closing: Option<Time>, now: Time, clock: &Clock) -> (f32, f32, f32) {
+        let opened = match self {
+            Self::First(start) | Self::Reopen(start) => start,
+            _ => now,
+        };
+        let amount = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(closing.unwrap_or(now));
+        let (shown, backdrop) = match self {
+            // Let the outgoing settings text disappear before the new labels come into view.
+            Self::Reopen(_) => ((amount * 2.0 - 1.0).max(0.0), 0.87 * (amount * 1.25).min(1.0)),
+            _ => (amount, 1.0 - 0.13 * amount),
+        };
+        let (shown, backdrop) = if let Some(start) = closing {
+            // Let the labels fade before revealing any text under the card.
+            let fade = clock.tween_at(start, 1.0, 0.0, Motion { seconds: 0.15, ..Motion::REFLOW });
+            (shown * fade.value(now), backdrop * (1.0 - Easing::InOutCubic.apply(fade.progress(now))))
+        } else {
+            (shown, backdrop)
+        };
+        (shown, backdrop, now.since(opened))
+    }
+}
+
 impl MainWindow {
     pub(in crate::main_window) fn welcome_element(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let scan = self.scan_bar(window, cx);
@@ -636,107 +863,148 @@ impl MainWindow {
         let image = about_icon(cx);
         ImageStore::track_option(cx, image.as_ref());
         let clock = Clock::global(cx);
-        let opened = *state.opened.get_or_insert(frame.now);
-        let entered = *state.entered.get_or_insert(frame.now);
-        let opening = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW);
-        let shown = if let Some(start) = state.closing {
-            let fade = clock.tween_at(start, opening.value(start), 0.0, Motion { seconds: 0.15, ..Motion::REFLOW });
-            let alpha = fade.value(frame.now);
-            if alpha <= 0.0 {
-                self.welcome = None;
-                return div();
-            }
-            alpha
-        } else {
-            opening.value(frame.now)
-        };
-        let progress = clock.tween_at(entered, 0.0, 1.0, Motion { seconds: 0.2, ..Motion::REFLOW }).value(frame.now);
-        state.motion.opacity(if state.picker.is_some() { menu } else { shown });
-        state.motion.align_while_sliding(shown < 1.0 || progress < 1.0 || (state.picker.is_some() && menu < 1.0));
-        let flare = if state.page == Page::Start && opened == entered {
-            opening_flare(frame.now.since(opened), clock.reduce_motion())
-        } else {
-            None
-        };
-        let breathing = state.page == Page::Start && !clock.reduce_motion() && !honeyamp_ui::power::still(cx);
-        let breath = if breathing {
-            let phase = frame.now.since(entered) * std::f32::consts::TAU / 8.0;
-            0.45 * (1.0 - phase.cos())
-        } else {
-            0.0
-        };
-        if state.closing.is_some() || shown < 1.0 || progress < 1.0 || flare.is_some() {
-            honeyamp_ui::debug::animate(window, cx, "setup");
-        } else if breathing {
-            honeyamp_ui::debug::animate_at(window, cx, "setup glow", honeyamp_ui::power::Pace::Visual);
+        // Warm the actual card first. GPUI draws the new window offscreen,
+        // and the first frame callback runs before the first presentation.
+        if matches!(state.entrance, Entrance::New) {
+            state.entrance = Entrance::Warming;
+            cx.on_next_frame(window, |_, window, cx| {
+                cx.on_next_frame(window, |this, _, cx| {
+                    if let Some(state) = &mut this.welcome
+                        && matches!(state.entrance, Entrance::Warming)
+                    {
+                        state.entrance = Entrance::First(Clock::global(cx).now());
+                        cx.notify();
+                    }
+                });
+            });
         }
-        let slide = if opened == entered {
-            0.0
-        } else if state.backwards {
-            -12.0
-        } else {
-            12.0
+        let (shown, backdrop, age) = state.entrance.sample(state.closing, frame.now, clock);
+        if state.closing.is_some() && backdrop <= 0.0 {
+            let entity = cx.entity();
+            window.defer(cx, move |_, cx| entity.update(cx, |this, cx| this.finish_welcome_close(cx)));
+            return div();
+        }
+        if menu == 0.0 {
+            state.leaving_picker = None;
+        }
+        let step = state.motion.dimension("step".into(), f32::from(state.page == Page::Network));
+        let list = state.motion.dimension("with-folders".into(), f32::from(!state.folders.is_empty()));
+        let choices = list < 0.5;
+        let folder_change =
+            (!state.folders.is_empty() || choices) && state.folder_rows.sync(&state.folders, frame.now, clock);
+        let sliding = (step > 0.0 && step < 1.0) || (list > 0.0 && list < 1.0) || folder_change;
+        let active = if state.page == Page::Library { 1.0 - step } else { step };
+        let content_alpha = |amount: f32| (amount * 2.0 - 1.0).clamp(0.0, 1.0);
+        let library_alpha = (list * 2.0 - 1.0).abs();
+        let ring_alpha = match state.cursor {
+            Control::Add
+            | Control::Services
+            | Control::Remove(_)
+            | Control::Network
+            | Control::Plugin(_)
+            | Control::CustomCatalog => {
+                content_alpha(active) * if state.page == Page::Library { library_alpha } else { 1.0 }
+            }
+            _ => 1.0,
         };
+        state.motion.opacity(if state.picker.is_some() { menu } else { shown * ring_alpha });
+        state.motion.align_while_sliding(shown < 1.0 || sliding || (state.picker.is_some() && menu < 1.0));
         let size = window.viewport_size();
         let viewport = (f32::from(size.width), f32::from(size.height));
         let width = (viewport.0 - 20.0).clamp(1.0, 615.0);
         let height = (viewport.1 - 20.0).clamp(1.0, 600.0);
-        let card = Card { state, entity: cx.entity(), image, display_font: frame.display_font, narrow: width < 500.0 };
-        let hero = matches!(state.page, Page::Start | Page::Ready);
-        let mut shadow = theme::drop_shadow(12.0, 50.0, 0.0, 0.72);
-        if hero {
-            shadow.extend(theme::glow(warm(0.10), 19.0, 0.0));
-        }
-        let body = match state.page {
-            Page::Start => card.start(breath + (1.0 - breath) * flare.unwrap_or_default()),
-            Page::Library => card.library(),
-            Page::Network => card.network(),
-            Page::Ready => card.ready(),
+        let short = height < 405.0;
+        let hero = step < 1.0 && choices && !short;
+        let flare = if hero { opening_flare(age, clock.reduce_motion()) } else { None };
+        let breathing = hero && !clock.reduce_motion() && !honeyamp_ui::power::still(cx);
+        let breath = if breathing {
+            let phase = age * std::f32::consts::TAU / 8.0;
+            0.45 * (1.0 - phase.cos())
+        } else {
+            0.0
         };
-        // Keep the logo glow and step dots in the same clip on the first page.
-        let start = state.page == Page::Start;
-        let content = column()
-            .min_h(gpui::relative(1.0))
-            .relative()
-            .when(start, |content| content.child(card.header().absolute().top_0().left_0().w_full()))
+        if state.closing.is_some() || shown < 1.0 || flare.is_some() || folder_change {
+            honeyamp_ui::debug::animate(window, cx, "setup");
+        } else if breathing {
+            honeyamp_ui::debug::animate_at(window, cx, "setup glow", honeyamp_ui::power::Pace::Visual);
+        }
+        let card = Card {
+            state,
+            entity: cx.entity(),
+            image,
+            display_font: frame.display_font,
+            narrow: width < 500.0,
+            compact: height < 540.0,
+            short,
+            choices,
+            now: frame.now,
+        };
+        let mut body = div().relative().flex_1().min_h_0().overflow_hidden();
+        // Keep both pages in their own scroll panes while sliding. A reversal
+        // changes the target of the same motion and never starts at a blank frame.
+        for (page, amount, direction) in [(Page::Library, 1.0 - step, -1.0), (Page::Network, step, 1.0)] {
+            if amount <= 0.0 {
+                continue;
+            }
+            let content = match page {
+                Page::Library => card.library(breath + (1.0 - breath) * flare.unwrap_or_default()),
+                Page::Network => card.network(),
+            };
+            let pane =
+                div()
+                    .id(("setup-body", page as usize))
+                    .absolute()
+                    .inset_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&state.body_scroll[page as usize])
+                    .child(
+                        column()
+                            .min_h(gpui::relative(1.0))
+                            .justify_center()
+                            .px(px(width * 0.055))
+                            .py(px(if card.compact { 8.0 } else { 14.0 }))
+                            .child(content.relative().left(px(direction * 28.0 * (1.0 - amount))).opacity(
+                                content_alpha(amount) * if page == Page::Library { library_alpha } else { 1.0 },
+                            )),
+                    );
+            body = body.child(pane);
+        }
+        // Keep the controls in place when the scan finishes or starts again.
+        let tips = !card.compact && !state.permissions_only && state.shortcuts.iter().any(Option::is_some);
+        let show_status = tips || !choices || state.permissions_only && scan.is_some();
+        let scanning = scan.is_some();
+        let tips_alpha = state.motion.value("setup-tips", !scanning) * (1.0 - step);
+        let status = row()
+            .flex_none()
+            .h(px(if tips && card.narrow { 56.0 } else { 34.0 }))
             .justify_center()
-            .px(px(width * 0.05))
-            .pt(px(if start { 65.0 } else { 12.0 }))
-            .pb(px(22.0))
-            .child(body.relative().left(px(slide * (1.0 - progress))).opacity(progress));
+            .when_some(scan, |bar, scan| bar.px(px(width * 0.05)).child(scan))
+            .when(tips && tips_alpha > 0.0 && !scanning, |bar| bar.child(card.tips().opacity(tips_alpha)));
         let popup = column()
             .w(px(width))
             .h(px(height))
             .relative()
             .top(px(9.0 * (1.0 - shown)))
             .opacity(shown)
-            .rounded(px(18.0))
+            .rounded(px(theme::radius::CARD))
             .border_1()
             .border_color(white(0.19))
-            .shadow(shadow)
-            .bg(rgb(if hero { 0x171719 } else { 0x1b1b1d }))
-            .when(!start, |popup| popup.child(card.header()))
-            .child(
-                div()
-                    .id("setup-body")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&state.body_scroll)
-                    .child(content),
-            )
+            .shadow(theme::drop_shadow(12.0, 50.0, 0.0, 0.72))
+            .bg(rgb(0x1b1b1d))
+            .child(card.header(step))
+            .child(body)
             .when_some(state.error.clone(), |popup, error| {
                 popup.child(small().text_center().text_color(rgb(GOLD)).px(px(14.0)).pb(px(6.0)).child(error))
             })
-            .child(div().flex_none().h(px(32.0)).px(px(width * 0.05)).children(scan))
-            .child(help())
+            .when(show_status, |popup| popup.child(status))
+            .when(!card.compact, |popup| popup.child(help()))
             .child(card.footer(window, frame.font.clone()));
         row()
             .absolute()
             .inset_0()
             .occlude()
             .justify_center()
-            .bg(Rgba { a: 0.48 * shown, ..rgb(0) })
+            .bg(Rgba { a: backdrop, ..rgb(0x080809) })
             .font_family(frame.font)
             .text_color(rgb(INK))
             .text_size(px(13.0))
@@ -756,7 +1024,52 @@ impl MainWindow {
                 }),
             )
             .child(popup)
-            .when_some(state.picker.as_ref(), |overlay, picker| overlay.child(card.picker(picker, viewport)))
+            .when_some(state.picker.as_ref().or(state.leaving_picker.as_ref()), |overlay, picker| {
+                overlay.child(card.picker(picker, viewport, menu))
+            })
             .child(state.motion.overlay())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_waits_for_presentation_and_can_close_without_a_flash() {
+        let mut clock = Clock::new();
+        for now in [Time(0.0), Time(1.0)] {
+            assert_eq!(Entrance::Warming.sample(None, now, &clock), (0.0, 1.0, 0.0));
+        }
+        let card = Entrance::First(Time(1.0));
+        let close = Time(1.06);
+        let (shown, dim, _) = card.sample(None, close, &clock);
+        assert!(shown > 0.0 && shown < 1.0);
+        assert_eq!(card.sample(None, close, &clock), card.sample(Some(close), close, &clock));
+        let (fading, backdrop, _) = card.sample(Some(close), Time(1.09), &clock);
+        assert!(fading > 0.0 && fading < shown && backdrop > 0.0 && backdrop < dim);
+        assert_eq!(card.sample(Some(close), Time(1.3), &clock).0, 0.0);
+        assert_eq!(Entrance::Reopen(Time(1.0)).sample(None, Time(1.04), &clock).0, 0.0);
+        clock.set_reduce_motion(true);
+        assert_eq!(Entrance::Warming.sample(None, Time(0.0), &clock).0, 1.0);
+        assert_eq!(card.sample(Some(close), close, &clock).1, 0.0);
+    }
+
+    #[test]
+    fn adjacent_folders_keep_their_order_during_removal_and_reversal() {
+        let clock = Clock::new();
+        let paths = ["A", "B", "C", "D"].map(PathBuf::from);
+        let mut list = FolderRows::default();
+        assert!(!list.sync(&paths, Time(0.0), &clock));
+        assert!(list.sync(&paths[1..], Time(1.0), &clock));
+        assert!(list.sync(&paths[2..], Time(1.02), &clock));
+        assert_eq!(list.item(0), 2);
+        assert!(list.0.iter().map(|row| &row.path).eq(&paths));
+        let before = list.0[1].size.value(Time(1.04));
+        assert!(list.sync(&paths[1..], Time(1.04), &clock));
+        assert_eq!(list.0[1].size.value(Time(1.04)), before);
+        assert_eq!(list.item(0), 1);
+        assert!(!list.sync(&paths[1..], Time(2.0), &clock));
+        assert!(list.0.iter().map(|row| &row.path).eq(&paths[1..]));
     }
 }

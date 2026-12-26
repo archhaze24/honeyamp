@@ -10,19 +10,18 @@ Installation, setup, permissions and the first track.
 
 **First launch**
 
-**Start** Application menu or terminal.
+**Start** First launch.
 
-**Event** The user starts the player for the first time without a configured profile.
+**Event** Start honeyamp with a new profile.
 
-**Response** The welcome screen appears. A glow builds behind the icon and the setup wizard opens.
+**Response** The welcome card fades in. Add music folder has focus. Music services needs no local files.
 
-**Check** Starting again with a configured profile opens the library.
+**Check** Relaunch during setup to see saved folders. After setup the library opens directly.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L629) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L856) · [Route 01](routes.md#route-01) · [Route 17](routes.md#route-17)
 
-- GIF · [The setup wizard opens and the logo starts to glow](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-open.gif)
-- GIF · [The logo brightens and dims over eight seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-glow.gif)
-- GIF · [Setup advances to music folders and returns to the welcome screen](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-library.gif)
+- GIF · [The setup wizard opens and the logo starts to glow](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-open.gif)
+- GIF · [The logo brightens and dims over eight seconds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-glow.gif)
 
 ### A02
 
@@ -30,102 +29,102 @@ Installation, setup, permissions and the first track.
 
 `g → / → ↑ ↓ → Enter`
 
-**Start** Welcome screen.
+**Start** Either step of setup.
 
-**Event** The user filters languages by code or name and confirms a choice.
+**Event** Open Language with g. Press / to filter by name or code.
 
-**Response** The language changes immediately. With no matches, the arrow keys, Enter and Tab keep focus in the search field.
+**Response** Enter previews the language. Esc closes the list.
 
-**Check** Backspace edits the query even with no matches. Esc closes the list.
+**Check** With no results, Enter and Tab stay in the search field. Backspace edits the filter.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L343) · [language](commands.md#language) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L402) · [language](commands.md#language) · [Route 01](routes.md#route-01)
 
-- GIF · [The language menu resizes as a search by code narrows the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-language.gif)
-- GIF · [The welcome message changes language without a restart](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-preview.gif)
+- GIF · [The language menu resizes as a search by code narrows the list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-language.gif)
+- GIF · [The welcome message changes language without a restart](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-preview.gif)
 
 ### A03
 
 **Music folders**
 
-**Start** Library step.
+**Start** First step.
 
-**Event** The user selects folders in the system dialog.
+**Event** Choose Add music folder and pick one or more folders.
 
-**Response** The player saves the paths and starts reading files in the background. The folder list updates.
+**Response** Saving starts a scan. Continue takes focus. Adding a folder reveals the last row.
 
-**Check** The user can remove a folder, retry after an error or go back.
+**Check** Cancel keeps the list. Removing a folder with × leaves the files on disk.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L172) · [Files and history](files.md) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L220) · [Files and history](files.md) · [Route 01](routes.md#route-01)
 
-- GIF · [Setup advances to music folders and returns to the welcome screen](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-library.gif)
-- GIF · [Setup detects a folder added with library-add and shows scan progress](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-added.gif)
-- GIF · [Clicking the X removes a folder from the setup list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-drop.gif)
-- GIF · [Focus moves to Continue and the step indicator advances](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-network.gif)
+- GIF · [Picking two music folders brings up the folder list and starts a scan](https://raw.githubusercontent.com/archhaze24/honeyamp-media/4c31e4878d38ae1e406b555552c11d7eccdfb6bb/clips/settings-intro-library.gif)
+- GIF · [Adding a third folder expands the list and moves focus to Continue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/4c31e4878d38ae1e406b555552c11d7eccdfb6bb/clips/settings-intro-added.gif)
+- GIF · [Clicking the X removes a folder from the setup list](https://raw.githubusercontent.com/archhaze24/honeyamp-media/4c31e4878d38ae1e406b555552c11d7eccdfb6bb/clips/settings-intro-drop.gif)
+- GIF · [Focus moves to Continue and the step indicator advances](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cc292e6a3a2b8c883e74907383b0e3f24d88a1f7/clips/settings-intro-network.gif)
 
 ### A04
 
 **Network permissions**
 
-**Start** After folder selection.
+**Start** Second step. Network access starts off.
 
-**Event** The user changes permissions for network access, lyrics and photos.
+**Event** Choose whether to allow network access.
 
-**Response** The switches update. Network access alone does not enable every request.
+**Response** The switch unlocks separate choices for lyrics and photos. The preview sends no requests.
 
-**Check** With network access off, permissions are unavailable. Esc goes back one step.
+**Check** Esc keeps the preview. Opening the library offline saves no new permissions. Use either catalog option to save your choices and go online.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L301) · [Settings](settings.md) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L339) · [Settings](settings.md) · [Plugins](plugins.md) · [Route 01](routes.md#route-01) · [Route 17](routes.md#route-17)
 
-- GIF · [Focus moves to Continue and the step indicator advances](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-network.gif)
-- GIF · [The network switch enables or disables two permission controls](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-grants.gif)
-- GIF · [The main button changes text and width on the last step and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-ready.gif)
+- GIF · [Focus moves to Continue and the step indicator advances](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cc292e6a3a2b8c883e74907383b0e3f24d88a1f7/clips/settings-intro-network.gif)
+- GIF · [The network switch enables or disables two permission controls](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cc292e6a3a2b8c883e74907383b0e3f24d88a1f7/clips/settings-intro-grants.gif)
+- GIF · [Esc returns to the folders and Continue changes to Open library on the next step](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cc292e6a3a2b8c883e74907383b0e3f24d88a1f7/clips/settings-intro-ready.gif)
 
 ### A05
 
 **Enter the library**
 
-**Start** Last page of the wizard.
+**Start** Network step after Continue.
 
-**Event** The user confirms the final setup step.
+**Event** Choose Open library.
 
-**Response** The wizard closes. Covers appear in the grid as the player reads files.
+**Response** Setup closes. Albums appear as the player reads files.
 
-**Check** Plugin settings let the user change permissions later.
+**Check** Change network access in Settings. Change permissions for lyrics and photos under Plugins.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Route 01](routes.md#route-01)
 
-- GIF · [The main button changes text and width on the last step and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-ready.gif)
-- GIF · [Setup finishes and the library opens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-finish.gif)
+- GIF · [Esc returns to the folders and Continue changes to Open library on the next step](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cc292e6a3a2b8c883e74907383b0e3f24d88a1f7/clips/settings-intro-ready.gif)
+- GIF · [Setup finishes and the library opens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cc292e6a3a2b8c883e74907383b0e3f24d88a1f7/clips/settings-intro-finish.gif)
 
 ### A06
 
 **Skip setup**
 
-**Start** Setup wizard.
+**Start** Either step on first launch.
 
-**Event** The user skips the remaining steps.
+**Event** Choose Skip setup.
 
-**Response** The library opens with the selected folders and no new permissions. Typing `gs` immediately opens playlists.
+**Response** The library opens with the selected language and folders. The network stays off.
 
-**Check** Skipping grants no network permissions. The user can add music from the ⋯ menu.
+**Check** Even if you tried a switch, no plugin gets access. Use Settings to reopen setup.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L307) · [Route 01](routes.md#route-01)
 
-- GIF · [Focus moves to Skip and setup closes without granting permissions](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/settings-intro-skip.gif)
+- GIF · [Focus moves to Skip and setup closes without granting permissions](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-skip.gif)
 
 ### A07
 
 **Empty library**
 
-`:library-add`
+`:library-add ~/Music`
 
 **Start** Empty library.
 
-**Event** The user adds a folder from the window menu or with a command.
+**Event** Choose Add music folder or run :library-add with a path.
 
-**Response** A scan starts. The grid fills as the player finds supported files.
+**Response** A scan starts and albums appear.
 
-**Check** If no music appears, the user checks the folder and supported formats and scans again.
+**Check** If the grid stays empty, check the folder and supported formats, then rescan.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [library-add](commands.md#library-add) · [Files and history](files.md) · [Route 01](routes.md#route-01) · [Route 16](routes.md#route-16)
 
@@ -191,15 +190,15 @@ Installation, setup, permissions and the first track.
 
 **Upgrade an existing profile**
 
-**Start** Upgrade with an existing library.
+**Start** Upgrade from 0.4.0.
 
-**Event** The user answers the permission prompt if it appears.
+**Event** Start honeyamp with an existing library.
 
-**Response** The player shows network permissions without asking for the folder again. Skipping keeps the queue and volume.
+**Response** Setup asks about permissions once. Folders, queue and volume stay in place.
 
-**Check** Does the new choice persist after a restart? For Playlist Rules, the user updates in place, enables 1.2.0 and saves each smart playlist again. Removing the old package can erase rules.
+**Check** Restart to check your choice. Update Playlist Rules in place, enable 1.2.0 and save each smart playlist again. Uninstalling can erase rules.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L555) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L124) · [Queue](queue.md)
 
 ### A13
 
@@ -216,3 +215,21 @@ Installation, setup, permissions and the first track.
 **Check** Quit the demo. The old version can still open the library without any demo tracks.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/paths.rs#L25) · [Library](library.md)
+
+### A14
+
+**Music services**
+
+`↓ · Enter`
+
+**Start** First step.
+
+**Event** Select Music services without adding a folder.
+
+**Response** The second step names GitHub and offers another catalog.
+
+**Check** Turn on network access, then choose Connect catalog. Only then does honeyamp request the list. No plugin installs automatically.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L54) · [Plugins](plugins.md) · [Route 17](routes.md#route-17)
+
+- GIF · [Music services leads to network consent and Connect catalog without adding a folder](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cc292e6a3a2b8c883e74907383b0e3f24d88a1f7/clips/settings-intro-services.gif)

@@ -10,20 +10,24 @@ use super::{
     MainWindow,
     settings::{Action, Extra, Settings},
     setup,
+    welcome::Catalog,
 };
 use crate::{
     app,
     platform::{login, window_actions},
 };
 
-fn extras(config: &Config) -> Vec<Extra> {
-    let mut rows = vec![Extra {
-        category: "general",
-        key: "launch-at-login".into(),
-        kind: PreferenceKind::Toggle,
-        value: SettingValue::Bool(login::state().is_set()),
-        default: SettingValue::Bool(false),
-    }];
+fn extras(config: &Config, cx: &App) -> Vec<Extra> {
+    let mut rows = Vec::new();
+    if setup::grants(cx).is_some() {
+        rows.push(Extra {
+            category: "general",
+            key: "launch-at-login".into(),
+            kind: PreferenceKind::Toggle,
+            value: SettingValue::Bool(login::state().is_set()),
+            default: SettingValue::Bool(false),
+        });
+    }
     rows.extend(config::advanced_settings(config).into_iter().map(|row| Extra {
         key: row.key,
         category: row.category,
@@ -41,9 +45,23 @@ fn current(cx: &App) -> Result<Config, String> {
 
 impl MainWindow {
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.settings.is_some() || self.welcome.is_some() {
+        if self.dialog_open() || setup::loading(cx) {
             return;
         }
+        self.create_settings(None, window, cx);
+    }
+
+    pub(super) fn open_setup_catalog(&mut self, catalog: Catalog, window: &mut Window, cx: &mut Context<Self>) {
+        // An explicitly opened package gets its own review after setup.
+        if self.pending_package.is_none()
+            && self.settings.is_none()
+            && self.welcome.as_ref().is_some_and(|state| state.closing.is_some())
+        {
+            self.create_settings(Some(catalog), window, cx);
+        }
+    }
+
+    fn create_settings(&mut self, catalog: Option<Catalog>, window: &mut Window, cx: &mut Context<Self>) {
         self.prepare_modal(cx);
         self.set_about(false, cx);
         self.cache_card = Default::default();
@@ -52,7 +70,10 @@ impl MainWindow {
             Ok(config) => (config, None),
             Err(error) => (app::state(cx).config.clone(), Some(error)),
         };
-        let mut settings = Settings::new(&config, setup::grants(cx), extras(&config), window, cx);
+        let mut settings = Settings::new(&config, setup::grants(cx), extras(&config, cx), window, cx);
+        if let Some(choice) = catalog {
+            settings.discover_plugins(choice, window, cx);
+        }
         settings.error = error;
         settings.update_cache(None, cx);
         self.settings = Some(settings);
@@ -69,8 +90,14 @@ impl MainWindow {
                 }
             }
             Action::Setup => {
-                self.settings = None;
-                self.welcome = Some(Self::setup_dialog(false, cx));
+                if let Some(mut setup) = Self::setup_dialog(false, cx)
+                    && let Some(settings) = &mut self.settings
+                {
+                    let now = honeyamp_ui::motion::now(cx);
+                    settings.closing = Some(now);
+                    setup.reopen(now);
+                    self.welcome = Some(setup);
+                }
             }
             Action::Catalog(job) => self.catalog_job(*job, cx),
             Action::PluginSetting(edit) => self.update_plugins(None, Some(edit), None, cx),
@@ -112,7 +139,7 @@ impl MainWindow {
                     let result = save(edit, &view.original, cx);
                     match result {
                         Ok(config) => {
-                            view.refresh(&config, setup::grants(cx), extras(&config));
+                            view.refresh(&config, setup::grants(cx), extras(&config, cx));
                             if !reload {
                                 cx.notify();
                                 return;

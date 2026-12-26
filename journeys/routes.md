@@ -6,7 +6,7 @@
 
 ## Route 01
 
-**First album**. The user starts with a new profile and selects a folder.
+**First album**. Add music folders, choose whether to go online and play the first album.
 
 [A01 · First launch](start.md#a01) → [A02 · Choose a language](start.md#a02) → [A03 · Music folders](start.md#a03) → [A04 · Network permissions](start.md#a04) → [A05 · Enter the library](start.md#a05) → [B08 · Open an album](library.md#b08) → [B11 · Play an album](library.md#b11) → [R01 · Play or pause](playback.md#r01)
 
@@ -131,3 +131,11 @@
 [R08 · Seek by steps](playback.md#r08) → [R01 · Play or pause](playback.md#r01) → [X06 · Quit from the terminal](automation.md#x06) → [X01 · Show the window](automation.md#x01) → [Q19 · Restore the queue](queue.md#q19) → [D03 · Rescan the library](files.md#d03) → [R01 · Play or pause](playback.md#r01) → [X10 · Read events](automation.md#x10)
 
 **No cache** · [X01 · Show the window](automation.md#x01) → [A07 · Empty library](start.md#a07) → [D01 · Add a library folder](files.md#d01) → [D03 · Rescan the library](files.md#d03) → [Q19 · Restore the queue](queue.md#q19) → [R01 · Play or pause](playback.md#r01)
+
+## Route 17
+
+**Start with a music service**. Open the plugin catalog without a local library. Review the selected package before installing it.
+
+[A01 · First launch](start.md#a01) → [A14 · Music services](start.md#a14) → [A04 · Network permissions](start.md#a04) → [P11 · Connect the official catalog](plugins.md#p11) → [P02 · Open the catalog](plugins.md#p02) → [P18 · Download a package](plugins.md#p18) → [P24 · Read package permissions](plugins.md#p24) → [P27 · Install a package](plugins.md#p27)
+
+**Use your own catalog** · [A04 · Network permissions](start.md#a04) → [P12 · Add a source](plugins.md#p12) → [P13 · Enter a catalog URL](plugins.md#p13) → [P14 · Enter a catalog key](plugins.md#p14) → [P02 · Open the catalog](plugins.md#p02)

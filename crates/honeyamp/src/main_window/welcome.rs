@@ -4,7 +4,7 @@ mod view;
 
 use std::{cell::Cell, path::PathBuf, rc::Rc};
 
-use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Point, ScrollHandle, Window, px};
+use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Point, ScrollHandle, Window};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_i18n::Language;
 use honeyamp_ui::{
@@ -20,15 +20,19 @@ pub(super) enum Action {
     PickFolders,
     Language(Language),
     Skip,
-    Finish,
+    Finish(Option<Catalog>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Catalog {
+    Official,
+    Custom,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Page {
-    Start,
     Library,
     Network,
-    Ready,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,8 +40,10 @@ enum Control {
     Language,
     Remove(usize),
     Add,
+    Services,
     Network,
     Plugin(usize),
+    CustomCatalog,
     Back,
     Skip,
     Primary,
@@ -97,6 +103,14 @@ fn forward(key: Key, shift: bool) -> bool {
     matches!(key, Key::Char('j' | 'l') | Key::Down | Key::Right) || key == Key::Tab && !shift
 }
 
+#[derive(Clone, Copy)]
+enum Entrance {
+    New,
+    Warming,
+    First(Time),
+    Reopen(Time),
+}
+
 pub(super) struct Welcome {
     motion: super::popup_motion::PopupMotion,
     pub(super) language: Language,
@@ -104,24 +118,30 @@ pub(super) struct Welcome {
     pub(super) network: bool,
     pub(super) grants: [bool; 2],
     pub(super) error: Option<String>,
-    search: Option<String>,
+    shortcuts: [Option<String>; 3],
     permissions_only: bool,
+    services: bool,
     page: Page,
     cursor: Control,
     picker: Option<Picker>,
+    pick: Option<Rc<()>>,
     language_bounds: Rc<Cell<Bounds<Pixels>>>,
+    folder_rows: view::FolderRows,
     folders_scroll: ScrollHandle,
-    body_scroll: ScrollHandle,
-    permissions: Rc<Cell<[Bounds<Pixels>; 3]>>,
+    body_scroll: [ScrollHandle; 2],
+    focus: Rc<view::Focus>,
     mouse: bool,
     anchor: Option<Point<Pixels>>,
-    opened: Option<Time>,
+    entrance: Entrance,
     pub(super) closing: Option<Time>,
-    entered: Option<Time>,
-    backwards: bool,
+    leaving_picker: Option<Picker>,
 }
 
 impl Welcome {
+    pub(super) fn reopen(&mut self, now: Time) {
+        self.entrance = Entrance::Reopen(now);
+    }
+
     pub(super) fn editing_text(&self) -> bool {
         self.picker.as_ref().is_some_and(|picker| picker.editor.is_some())
     }
@@ -132,8 +152,15 @@ impl Welcome {
         network: bool,
         grants: [bool; 2],
         permissions_only: bool,
-        search: Option<String>,
+        shortcuts: [Option<String>; 3],
     ) -> Self {
+        let cursor = if permissions_only {
+            Control::Network
+        } else if folders.is_empty() {
+            Control::Add
+        } else {
+            Control::Primary
+        };
         Self {
             motion: Default::default(),
             language,
@@ -141,21 +168,23 @@ impl Welcome {
             network,
             grants,
             permissions_only,
-            search,
+            shortcuts,
             error: None,
-            page: if permissions_only { Page::Network } else { Page::Start },
-            cursor: if permissions_only { Control::Network } else { Control::Primary },
+            page: if permissions_only { Page::Network } else { Page::Library },
+            services: false,
+            cursor,
             picker: None,
+            pick: None,
             language_bounds: Rc::default(),
+            folder_rows: Default::default(),
             folders_scroll: ScrollHandle::new(),
-            body_scroll: ScrollHandle::new(),
-            permissions: Rc::default(),
+            body_scroll: [ScrollHandle::new(), ScrollHandle::new()],
+            focus: Rc::default(),
             mouse: false,
             anchor: None,
-            opened: None,
+            entrance: Entrance::New,
             closing: None,
-            entered: None,
-            backwards: false,
+            leaving_picker: None,
         }
     }
 
@@ -166,6 +195,25 @@ impl Welcome {
             if matches!(self.cursor, Control::Remove(_)) {
                 self.cursor = Control::Add;
             }
+        }
+    }
+
+    // A native chooser may finish after a page change or a new setup session.
+    pub(super) fn begin_pick(&mut self) -> Option<Rc<()>> {
+        if self.pick.is_some() || self.closing.is_some() || self.page != Page::Library {
+            return None;
+        }
+        let ticket = Rc::new(());
+        self.pick = Some(ticket.clone());
+        Some(ticket)
+    }
+
+    pub(super) fn finish_pick(&mut self, ticket: &Rc<()>) -> bool {
+        if self.pick.as_ref().is_some_and(|pending| Rc::ptr_eq(ticket, pending)) {
+            self.pick = None;
+            self.closing.is_none() && self.page == Page::Library
+        } else {
+            false
         }
     }
 
@@ -200,53 +248,52 @@ impl Welcome {
     }
 
     fn back(&self) -> Option<Page> {
-        match self.page {
-            Page::Ready => Some(Page::Network),
-            Page::Network if !self.permissions_only => Some(Page::Library),
-            Page::Library => Some(Page::Start),
-            _ => None,
-        }
+        (self.page == Page::Network && !self.permissions_only).then_some(Page::Library)
     }
 
     fn enter(&mut self, page: Page) {
-        self.backwards = page < self.page;
-        self.entered = None;
-        self.body_scroll.set_offset(Default::default());
         self.page = page;
+        self.pick = None;
+        self.body_scroll[page as usize].set_offset(Default::default());
         self.cursor = match page {
-            Page::Library if self.folders.is_empty() => Control::Add,
             Page::Network => Control::Network,
-            _ => Control::Primary,
+            Page::Library if self.services => Control::Services,
+            Page::Library if self.folders.is_empty() => Control::Add,
+            Page::Library => Control::Primary,
         };
+        self.focus.follow();
+    }
+
+    fn can_continue(&self) -> bool {
+        self.page == Page::Library || !self.services || self.network
     }
 
     fn navigate(&mut self, key: Key, shift: bool) {
         use Control::*;
-        let mut controls = Vec::new();
-        if self.page != Page::Ready {
-            controls.push(Language);
-        }
+        let mut controls = vec![Language];
         match self.page {
             Page::Library => {
                 controls.extend((0..self.folders.len()).map(Remove));
-                controls.push(Add);
+                controls.extend([Add, Services]);
             }
             Page::Network => {
                 controls.push(Network);
                 if self.network {
                     controls.extend([Plugin(0), Plugin(1)]);
+                    if self.services {
+                        controls.push(CustomCatalog);
+                    }
                 }
             }
-            _ => {}
         }
         let footer = controls.len();
         if self.back().is_some() {
             controls.push(Back);
         }
-        if self.page != Page::Ready {
-            controls.push(Skip);
+        controls.push(Skip);
+        if self.can_continue() {
+            controls.push(Primary);
         }
-        controls.push(Primary);
         let count = controls.len();
         let at = controls.iter().position(|control| *control == self.cursor).unwrap_or(count - 1);
         let next = forward(key, shift);
@@ -254,6 +301,9 @@ impl Welcome {
         // Tab visits every action. Vertical motion goes directly between the
         // last enabled row and the primary action, skipping Back and Skip.
         let index = match key {
+            Key::Home => 0,
+            Key::End if !self.can_continue() => footer - 1,
+            Key::End => count - 1,
             Key::Tab if next => (at + 1) % count,
             Key::Tab => (at + count - 1) % count,
             _ if at >= footer && vertical => {
@@ -270,39 +320,34 @@ impl Welcome {
                     at.saturating_sub(1).max(footer)
                 }
             }
+            _ if !vertical && !next && matches!(self.cursor, Add | Services) => footer,
+            _ if !vertical && !next && self.cursor == Network => footer,
             _ if !next => at.saturating_sub(1),
+            _ if at + 1 == footer && !self.can_continue() => footer,
             _ if at + 1 == footer => count - 1,
             _ => at + 1,
         };
         self.cursor = controls[index];
+        self.focus.follow();
         match self.cursor {
-            Remove(row) => self.folders_scroll.scroll_to_item(row),
-            Language if self.page == Page::Start => self.body_scroll.set_offset(-self.body_scroll.max_offset()),
-            Network => self.reveal_permission(0),
-            Plugin(index) => self.reveal_permission(index + 1),
-            Add => self.body_scroll.set_offset(-self.body_scroll.max_offset()),
+            Remove(row) => self.folders_scroll.scroll_to_item(self.folder_rows.item(row)),
+            Language => self.body_scroll[self.page as usize].set_offset(Default::default()),
             _ => {}
         }
     }
 
-    fn reveal_permission(&self, index: usize) {
-        let row = self.permissions.get()[index];
-        let viewport = self.body_scroll.bounds();
-        let mut offset = self.body_scroll.offset();
-        if row.top() < viewport.top() {
-            offset.y += viewport.top() - row.top();
-        } else if row.bottom() > viewport.bottom() {
-            offset.y -= row.bottom() - viewport.bottom();
-        }
-        offset.y = offset.y.clamp(-self.body_scroll.max_offset().y, px(0.0));
-        self.body_scroll.set_offset(offset);
-    }
-
     fn activate(&mut self, control: Control) -> Option<Action> {
+        if self.closing.is_some() || self.picker.is_some() || control == Control::Primary && !self.can_continue() {
+            return None;
+        }
         self.error = None;
         self.cursor = control;
         match control {
-            Control::Language => self.picker = Some(Picker::new(self.language)),
+            Control::Language => self.open_picker(),
+            Control::Services => {
+                self.services = true;
+                self.enter(Page::Network);
+            }
             Control::Add => return Some(Action::PickFolders),
             Control::Remove(index) => {
                 self.folders.remove(index);
@@ -312,6 +357,10 @@ impl Welcome {
             Control::Network => self.network = !self.network,
             Control::Plugin(index) if self.network => self.grants[index] ^= true,
             Control::Plugin(_) => {}
+            Control::CustomCatalog if self.services && self.page == Page::Network && self.network => {
+                return Some(Action::Finish(Some(Catalog::Custom)));
+            }
+            Control::CustomCatalog => {}
             Control::Skip => return Some(Action::Skip),
             Control::Back => {
                 if let Some(page) = self.back() {
@@ -319,19 +368,29 @@ impl Welcome {
                 }
             }
             Control::Primary => match self.page {
-                Page::Start => self.enter(Page::Library),
-                Page::Library => self.enter(Page::Network),
-                Page::Network if self.permissions_only => return Some(Action::Finish),
-                Page::Network => self.enter(Page::Ready),
-                Page::Ready => return Some(Action::Finish),
+                Page::Library => {
+                    self.services = false;
+                    self.enter(Page::Network);
+                }
+                Page::Network => return Some(Action::Finish(self.services.then_some(Catalog::Official))),
             },
         }
         None
     }
 
+    fn open_picker(&mut self) {
+        self.leaving_picker = None;
+        self.picker = Some(Picker::new(self.language));
+    }
+
+    fn close_picker(&mut self) {
+        self.leaving_picker = self.picker.take();
+    }
+
     fn choose(&mut self, language: Language) -> Action {
-        self.picker = None;
+        self.close_picker();
         self.language = language;
+        self.focus.follow();
         Action::Language(language)
     }
 
@@ -363,7 +422,7 @@ impl Welcome {
         }
         if let Some(picker) = &mut self.picker {
             match key {
-                Key::Escape | Key::Char('g') => self.picker = None,
+                Key::Escape | Key::Char('g') => self.close_picker(),
                 Key::Enter => {
                     let language = *picker.choices.get(picker.index)?;
                     return Some(self.choose(language));
@@ -385,13 +444,19 @@ impl Welcome {
                 }
                 None
             }
-            Key::Char('g') if self.page != Page::Ready => {
-                self.picker = Some(Picker::new(self.language));
+            Key::Char('g') => {
+                self.open_picker();
+                None
+            }
+            // A wheel gesture can move the selected row out of view. A fresh
+            // press reveals it before any folder or permission can change.
+            Key::Enter if self.focus.hidden(self.cursor) => {
+                self.focus.follow();
                 None
             }
             Key::Enter => self.activate(self.cursor),
             _ => {
-                if moving {
+                if moving || matches!(key, Key::Home | Key::End) {
                     self.navigate(key, modifiers.shift);
                 }
                 None
@@ -464,7 +529,7 @@ mod tests {
     use honeyamp_core::keys::Modifiers;
 
     fn setup() -> Welcome {
-        Welcome::new(Language::default(), vec![], false, [false; 2], false, None)
+        Welcome::new(Language::default(), vec![], false, [false; 2], false, Default::default())
     }
 
     fn press(state: &mut Welcome, key: Key) -> Option<Action> {
@@ -474,8 +539,6 @@ mod tests {
     #[test]
     fn enter_only_acts_on_the_cursor_and_waits_for_a_fresh_press() {
         let mut state = setup();
-        assert_eq!(state.cursor, Control::Primary);
-        assert_eq!(press(&mut state, Key::Enter), None);
         assert_eq!(state.page, Page::Library);
         assert_eq!(state.cursor, Control::Add);
         assert_eq!(state.key(KeyStroke::plain(Key::Enter), true, Point::default()), None);
@@ -486,6 +549,8 @@ mod tests {
         assert_eq!(state.folders, [PathBuf::from("first"), PathBuf::from("second")]);
         assert_eq!(state.cursor, Control::Primary);
         press(&mut state, Key::Char('k'));
+        assert_eq!(state.cursor, Control::Services);
+        press(&mut state, Key::Up);
         assert_eq!(state.cursor, Control::Add);
         press(&mut state, Key::Up);
         assert_eq!(state.cursor, Control::Remove(1));
@@ -499,8 +564,26 @@ mod tests {
     }
 
     #[test]
+    fn only_the_current_folder_picker_can_add_music() {
+        let mut state = setup();
+        let first = state.begin_pick().unwrap();
+        assert!(state.begin_pick().is_none());
+        state.enter(Page::Network);
+        assert!(state.begin_pick().is_none());
+        state.enter(Page::Library);
+        let second = state.begin_pick().unwrap();
+        assert!(!state.finish_pick(&first));
+        assert!(state.finish_pick(&second));
+        assert!(!state.finish_pick(&second));
+        let last = state.begin_pick().unwrap();
+        state.closing = Some(Time(0.0));
+        assert!(!state.finish_pick(&last));
+    }
+
+    #[test]
     fn external_changes_cannot_redirect_a_pending_removal() {
         let mut state = setup();
+        state.enter(Page::Network);
         assert_eq!(state.add_folders(vec!["late".into()]), None);
         state.enter(Page::Library);
         state.sync_folders(vec!["old".into()]);
@@ -535,25 +618,75 @@ mod tests {
         press(&mut state, Key::Up);
         assert_eq!(state.cursor, Control::Plugin(1));
         press(&mut state, Key::Down);
-        press(&mut state, Key::Enter);
-        assert_eq!(state.page, Page::Ready);
-        press(&mut state, Key::Char('b'));
-        assert_eq!(state.page, Page::Ready);
-        assert_eq!(press(&mut state, Key::Escape), None);
-        assert_eq!(state.page, Page::Network);
+        assert_eq!(press(&mut state, Key::Enter), Some(Action::Finish(None)));
         assert_eq!(press(&mut state, Key::Escape), None);
         assert_eq!(state.page, Page::Library);
         assert_eq!(press(&mut state, Key::Escape), None);
-        assert_eq!(state.page, Page::Start);
-        assert_eq!(press(&mut state, Key::Escape), None);
-        assert_eq!(state.page, Page::Start);
+        assert_eq!(state.page, Page::Library);
         press(&mut state, Key::Char('h'));
         assert_eq!(press(&mut state, Key::Enter), Some(Action::Skip));
     }
 
     #[test]
+    fn music_services_need_consent_but_not_folders_or_extra_grants() {
+        let mut state = setup();
+        press(&mut state, Key::Down);
+        assert_eq!(state.cursor, Control::Services);
+        assert_eq!(press(&mut state, Key::Enter), None);
+        assert_eq!(state.page, Page::Network);
+        assert_eq!(state.cursor, Control::Network);
+        assert!(!state.can_continue());
+        assert_eq!(state.activate(Control::Primary), None);
+        assert!(!state.network);
+        assert_eq!(state.key(KeyStroke::plain(Key::Enter), true, Point::default()), None);
+        assert!(!state.network);
+        press(&mut state, Key::Enter);
+        assert!(state.network && state.can_continue());
+        press(&mut state, Key::End);
+        assert_eq!(press(&mut state, Key::Enter), Some(Action::Finish(Some(Catalog::Official))));
+        assert!(state.services && state.folders.is_empty());
+        assert_eq!(state.grants, [false; 2]);
+    }
+
+    #[test]
+    fn back_restores_the_chosen_path_and_skip_never_opens_the_catalog() {
+        let mut state = setup();
+        state.activate(Control::Services);
+        press(&mut state, Key::Escape);
+        assert_eq!(state.cursor, Control::Services);
+        state.activate(Control::Primary);
+        assert_eq!(state.page, Page::Network);
+        assert!(!state.services);
+        assert!(state.can_continue());
+        press(&mut state, Key::Escape);
+        assert_eq!(state.cursor, Control::Add);
+        state.activate(Control::Services);
+        state.activate(Control::Network);
+        assert_eq!(state.activate(Control::Skip), Some(Action::Skip));
+        // Keep the labels still during the exit animation.
+        assert!(state.services);
+    }
+
+    #[test]
+    fn only_a_deliberate_choice_can_request_a_catalog() {
+        let mut state = setup();
+        state.activate(Control::Services);
+        assert_eq!(state.activate(Control::CustomCatalog), None);
+        state.activate(Control::Network);
+        press(&mut state, Key::End);
+        press(&mut state, Key::Up);
+        assert_eq!(state.cursor, Control::CustomCatalog);
+        assert_eq!(press(&mut state, Key::Enter), Some(Action::Finish(Some(Catalog::Custom))));
+        state.activate(Control::Back);
+        state.activate(Control::Primary);
+        assert_eq!(state.activate(Control::CustomCatalog), None);
+        assert_eq!(state.activate(Control::Primary), Some(Action::Finish(None)));
+    }
+
+    #[test]
     fn upgrade_never_asks_for_folders() {
-        let mut state = Welcome::new(Language::default(), vec!["music".into()], false, [false; 2], true, None);
+        let mut state =
+            Welcome::new(Language::default(), vec!["music".into()], false, [false; 2], true, Default::default());
         assert_eq!(press(&mut state, Key::Escape), None);
         assert_eq!(state.page, Page::Network);
         press(&mut state, Key::Down);
@@ -591,7 +724,7 @@ mod tests {
         assert_eq!(press(&mut state, Key::Escape), None);
         assert!(state.picker.is_none());
         assert_eq!(state.language, Language::default());
-        assert_eq!(state.cursor, Control::Primary);
+        assert_eq!(state.cursor, Control::Add);
         press(&mut state, Key::Char('g'));
         press(&mut state, Key::End);
         let last = Language::choices().last().unwrap();
@@ -605,14 +738,14 @@ mod tests {
         assert!(!state.pointer(Point::default(), false));
         assert!(!state.pointer(point(px(3.0), px(4.0)), false));
         assert!(state.pointer(point(px(7.0), px(0.0)), false));
-        assert_eq!(state.cursor, Control::Primary);
+        assert_eq!(state.cursor, Control::Add);
         assert_eq!(press(&mut state, Key::Escape), None);
         assert!(state.mouse);
         state.enter(Page::Library);
         assert!(state.mouse);
         press(&mut state, Key::Down);
         assert!(!state.mouse);
-        assert_eq!(state.cursor, Control::Primary);
+        assert_eq!(state.cursor, Control::Services);
         assert!(state.pointer(Point::default(), true));
     }
 }

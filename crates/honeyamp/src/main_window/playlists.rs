@@ -396,8 +396,7 @@ impl MainWindow {
                                 }
                             }
                             if let Some(kind) = dialog
-                                && this.settings.is_none()
-                                && this.welcome.is_none()
+                                && !this.dialog_open()
                             {
                                 this.open_playlist_dialog(kind, window, cx);
                             }
@@ -643,6 +642,9 @@ impl MainWindow {
     pub(super) fn playlist_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         if !app::state(cx).config.library.playlists {
             self.notify_user(tr("playlist-off").to_owned(), window, cx);
+            return;
+        }
+        if self.dialog_open() {
             return;
         }
         if matches!(action, Action::New) {

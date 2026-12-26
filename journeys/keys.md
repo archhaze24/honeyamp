@@ -7,8 +7,9 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 ## First launch
 
 - `g → / → ↑ ↓ → Enter`   [A02 · Choose a language](start.md#a02)
-- `:library-add`   [A07 · Empty library](start.md#a07)
+- `:library-add ~/Music`   [A07 · Empty library](start.md#a07)
 - `./honeyamp --demo (Linux)`   [A13 · Demo mode](start.md#a13)
+- `↓ · Enter`   [A14 · Music services](start.md#a14)
 
 ## Files and history
 

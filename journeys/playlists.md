@@ -54,7 +54,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** For the album switch, mark a track in the first album before opening the second. For the two recorded tests, stay in one album with an empty queue, track one marked and the cursor on track two. Enter leaves the queue empty and p plays only track one. A click plays track two and p then plays the whole album.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1078) · [close](commands.md#close) · [open](commands.md#open)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1076) · [close](commands.md#close) · [open](commands.md#open)
 
 - GIF · [An album responds to Enter and a click with tracks marked](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/marked-album.gif)
 - GIF · [The first Esc closes the album with marks intact. A second Esc clears them](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-mark-clear.gif)
@@ -282,7 +282,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Shuffle preserves this starting order.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1712) · [play-album](commands.md#play-album) · [play-selection](commands.md#play-selection) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1727) · [play-album](commands.md#play-album) · [play-selection](commands.md#play-selection) · [Playback and audio](playback.md)
 
 ### L17
 
@@ -298,7 +298,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** When the user marks two tracks in reverse order, the first marked track plays next. Undo restores the queue without restarting the current song.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1712) · [play-next](commands.md#play-next) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1727) · [play-next](commands.md#play-next) · [Queue](queue.md)
 
 ### L18
 
@@ -314,7 +314,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Track shuffle shuffles the new tracks.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1712) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#selecting-several-albums-or-tracks) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1727) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
 
 ### L19
 
@@ -348,7 +348,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Each copy of a track occupies a separate playlist row.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L413)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L412)
 
 - GIF · [A second copy of a track joins the open playlist](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-add.gif)
 
@@ -364,7 +364,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** An empty name prevents saving. Esc cancels entry.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L189) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L192) · [Route 05](routes.md#route-05)
 
 - GIF · [The marked tracks become a new named playlist](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-create.gif)
 
@@ -583,7 +583,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Without marks, Enter jumps to the exact row in the playing copy and keeps the queue. Duplicate songs have distinct row positions. If the playlist appears twice, gq shows which copy is playing. With track one marked and track two selected, Enter plays only track one. Clicking track two queues it through the end. In either case p then plays the entire playlist.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L584) · [activate](commands.md#activate) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L583) · [activate](commands.md#activate) · [Playback and audio](playback.md)
 
 - GIF · [A playlist responds to Enter and a click with tracks marked](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/marked-playlist.gif)
 - GIF · [Playback starts at the second copy and queues the remaining tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-play.gif)
@@ -618,7 +618,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Repeating the action adds another copy.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L584) · [play-next](commands.md#play-next) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L583) · [play-next](commands.md#play-next) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
 
 ### L37
 
@@ -634,7 +634,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Which copy changes? Esc closes the menu.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L525) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L524) · [context-menu](commands.md#context-menu)
 
 - GIF · [A playlist row opens its actions menu](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-menu.gif)
 
@@ -750,7 +750,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Only a custom cover offers the removal option.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L643) · [context-menu](commands.md#context-menu)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L642) · [context-menu](commands.md#context-menu)
 
 ### L44
 
@@ -766,7 +766,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Esc cancels the edit.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L189) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L192) · [Route 05](routes.md#route-05)
 
 - GIF · [An empty playlist gets a new name](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-rename.gif)
 
@@ -778,13 +778,13 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Start** Playlist grid.
 
-**Event** The user presses Shift+D. Cancel has focus.
+**Event** Press Shift+D. Cancel has focus.
 
 **Response** Enter cancels. Selecting Delete and pressing Enter removes the tile. The queue and files remain.
 
-**Check** Tab or → selects Delete. The left arrow selects Cancel. Esc closes the dialog from either button. After deletion and restart, the previous queue is paused.
+**Check** Tab or → selects Delete. ← selects Cancel. Esc closes the dialog. A settings command cannot hide it.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L239)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/dialog.rs#L242)
 
 - GIF · [Focus moves from Cancel to the delete confirmation](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-delete.gif)
 

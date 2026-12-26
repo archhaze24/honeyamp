@@ -164,7 +164,8 @@ impl Field {
     }
 
     pub fn resettable(&self) -> bool {
-        self.modified() && self.category != "links"
+        // Resetting this field would silently restore the file default (online).
+        self.modified() && self.category != "links" && self.item != Item::Scalar(Preference::Network)
     }
 
     pub fn modified(&self) -> bool {
@@ -219,6 +220,7 @@ impl PluginTab {
 }
 
 pub(super) struct Rows {
+    has_profile: bool,
     pub plugin_tab: PluginTab,
     pub fields: Vec<Field>,
     pub saved_clients: std::collections::BTreeSet<String>,
@@ -244,7 +246,7 @@ fn provider_default(interface: &str) -> &'static str {
 }
 
 impl Rows {
-    pub fn new(config: &Config, grants: [bool; 2], extras: Vec<Extra>) -> Self {
+    pub fn new(config: &Config, grants: Option<[bool; 2]>, extras: Vec<Extra>) -> Self {
         let defaults = Config::default();
         let folders = config.library.resolved_roots();
         let paths = folders.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(" · ");
@@ -266,7 +268,7 @@ impl Rows {
                 pref.value(&defaults),
             )
         }));
-        for (index, enabled) in grants.into_iter().enumerate() {
+        for (index, enabled) in grants.into_iter().flatten().enumerate() {
             fields.push(Field::new(
                 Item::Permission(index),
                 "plugins",
@@ -285,12 +287,13 @@ impl Rows {
             .copied()
             .filter(|section| {
                 *section == "modified"
-                    || PLUGINS.contains(section)
+                    || grants.is_some() && PLUGINS.contains(section)
                     || fields.iter().any(|field| field.category == *section)
             })
             .map(str::to_owned)
             .collect();
         Self {
+            has_profile: grants.is_some(),
             plugin_tab: PluginTab::Installed,
             saved_clients: Default::default(),
             sources: Vec::new(),
@@ -642,7 +645,7 @@ impl Rows {
         if query.is_empty() {
             match section {
                 "plugins" => items.push(Item::AddPlugin),
-                "general" => items.push(Item::Setup),
+                "general" if self.has_profile => items.push(Item::Setup),
                 "network" => {
                     use honeyamp_core::media_cache::CacheKind;
                     items.extend([Item::ClearCache(CacheKind::Audio), Item::ClearCache(CacheKind::Metadata)]);
@@ -664,8 +667,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn resetting_a_field_cannot_enable_network_access() {
+        let mut config = Config::default();
+        config.network.enabled = false;
+        let rows = Rows::new(&config, Some([false; 2]), vec![]);
+        let item = Item::Scalar(Preference::Network);
+        assert!(rows.visible("modified", "").contains(&item));
+        let network = rows.get(item).unwrap();
+        assert!(!network.checked());
+        assert!(!network.resettable());
+    }
+
+    #[test]
+    fn demo_does_not_offer_actions_that_require_a_profile() {
+        let demo = Rows::new(&Config::default(), None, Vec::new());
+        assert!(!demo.visible("general", "").contains(&Item::Setup));
+        assert!(demo.fields.iter().all(|field| !matches!(field.item, Item::Permission(_))));
+        let profile = Rows::new(&Config::default(), Some([false; 2]), Vec::new());
+        assert!(profile.visible("general", "").contains(&Item::Setup));
+    }
+
+    #[test]
     fn plugin_translations_keep_provider_values_and_support_search() {
-        let mut rows = Rows::new(&Config::default(), [false; 2], Vec::new());
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), Vec::new());
         let manifest = serde_json::json!({
             "id":"example","version":"1.0.0","name":"Example","runtime":"wasm","api":1,
             "settings":{"order":{"label":"Order","description":"Choose order","default":"date",
@@ -701,7 +725,7 @@ mod tests {
 
     #[test]
     fn picker_tracks_the_installed_package_and_uses_the_same_edit_as_typed_text() {
-        let mut rows = Rows::new(&Config::default(), [false; 2], Vec::new());
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), Vec::new());
         let mut plugin = Installed {
             manifest: honeyamp_plugins::Manifest::parse(
                 br#"{
@@ -743,7 +767,7 @@ mod tests {
 
     #[test]
     fn a_missing_or_disabled_provider_shows_the_fallback_but_keeps_the_pin_resettable() {
-        let mut rows = Rows::new(&Config::default(), [false; 2], Vec::new());
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), Vec::new());
         let interface = "honeyamp.transport";
         rows.selections.insert(interface.into(), "example.echo".into());
         let mut plugin = Installed {
@@ -773,7 +797,7 @@ mod tests {
 
     #[test]
     fn installing_an_earlier_plugin_keeps_the_same_plugin_and_field_selected() {
-        let mut rows = Rows::new(&Config::default(), [false; 2], Vec::new());
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), Vec::new());
         let echo = Installed {
             manifest: honeyamp_plugins::Manifest::parse(include_bytes!(
                 "../../../../honeyamp-plugin-sdk/examples/echo.json"
@@ -796,7 +820,7 @@ mod tests {
 
     #[test]
     fn plugin_fields_share_search_and_reset_without_using_config_keys() {
-        let mut rows = Rows::new(&Config::default(), [false; 2], Vec::new());
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), Vec::new());
         let manifest =
             honeyamp_plugins::Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/echo.json"))
                 .unwrap();
@@ -829,7 +853,7 @@ mod tests {
 
     #[test]
     fn search_includes_cached_catalog_packages() {
-        let mut rows = Rows::new(&Config::default(), [false; 2], vec![]);
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
         rows.sources.push(honeyamp_plugins::registry::Source {
             id: "test.catalog".into(),
             url: "https://example.org/plugins.json".into(),
@@ -867,7 +891,7 @@ mod tests {
     #[test]
     fn network_lists_both_caches_and_edits_the_music_limit_as_an_integer() {
         use honeyamp_core::media_cache::CacheKind;
-        let rows = Rows::new(&Config::default(), [false; 2], vec![]);
+        let rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
         assert!(
             rows.visible("network", "")
                 .ends_with(&[Item::ClearCache(CacheKind::Audio), Item::ClearCache(CacheKind::Metadata)])
@@ -883,7 +907,7 @@ mod tests {
 
     #[test]
     fn search_includes_config_paths_and_omits_actions() {
-        let rows = Rows::new(&Config::default(), [false; 2], vec![]);
+        let rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
         assert_eq!(rows.visible("general", " PLAYBACK.PREAMP_DB "), [Item::Scalar(Preference::PreampDb)]);
         assert!(rows.visible("general", "missing.key").is_empty());
         assert_eq!(rows.visible("general", "").last(), Some(&Item::Setup));
@@ -892,7 +916,7 @@ mod tests {
 
     #[test]
     fn each_permission_has_one_modified_row_and_its_own_page() {
-        let rows = Rows::new(&Config::default(), [true, false], vec![]);
+        let rows = Rows::new(&Config::default(), Some([true, false]), vec![]);
         assert_eq!(rows.visible("modified", ""), [Item::Permission(0)]);
         assert_eq!(rows.visible("lrclib", ""), [Item::Permission(0)]);
         assert_eq!(rows.visible("pictures", ""), [Item::Permission(1)]);
@@ -904,7 +928,7 @@ mod tests {
     fn reset_preferences_only_appears_for_changes_it_can_revert() {
         let mut config = Config::default();
         config.appearance.waveform = !config.appearance.waveform;
-        let rows = Rows::new(&config, [false; 2], vec![]);
+        let rows = Rows::new(&config, Some([false; 2]), vec![]);
         assert_eq!(rows.visible("modified", ""), [Item::ResetAll, Item::Scalar(Preference::Waveform)]);
         assert!(rows.fields.iter().all(|field| !field.name.is_empty() && !field.info.is_empty()));
     }

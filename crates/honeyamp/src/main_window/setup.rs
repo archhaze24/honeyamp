@@ -95,7 +95,10 @@ fn set_online(enabled: bool, cx: &mut App) {
             if plugin_network(cx).allowed()
                 && let Some(main) = app::main_window(cx)
             {
-                let _ = main.update(cx, |main, _, cx| main.resume_source_read(cx));
+                let _ = main.update(cx, |main, _, cx| {
+                    main.resume_setup_catalog(cx);
+                    main.resume_source_read(cx);
+                });
             }
         });
     }
@@ -107,7 +110,8 @@ pub(crate) fn sync(state: &PlayerState, cx: &mut App) -> (bool, bool) {
     if first || matches!(state.setup, Some(SetupStatus::Complete { .. })) {
         setup.status = state.setup;
     }
-    let enabled = state.ui.network && matches!(setup.status, Some(SetupStatus::Complete { .. }));
+    // The player may still report the pre-setup network default while it applies the saved config.
+    let enabled = state.ui.network && matches!(state.setup, Some(SetupStatus::Complete { .. }));
     let language = setup.preview.unwrap_or(state.ui.language);
     set_online(enabled, cx);
     let config = &mut cx.global_mut::<app::AppState>().config;
@@ -122,9 +126,8 @@ impl MainWindow {
         if matches!(status, SetupStatus::Complete { .. }) {
             return None;
         }
-        let config = &app::state(cx).config;
-        let upgrade = status == SetupStatus::Upgrade || !config.library.roots.is_empty();
-        Some(Self::setup_dialog(upgrade, cx))
+        // A new profile can already have folders after an interrupted first run.
+        Self::setup_dialog(status == SetupStatus::Upgrade, cx)
     }
 
     pub(crate) fn show_initial_setup(&mut self, cx: &mut Context<Self>) {
@@ -134,24 +137,31 @@ impl MainWindow {
         }
     }
 
-    pub(super) fn setup_dialog(permissions_only: bool, cx: &App) -> Welcome {
+    pub(super) fn setup_dialog(permissions_only: bool, cx: &App) -> Option<Welcome> {
         let config = &app::state(cx).config;
-        let grants = match cx.global::<Setup>().status {
-            Some(SetupStatus::Complete { lyrics, pictures }) => [lyrics, pictures],
-            _ => [false; 2],
-        };
+        let grants = grants(cx)?;
         let search = config.hotkeys.bindings().find_map(|(key, command)| {
             (*command == Command::ToggleSearchPopup).then(|| super::key_sheet::chord_text(key).to_string())
         });
-        let network = config.network.enabled && (permissions_only || app::config_path(cx).is_some_and(|p| p.exists()));
-        Welcome::new(
+        let shortcut = |command| {
+            config
+                .keymap
+                .effective_bindings(honeyamp_core::keymap::Context::Grid)
+                .filter(|(_, action)| **action == command)
+                .map(|(keys, _)| super::key_sheet::keys_text(keys.strokes()))
+                .min_by_key(|label| label.chars().count())
+        };
+        // Adding a folder creates config.toml. Its existence says nothing about network consent.
+        let network =
+            config.network.enabled && matches!(cx.global::<Setup>().status, Some(SetupStatus::Complete { .. }));
+        Some(Welcome::new(
             config.appearance.language,
             config.library.resolved_roots(),
             network,
             grants,
             permissions_only,
-            search,
-        )
+            [search, shortcut(Command::CommandLine), shortcut(Command::Help(None))],
+        ))
     }
 
     pub(super) fn welcome_action(&mut self, action: Action, cx: &mut Context<Self>) {
@@ -174,13 +184,14 @@ impl MainWindow {
                             }
                         }),
                         Err(error) => {
-                            state.folders = old;
+                            state.sync_folders(old);
                             state.folder_error(error);
                         }
                     }
                 }
             }
             Action::PickFolders => {
+                let Some(ticket) = state.begin_pick() else { return };
                 let picked = cx.prompt_for_paths(PathPromptOptions {
                     files: false,
                     directories: true,
@@ -188,9 +199,13 @@ impl MainWindow {
                     prompt: Some(honeyamp_i18n::tr("platform-add-to-library").into()),
                 });
                 cx.spawn(async move |this, cx| {
-                    let Ok(result) = picked.await else { return };
+                    let result = picked.await;
                     this.update(cx, |this, cx| {
                         let Some(state) = this.welcome.as_mut() else { return };
+                        if !state.finish_pick(&ticket) {
+                            return;
+                        }
+                        let Ok(result) = result else { return };
                         match result {
                             Ok(Some(paths)) => {
                                 if let Some(action) = state.add_folders(paths) {
@@ -208,41 +223,62 @@ impl MainWindow {
             }
             Action::Language(language) => {
                 cx.global_mut::<Setup>().preview = Some(language);
-                honeyamp_i18n::select(language);
+                if honeyamp_i18n::select(language) {
+                    self.refresh_language(cx);
+                    cx.refresh_windows();
+                }
             }
-            Action::Skip | Action::Finish => {
+            Action::Skip | Action::Finish(_) => {
                 let skip = action == Action::Skip;
-                if let Err(error) = finish(state, skip, cx) {
-                    if !skip {
+                match finish(state, skip, cx) {
+                    Ok(true) => {
+                        cx.global_mut::<Setup>().preview = None;
+                        cx.defer(move |cx| {
+                            let reload = app::reload_config(true, cx);
+                            app::refresh_language(cx);
+                            if let Err(error) = reload {
+                                app::notify_main_window(error.to_string(), cx);
+                            } else if let Action::Finish(Some(catalog)) = action
+                                && app::state(cx).config.network.enabled
+                                && let Some(main) = app::main_window(cx)
+                            {
+                                let _ =
+                                    main.update(cx, |this, window, cx| this.open_setup_catalog(catalog, window, cx));
+                            }
+                        });
+                    }
+                    Ok(false) => cancel_preview(cx),
+                    Err(error) if skip => {
+                        // An unwritable profile must not trap the listener in setup.
+                        cancel_preview(cx);
+                        cx.defer(move |cx| app::notify_main_window(error, cx));
+                    }
+                    Err(error) => {
                         state.error = Some(error);
                         cx.notify();
                         return;
                     }
-                    crate::log::warn(error);
                 }
                 state.closing = Some(honeyamp_ui::motion::now(cx));
-                if skip {
-                    cancel_preview(cx);
-                } else {
-                    cx.global_mut::<Setup>().preview = None;
-                    cx.defer(|cx| {
-                        app::refresh_language(cx);
-                        if let Err(error) = app::reload_config(true, cx) {
-                            app::notify_main_window(error.to_string(), cx);
-                        }
-                    });
-                }
             }
         }
         cx.notify();
     }
+
+    pub(super) fn finish_welcome_close(&mut self, cx: &mut Context<Self>) {
+        if self.welcome.as_ref().is_some_and(|state| state.closing.is_some()) {
+            self.welcome = None;
+            cx.notify();
+        }
+    }
 }
 
-pub(super) fn grants(cx: &App) -> [bool; 2] {
-    match cx.try_global::<Setup>().and_then(|setup| setup.status) {
-        Some(SetupStatus::Complete { lyrics, pictures }) => [lyrics, pictures],
+/// Demo playback has no permission store or first-run setup.
+pub(super) fn grants(cx: &App) -> Option<[bool; 2]> {
+    Some(match cx.try_global::<Setup>()?.status? {
+        SetupStatus::Complete { lyrics, pictures } => [lyrics, pictures],
         _ => [false; 2],
-    }
+    })
 }
 
 pub(super) fn set_grant(index: usize, allow: bool, cx: &mut App) -> Result<(), String> {
@@ -267,38 +303,63 @@ pub(crate) fn cancel_preview(cx: &mut App) {
     }
 }
 
-fn finish(state: &Welcome, skip: bool, cx: &mut App) -> Result<(), String> {
+/// Return false when the listener cancelled a repeat visit to setup.
+fn finish(state: &Welcome, skip: bool, cx: &mut App) -> Result<bool, String> {
     let setup = cx.global::<Setup>();
     let store = UserStore::open_with_patience(&setup.path, Duration::from_millis(100)).map_err(|e| e.to_string())?;
-    let [lyrics, pictures] = if skip {
-        if matches!(store.setup_status().map_err(|e| e.to_string())?, SetupStatus::Complete { .. }) {
-            return Ok(());
-        }
-        [false, false]
-    } else {
-        let path = app::config_path(cx).ok_or("No config path")?;
-        let config = &app::state(cx).config;
-        let mut edits = Vec::new();
-        if state.language != config.appearance.language {
-            edits.push(Preference::Language.edit(SettingValue::Text(state.language.code().into()))?);
-        }
-        if state.network != config.network.enabled {
-            edits.push(Preference::Network.edit(SettingValue::Bool(state.network))?);
-        }
-        edit_settings(&path, &edits).map_err(|e| e.to_string())?;
-        state.grants.map(|grant| grant && state.network)
-    };
+    let previous = store.setup_status().map_err(|e| e.to_string())?;
+    if skip && matches!(previous, SetupStatus::Complete { .. }) {
+        return Ok(false);
+    }
+    let network = !skip && state.network;
+    let path = app::config_path(cx).ok_or("No config path")?;
+    let config = &app::state(cx).config;
+    let mut edits = Vec::new();
+    if state.language != config.appearance.language {
+        edits.push(Preference::Language.edit(SettingValue::Text(state.language.code().into()))?);
+    }
+    if network != config.network.enabled || !matches!(previous, SetupStatus::Complete { .. }) {
+        edits.push(Preference::Network.edit(SettingValue::Bool(network))?);
+    }
+    edit_settings(&path, &edits).map_err(|e| e.to_string())?;
+    let [lyrics, pictures] = approved_grants(previous, network, state.grants);
     store.finish_setup(lyrics, pictures).map_err(|e| e.to_string())?;
     cx.global_mut::<Setup>().status = Some(SetupStatus::Complete { lyrics, pictures });
-    let enabled = app::state(cx).config.network.enabled;
-    set_online(enabled, cx);
-    crate::player::with(cx, |player, _| player.permissions_changed());
-    Ok(())
+    if !network {
+        set_online(false, cx);
+    }
+    // Reload config and grants together. ReloadPermissions alone could start a
+    // worker while the player still has the old global network setting.
+    Ok(true)
+}
+
+fn approved_grants(previous: SetupStatus, network: bool, selected: [bool; 2]) -> [bool; 2] {
+    if network {
+        return selected;
+    }
+    // An offline finish can revoke a previous grant but never add a hidden one.
+    if let SetupStatus::Complete { lyrics, pictures } = previous {
+        [lyrics && selected[0], pictures && selected[1]]
+    } else {
+        [false; 2]
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offline_setup_only_keeps_existing_permissions() {
+        let existing = SetupStatus::Complete { lyrics: true, pictures: false };
+        for profile in [SetupStatus::New, SetupStatus::Upgrade] {
+            assert_eq!(approved_grants(profile, false, [true; 2]), [false; 2]);
+            assert_eq!(approved_grants(profile, true, [false, true]), [false, true]);
+        }
+        assert_eq!(approved_grants(existing, false, [true; 2]), [true, false]);
+        assert_eq!(approved_grants(existing, false, [false, true]), [false; 2]);
+        assert_eq!(approved_grants(existing, true, [false, true]), [false, true]);
+    }
 
     #[test]
     fn private_access_follows_the_plugin_and_revokes_old_workers_on_reload() {

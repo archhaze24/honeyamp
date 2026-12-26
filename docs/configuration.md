@@ -4,8 +4,9 @@ Open **⋯ → Settings** or run `:settings`. Press Command+, on macOS or Ctrl+,
 
 - Press `/` to search. Use `j` and `k` to move, `h` and `l` to switch panels, and Enter to edit.
 - Changes are saved immediately. **Modified** lists values that differ from their defaults.
-  Press `r` on a setting to restore its default.
-- In **General**, choose **Reopen setup…** to run through the first steps again.
+  Press `r` to restore a default. To change network access, use the switch in **Network**. Reset leaves it alone.
+- In **General**, choose **Reopen setup…** to repeat [the first two steps](getting-started.md#first-start).
+  Choosing **Close** here keeps your previous language and permissions. Folder changes take effect immediately.
 
 ## Editing the file
 
@@ -63,7 +64,7 @@ into the file.
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `enabled` | boolean | `true` | Allow streaming, [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures) when the corresponding plugins have permission. |
+| `enabled` | boolean | `true` if omitted | Allow streaming, [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures) when the corresponding plugins have permission. |
 | `audio_cache_gib` | integer, 0 to 65535 | `5` | Maximum GiB of streamed audio to keep on disk. Set it to `0` to clear the audio cache and stop storing audio. |
 | `stream_analysis` | boolean | `true` | When `audio_cache_gib` is above zero and the track fits the limit, load it in full to draw the waveform and scale the spectrum. Turn this off to save data if you often skip tracks. |
 | `data_saver` | boolean | `false` | Skip preloading album track lists, paused tracks and upcoming music. Wait longer before searching a service as you type. The current track can still download in full for its waveform. To prevent that, set `stream_analysis` to `false`. |
@@ -76,11 +77,12 @@ Open Settings → Network to see how much space each cache uses or to clear it.
 
 In the main window, type `:network off` and press Enter to suspend streaming and block new network requests.
 Requests already sent may finish.
-This setting survives restarts. Cached lyrics and artist pictures still appear. Use `:network on` to reconnect.
+This setting survives restarts. Cached lyrics and artist pictures still appear.
+Use `:network on` to reconnect. Plugins with existing permissions can resume requests without asking again.
 
-On first launch, choose whether to allow LRCLIB and Artist Pictures to go online. Each needs your
-permission on this device, even when `enabled` is `true`. Skipping setup leaves the network setting
-unchanged and grants neither plugin access. To change either permission, open **Settings → Plugins**.
+First launch starts offline. Leaving the switch off or choosing **Skip setup** writes `enabled = false`. That choice survives a restart. The file default applies if you remove the setting.
+LRCLIB and Artist Pictures each need your permission even when `enabled` is `true`.
+Use **Settings → Network** for all connections and **Settings → Plugins** for individual permissions.
 
 To let one plugin reach a home server, add this table to `config.toml`.
 Replace all three values with the `id` from the plugin's `plugin.json`, its approved hostname and your server's private address.

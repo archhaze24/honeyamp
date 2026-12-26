@@ -1122,76 +1122,82 @@
     "size": [794, 519]
   },
   "settings-intro-added.gif": {
-    "caption": "Setup detects a folder added with library-add and shows scan progress",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "d06fad017ee9d6df5e12d6df4a60eeb59b80135c0552bf6279b200d216a8104b",
-    "size": [628, 610]
+    "caption": "Adding a third folder expands the list and moves focus to Continue",
+    "revision": "4c31e4878d38ae1e406b555552c11d7eccdfb6bb",
+    "sha256": "83a007f08808ee2c15c35140cdf1736eca9eb51ec3d0c04ac49a29088d059975",
+    "size": [668, 628]
   },
   "settings-intro-drop.gif": {
     "caption": "Clicking the X removes a folder from the setup list",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "4282f1bad308d710ff54dde9e67575d00f8ddc46289150ca8c6cdd7acaf3c379",
-    "size": [628, 610]
+    "revision": "4c31e4878d38ae1e406b555552c11d7eccdfb6bb",
+    "sha256": "f7e3e149288e52a0557ce5c9096fac5f06ae7d30c3be15c32e563e4c174af725",
+    "size": [668, 628]
   },
   "settings-intro-finish.gif": {
     "caption": "Setup finishes and the library opens",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "849803778422a18d4aa6d326f97bde59b8200c89144c2426758f6a498e9787e4",
-    "size": [760, 630]
+    "revision": "cc292e6a3a2b8c883e74907383b0e3f24d88a1f7",
+    "sha256": "cbba3ded54e3375e296dc73f9f04dad7c177aea688e48a943b4ee9b38f8ef539",
+    "size": [668, 628]
   },
   "settings-intro-glow.gif": {
     "caption": "The logo brightens and dims over eight seconds",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "46de91f86c60e11d63dc84813b168f6fbc990361eb5f249c17509e3811ca2eb0",
-    "size": [380, 215]
+    "revision": "65d6c5e513566d6ee189b688f12a5935db04f8db",
+    "sha256": "23fc222e222b68e0d8b12bbb861aa1f2e5b7bff2a3500b3d13833344929f9b3a",
+    "size": [392, 206]
   },
   "settings-intro-grants.gif": {
     "caption": "The network switch enables or disables two permission controls",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "2ebd199e122ec41c135acb464580a1e7f9502b1051348a51bc9d71a3ff7cceb5",
-    "size": [591, 333]
+    "revision": "cc292e6a3a2b8c883e74907383b0e3f24d88a1f7",
+    "sha256": "494921d4f5f703d0ba94fe7ee2d8f39c7b0cf9fc9db4fadb6332dfe2df8a52b3",
+    "size": [668, 628]
   },
   "settings-intro-language.gif": {
     "caption": "The language menu resizes as a search by code narrows the list",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "e2d416fe682fec0c8e5b182dc33355cfd4019bbba2f92106266a8d7d85c4d01e",
-    "size": [308, 342]
+    "revision": "65d6c5e513566d6ee189b688f12a5935db04f8db",
+    "sha256": "3b9d282269d0e36f7040030be155b879fc6a92b7eb735a2e12a0840d50094741",
+    "size": [668, 628]
   },
   "settings-intro-library.gif": {
-    "caption": "Setup advances to music folders and returns to the welcome screen",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "bf3627b791a181ea7aac97d2232c0c831f20a9b2de4c18a2dbdfc4c2fdd29a04",
-    "size": [628, 610]
+    "caption": "Picking two music folders brings up the folder list and starts a scan",
+    "revision": "4c31e4878d38ae1e406b555552c11d7eccdfb6bb",
+    "sha256": "5fcf479ed9d120bd4006c66160c37c3ce2a499691ce0bd4f7ae60cb3a86e7bc6",
+    "size": [668, 628]
   },
   "settings-intro-network.gif": {
     "caption": "Focus moves to Continue and the step indicator advances",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "440a4870896b7a8223593e66055b25a8a9569f3f9884144bd7cd7b7d8bc16995",
-    "size": [628, 610]
+    "revision": "cc292e6a3a2b8c883e74907383b0e3f24d88a1f7",
+    "sha256": "66d97228a05ab6d5a88ee94c807f62efc0b404b28713707a2a1b3139d5315d60",
+    "size": [668, 628]
   },
   "settings-intro-open.gif": {
     "caption": "The setup wizard opens and the logo starts to glow",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "4dad3b37400d8962a70db6e4fa1aa3eedf758a3527741f5d413ba5b5b8eb1797",
-    "size": [720, 620]
+    "revision": "65d6c5e513566d6ee189b688f12a5935db04f8db",
+    "sha256": "ff9d2d2da8a160b6dc08ef44f17848f0cd26c16cc8cbd8c45f157fbc4f095c1d",
+    "size": [668, 628]
   },
   "settings-intro-preview.gif": {
     "caption": "The welcome message changes language without a restart",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "a72ae3f5cc3536e02a2f69263d739cc3fbe1a58f3fce8a770c5aec183ca975d4",
-    "size": [648, 645]
+    "revision": "65d6c5e513566d6ee189b688f12a5935db04f8db",
+    "sha256": "0f59c99a9655d1e4a4e3575809a86adacea5c4d8672dd7e1a9269f2406194873",
+    "size": [668, 628]
   },
   "settings-intro-ready.gif": {
-    "caption": "The main button changes text and width on the last step and back",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "d17c889dd9016b76587c19f70e2ed854f9d36ab918e319a9b85ba396414c5482",
-    "size": [628, 610]
+    "caption": "Esc returns to the folders and Continue changes to Open library on the next step",
+    "revision": "cc292e6a3a2b8c883e74907383b0e3f24d88a1f7",
+    "sha256": "c52956766e232383d84039968a9e895e1e37cb2ddb80257986c5533252324f7d",
+    "size": [668, 628]
+  },
+  "settings-intro-services.gif": {
+    "caption": "Music services leads to network consent and Connect catalog without adding a folder",
+    "revision": "cc292e6a3a2b8c883e74907383b0e3f24d88a1f7",
+    "sha256": "13704b2e46141e61a00ff40d4f47106bc1982042ed8d5cc5aa0bf18b5d1c113e",
+    "size": [668, 628]
   },
   "settings-intro-skip.gif": {
     "caption": "Focus moves to Skip and setup closes without granting permissions",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "eae70a4df856b351c3642a09e90a41746d8e60ab5da14ea5d19326a6907d4d6b",
-    "size": [680, 630]
+    "revision": "65d6c5e513566d6ee189b688f12a5935db04f8db",
+    "sha256": "e88b78e48ed246e6e21620d8944b74c04d8f94122701d1b14cfc073b2bf1bfc4",
+    "size": [668, 628]
   },
   "settings-language.gif": {
     "caption": "Backspace restores the language list for another selection",
@@ -1290,10 +1296,10 @@
     "size": [745, 563]
   },
   "settings-repeat.gif": {
-    "caption": "The setup wizard reopens from Settings",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "c593c85e4f523d0ef5c90b7cb2869282301f7cff5b6a06ec9413625e6279e8c1",
-    "size": [892, 666]
+    "caption": "Reopen setup in General returns to the choice of folders or music services",
+    "revision": "4c31e4878d38ae1e406b555552c11d7eccdfb6bb",
+    "sha256": "d087821fba268b7aaae20af289b138984a8c0ce5482e6a24f8630739b83e1717",
+    "size": [892, 676]
   },
   "settings-reset-one.gif": {
     "caption": "Resetting one setting removes its row from the modified list",

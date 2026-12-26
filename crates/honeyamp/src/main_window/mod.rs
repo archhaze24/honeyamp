@@ -748,17 +748,15 @@ impl MainWindow {
         this
     }
 
+    fn dialog_open(&self) -> bool {
+        self.settings.is_some() || self.welcome.is_some() || self.playlists.dialog.is_some()
+    }
+
     /// Gives the keyboard back to what the window shows, when what had it is no longer
     /// drawn: the area that had it if it is still on screen, else the panel shown in
     /// place of the grid, else the grid.
     pub(crate) fn panel_available(&self) -> bool {
-        self.settings.is_none()
-            && self.welcome.is_none()
-            && self.playlists.dialog.is_none()
-            && self.search.is_none()
-            && !self.command_open
-            && !self.about
-            && !self.confirming()
+        !self.dialog_open() && self.search.is_none() && !self.command_open && !self.about && !self.confirming()
     }
 
     pub(crate) fn restore_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1076,6 +1074,23 @@ impl MainWindow {
 
     /// Carries out a command whose route is [`dispatch::Route::Window`].
     pub(crate) fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) -> Outcome {
+        // Menu and IPC requests bypass on_key_down. Never let a new modal
+        // cover a confirmation that still owns Enter, or replace a draft.
+        if self.dialog_open()
+            && matches!(
+                command,
+                Command::Settings
+                    | Command::NewPlaylist
+                    | Command::AddToPlaylist
+                    | Command::CommandLine
+                    | Command::About
+            )
+        {
+            if command == Command::Settings && self.settings.is_some() {
+                return Ok(None);
+            }
+            return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-dialog-open")));
+        }
         // The text fields take the commands of their own contexts.
         match self.key_context(window, cx) {
             KeyContext::CommandLine => return self.run_in_command_line(command, window, cx),
@@ -2338,7 +2353,7 @@ impl MainWindow {
             return;
         }
         let this = root.read(cx);
-        if this.welcome.is_some() || this.settings.is_some() || this.playlists.dialog.is_some() {
+        if this.dialog_open() {
             if let Some((stroke, alternate)) = keyseq::read(&event.keystroke, keyseq::layout(cx), false)
                 && keyseq::modal_quit(&app::state(cx).config.keymap, stroke, alternate)
             {
@@ -2513,10 +2528,10 @@ impl MainWindow {
         if !event.is_held {
             self.finish_playlist_close(window, cx);
             self.finish_settings_close(window, cx);
-            if self.welcome.as_ref().is_some_and(|state| state.closing.is_some()) {
-                self.welcome = None;
-                cx.notify();
-            }
+            self.finish_welcome_close(cx);
+        } else if self.welcome.as_ref().is_some_and(|state| state.closing.is_some()) {
+            cx.stop_propagation();
+            return;
         }
         if self.playlists.dialog.is_some() {
             self.playlist_dialog_key(&event.keystroke, event.is_held, window, cx);
@@ -3945,7 +3960,7 @@ impl Render for MainWindow {
             .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)))
             .children(self.device_popup.overlay(window, cx))
             .child(crate::profile::painted());
-        if self.welcome.is_none()
+        if !self.dialog_open()
             && !setup::loading(cx)
             && let Some(path) = self.pending_package.take()
         {

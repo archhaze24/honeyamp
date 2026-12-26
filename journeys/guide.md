@@ -136,7 +136,7 @@
 
 ### [getting started / first start](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start)
 
-[A01 · First launch](start.md#a01) · [A02 · Choose a language](start.md#a02) · [A03 · Music folders](start.md#a03) · [A04 · Network permissions](start.md#a04) · [A05 · Enter the library](start.md#a05) · [A06 · Skip setup](start.md#a06) · [A07 · Empty library](start.md#a07) · [S14 · Find a language](settings.md#s14) · [S15 · Change language](settings.md#s15) · [S16 · Launch at login](settings.md#s16) · [S17 · Repeat setup](settings.md#s17)
+[A01 · First launch](start.md#a01) · [A02 · Choose a language](start.md#a02) · [A03 · Music folders](start.md#a03) · [A04 · Network permissions](start.md#a04) · [A05 · Enter the library](start.md#a05) · [A06 · Skip setup](start.md#a06) · [A07 · Empty library](start.md#a07) · [A14 · Music services](start.md#a14) · [S14 · Find a language](settings.md#s14) · [S15 · Change language](settings.md#s15) · [S16 · Launch at login](settings.md#s16) · [S17 · Repeat setup](settings.md#s17)
 
 ### [getting started / linux](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux)
 

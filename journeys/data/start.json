@@ -9,7 +9,7 @@
     },
     {
       "id": "start-area-2",
-      "box": [1885, 512, 1802, 954],
+      "box": [1885, -28, 1802, 1494],
       "group": "2   Setup"
     },
     {
@@ -67,16 +67,15 @@
       "box": [1280, 540, 452, 358],
       "color": "5",
       "title": "First launch",
-      "trigger": "The user starts the player for the first time without a configured profile.",
-      "state": "Application menu or terminal.",
-      "response": "The welcome screen appears. A glow builds behind the icon and the setup wizard opens.",
-      "check": "Starting again with a configured profile opens the library.",
+      "trigger": "Start honeyamp with a new profile.",
+      "state": "First launch.",
+      "response": "The welcome card fades in. Add music folder has focus. Music services needs no local files.",
+      "check": "Relaunch during setup to see saved folders. After setup the library opens directly.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L629",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome/view.rs#L856",
       "clips": [
         "settings-intro-open.gif",
-        "settings-intro-glow.gif",
-        "settings-intro-library.gif"
+        "settings-intro-glow.gif"
       ]
     },
     {
@@ -84,16 +83,16 @@
       "box": [1920, 540, 452, 358],
       "color": "6",
       "title": "Choose a language",
-      "trigger": "The user filters languages by code or name and confirms a choice.",
-      "state": "Welcome screen.",
-      "response": "The language changes immediately. With no matches, the arrow keys, Enter and Tab keep focus in the search field.",
-      "check": "Backspace edits the query even with no matches. Esc closes the list.",
+      "trigger": "Open Language with g. Press / to filter by name or code.",
+      "state": "Either step of setup.",
+      "response": "Enter previews the language. Esc closes the list.",
+      "check": "With no results, Enter and Tab stay in the search field. Backspace edits the filter.",
       "keys": "g → / → ↑ ↓ → Enter",
       "commands": [
         "language"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L343",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L402",
       "clips": [
         "settings-intro-language.gif",
         "settings-intro-preview.gif"
@@ -104,12 +103,12 @@
       "box": [2560, 540, 452, 358],
       "color": "6",
       "title": "Music folders",
-      "trigger": "The user selects folders in the system dialog.",
-      "state": "Library step.",
-      "response": "The player saves the paths and starts reading files in the background. The folder list updates.",
-      "check": "The user can remove a folder, retry after an error or go back.",
+      "trigger": "Choose Add music folder and pick one or more folders.",
+      "state": "First step.",
+      "response": "Saving starts a scan. Continue takes focus. Adding a folder reveals the last row.",
+      "check": "Cancel keeps the list. Removing a folder with × leaves the files on disk.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L172",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L220",
       "see": [
         "files"
       ],
@@ -125,14 +124,15 @@
       "box": [3200, 540, 452, 358],
       "color": "6",
       "title": "Network permissions",
-      "trigger": "The user changes permissions for network access, lyrics and photos.",
-      "state": "After folder selection.",
-      "response": "The switches update. Network access alone does not enable every request.",
-      "check": "With network access off, permissions are unavailable. Esc goes back one step.",
+      "trigger": "Choose whether to allow network access.",
+      "state": "Second step. Network access starts off.",
+      "response": "The switch unlocks separate choices for lyrics and photos. The preview sends no requests.",
+      "check": "Esc keeps the preview. Opening the library offline saves no new permissions. Use either catalog option to save your choices and go online.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L301",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L339",
       "see": [
-        "settings"
+        "settings",
+        "plugins"
       ],
       "clips": [
         "settings-intro-network.gif",
@@ -145,10 +145,10 @@
       "box": [3200, 1080, 452, 358],
       "color": "4",
       "title": "Enter the library",
-      "trigger": "The user confirms the final setup step.",
-      "state": "Last page of the wizard.",
-      "response": "The wizard closes. Covers appear in the grid as the player reads files.",
-      "check": "Plugin settings let the user change permissions later.",
+      "trigger": "Choose Open library.",
+      "state": "Network step after Continue.",
+      "response": "Setup closes. Albums appear as the player reads files.",
+      "check": "Change network access in Settings. Change permissions for lyrics and photos under Plugins.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
       "clips": [
         "settings-intro-ready.gif",
@@ -160,25 +160,26 @@
       "box": [1920, 1080, 452, 358],
       "color": "2",
       "title": "Skip setup",
-      "trigger": "The user skips the remaining steps.",
-      "state": "Setup wizard.",
-      "response": "The library opens with the selected folders and no new permissions. Typing `gs` immediately opens playlists.",
-      "check": "Skipping grants no network permissions. The user can add music from the ⋯ menu.",
+      "trigger": "Choose Skip setup.",
+      "state": "Either step on first launch.",
+      "response": "The library opens with the selected language and folders. The network stays off.",
+      "check": "Even if you tried a switch, no plugin gets access. Use Settings to reopen setup.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
       "clips": [
         "settings-intro-skip.gif"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L307"
     },
     {
       "id": "A07",
       "box": [2560, 2160, 452, 358],
       "color": "6",
       "title": "Empty library",
-      "trigger": "The user adds a folder from the window menu or with a command.",
+      "trigger": "Choose Add music folder or run :library-add with a path.",
       "state": "Empty library.",
-      "response": "A scan starts. The grid fills as the player finds supported files.",
-      "check": "If no music appears, the user checks the folder and supported formats and scans again.",
-      "keys": ":library-add",
+      "response": "A scan starts and albums appear.",
+      "check": "If the grid stays empty, check the folder and supported formats, then rescan.",
+      "keys": ":library-add ~/Music",
       "commands": [
         "library-add"
       ],
@@ -209,12 +210,12 @@
       "box": [640, 2160, 452, 358],
       "color": "5",
       "title": "Upgrade an existing profile",
-      "trigger": "The user answers the permission prompt if it appears.",
-      "state": "Upgrade with an existing library.",
-      "response": "The player shows network permissions without asking for the folder again. Skipping keeps the queue and volume.",
-      "check": "Does the new choice persist after a restart? For Playlist Rules, the user updates in place, enables 1.2.0 and saves each smart playlist again. Removing the old package can erase rules.",
+      "trigger": "Start honeyamp with an existing library.",
+      "state": "Upgrade from 0.4.0.",
+      "response": "Setup asks about permissions once. Folders, queue and volume stay in place.",
+      "check": "Restart to check your choice. Update Playlist Rules in place, enable 1.2.0 and save each smart playlist again. Uninstalling can erase rules.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/welcome.rs#L555",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L124",
       "see": [
         "queue"
       ]
@@ -233,6 +234,25 @@
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/paths.rs#L25",
       "see": [
         "library"
+      ]
+    },
+    {
+      "id": "A14",
+      "box": [2560, 0, 452, 358],
+      "color": "6",
+      "title": "Music services",
+      "trigger": "Select Music services without adding a folder.",
+      "state": "First step.",
+      "response": "The second step names GitHub and offers another catalog.",
+      "check": "Turn on network access, then choose Connect catalog. Only then does honeyamp request the list. No plugin installs automatically.",
+      "keys": "↓ · Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L54",
+      "see": [
+        "plugins"
+      ],
+      "clips": [
+        "settings-intro-services.gif"
       ]
     },
     {
@@ -307,6 +327,11 @@
       "box": [1280, 2700, 452, 358],
       "color": "5",
       "text": "### New rule version\n\nThe user opens the editor and saves each smart playlist once.\n\nThe player applies the saved rules to the library. L23 covers the editor.\n\n[[playlists.canvas|Playlists]]"
+    },
+    {
+      "id": "start-clip-settings-intro-services",
+      "box": [3200, 0, 452, 358],
+      "clip": "settings-intro-services.gif"
     }
   ],
   "edges": [
@@ -416,7 +441,7 @@
       "fromSide": "right",
       "toSide": "left",
       "color": "6",
-      "label": "Next"
+      "label": "Add folder"
     },
     {
       "id": "e-A03-A04",
@@ -425,7 +450,7 @@
       "fromSide": "right",
       "toSide": "left",
       "color": "6",
-      "label": "Next"
+      "label": "Continue"
     },
     {
       "id": "e-A04-A05",
@@ -434,7 +459,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "4",
-      "label": "Done"
+      "label": "Open library"
     },
     {
       "id": "e-A05-start-grid",
@@ -615,6 +640,33 @@
       "toSide": "left",
       "label": "Editor",
       "color": "2"
+    },
+    {
+      "id": "e-A02-A14",
+      "fromNode": "A02",
+      "toNode": "A14",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Music services"
+    },
+    {
+      "id": "e-A14-A04",
+      "fromNode": "A14",
+      "toNode": "A04",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Network"
+    },
+    {
+      "id": "start-clip-settings-intro-services-link",
+      "fromNode": "A14",
+      "fromSide": "right",
+      "toNode": "start-clip-settings-intro-services",
+      "toSide": "left",
+      "color": "6",
+      "toEnd": "none"
     }
   ]
 }

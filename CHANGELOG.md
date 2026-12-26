@@ -60,7 +60,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Save albums and tracks to [playlists](docs/browsing.md#playlists) with `P`. Move tracks together or change the play order of a selection.
 - New playlists open with the keyboard cursor on their cover. Each queued copy keeps its own track order. In playlists and their queue blocks, each track shows album art and the artist below the title.
 - Open Settings with Command+, on macOS, Ctrl+, on Windows and Linux, or `:settings`. Search settings, review modified values and reset individual preferences. `:open-config` still opens the file in your editor.
-- First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). Upgrades keep your library and ask only about network access. Local playback works offline. You can enable either lookup later in **Settings → Plugins**.
+- [First launch](docs/getting-started.md#first-start) takes two steps. Add music folders or choose **Music services**, then decide what can go online. You can connect the official plugin catalog on GitHub or use your own. Skipping setup keeps your language and folders and leaves network access off. Upgrades keep your library and ask only about permissions.
 - Use [the JSON API](docs/api.md) to search your library, control playback, read player events and manage playlists from scripts.
 - Plugins can post form data and send playback feedback to approved paths for their own radio tracks.
 - When you skip quickly, honeyamp avoids opening intermediate streams. If a service asks you to wait before starting a track, honeyamp [retries once](docs/playback.md#playing-and-the-queue) and keeps your place in the queue.

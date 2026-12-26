@@ -574,6 +574,7 @@ impl MainWindow {
                     }
                     Err(e) => view.error = Some(e),
                 }
+                this.resume_setup_catalog(cx);
                 cx.notify();
             })
             .ok();
@@ -756,7 +757,7 @@ mod tests {
 
     #[test]
     fn disabling_lists_only_enabled_dependents_that_lose_a_required_provider() {
-        let mut rows = super::super::Rows::new(&honeyamp_core::config::Config::default(), [false; 2], vec![]);
+        let mut rows = super::super::Rows::new(&honeyamp_core::config::Config::default(), Some([false; 2]), vec![]);
         let manifest = Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
         let entry = Installed {
             manifest,

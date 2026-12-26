@@ -162,15 +162,31 @@ to see which revision of the code you are running.
 
 ## First start
 
-Start honeyamp from the application menu or with `honeyamp`. Choose a language and add one or more
-music folders. honeyamp saves and scans each folder as soon as you add it. You can skip the rest of setup without losing those folders.
+Start honeyamp from the application menu or run `honeyamp`. To switch languages, press `g`, then `/`.
+Type a name or language code, use the arrows and press Enter. Esc closes the list or goes back one step.
 
-Open **Language** during setup or in **Settings → General**. Press `/` to search by name or language code.
-Use the arrow keys to select a result and press Enter. During setup, Esc closes the menu or goes back
-one step. Select **Skip setup** to skip the remaining steps.
+- **Local music.** Choose **Add music folder…** and select one or more folders. Each change saves
+  immediately and starts a scan. Removing a folder leaves your files on disk.
+  Choose **Continue**, then **Open library**. You can play local files offline.
+- **Streaming.** Choose **Music services**. You can leave the folder list empty. Turn on **Allow network access**,
+  then choose **Connect catalog** to load the official plugin list from GitHub. For a different catalog,
+  [check the publisher's URL and key](plugins.md#connect-a-plugin-catalog) and choose **Use another catalog…**.
+  The other catalog receives a request only after **Trust and connect**.
 
-Choose whether to allow online lookups for lyrics and artist photos. Skipping setup grants neither
-permission. You can change these choices later in **Settings → Plugins**.
+On the second step, you can also allow lyrics and artist photos. Going back keeps your choices on screen.
+**Open library**, **Connect catalog** and **Use another catalog…** save your network choices.
+If you finish offline, honeyamp saves no new permissions. Canceling the catalog form or a failed download
+leaves saved permissions in place. **Skip setup** keeps your language and folders and opens the library offline.
+
+In the catalog, select a plugin to [review its permissions](plugins.md#connect-a-plugin-catalog).
+**Allow and enable** is checked by default. If you clear it, enable the plugin in **Plugins → Installed**
+when you're ready to use it. Close Settings and type `:source` to choose the service. If it needs an account,
+press `:` and choose its sign-in action.
+
+To try again, open **Settings → General → Reopen setup…**. Use Command+, on macOS or Ctrl+, on Windows and Linux.
+On a return visit, **Close** keeps the language and network choices you had before reopening setup.
+
+Upgrading from 0.4.0? You only get the permissions step. [Back up your profile before upgrading](../CHANGELOG.md#unreleased).
 
 To add more folders, choose **⋯ → Add music folder…**. You can also type
 `:` in the main window to open the [command palette](commands.md) and enter
@@ -183,11 +199,12 @@ Replace `~/Music` with the path to your music folder and press Enter. Spaces in 
 palette. On Windows, for example, enter `library-add C:\Users\you\My Music`. On macOS you can also use
 File > Add Music Folder.
 
-You can follow the scan in setup or in the player bar. Albums appear when the scan finishes. See [The library](library.md) for what belongs in your music folders.
+You can follow the scan in setup or in the player bar. Albums appear as the player reads files. See [The library](library.md) for what belongs in your music folders.
 
 Click an album once to open its tracks. Double-click it to play, or right-click it and choose **Play album**.
 
-To try the interface with made-up albums and simulated playback, run `honeyamp --demo` or, for Flatpak, `flatpak run io.github.archhaze24.honeyamp --demo`.
+To try the controls without changing your library, quit honeyamp and run [`honeyamp --demo`](cli.md#command-line).
+For Flatpak, run `flatpak run io.github.archhaze24.honeyamp --demo`. Playback is silent.
 
 ## The first keys
 

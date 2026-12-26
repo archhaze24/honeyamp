@@ -26,6 +26,13 @@ pub(in crate::main_window) enum Job {
     Download(String, Release),
 }
 
+impl Job {
+    pub(super) fn official() -> Self {
+        use honeyamp_plugins::registry::{OFFICIAL_KEY, OFFICIAL_URL};
+        Self::Connect(OFFICIAL_URL.into(), OFFICIAL_KEY)
+    }
+}
+
 pub(super) fn connect(url: &str, key: &str) -> Option<Job> {
     let host = domain(url).ok()?;
     if !url.starts_with(&format!("https://{host}/"))
@@ -155,11 +162,34 @@ fn cache_names(url: &str, online: setup::Online) -> Option<()> {
 }
 
 impl MainWindow {
+    /// Setup saves consent and starts a registry read. They can finish in either order.
+    pub(in crate::main_window) fn resume_setup_catalog(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.settings.as_mut().filter(|v| v.connect_after_setup) else { return };
+        if view.closing.is_some()
+            || view.error.is_some()
+            || view.section != "plugins"
+            || view.rows.plugin_tab != super::PluginTab::Catalog
+            || !view.original.network.enabled
+        {
+            view.connect_after_setup = false;
+            return;
+        }
+        if view.working || !setup::plugin_network(cx).allowed() {
+            return;
+        }
+        view.connect_after_setup = false;
+        // A repeat visit can open a previously verified catalog immediately.
+        if !view.rows.sources.iter().any(|source| source.id == honeyamp_plugins::registry::OFFICIAL_ID) {
+            self.catalog_job(Job::official(), cx);
+        }
+    }
+
     pub(in crate::main_window) fn catalog_job(&mut self, job: Job, cx: &mut Context<Self>) {
         let Some(view) = self.settings.as_mut() else { return };
         if view.working {
             return;
         }
+        view.connect_after_setup = false;
         view.working = true;
         let handle = view.handle.clone();
         let generation = view.picker_generation;

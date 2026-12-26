@@ -1413,6 +1413,88 @@
       "box": [4260, 19152, 480, 410],
       "color": "2",
       "event": "Q19"
+    },
+    {
+      "id": "area-17",
+      "box": [-788, 19776, 6322, 1096],
+      "group": "17 / Start with a music service"
+    },
+    {
+      "id": "journey-17",
+      "box": [-720, 19840, 480, 410],
+      "color": "5",
+      "route": "17"
+    },
+    {
+      "id": "demo-17",
+      "box": [40, 20432, 400, 310],
+      "clip": "settings-intro-services.gif"
+    },
+    {
+      "id": "r17-a-0-A01",
+      "box": [0, 19840, 480, 410],
+      "color": "5",
+      "event": "A01"
+    },
+    {
+      "id": "r17-a-1-A14",
+      "box": [710, 19840, 480, 410],
+      "color": "5",
+      "event": "A14"
+    },
+    {
+      "id": "r17-a-2-A04",
+      "box": [1420, 19840, 480, 410],
+      "color": "6",
+      "event": "A04"
+    },
+    {
+      "id": "r17-a-3-P11",
+      "box": [2130, 19840, 480, 410],
+      "color": "5",
+      "event": "P11"
+    },
+    {
+      "id": "r17-a-4-P02",
+      "box": [2840, 19840, 480, 410],
+      "color": "5",
+      "event": "P02"
+    },
+    {
+      "id": "r17-a-5-P18",
+      "box": [3550, 19840, 480, 410],
+      "color": "5",
+      "event": "P18"
+    },
+    {
+      "id": "r17-a-6-P24",
+      "box": [4260, 19840, 480, 410],
+      "color": "5",
+      "event": "P24"
+    },
+    {
+      "id": "r17-a-7-P27",
+      "box": [4970, 19840, 480, 410],
+      "color": "4",
+      "event": "P27"
+    },
+    {
+      "id": "r17-b-0-P12",
+      "box": [1420, 20392, 480, 410],
+      "color": "2",
+      "event": "P12"
+    },
+    {
+      "id": "r17-b-1-P13",
+      "box": [2130, 20392, 480, 410],
+      "color": "2",
+      "event": "P13"
+    },
+    {
+      "id": "r17-b-2-P14",
+      "box": [2840, 20392, 480, 410],
+      "color": "2",
+      "event": "P14"
     }
   ],
   "edges": [
@@ -1450,7 +1532,7 @@
       "toNode": "r01-a-3-A04",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Next",
+      "label": "Continue",
       "color": "5"
     },
     {
@@ -1459,7 +1541,7 @@
       "toNode": "r01-a-4-A05",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Done",
+      "label": "Open library",
       "color": "5"
     },
     {
@@ -3622,6 +3704,124 @@
       "label": "Demo GIF",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "link-237",
+      "fromNode": "journey-17",
+      "toNode": "r17-a-0-A01",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Start",
+      "color": "5"
+    },
+    {
+      "id": "link-238",
+      "fromNode": "r17-a-0-A01",
+      "toNode": "r17-a-1-A14",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Music services",
+      "color": "5"
+    },
+    {
+      "id": "link-239",
+      "fromNode": "r17-a-1-A14",
+      "toNode": "r17-a-2-A04",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Permissions",
+      "color": "5"
+    },
+    {
+      "id": "link-240",
+      "fromNode": "r17-a-2-A04",
+      "toNode": "r17-a-3-P11",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Connect catalog",
+      "color": "5"
+    },
+    {
+      "id": "link-241",
+      "fromNode": "r17-a-3-P11",
+      "toNode": "r17-a-4-P02",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Verified",
+      "color": "5"
+    },
+    {
+      "id": "link-242",
+      "fromNode": "r17-a-4-P02",
+      "toNode": "r17-a-5-P18",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Choose plugin",
+      "color": "5"
+    },
+    {
+      "id": "link-243",
+      "fromNode": "r17-a-5-P18",
+      "toNode": "r17-a-6-P24",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Review",
+      "color": "5"
+    },
+    {
+      "id": "link-244",
+      "fromNode": "r17-a-6-P24",
+      "toNode": "r17-a-7-P27",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Install",
+      "color": "5"
+    },
+    {
+      "id": "link-245",
+      "fromNode": "r17-a-2-A04",
+      "toNode": "r17-b-0-P12",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Other catalog",
+      "color": "2"
+    },
+    {
+      "id": "link-246",
+      "fromNode": "r17-b-0-P12",
+      "toNode": "r17-b-1-P13",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "URL",
+      "color": "2"
+    },
+    {
+      "id": "link-247",
+      "fromNode": "r17-b-1-P13",
+      "toNode": "r17-b-2-P14",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Public key",
+      "color": "2"
+    },
+    {
+      "id": "link-248",
+      "fromNode": "r17-b-2-P14",
+      "toNode": "r17-a-4-P02",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Verified",
+      "color": "4"
+    },
+    {
+      "id": "link-249",
+      "fromNode": "r17-a-0-A01",
+      "toNode": "demo-17",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Demo GIF",
+      "color": "6",
+      "toEnd": "none"
     }
   ],
   "routes": {
@@ -3790,9 +3990,31 @@
         "R01"
       ]
     },
+    "17": {
+      "title": "Start with a music service",
+      "description": "Open the plugin catalog without a local library. Review the selected package before installing it.",
+      "branch": "Use your own catalog",
+      "main": [
+        "A01",
+        "A14",
+        "A04",
+        "P11",
+        "P02",
+        "P18",
+        "P24",
+        "P27"
+      ],
+      "alternative": [
+        "A04",
+        "P12",
+        "P13",
+        "P14",
+        "P02"
+      ]
+    },
     "01": {
       "title": "First album",
-      "description": "The user starts with a new profile and selects a folder.",
+      "description": "Add music folders, choose whether to go online and play the first album.",
       "branch": "Skip setup",
       "main": [
         "A01",

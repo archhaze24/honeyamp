@@ -7,6 +7,8 @@ mod rows;
 mod scroll;
 mod view;
 
+pub(super) use view::section_icon;
+
 use std::{cell::Cell, path::PathBuf, rc::Rc};
 
 use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Window};
@@ -16,7 +18,7 @@ use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Time};
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
 
-use super::{MainWindow, popup_motion::PopupMotion};
+use super::{MainWindow, popup_motion::PopupMotion, welcome::Catalog};
 use plugins::Review;
 use rows::{Item, PluginTab, Rows, raw};
 use scroll::Pane;
@@ -228,6 +230,8 @@ pub(super) struct Settings {
     pub(super) error: Option<String>,
     rows: Rows,
     working: bool,
+    from_setup: bool,
+    connect_after_setup: bool,
     section: String,
     visible: Vec<Item>,
     index: usize,
@@ -250,7 +254,7 @@ pub(super) struct Settings {
     opened: Option<Time>,
     changed: Option<Time>,
     previous: Option<PreviousPage>,
-    closing: Option<Time>,
+    pub(super) closing: Option<Time>,
     picker_generation: u64,
 }
 
@@ -289,7 +293,7 @@ impl Settings {
 
     pub(super) fn new(
         config: &Config,
-        grants: [bool; 2],
+        grants: Option<[bool; 2]>,
         extras: Vec<Extra>,
         window: &mut Window,
         cx: &mut Context<MainWindow>,
@@ -343,6 +347,8 @@ impl Settings {
             menu: None,
             dialog: None,
             working: false,
+            from_setup: false,
+            connect_after_setup: false,
             section_bounds: Rc::default(),
             sidebar: Pane::default(),
             scroll: Pane::default(),
@@ -390,7 +396,7 @@ impl Settings {
         .detach();
     }
 
-    pub(super) fn refresh(&mut self, config: &Config, grants: [bool; 2], extras: Vec<Extra>) {
+    pub(super) fn refresh(&mut self, config: &Config, grants: Option<[bool; 2]>, extras: Vec<Extra>) {
         let installed = std::mem::take(&mut self.rows.installed);
         let sources = std::mem::take(&mut self.rows.sources);
         let selections = std::mem::take(&mut self.rows.selections);
@@ -476,6 +482,25 @@ impl Settings {
         matches!(self.focus, Focus::Search | Focus::Edit).then(|| self.input.clone())
     }
 
+    pub(super) fn discover_plugins(&mut self, choice: Catalog, window: &mut Window, cx: &mut Context<MainWindow>) {
+        self.from_setup = true;
+        self.section = "plugins".into();
+        self.rows.plugin_tab = PluginTab::Catalog;
+        self.update_list();
+        self.sidebar.follow(self.section_index());
+        self.select(0);
+        match choice {
+            Catalog::Official => self.connect_after_setup = true,
+            Catalog::Custom => self.add_source(window, cx),
+        }
+    }
+
+    fn add_source(&mut self, window: &mut Window, cx: &mut Context<MainWindow>) {
+        self.prompt(Prompt::AddSource, 0);
+        self.link_url.update(cx, |input, cx| input.set_text("", window, cx));
+        self.edit_input("", window, cx);
+    }
+
     fn update_list(&mut self) {
         self.visible = self.rows.visible(&self.section, &self.query);
         self.index = 0;
@@ -532,10 +557,7 @@ impl Settings {
             return None;
         }
         match item {
-            Item::Official if !self.working => {
-                use honeyamp_plugins::registry::{OFFICIAL_KEY, OFFICIAL_URL};
-                return Some(Action::Catalog(Box::new(catalog::Job::Connect(OFFICIAL_URL.into(), OFFICIAL_KEY))));
-            }
+            Item::Official if !self.working => return Some(Action::Catalog(Box::new(catalog::Job::official()))),
             Item::PluginClient(i) if !self.working => {
                 let plugin = self.rows.installed.get(i)?;
                 let prompt = Prompt::Client {
@@ -548,11 +570,7 @@ impl Settings {
                 self.prompt(prompt, 0);
                 self.edit_input("", window, cx);
             }
-            Item::AddSource if !self.working => {
-                self.prompt(Prompt::AddSource, 0);
-                self.link_url.update(cx, |input, cx| input.set_text("", window, cx));
-                self.edit_input("", window, cx);
-            }
+            Item::AddSource if !self.working => self.add_source(window, cx),
             Item::RefreshSource(n) if !self.working => {
                 let source = self.rows.sources.get(n)?;
                 return Some(Action::Catalog(Box::new(catalog::Job::Refresh(source.id.clone(), source.url.clone()))));
@@ -1188,7 +1206,13 @@ impl MainWindow {
 
     pub(super) fn finish_settings_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings.as_ref().is_some_and(|state| state.closing.is_some()) {
-            self.settings_dispatch(Some(Action::Close), window, cx);
+            if self.welcome.is_some() {
+                // Reopen setup already returned focus to the previous control.
+                self.settings = None;
+                cx.notify();
+            } else {
+                self.settings_dispatch(Some(Action::Close), window, cx);
+            }
         }
     }
 
