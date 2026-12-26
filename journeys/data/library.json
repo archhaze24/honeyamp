@@ -198,7 +198,7 @@
       "check": "From a track in another album, click a letter and press Enter. The selected tile opens. Filtering hides the index until the filter clears.",
       "keys": "Click a letter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1447",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1458",
       "clips": [
         "grid-index.gif",
         "grid-clear.gif",
@@ -228,19 +228,22 @@
       "id": "B07",
       "box": [1280, 540, 452, 358],
       "title": "Resize covers",
-      "trigger": "The user changes cover size or resets it to 100%.",
+      "trigger": "Hold Command on macOS or Ctrl on Windows and Linux. Press = to enlarge covers, - to shrink or 0 to reset to 100%.",
       "state": "Cover grid.",
-      "response": "Covers may overlap as the column count changes. Reversing starts from the current positions.",
-      "check": "Do tiles return to their places if the user reverses midway? The :ui-scale command scales the entire interface.",
-      "keys": "⌘/Ctrl + = · − · 0",
+      "response": "Covers may cross as they change rows. The selected album keeps its outline.",
+      "check": "Reverse the zoom mid-movement. Covers return from their current positions. It can take several steps to change the number of columns.",
+      "keys": "⌘/Ctrl+= · ⌘/Ctrl+- · ⌘/Ctrl+0",
       "commands": [
         "zoom"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2840",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2879",
       "clips": [
         "grid-zoom.gif",
         "zoom-reversal.gif"
+      ],
+      "see": [
+        "window"
       ]
     },
     {
@@ -285,7 +288,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3454",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3515",
       "clips": [
         "grid-other.gif",
         "replay-pointer-albums.gif",

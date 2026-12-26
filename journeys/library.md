@@ -94,7 +94,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** From a track in another album, click a letter and press Enter. The selected tile opens. Filtering hides the index until the filter clears.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1447)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1458)
 
 - GIF · [Letters in the index light up under the pointer](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-index.gif)
 - GIF · [Backspace restores the covers and alphabet index](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-clear.gif)
@@ -122,17 +122,17 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Resize covers**
 
-`⌘/Ctrl + = · − · 0`
+`⌘/Ctrl+= · ⌘/Ctrl+- · ⌘/Ctrl+0`
 
 **Start** Cover grid.
 
-**Event** The user changes cover size or resets it to 100%.
+**Event** Hold Command on macOS or Ctrl on Windows and Linux. Press = to enlarge covers, - to shrink or 0 to reset to 100%.
 
-**Response** Covers may overlap as the column count changes. Reversing starts from the current positions.
+**Response** Covers may cross as they change rows. The selected album keeps its outline.
 
-**Check** Do tiles return to their places if the user reverses midway? The :ui-scale command scales the entire interface.
+**Check** Reverse the zoom mid-movement. Covers return from their current positions. It can take several steps to change the number of columns.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2840) · [zoom](commands.md#zoom)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2879) · [zoom](commands.md#zoom) · [Window and focus](window.md)
 
 - GIF · [The grid adjusts its columns as covers resize](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-zoom.gif)
 - GIF · [The zoom reverses as the grid reaches two columns](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/zoom-reversal.gif)
@@ -172,7 +172,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Height and contents follow the album. Hidden rows ignore clicks. Clicking again closes the panel.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3454) · [close](commands.md#close) · [open](commands.md#open)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3515) · [close](commands.md#close) · [open](commands.md#open)
 
 - GIF · [The album panel switches covers in the same row](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-other.gif)
 - GIF · [A click switches albums and another switches back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-albums.gif)

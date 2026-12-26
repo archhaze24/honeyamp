@@ -1732,9 +1732,10 @@ impl AlbumGrid {
         let now = frame.now;
         let palette = frame.palette;
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let (origin_x, origin_y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         let target_width = self.width_hint.target_width(width, window.scale_factor()).unwrap_or(0.0);
         self.scroll_playlist_drag(now, bounds, window, cx);
-        let prepared = self.model.prepare_layout(now, width, height, target_width, Clock::global(cx));
+        let prepared = self.model.prepare_layout(now, width, height, target_width, origin_x, Clock::global(cx));
         if width > 0.0
             && height > 0.0
             && let Some(load) = self.initial_covers.take()
@@ -1782,7 +1783,6 @@ impl AlbumGrid {
         }
         let (swipe, settling) = self.swipe.sample(now, Clock::global(cx));
         let swipe = px((f32::from(swipe) * scale).round() / scale);
-        let (origin_x, origin_y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         let snap_x = move |value: f32| ((origin_x + value) * scale).round() / scale - origin_x;
         let snap_y = move |value: f32| ((origin_y + value) * scale).round() / scale - origin_y;
         let mut animating = self.visual.tick(now) || prepared.moving || settling;
@@ -1867,68 +1867,60 @@ impl AlbumGrid {
         self.marquee_tiles = marquee_tiles;
         let settling: Vec<AlbumKey> = self.marquee_left.iter().map(|(key, _)| *key).collect();
 
-        let tile_place = |album: usize, top| {
-            let target = Place { left: layout.column_left(album % cols), top, side: layout.cover };
-            let (place, opacity) = self.model.reflow_place(album, target, now);
-            (Place { left: snap_x(place.left), top: snap_y(place.top), ..place }, opacity)
+        let tiles = || {
+            self.model.tile_places(layout, prepared.visible.clone(), scroll, now).map(|(album, place, opacity)| {
+                (album, Place { left: snap_x(place.left), top: snap_y(place.top), ..place }, opacity)
+            })
         };
         // Only a column change or a playlist insertion can wrap moving tiles
         // across rows. The filter keeps each row separate.
         let mut crossing = Vec::new();
         let mut widest = 0.0_f32;
         if !self.model.filtering_tiles && !self.model.reflow.done(now) {
-            for row in prepared.visible.clone() {
-                let top = layout.row_top(row, false) - scroll;
-                for album in layout.albums_in(row..row + 1) {
-                    let (place, _) = tile_place(album, top);
+            for (album, place, opacity) in tiles() {
+                if opacity > 0.0 && place.visible_in(layout) {
                     widest = widest.max(place.side);
                     crossing.push((album, place));
                 }
             }
             crossing.sort_unstable_by(|a, b| a.1.left.total_cmp(&b.1.left));
         }
-        for row in prepared.visible.clone() {
-            let top = layout.row_top(row, false) - scroll;
-            for album in layout.albums_in(row..row + 1) {
-                let (place, opacity) = tile_place(album, top);
-                if album == selected {
-                    selected_place = Some(place);
-                }
-                // A row includes its expanded panel. Its tiles can be several
-                // screens above us while the panel still intersects the viewport.
-                if place.top + place.side + layout.metrics.caption.max(COVER_SHADOW_TAIL) < 0.0 {
-                    continue;
-                }
-                let key = self.model.albums[album].key;
-                let title = if Some(key) == cursor_tile {
-                    Title::Marquee { cursor: true }
-                } else if self.marquee_tiles.contains(&key) || settling.contains(&key) {
-                    Title::Marquee { cursor: false }
-                } else {
-                    Title::Plain
-                };
-                let caption = (place.top + place.side < height || title != Title::Plain).then(|| {
-                    let first = crossing.partition_point(|(_, p)| p.left + widest + Place::CAPTION_FADE <= place.left);
-                    let alpha = crossing[first..]
-                        .iter()
-                        .take_while(|(_, p)| p.left < place.left + place.side + Place::CAPTION_FADE)
-                        .filter(|(index, _)| *index != album)
-                        .map(|(_, p)| place.caption_clearance(*p, layout.metrics.caption))
-                        .fold(1.0_f32, f32::min);
-                    (title, alpha)
-                });
-                let mut opacity = opacity;
-                if let Some((start, fade)) = self.appended
-                    && album >= start
-                    && !fade.done(frame.now)
-                {
-                    opacity *= fade.value(frame.now);
-                    animating = true;
-                }
-                let (cell, fading) = self.render_cell(album, place, opacity, caption, layout, &frame, window, cx);
-                animating |= fading;
-                content.push(cell);
+        for (album, place, mut opacity) in tiles() {
+            if album == selected {
+                selected_place = Some(place);
             }
+            // An expanded panel can keep a row active long after its tiles left the viewport.
+            if opacity == 0.0 || !place.visible_in(layout) {
+                continue;
+            }
+            let key = self.model.albums[album].key;
+            let title = if Some(key) == cursor_tile {
+                Title::Marquee { cursor: true }
+            } else if self.marquee_tiles.contains(&key) || settling.contains(&key) {
+                Title::Marquee { cursor: false }
+            } else {
+                Title::Plain
+            };
+            let caption = (place.top + place.side < height || title != Title::Plain).then(|| {
+                let first = crossing.partition_point(|(_, p)| p.left + widest + Place::CAPTION_FADE <= place.left);
+                let alpha = crossing[first..]
+                    .iter()
+                    .take_while(|(_, p)| p.left < place.left + place.side + Place::CAPTION_FADE)
+                    .filter(|(index, _)| *index != album)
+                    .map(|(_, p)| place.caption_clearance(*p, layout.metrics.caption))
+                    .fold(1.0_f32, f32::min);
+                (title, alpha)
+            });
+            if let Some((start, fade)) = self.appended
+                && album >= start
+                && !fade.done(frame.now)
+            {
+                opacity *= fade.value(frame.now);
+                animating = true;
+            }
+            let (cell, fading) = self.render_cell(album, place, opacity, caption, layout, &frame, window, cx);
+            animating |= fading;
+            content.push(cell);
         }
 
         // The selection ring, above the covers. It is drawn around the cell where the

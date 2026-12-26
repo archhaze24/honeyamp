@@ -1787,10 +1787,10 @@
     "size": [580, 720]
   },
   "window-panel.gif": {
-    "caption": "The left panel hides and reopens",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "72987e58b0f4317880e393662093c8b688782010fb48f6136647ab629360baba",
-    "size": [645, 414]
+    "caption": "The left panel closes, opens and reverses direction during a quick toggle",
+    "revision": "1bfa92734a6ef184649c1a79e2691ad7a62a8dae",
+    "sha256": "1d88bf774aa5b4bd1f44a7193010aa1ae351fea54fab9cb27e656aaaed44ec02",
+    "size": [1120, 720]
   },
   "window-prefix.gif": {
     "caption": "Shortcut hints appear after g and the comma key",
@@ -1799,10 +1799,10 @@
     "size": [790, 246]
   },
   "window-right.gif": {
-    "caption": "The queue hides and reopens",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "9c56f032f69ca190e4e81e9fc36fb1756940c1692fa30ab94f1161162d42ac21",
-    "size": [645, 414]
+    "caption": "The queue closes, opens and reverses direction as the grid changes width",
+    "revision": "1bfa92734a6ef184649c1a79e2691ad7a62a8dae",
+    "sha256": "6f7aac30191d0e5c64a74e6bb425f519472a9e57ba8a524ad3ad93ee2f816fd5",
+    "size": [1120, 720]
   },
   "window-swipe.gif": {
     "caption": "Reversing the first swipe keeps the grid visible. Two more swipes open and close the lyrics",

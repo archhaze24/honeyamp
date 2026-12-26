@@ -78,10 +78,10 @@
       "box": [-1280, 540, 452, 358],
       "color": "5",
       "title": "Toggle a side panel",
-      "trigger": "The user toggles a side panel in a wide window.",
-      "state": "Wide window.",
-      "response": "The panel slides and the grid changes width.",
-      "check": "Toggling again reverses the motion and keeps the selected tab.",
+      "trigger": "The user presses comma then h for the left panel or comma then l for the queue.",
+      "state": "The grid has focus with both panels beside it.",
+      "response": "The panel slides and the covers move between rows. Covers stay visible until they leave the grid.",
+      "check": "Toggle the panel again as it moves. The covers reverse from their current positions. The next arrow key moves the grid selection.",
       "keys": ",h · ,l",
       "commands": [
         "toggle-panel"
@@ -90,6 +90,10 @@
       "clips": [
         "window-panel.gif",
         "window-right.gif"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2814",
+      "see": [
+        "library"
       ]
     },
     {

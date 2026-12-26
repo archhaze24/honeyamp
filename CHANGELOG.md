@@ -111,6 +111,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Opening a side panel no longer makes a row of album covers disappear and reappear as the grid changes width.
 - In a narrow window, closing full-screen lyrics over the queue lets you play the highlighted track with Enter right away.
 - An artist filter now finds guest appearances and keeps names with spaces and quotes intact. A library rescan keeps the latest filter.
 - After you click a letter in the album index, Enter opens the selected album even if you were browsing tracks in another one.
@@ -147,7 +148,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - End and `G` reach the bottom of the queue or lyrics even before you select a row. Lyrics keep your place when you resize the window or synced lines arrive.
 - Clearing a catalog search keeps late replies from replacing your list. A click on a row that disappeared while filtering no longer plays or likes its replacement.
 - In the search popup, press `?` again to close empty keyboard help. Help respects custom shortcut sequences in the popup and the main window.
-- On Linux, keypad plus and minus work for zoom. Number shortcuts in search recognize Shift on Russian and German PC layouts.
+- On Linux, hold Ctrl and press keypad plus or minus to resize album covers. Number shortcuts in search recognize Shift on Russian and German PC layouts.
 - In Settings, an empty language search keeps the search field active. In a narrow window, Enter opens the focused section menu.
 - The spectrum requests a fresh reading when playback resumes and when you switch back to the player.
 - If a music service limits playback requests, honeyamp tells you how long to wait before trying again.

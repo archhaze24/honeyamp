@@ -9,7 +9,7 @@
 
 use std::{
     cell::Cell,
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     ops::Range,
     sync::Arc,
 };
@@ -540,6 +540,10 @@ pub(super) struct Place {
 impl Place {
     pub const CAPTION_FADE: f32 = 12.0;
 
+    pub fn visible_in(self, layout: &GridLayout) -> bool {
+        self.top < layout.height && self.top + self.side + layout.metrics.caption.max(super::COVER_SHADOW_TAIL) >= 0.0
+    }
+
     /// Keep a caption out of a neighbouring tile as covers change rows.
     /// Fade it across the last few pixels of clear space on either side.
     pub fn caption_clearance(self, other: Self, caption: f32) -> f32 {
@@ -623,13 +627,15 @@ pub(super) struct Model {
     /// After the column count changed: how far the cells have glided to their new
     /// places, and where those on screen were before.
     pub reflow: Tween,
-    reflow_from: HashMap<usize, Place>,
+    reflow_from: BTreeMap<usize, (Place, f32)>,
     pub(super) filtering_tiles: bool,
-    /// Width at which the old columns were captured, before the panel settled.
+    /// Bounds of the old columns in the window, before the panel settled.
     reflow_width: f32,
+    reflow_left: f32,
 
     /// Viewport size and column count of the last frame.
     pub viewport: (f32, f32),
+    viewport_left: f32,
     pub cols: usize,
     /// Whether the selection still has to be brought into view (at startup and after
     /// a programmatic selection before the first layout).
@@ -704,10 +710,12 @@ impl Model {
             ring_on_tiles: true,
             panels: Vec::new(),
             reflow: Tween::fixed(1.0),
-            reflow_from: HashMap::new(),
+            reflow_from: BTreeMap::new(),
             filtering_tiles: false,
             reflow_width: 0.0,
+            reflow_left: 0.0,
             viewport: (0.0, 0.0),
+            viewport_left: 0.0,
             cols: 0,
             reveal_pending: true,
             selection_on_screen: false,
@@ -1352,10 +1360,13 @@ impl Model {
 
     /// Keep a small reserve for reversing direction, independent of how many
     /// tiles fit at the previous zoom. Evict in batches to avoid churning a row
-    /// at a time. Closing panels still draw their covers until they settle.
+    /// at a time. Closing panels and moving tiles still draw their old covers.
     pub fn trim_covers(&mut self, nearby: &[AlbumKey], playing: Option<AlbumKey>) -> bool {
         const SPARE: usize = 32;
-        if self.covers.len() <= SPARE || self.panels.iter().any(|panel| panel.closing) {
+        if self.covers.len() <= SPARE
+            || self.panels.iter().any(|panel| panel.closing)
+            || (!self.filtering_tiles && !self.reflow_from.is_empty())
+        {
             return false;
         }
         let keep: HashSet<_> = nearby.iter().copied().chain(playing).collect();
@@ -2746,11 +2757,12 @@ impl Model {
         }
         self.filtering_tiles = filtering;
         self.reflow_width = self.viewport.0;
+        self.reflow_left = self.viewport_left;
         let motion = if filtering { Motion { seconds: 0.145, ..Motion::REFLOW } } else { Motion::REFLOW };
         self.reflow = clock.tween_at(now, 0.0, 1.0, motion);
         for (key, place) in origins {
             if let Some(i) = self.index_of(key) {
-                self.reflow_from.insert(i, place);
+                self.reflow_from.insert(i, (place, 1.0));
             }
         }
         if filtering {
@@ -2772,7 +2784,7 @@ impl Model {
             // with it. This also keeps a reversal at the current position.
             let mut shift: Option<f32> = None;
             for i in cells.clone() {
-                let Some(from) = self.reflow_from.get_mut(&i) else { continue };
+                let Some((from, _)) = self.reflow_from.get_mut(&i) else { continue };
                 let dx = from.left - left(i);
                 if dx.hypot(from.top - top) > layout.cover * 1.5 {
                     self.reflow_from.remove(&i);
@@ -2789,49 +2801,76 @@ impl Model {
             let gap = self.metrics.column_gap / 3.0;
             for i in cells {
                 if let Some(dx) = shift.filter(|dx| dx.abs() >= 0.5) {
-                    self.reflow_from.entry(i).or_insert(Place { left: left(i) + dx, top, side: layout.cover });
-                } else if let Some(from) = self.reflow_from.get_mut(&i) {
+                    self.reflow_from.entry(i).or_insert((Place { left: left(i) + dx, top, side: layout.cover }, 1.0));
+                } else if let Some((from, _)) = self.reflow_from.get_mut(&i) {
                     from.left = from.left.clamp(left(i) - gap, left(i) + gap);
                 }
             }
         }
     }
 
-    /// Notes where the cells on screen are before the columns change, so that they
-    /// glide from there to their new places ([`Model::reflow_place`]) instead of
-    /// jumping.
+    /// Keep drawing tiles on their way out until they actually leave the viewport.
+    /// A scroll can put the old and new ranges far apart. Skip the rows between them.
+    pub(super) fn tile_places(
+        &self,
+        layout: &GridLayout,
+        visible: Range<usize>,
+        scroll: f32,
+        now: Time,
+    ) -> impl Iterator<Item = (usize, Place, f32)> {
+        let visible = layout.albums_in(visible);
+        let old = (!self.filtering_tiles && !self.reflow.done(now)).then_some(&self.reflow_from);
+        let before = old.into_iter().flat_map(move |tiles| tiles.range(..visible.start)).map(|(&i, _)| i);
+        let after = old.into_iter().flat_map(move |tiles| tiles.range(visible.end..)).map(|(&i, _)| i);
+        before.chain(visible).chain(after).map(move |index| {
+            let target = Place {
+                left: layout.column_left(index % layout.cols),
+                top: layout.row_top(layout.row_of(index), false) - scroll,
+                side: layout.cover,
+            };
+            let (place, opacity) = self.reflow_place(index, target, now);
+            (index, place, opacity)
+        })
+    }
+
     fn visible_places(&self, now: Time) -> Vec<(usize, Place)> {
         let Some(layout) = self.layout(now) else { return Vec::new() };
         let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
-        layout
-            .albums_in(layout.visible_rows(scroll))
-            .map(|index| {
-                let here = Place {
-                    left: layout.column_left(index % layout.cols),
-                    top: layout.row_top(layout.row_of(index), false) - scroll,
-                    side: layout.cover,
-                };
-                // A cell still gliding from an earlier change starts from where it is.
-                (index, self.reflow_place(index, here, now).0)
-            })
+        self.tile_places(&layout, layout.visible_rows(scroll), scroll, now)
+            .map(|(index, place, _)| (index, place))
             .collect()
     }
 
-    fn remember_places(&mut self, now: Time, clock: &Clock) {
-        self.reflow_from = self.visible_places(now).into_iter().collect();
+    fn remember_places(&mut self, now: Time, clock: &Clock, motion: Motion) {
+        let Some(layout) = self.layout(now) else { return };
+        let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
+        self.reflow_from = self
+            .tile_places(&layout, layout.visible_rows(scroll), scroll, now)
+            .filter(|(_, place, _)| place.visible_in(&layout))
+            .map(|(index, place, opacity)| (index, (place, opacity)))
+            .collect();
         self.filtering_tiles = false;
         self.reflow_width = self.viewport.0;
-        self.reflow =
-            if clock.reduce_motion() { Tween::fixed(1.0) } else { clock.tween_at(now, 0.0, 1.0, Motion::REFLOW) };
+        self.reflow_left = self.viewport_left;
+        self.reflow = clock.tween_at(now, 0.0, 1.0, motion);
     }
 
-    // Both ends of the interpolation must fit the current room. Project the
-    // old columns into it too, leaving the shadows free to cross the padding.
+    // When a panel gives up its space, keep the old tiles where they were in
+    // the window. Only shrink the old columns when they no longer fit.
     fn fit_origin(&self, from: Place) -> Place {
+        let extra = self.viewport.0 - self.reflow_width;
+        if extra >= 0.0 {
+            let shift = (self.reflow_left - self.viewport_left).clamp(0.0, extra);
+            return Place { left: from.left + shift, ..from };
+        }
         let pad = self.metrics.pad_x;
         let span = |width: f32| (width - 2.0 * pad).max(1.0);
         let ratio = span(self.viewport.0) / span(self.reflow_width);
-        Place { left: pad + (from.left - pad) * ratio, side: from.side * ratio, ..from }
+        let side = from.side * ratio;
+        // The caption and row gap keep their height as the covers shrink.
+        let fixed = self.metrics.caption + self.metrics.row_gap;
+        let top = self.metrics.pad_top + (from.top - self.metrics.pad_top) * (side + fixed) / (from.side + fixed);
+        Place { left: pad + (from.left - pad) * ratio, top, side }
     }
 
     /// Where the cell of tile `index` is drawn while the columns change: between the
@@ -2842,11 +2881,20 @@ impl Model {
         if progress >= 1.0 {
             return (target, 1.0);
         }
-        if let Some(from) = self.reflow_from.get(&index) {
+        if let Some((from, opacity)) = self.reflow_from.get(&index) {
             let from = self.fit_origin(*from);
             // Avoid sweeping across other results on every keystroke.
             if !self.filtering_tiles || (from.left - target.left).hypot(from.top - target.top) <= target.side * 1.5 {
-                return (from.towards(target, progress), 1.0);
+                // A reversal can send a half-faded tile back off screen. Let it
+                // fade out there, blending over the gap as its row approaches.
+                let alpha = if *opacity < 1.0 {
+                    let outside = (target.top - self.viewport.1).max(-target.top - target.side - self.metrics.caption);
+                    let goal = 1.0 - (outside / self.metrics.row_gap.max(1.0)).clamp(0.0, 1.0);
+                    lerp(*opacity, goal, progress)
+                } else {
+                    1.0
+                };
+                return (from.towards(target, progress), alpha);
             }
         }
         (target, if self.filtering_tiles { 0.8 + 0.2 * progress } else { progress })
@@ -2931,7 +2979,7 @@ impl Model {
 
     #[cfg(test)]
     fn prepare(&mut self, now: Time, width: f32, height: f32, target_width: f32, clock: &Clock) -> Prepared {
-        let frame = self.prepare_layout(now, width, height, target_width, clock);
+        let frame = self.prepare_layout(now, width, height, target_width, 0.0, clock);
         self.report_range(&frame, now);
         frame
     }
@@ -2946,7 +2994,15 @@ impl Model {
 
     /// Brings the state up to date for a frame of the given size and returns its
     /// geometry. `target_width` is the container's final width while it animates, or zero at rest.
-    pub fn prepare_layout(&mut self, now: Time, width: f32, height: f32, target_width: f32, clock: &Clock) -> Prepared {
+    pub fn prepare_layout(
+        &mut self,
+        now: Time,
+        width: f32,
+        height: f32,
+        target_width: f32,
+        left: f32,
+        clock: &Clock,
+    ) -> Prepared {
         self.follow_notes();
         // Predict only the column count. Covers and open panels always use the
         // live width, even while the user holds or reverses a sidebar swipe.
@@ -3020,9 +3076,10 @@ impl Model {
             None
         };
         if reflowed {
-            self.remember_places(now, clock);
+            self.remember_places(now, clock, if target_width > 0.0 { Motion::SIDEBAR } else { Motion::REFLOW });
         }
         self.viewport = (width, height);
+        self.viewport_left = left;
         self.cols = cols;
         if first_layout || reflowed || resized {
             let pitch = self.metrics.cover_for(width, cols) + self.metrics.caption + self.metrics.row_gap;
@@ -3123,6 +3180,10 @@ impl Model {
         }
         if self.reflow.done(now) && !self.reflow_from.is_empty() {
             self.reflow_from.clear();
+            if !self.filtering_tiles {
+                // Retry cover eviction now that only the destination rows can be visible.
+                self.ranges = None;
+            }
         }
         // The panel of a group takes the colours of the album the cursor is on.
         let animate_strip = self.focus() == GridFocus::Strip && !clock.reduce_motion();
@@ -3575,6 +3636,84 @@ mod tests {
                 assert!(place.left + place.side <= width - model.metrics.pad_x + 0.001);
             }
         }
+    }
+
+    fn drawn_tiles(model: &Model, frame: &Prepared, now: Time) -> BTreeMap<usize, (Place, f32)> {
+        model
+            .tile_places(&frame.layout, frame.visible.clone(), frame.scroll, now)
+            .filter(|(_, place, opacity)| *opacity > 0.0 && place.visible_in(&frame.layout))
+            .map(|(index, place, opacity)| (index, (place, opacity)))
+            .collect()
+    }
+
+    #[test]
+    fn opening_a_sidebar_keeps_the_old_rows_until_the_covers_leave() {
+        let (mut model, clock) = grid();
+        let start = Time(1.0);
+        let height = 530.0;
+        let before = model.prepare(start, WIDTH, height, 0.0, &clock);
+        assert_eq!(before.ranges.0, 0..15);
+        let width = clock.tween_at(start, WIDTH, 475.0, Motion::SIDEBAR);
+        for frame in 0..=30 {
+            let now = start.after(frame as f32 / 120.0);
+            let next = model.prepare(now, width.value(now), height, width.target(), &clock);
+            let drawn = drawn_tiles(&model, &next, now);
+            if frame == 0 {
+                assert_eq!(next.ranges.0, 0..6);
+                assert_eq!(drawn.len(), 15);
+            }
+            // The final third row is briefly below the grid at its initial width.
+            for index in 6..9 {
+                assert_eq!(drawn[&index].1, 1.0, "frame {frame}, tile {index}");
+            }
+            if width.done(now) {
+                assert_eq!(next.ranges.0, 0..9);
+                assert_eq!(drawn.len(), 9);
+                assert!(model.reflow_from.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn sidebar_reversal_keeps_the_position_and_opacity_of_incoming_tiles() {
+        let clock = Clock::new();
+        let mut model = Model::new(albums(0..50));
+        model.prepare(Time(0.0), 475.0, HEIGHT, 0.0, &clock);
+        model.prepare(Time(1.0), 475.0, HEIGHT, WIDTH, &clock);
+        let turn = Time(1.09);
+        let before = model.prepare(turn, 540.0, HEIGHT, WIDTH, &clock);
+        let (place, opacity) = drawn_tiles(&model, &before, turn)[&11];
+        assert!(opacity > 0.0 && opacity < 1.0);
+        let reversed = model.prepare(turn, 540.0, HEIGHT, 475.0, &clock);
+        assert!(!reversed.ranges.0.contains(&11));
+        let (next, alpha) = drawn_tiles(&model, &reversed, turn)[&11];
+        assert!((next.left - place.left).abs() < 0.001 && (next.top - place.top).abs() < 0.001);
+        assert_eq!(next.side, place.side);
+        assert_eq!(alpha, opacity);
+        let later = turn.after(0.08);
+        let leaving = model.prepare(later, 525.0, HEIGHT, 475.0, &clock);
+        assert!(drawn_tiles(&model, &leaving, later)[&11].1 < opacity);
+    }
+
+    #[test]
+    fn expanding_the_grid_preserves_the_old_tiles_in_window_coordinates() {
+        let mut clock = Clock::new();
+        let mut model = Model::new(albums(0..50));
+        let left = WIDTH - 475.0;
+        let before = model.prepare_layout(Time(0.0), 475.0, HEIGHT, 0.0, left, &clock);
+        let original = drawn_tiles(&model, &before, Time(0.0));
+        let now = Time(1.0);
+        let wider = model.prepare(now, WIDTH, HEIGHT, 0.0, &clock);
+        let drawn = drawn_tiles(&model, &wider, now);
+        assert_eq!(drawn.len(), original.len());
+        for (index, (place, opacity)) in original {
+            assert_eq!(drawn[&index], (Place { left: left + place.left, ..place }, opacity));
+        }
+
+        clock.set_reduce_motion(true);
+        let reduced = model.prepare(now, 475.0, HEIGHT, 0.0, &clock);
+        assert!(model.reflow.done(now));
+        assert_eq!(drawn_tiles(&model, &reduced, now).len(), reduced.ranges.0.len());
     }
 
     #[test]
@@ -4818,7 +4957,7 @@ mod tests {
         tiles[1].collage = vec![AlbumKey(101)];
         let mut model = Model::new(tiles);
         model.open_group(AlbumKey(0), group(1000..1010), &clock, Time(0.0));
-        let frame = model.prepare_layout(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        let frame = model.prepare_layout(Time(1.0), WIDTH, HEIGHT, 0.0, 0.0, &clock);
         model.set_cover(AlbumKey(0), image(), None);
         model.set_cover(AlbumKey(1), image(), Some(Time(1.0)));
         model.report_range(&frame, Time(1.0));
@@ -5242,6 +5381,25 @@ mod tests {
         assert!(model.trim_covers(&nearby[..16], Some(playing)));
         assert_eq!(model.covers.len(), 17);
         assert!(nearby[..16].iter().chain([&playing]).all(|key| model.covers.contains_key(key)));
+    }
+
+    #[test]
+    fn a_reflow_keeps_the_old_cover_until_it_leaves_the_viewport() {
+        let (mut model, clock) = grid();
+        for key in 0..50 {
+            model.set_cover(AlbumKey(key), image(), None);
+        }
+        let now = Time(1.0);
+        let frame = model.prepare(now, WIDTH, 530.0, 475.0, &clock);
+        let nearby = requested_covers(&mut model);
+        assert!(drawn_tiles(&model, &frame, now).contains_key(&14));
+        assert!(!nearby.contains(&AlbumKey(14)));
+        assert!(!model.trim_covers(&nearby, None));
+        assert!(model.covers.contains_key(&AlbumKey(14)));
+        model.prepare(Time(2.0), WIDTH, 530.0, 475.0, &clock);
+        assert_eq!(requested_covers(&mut model), nearby);
+        assert!(model.trim_covers(&nearby, None));
+        assert!(!model.covers.contains_key(&AlbumKey(14)));
     }
 
     #[test]

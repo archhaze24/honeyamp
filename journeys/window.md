@@ -50,18 +50,18 @@ Panels, focus, shortcuts, window size and background playback.
 
 `,h · ,l`
 
-**Start** Wide window.
+**Start** The grid has focus with both panels beside it.
 
-**Event** The user toggles a side panel in a wide window.
+**Event** The user presses comma then h for the left panel or comma then l for the queue.
 
-**Response** The panel slides and the grid changes width.
+**Response** The panel slides and the covers move between rows. Covers stay visible until they leave the grid.
 
-**Check** Toggling again reverses the motion and keeps the selected tab.
+**Check** Toggle the panel again as it moves. The covers reverse from their current positions. The next arrow key moves the grid selection.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [toggle-panel](commands.md#toggle-panel) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2814) · [toggle-panel](commands.md#toggle-panel) · [Library](library.md) · [Route 09](routes.md#route-09)
 
-- GIF · [The left panel hides and reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-panel.gif)
-- GIF · [The queue hides and reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-right.gif)
+- GIF · [The left panel closes, opens and reverses direction during a quick toggle](https://raw.githubusercontent.com/archhaze24/honeyamp-media/1bfa92734a6ef184649c1a79e2691ad7a62a8dae/clips/window-panel.gif)
+- GIF · [The queue closes, opens and reverses direction as the grid changes width](https://raw.githubusercontent.com/archhaze24/honeyamp-media/1bfa92734a6ef184649c1a79e2691ad7a62a8dae/clips/window-right.gif)
 
 ### W04
 
