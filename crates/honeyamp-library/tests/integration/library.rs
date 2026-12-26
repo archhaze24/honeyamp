@@ -1158,6 +1158,31 @@ fn a_partial_rescan_without_a_database_does_not_lose_the_rest() {
 }
 
 #[test]
+fn settling_a_fresh_file_does_not_report_a_library_change() {
+    let fixture = Fixture::new();
+    let path = fixture.root.join("Fresh.wav");
+    common::write_wav(&path, 44_100);
+    let mut store = fixture.store();
+
+    // Narrow the settle window for the second scan without touching the file.
+    let wide = ScanOptions { settle_window: Duration::from_secs(3600), ..options() };
+    let imported = store.rescan(&wide, &|_| {});
+    assert!(imported.library.tracks[0].unsettled);
+    let settled = rescan(&mut store);
+    assert_eq!(settled.stats.files_read, 1);
+    assert!(!settled.library.tracks[0].unsettled);
+    assert!(settled.changes.is_empty(), "{:?}", settled.changes);
+    drop(store);
+
+    let mut store = fixture.store();
+    assert!(rescan(&mut store).stats.unchanged);
+    common::write_wav(&path, 48_000);
+    let edited = store.rescan_dirs(std::slice::from_ref(&fixture.root), &wide, &|_| {});
+    assert_eq!(edited.changes.tracks_changed, [(TrackId(0), TrackId(0))]);
+    assert_eq!(edited.changes.albums_changed, [(AlbumId(0), AlbumId(0))]);
+}
+
+#[test]
 fn files_written_just_now_are_read_again_later() {
     require_tools!("opusenc");
     let fixture = Fixture::new();

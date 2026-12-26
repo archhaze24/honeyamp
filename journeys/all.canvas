@@ -529,7 +529,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Rescan the library\n\n`,R`\n\nThe user waits about two seconds after files change or types `,R`.\n\n**Response** The player refreshes the grid in the background. It retains previous data for inaccessible folders.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
+      "text": "### Rescan the library\n\n`,R`\n\nThe user waits for an automatic scan or presses comma, then Shift+R to scan now.\n\n**Response** The grid updates in the background. The player keeps previous data for folders it cannot reach.\n\n[[files#D03|D03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [[routes#Route 01|↗01]] · [[routes#Route 16|↗16]]"
     },
     {
       "id": "D04",

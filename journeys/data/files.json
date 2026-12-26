@@ -66,10 +66,10 @@
       "box": [-640, 540, 452, 358],
       "color": "5",
       "title": "Rescan the library",
-      "trigger": "The user waits about two seconds after files change or types `,R`.",
-      "state": "Music files changed on disk.",
-      "response": "The player refreshes the grid in the background. It retains previous data for inaccessible folders.",
-      "check": "The scan skips files it cannot read and preserves data for unavailable folders.",
+      "trigger": "The user waits for an automatic scan or presses comma, then Shift+R to scan now.",
+      "state": "The grid already shows the new album without a cover.",
+      "response": "The grid updates in the background. The player keeps previous data for folders it cannot reach.",
+      "check": "When the scan finishes, a message at the bottom says \"no changes\". Add `cover.jpg` to the album folder. The next scan reports \"1 album changed\".",
       "keys": ",R",
       "commands": [
         "rescan-library"

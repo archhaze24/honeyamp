@@ -111,6 +111,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- [Rescanning](docs/library.md#scanning) right after an import no longer reports changes to albums you haven't edited.
 - Opening a side panel no longer makes a row of album covers disappear and reappear as the grid changes width.
 - In a narrow window, closing full-screen lyrics over the queue lets you play the highlighted track with Enter right away.
 - An artist filter now finds guest appearances and keeps names with spaces and quotes intact. A library rescan keeps the latest filter.

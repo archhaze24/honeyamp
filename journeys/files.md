@@ -44,13 +44,13 @@ Library scans, tags, archives, caches and listening history.
 
 `,R`
 
-**Start** Music files changed on disk.
+**Start** The grid already shows the new album without a cover.
 
-**Event** The user waits about two seconds after files change or types `,R`.
+**Event** The user waits for an automatic scan or presses comma, then Shift+R to scan now.
 
-**Response** The player refreshes the grid in the background. It retains previous data for inaccessible folders.
+**Response** The grid updates in the background. The player keeps previous data for folders it cannot reach.
 
-**Check** The scan skips files it cannot read and preserves data for unavailable folders.
+**Check** When the scan finishes, a message at the bottom says "no changes". Add `cover.jpg` to the album folder. The next scan reports "1 album changed".
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#scanning) · [rescan-library](commands.md#rescan-library) · [Route 01](routes.md#route-01) · [Route 16](routes.md#route-16)
 

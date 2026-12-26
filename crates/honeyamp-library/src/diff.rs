@@ -153,6 +153,7 @@ fn genre_names<'a>(
 }
 
 /// Whether two tracks at the same path are the same in everything a user could notice.
+/// The scanner uses `unsettled` only to decide when to read the file again.
 fn same_track(old_library: &Library, old: &Track, new_library: &Library, new: &Track) -> bool {
     old.key == new.key
         && old.title == new.title
@@ -167,8 +168,8 @@ fn same_track(old_library: &Library, old: &Track, new_library: &Library, new: &T
         && old.loudness == new.loudness
         && old.stamp == new.stamp
         && old.lyrics == new.lyrics
+        && old.embedded_lyrics == new.embedded_lyrics
         && old.picture == new.picture
-        && old.unsettled == new.unsettled
         && artist_keys(old_library, &old.artists).eq(artist_keys(new_library, &new.artists))
         && genre_names(old_library, &old.genres).eq(genre_names(new_library, &new.genres))
 }
@@ -266,4 +267,21 @@ pub(crate) fn diff(old: &Library, new: &Library) -> Changes {
     changes.albums_removed = old_albums.into_values().map(AlbumId).collect();
     changes.albums_removed.sort();
     changes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assemble::tests::{build, record};
+    use crate::model::EmbeddedLyrics;
+
+    #[test]
+    fn embedded_lyrics_can_change_without_a_new_file_stamp() {
+        let old = build(vec![record("Artist/Album", "Song.opus", |_| {})]);
+        let mut new = old.clone();
+        new.tracks[0].embedded_lyrics = EmbeddedLyrics::Synced;
+        let changes = diff(&old, &new);
+        assert_eq!(changes.tracks_changed, [(TrackId(0), TrackId(0))]);
+        assert_eq!(changes.albums_changed, [(AlbumId(0), AlbumId(0))]);
+    }
 }
