@@ -802,7 +802,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Response** The switch slides 14 px over 180 ms. The player saves the value for this package.
 
-**Check** Saving may temporarily block further edits. The r key restores the default.
+**Check** In the Counter example, turning off Watch the library at startup stops the monitor. Turn it back on, close Settings and type :plugin example.counter in the player. Look for one Stop Watch the library command. Press r on the switch to reset it.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L334)
 
@@ -1004,7 +1004,7 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Check** If the package changed after the menu opened, the user repeats the selection.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L449) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L475) · [context-menu](commands.md#context-menu) · [plugin](commands.md#plugin) · [Library](library.md)
 
 ### P59
 
@@ -1028,15 +1028,15 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 `Enter`
 
-**Start** Action list.
+**Start** Command palette or music service.
 
 **Event** The user selects a background task in the palette or plays a selection through a source's external player.
 
-**Response** The command label changes. An indicator appears if the plugin reports progress.
+**Response** The command name starts with Stop while the task runs. An indicator appears if the plugin reports progress.
 
-**Check** Targeted actions require a compatible selection. Local playback pauses before the device gets control. Check system artwork, queue numbers and device controls. Stop restores the paused local queue.
+**Check** Updating a plugin stops its tasks. If Counter's library monitor was running, it restarts when both the plugin and automatic startup stay on. A manual stop still holds. For device playback, Stop restores the paused local queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L508) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L534) · [plugin](commands.md#plugin)
 
 ### P61
 
@@ -1044,13 +1044,13 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Start** Plugin task.
 
-**Event** The user clicks the active task indicator.
+**Event** Click the task indicator or choose Stop for that task in the command palette.
 
-**Response** The player requests cancellation. The indicator disappears when the task ends.
+**Response** The indicator disappears. When the task ends, its command loses the Stop label.
 
-**Check** Calling the action after completion starts a new task.
+**Check** Stop Counter's monitor. In Settings, open a newer package, choose Update and check the version. Leave Counter and automatic startup on. The monitor stays stopped until you run it, toggle automatic startup or reopen honeyamp.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L508) · [plugin](commands.md#plugin)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L534) · [plugin](commands.md#plugin)
 
 ### P62
 

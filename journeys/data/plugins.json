@@ -755,7 +755,7 @@
       "trigger": "The user presses Enter on a plugin switch.",
       "state": "Plugin settings.",
       "response": "The switch slides 14 px over 180 ms. The player saves the value for this package.",
-      "check": "Saving may temporarily block further edits. The r key restores the default.",
+      "check": "In the Counter example, turning off Watch the library at startup stops the monitor. Turn it back on, close Settings and type :plugin example.counter in the player. Look for one Stop Watch the library command. Press r on the switch to reset it.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L334"
@@ -937,7 +937,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L449",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L475",
       "see": [
         "library"
       ]
@@ -967,30 +967,30 @@
       "color": "6",
       "title": "Start a background task",
       "trigger": "The user selects a background task in the palette or plays a selection through a source's external player.",
-      "state": "Action list.",
-      "response": "The command label changes. An indicator appears if the plugin reports progress.",
-      "check": "Targeted actions require a compatible selection. Local playback pauses before the device gets control. Check system artwork, queue numbers and device controls. Stop restores the paused local queue.",
+      "state": "Command palette or music service.",
+      "response": "The command name starts with Stop while the task runs. An indicator appears if the plugin reports progress.",
+      "check": "Updating a plugin stops its tasks. If Counter's library monitor was running, it restarts when both the plugin and automatic startup stay on. A manual stop still holds. For device playback, Stop restores the paused local queue.",
       "keys": "Enter",
       "commands": [
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L508"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L534"
     },
     {
       "id": "P61",
       "box": [0, 7020, 452, 358],
       "color": "2",
       "title": "Stop a task",
-      "trigger": "The user clicks the active task indicator.",
+      "trigger": "Click the task indicator or choose Stop for that task in the command palette.",
       "state": "Plugin task.",
-      "response": "The player requests cancellation. The indicator disappears when the task ends.",
-      "check": "Calling the action after completion starts a new task.",
+      "response": "The indicator disappears. When the task ends, its command loses the Stop label.",
+      "check": "Stop Counter's monitor. In Settings, open a newer package, choose Update and check the version. Leave Counter and automatic startup on. The monitor stays stopped until you run it, toggle automatic startup or reopen honeyamp.",
       "commands": [
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L508"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L534"
     },
     {
       "id": "P62",

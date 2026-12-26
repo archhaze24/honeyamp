@@ -17,7 +17,7 @@ use honeyamp_ui::task_chip::TaskChip;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     rc::Rc,
     sync::{
         Arc,
@@ -43,7 +43,7 @@ struct Spec {
     mode: ActionMode,
     label: String,
     library: bool,
-    targets: std::collections::BTreeSet<ActionTarget>,
+    targets: BTreeSet<ActionTarget>,
 }
 
 struct Running {
@@ -61,7 +61,9 @@ pub(super) struct Actions {
     serial: u64,
     specs: BTreeMap<Key, Spec>,
     running: BTreeMap<Key, Running>,
+    manually_stopped: BTreeSet<Key>,
     focused: Arc<AtomicBool>,
+    shutting_down: bool,
 }
 
 impl Actions {
@@ -69,6 +71,9 @@ impl Actions {
         self.running.len()
     }
     pub(super) fn sync(&mut self, list: &[Installed]) -> Vec<Key> {
+        if self.shutting_down {
+            return Vec::new();
+        }
         let old = std::mem::take(&mut self.specs);
         for entry in list.iter().filter(|e| e.enabled) {
             for (name, action) in &entry.manifest.actions {
@@ -111,6 +116,7 @@ impl Actions {
                 }
             }
         }
+        self.manually_stopped.retain(|key| self.specs.get(key).is_some_and(|s| s.auto));
         for (key, run) in &self.running {
             if self
                 .specs
@@ -125,10 +131,30 @@ impl Actions {
             .filter(|(key, s)| {
                 s.auto
                     && !self.running.contains_key(*key)
+                    && !self.manually_stopped.contains(*key)
                     && old.get(*key).is_none_or(|o| !o.auto || o.digest != s.digest)
             })
             .map(|(k, _)| k.clone())
             .collect()
+    }
+
+    fn should_restart(&self, key: &Key, run: &Running) -> bool {
+        // A replacement or a quick off/on can leave a cancelled worker in the slot.
+        // A normal exit or a crash must never trigger another start.
+        run.stop.cancelled()
+            && !self.shutting_down
+            && !self.running.contains_key(key)
+            && !self.manually_stopped.contains(key)
+            && self.specs.get(key).is_some_and(|s| s.auto)
+    }
+
+    fn cancel(&mut self, chip: u64) {
+        if let Some((key, run)) = self.running.iter().find(|(_, run)| run.chip == chip) {
+            if self.specs.get(key).is_some_and(|s| s.auto) {
+                self.manually_stopped.insert(key.clone());
+            }
+            run.stop.cancel();
+        }
     }
 
     pub(super) fn label_running(&self, actions: &mut [(String, String, String)]) {
@@ -148,6 +174,7 @@ pub(crate) fn plugin_focus(active: bool, cx: &mut App) {
 pub(crate) fn stop_plugins(cx: &mut App) {
     let external = super::external::shutdown(cx);
     let actions = &mut cx.default_global::<Directory>().background;
+    actions.shutting_down = true;
     for run in actions.running.values() {
         if Some(run.chip) == external {
             continue;
@@ -227,7 +254,6 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
     } else {
         fraction.map(|f| format!("{}%", (f * 100.) as u32)).unwrap_or_else(|| progress.done.to_string())
     };
-    let stop = run.stop.clone();
     let chip = run.chip;
     let label = spec.label.as_str();
     let message = progress.message.as_deref().unwrap_or(label);
@@ -239,7 +265,7 @@ pub(crate) fn background_chip(cx: &App) -> Option<TaskChip> {
         tooltip: honeyamp_i18n::format("card-stop", &[("progress", message.to_owned().into())]).into(),
         on_click: Some(Rc::new(move |_, cx| {
             if !super::external::stop(chip, cx) {
-                stop.cancel();
+                cx.default_global::<Directory>().background.cancel(chip);
             }
         })),
     })
@@ -510,9 +536,9 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
     let directory = cx.default_global::<Directory>();
     let actions = &mut directory.background;
     if let Some(run) = actions.running.get(&key) {
-        let (chip, stop) = (run.chip, run.stop.clone());
+        let chip = run.chip;
         if !super::external::stop(chip, cx) {
-            stop.cancel();
+            cx.default_global::<Directory>().background.cancel(chip);
         }
         return Ok(());
     }
@@ -575,8 +601,9 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             let _ = done.try_send(worker.run(&job, &spec, selection, &tx));
         })
         .map_err(|e| e.to_string())?;
-    cx.default_global::<Directory>()
-        .background
+    let actions = &mut cx.default_global::<Directory>().background;
+    actions.manually_stopped.remove(&key);
+    actions
         .running
         .insert(key.clone(), Running { controls, chip, stop, digest, progress, device: None, worker: handle });
     refresh(cx);
@@ -614,6 +641,12 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             crate::controller::finish(&run.stop, cx);
             crate::panels::finish(chip, cx);
             refresh(cx);
+            if cx.default_global::<Directory>().background.should_restart(&key, &run) {
+                if let Err(error) = toggle(&key.0, &key.1, None, cx) {
+                    app::notify_main_window(format!("{} · {error}", super::plugin_name(&key.0, cx)), cx);
+                }
+                return;
+            }
             if !current {
                 return;
             }
@@ -706,12 +739,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn unrelated_settings_do_not_restart_a_stopped_service() {
+    fn counter() -> Installed {
         let manifest =
             honeyamp_plugins::Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/counter.json"))
                 .unwrap();
-        let mut installed = Installed {
+        Installed {
             manifest,
             settings: Default::default(),
             digest: [1; 32],
@@ -719,7 +751,113 @@ mod tests {
             source: "local".into(),
             rollback: None,
             queue_predecessors: vec![],
-        };
+        }
+    }
+
+    fn watching() -> (Actions, Installed, Key) {
+        let mut installed = counter();
+        installed.settings.insert("watch".into(), json!(true));
+        let mut actions = Actions::default();
+        let key = actions.sync(std::slice::from_ref(&installed)).pop().unwrap();
+        actions.running.insert(
+            key.clone(),
+            Running {
+                controls: Default::default(),
+                chip: 1,
+                stop: Arc::default(),
+                digest: installed.digest,
+                progress: None,
+                device: None,
+                worker: std::thread::spawn(|| {}),
+            },
+        );
+        (actions, installed, key)
+    }
+
+    #[test]
+    fn automatic_service_waits_for_the_previous_build_to_exit() {
+        let (mut actions, mut installed, key) = watching();
+        for digest in [[2; 32], [2; 32], [3; 32]] {
+            installed.digest = digest;
+            assert!(actions.sync(std::slice::from_ref(&installed)).is_empty());
+            let run = &actions.running[&key];
+            assert!(run.stop.cancelled());
+            assert!(!actions.should_restart(&key, run));
+        }
+        let old = actions.running.remove(&key).unwrap();
+        assert!(actions.should_restart(&key, &old));
+        assert_eq!(actions.specs[&key].digest, [3; 32]);
+        assert!(actions.sync(&[installed]).is_empty());
+        let (active, _, _) = watching();
+        assert!(!active.should_restart(&key, &old));
+    }
+
+    #[test]
+    fn turning_startup_back_on_during_cancellation_restarts_the_service() {
+        let (mut actions, mut installed, key) = watching();
+        installed.settings.insert("watch".into(), json!(false));
+        assert!(actions.sync(std::slice::from_ref(&installed)).is_empty());
+        assert!(actions.running[&key].stop.cancelled());
+        installed.settings.insert("watch".into(), json!(true));
+        assert!(actions.sync(&[installed]).is_empty());
+        let old = actions.running.remove(&key).unwrap();
+        assert!(actions.should_restart(&key, &old));
+    }
+
+    #[test]
+    fn pending_restart_respects_manual_stop_shutdown_and_revocation() {
+        for reason in ["stop", "shutdown", "revoke", "disable startup"] {
+            let (mut actions, mut installed, key) = watching();
+            installed.digest = [2; 32];
+            assert!(actions.sync(std::slice::from_ref(&installed)).is_empty());
+            assert!(actions.running[&key].stop.cancelled());
+            match reason {
+                "stop" => actions.cancel(1),
+                "shutdown" => actions.shutting_down = true,
+                "revoke" => installed.enabled = false,
+                _ => {
+                    installed.settings.insert("watch".into(), json!(false));
+                }
+            }
+            assert!(actions.sync(&[installed]).is_empty());
+            let old = actions.running.remove(&key).unwrap();
+            assert!(!actions.should_restart(&key, &old), "{reason}");
+        }
+    }
+
+    #[test]
+    fn update_after_worker_exit_preserves_manual_stop_until_startup_is_toggled() {
+        for manual in [true, false] {
+            let (mut actions, mut installed, key) = watching();
+            if manual {
+                actions.cancel(1);
+            }
+            actions.running.remove(&key);
+            installed.digest = [2; 32];
+            let starts = actions.sync(std::slice::from_ref(&installed));
+            if !manual {
+                assert_eq!(starts, [key]);
+                continue;
+            }
+            assert!(starts.is_empty());
+            installed.settings.insert("watch".into(), json!(false));
+            assert!(actions.sync(std::slice::from_ref(&installed)).is_empty());
+            installed.settings.insert("watch".into(), json!(true));
+            assert_eq!(actions.sync(&[installed]), [key]);
+        }
+    }
+
+    #[test]
+    fn unexpected_exit_does_not_schedule_a_restart() {
+        let (mut actions, installed, key) = watching();
+        let old = actions.running.remove(&key).unwrap();
+        assert!(!actions.should_restart(&key, &old));
+        assert!(actions.sync(&[installed]).is_empty());
+    }
+
+    #[test]
+    fn unrelated_settings_do_not_restart_a_stopped_service() {
+        let mut installed = counter();
         let mut actions = Actions::default();
         assert!(actions.sync(std::slice::from_ref(&installed)).is_empty());
         installed.settings.insert("watch".into(), json!(true));
