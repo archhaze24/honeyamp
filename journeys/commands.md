@@ -60,6 +60,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [D08 · Copy text](files.md#d08) · [F15 · Copy a result](search.md#f15) · [T14 · Copy with the keyboard](lyrics.md#t14)
 
+### crash-logs
+
+[W24 · Local crash reports](window.md#w24)
+
 ### data-saver
 
 [S50 · Data saver](settings.md#s50) · [U46 · Save data](service.md#u46)

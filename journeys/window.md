@@ -405,3 +405,19 @@ Panels, focus, shortcuts, window size and background playback.
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3022) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The Orbit demo service returns to Home when the window reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif)
+
+### W24
+
+**Local crash reports**
+
+`:crash-logs`
+
+**Start** Reopen the player after an unexpected exit.
+
+**Event** Run `:crash-logs`.
+
+**Response** The file manager opens the reports folder. It can be empty.
+
+**Check** If there is a report, check the UTC time and version. Reports omit error text and library paths.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L120) · [crash-logs](commands.md#crash-logs)

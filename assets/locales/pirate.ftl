@@ -101,6 +101,7 @@ command-minimize = Reef mainsail
 command-hide = Hide honeyamp from customs (macOS)
 command-toggle-fullscreen = Seize or yield full sail
 command-open-config = Edit ship’s articles
+command-crash-logs = Open the folder of shipwreck reports
 command-reload-config = Reread articles and keys
 command-rescan-library = Recount loot in chests
 command-build-caches = Stock swells and labels. Fish for faces and verses at sea

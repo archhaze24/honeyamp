@@ -101,6 +101,7 @@ command-minimize = 기본 창 최소화
 command-hide = macOS에서 honeyamp 숨기기
 command-toggle-fullscreen = 전체 화면 시작 또는 종료
 command-open-config = 시스템 편집기로 설정 파일 열기
+command-crash-logs = 로컬 충돌 보고서 폴더 열기
 command-reload-config = 설정 파일에서 설정 및 단축키 다시 불러오기
 command-rescan-library = 음악 폴더를 스캔하여 추가, 변경 또는 삭제된 파일 확인
 command-build-caches = 백그라운드에서 파형과 표지를 준비하고 온라인일 때 아티스트 사진 및 가사 가져오기

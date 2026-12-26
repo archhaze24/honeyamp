@@ -101,6 +101,7 @@ command-minimize = Riduci a icona la finestra principale
 command-hide = Nascondi honeyamp su macOS
 command-toggle-fullscreen = Attiva o disattiva la modalità a tutto schermo
 command-open-config = Apri il file di configurazione nell’editor di sistema
+command-crash-logs = Apri la cartella dei rapporti di arresto anomalo
 command-reload-config = Ricarica impostazioni e scorciatoie dal file di configurazione
 command-rescan-library = Cerca file nuovi, modificati o rimossi nelle cartelle musicali
 command-build-caches = Prepara forme d’onda e copertine in background e scarica immagini degli artisti e testi quando sei online

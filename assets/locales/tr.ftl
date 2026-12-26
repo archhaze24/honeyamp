@@ -101,6 +101,7 @@ command-minimize = Ana pencereyi simge durumuna küçült
 command-hide = macOS’te honeyamp’i gizle
 command-toggle-fullscreen = Tam ekrana geç veya tam ekrandan çık
 command-open-config = Yapılandırma dosyasını sistem düzenleyicisinde aç
+command-crash-logs = Yerel çökme raporları klasörünü aç
 command-reload-config = Ayarları ve kısayolları yapılandırma dosyasından yeniden yükle
 command-rescan-library = Müzik klasörlerinde yeni, değişen veya kaldırılan dosyaları tara
 command-build-caches = Arka planda dalga biçimlerini ve kapakları hazırla, çevrimiçiyken sanatçı resimlerini ve sözleri indir

@@ -831,6 +831,8 @@ pub enum Command {
     ToggleFullscreen,
     /// Open the config file in the system's editor.
     OpenConfig,
+    /// Open the folder with local crash reports.
+    CrashLogs,
     /// Read the config file again.
     ReloadConfig,
     /// Scan the library folders again for changes.
@@ -975,6 +977,7 @@ impl Command {
             Command::Hide => "hide",
             Command::ToggleFullscreen => "toggle-fullscreen",
             Command::OpenConfig => "open-config",
+            Command::CrashLogs => "crash-logs",
             Command::ReloadConfig => "reload-config",
             Command::Rescan => "rescan-library",
             Command::CacheBuild(_) => "build-caches",

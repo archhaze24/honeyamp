@@ -836,7 +836,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L340) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
+      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L341) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r06-a-7-B19",
@@ -994,7 +994,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L340) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
+      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L341) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r07-b-0-T55",
@@ -1340,7 +1340,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L340) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
+      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L341) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "r09-a-7-B01",

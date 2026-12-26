@@ -9,7 +9,7 @@
     },
     {
       "id": "window-area-2",
-      "box": [-35, -28, 1162, 2034],
+      "box": [-35, -28, 1162, 2574],
       "group": "2   Window and hints"
     },
     {
@@ -455,6 +455,22 @@
       ]
     },
     {
+      "id": "W24",
+      "box": [0, 2160, 452, 358],
+      "color": "4",
+      "title": "Local crash reports",
+      "trigger": "Run `:crash-logs`.",
+      "state": "Reopen the player after an unexpected exit.",
+      "response": "The file manager opens the reports folder. It can be empty.",
+      "check": "If there is a report, check the UTC time and version. Reports omit error text and library paths.",
+      "keys": ":crash-logs",
+      "commands": [
+        "crash-logs"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L120"
+    },
+    {
       "id": "window-motion",
       "box": [878, -713, 520, 270],
       "color": "6",
@@ -791,6 +807,15 @@
       "toSide": "right",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "e-W12-W24",
+      "fromNode": "W12",
+      "toNode": "W24",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": ":crash-logs",
+      "color": "4"
     }
   ]
 }

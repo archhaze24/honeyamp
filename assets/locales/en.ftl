@@ -101,6 +101,7 @@ command-minimize = Minimize the main window
 command-hide = Hide honeyamp on macOS
 command-toggle-fullscreen = Enter or leave full screen
 command-open-config = Open the config file in the system's editor
+command-crash-logs = Open the folder with local crash reports
 command-reload-config = Reload settings and shortcuts from the config file
 command-rescan-library = Scan music folders for new, changed or removed files
 command-build-caches = Prepare waveforms and covers in the background, and fetch artist pictures and lyrics when online

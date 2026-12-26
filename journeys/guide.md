@@ -98,6 +98,10 @@
 
 [F22 · Find albums by duration](search.md#f22) · [U66 · Refresh the collection](service.md#u66)
 
+### [commands / crash reports](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports)
+
+[W24 · Local crash reports](window.md#w24)
+
 ### [commands / the debug overlay](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)
 
 [W12 · Diagnostics](window.md#w12)

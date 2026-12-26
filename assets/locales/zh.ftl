@@ -101,6 +101,7 @@ command-minimize = 最小化主窗口
 command-hide = 在 macOS 上隐藏 honeyamp
 command-toggle-fullscreen = 进入或退出全屏
 command-open-config = 用系统编辑器打开配置文件
+command-crash-logs = 打开本地崩溃报告文件夹
 command-reload-config = 从配置文件重新加载设置和快捷键
 command-rescan-library = 扫描音乐文件夹，查找新增、变更或移除的文件
 command-build-caches = 在后台准备波形和封面，联网时获取艺人图片和歌词

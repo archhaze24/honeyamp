@@ -569,7 +569,7 @@ Motion without a recording · Track change
 
 **Check** The Back hint follows the assigned gamepad button. Help and colon commands can open over lyrics.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L340) · [filter](commands.md#filter) · [goto-playing](commands.md#goto-playing) · [view](commands.md#view) · [Library](library.md) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L341) · [filter](commands.md#filter) · [goto-playing](commands.md#goto-playing) · [view](commands.md#view) · [Library](library.md) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07) · [Route 09](routes.md#route-09)
 
 ### T33
 

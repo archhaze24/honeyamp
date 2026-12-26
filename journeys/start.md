@@ -212,7 +212,7 @@ Installation, setup, permissions and the first track.
 
 **Response** Sample albums play silently in a temporary profile. The demo leaves the existing database and settings untouched.
 
-**Check** Quit the demo. The old version can still open the library without any demo tracks.
+**Check** `:crash-logs` opens a temporary folder. After quitting the demo, reopen the old library. No demo tracks appear.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/paths.rs#L25) · [Library](library.md)
 

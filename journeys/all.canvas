@@ -3348,7 +3348,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L340) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
+      "text": "### Return to the grid\n\n`/ · gp`\n\nThe user presses / or gp or switches tabs.\n\n**Response** The player closes full screen lyrics before navigating.\n\n[[lyrics#T32|T32]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/dispatch.rs#L341) · [[library.canvas|Library]] · [[routes#Route 06|↗06]] · [[routes#Route 07|↗07]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "T26",
@@ -3685,7 +3685,7 @@
       "x": 23031,
       "y": -28,
       "width": 1162,
-      "height": 2034,
+      "height": 2574,
       "label": "2   Window and hints"
     },
     {
@@ -3971,6 +3971,16 @@
       "height": 358,
       "color": "4",
       "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The service tab returns independently of the local grid. While controlling a device, the player shows its current song and lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3022) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
+    },
+    {
+      "id": "W24",
+      "type": "text",
+      "x": 23066,
+      "y": 2160,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Local crash reports\n\n`:crash-logs`\n\nRun `:crash-logs`.\n\n**Response** The file manager opens the reports folder. It can be empty.\n\n[[window#W24|W24]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L120)"
     },
     {
       "id": "window-clip-bar-compact",
@@ -10999,6 +11009,15 @@
       "toSide": "right",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "e-W12-W24",
+      "fromNode": "W12",
+      "toNode": "W24",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": ":crash-logs",
+      "color": "4"
     },
     {
       "id": "settings-enter",

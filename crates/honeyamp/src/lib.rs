@@ -35,6 +35,7 @@ mod build_info;
 pub mod cli;
 mod controller;
 pub mod covers;
+mod crash;
 pub mod demo;
 pub mod dispatch;
 mod file_share;

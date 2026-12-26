@@ -237,9 +237,10 @@ it from there, with Command+Q in the window (Control+Q on Linux and Windows), or
 On every system the config file honours `$XDG_CONFIG_HOME` when it is set. On Linux the data and cache folders
 follow `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`.
 
-The cache can be deleted at any time; honeyamp rebuilds it from the music folders, a piece at a time as it needs it,
-or all at once in the background with `:build-caches` ([The cache](library.md#the-cache)). Your data cannot be
-rebuilt: keep it if you reinstall.
+Save any [crash reports](commands.md#crash-reports) you need before deleting the cache.
+Honeyamp rebuilds the library index, covers and waveforms as it needs them. To rebuild them all
+in the background, run [`:build-caches`](library.md#the-cache). Keep the data folder if you
+reinstall. Scanning the music folders cannot restore your play history or lyric offsets.
 
 Your data is an SQLite database. Do not sync the data folder between computers (with Syncthing, Dropbox, iCloud
 Drive and the like) while honeyamp runs on more than one of them: copies written at the same time can conflict or

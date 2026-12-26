@@ -230,6 +230,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Media key`   [W21 · System media controls](window.md#w21)
 - `⌘/Ctrl+Q`   [W22 · Quit and restore playback](window.md#w22)
 - `honeyamp show`   [W23 · Return from the background](window.md#w23)
+- `:crash-logs`   [W24 · Local crash reports](window.md#w24)
 
 ## Settings
 

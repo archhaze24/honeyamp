@@ -228,7 +228,7 @@
       "trigger": "Quit honeyamp and run the new build with `--demo`.",
       "state": "Terminal. An older library can be present.",
       "response": "Sample albums play silently in a temporary profile. The demo leaves the existing database and settings untouched.",
-      "check": "Quit the demo. The old version can still open the library without any demo tracks.",
+      "check": "`:crash-logs` opens a temporary folder. After quitting the demo, reopen the old library. No demo tracks appear.",
       "keys": "./honeyamp --demo (Linux)",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#command-line",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/paths.rs#L25",

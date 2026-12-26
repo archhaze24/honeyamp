@@ -121,6 +121,7 @@ pub fn route(command: &Command) -> Route {
         | Command::Hide
         | Command::ToggleFullscreen
         | Command::OpenConfig
+        | Command::CrashLogs
         | Command::DataSaver(_)
         // The system keeps it, not the player or the config.
         | Command::LaunchAtLogin(_)
@@ -413,6 +414,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Hide
         | Command::ToggleFullscreen
         | Command::OpenConfig
+        | Command::CrashLogs
         | Command::LikePlaying
         | Command::PlayPause
         | Command::Play
@@ -623,6 +625,9 @@ pub enum DispatchError {
     /// The config file has a problem; the config in use stays.
     #[error("{label} · {0}",label=honeyamp_i18n::tr("error-config"))]
     Config(String),
+    /// The crash reports folder is unavailable.
+    #[error("{0}")]
+    CrashLogs(String),
     /// The login item could not be made or removed.
     #[error("{label} · {0}",label=honeyamp_i18n::tr("error-login"))]
     LoginItem(String),
@@ -854,6 +859,7 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
         Command::Hide => window_actions::hide_app(cx),
         Command::ToggleFullscreen => window_actions::toggle_full_screen(cx),
         Command::OpenConfig => window_actions::open_config(cx),
+        Command::CrashLogs => window_actions::open_crash_logs(cx),
         Command::LaunchAtLogin(switch) => app::set_launch_at_login(switch, cx),
         Command::DataSaver(switch) => {
             use honeyamp_core::config::{Preference, SettingValue, edit_settings};
@@ -1028,6 +1034,7 @@ mod tests {
             Command::SelectionOrder,
             Command::QueueRemove,
             Command::HistorySync,
+            Command::CrashLogs,
             Command::CacheBuild(CacheBuildAction::Ask),
             Command::Focus(Area::Queue),
         ] {
@@ -1054,6 +1061,7 @@ mod tests {
             Command::Hide,
             Command::ToggleFullscreen,
             Command::OpenConfig,
+            Command::CrashLogs,
             Command::LaunchAtLogin(command::Switch::Toggle),
             Command::DataSaver(command::Switch::Toggle),
             Command::CacheBuild(CacheBuildAction::Ask),
@@ -1158,6 +1166,7 @@ mod tests {
             "repeat",
             "zoom in",
             "toggle-panel left",
+            "crash-logs",
             "rescan",
             "output-delay +20",
             "launch-at-login",

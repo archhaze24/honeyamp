@@ -101,6 +101,7 @@ command-minimize = Minimalkan jendela utama
 command-hide = Sembunyikan honeyamp di macOS
 command-toggle-fullscreen = Masuk atau keluar dari layar penuh
 command-open-config = Buka berkas konfigurasi di penyunting sistem
+command-crash-logs = Buka folder laporan kerusakan lokal
 command-reload-config = Muat ulang pengaturan dan pintasan dari berkas konfigurasi
 command-rescan-library = Pindai berkas baru, diubah, atau dihapus dalam folder musik
 command-build-caches = Siapkan bentuk gelombang dan sampul di latar belakang serta unduh foto artis dan lirik saat daring

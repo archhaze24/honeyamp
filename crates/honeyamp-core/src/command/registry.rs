@@ -732,6 +732,7 @@ static COMMANDS: &[CommandSpec] = &[
     spec("open-config", &["config"], App, NO_ARGS, "Open the config file in the system's editor", |_| {
         Ok(Command::OpenConfig)
     }),
+    spec("crash-logs", &[], App, NO_ARGS, "Open the folder with local crash reports", |_| Ok(Command::CrashLogs)),
     spec("reload-config", &["reload"], App, NO_ARGS, "Reload settings and shortcuts from the config file", |_| {
         Ok(Command::ReloadConfig)
     }),

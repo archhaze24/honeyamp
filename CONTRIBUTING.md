@@ -11,7 +11,8 @@ thread. Otherwise, click **New issue** on that page.
 
 - **An idea for the player?** Tell me what you'd like to do and what's getting in your way right now.
 - **A bug?** Tell me your honeyamp version and OS, how to make it happen, what happened, and what you expected
-  to see or hear.
+  to see or hear. If the player closed unexpectedly, you can also share a [local crash report](docs/commands.md#crash-reports).
+  It's fine to file an issue without one.
 
 I'd love to talk through your idea with you in the issue. If you'd like to send a patch, wait for me (`archhaze24`)
 to confirm what to change in that thread before you start.
@@ -19,8 +20,7 @@ to confirm what to change in that thread before you start.
 I built honeyamp for the way I listen to music, so I'm pretty picky about what goes in. If I pass on a feature,
 please don't take it personally. I'm glad you took the time to suggest it.
 
-I'm planning a plugin system, and some ideas might work well as plugins once it's ready. You're also welcome to
-fork honeyamp and make it your own.
+You can also [build a plugin](docs/plugins.md) or fork honeyamp and make it your own.
 
 ## My stance on AI
 

@@ -237,6 +237,7 @@ pub fn start(
             return ExitCode::FAILURE;
         }
     };
+    crate::crash::install();
     if !demo {
         let vault = events.clone();
         honeyamp_core::net::account::install(move |address, operation| {

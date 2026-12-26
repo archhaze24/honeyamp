@@ -116,6 +116,18 @@ pub(crate) fn open_config(cx: &mut App) -> Outcome {
     Ok(Some(honeyamp_i18n::format("platform-config-opened", &[("path", app::config_path_text(cx).to_string().into())])))
 }
 
+/// Open the active profile's crash reports, even before the first panic.
+pub(crate) fn open_crash_logs(cx: &mut App) -> Outcome {
+    let folder = crate::crash::directory().map_err(|error| {
+        DispatchError::CrashLogs(honeyamp_i18n::format(
+            "platform-create-failed",
+            &[("path", crate::crash::FOLDER.into()), ("error", error.to_string().into())],
+        ))
+    })?;
+    cx.open_with_system(&folder);
+    Ok(Some(honeyamp_core::paths::display(&folder)))
+}
+
 /// Whether a window has the keyboard.
 fn is_active(window: AnyWindowHandle, cx: &mut App) -> bool {
     window.update(cx, |_, window, _| window.is_window_active()).unwrap_or(false)

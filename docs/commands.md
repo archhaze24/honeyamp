@@ -187,6 +187,7 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `library-remove <PATH>` | | Remove a folder from the library in the config file and rescan |
 | `history-sync [off]` | | Set up or check [listening history sync](playback.md#sync-listening-history). Use `off` to pause it on this computer |
 | `merge-data <PATH>` | | Merge plays, lyric offsets and display settings from another computer's copy of your data. See [Where honeyamp keeps its files](getting-started.md#where-honeyamp-keeps-its-files) |
+| `crash-logs` | | Open the [crash reports](#crash-reports) folder |
 | `debug [on\|off\|toggle\|trace] [1-120]` | | Show or hide the [debug overlay](#the-debug-overlay); `debug trace 10` records a trace for 10 seconds (5 without a number) |
 | `quit` | `q` | Quit the player |
 
@@ -246,6 +247,24 @@ See [Command line](cli.md).
 
 The progress indicator beside the volume control shows long library scans, cache builds and plugin jobs.
 Hover for details. In narrow windows it disappears with the volume slider.
+
+## Crash reports
+
+Reopen honeyamp, type `:crash-logs` in the main window and press Enter. If the player won't
+open, find `crashes` inside the [cache folder](getting-started.md#where-honeyamp-keeps-its-files).
+A missing folder means there are no reports there. Each `--demo` run uses its own temporary
+`honeyamp-demo-*/cache/crashes` folder. Quitting normally deletes it. A new demo cannot reopen it.
+
+Sort by date modified. Find a `honeyamp-panic-*.txt` file that matches the local time of the failure.
+Open it in a text editor and check the version. The report also lists the time in UTC, the platform
+and, when available, the line of code that failed.
+
+Honeyamp keeps up to ten reports and sends nothing. They omit error messages, library paths and
+sign-in details. [GitHub issues](../CONTRIBUTING.md#start-with-an-issue) are public. Attach a report
+only if it matches the problem and you're comfortable sharing it.
+
+These reports cover one type of internal error called a Rust panic. A background task can fail this
+way while the player stays open. Other failures and forced quits can leave the folder empty.
 
 ## The debug overlay
 
