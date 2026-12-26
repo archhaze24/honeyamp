@@ -65,9 +65,10 @@ fn merge_data_command_imports_into_the_running_player() {
 fn external_session_pauses_the_queue_until_explicit_resume() {
     require_encoders!();
     let fixture = Fixture::new(2000);
-    let mut h = Harness::start(fixture.options(fixture.config()));
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
     h.wait_ready();
     h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 75);
     h.wait("Alpha 1", |h| h.now() == Some("Alpha 1") && h.state.playback == Playback::Playing);
     h.player.send(Request::ExternalSession(Some(42)));
     h.wait("handover", |h| h.state.external_session == Some(42) && h.state.playback == Playback::Paused);
@@ -89,6 +90,7 @@ fn external_session_pauses_the_queue_until_explicit_resume() {
     assert_eq!(h.state.queue, queue);
     let before = h.state.clone();
     h.player.command(Command::Play).expect("resume");
+    audio.advance(&mut h, 25);
     h.wait("same track", |h| h.now() == Some("Alpha 1") && h.state.playback == Playback::Playing);
     assert!(Arc::ptr_eq(&before.queue, &h.state.queue));
     assert!(Arc::ptr_eq(&before.up_next, &h.state.up_next));
@@ -1352,6 +1354,82 @@ fn profile_grants_allow_current_lyrics_only_after_consent() {
     h.player.send(Request::ReloadPermissions);
     h.wait("grants revoked", |h| h.state.setup == Some(SetupStatus::Complete { lyrics: false, pictures: false }));
     assert!(h.state.ui.network);
+}
+
+#[test]
+fn device_lyrics_follow_the_approved_track_even_when_the_queue_is_paused() {
+    require_encoders!();
+    let fixture = Fixture::with_copper_lyrics(3_000, [None, Some("[00:01.00]Local")]);
+    let (mut options, mut audio) = fixture.manual_options(fixture.config());
+    let http = Arc::new(FakeLrclib::default());
+    options.http = Some(http.clone());
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Track(h.track("Charlie 2"))));
+    audio.advance(&mut h, 30);
+    h.wait("embedded lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.is_synced()));
+    h.player.command(Command::LyricsSource(LyricsChoice::Local)).unwrap();
+    h.player.command(Command::LyricsOffset(Change::To(200))).unwrap();
+    h.wait("local timing", |h| h.lyrics.as_ref().is_some_and(|l| l.local_only && l.offset_ms == 200));
+    let local = h.lyrics.clone();
+    let song = |session, id: Option<&str>| Request::ExternalLyrics {
+        session,
+        source: ("music".into(), [1; 32]),
+        id: id.map(str::to_owned),
+        artist: "Tin Foxes".into(),
+        title: "Charlie 1".into(),
+        album: "Copper Lake".into(),
+        duration_ms: 3000,
+    };
+    let grant = |digest: u8| Request::StreamGrants(vec![("music".into(), [digest; 32].into())]);
+    h.player.send(grant(1));
+    h.player.send(Request::ExternalSession(Some(42)));
+    h.player.send(song(42, Some("a")));
+    h.wait("device timed lyrics", |h| {
+        h.device_lyrics.as_ref().and_then(|d| d.lyrics.as_ref()).is_some_and(|l| l.is_synced())
+    });
+    let device = h.device_lyrics.as_ref().unwrap();
+    assert_eq!(device.session, 42);
+    assert_eq!(device.track, TrackKey::from_source("music", "a"));
+    assert_eq!(device.lyrics.as_ref().unwrap().offset_ms, 0);
+
+    h.player.send(song(41, Some("stale")));
+    h.player.command(Command::LyricsOffset(Change::By(500))).unwrap();
+    h.wait("device timing", |h| {
+        h.device_lyrics.as_ref().and_then(|d| d.lyrics.as_ref()).is_some_and(|l| l.offset_ms == 500)
+    });
+    assert_eq!(h.device_lyrics.as_ref().unwrap().track, TrackKey::from_source("music", "a"));
+    h.player.command(Command::LyricsSource(LyricsChoice::Local)).unwrap();
+    h.wait("device lookup off", |h| h.device_lyrics.as_ref().is_some_and(|d| d.local_only && d.lyrics.is_none()));
+    h.player.command(Command::ForceInstrumental).unwrap();
+    h.wait("device instrumental", |h| {
+        h.device_lyrics.as_ref().and_then(|d| d.lyrics.as_ref()).is_some_and(|l| l.instrumental)
+    });
+    h.player.command(Command::ForceInstrumental).unwrap();
+    h.wait("restore device choice", |h| h.device_lyrics.as_ref().is_some_and(|d| d.local_only && d.lyrics.is_none()));
+    h.player.command(Command::LyricsSource(LyricsChoice::Auto)).unwrap();
+    h.wait("restore device timing", |h| {
+        h.device_lyrics.as_ref().and_then(|d| d.lyrics.as_ref()).is_some_and(|l| l.offset_ms == 500)
+    });
+    h.player.send(grant(2));
+    h.sync_playback();
+    let requests = http.asked.lock().unwrap().clone();
+    for request in [song(42, Some("revoked")), grant(1), song(42, None), song(42, Some("  "))] {
+        h.device_lyrics = None;
+        h.player.send(request);
+        h.player.command(Command::LyricsOffset(Change::To(0))).unwrap();
+        h.player.command(Command::LyricsSource(LyricsChoice::Auto)).unwrap();
+        h.player.command(Command::ForceInstrumental).unwrap();
+        h.player.command(Command::LyricsFetch(LyricsFetchScope::Current)).unwrap();
+        h.sync_playback();
+        assert!(h.device_lyrics.is_none());
+        assert_eq!(h.lyrics, local);
+    }
+    assert_eq!(*http.asked.lock().unwrap(), requests);
+    h.player.send(Request::ExternalSession(None));
+    h.wait("paused local lyrics", |h| h.state.external_session.is_none());
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert_eq!(h.lyrics, local);
 }
 
 #[test]

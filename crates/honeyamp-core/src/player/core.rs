@@ -225,9 +225,24 @@ struct Undo {
     restart: bool,
 }
 
+/// The device can stay active with no song. A missing target must never
+/// redirect a command to the paused queue.
+struct DeviceTrack {
+    source: (String, [u8; 32]),
+    key: TrackKey,
+    query: Option<LyricsQuery>,
+    synced: bool,
+}
+
+impl DeviceTrack {
+    fn approved(&self, grants: &HashMap<String, super::StreamGrant>) -> bool {
+        grants.get(&self.source.0).is_some_and(|grant| grant.digest == self.source.1)
+    }
+}
+
 struct Core {
     external_session: Option<u64>,
-    external_lyrics: Option<honeyamp_library::TrackKey>,
+    external_lyrics: Option<DeviceTrack>,
     config: Config,
     config_file: Option<PathBuf>,
     file_preferences: bool,
@@ -1097,10 +1112,7 @@ impl Core {
         let entry = self.queue.entry_id(index)?;
         let queued = self.queue.track(index)?;
         if self.forced_instrumental {
-            let mut lyrics = CurrentLyrics::plain_stream(entry, queued.key.parse().ok()?, "");
-            lyrics.source = super::LyricsSource::Instrumental;
-            lyrics.instrumental = true;
-            return Some(lyrics);
+            return Some(CurrentLyrics::instrumental(entry, queued.key.parse().ok()?));
         }
         if let Some(remote) = &queued.remote {
             if self.lyrics_local_only || !self.stream_enabled(remote) || !self.gate.as_ref()?.lyrics_allowed() {
@@ -1187,6 +1199,20 @@ impl Core {
 
     /// `lyrics-fetch`: asks LRCLIB again for the playing track, whatever the cache holds.
     fn fetch_current_lyrics(&mut self) {
+        if self.external_session.is_some() {
+            let Some(song) = &self.external_lyrics else {
+                self.notice(tr("player-lyrics-device").into());
+                return;
+            };
+            let (local_only, forced) = self.data.lyrics_preference(&song.key.to_string());
+            if forced || local_only {
+                self.notice(tr(if forced { "app-instrumental" } else { "player-lyrics-local" }).into());
+                return;
+            }
+            self.refetch_lyrics(song.key, song.query.clone());
+            self.publish_external_lyrics(false);
+            return;
+        }
         let Some(index) = self.shown_index() else {
             self.notice(tr("player-lyrics-stopped").into());
             return;
@@ -1198,7 +1224,10 @@ impl Core {
         }
         let (key, query) = if let Some(remote) = &queued.remote {
             if self.lyrics_local_only || !self.stream_enabled(remote) {
-                self.notice(tr("player-lyrics-offline").into());
+                self.notice(
+                    tr(if self.lyrics_local_only { "player-lyrics-local" } else { "plugins-stream-unavailable" })
+                        .into(),
+                );
                 return;
             }
             (remote.key(), LyricsQuery::for_stream(remote))
@@ -1210,9 +1239,15 @@ impl Core {
             }
             (track.key, self.lyrics_query(id))
         };
-        let Some(query) = query else { return };
-        let Some(online) = self.online_lyrics.as_mut() else { return };
-        if online.refetch(key, query) {
+        self.refetch_lyrics(key, query);
+    }
+
+    fn refetch_lyrics(&mut self, key: TrackKey, query: Option<LyricsQuery>) {
+        let Some(query) = query else {
+            self.notice(tr("player-lyrics-missing-tags").into());
+            return;
+        };
+        if self.online_lyrics.as_mut().is_some_and(|online| online.refetch(key, query)) {
             self.notice(tr("player-lyrics-fetch").into());
         } else {
             self.notice(tr("player-lyrics-offline").into());
@@ -1241,22 +1276,43 @@ impl Core {
         }
     }
 
-    fn publish_external_lyrics(&mut self, track: honeyamp_library::TrackKey) {
-        let Some(session) = self.external_session else { return };
+    fn publish_external_lyrics(&mut self, lookup: bool) {
+        let (Some(session), Some(song)) = (self.external_session, &mut self.external_lyrics) else { return };
+        let track = song.key;
+        let key = track.to_string();
+        let (local_only, forced) = self.data.lyrics_preference(&key);
         let mut fetching = false;
-        let mut lyrics = None;
-        if self.gate.as_ref().is_some_and(Gate::lyrics_allowed)
+        let lyrics = if forced {
+            Some(CurrentLyrics::instrumental(EntryId(session), track))
+        } else if !local_only
+            && self.gate.as_ref().is_some_and(Gate::lyrics_allowed)
             && let Some(online) = self.online_lyrics.as_mut()
         {
-            fetching = online.is_asking(&track);
-            if let Some(cached) = online.cached(&track) {
-                let offset = self.data.lyric_offset(&track.to_string());
-                lyrics =
-                    CurrentLyrics::online(EntryId(session), track, &cached.found, offset, None, self.ui.lyrics_sync)
-                        .map(Arc::new);
+            if lookup {
+                online.want(track, || song.query.clone(), Urgency::Now);
             }
-        }
-        self.send(Update::ExternalLyrics(track, lyrics, fetching));
+            fetching = online.is_asking(&track);
+            online.cached(&track).and_then(|cached| {
+                CurrentLyrics::online(
+                    EntryId(session),
+                    track,
+                    &cached.found,
+                    self.data.lyric_offset(&key),
+                    None,
+                    self.ui.lyrics_sync,
+                )
+            })
+        } else {
+            None
+        };
+        song.synced = lyrics.as_ref().is_some_and(CurrentLyrics::is_synced);
+        self.send(Update::ExternalLyrics(Arc::new(super::ExternalLyrics {
+            session,
+            track,
+            lyrics: lyrics.map(Arc::new),
+            fetching,
+            local_only: local_only && !forced,
+        })));
     }
 
     /// LRCLIB answered for a track: the lyrics shown change when it is the one playing.
@@ -1265,8 +1321,8 @@ impl Core {
         if let Some(text) = online.done(done) {
             self.notice(text);
         }
-        if self.external_lyrics == Some(done.track) {
-            self.publish_external_lyrics(done.track);
+        if self.external_lyrics.as_ref().is_some_and(|song| song.key == done.track) {
+            self.publish_external_lyrics(false);
         }
         self.state_dirty = true;
         if done.synced.is_some() {
@@ -1299,6 +1355,7 @@ impl Core {
                 // The playing track without lyrics is asked for now.
                 self.publish_lyrics();
             }
+            self.publish_external_lyrics(true);
         }
     }
 
@@ -2206,17 +2263,18 @@ impl Core {
                     self.command(Command::Pause, 1);
                 }
             }
-            Request::ExternalLyrics { track, artist, title, album, duration_ms } => {
-                if self.external_session.is_some() {
-                    self.external_lyrics = Some(track);
-                    if let Some(online) = self.online_lyrics.as_mut() {
-                        online.want(
-                            track,
-                            || LyricsQuery::from_display(&artist, &title, &album, duration_ms),
-                            Urgency::Now,
-                        );
-                    }
-                    self.publish_external_lyrics(track);
+            Request::ExternalLyrics { session, source, id, artist, title, album, duration_ms } => {
+                if self.external_session == Some(session) {
+                    self.external_lyrics = id
+                        .filter(|id| !id.trim().is_empty())
+                        .map(|id| DeviceTrack {
+                            key: TrackKey::from_source(&source.0, &id),
+                            source,
+                            query: LyricsQuery::from_display(&artist, &title, &album, duration_ms),
+                            synced: false,
+                        })
+                        .filter(|song| self.stream_grants.as_ref().is_some_and(|grants| song.approved(grants)));
+                    self.publish_external_lyrics(true);
                 }
             }
             Request::Command(command) => self.command(command, 1),
@@ -2288,6 +2346,9 @@ impl Core {
                 let upgraded = self.queue.upgrade_streams(&next);
                 if let Some(undo) = &mut self.undo {
                     undo.queue.upgrade_streams(&next);
+                }
+                if self.external_lyrics.as_ref().is_some_and(|song| !song.approved(&next)) {
+                    self.external_lyrics = None;
                 }
                 self.stream_grants = Some(next);
                 if upgraded {
@@ -2615,6 +2676,7 @@ impl Core {
                     self.ui.lyrics_sync = mode;
                     self.save_setting(LYRICS_SYNC_SETTING, mode.name().to_string());
                     self.publish_lyrics();
+                    self.publish_external_lyrics(false);
                 }
             }
             Command::Instrumental(mode) => {
@@ -3018,39 +3080,63 @@ impl Core {
         Duration::from_millis(ms.clamp(0, limit) as u64)
     }
 
-    fn force_instrumental(&mut self) {
-        let Some(track) =
-            self.shown_index().and_then(|index| self.queue.track(index)).filter(|_| self.external_session.is_none())
-        else {
-            self.notice(tr("player-lyrics-source-stopped").into());
-            return;
+    fn lyrics_target(&self) -> Option<String> {
+        if self.external_session.is_some() {
+            return self.external_lyrics.as_ref().map(|song| song.key.to_string());
+        }
+        self.shown_index().and_then(|index| self.queue.track(index)).map(|track| track.key.clone())
+    }
+
+    fn lyrics_choice(&mut self) -> Option<(String, bool, bool)> {
+        let Some(key) = self.lyrics_target() else {
+            let message =
+                if self.external_session.is_some() { "player-lyrics-device" } else { "player-lyrics-source-stopped" };
+            self.notice(tr(message).into());
+            return None;
         };
-        let value = match (self.forced_instrumental, self.lyrics_local_only) {
+        let (local_only, forced) = self.data.lyrics_preference(&key);
+        Some((key, local_only, forced))
+    }
+
+    fn lyrics_edited(&mut self, key: &str) {
+        if self.external_session.is_some() {
+            self.publish_external_lyrics(true);
+            // The same song can also be queued from this service.
+            if self.shown_index().and_then(|i| self.queue.track(i)).is_none_or(|track| track.key != key) {
+                return;
+            }
+        }
+        self.publish_lyrics();
+    }
+
+    fn force_instrumental(&mut self) {
+        let Some((track, local_only, forced)) = self.lyrics_choice() else { return };
+        let value = match (forced, local_only) {
             (false, false) => "instrumental",
             (false, true) => "instrumental-local",
             (true, false) => LyricsChoice::Auto.name(),
             (true, true) => LyricsChoice::Local.name(),
         };
-        let key = lyrics_source_setting(&track.key);
+        let key = lyrics_source_setting(&track);
         if let Err(error) = self.data.write(Write::Setting { key, value: value.into() }) {
             self.error(honeyamp_i18n::format("player-lyrics-source-error", &[("error", error.to_string().into())]));
             return;
         }
         if let Some(gate) = &self.gate
-            && let Ok(key) = track.key.parse::<TrackKey>()
+            && let Ok(key) = track.parse::<TrackKey>()
         {
             let mut keys = gate.instrumental.lock().unwrap_or_else(PoisonError::into_inner);
-            if self.forced_instrumental {
+            if forced {
                 keys.remove(&key);
             } else {
                 keys.insert(key);
             }
         }
-        self.publish_lyrics();
+        self.lyrics_edited(&track);
         self.notice(
-            tr(if self.forced_instrumental {
+            tr(if !forced {
                 "app-instrumental"
-            } else if self.lyrics_local_only {
+            } else if local_only {
                 "player-lyrics-local"
             } else {
                 "player-lyrics-auto"
@@ -3060,15 +3146,16 @@ impl Core {
     }
 
     fn lyrics_source(&mut self, choice: LyricsChoice) {
-        if self.forced_instrumental {
+        let Some((target, local_only, forced)) = self.lyrics_choice() else { return };
+        if forced {
             self.notice(tr("app-instrumental").into());
             return;
         }
-        let Some(track) = self.shown_index().and_then(|index| self.queue.track(index)) else {
-            self.notice(tr("player-lyrics-source-stopped").into());
-            return;
-        };
-        if choice == LyricsChoice::Local && track.remote.is_none() {
+        if choice == LyricsChoice::Local
+            && self.external_session.is_none()
+            && let Some(track) = self.shown_index().and_then(|index| self.queue.track(index))
+            && track.remote.is_none()
+        {
             let library = self.catalog.library();
             let local = self.catalog.queued(track).and_then(|(id, _)| {
                 Self::lyrics_store_for(self.lyrics.as_ref(), self.playing_lyrics.as_ref(), library, id)?
@@ -3081,13 +3168,13 @@ impl Core {
                 return;
             }
         }
-        if self.lyrics_local_only != (choice == LyricsChoice::Local) {
-            let key = lyrics_source_setting(&track.key);
+        if local_only != (choice == LyricsChoice::Local) {
+            let key = lyrics_source_setting(&target);
             if let Err(error) = self.data.write(Write::Setting { key, value: choice.name().into() }) {
                 self.error(honeyamp_i18n::format("player-lyrics-source-error", &[("error", error.to_string().into())]));
                 return;
             }
-            self.publish_lyrics();
+            self.lyrics_edited(&target);
         }
         self.notice(match choice {
             LyricsChoice::Local => tr("player-lyrics-local").into(),
@@ -3096,13 +3183,18 @@ impl Core {
     }
 
     fn lyrics_offset(&mut self, change: Change) {
-        let Some(key) = self.synced_track.map(|track| track.to_string()) else { return };
-        if self.shown_index().and_then(|i| self.queue.track(i)).is_none_or(|track| track.key != key) {
+        let Some(key) = self.lyrics_target() else { return };
+        let synced = if self.external_session.is_some() {
+            self.external_lyrics.as_ref().is_some_and(|song| song.synced)
+        } else {
+            self.synced_track.is_some_and(|track| track.to_string() == key)
+        };
+        if !synced {
             return;
         }
         let offset = change.apply(self.data.lyric_offset(&key)).clamp(-MAX_LYRIC_OFFSET_MS, MAX_LYRIC_OFFSET_MS);
-        match self.data.write(Write::LyricOffset { track: key, offset_ms: offset }) {
-            Ok(()) => self.publish_lyrics(),
+        match self.data.write(Write::LyricOffset { track: key.clone(), offset_ms: offset }) {
+            Ok(()) => self.lyrics_edited(&key),
             Err(error) => {
                 self.error(honeyamp_i18n::format("player-lyrics-offset-error", &[("error", error.to_string().into())]))
             }
@@ -3419,6 +3511,7 @@ impl Core {
                 online.network_changed();
             }
             self.publish_lyrics();
+            self.publish_external_lyrics(true);
             self.state_dirty = true;
         }
     }

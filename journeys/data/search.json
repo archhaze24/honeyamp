@@ -68,7 +68,7 @@
         "search-pointer.gif",
         "search-open.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3295"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3289"
     },
     {
       "id": "F03",
@@ -353,7 +353,7 @@
         "search-dismiss.gif",
         "search-command.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3554"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3548"
     },
     {
       "id": "F18",

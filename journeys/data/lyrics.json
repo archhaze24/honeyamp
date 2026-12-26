@@ -152,9 +152,9 @@
       "trigger": "A track starts in Auto with network and LRCLIB access enabled.",
       "state": "New track.",
       "response": "The player checks the current and next local tracks and only the current stream or external track. It skips tracks you marked instrumental.",
-      "check": "The missing lyrics message waits for a pending reply. A service may supply plain text for a stream.",
+      "check": "Wait for the reply before showing No lyrics. A device must report a track ID for lookup.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1095",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1110",
       "see": [
         "settings"
       ]
@@ -164,16 +164,16 @@
       "box": [-3200, 1080, 452, 358],
       "color": "6",
       "title": "Use local lyrics",
-      "trigger": "The user chooses Use local lyrics in the line menu.",
-      "state": "Line menu.",
-      "response": "The LRCLIB label fades, then the gap shrinks. The player remembers the choice for the track.",
-      "check": "A request already sent continues. Turning off network access alone keeps cached lyrics available.",
+      "trigger": "Choose Use local lyrics in the line menu if available, or run :lyrics-source local.",
+      "state": "A local file with lyrics, a stream or a track on another device.",
+      "response": "The LRCLIB label fades and its gap shrinks. Streams and device tracks without local lyrics show no text.",
+      "check": "A request already sent continues. On a local track without lyrics, the player declines the change and keeps automatic lookup.",
       "keys": ":lyrics-source local",
       "commands": [
         "lyrics-source"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3062",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3148",
       "clips": [
         "lyrics-credit-fade.gif",
         "lyricsfile-choice.gif"
@@ -185,15 +185,15 @@
       "color": "4",
       "title": "Choose lyrics automatically",
       "trigger": "The user chooses Use automatic lyrics.",
-      "state": "Local lyrics.",
+      "state": "Online lyrics are off for this track.",
       "response": "Words mode prefers timed Lyricsfile, then timed local lyrics, then online LRC. Lines mode prefers synced local lyrics.",
-      "check": "The cache works offline. Online timed LRC cannot displace a timed .lrc file on disk.",
+      "check": "On a device, online lyrics return for the same track. Local files can use cached lyrics offline. Synced local lyrics take priority over online LRC.",
       "keys": ":lyrics-source auto",
       "commands": [
         "lyrics-source"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3062",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3148",
       "clips": [
         "lyricsfile-choice.gif",
         "lyrics-credit-fade.gif",
@@ -207,14 +207,14 @@
       "title": "Retry a lyrics request",
       "trigger": "The user enters :lyrics-fetch.",
       "state": "Lyrics lookup.",
-      "response": "Auto retries immediately with network access. Local and tracks you marked instrumental send no request.",
-      "check": "After a failed request, automatic lookup skips that song for 15 minutes. Changing network permission resets the wait.",
+      "response": "Auto retries for the playing song, including one on another device. Local mode, instrumental marks and an idle device prevent a request.",
+      "check": "A failed request pauses automatic retries for 15 minutes. Changing network permission resets the wait.",
       "keys": ":lyrics-fetch",
       "commands": [
         "lyrics-fetch"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1189"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1201"
     },
     {
       "id": "T49",
@@ -230,7 +230,7 @@
         "lyrics-fetch"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1223"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1258"
     },
     {
       "id": "T05",
@@ -246,7 +246,7 @@
         "focus-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2032"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2026"
     },
     {
       "id": "T06",
@@ -378,7 +378,7 @@
         "back"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2962",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2956",
       "see": [
         "library"
       ],
@@ -472,7 +472,7 @@
       "trigger": "The user right-clicks a line.",
       "state": "Line under the pointer.",
       "response": "The menu heading shows the words. Timed lines offer seeking and timing adjustment. Esc closes the menu.",
-      "check": "Seeking still targets the chosen line after playback advances. The player cancels if that line disappears or another takes its place.",
+      "check": "The menu closes on a track change. A device track without local lyrics never offers another song's local file.",
       "keys": "Right-click",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mouse.rs#L699",
@@ -504,13 +504,13 @@
       "trigger": "The user presses > to delay lyrics or < to advance them by 0.1 seconds.",
       "state": "Timed lyrics.",
       "response": "The offset appears at the bottom. The player remembers it for this song.",
-      "check": "The user enters :lyrics-offset +0.5 for a larger step. The keys also work in the grid.",
+      "check": "Run :lyrics-offset +0.5. Try > in the grid. Repeat in honeyamp while controlling a device. The paused local song keeps its own timing.",
       "keys": "> · <",
       "commands": [
         "lyrics-offset"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3098",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3185",
       "clips": [
         "focus-lyric-offset.gif"
       ]
@@ -522,14 +522,14 @@
       "title": "Reset a song offset",
       "trigger": "The user presses Backspace in lyrics.",
       "state": "Song timing adjustment.",
-      "response": "The song's custom offset resets to zero. The file's embedded offset still applies.",
-      "check": "Does the custom offset stay at zero when the song reopens? Does the reset also work with a nonzero file offset and on a second song?",
+      "response": "The song's custom offset resets to zero. A local lyrics file can still specify its own timing with [offset:].",
+      "check": "Reset one song, then reopen it. Its offset stays at zero. The offset of a different track in the paused queue stays unchanged.",
       "keys": "Backspace",
       "commands": [
         "lyrics-offset"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3098",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3185",
       "clips": [
         "focus-lyric-offset.gif"
       ]
@@ -548,7 +548,7 @@
         "output-delay"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2972",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3034",
       "see": [
         "settings"
       ]
@@ -582,7 +582,7 @@
         "toggle-lyrics-fullscreen"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2191",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2185",
       "clips": [
         "focus-lyric-full.gif",
         "focus-full-back.gif",
@@ -747,7 +747,7 @@
       "trigger": "The user presses ( or ). Full screen also accepts k and j.",
       "state": "Timed lyrics in the pane or full screen.",
       "response": "The ) key advances. The ( key restarts the line or goes back within its first 1.5 seconds. The fill fades where it stopped. Skipping a break leaves the dots at their last brightness as they shrink.",
-      "check": "Intros and breaks count as lines. The next step lands on the corrected vocal start after an intro or break. Backward seeking stops at the song's start.",
+      "check": "Intros and breaks count as lines. Seek on a device after adjusting timing. The next line starts at the adjusted time. Going back stops at the song's start.",
       "keys": "j · k · ( · )",
       "commands": [
         "seek-line"
@@ -1003,9 +1003,9 @@
       ],
       "state": "Automatic source selection. Lines mode is the default.",
       "response": "Lines mode first tries synced local text, then a line version, then whole lines from word timings. The source and language fade in over 320 ms.",
-      "check": "Switch while paused in both views. The position stays put. Restart and change tracks to check persistence. Local only still wins. Older LRC cache entries remain readable.",
+      "check": "Switch while paused in both views. The position and a device track's timing stay put. Restart to check persistence. Local mode keeps online lyrics off.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L177",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L183",
       "clips": [
         "lyrics-credit-fade.gif",
         "lyricsfile-panel.gif",
@@ -1079,7 +1079,7 @@
       "motion": "Strings appear by default with Instrumental and No lyrics. Switch to Pulse and back during playback in either view. With none, only the label remains and neither animation requests frames. Toggle to restore Pulse. Play a drum hit over a sustained chord. A beat widens and speeds up the waves. Half-height spectrum bars should leave room for a louder passage. Even with full bars the waves take over a second per cycle. Hold a loud chord for six seconds. Brief dips should ease the motion without slowing it to the pace of a quiet passage. Opening on a loud chord should not cause a sudden jump. Check persistence after restart, pause and reduced motion.",
       "check": "Neither normal nor forced fetches may replace a timed cache entry with untimed data. When both arrive together, timed LRC wins over untimed Lyricsfile.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L461",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L467",
       "clips": [
         "lyricsfile-fallback.gif",
         "replay-instrumental.gif"
@@ -1090,7 +1090,7 @@
       "box": [-3840, 540, 452, 358],
       "color": "5",
       "title": "Mark a track as instrumental",
-      "state": "A track plays in honeyamp.",
+      "state": "A song plays locally or on a device that reports its track ID.",
       "trigger": "Press ,i or run :force-instrumental.",
       "response": "Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.",
       "check": "Restart and press ,i again. The previous source returns. Files stay unchanged.",
@@ -1098,7 +1098,7 @@
       "commands": ["force-instrumental"],
       "motion": "The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3021"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3112"
     },
     {
       "id": "lyrics-motion",

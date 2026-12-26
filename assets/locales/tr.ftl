@@ -1289,7 +1289,9 @@ player-cache-estimate-start-error = Önbellek tahmini başlatılamadı. Daha son
 player-lyrics-stopped = Şarkı sözlerini indirmek için bir parça çalın
 player-lyrics-existing = Bu parçanın kendi sözleri var
 player-lyrics-fetch = Bu parçanın sözleri LRCLIB’de aranıyor
-player-lyrics-offline = Ağ kapalı. Şarkı sözleri indirilmiyor
+player-lyrics-offline = Şarkı sözü aramak için ağ erişimini ve LRCLIB'i açın
+player-lyrics-missing-tags = Şarkı sözü aramak için geçerli bir sanatçı ve parça adı gerekir
+player-lyrics-device = Cihaz parça kimliğini göndermedi
 player-lyrics-complete = “{ $title }” albümündeki tüm parçaların sözleri var
 player-lyrics-album = { $count ->
     [one] “{ $title }” albümünden { $text } parçanın sözleri LRCLIB’de aranıyor
@@ -1297,7 +1299,7 @@ player-lyrics-album = { $count ->
     }
 player-lyrics-source-stopped = Şarkı sözlerinin kaynağını seçmek için bir parça çalın
 player-lyrics-no-local = Bu parça için yerel şarkı sözü yok
-player-lyrics-local = Bu parça için yerel şarkı sözleri kullanılıyor
+player-lyrics-local = Bu parça için çevrimiçi şarkı sözleri kapalı
 player-lyrics-auto = Bu parçanın sözleri otomatik seçiliyor
 player-lyrics-source-error = Şarkı sözlerinin kaynağı kaydedilemedi. { $error }
 player-lyrics-offset-error = Şarkı sözlerinin zaman ayarı kaydedilemedi. { $error }

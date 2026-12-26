@@ -17,6 +17,7 @@ pub(super) struct Display {
     source: api::SourceId,
     state: external::Snapshot,
     art: Rc<media::DeviceArt>,
+    lyrics: Option<Arc<honeyamp_core::player::ExternalLyrics>>,
 }
 
 impl Display {
@@ -74,11 +75,6 @@ impl MainWindow {
         self.source.cached_art(source, state)
     }
 
-    pub(crate) fn external_lyrics_key(&self) -> Option<honeyamp_core::library::TrackKey> {
-        let display = self.external_playback.as_ref()?;
-        Some(honeyamp_core::library::TrackKey::from_source(&display.source.0, display.state.id.as_deref()?))
-    }
-
     pub(super) fn sync_external_playback(&mut self, cx: &mut Context<Self>) {
         let Some(state) = external::snapshot(cx) else {
             self.external_playback = None;
@@ -89,17 +85,16 @@ impl MainWindow {
         let Some(art) = media::device_art(cx) else { return };
         let previous = self.external_playback.as_ref();
         let new_art = previous.is_none_or(|p| !Rc::ptr_eq(&p.art, &art));
-        if !new_art && previous.is_some_and(|p| p.state == *state) {
+        let lyrics = external::lyrics(cx);
+        let new_lyrics = match (previous.and_then(|p| p.lyrics.as_ref()), lyrics) {
+            (Some(old), Some(new)) => !Arc::ptr_eq(old, new),
+            (None, None) => false,
+            _ => true,
+        };
+        if !new_art && !new_lyrics && previous.is_some_and(|p| p.state == *state) {
             return;
         }
-        let song_changed = previous.is_none_or(|p| {
-            p.source != *source
-                || p.state.id != state.id
-                || p.state.title != state.title
-                || p.state.artist != state.artist
-                || p.state.album != state.album
-                || p.state.duration_ms != state.duration_ms
-        });
+        let song_changed = previous.is_none_or(|p| p.source != *source || !p.state.same_song(state));
         let new_track = new_art || song_changed;
         let queue_changed = new_track
             || previous.is_none_or(|p| {
@@ -109,38 +104,43 @@ impl MainWindow {
                     || p.state.year != state.year
             });
         let playing_changed = new_track || previous.is_none_or(|p| p.state.playing != state.playing);
-        let (source, state) = (source.clone(), state.clone());
-        if previous.is_none_or(|p| {
-            p.state.volume != state.volume || p.state.shuffle != state.shuffle || p.state.repeat != state.repeat
-        }) {
+        let (source, state, lyrics) = (source.clone(), state.clone(), lyrics.cloned());
+        if song_changed
+            || new_lyrics
+            || previous.is_none_or(|p| {
+                p.state.volume != state.volume || p.state.shuffle != state.shuffle || p.state.repeat != state.repeat
+            })
+        {
             self.set_device_controls(&state, cx);
         }
         let cover = art.cover.clone();
-        let display = self.external_playback.insert(Display { source: source.clone(), state: state.clone(), art });
+        let display = self.external_playback.insert(Display {
+            source: source.clone(),
+            state: state.clone(),
+            art,
+            lyrics: lyrics.clone(),
+        });
         let position = state.position_ms as f32 / 1000.;
         if new_track {
             let now = display.track();
             self.set_transport(TransportAvailability { play: true, previous: true, next: true }, cx);
             self.show_queue_track(Some(now), song_changed, cx);
-            if song_changed {
-                self.set_lyrics_fetching(false, cx);
-                self.set_lyrics_credit(None, cx);
-                self.set_lyrics(Vec::new(), position, false, false, cx);
-                if let Some(track) = self.external_lyrics_key()
-                    && api::approved_source(&source, cx)
-                {
-                    crate::player::with(cx, |player, _| {
-                        player.source_request(honeyamp_core::player::Request::ExternalLyrics {
-                            track,
-                            artist: state.artist.clone(),
-                            title: state.title.clone(),
-                            album: state.album.clone(),
-                            duration_ms: state.duration_ms.unwrap_or_default(),
-                        })
-                    });
-                }
-            }
             self.player_bar.update(cx, |bar, cx| bar.set_like(None, cx));
+        }
+        if song_changed || new_lyrics {
+            let text = lyrics.as_ref().and_then(|song| song.lyrics.as_deref());
+            self.set_lyrics_fetching(
+                lyrics.as_ref().map_or(state.id.is_some() && api::approved_source(&source, cx), |s| s.fetching),
+                cx,
+            );
+            self.set_lyrics_credit(backend::lyrics_credit(text), cx);
+            self.set_lyrics(
+                text.map(backend::lyrics).unwrap_or_default(),
+                position,
+                text.is_some_and(|l| !l.is_synced()),
+                text.is_some_and(|l| l.instrumental),
+                cx,
+            );
         }
         if queue_changed {
             self.set_external_queue(&state, &source, cover, cx);

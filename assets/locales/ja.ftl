@@ -1273,14 +1273,16 @@ player-cache-estimate-start-error = キャッシュの見積もりを開始で�
 player-lyrics-stopped = 歌詞を取得するには曲を再生してください
 player-lyrics-existing = この曲にはすでに歌詞があります
 player-lyrics-fetch = LRCLIB でこの曲の歌詞を検索中
-player-lyrics-offline = ネットワークがオフのため歌詞を取得できません
+player-lyrics-offline = 歌詞を検索するにはネットワークアクセスとLRCLIBを有効にしてください
+player-lyrics-missing-tags = 歌詞の検索には有効なアーティスト名と曲名が必要です
+player-lyrics-device = デバイスから曲のIDが届いていません
 player-lyrics-complete = 「{ $title }」の全曲にすでに歌詞があります
 player-lyrics-album = { $count ->
    *[other] LRCLIB で「{ $title }」の { $text } 曲分の歌詞を検索中
     }
 player-lyrics-source-stopped = 歌詞の取得元を選ぶには曲を再生してください
 player-lyrics-no-local = この曲にはローカル歌詞がありません
-player-lyrics-local = この曲にはローカル歌詞を使用します
+player-lyrics-local = この曲の歌詞はオンラインで検索しません
 player-lyrics-auto = この曲の歌詞を自動で選択します
 player-lyrics-source-error = 歌詞の取得元を保存できませんでした。{ $error }
 player-lyrics-offset-error = 歌詞の表示タイミングを保存できませんでした。{ $error }

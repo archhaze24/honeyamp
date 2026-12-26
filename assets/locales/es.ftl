@@ -1295,7 +1295,9 @@ player-cache-estimate-start-error = No se pudo iniciar la estimación de cachés
 player-lyrics-stopped = Reproduce una pista para descargar su letra
 player-lyrics-existing = Esta pista ya tiene su propia letra
 player-lyrics-fetch = Buscando la letra de esta pista en LRCLIB
-player-lyrics-offline = Red desactivada. No se descargan letras
+player-lyrics-offline = Activa el acceso a la red y LRCLIB para buscar letras
+player-lyrics-missing-tags = Se necesitan un artista y un título válidos para buscar la letra
+player-lyrics-device = El dispositivo no envió el ID de la pista
 player-lyrics-complete = Todas las pistas de «{ $title }» ya tienen letra
 player-lyrics-album = { $count ->
     [one] Buscando en LRCLIB la letra de { $text } pista de «{ $title }»
@@ -1303,7 +1305,7 @@ player-lyrics-album = { $count ->
     }
 player-lyrics-source-stopped = Reproduce una pista para elegir la fuente de la letra
 player-lyrics-no-local = No hay letra local para esta pista
-player-lyrics-local = Se usa la letra local para esta pista
+player-lyrics-local = Letras en línea desactivadas para esta pista
 player-lyrics-auto = La letra de esta pista se elige automáticamente
 player-lyrics-source-error = No se pudo guardar la fuente de la letra. { $error }
 player-lyrics-offset-error = No se pudo guardar el desfase de la letra. { $error }

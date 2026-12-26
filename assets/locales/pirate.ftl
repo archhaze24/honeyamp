@@ -1292,7 +1292,9 @@ player-cache-estimate-start-error = Can’t size stores. Retry later · { $error
 player-lyrics-stopped = Play a shanty first
 player-lyrics-existing = Own verses aboard
 player-lyrics-fetch = Hailing LRCLIB for verses
-player-lyrics-offline = Ashore · no verse hunt
+player-lyrics-offline = Set sail with network access and LRCLIB to find verses
+player-lyrics-missing-tags = Name the singer and tune to hunt for verses
+player-lyrics-device = The device sent no tune ID
 player-lyrics-complete = { $title } · all verses aboard
 player-lyrics-album = { $count ->
     [one] Hailing LRCLIB · { $title } · { $text } shanty
@@ -1300,7 +1302,7 @@ player-lyrics-album = { $count ->
     }
 player-lyrics-source-stopped = Play a shanty first
 player-lyrics-no-local = No verses aboard
-player-lyrics-local = Ship’s verses
+player-lyrics-local = No hunt for verses at sea for this tune
 player-lyrics-auto = Auto verses
 player-lyrics-source-error = Verse source unsaved · { $error }
 player-lyrics-offset-error = Verse shift unsaved · { $error }

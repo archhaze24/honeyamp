@@ -1856,24 +1856,18 @@ impl MainWindow {
         if let Some(volume) = state.volume {
             self.set_volume(f32::from(volume) / 100., volume == 0, cx);
         }
-        if let Some(watched) = self.feedback.watched() {
-            self.set_watched(watched.clone(), cx);
+        if let Some(mut watched) = self.feedback.watched().cloned() {
+            crate::api::external::watch(&mut watched, cx);
+            crate::palette::publish_state(watched.clone(), cx);
+            self.set_watched(watched, cx);
         }
     }
 
     /// Takes the state the toasts speak of, as the player published it: the toast of
     /// a key it answers shows.
-    pub(crate) fn set_watched(&mut self, mut watched: Watched, cx: &mut Context<Self>) {
+    pub(crate) fn set_watched(&mut self, watched: Watched, cx: &mut Context<Self>) {
         use honeyamp_core::queue::{Repeat, Shuffle};
         use honeyamp_ui::player_bar::{RepeatMode, ShuffleMode};
-        if let Some(state) = crate::api::external::snapshot(cx) {
-            watched.shuffle = if state.shuffle == Some(true) { Shuffle::Tracks } else { Shuffle::Off };
-            watched.repeat = state.repeat.unwrap_or_default();
-            watched.volume = state.volume.unwrap_or_default();
-            watched.muted = state.volume == Some(0);
-            watched.paused_at_zero_volume = false;
-            crate::palette::publish_state(watched.clone(), cx);
-        }
         let shuffle = match watched.shuffle {
             Shuffle::Off => ShuffleMode::Off,
             Shuffle::Tracks => ShuffleMode::Tracks,

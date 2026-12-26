@@ -1295,7 +1295,9 @@ player-cache-estimate-start-error = Impossibile avviare la stima delle cache. Ri
 player-lyrics-stopped = Riproduci un brano per scaricarne il testo
 player-lyrics-existing = Questo brano ha già un testo proprio
 player-lyrics-fetch = Ricerca del testo di questo brano su LRCLIB
-player-lyrics-offline = Rete disattivata. I testi non vengono scaricati
+player-lyrics-offline = Attiva la rete e LRCLIB per cercare testi
+player-lyrics-missing-tags = Per cercare il testo servono un artista e un titolo validi
+player-lyrics-device = Il dispositivo non ha fornito l'ID del brano
 player-lyrics-complete = Tutti i brani di «{ $title }» hanno già un testo
 player-lyrics-album = { $count ->
     [one] Ricerca su LRCLIB del testo di { $text } brano di «{ $title }»
@@ -1303,7 +1305,7 @@ player-lyrics-album = { $count ->
     }
 player-lyrics-source-stopped = Riproduci un brano per scegliere la fonte del testo
 player-lyrics-no-local = Nessun testo locale disponibile per questo brano
-player-lyrics-local = Testo locale selezionato per questo brano
+player-lyrics-local = Testi online disattivati per questo brano
 player-lyrics-auto = Selezione automatica del testo per questo brano
 player-lyrics-source-error = Impossibile salvare la fonte del testo. { $error }
 player-lyrics-offset-error = Impossibile salvare lo sfasamento del testo. { $error }

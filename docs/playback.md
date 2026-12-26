@@ -21,9 +21,11 @@ random album to the end.
 | `R` | Cycle through repeat modes |
 | `,x` | Stop |
 
-When a music service controls playback on another device, click × on the playback bar or
-use Stop (`,x` or `:stop`) to pause that device. Your local queue stays paused. Quitting honeyamp also
-requests a pause. If the service crashes or loses access, the device may keep playing.
+If your music service supports playback on another device, type `:plugin` and a space.
+Start a song on the device and select the plugin's playback control action. For example, with Spotify choose
+**Spotify Connect · Use player controls** and press Enter. Wait until the playback bar shows the device's song.
+Click × on the bar or use Stop (`,x` or `:stop`) to pause the device. When the local song reappears, press Space to resume it.
+Quitting honeyamp also requests a pause. If the service crashes or loses access, the device may keep playing.
 
 "Previous" restarts the track once more than 3 seconds of it were played, and goes to the previous track before that.
 To change the threshold, press `:` in the main window to open the [command palette](commands.md), type `open-config`,
@@ -267,7 +269,7 @@ If you have local words and the online ones are wrong, right-click the lyrics an
 `:lyrics-source local`. Honeyamp remembers the choice for this track, even after a restart.
 Choose **Use automatic lyrics** or run `:lyrics-source auto` to let it use synced lyrics from LRCLIB again.
 In local mode, playback skips online lookups for this track. An album fetch or cache build can
-still update the cache. Turning the network off alone leaves cached lyrics available.
+still update the cache. With the network off, cached lyrics remain available for local files.
 
 Lyrics early or late? In the grid, an open album or the lyrics, press `>` to show synced lyrics 0.1 seconds later
 or `<` to show them 0.1 seconds earlier. For a larger change, `:lyrics-offset +0.5` adds half a second to the current delay.
@@ -276,6 +278,13 @@ Honeyamp saves the adjustment per track. Backspace in the lyrics clears it. The 
 Press `,i` or run `:force-instrumental` to mark the playing track as **Instrumental**. Honeyamp remembers the
 mark after a restart. It hides all lyrics and skips LRCLIB even during album lookups and cache builds.
 Press `,i` again to restore the previous lyrics source. Your files stay unchanged.
+
+When a plugin controls another device, `:lyrics-fetch`, the lyrics source, timing and instrumental mark
+apply to the song on that device. If a title appears without lyrics, run `:lyrics-fetch`.
+If honeyamp says the device hasn't identified the track, check that a song is playing on the device.
+Once its title appears, try again. If the message persists, lyrics are unavailable for this track
+because the plugin hasn't sent its ID. Your paused queue stays unchanged.
+If you turned online lyrics off for this song, run `:lyrics-source auto` to restore them.
 
 Both views show three moving strings by default with **No lyrics** or **Instrumental**.
 LRCLIB can also mark a track as instrumental. **No lyrics** means honeyamp found no text.

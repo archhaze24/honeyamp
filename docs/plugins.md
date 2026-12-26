@@ -365,6 +365,11 @@ Honeyamp grants control on a later `action.tick` with
 Wait for `play` or `play_item` to start a paused device. Idle ticks omit `external_control`.
 Honeyamp pauses the local player and routes playback buttons and media keys to the service.
 
+Include a stable track `id` in each `external` report while a track is loaded. Use the same ID as in
+the service catalog. This lets honeyamp remember the lyrics source, timing and instrumental mark
+for that track. Include `artist`, `title`, `album` and `duration_ms` for [lyrics lookup](playback.md#lyrics-from-lrclib).
+Omit `id` when the device is idle. Without a track ID, honeyamp skips lyrics lookup.
+
 When `context.external_modes` is true, report the controls the device supports in `external`.
 Use `shuffle` (boolean), `repeat` (`off`, `all` or `one`) and `volume` (0 to 100).
 Each control sends a command with the same name and value field, for example

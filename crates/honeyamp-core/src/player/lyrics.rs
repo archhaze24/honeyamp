@@ -79,6 +79,10 @@ pub struct LyricWord {
 }
 
 impl CurrentLyrics {
+    pub(crate) fn instrumental(entry: EntryId, track: TrackKey) -> Self {
+        Self { source: LyricsSource::Instrumental, instrumental: true, ..Self::plain_stream(entry, track, "") }
+    }
+
     pub(crate) fn plain_stream(entry: EntryId, track: TrackKey, text: &str) -> Self {
         Self {
             entry,

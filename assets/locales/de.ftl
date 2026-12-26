@@ -1292,7 +1292,9 @@ player-cache-estimate-start-error = Cache-Schätzung konnte nicht gestartet werd
 player-lyrics-stopped = Titel abspielen, um den Liedtext abzurufen
 player-lyrics-existing = Dieser Titel hat bereits einen eigenen Liedtext
 player-lyrics-fetch = Liedtext für diesen Titel wird bei LRCLIB gesucht
-player-lyrics-offline = Netzwerk aus. Liedtexte werden nicht abgerufen
+player-lyrics-offline = Für die Songtextsuche Netzwerkzugriff und LRCLIB aktivieren
+player-lyrics-missing-tags = Für die Songtextsuche fehlen gültige Angaben zu Interpret oder Titel
+player-lyrics-device = Das Gerät hat keine Titel-ID übermittelt
 player-lyrics-complete = Alle Titel auf „{ $title }“ haben bereits Liedtexte
 player-lyrics-album = { $count ->
     [one] LRCLIB sucht den Liedtext für { $text } Titel auf „{ $title }“
@@ -1300,7 +1302,7 @@ player-lyrics-album = { $count ->
     }
 player-lyrics-source-stopped = Titel abspielen, um die Quelle für den Liedtext zu wählen
 player-lyrics-no-local = Kein lokaler Liedtext für diesen Titel verfügbar
-player-lyrics-local = Lokaler Liedtext für diesen Titel ausgewählt
+player-lyrics-local = Online-Songtexte sind für diesen Titel ausgeschaltet
 player-lyrics-auto = Liedtext für diesen Titel wird automatisch ausgewählt
 player-lyrics-source-error = Quelle für den Liedtext konnte nicht gespeichert werden. { $error }
 player-lyrics-offset-error = Liedtextversatz konnte nicht gespeichert werden. { $error }

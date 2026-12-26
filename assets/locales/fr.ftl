@@ -1295,7 +1295,9 @@ player-cache-estimate-start-error = Impossible de lancer l’estimation des cach
 player-lyrics-stopped = Lancez un morceau pour télécharger ses paroles
 player-lyrics-existing = Ce morceau a déjà ses propres paroles
 player-lyrics-fetch = Recherche des paroles de ce morceau sur LRCLIB
-player-lyrics-offline = Réseau désactivé. Les paroles ne sont pas téléchargées
+player-lyrics-offline = Activez le réseau et LRCLIB pour rechercher des paroles
+player-lyrics-missing-tags = La recherche de paroles nécessite un artiste et un titre valides
+player-lyrics-device = L'appareil n'a pas transmis l'identifiant du titre
 player-lyrics-complete = Tous les morceaux de « { $title } » ont déjà des paroles
 player-lyrics-album = { $count ->
     [one] Recherche sur LRCLIB des paroles de { $text } morceau de « { $title } »
@@ -1303,7 +1305,7 @@ player-lyrics-album = { $count ->
     }
 player-lyrics-source-stopped = Lancez un morceau pour choisir la source des paroles
 player-lyrics-no-local = Aucune parole locale disponible pour ce morceau
-player-lyrics-local = Paroles locales sélectionnées pour ce morceau
+player-lyrics-local = Paroles en ligne désactivées pour ce titre
 player-lyrics-auto = Sélection automatique des paroles pour ce morceau
 player-lyrics-source-error = Impossible d’enregistrer la source des paroles. { $error }
 player-lyrics-offset-error = Impossible d’enregistrer le décalage des paroles. { $error }

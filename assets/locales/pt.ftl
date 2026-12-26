@@ -1295,7 +1295,9 @@ player-cache-estimate-start-error = Não foi possível iniciar a estimativa de c
 player-lyrics-stopped = Reproduza uma faixa para baixar a letra
 player-lyrics-existing = Esta faixa já tem letra própria
 player-lyrics-fetch = Buscando a letra desta faixa no LRCLIB
-player-lyrics-offline = Rede desativada. As letras não serão baixadas
+player-lyrics-offline = Ative a rede e o LRCLIB para buscar letras
+player-lyrics-missing-tags = A busca de letras precisa de artista e título válidos
+player-lyrics-device = O dispositivo não informou o ID da faixa
 player-lyrics-complete = Todas as faixas de “{ $title }” já têm letra
 player-lyrics-album = { $count ->
     [one] Buscando no LRCLIB a letra de { $text } faixa de “{ $title }”
@@ -1303,7 +1305,7 @@ player-lyrics-album = { $count ->
     }
 player-lyrics-source-stopped = Reproduza uma faixa para escolher a fonte da letra
 player-lyrics-no-local = Não há letra local para esta faixa
-player-lyrics-local = Letra local selecionada para esta faixa
+player-lyrics-local = Letras online desativadas para esta faixa
 player-lyrics-auto = Seleção automática da letra desta faixa
 player-lyrics-source-error = Não foi possível salvar a fonte da letra. { $error }
 player-lyrics-offset-error = Não foi possível salvar o ajuste de tempo da letra. { $error }

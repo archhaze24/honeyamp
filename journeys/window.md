@@ -286,7 +286,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The window disappears. The player runs in the background. On macOS the menu bar icon stays visible.
 
-**Check** The icon menu or another run of `honeyamp` restores the window.
+**Check** Switch songs on a connected device. Run `honeyamp cmd lyrics-fetch` to retry the new song. Reopen honeyamp from the icon menu or command line.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [close-window](commands.md#close-window) · [show-window](commands.md#show-window)
 
@@ -398,10 +398,10 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** The user shows the player from the Dock or tray or runs `honeyamp show`.
 
-**Response** The player restores the active service tab independently of the local grid.
+**Response** The service tab returns independently of the local grid. While controlling a device, the player shows its current song and lyrics.
 
 **Check** An explicit tab in the command takes precedence. The `view` command numbers tabs starting at 1.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3033) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3027) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The Orbit demo service returns to Home when the window reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif)

@@ -1326,7 +1326,9 @@ player-cache-estimate-start-error = Не удалось запустить оц�
 player-lyrics-stopped = Включите трек, чтобы загрузить текст
 player-lyrics-existing = У трека уже есть свой текст
 player-lyrics-fetch = Ищем текст трека в LRCLIB
-player-lyrics-offline = Сеть отключена. Загрузка текстов недоступна
+player-lyrics-offline = Для поиска текстов включите сеть и LRCLIB
+player-lyrics-missing-tags = Для поиска текста нужны имя исполнителя и название трека
+player-lyrics-device = Устройство не передало идентификатор трека
 player-lyrics-complete = У всех треков альбома «{ $title }» уже есть тексты
 player-lyrics-album = { $count ->
     [one] Ищем тексты в LRCLIB · «{ $title }» · { $text } трек
@@ -1336,7 +1338,7 @@ player-lyrics-album = { $count ->
     }
 player-lyrics-source-stopped = Включите трек, чтобы выбрать источник текста
 player-lyrics-no-local = У этого трека нет локального текста
-player-lyrics-local = Для этого трека выбран локальный текст
+player-lyrics-local = Для этого трека отключён поиск текста в сети
 player-lyrics-auto = Текст этого трека выбирается автоматически
 player-lyrics-source-error = Не удалось сохранить источник текста. { $error }
 player-lyrics-offset-error = Не удалось сохранить сдвиг текста. { $error }

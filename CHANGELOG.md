@@ -143,7 +143,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - When you clear the media cache in Settings, honeyamp waits up to five seconds for other changes to the cache to finish. If the cache stays busy, try again.
 - Closing an album or playlist disables its buttons immediately. When you switch playlists, the new tracks accept clicks only once they start to appear.
 - The heart beside the current track stays aligned when you narrow the window until the title disappears.
-- When a plugin controls playback on another device, two quick presses of Play/Pause toggle playback twice. Repeated skips forward or back by a few seconds add up. Stop requests a pause even if you just connected.
+- When a plugin controls playback on another device, two quick presses of Play/Pause toggle playback twice. Repeated skips forward or back by a few seconds add up. Stop requests a pause even if you just connected. [Lyrics commands](docs/playback.md#lyrics) follow the device's track and leave the paused local song alone.
 - Returning to a music service's listening history shows recent plays and keeps the selected track in view. Reopening history with `gh` no longer adds an extra Back step. Likes changed in history survive a restart.
 - On macOS, the File menu lists your saved music folders after you add or remove a folder with a command.
 

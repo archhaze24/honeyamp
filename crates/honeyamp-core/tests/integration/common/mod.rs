@@ -360,6 +360,7 @@ pub struct Harness {
     pub search: Option<Arc<SearchResponse>>,
     pub filter: Option<Arc<ViewFilter>>,
     pub lyrics: Option<Arc<CurrentLyrics>>,
+    pub device_lyrics: Option<Arc<honeyamp_core::player::ExternalLyrics>>,
     pub position: Option<(EntryId, Duration)>,
     pub waveforms: usize,
     /// Every report of long-running work, in order.
@@ -393,6 +394,7 @@ impl Harness {
             search: None,
             filter: None,
             lyrics: None,
+            device_lyrics: None,
             position: None,
             waveforms: 0,
             tasks: Vec::new(),
@@ -406,7 +408,7 @@ impl Harness {
             Update::Position { entry, position } => self.position = Some((entry, position)),
             Update::View(view) => self.view = Some(view),
             Update::Lyrics(lyrics) => self.lyrics = lyrics,
-            Update::ExternalLyrics(..) => {}
+            Update::ExternalLyrics(update) => self.device_lyrics = Some(update),
             Update::Waveform(_) => self.waveforms += 1,
             Update::Search(response) => self.search = Some(response),
             Update::Filter(filter) => self.filter = Some(filter),

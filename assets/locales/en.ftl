@@ -1292,7 +1292,9 @@ player-cache-estimate-start-error = Could not start the cache estimate. Try agai
 player-lyrics-stopped = nothing is playing to fetch lyrics for
 player-lyrics-existing = this track has lyrics of its own
 player-lyrics-fetch = asking LRCLIB for the lyrics of this track
-player-lyrics-offline = the network is off: lyrics are not fetched
+player-lyrics-offline = enable network access and LRCLIB to look up lyrics
+player-lyrics-missing-tags = lyrics lookup needs a valid artist and title
+player-lyrics-device = the device has not identified a track
 player-lyrics-complete = every track of { $title } has lyrics already
 player-lyrics-album = { $count ->
     [one] asking LRCLIB for the lyrics of { $text } track of { $title }
@@ -1300,7 +1302,7 @@ player-lyrics-album = { $count ->
     }
 player-lyrics-source-stopped = play a track to choose its lyrics source
 player-lyrics-no-local = no local lyrics available for this track
-player-lyrics-local = using local lyrics for this track
+player-lyrics-local = online lyrics are off for this track
 player-lyrics-auto = choosing lyrics automatically for this track
 player-lyrics-source-error = the lyrics source was not saved: { $error }
 player-lyrics-offset-error = the lyric offset was not saved: { $error }

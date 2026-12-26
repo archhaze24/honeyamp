@@ -16,7 +16,7 @@ pub(crate) mod keys;
 mod search_pictures;
 pub(crate) mod spectrum;
 pub(crate) mod stream_art;
-pub(crate) use convert::colors;
+pub(crate) use convert::{colors, lyrics};
 pub(crate) fn device_queue(
     view: &honeyamp_core::player::QueueView,
 ) -> (Vec<honeyamp_ui::queue::QueueAlbum>, Option<(u64, usize)>, convert::QueueTime) {
@@ -351,11 +351,11 @@ impl Shared {
 
     /// The parts of the state the window's toasts speak of: the settings, the volume,
     /// the playing track's lyric offset and the end of the queue.
-    fn watched(&self) -> Option<Watched> {
+    fn watched(&self, cx: &App) -> Option<Watched> {
         let state = self.state.as_ref()?;
         let lyrics = self.lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == self.shown_entry);
         let lyrics_offset = lyrics.filter(|lyrics| lyrics.is_synced()).map(|lyrics| lyrics.offset_ms);
-        Some(Watched {
+        let mut watched = Watched {
             history_sync: state.history_sync.clone(),
             shuffle: state.shuffle,
             repeat: state.repeat,
@@ -370,7 +370,9 @@ impl Shared {
             last_queued: state.queue.albums.last().map(|block| (block.id.0, named(&block.title, &block.artist, " — "))),
             output: state.output.clone(),
             cache_build: self.tasks.get(&TaskKind::CacheBuild).map(|(_, progress)| progress.clone()),
-        })
+        };
+        crate::api::external::watch(&mut watched, cx);
+        Some(watched)
     }
 
     /// The library's album or track of a target, with the track's place in the album.
@@ -797,23 +799,13 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
         Event::Update(Update::State(state)) => show_state(shared, state, cx),
         Event::Update(Update::Position { entry, position }) => show_position(shared, entry, position, cx),
         Event::Update(Update::Lyrics(lyrics)) => show_lyrics(shared, lyrics, cx),
-        Event::Update(Update::ExternalLyrics(track, lyrics, fetching)) => with_window(shared, cx, |window, cx| {
-            if window.external_lyrics_key() == Some(track)
-                && let Some(state) = crate::api::external::snapshot(cx)
+        Event::Update(Update::ExternalLyrics(update)) => {
+            if crate::api::external::accept_lyrics(update, cx)
+                && let Some(watched) = shared.borrow().watched(cx)
             {
-                let position = state.position_ms as f32 / 1000.;
-                let lines = lyrics.as_deref().map(convert::lyrics).unwrap_or_default();
-                window.set_lyrics_fetching(fetching, cx);
-                window.set_lyrics_credit(lyrics_credit(lyrics.as_deref()), cx);
-                window.set_lyrics(
-                    lines,
-                    position,
-                    lyrics.as_ref().is_some_and(|l| !l.is_synced()),
-                    lyrics.as_ref().is_some_and(|l| l.instrumental),
-                    cx,
-                );
+                palette::publish_state(watched, cx);
             }
-        }),
+        }
         Event::Update(Update::Waveform(waveform)) => show_waveform(shared, waveform, cx),
         Event::Update(Update::Filter(filter)) => show_filter(shared, filter, cx),
         Event::Update(Update::Search(response)) => search_pictures::show(shared, response, cx),
@@ -1157,7 +1149,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         let links = media::TrackLinks { artists: now.artists.clone(), album: now.album_parts.clone() };
         media::track_links(entry, links, cx);
     }
-    let watched = shared.borrow().watched();
+    let watched = shared.borrow().watched(cx);
     // The palettes show it too, the popup's while the window is closed.
     if let Some(watched) = &watched {
         palette::publish_state(watched.clone(), cx);
@@ -1262,7 +1254,7 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
         )
     };
     // A changed lyric offset comes with the lyrics.
-    let watched = shared.borrow().watched();
+    let watched = shared.borrow().watched(cx);
     if let Some(watched) = &watched {
         palette::publish_state(watched.clone(), cx);
     }
@@ -1279,7 +1271,7 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
 
 /// The faint line that says where lyrics come from, for those not from the track's own
 /// `.lrc` file.
-fn lyrics_credit(lyrics: Option<&CurrentLyrics>) -> Option<gpui::SharedString> {
+pub(crate) fn lyrics_credit(lyrics: Option<&CurrentLyrics>) -> Option<gpui::SharedString> {
     match lyrics?.source {
         LyricsSource::File | LyricsSource::Embedded | LyricsSource::Instrumental => None,
         LyricsSource::Lrclib => {
@@ -1389,7 +1381,7 @@ fn show_task(shared: &Rc<RefCell<Shared>>, progress: TaskProgress, cx: &mut App)
             let since = state.tasks.get(&progress.kind).map_or_else(Instant::now, |(since, _)| *since);
             state.tasks.insert(progress.kind, (since, progress));
         }
-        (state.shown_tasks(), state.watched())
+        (state.shown_tasks(), state.watched(cx))
     };
     media::tasks(&shown, cx);
     if let Some(watched) = &watched {

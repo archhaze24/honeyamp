@@ -1273,14 +1273,16 @@ player-cache-estimate-start-error = 캐시 추정을 시작할 수 없습니다.
 player-lyrics-stopped = 가사를 받으려면 곡을 재생하세요
 player-lyrics-existing = 이 곡에는 이미 가사가 있습니다
 player-lyrics-fetch = LRCLIB에서 이 곡의 가사를 찾는 중
-player-lyrics-offline = 네트워크가 꺼져 있어 가사를 받을 수 없습니다
+player-lyrics-offline = 가사를 검색하려면 네트워크 액세스와 LRCLIB을 켜세요
+player-lyrics-missing-tags = 가사를 검색하려면 올바른 아티스트와 곡 제목이 필요합니다
+player-lyrics-device = 기기에서 곡 ID를 보내지 않았습니다
 player-lyrics-complete = ‘{ $title }’의 모든 곡에 이미 가사가 있습니다
 player-lyrics-album = { $count ->
    *[other] LRCLIB에서 ‘{ $title }’의 { $text }곡에 대한 가사를 찾는 중
     }
 player-lyrics-source-stopped = 가사 출처를 선택하려면 곡을 재생하세요
 player-lyrics-no-local = 이 곡에 사용할 로컬 가사가 없습니다
-player-lyrics-local = 이 곡에 로컬 가사를 사용합니다
+player-lyrics-local = 이 곡의 온라인 가사 검색이 꺼져 있습니다
 player-lyrics-auto = 이 곡의 가사를 자동으로 선택합니다
 player-lyrics-source-error = 가사 출처를 저장하지 못했습니다. { $error }
 player-lyrics-offset-error = 가사 시간 조정을 저장하지 못했습니다. { $error }

@@ -319,7 +319,7 @@
       "trigger": "The user closes the window with the mouse or keyboard.",
       "state": "Main window.",
       "response": "The window disappears. The player runs in the background. On macOS the menu bar icon stays visible.",
-      "check": "The icon menu or another run of `honeyamp` restores the window.",
+      "check": "Switch songs on a connected device. Run `honeyamp cmd lyrics-fetch` to retry the new song. Reopen honeyamp from the icon menu or command line.",
       "keys": "⌘/Ctrl+W",
       "commands": [
         "close-window",
@@ -439,14 +439,14 @@
       "title": "Return from the background",
       "trigger": "The user shows the player from the Dock or tray or runs `honeyamp show`.",
       "state": "Main window closed.",
-      "response": "The player restores the active service tab independently of the local grid.",
+      "response": "The service tab returns independently of the local grid. While controlling a device, the player shows its current song and lyrics.",
       "check": "An explicit tab in the command takes precedence. The `view` command numbers tabs starting at 1.",
       "keys": "honeyamp show",
       "commands": [
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3033",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3027",
       "see": [
         "yandex"
       ],

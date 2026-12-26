@@ -1273,14 +1273,16 @@ player-cache-estimate-start-error = 无法开始估算缓存。请稍后重试�
 player-lyrics-stopped = 请先播放曲目再获取歌词
 player-lyrics-existing = 这首曲目已有自己的歌词
 player-lyrics-fetch = 正在 LRCLIB 查找这首曲目的歌词
-player-lyrics-offline = 网络已关闭，无法获取歌词
+player-lyrics-offline = 请开启网络访问和 LRCLIB 以搜索歌词
+player-lyrics-missing-tags = 搜索歌词需要有效的艺人和歌名
+player-lyrics-device = 设备未提供曲目 ID
 player-lyrics-complete = 《{ $title }》中的所有曲目都已有歌词
 player-lyrics-album = { $count ->
    *[other] 正在 LRCLIB 查找《{ $title }》中 { $text } 首曲目的歌词
     }
 player-lyrics-source-stopped = 请先播放曲目再选择歌词来源
 player-lyrics-no-local = 这首曲目没有可用的本地歌词
-player-lyrics-local = 这首曲目使用本地歌词
+player-lyrics-local = 已关闭这首歌的在线歌词搜索
 player-lyrics-auto = 自动为这首曲目选择歌词
 player-lyrics-source-error = 无法保存歌词来源。{ $error }
 player-lyrics-offset-error = 无法保存歌词偏移量。{ $error }

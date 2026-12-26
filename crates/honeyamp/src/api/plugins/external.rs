@@ -4,7 +4,7 @@ use crate::{platform::media, player};
 use gpui::{App, Global};
 use honeyamp_core::{
     command::{Change, Command},
-    player::{Playback, PlayerState, Request},
+    player::{ExternalLyrics, Playback, PlayerState, Request},
     queue::{Repeat, Shuffle},
 };
 use honeyamp_plugins::native::ActionStop;
@@ -81,7 +81,10 @@ fn device_repeat<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<Re
 
 impl Snapshot {
     fn parse(value: Value) -> Result<Self, String> {
-        let state: Self = serde_json::from_value(value).map_err(|_| "Invalid external playback state.")?;
+        let mut state: Self = serde_json::from_value(value).map_err(|_| "Invalid external playback state.")?;
+        if state.id.as_deref().is_some_and(|id| id.trim().is_empty()) {
+            state.id = None;
+        }
         if state.title.trim().is_empty()
             || state.volume.is_some_and(|v| v > 100)
             || state.upcoming.len() > 20
@@ -108,6 +111,14 @@ impl Snapshot {
             return Err("Invalid external track or position.".into());
         }
         Ok(state)
+    }
+
+    pub(crate) fn same_song(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.artist == other.artist
+            && self.album == other.album
+            && self.title == other.title
+            && self.duration_ms == other.duration_ms
     }
 
     fn transport(&self) -> Transport {
@@ -385,6 +396,7 @@ struct Session {
     commands: Arc<Mutex<Controls>>,
     acquired: bool,
     state: Snapshot,
+    lyrics: Option<Arc<ExternalLyrics>>,
     refreshed: Instant,
 }
 
@@ -418,6 +430,58 @@ pub(crate) fn snapshot(cx: &App) -> Option<&Snapshot> {
     session.acquired.then_some(&session.state)
 }
 
+// Update the command target even when the main window is closed. An idle
+// device must clear the previous target just as a new song replaces it.
+fn request_lyrics(cx: &mut App) {
+    let Some(session) = cx.default_global::<Slot>().0.as_mut().filter(|s| s.acquired) else { return };
+    session.lyrics = None;
+    let state = &session.state;
+    let request = Request::ExternalLyrics {
+        session: session.chip,
+        source: session.source.clone(),
+        id: state.id.clone(),
+        artist: state.artist.clone(),
+        title: state.title.clone(),
+        album: state.album.clone(),
+        duration_ms: state.duration_ms.unwrap_or_default(),
+    };
+    player::with(cx, |p, _| p.source_request(request));
+}
+
+pub(crate) fn lyrics(cx: &App) -> Option<&Arc<ExternalLyrics>> {
+    let session = cx.try_global::<Slot>()?.0.as_ref()?;
+    session.lyrics.as_ref().filter(|_| crate::api::approved_source(&session.source, cx))
+}
+
+pub(crate) fn accept_lyrics(update: Arc<ExternalLyrics>, cx: &mut App) -> bool {
+    let Some(session) = cx.default_global::<Slot>().0.as_mut() else { return false };
+    if !session.acquired
+        || session.chip != update.session
+        || !session
+            .state
+            .id
+            .as_ref()
+            .is_some_and(|id| honeyamp_core::library::TrackKey::from_source(&session.source.0, id) == update.track)
+    {
+        return false;
+    }
+    session.lyrics = Some(update);
+    cx.refresh_windows();
+    true
+}
+
+pub(crate) fn watch(watched: &mut crate::main_window::Watched, cx: &App) {
+    let Some(state) = snapshot(cx) else { return };
+    watched.shuffle = if state.shuffle == Some(true) { Shuffle::Tracks } else { Shuffle::Off };
+    watched.repeat = state.repeat.unwrap_or_default();
+    watched.volume = state.volume.unwrap_or_default();
+    watched.muted = state.volume == Some(0);
+    watched.paused_at_zero_volume = false;
+    let song = lyrics(cx);
+    watched.lyrics_local = song.filter(|s| s.local_only).map(|_| true);
+    watched.lyrics_offset = song.and_then(|s| s.lyrics.as_deref()).filter(|l| l.is_synced()).map(|l| l.offset_ms);
+}
+
 pub(crate) fn provider(cx: &App) -> Option<(&crate::api::SourceId, &str)> {
     let session = cx.try_global::<Slot>()?.0.as_ref()?;
     session.acquired.then_some((&session.source, &session.name))
@@ -449,6 +513,7 @@ pub(super) fn start(
                         grant: tx.clone(),
                         commands: commands.clone(),
                         acquired: false,
+                        lyrics: None,
                         state,
                         refreshed: Instant::now(),
                     });
@@ -460,17 +525,20 @@ pub(super) fn start(
                     let _ = tx.try_send(false);
                     return;
                 }
+                let song_changed = !session.state.same_song(&state);
                 if state != session.state
-                    && (session.refreshed.elapsed() >= Duration::from_millis(200)
+                    && (song_changed
+                        || session.refreshed.elapsed() >= Duration::from_millis(200)
                         || state.playing != session.state.playing
                         || state.volume != session.state.volume
                         || state.repeat != session.state.repeat
-                        || state.shuffle != session.state.shuffle
-                        || state.title != session.state.title
-                        || state.id != session.state.id)
+                        || state.shuffle != session.state.shuffle)
                 {
                     session.state = state;
                     session.refreshed = Instant::now();
+                    if song_changed {
+                        request_lyrics(cx);
+                    }
                     media::external(cx);
                     cx.refresh_windows();
                 }
@@ -483,6 +551,7 @@ pub(super) fn start(
 
 pub(crate) fn confirm(state: &PlayerState, cx: &mut App) {
     if state.external_session.is_some() && cx.default_global::<Slot>().0.as_mut().is_some_and(|s| s.confirm(state)) {
+        request_lyrics(cx);
         media::external(cx);
         cx.refresh_windows();
     }
@@ -691,6 +760,7 @@ mod tests {
             grant: tx,
             commands,
             acquired: false,
+            lyrics: None,
             state: Snapshot::parse(track()).unwrap(),
             refreshed: Instant::now(),
         };
@@ -745,6 +815,7 @@ mod tests {
             grant: tx,
             commands,
             acquired: false,
+            lyrics: None,
             state: Snapshot::parse(track()).unwrap(),
             refreshed: Instant::now(),
         };

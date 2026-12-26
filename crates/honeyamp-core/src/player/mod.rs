@@ -193,8 +193,12 @@ pub enum Request {
     ExternalSession(Option<u64>),
     /// Resolve lyrics from display metadata without opening a stream or changing the queue.
     ExternalLyrics {
-        /// Identity of the approved source and its track.
-        track: honeyamp_library::TrackKey,
+        /// Owning device session.
+        session: u64,
+        /// Provider ID and approved package digest.
+        source: (String, [u8; 32]),
+        /// Clear the target when the device has no current track.
+        id: Option<String>,
         /// Display artist.
         artist: String,
         /// Display title.
@@ -363,6 +367,21 @@ pub enum PlayerEvent {
     Error(String),
 }
 
+/// Lyrics and timing for a device, independent of the paused queue.
+#[derive(Clone, Debug)]
+pub struct ExternalLyrics {
+    /// Owning device session.
+    pub session: u64,
+    /// Provider-scoped track identity.
+    pub track: honeyamp_library::TrackKey,
+    /// The lines to show, or none if no lyrics are available.
+    pub lyrics: Option<Arc<CurrentLyrics>>,
+    /// The lyrics provider has a request in flight.
+    pub fetching: bool,
+    /// The listener has turned off online lookups for this track.
+    pub local_only: bool,
+}
+
 /// What the player publishes.
 #[derive(Clone, Debug)]
 pub enum Update {
@@ -381,7 +400,7 @@ pub enum Update {
     /// The lyrics of the current track; `None` when it has none.
     Lyrics(Option<Arc<CurrentLyrics>>),
     /// Lyrics for the active device track, separate from the paused local entry.
-    ExternalLyrics(honeyamp_library::TrackKey, Option<Arc<CurrentLyrics>>, bool),
+    ExternalLyrics(Arc<ExternalLyrics>),
     /// The waveform of the current track.
     Waveform(Arc<Waveform>),
     /// The results of a query.

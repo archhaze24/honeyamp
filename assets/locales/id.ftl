@@ -1273,14 +1273,16 @@ player-cache-estimate-start-error = Tidak dapat memulai estimasi cache. Coba lag
 player-lyrics-stopped = Putar lagu untuk mengunduh liriknya
 player-lyrics-existing = Lagu ini sudah memiliki lirik sendiri
 player-lyrics-fetch = Mencari lirik lagu ini di LRCLIB
-player-lyrics-offline = Jaringan nonaktif. Lirik tidak diunduh
+player-lyrics-offline = Aktifkan akses jaringan dan LRCLIB untuk mencari lirik
+player-lyrics-missing-tags = Pencarian lirik memerlukan artis dan judul yang valid
+player-lyrics-device = Perangkat belum mengirim ID lagu
 player-lyrics-complete = Semua lagu di “{ $title }” sudah memiliki lirik
 player-lyrics-album = { $count ->
    *[other] Mencari lirik { $text } lagu dari “{ $title }” di LRCLIB
     }
 player-lyrics-source-stopped = Putar lagu untuk memilih sumber liriknya
 player-lyrics-no-local = Tidak ada lirik lokal untuk lagu ini
-player-lyrics-local = Menggunakan lirik lokal untuk lagu ini
+player-lyrics-local = Lirik daring dinonaktifkan untuk lagu ini
 player-lyrics-auto = Memilih lirik secara otomatis untuk lagu ini
 player-lyrics-source-error = Gagal menyimpan sumber lirik. { $error }
 player-lyrics-offset-error = Gagal menyimpan penyesuaian waktu lirik. { $error }
