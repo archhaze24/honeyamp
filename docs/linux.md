@@ -2,7 +2,7 @@
 
 For installation, see [Getting started](getting-started.md#linux).
 
-Linux support is experimental and has not been tried in depth yet: expect bugs, and please
+Linux support is experimental. Please
 [open an issue](https://github.com/archhaze24/honeyamp/issues) for what you find.
 
 The app id is `io.github.archhaze24.honeyamp`: the name of the desktop entry and the icons, the Wayland app id and
@@ -11,7 +11,7 @@ shortcuts portal to recognise honeyamp.
 
 ## The tray icon
 
-honeyamp keeps running when you close its window, with an icon in the system tray (a StatusNotifierItem). KDE Plasma
+honeyamp keeps running when you close its window, with an icon in the system tray. KDE Plasma
 shows it; GNOME needs an extension for tray icons, such as AppIndicator support. The icon is the bee-note in white,
 or in black on KDE Plasma with a light colour scheme.
 
@@ -23,27 +23,37 @@ or in black on KDE Plasma with a light colour scheme.
   of a [development build](getting-started.md#development-builds). Whether the menu shows depends on the tray: KDE
   Plasma and waybar show it, swaybar does not. Without it, the same actions are in the panel and in the window.
 
-Without a tray, a closed window leaves honeyamp running unseen: run `honeyamp` to bring the window back, and
-`honeyamp quit` to quit.
+If your desktop has no tray, launch honeyamp again to show its window. Use `honeyamp quit` to stop it.
+For Flatpak, use `flatpak run io.github.archhaze24.honeyamp` to show the window and add `quit` to stop the player.
 
 ## Launch at login
 
-To start honeyamp in the tray when you log in, choose **Launch at Login** in the tray menu. You can also press `:`
-in the main window to open the [command palette](commands.md), type `launch-at-login on`, and press Enter.
-honeyamp writes an autostart entry,
-`~/.config/autostart/io.github.archhaze24.honeyamp.desktop` (under `$XDG_CONFIG_HOME` when that is set), that runs
-this `honeyamp` binary with `--background`; `:launch-at-login off` removes it. The entry is the setting: deleting it,
-or turning it off in the desktop's startup settings, turns launch at login off too. If the binary moves, honeyamp
-points the entry at the new place the next time it starts. Without a tray, a start at login runs unseen until you run
-`honeyamp`.
+Open **Settings → General** and turn on **Launch at login**. You can also right-click the tray icon
+and choose **Launch at Login**, or run `:launch-at-login on` in the [command palette](commands.md).
+The next time you sign in, honeyamp starts in the background. Use `:launch-at-login off` to stop it
+from starting automatically.
+
+The Flatpak build asks your desktop to change this setting. If a prompt appears, answer it and check
+the switch in Settings. It shows the last answer the desktop gave honeyamp. Changes made outside
+the player can leave that switch out of date. Check your desktop's startup applications list
+or run `:launch-at-login on` again to request a fresh confirmation.
+
+Other Linux builds write `~/.config/autostart/io.github.archhaze24.honeyamp.desktop`.
+If you set `XDG_CONFIG_HOME`, it replaces `~/.config`.
+The entry runs this copy of honeyamp with `--background`. If you move
+the binary, run it once at the new location to update the entry. Deleting the entry or disabling it
+in your desktop's startup settings turns off automatic startup.
 
 ## Media keys and MPRIS
 
-honeyamp offers MPRIS on the session bus as `org.mpris.MediaPlayer2.honeyamp`: play, pause, stop, next, previous,
-seeking, the track's title, artists, album, length and cover, and whether it plays. Desktops route the media keys
-and show their media widgets through MPRIS, and tools such as `playerctl` work with it:
+Linux desktops use MPRIS to send media keys to honeyamp and show the current track, cover and playback position.
+To play or pause with `playerctl`, run the command for your installation.
 
 ```sh
+# Flatpak
+playerctl --player=io.github.archhaze24.honeyamp play-pause
+
+# Other builds
 playerctl --player=honeyamp play-pause
 ```
 

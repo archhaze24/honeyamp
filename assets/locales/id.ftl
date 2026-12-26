@@ -922,6 +922,7 @@ platform-nothing-after-this-track = Tidak ada lagu berikutnya
 platform-login-on = aktif
 platform-login-off = nonaktif
 platform-login-blocked = diblokir
+platform-login-pending = Menunggu sistem mengonfirmasi perubahan pengaturan mulai otomatis.
 platform-home-unknown = folder beranda tidak diketahui
 platform-program-unknown = lokasi honeyamp tidak diketahui
 platform-login-windows = honeyamp dimulai di area notifikasi saat masuk tanpa membuka jendela

@@ -922,6 +922,7 @@ platform-nothing-after-this-track = 这是最后一首
 platform-login-on = 开启
 platform-login-off = 关闭
 platform-login-blocked = 已阻止
+platform-login-pending = 正在等待系统确认登录时自动启动设置的更改。
 platform-home-unknown = 无法确定主文件夹
 platform-program-unknown = 无法确定 honeyamp 的位置
 platform-login-windows = 登录时在通知区域启动 honeyamp，不打开窗口

@@ -548,7 +548,16 @@ impl Rows {
         {
             return options.clone();
         }
-        default.iter().map(|s| s.to_string()).collect()
+        let mut choices: Vec<_> = default.iter().map(|s| s.to_string()).collect();
+        // The command and config accept any whole percentage in the allowed range.
+        if item == Item::Scalar(Preference::UiScale)
+            && let Some(field) = self.get(item)
+            && let SettingValue::Integer(value) = field.value
+            && let Err(i) = choices.binary_search_by_key(&value, |choice| choice.parse().unwrap_or_default())
+        {
+            choices.insert(i, value.to_string());
+        }
+        choices
     }
 
     pub fn change(&self, field: &Field, value: Option<String>) -> Result<Action, String> {
@@ -701,6 +710,23 @@ impl Rows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scale_choices_include_the_current_percentage_once_in_numeric_order() {
+        for percent in 75..=150 {
+            let mut config = Config::default();
+            config.appearance.ui_scale = percent;
+            let rows = Rows::new(&config, Some([false; 2]), vec![]);
+            let item = Item::Scalar(Preference::UiScale);
+            let field = rows.get(item).unwrap();
+            let PreferenceKind::Choice(presets) = field.kind else { panic!("scale presets") };
+            let choices = rows.choices(item, presets);
+            let values: Vec<u16> = choices.iter().map(|s| s.parse().unwrap()).collect();
+            assert!(values.windows(2).all(|pair| pair[0] < pair[1]));
+            assert!(values.contains(&percent));
+            assert!(presets.iter().all(|p| choices.iter().any(|choice| choice == p)));
+        }
+    }
 
     #[test]
     fn resetting_a_field_cannot_enable_network_access() {

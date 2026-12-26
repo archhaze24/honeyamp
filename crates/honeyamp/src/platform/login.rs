@@ -1,11 +1,9 @@
 //! Starting honeyamp at login, in the menu bar or tray without its window
 //! (`honeyamp --background`), as `launch-at-login` asks.
 //!
-//! The system is where the choice is kept, not the config: a file in the place the
-//! system starts things from at login, which names this binary with `--background`.
-//! Its presence is the state.
-//!
-//! - Linux: an XDG autostart entry, `~/.config/autostart/io.github.archhaze24.honeyamp.desktop`.
+//! - Linux uses an XDG autostart entry, `~/.config/autostart/io.github.archhaze24.honeyamp.desktop`.
+//!   In Flatpak the Background portal manages the entry. The player remembers the
+//!   last answer because checking again would ask the user for permission.
 //! - macOS: a per-user launch agent, `~/Library/LaunchAgents/io.github.archhaze24.honeyamp.plist`,
 //!   which launchd runs once at login. Not `SMAppService.mainApp`: that item takes no
 //!   arguments, so a login start could only be told apart from the user opening the
@@ -29,6 +27,9 @@ use std::path::{Path, PathBuf};
 use honeyamp_i18n::tr;
 
 use crate::app::APP_ID;
+
+#[cfg(target_os = "linux")]
+pub(crate) mod portal;
 
 /// Whether honeyamp starts at login.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +65,10 @@ pub(crate) const BACKGROUND_FLAG: &str = "--background";
 
 /// Whether honeyamp starts at login now.
 pub(crate) fn state() -> LoginState {
+    #[cfg(target_os = "linux")]
+    if portal::active() {
+        return portal::state();
+    }
     #[cfg(windows)]
     {
         super::windows::login::state()
@@ -78,8 +83,8 @@ pub(crate) fn state() -> LoginState {
     }
 }
 
-/// Makes honeyamp start at login, or stop doing so. Returns the state afterwards.
-pub(crate) fn set(on: bool) -> Result<LoginState, String> {
+/// Changes a native login entry. Flatpak uses an asynchronous portal request.
+pub(crate) fn set_native(on: bool) -> Result<LoginState, String> {
     #[cfg(windows)]
     {
         super::windows::login::set(on)
@@ -116,6 +121,10 @@ fn set_entry(on: bool) -> Result<LoginState, String> {
 /// so that running another build (from a terminal, say) does not take it over. Errors
 /// are only logged.
 pub(crate) fn refresh() {
+    #[cfg(target_os = "linux")]
+    if portal::active() {
+        return;
+    }
     #[cfg(windows)]
     super::windows::login::refresh();
     #[cfg(not(windows))]

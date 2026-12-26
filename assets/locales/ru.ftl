@@ -936,6 +936,7 @@ platform-nothing-after-this-track = Дальше в очереди ничего 
 platform-login-on = вкл.
 platform-login-off = выкл.
 platform-login-blocked = заблокировано
+platform-login-pending = Ждём ответа системы об автозапуске.
 platform-home-unknown = не удалось определить домашнюю папку
 platform-program-unknown = не удалось определить путь к honeyamp
 platform-login-windows = При входе в систему honeyamp запускается в области уведомлений без открытия окна

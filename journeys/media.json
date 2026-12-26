@@ -1319,9 +1319,9 @@
   },
   "settings-language.gif": {
     "caption": "Backspace restores the language list for another selection",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "db2843d58fffa113c1b0277c88b038d304b43ba8cc75433a1eca6efa6bfff315",
-    "size": [319, 475]
+    "revision": "a995f78302897dac77c182a5f25ea5abac5c81f0",
+    "sha256": "6c335ed7efdcce30f5a4cb9cd17dc60e4578b11f41f75cfcd81e6e9dc394388a",
+    "size": [894, 508]
   },
   "settings-link.gif": {
     "caption": "Two fields define a new sample link",
@@ -1361,9 +1361,9 @@
   },
   "settings-panel.gif": {
     "caption": "Settings switches sections in both directions",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "d21ea90439db70e2035f7e5da6d20ff7ac74732a081f466a2b0dc9bbdbfef8bf",
-    "size": [854, 510]
+    "revision": "a995f78302897dac77c182a5f25ea5abac5c81f0",
+    "sha256": "965dccce9e571553a0f2a3db4ca4b7344b20425fc270bcb6c10552e8a9a0c00a",
+    "size": [894, 508]
   },
   "settings-permission.gif": {
     "caption": "LRCLIB and Artist Pictures permissions open without granting access",
@@ -1397,9 +1397,9 @@
   },
   "settings-quick.gif": {
     "caption": "Sections switch before the previous transition finishes",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "f09f72ae7facccb42a9f628c055450af5e3d5b0c67e60e2decfa69f256234f2c",
-    "size": [857, 538]
+    "revision": "a995f78302897dac77c182a5f25ea5abac5c81f0",
+    "sha256": "2eebd9f9b82a0c9c31ec0dc312416d615427108e5938c74b100620899a3865d2",
+    "size": [894, 508]
   },
   "settings-reduced.gif": {
     "caption": "The selection moves between rows with reduced motion on and off",

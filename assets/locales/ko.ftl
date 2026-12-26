@@ -922,6 +922,7 @@ platform-nothing-after-this-track = 다음 곡 없음
 platform-login-on = 켬
 platform-login-off = 끔
 platform-login-blocked = 차단됨
+platform-login-pending = 시스템에서 자동 시작 설정 변경을 확인하기를 기다리는 중입니다.
 platform-home-unknown = 홈 폴더를 찾을 수 없습니다
 platform-program-unknown = honeyamp의 위치를 확인할 수 없습니다
 platform-login-windows = 로그인 시 창을 열지 않고 알림 영역에서 honeyamp를 시작합니다

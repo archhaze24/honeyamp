@@ -247,7 +247,7 @@
       "check": "Turn on network access, then choose Connect catalog. Only then does honeyamp request the list. No plugin installs automatically.",
       "keys": "↓ · Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L54",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L81",
       "see": [
         "plugins"
       ],

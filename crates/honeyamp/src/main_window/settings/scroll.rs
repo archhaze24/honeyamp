@@ -1,6 +1,9 @@
 use std::{cell::Cell, rc::Rc};
 
-use gpui::{Pixels, ScrollHandle, point, px};
+use gpui::{
+    AnyElement, App, Bounds, Element, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, ScrollHandle,
+    Styled, Window, point, px,
+};
 use honeyamp_ui::motion::{Clock, Spring, Time};
 
 /// Each pane can finish its own motion while focus moves to another pane.
@@ -15,10 +18,20 @@ pub(super) struct Pane {
 #[derive(Clone, Copy, Default)]
 struct Motion {
     row: Option<usize>,
+    repeat: bool,
     spring: Option<Spring>,
 }
 
 impl Motion {
+    fn hidden(self, index: usize, at: f32, top: f32, bottom: f32, height: f32) -> bool {
+        // A quick Enter after End can arrive before the first frame of the jump.
+        if self.row == Some(index) || height <= 0. {
+            return false;
+        }
+        let clipped = |at: f32| top < at - 0.5 || bottom.min(top + height) > at + height + 0.5;
+        clipped(at) || self.spring.is_some_and(|spring| clipped(spring.target()))
+    }
+
     fn scroll_by(self, delta: f32, painted: f32, max: f32, clock: &Clock) -> Self {
         // Accumulate consecutive wheel steps. Discard queued travel on reversal
         // or when switching from following the selection to manual scrolling.
@@ -28,7 +41,7 @@ impl Motion {
             .unwrap_or_else(|| Spring::rest(painted));
         let target = (spring.target() + delta).clamp(0., max);
         clock.spring_to(&mut spring, target, Spring::SCROLL);
-        Self { row: None, spring: Some(spring) }
+        Self { spring: Some(spring), ..Self::default() }
     }
 }
 
@@ -52,7 +65,121 @@ fn approach(spring: &mut Spring, at: f32, target: f32, height: f32, clock: &Cloc
     spring.retarget(now, target, Spring::RING * 1.5);
 }
 
+// Leave space for the next key repeat. A taller row or a group heading can
+// still outrun the spring, so keep the selected row inside the viewport.
+fn follow_repeat(spring: &mut Spring, top: f32, bottom: f32, height: f32, max: f32, now: Time) {
+    let lower = (bottom - height).min(top);
+    let (margin, stiffness) = Spring::list_follow((bottom - top).max(1.), top - lower);
+    let target = spring.target().max(lower + margin).min(top - margin).clamp(0., max);
+    let at = spring.value(now);
+    if (target - at).abs() > height {
+        spring.snap(target);
+        return;
+    }
+    if target != spring.target() {
+        spring.retarget(now, target, stiffness);
+    }
+    let bounded = at.clamp(lower, top);
+    if bounded != at {
+        spring.displace(now, bounded - at, stiffness);
+    }
+}
+
+// The scroll handle knows the previous frame's rows until the list is
+// prepainted. Read this frame's layout before the list applies its offset,
+// so changing scale or wrapping text never paints the selection off screen.
+#[derive(Default)]
+pub(super) struct RowLayout(Rc<Cell<Option<LayoutId>>>);
+
+impl RowLayout {
+    pub fn track(&self, child: impl IntoElement) -> AnyElement {
+        TrackedRow { id: self.0.clone(), child: child.into_any_element() }.into_any_element()
+    }
+
+    pub fn before_list(self, pane: Pane, motion: super::PopupMotion) -> gpui::Canvas<()> {
+        gpui::canvas(
+            move |view, window, _| {
+                let Some(id) = self.0.get() else { return };
+                let row = window.layout_bounds(id);
+                if let Some((_, top)) = pane.take_anchor() {
+                    pane.restore_row(top, row.top() - view.top());
+                }
+                if pane.handle.bounds().size != view.size {
+                    let top = f32::from(row.top() - view.top());
+                    let at = -f32::from(pane.handle.offset().y);
+                    let next = reveal(at, top, top + f32::from(row.size.height), view.size.height.into(), f32::MAX);
+                    pane.restore_row(px(-next), px(0.));
+                    pane.motion.set(Motion { spring: None, ..pane.motion.get() });
+                    motion.align_while_sliding(true);
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
+    }
+}
+
+struct TrackedRow {
+    id: Rc<Cell<Option<LayoutId>>>,
+    child: AnyElement,
+}
+
+impl Element for TrackedRow {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<gpui::ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let id = self.child.request_layout(window, cx);
+        self.id.set(Some(id));
+        (id, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
+    }
+}
+
 impl Pane {
+    pub fn following(&self) -> Option<usize> {
+        self.motion.get().row
+    }
+
     // GPUI can apply native wheel and trackpad input between frames.
     pub fn record_offset(&self) -> Pixels {
         let current = self.handle.offset().y;
@@ -65,7 +192,27 @@ impl Pane {
             // A new menu or page has no measured rows until prepaint.
             self.handle.scroll_to_item(index);
         }
-        self.motion.set(Motion { row: Some(index), ..self.motion.get() });
+        self.motion.set(Motion { row: Some(index), repeat: false, ..self.motion.get() });
+    }
+
+    pub fn repeat(&self) {
+        self.motion.set(Motion { repeat: true, ..self.motion.get() });
+    }
+
+    fn row_bounds(&self, index: usize) -> Option<(f32, f32, f32)> {
+        let bounds = self.handle.bounds_for_item(index)?;
+        let view = self.handle.bounds();
+        Some(((bounds.top() - view.top()).into(), (bounds.bottom() - view.top()).into(), view.size.height.into()))
+    }
+
+    pub fn reveal_hidden(&self, index: usize) -> bool {
+        let Some((top, bottom, height)) = self.row_bounds(index) else { return false };
+        let at = -f32::from(self.handle.offset().y);
+        if !self.motion.get().hidden(index, at, top, bottom, height) {
+            return false;
+        }
+        self.follow(index);
+        true
     }
 
     pub fn manual(&self) {
@@ -79,7 +226,7 @@ impl Pane {
         if let Some(bounds) = self.handle.bounds_for_item(old) {
             let top = bounds.top() - self.handle.bounds().top() + self.handle.offset().y;
             self.anchor.set(Some((new, top)));
-            self.motion.set(Motion { row: Some(new), spring: None });
+            self.motion.set(Motion { row: Some(new), ..Motion::default() });
         }
     }
 
@@ -108,17 +255,18 @@ impl Pane {
         let at = -f32::from(self.handle.offset().y);
         let max = f32::from(self.handle.max_offset().y);
         if let Some(index) = motion.row
-            && let Some(bounds) = self.handle.bounds_for_item(index)
+            && let Some((top, bottom, height)) = self.row_bounds(index)
         {
-            let view = self.handle.bounds();
-            let height = f32::from(view.size.height);
-            let top = f32::from(bounds.top() - view.top());
-            let bottom = f32::from(bounds.bottom() - view.top());
-            let target = reveal(at, top, bottom, height, max);
             let mut spring = motion.spring.unwrap_or_else(|| Spring::rest(at));
-            if target != spring.target() {
-                approach(&mut spring, at, target, height, clock, now);
+            if motion.repeat && !clock.reduce_motion() {
+                follow_repeat(&mut spring, top, bottom, height, max, now);
                 motion.spring = Some(spring);
+            } else {
+                let target = reveal(at, top, bottom, height, max);
+                if target != spring.target() {
+                    approach(&mut spring, at, target, height, clock, now);
+                    motion.spring = Some(spring);
+                }
             }
         }
         let Some(mut spring) = motion.spring else { return false };
@@ -133,6 +281,34 @@ impl Pane {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_scroll_reveals_clipped_rows_but_keyboard_jumps_accept_immediate_activation() {
+        let manual = Motion::default();
+        assert!(manual.hidden(3, 0., 130., 170., 100.));
+        assert!(manual.hidden(3, 69., 130., 170., 100.));
+        assert!(!manual.hidden(3, 70., 130., 170., 100.));
+        assert!(!manual.hidden(3, 130., 130., 170., 100.));
+        assert!(manual.hidden(3, 131., 130., 170., 100.));
+        assert!(!manual.hidden(3, 130., 130., 300., 100.));
+        let wheel = manual.scroll_by(100., 80., 300., &Clock::new());
+        assert!(wheel.hidden(3, 80., 130., 170., 100.));
+        let keyboard = Motion { row: Some(3), ..wheel };
+        assert!(!keyboard.hidden(3, 0., 130., 170., 100.));
+    }
+
+    #[test]
+    fn held_navigation_keeps_rows_visible_across_headings_and_wraps() {
+        let mut spring = Spring::rest(0.);
+        let mut now = Time(0.);
+        let rows = [(0., 67.), (67., 134.), (134., 201.), (201., 310.), (310., 377.), (377., 486.)];
+        for &(top, bottom) in rows.iter().chain(rows.iter().rev()).chain(rows.iter().rev()) {
+            follow_repeat(&mut spring, top, bottom, 220., 266., now);
+            let at = spring.value(now);
+            assert!(top >= at - 0.01 && bottom <= at + 220.01);
+            now = now.after(0.016);
+        }
+    }
 
     #[test]
     fn provider_changes_move_the_scroll_offset_without_moving_the_ring() {

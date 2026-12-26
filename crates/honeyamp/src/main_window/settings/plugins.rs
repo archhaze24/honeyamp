@@ -399,7 +399,7 @@ impl Settings {
         if login.close_settings {
             self.closing = Some(super::Clock::global(cx).now());
         }
-        self.dialog = None;
+        self.dismiss_dialog();
     }
 
     // Never hold the directory queue while the system credential store responds.

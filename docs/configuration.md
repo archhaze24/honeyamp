@@ -4,11 +4,16 @@ Open **⋯ → Settings** or run `:settings`. Press Command+, on macOS or Ctrl+,
 
 - Press `/`, type a search term and press Enter to select the first match.
   Use `j` and `k` to move through results and Enter to edit. Press `h` to return to the query.
-  When editing a value, press Tab to save or Esc to cancel. In the search field or results, Esc restores
+  Press Tab to save typed text or Enter to confirm a menu choice. Esc cancels an edit.
+  In the search field or results, Esc restores
   your selection before the search. If that row disappeared, focus returns to the section list.
-- Outside search, use `h` and `l` to switch panels.
+- Use `j` and `k` to move down and up. Press `l` to enter the settings list and `h` to return to the sections.
+  Press Enter to flip a switch, edit a field or open a menu. If you scroll the selected row out of view,
+  Enter brings it back first.
 - **Modified** lists values that differ from their defaults.
-  Press `r` to restore a default. To change network access, use the switch in **Network**. Reset leaves it alone.
+  Press `r` when the footer shows **Reset row**. Change network access directly in **Network**.
+- **General → Launch at login** starts honeyamp in the background when you sign in.
+  In [Flatpak](linux.md#launch-at-login), wait for your desktop to confirm the change.
 - In **General**, choose **Reopen setup…** to repeat [the first two steps](getting-started.md#first-start).
   Choosing **Close** here keeps your previous language and permissions. Folder changes take effect immediately.
 

@@ -928,6 +928,7 @@ platform-nothing-after-this-track = Nessun brano a seguire
 platform-login-on = attivo
 platform-login-off = disattivato
 platform-login-blocked = bloccato
+platform-login-pending = In attesa che il sistema confermi la modifica dell'avvio automatico.
 platform-home-unknown = cartella home sconosciuta
 platform-program-unknown = impossibile individuare honeyamp
 platform-login-windows = honeyamp si avvia all’accesso nell’area di notifica senza aprire finestre

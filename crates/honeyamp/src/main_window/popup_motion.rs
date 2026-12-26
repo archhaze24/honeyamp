@@ -155,6 +155,11 @@ impl PopupMotion {
         self.0.borrow_mut().value(key.into(), active)
     }
 
+    pub(super) fn visibility(&self, key: &str, visible: bool) -> f32 {
+        let motion = Motion { seconds: if visible { 0.18 } else { 0.125 }, ..Motion::FADE };
+        self.0.borrow_mut().animate(key.into(), f32::from(visible), motion, false)
+    }
+
     pub(super) fn disclosure(&self, expanded: bool) -> f32 {
         let motion = Motion { seconds: 0.22, ..Motion::SIDEBAR };
         self.0.borrow_mut().animate("technical".into(), f32::from(expanded), motion, false)

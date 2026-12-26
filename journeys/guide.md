@@ -88,7 +88,7 @@
 
 ### [commands / app](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app)
 
-[W11 · About the player](window.md#w11) · [W19 · Launch at login](window.md#w19)
+[W11 · About the player](window.md#w11)
 
 ### [commands / building the caches](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches)
 
@@ -144,7 +144,7 @@
 
 ### [getting started / first start](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start)
 
-[A01 · First launch](start.md#a01) · [A02 · Choose a language](start.md#a02) · [A03 · Music folders](start.md#a03) · [A04 · Network permissions](start.md#a04) · [A05 · Enter the library](start.md#a05) · [A06 · Skip setup](start.md#a06) · [A07 · Empty library](start.md#a07) · [A14 · Music services](start.md#a14) · [S14 · Find a language](settings.md#s14) · [S15 · Change language](settings.md#s15) · [S16 · Launch at login](settings.md#s16) · [S17 · Repeat setup](settings.md#s17)
+[A01 · First launch](start.md#a01) · [A02 · Choose a language](start.md#a02) · [A03 · Music folders](start.md#a03) · [A04 · Network permissions](start.md#a04) · [A05 · Enter the library](start.md#a05) · [A06 · Skip setup](start.md#a06) · [A07 · Empty library](start.md#a07) · [A14 · Music services](start.md#a14) · [S14 · Find a language](settings.md#s14) · [S15 · Change language](settings.md#s15) · [S17 · Repeat setup](settings.md#s17)
 
 ### [getting started / linux](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux)
 
@@ -234,9 +234,17 @@
 
 [D22 · Download to the library](files.md#d22)
 
+### [linux / launch at login](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login)
+
+[S16 · Launch at login](settings.md#s16) · [W19 · Launch at login](window.md#w19)
+
+### [linux / media keys and mpris](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#media-keys-and-mpris)
+
+[W21 · System media controls](window.md#w21)
+
 ### [linux / the tray icon](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon)
 
-[W17 · Mini player](window.md#w17)
+[W17 · Mini player](window.md#w17) · [W18 · Icon menu](window.md#w18)
 
 ### [linux / windows on wayland and x11](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#windows-on-wayland-and-x11)
 
@@ -245,10 +253,6 @@
 ### [macos / the menu bar and command shortcuts](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-and-command-shortcuts)
 
 [W15 · Hide on macOS](window.md#w15) · [W20 · macOS menu commands](window.md#w20)
-
-### [macos / the menu bar icon](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-icon)
-
-[W18 · Icon menu](window.md#w18)
 
 ### [playback / frame rates and battery](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery)
 
@@ -349,7 +353,3 @@
 ### [search / the popup](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup)
 
 [U37 · Search in the player](service.md#u37) · [U38 · Open a search window](service.md#u38) · [U39 · Group search results](service.md#u39) · [U40 · Page through results](service.md#u40) · [U41 · Select by number](service.md#u41) · [U42 · Play a search result](service.md#u42) · [U43 · Open a result page](service.md#u43) · [U44 · Follow a result link](service.md#u44) · [U45 · Queue a search result](service.md#u45) · [U46 · Save data](service.md#u46)
-
-### [windows / global hotkeys and media keys](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#global-hotkeys-and-media-keys)
-
-[W21 · System media controls](window.md#w21)

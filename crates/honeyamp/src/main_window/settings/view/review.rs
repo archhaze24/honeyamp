@@ -373,7 +373,7 @@ impl View<'_> {
                 .p(px(9.))
                 .rounded(px(9.))
                 .bg(self.palette.accent_wash(0.06 + 0.08 * checked))
-                .when(dialog.index == index, |line| line.child(self.state.motion.marker_with_radius(px(9.))))
+                .when(dialog.index == index, |line| line.child(self.effects.marker_with_radius(px(9.))))
                 .child(
                     row()
                         .flex_none()

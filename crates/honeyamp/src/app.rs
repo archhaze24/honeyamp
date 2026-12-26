@@ -164,6 +164,8 @@ pub(crate) struct AppState {
     pub(crate) events: async_channel::Sender<AppEvent>,
     instance: Guard,
     tray: Option<Tray>,
+    /// Keep the last confirmed launch setting while the desktop asks for consent.
+    pub(crate) login_pending: bool,
     _hotkey: Option<HotkeyGuard>,
 }
 
@@ -306,6 +308,7 @@ pub fn start(
             panel_closed: None,
             instance,
             tray,
+            login_pending: false,
             _hotkey: hotkey,
         });
         crate::api::load_directory(cx);
@@ -591,6 +594,12 @@ fn show_then_answer(text: String, restore: bool, reply: mpsc::SyncSender<Reply>,
 
 fn answer_command(text: String, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
     match command::parse(&text) {
+        #[cfg(target_os = "linux")]
+        Ok(Command::LaunchAtLogin(switch)) if !state(cx).demo && login::portal::active() => {
+            if let Err(error) = request_launch_at_login(switch, Some(reply.clone()), cx) {
+                let _ = reply.send(Reply::Error(error.to_string()));
+            }
+        }
         Ok(Command::CacheBuild(CacheBuildAction::Ask)) => answer_cache_estimate(reply, cx),
         Ok(Command::MergeData(path)) => {
             let result = player::with(cx, |player, cx| player.merge_data(path.into(), cx));
@@ -874,19 +883,73 @@ pub(crate) fn run_in_main_window(command: Command, cx: &mut App) -> Outcome {
     main.update(cx, |view, window, cx| view.run(command, window, cx)).unwrap_or(Err(DispatchError::NoWindow))
 }
 
-/// Makes honeyamp start at login, or stop, as `switch` says, and shows the state in
-/// the menus' check marks. The system is asked for the state each time: the user may
-/// change it in the system's settings too.
+/// Change launch at login and undo the tray's automatic check on failure.
 pub(crate) fn set_launch_at_login(switch: command::Switch, cx: &mut App) -> Outcome {
     if state(cx).demo {
-        // The tray item checks itself on click.
-        show_launch_at_login(cx);
+        show_launch_at_login(None, cx);
         return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
     }
+    #[cfg(target_os = "linux")]
+    if login::portal::active() {
+        return request_launch_at_login(switch, None, cx);
+    }
     let wanted = switch.apply(login::state().is_set());
-    let state = login::set(wanted).map_err(DispatchError::LoginItem)?;
-    show_launch_at_login(cx);
-    Ok(Some(login::describe(state)))
+    let result = login::set_native(wanted);
+    show_launch_at_login(None, cx);
+    result.map(|state| Some(login::describe(state))).map_err(DispatchError::LoginItem)
+}
+
+#[cfg(target_os = "linux")]
+fn request_launch_at_login(
+    switch: command::Switch,
+    mut reply: Option<mpsc::SyncSender<Reply>>,
+    cx: &mut App,
+) -> Outcome {
+    use futures_util::future::{Either, select};
+    use gpui::AppContext as _;
+
+    // Keep the last confirmed state while the desktop asks for permission.
+    show_launch_at_login(None, cx);
+    let pending = honeyamp_i18n::tr("platform-login-pending");
+    if state(cx).login_pending {
+        return Err(DispatchError::LoginItem(pending.into()));
+    }
+    cx.global_mut::<AppState>().login_pending = true;
+    let wanted = switch.apply(login::state().is_set());
+    let request = cx.background_spawn(login::portal::request(wanted));
+    cx.spawn(async move |cx| {
+        // The Unix socket serves one command at a time. Return an immediate
+        // decision to the caller, but let other commands through during a prompt.
+        let result = if reply.is_some() {
+            match select(request, cx.background_executor().timer(Duration::from_millis(500))).await {
+                Either::Left((result, _)) => result,
+                Either::Right((_, request)) => {
+                    if let Some(reply) = reply.take() {
+                        let _ = reply.send(Reply::Ok(Some(pending.into())));
+                    }
+                    request.await
+                }
+            }
+        } else {
+            request.await
+        };
+        cx.update(|cx| {
+            cx.global_mut::<AppState>().login_pending = false;
+            let outcome = result.map(|state| Some(login::describe(state))).map_err(DispatchError::LoginItem);
+            if let Err(error) = &outcome {
+                log::info(error);
+            }
+            if let Some(reply) = reply {
+                let _ = reply.send(match &outcome {
+                    Ok(message) => Reply::Ok(message.clone()),
+                    Err(error) => Reply::Error(error.to_string()),
+                });
+            }
+            show_launch_at_login(Some(outcome), cx);
+        });
+    })
+    .detach();
+    Ok(Some(pending.into()))
 }
 
 /// `cache-build` without `start`: says how far a build that runs is; otherwise brings
@@ -942,14 +1005,19 @@ fn answer_cache_estimate(reply: mpsc::SyncSender<Reply>, cx: &mut App) {
     });
 }
 
-/// Shows whether honeyamp starts at login in the check marks of the tray menu and the
-/// application menu.
-pub(crate) fn show_launch_at_login(cx: &mut App) {
+/// The request may come from Settings itself. Wait until the window is free
+/// to refresh the check mark and report a deferred portal response.
+fn show_launch_at_login(outcome: Option<Outcome>, cx: &mut App) {
     let on = login::state().is_set();
     if let Some(tray) = &state(cx).tray {
         tray.set_launch_at_login(on);
     }
     menu::rebuild(cx);
+    if let Some(main) = main_window(cx) {
+        cx.defer(move |cx| {
+            main.update(cx, |view, window, cx| view.launch_at_login_updated(on, outcome, window, cx)).ok();
+        });
+    }
 }
 
 /// Fade in the new labels without delaying input or dimming the window at startup.

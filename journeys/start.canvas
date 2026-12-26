@@ -182,7 +182,7 @@
       "width": 452,
       "height": 358,
       "color": "6",
-      "text": "### Music services\n\n`↓ · Enter`\n\nSelect Music services without adding a folder.\n\n**Response** The second step names GitHub and offers another catalog.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cc292e6a3a2b8c883e74907383b0e3f24d88a1f7/clips/settings-intro-services.gif) · [[start#A14|A14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L54) · [[plugins.canvas|Plugins]] · [[routes#Route 17|↗17]]"
+      "text": "### Music services\n\n`↓ · Enter`\n\nSelect Music services without adding a folder.\n\n**Response** The second step names GitHub and offers another catalog.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cc292e6a3a2b8c883e74907383b0e3f24d88a1f7/clips/settings-intro-services.gif) · [[start#A14|A14]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L81) · [[plugins.canvas|Plugins]] · [[routes#Route 17|↗17]]"
     },
     {
       "id": "start-check",

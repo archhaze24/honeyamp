@@ -14,6 +14,7 @@ use super::{
 };
 use crate::{
     app,
+    dispatch::Outcome,
     platform::{login, window_actions},
 };
 
@@ -44,6 +45,32 @@ fn current(cx: &App) -> Result<Config, String> {
 }
 
 impl MainWindow {
+    /// External commands and portal responses can arrive while a different
+    /// field is being edited. Refresh only the login row and its check mark.
+    pub(crate) fn launch_at_login_updated(
+        &mut self,
+        on: bool,
+        outcome: Option<Outcome>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(settings) = &mut self.settings {
+            settings.set_launch_at_login(on);
+            if let Some(outcome) = outcome
+                && settings.error.as_ref().is_none_or(|s| s.starts_with(honeyamp_i18n::tr("error-login")))
+            {
+                settings.error = outcome.err().map(|error| error.to_string());
+            }
+        } else if let Some(outcome) = outcome
+            && (!self.command_open || self.command.read(cx).text().is_empty())
+        {
+            self.show_reload_result(outcome, window, cx);
+        } else if self.command_open {
+            self.show_palette(cx);
+        }
+        cx.notify();
+    }
+
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.dialog_open() || setup::loading(cx) {
             return;
@@ -105,6 +132,14 @@ impl MainWindow {
             Action::Route(interface, provider) => self.update_plugins(None, None, Some((interface, provider)), cx),
             Action::PickPlugin => self.pick_plugin(None, cx),
             Action::Plugin(action) => self.reload_plugins(Some(action), cx),
+            Action::Extra(key, value) if key == "launch-at-login" => {
+                let switch = if value.as_deref() == Some("true") { Switch::On } else { Switch::Off };
+                if let Err(error) = app::set_launch_at_login(switch, cx)
+                    && let Some(view) = &mut self.settings
+                {
+                    view.error = Some(error.to_string());
+                }
+            }
             Action::OpenConfig => {
                 if let Err(error) = window_actions::open_config(cx)
                     && let Some(view) = &mut self.settings
@@ -168,11 +203,6 @@ fn save(action: Action, original: &Config, cx: &mut App) -> Result<Config, Strin
         Action::Permission(index, allow) => {
             setup::set_grant(index, allow, cx)?;
             return Ok(original.clone());
-        }
-        Action::Extra(key, value) if key == "launch-at-login" => {
-            let switch = if value.as_deref() == Some("true") { Switch::On } else { Switch::Off };
-            app::set_launch_at_login(switch, cx).map_err(|e| e.to_string())?;
-            return current(cx);
         }
         Action::Extra(key, value) => config::edit_advanced_checked(&path, original, &key, value.as_deref()),
         Action::ResetAll => {

@@ -925,6 +925,7 @@ platform-nothing-after-this-track = Last shanty
 platform-login-on = aye
 platform-login-off = nay
 platform-login-blocked = barred
+platform-login-pending = Awaiting orders on sailing at login.
 platform-home-unknown = home port lost
 platform-program-unknown = honeyamp adrift
 platform-login-windows = At login, notification area only

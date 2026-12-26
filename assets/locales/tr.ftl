@@ -925,6 +925,7 @@ platform-nothing-after-this-track = Bu parçadan sonra başka parça yok
 platform-login-on = açık
 platform-login-off = kapalı
 platform-login-blocked = engellendi
+platform-login-pending = Otomatik başlatma değişikliği için sistemden onay bekleniyor.
 platform-home-unknown = ev klasörü bilinmiyor
 platform-program-unknown = honeyamp’in konumu belirlenemiyor
 platform-login-windows = Oturum açıldığında honeyamp pencere açmadan bildirim alanında başlar

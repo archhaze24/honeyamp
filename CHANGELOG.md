@@ -104,7 +104,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Searching lyrics is faster in large libraries. The lyrics index uses more memory, while the index for track, album and artist names uses less.
 - The player spends less time extracting colours from large covers and calculating waveforms.
 - Global search shows the same cover collage as the grid. If your collection loads after you select a catalog result, the selected result stays in the catalog section.
-- Settings scroll smoothly with the keyboard and mouse wheel. Esc returns you to the setting you left even if the list changed during search. If that setting disappeared, Esc focuses the section list. Clicking a switch keeps keyboard focus on the section list.
+- In Settings, scroll with the keyboard or mouse wheel. If you scroll the selected row out of view, Enter brings it back first. Press Esc after a search to return to the same setting. If it disappeared, focus returns to the sections.
 - When you update a plugin, honeyamp highlights new permissions. [Compatible catalog updates](docs/plugins.md#updating-a-plugin-with-a-saved-account) keep the plugin enabled and preserve your sign-in by default. For compatible updates from a local file, check the box below the permissions yourself. If you clear the box or it is missing, enable the plugin again in Settings → Plugins → Installed and sign in if needed. Updating honeyamp alone does not replace these packages.
 - When you switch accounts or sign out through honeyamp, saved playlists and queued tracks stay in your profile. The player clears the plugin's cached results and stops pending exports. The previous account's station stops adding tracks. Start the station again to hear recommendations for your new account.
 - Album and playlist backgrounds use softer gradients based on the cover colours.
@@ -114,6 +114,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- The Linux Flatpak build can show its tray icon on supported desktops and ask the desktop to start honeyamp at login. The tray and Settings show the last confirmed choice.
 - Releasing a two-finger swipe on a Windows precision touchpad no longer crashes the player. You can also swipe between views in an empty library and on the Playlists tab.
 - Long artist lists keep names and "feat." together. Click the count beside the names to [choose any artist](docs/browsing.md#links).
 - When the queue has keyboard focus, the cursor follows the song you drag. Delete removes that song.
@@ -161,7 +162,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Clearing a catalog search keeps late replies from replacing your list. A click on a row that disappeared while filtering no longer plays or likes its replacement.
 - In the search popup, press `?` again to close empty keyboard help. Help respects custom shortcut sequences in the popup and the main window.
 - On Linux, hold Ctrl and press keypad plus or minus to resize album covers. Number shortcuts in search recognize Shift on Russian and German PC layouts.
-- In Settings, an empty language search keeps the search field active. In a narrow window, Enter opens the focused section menu.
+- In Settings, a language search with no matches keeps the search field active. In a narrow window, Enter opens the focused section menu.
 - The spectrum requests a fresh reading when playback resumes and when you switch back to the player.
 - If a music service limits playback requests, honeyamp tells you how long to wait before trying again.
 - On macOS, the small app icon now stores color and transparency separately for compatibility with Force Quit.
@@ -187,7 +188,6 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Playlist rows, the New playlist tile and albums inside artist pages move smoothly as the layout changes.
 - From a local track in a playlist, `gca`, `gcr`, `gcy` and `gcn` now open its album, artist, year and genre.
 - The library loading message no longer flashes on a quick start.
-- The selected section in Settings fades smoothly when focus moves between panels.
 
 ## [0.4.0] - 2026-12-12
 

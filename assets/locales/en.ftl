@@ -925,6 +925,7 @@ platform-nothing-after-this-track = Nothing after this track
 platform-login-on = on
 platform-login-off = off
 platform-login-blocked = blocked
+platform-login-pending = Waiting for the system to confirm the new startup setting.
 platform-home-unknown = no home folder is known
 platform-program-unknown = cannot tell where honeyamp is
 platform-login-windows = honeyamp starts at login in the notification area without opening a window

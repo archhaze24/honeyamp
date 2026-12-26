@@ -125,7 +125,8 @@ impl Settings {
             if form.close_settings {
                 self.closing = Some(super::Clock::global(cx).now());
             }
-            self.dialog = self.dialog.take().and_then(|d| d.previous.map(|d| *d));
+            self.dismiss_dialog();
+            self.dialog = self.fading_dialog.as_mut().and_then(|d| d.previous.take().map(|d| *d));
             self.motion.jump();
         }
     }

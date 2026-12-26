@@ -97,6 +97,7 @@ fn reset_icon(palette: Palette) -> Div {
 
 struct View<'a> {
     controller: bool,
+    login_pending: bool,
     state: &'a Settings,
     section: &'a str,
     visible: &'a [Item],
@@ -186,7 +187,7 @@ impl View<'_> {
                 .rounded(px(5.0))
                 .px(px(4.0))
                 .gap(px(3.0))
-                .when(focused, |el| el.child(self.state.motion.marker()))
+                .when(focused, |el| el.child(self.effects.marker()))
                 .child(label.text_color(self.palette.accent_soft))
                 .child(icon(Icon::Link, 12., self.palette.accent_soft));
             line = line.child(link).when(row_index.is_some(), |line| {
@@ -222,7 +223,7 @@ impl View<'_> {
             .top(edge)
             .right(edge)
             .bottom(edge)
-            .child(self.state.motion.marker_in_pane(radius, scrolling))
+            .child(self.effects.marker_in_pane(radius, scrolling))
     }
 
     fn button(&self, id: &'static str, index: usize, event: Event, focused: bool) -> Stateful<Div> {
@@ -256,7 +257,7 @@ impl View<'_> {
             .border_1()
             .border_color(white(0.09))
             .text_size(px(12.0))
-            .when(active, |field| field.px(px(8.0)).child(state.input.clone()).child(state.motion.marker()))
+            .when(active, |field| field.px(px(8.0)).child(state.input.clone()).child(self.effects.marker()))
             .when(!active, |field| {
                 field.child(
                     self.click("settings-search", 0, Event::Search)
@@ -336,7 +337,7 @@ impl View<'_> {
                         .border_color(white(0.0))
                         .text_color(color)
                         .bg(self.palette.accent_wash(0.13 * amount * fill))
-                        .when(focused, |button| button.child(state.motion.marker_in_pane(px(8.), true)))
+                        .when(focused, |button| button.child(self.effects.marker_in_pane(px(8.), true)))
                         .child(section_icon(section, color))
                         .child(div().flex_1().min_w_0().truncate().child(state.rows.title(section)))
                         .when(section == "modified", |button| {
@@ -443,7 +444,7 @@ impl View<'_> {
                 .border_1()
                 .border_color(white(0.09))
                 .text_size(px(12.0))
-                .child(state.motion.marker_in_pane(px(8.), true))
+                .child(self.effects.marker_in_pane(px(8.), true))
                 .child(state.input.clone());
         }
         let button = button.when(natural < text_width + if choice { 41. } else { 23. }, |button| {
@@ -565,7 +566,7 @@ impl View<'_> {
                             .p(px(12.0))
                             .rounded(px(12.0))
                             .bg(white(0.045))
-                            .when(focused, |row| row.child(state.motion.marker_in_pane(px(8.), true)))
+                            .when(focused, |row| row.child(self.effects.marker_in_pane(px(8.), true)))
                             .child(
                                 column()
                                     .flex_1()
@@ -590,7 +591,7 @@ impl View<'_> {
                             .p(px(12.0))
                             .rounded(px(12.0))
                             .bg(white(0.045))
-                            .when(focused, |row| row.child(state.motion.marker_in_pane(px(8.), true)))
+                            .when(focused, |row| row.child(self.effects.marker_in_pane(px(8.), true)))
                             .child(
                                 column()
                                     .flex_1()
@@ -668,7 +669,13 @@ impl View<'_> {
                     line.child(modified_dot(self.palette, modified).ml(px(space - 6.0 * modified)))
                 }))
             })
-            .child(small().child(if detail { tr("settings-bundled").into() } else { field.info.clone() }));
+            .child(small().child(if detail {
+                tr("settings-bundled").into()
+            } else if self.login_pending && field.key == "launch-at-login" {
+                tr("platform-login-pending").into()
+            } else {
+                field.info.clone()
+            }));
         if item == Item::Folders {
             label = label.child(small().truncate().child(field.display(&field.value)));
         }
@@ -754,7 +761,7 @@ impl View<'_> {
             .rounded(px(9.0))
             .bg(white(0.025 * amount))
             .when(focused, |line| {
-                line.child(state.motion.marker_in_pane(px(if first || last { 12. } else { 8. }), true))
+                line.child(self.effects.marker_in_pane(px(if first || last { 12. } else { 8. }), true))
             })
             .when(first, |line| line.rounded_t(px(13.0)))
             .when(last, |line| line.rounded_b(px(13.0)))
@@ -855,91 +862,62 @@ impl View<'_> {
         } else {
             Some(title)
         };
-        // Measure the new prefix before the list reads its scroll offset.
-        // Provider descriptions can wrap, so a row count cannot give its height.
-        if !self.outgoing
-            && let Some((index, top)) = self.scroll.take_anchor()
-        {
-            let pane = self.scroll.clone();
-            let width = pane.handle.bounds().size.width - padding * 2.;
-            let mut prefix = div()
-                .w(width)
-                .children(self.visible.iter().take(index).enumerate().map(|(i, item)| self.setting(i, *item)))
-                .into_any_element();
-            page = page.child(
-                gpui::canvas(
-                    move |_, window, cx| {
-                        let space = gpui::size(gpui::AvailableSpace::Definite(width), gpui::AvailableSpace::MinContent);
-                        pane.restore_row(top, prefix.layout_as_root(space, window, cx).height);
-                    },
-                    |_, _, _, _| {},
+        let start = usize::from(scrolling_title.is_some());
+        let target = self.scroll.following().filter(|_| !self.outgoing);
+        let layout = super::scroll::RowLayout::default();
+        let list = div()
+            .id(if self.outgoing { "settings-previous" } else { "settings-content" })
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll.handle)
+            .when(!self.outgoing, |list| list.on_scroll(self.wheel(self.scroll)))
+            .px(padding)
+            .pb(padding)
+            .when_some(scrolling_title, |list, title| list.pt(padding).child(title))
+            .children(self.visible.iter().enumerate().map(|(index, item)| {
+                let row = self.setting(index, *item);
+                if target == Some(index + start) { layout.track(row) } else { row.into_any_element() }
+            }))
+            .when(self.visible.is_empty(), |list| {
+                list.child(small().mt(px(12.0)).child(tr(if searching {
+                    "settings-empty"
+                } else if self.section == "plugins" {
+                    "settings-catalog-empty"
+                } else {
+                    "settings-defaults"
+                })))
+            })
+            .when(!searching && offline && (self.section == "plugins" || PLUGINS.contains(&self.section)), |list| {
+                list.child(small().mt(px(14.0)).child(tr("settings-offline")))
+            })
+            .when(changed, |list| {
+                list.child(
+                    row()
+                        .mt(px(14.0))
+                        .gap(px(6.0))
+                        .flex_wrap()
+                        .child(modified_dot(self.palette, 1.0))
+                        .child(small().child(tr("settings-modified")))
+                        .child(small().child("·"))
+                        .child(reset_icon(self.palette))
+                        .child(small().child(tr("settings-reset"))),
                 )
-                .absolute(),
-            );
-        }
+            });
         page.child(
             div()
-                .id(if self.outgoing { "settings-previous" } else { "settings-content" })
+                .relative()
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .overflow_y_scroll()
-                .track_scroll(&self.scroll.handle)
-                .when(!self.outgoing, |list| list.on_scroll(self.wheel(self.scroll)))
-                .px(padding)
-                .pb(padding)
-                .when_some(scrolling_title, |list, title| list.pt(padding).child(title))
-                .children(self.visible.iter().enumerate().map(|(index, item)| self.setting(index, *item)))
-                .when(self.visible.is_empty(), |list| {
-                    list.child(small().mt(px(12.0)).child(tr(if searching {
-                        "settings-empty"
-                    } else if self.section == "plugins" {
-                        "settings-catalog-empty"
-                    } else {
-                        "settings-defaults"
-                    })))
+                .when(target.is_some(), |pane| {
+                    pane.child(layout.before_list(self.scroll.clone(), self.effects.clone()))
                 })
-                .when(!searching && offline && (self.section == "plugins" || PLUGINS.contains(&self.section)), |list| {
-                    list.child(small().mt(px(14.0)).child(tr("settings-offline")))
-                })
-                .when(changed, |list| {
-                    list.child(
-                        row()
-                            .mt(px(14.0))
-                            .gap(px(6.0))
-                            .flex_wrap()
-                            .child(modified_dot(self.palette, 1.0))
-                            .child(small().child(tr("settings-modified")))
-                            .child(small().child("·"))
-                            .child(reset_icon(self.palette))
-                            .child(small().child(tr("settings-reset"))),
-                    )
-                }),
+                .child(list),
         )
     }
 
-    fn menu(&self, menu: &Menu, progress: f32) -> Div {
+    fn menu(&self, menu: &Menu, progress: f32, anchor: gpui::Bounds<gpui::Pixels>, labels: Vec<String>) -> Div {
         let state = self.state;
-        let anchor = if menu.sections {
-            state.section_bounds.get()
-        } else if let Some(field) = state.visible.get(state.index).and_then(|item| state.rows.get(*item)) {
-            field.bounds.get()
-        } else {
-            return div();
-        };
-        let labels: Vec<_> = menu
-            .choices
-            .iter()
-            .map(|option| {
-                if menu.sections {
-                    state.rows.title(option)
-                } else if matches!(state.visible[state.index], Item::Provider(_)) {
-                    state.rows.provider_name(option)
-                } else {
-                    state.rows.option_label(state.visible[state.index], option)
-                }
-            })
-            .collect();
         let longest = labels.iter().map(|label| label.chars().count()).max().unwrap_or_default();
         let width = (self.viewport.0 - 20.0).clamp(1.0, (longest as f32 * 8. + 58.).clamp(202., 360.));
         let left = (f32::from(anchor.right()) - width).min(self.viewport.0 - width - 8.0).max(8.0);
@@ -965,7 +943,7 @@ impl View<'_> {
                 .px(px(10.0))
                 .rounded(px(7.0))
                 .bg(white(0.08 * amount))
-                .when(focused, |button| button.child(state.motion.marker_in_pane(px(8.), true)))
+                .when(focused, |button| button.child(self.effects.marker_in_pane(px(8.), true)))
                 .child(div().flex_1().min_w_0().truncate().child(text))
                 .when(menu.selected_choice(option), |button| button.text_color(self.palette.accent_soft).child("✓"))
         });
@@ -975,6 +953,17 @@ impl View<'_> {
             menu.choices.len() as f32 * 30.0,
             -f32::from(menu.scroll.handle.offset().y),
         );
+        let list = div()
+            .id("settings-list")
+            .size_full()
+            .when(menu.choices.is_empty(), |list| {
+                list.child(row().size_full().justify_center().text_color(rgb(DIM)).child(tr("app-empty")))
+            })
+            .overflow_y_scroll()
+            .track_scroll(&menu.scroll.handle)
+            .when(thumb.is_some(), |list| list.pr(px(12.)))
+            .on_scroll(self.wheel(&menu.scroll))
+            .children(options);
         div()
             .absolute()
             .inset_0()
@@ -1007,7 +996,7 @@ impl View<'_> {
                                 .rounded(px(7.))
                                 .bg(white(0.055))
                                 .when(menu.filtering, |field| {
-                                    field.px(px(10.)).child(state.input.clone()).child(state.motion.marker())
+                                    field.px(px(10.)).child(state.input.clone()).child(self.effects.marker())
                                 })
                                 .when(!menu.filtering, |field| {
                                     field.child(
@@ -1029,21 +1018,13 @@ impl View<'_> {
                     })
                     .child(
                         div()
-                            .id("settings-list")
+                            .relative()
                             .flex_1()
                             .min_h_0()
                             .w_full()
-                            .when(menu.choices.is_empty(), |list| {
-                                list.child(
-                                    row().size_full().justify_center().text_color(rgb(DIM)).child(tr("app-empty")),
-                                )
-                            })
-                            .overflow_y_scroll()
-                            .track_scroll(&menu.scroll.handle)
-                            .on_scroll(self.wheel(&menu.scroll))
-                            .children(options),
-                    )
-                    .when_some(thumb, |menu, thumb| menu.child(scrollbar::bar(thumb, white(0.28)))),
+                            .child(list)
+                            .when_some(thumb, |pane, thumb| pane.child(scrollbar::bar(thumb, white(0.28)))),
+                    ),
             )
     }
 
@@ -1056,7 +1037,7 @@ impl View<'_> {
     ) -> Div {
         let entity = self.entity.clone();
         let focused = dialog.index == index;
-        let amount = self.state.motion.value(name, focused);
+        let amount = self.effects.value(name, focused);
         row()
             .relative()
             .w_full()
@@ -1066,7 +1047,7 @@ impl View<'_> {
             .border_1()
             .border_color(white(0.13))
             .bg(mix(white(0.05), self.palette.accent_wash(0.075), amount))
-            .when(focused, |field| field.child(self.state.motion.marker()))
+            .when(focused, |field| field.child(self.effects.marker()))
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 entity.update(cx, |this, cx| this.settings_event(Event::Dialog(index), window, cx));
             })
@@ -1076,20 +1057,18 @@ impl View<'_> {
     fn dialog(&self, dialog: &Dialog, progress: f32) -> Div {
         let state = self.state;
         let cancel = dialog.cancel();
+        let missing_link =
+            matches!(dialog.prompt, Prompt::AddLink) && state.error.as_deref() == Some(tr("plugins-web-required"));
         let mut content = column()
             .id("settings-dialog-body")
             .min_h_0()
-            .gap(px(12.0))
+            .gap(px(if self.viewport.1 < 350. && dialog.prompt.field_count() > 0 { 7. } else { 12. }))
             .overflow_y_scroll()
             .track_scroll(&dialog.scroll.handle)
             .on_scroll(self.wheel(&dialog.scroll));
         let confirm = match &dialog.prompt {
             Prompt::Plugin(review) => {
                 content = content
-                    // Reserve 12 px between the cards and the 4 px thumb with its 3 px inset.
-                    .when(review.shows_access() || dialog.scroll.handle.max_offset().y > px(0.), |body| {
-                        body.pr(px(19.))
-                    })
                     .child(self.review(review))
                     .when(review.account_update.is_some(), |body| body.children(self.install_choice(review, dialog)))
                     .when(review.shows_access(), |body| body.child(self.package_info(review, dialog)));
@@ -1214,6 +1193,9 @@ impl View<'_> {
                 if let Prompt::Client { endpoint, .. } = &dialog.prompt {
                     content =
                         content.child(small().child(tr("plugins-client-help"))).child(small().child(endpoint.clone()));
+                } else if missing_link {
+                    content =
+                        content.child(small().text_color(self.palette.accent_soft).child(tr("plugins-web-required")));
                 } else {
                     content = content.child(small().child(tr(if source {
                         "plugins-source-check"
@@ -1231,10 +1213,21 @@ impl View<'_> {
             }
         };
         let remaining = if let Prompt::Plugin(review) = &dialog.prompt { review.remaining() } else { 0 };
-        let view_height = f32::from(dialog.scroll.handle.bounds().size.height);
-        let max = f32::from(dialog.scroll.handle.max_offset().y);
-        let at = -f32::from(dialog.scroll.handle.offset().y);
-        let thumb = scrollbar::thumb(view_height, view_height + max, at);
+        let scroll = dialog.scroll.handle.clone();
+        let measure_thumb = move || {
+            let height = f32::from(scroll.bounds().size.height);
+            let max = f32::from(scroll.max_offset().y);
+            scrollbar::thumb(height, height + max, -f32::from(scroll.offset().y))
+        };
+        let thumb = measure_thumb();
+        if thumb.is_some()
+            || matches!(&dialog.prompt, Prompt::Plugin(review) if review.shows_access())
+            || self.viewport.1 < 350.
+                && matches!(dialog.prompt, Prompt::Client { .. } | Prompt::Session(_) | Prompt::AddSource)
+        {
+            // Leave 12 px between controls and the 4 px thumb with its 3 px inset.
+            content = content.pr(px(19.));
+        }
         let actions = match &dialog.prompt {
             Prompt::Plugin(review) => review.actions(),
             _ => None,
@@ -1296,7 +1289,7 @@ impl View<'_> {
         };
         row().absolute().inset_0().occlude().justify_center().bg(Rgba { a: 0.56, ..rgb(0) }).child(
             column()
-                .gap(px(12.0))
+                .gap(px(if self.viewport.1 < 350. { 7. } else { 12. }))
                 .relative()
                 .top(px(9.0 * (1.0 - progress)))
                 .w(px(if matches!(dialog.prompt, Prompt::Plugin(_)) { 690.0 } else { 418.0 }))
@@ -1313,6 +1306,12 @@ impl View<'_> {
                         .relative()
                         .min_h_0()
                         .child(content)
+                        .on_children_prepainted(move |_, window, _| {
+                            // Validation can shrink the pane even when motion is reduced.
+                            if measure_thumb() != thumb {
+                                window.request_animation_frame();
+                            }
+                        })
                         .when_some(thumb, |pane, thumb| pane.child(scrollbar::bar(thumb, white(0.5)))),
                 )
                 // Keep the default grant visible even when the permissions need scrolling.
@@ -1320,17 +1319,20 @@ impl View<'_> {
                     Prompt::Plugin(review) if review.account_update.is_none() => self.install_choice(review, dialog),
                     _ => None,
                 })
-                .when_some(state.error.as_ref().or(session_error).cloned(), |dialog, error| {
-                    dialog.child(
-                        small()
-                            .id("settings-dialog-error")
-                            .flex_none()
-                            .max_h(px((self.viewport.1 * 0.2).clamp(18.0, 85.0)))
-                            .overflow_y_scroll()
-                            .text_color(self.palette.accent_soft)
-                            .child(error),
-                    )
-                })
+                .when_some(
+                    state.error.as_ref().filter(|_| !missing_link).or(session_error).cloned(),
+                    |dialog, error| {
+                        dialog.child(
+                            small()
+                                .id("settings-dialog-error")
+                                .flex_none()
+                                .max_h(px((self.viewport.1 * 0.2).clamp(18.0, 85.0)))
+                                .overflow_y_scroll()
+                                .text_color(self.palette.accent_soft)
+                                .child(error),
+                        )
+                    },
+                )
                 .child(buttons),
         )
     }
@@ -1358,8 +1360,15 @@ impl MainWindow {
             0
         };
         motion.layer(if layer == 0 && state.focus == Focus::Edit { 3 } else { layer });
-        let menu_opacity = motion.value("menu", layer == 1);
-        let dialog_opacity = motion.value("dialog", layer == 2);
+        let menu_opacity = motion.visibility("menu", layer == 1);
+        let dialog_opacity = motion.visibility("dialog", layer == 2);
+        // Keep only the presentation. Reopening immediately gives input to the new overlay.
+        if menu_opacity < 0.001 || layer != 0 {
+            state.fading_menu = None;
+        }
+        if dialog_opacity < 0.001 || layer != 0 || state.editing_text() {
+            state.fading_dialog = None;
+        }
         // Reload applies the language after the new config has arrived.
         if state.rows.language_changed() {
             state.reselect();
@@ -1387,23 +1396,17 @@ impl MainWindow {
         let progress = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(state.closing.unwrap_or(now));
         // Let the outgoing setup labels fade before the catalog text appears.
         let amount = if state.from_setup { (progress * 2.0 - 1.0).max(0.0) } else { progress };
-        let transition = |seconds| {
-            state
-                .changed
-                .map_or(1.0, |time| clock.tween_at(time, 0.0, 1.0, Motion { seconds, ..Motion::REFLOW }).value(now))
-        };
-        let incoming = transition(0.245);
-        let outgoing = transition(0.125);
-        let offset = state.previous.as_ref().map_or(0.0, |old| old.direction * 13.0 * (1.0 - incoming));
+        let phase = state.previous.as_ref().filter(|_| !clock.reduce_motion()).map_or(1., |old| old.progress(now));
+        let offset = state.previous.as_ref().map_or(0.0, |old| old.offset(phase.max(0.)));
         state.motion.align_while_sliding(match layer {
             1 => menu_opacity < 1.0,
-            2 => dialog_opacity < 1.0,
+            2 => dialog_opacity < 1.0 || state.dialog.as_ref().is_some_and(|d| d.index < d.prompt.field_count()),
             // The input already animates its width. A second spring would leave
             // the selected value outside the focus ring while the field opens.
             _ if state.focus == Focus::Edit => true,
             _ => amount < 1.0 || state.closing.is_some() || (offset != 0.0 && state.focus == Focus::Row),
         });
-        if incoming >= 1.0 {
+        if phase >= 1.0 {
             state.previous = None;
         }
         let closing = state
@@ -1419,12 +1422,15 @@ impl MainWindow {
         state.motion.opacity(match layer {
             1 => menu_opacity,
             2 => dialog_opacity,
-            _ => amount * closing,
+            _ => {
+                let page = if state.focus == Focus::Row { phase.max(0.) } else { 1. };
+                page * amount * closing * (1. - dialog_opacity.max(menu_opacity))
+            }
         });
         if closing <= 0.0 {
             let entity = cx.entity();
             window.defer(cx, move |window, cx| entity.update(cx, |this, cx| this.finish_settings_close(window, cx)));
-        } else if amount < 1.0 || closing < 1.0 || offset != 0.0 || state.closing.is_some() {
+        } else if amount < 1.0 || closing < 1.0 || phase < 1.0 || state.closing.is_some() {
             honeyamp_ui::debug::animate(window, cx, "settings");
         }
         let viewport = (f32::from(window.viewport_size().width), f32::from(window.viewport_size().height));
@@ -1432,6 +1438,7 @@ impl MainWindow {
         let height = (viewport.1 - 20.0).clamp(1.0, 650.0);
         let view = View {
             controller: crate::controller::active(cx),
+            login_pending: crate::app::state(cx).login_pending,
             state,
             section: &state.section,
             visible: &state.visible,
@@ -1469,9 +1476,10 @@ impl MainWindow {
             .relative()
             .overflow_hidden()
             .bg(white(0.012))
-            .when_some(state.previous.as_ref().filter(|_| outgoing < 1.0), |pages, old| {
+            .when_some(state.previous.as_ref().filter(|_| phase < 0.0), |pages, old| {
                 let previous = View {
                     controller: view.controller,
+                    login_pending: view.login_pending,
                     state,
                     section: &old.section,
                     visible: &old.visible,
@@ -1485,11 +1493,10 @@ impl MainWindow {
                     narrow: view.narrow,
                     viewport,
                 };
-                pages
-                    .child(previous.body(None, -old.direction * 7.0 * outgoing).opacity(1.0 - outgoing))
-                    .child(div().absolute().inset_0().occlude())
+                pages.child(previous.body(None, old.offset(phase)).opacity(-phase))
             })
-            .child(view.body(scan, offset).opacity(if state.previous.is_some() { incoming } else { 1.0 }).occlude());
+            .child(view.body(scan, offset).opacity(phase.max(0.)).occlude())
+            .when(phase < 0., |pane| pane.child(div().absolute().inset_0().occlude()));
         let body = div()
             .flex()
             .flex_1()
@@ -1497,7 +1504,9 @@ impl MainWindow {
             .when(view.narrow, |body| body.flex_col())
             .child(view.sidebar())
             .child(pages);
-        let shortcuts = [
+        let resettable = view.focused(Focus::Row)
+            && state.visible.get(state.index).and_then(|item| state.rows.get(*item)).is_some_and(Field::resettable);
+        let mut shortcuts = vec![
             (2, "j k", tr("welcome-move")),
             if view.focused(Focus::Row) && state.has_path_picker() {
                 (1, "p", tr("ui-select"))
@@ -1505,10 +1514,12 @@ impl MainWindow {
                 (4, "h l", tr("settings-panels"))
             },
             (0, "enter", tr("settings-edit")),
-            (6, "r", tr("settings-reset")),
             (5, "/", tr("settings-search")),
             (1, "escape", tr("platform-back")),
         ];
+        if resettable {
+            shortcuts.insert(3, (6, "r", tr("settings-reset")));
+        }
         let labels: Vec<_> = shortcuts
             .iter()
             .filter_map(|&(rank, keys, label)| {
@@ -1570,8 +1581,30 @@ impl MainWindow {
             .line_height(px(19.0))
             .text_color(rgb(INK))
             .child(card)
+            .when(state.fading_menu.is_some() || state.fading_dialog.is_some(), |overlay| {
+                let fading = View {
+                    effects: &super::PopupMotion::default(),
+                    outgoing: true,
+                    font: view.font.clone(),
+                    entity: view.entity.clone(),
+                    ..view
+                };
+                overlay
+                    .when_some(state.fading_menu.as_ref(), |root, last| {
+                        root.child(
+                            fading
+                                .menu(&last.menu, menu_opacity, last.anchor, last.labels.clone())
+                                .opacity(menu_opacity),
+                        )
+                    })
+                    .when_some(state.fading_dialog.as_ref(), |root, dialog| {
+                        root.child(fading.dialog(dialog, dialog_opacity).opacity(dialog_opacity))
+                    })
+                    .child(div().absolute().inset_0().occlude())
+            })
             .when_some(state.menu.as_ref(), |overlay, menu| {
-                overlay.child(view.menu(menu, menu_opacity).opacity(menu_opacity))
+                let Some((anchor, labels)) = menu.presentation(state) else { return overlay };
+                overlay.child(view.menu(menu, menu_opacity, anchor, labels).opacity(menu_opacity))
             })
             .when_some(state.dialog.as_ref(), |overlay, dialog| {
                 overlay.child(view.dialog(dialog, dialog_opacity).opacity(dialog_opacity))

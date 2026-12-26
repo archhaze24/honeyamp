@@ -85,6 +85,29 @@ struct PreviousPage {
     scroll: Pane,
     motion: PopupMotion,
     direction: f32,
+    started: Time,
+    from: f32,
+    start_offset: f32,
+}
+
+impl PreviousPage {
+    // Negative values show the old page, positive values the new one.
+    // Reversing mid-slide starts with the text currently on screen.
+    fn progress(&self, now: Time) -> f32 {
+        let duration = 0.125 * (1.0 - self.from);
+        let t = (now.since(self.started) / duration.max(0.001)).clamp(0.0, 1.0);
+        1.0 - (1.0 - self.from) * (1.0 - t).powi(2)
+    }
+
+    fn offset(&self, phase: f32) -> f32 {
+        if phase < 0. {
+            self.start_offset - self.direction * 9.0 * (phase - self.from)
+        } else if self.from > 0. {
+            self.start_offset * ((1.0 - phase) / (1.0 - self.from).max(f32::EPSILON))
+        } else {
+            self.direction * 9.0 * (1.0 - phase)
+        }
+    }
 }
 
 struct SearchOrigin {
@@ -108,9 +131,9 @@ impl SearchOrigin {
             let focus = if self.focus == Focus::Row { Focus::Sidebar } else { self.focus };
             return (focus, 0, Pane::default());
         };
-        if self.focus == Focus::Row && self.index != index {
+        if self.focus == Focus::Row {
             self.scroll.follow(index + usize::from(section != "plugins"));
-            if section == "plugins" {
+            if section == "plugins" && self.index != index {
                 self.scroll.preserve_row(self.index, index);
             }
         }
@@ -168,9 +191,35 @@ impl Menu {
         }
     }
 
+    fn presentation(&self, state: &Settings) -> Option<(Bounds<Pixels>, Vec<String>)> {
+        if self.sections {
+            return Some((
+                state.section_bounds.get(),
+                self.choices.iter().map(|name| state.rows.title(name)).collect(),
+            ));
+        }
+        let item = *state.visible.get(state.index)?;
+        let anchor = state.rows.get(item)?.bounds.get();
+        let labels = self
+            .choices
+            .iter()
+            .map(|option| match item {
+                Item::Provider(_) => state.rows.provider_name(option),
+                _ => state.rows.option_label(item, option),
+            })
+            .collect();
+        Some((anchor, labels))
+    }
+
     fn selected_choice(&self, option: &str) -> bool {
         self.selected.and_then(|i| self.languages.as_ref().unwrap_or(&self.choices).get(i)).is_some_and(|v| v == option)
     }
+}
+
+struct FadingMenu {
+    menu: Menu,
+    anchor: Bounds<Pixels>,
+    labels: Vec<String>,
 }
 
 struct PendingLogin {
@@ -289,13 +338,14 @@ pub(super) struct Settings {
     link_url: Entity<TextInput>,
     menu: Option<Menu>,
     dialog: Option<Dialog>,
+    fading_menu: Option<FadingMenu>,
+    fading_dialog: Option<Dialog>,
     section_bounds: Rc<Cell<Bounds<Pixels>>>,
     sidebar: Pane,
     scroll: Pane,
     motion: PopupMotion,
     hovered: Rc<Cell<Option<(&'static str, usize)>>>,
     opened: Option<Time>,
-    changed: Option<Time>,
     previous: Option<PreviousPage>,
     pub(super) closing: Option<Time>,
     picker_generation: u64,
@@ -365,11 +415,22 @@ impl Settings {
                     cx.notify();
                     return;
                 }
-                if state.focus != Focus::Search {
-                    return;
+                if state.dialog.is_some() || state.focus == Focus::Edit {
+                    state.draft_changed();
+                } else if state.focus == Focus::Search {
+                    state.query = input.read(cx).text().into();
+                    state.update_list();
                 }
-                state.query = input.read(cx).text().into();
-                state.update_list();
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe(&link_url, |this, _, event: &TextInputEvent, cx| {
+            if *event == TextInputEvent::Changed
+                && let Some(state) = &mut this.settings
+                && state.dialog.is_some()
+            {
+                state.draft_changed();
                 cx.notify();
             }
         })
@@ -396,6 +457,8 @@ impl Settings {
             query: String::new(),
             menu: None,
             dialog: None,
+            fading_menu: None,
+            fading_dialog: None,
             working: false,
             from_setup: false,
             connect_after_setup: false,
@@ -405,7 +468,6 @@ impl Settings {
             motion: PopupMotion::default(),
             hovered: Rc::default(),
             opened: None,
-            changed: None,
             previous: None,
             closing: None,
             picker_generation: 0,
@@ -446,6 +508,25 @@ impl Settings {
         .detach();
     }
 
+    // The tray and CLI can change this while an unrelated field is being edited.
+    pub(super) fn set_launch_at_login(&mut self, on: bool) {
+        let Some(field) =
+            self.rows.fields.iter_mut().find(|f| matches!(f.item, Item::Extra(_)) && f.key == "launch-at-login")
+        else {
+            return;
+        };
+        if field.checked() == on {
+            return;
+        }
+        field.value = SettingValue::Bool(on);
+        if self.section == "modified" {
+            let cursor = self.rows.cursor(&self.visible, self.index);
+            if self.reselect_item(cursor).is_none() && self.focus == Focus::Row {
+                self.focus = Focus::Sidebar;
+            }
+        }
+    }
+
     pub(super) fn refresh(&mut self, config: &Config, grants: Option<[bool; 2]>, extras: Vec<Extra>) {
         let cursor = self.rows.cursor(&self.visible, self.index);
         let installed = std::mem::take(&mut self.rows.installed);
@@ -461,7 +542,7 @@ impl Settings {
         self.rows.sources = sources;
         self.original = config.clone();
         self.error = None;
-        self.dialog = None;
+        self.dismiss_dialog();
         self.reselect_item(cursor);
     }
 
@@ -559,10 +640,14 @@ impl Settings {
         if self.focus == Focus::Config { self.rows.sections.len() } else { self.section_index() }
     }
 
-    fn reveal(&self) {
+    fn scroll_index(&self) -> usize {
         // Plugin tabs stay pinned above the list. Other pages scroll their title.
         let title = self.section != "plugins" || !self.query.trim().is_empty();
-        self.scroll.follow(self.index + usize::from(title));
+        self.index + usize::from(title)
+    }
+
+    fn reveal(&self) {
+        self.scroll.follow(self.scroll_index());
     }
 
     fn select(&mut self, index: usize) {
@@ -593,6 +678,29 @@ impl Settings {
         self.input.update(cx, |input, cx| input.set_selected_text(value, window, cx));
         let focus = self.input.read(cx).focus_handle(cx);
         window.focus(&focus, cx);
+    }
+
+    fn dismiss_menu(&mut self) {
+        if let Some(menu) = self.menu.take()
+            && let Some((anchor, labels)) = menu.presentation(self)
+        {
+            self.fading_menu = Some(FadingMenu { menu, anchor, labels });
+        }
+    }
+
+    fn dismiss_dialog(&mut self) {
+        if let Some(dialog) = self.dialog.take() {
+            self.fading_dialog = Some(dialog);
+        }
+    }
+
+    fn draft_changed(&mut self) {
+        self.error = None;
+        if let Some(dialog) = &self.dialog {
+            dialog.reveal();
+        } else if self.focus == Focus::Edit {
+            self.reveal();
+        }
     }
 
     fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<MainWindow>) -> Option<Action> {
@@ -655,6 +763,7 @@ impl Settings {
                         if matches!(item, Item::Scalar(honeyamp_core::config::Preference::Language)) {
                             menu.languages = Some(menu.choices.clone());
                         }
+                        self.reveal();
                         self.menu = Some(menu);
                     }
                     PreferenceKind::Toggle => return self.change(Some((!field.checked()).to_string())),
@@ -667,6 +776,7 @@ impl Settings {
                     _ => {
                         self.after_edit = self.focus;
                         self.focus = Focus::Edit;
+                        self.reveal();
                         self.edit_input(&raw(&field.value), window, cx);
                     }
                 }
@@ -757,7 +867,7 @@ impl Settings {
                     return None;
                 }
                 let review = review.clone();
-                self.dialog = None;
+                self.dismiss_dialog();
                 return Some(Action::Plugin(review));
             }
             Prompt::Reset if index > cancel => action = Some(Action::ResetAll),
@@ -804,7 +914,7 @@ impl Settings {
             }
             Prompt::RemoveSource(id) if index > cancel => {
                 let job = catalog::Job::Remove(id.clone());
-                self.dialog = None;
+                self.dismiss_dialog();
                 return Some(Action::Catalog(Box::new(job)));
             }
             Prompt::Client { id, digest, secret, login, .. } if index > cancel => {
@@ -821,7 +931,7 @@ impl Settings {
                 };
                 let edit = plugins::SettingEdit::Client { id: id.clone(), digest: *digest, client };
                 if login.is_none() {
-                    self.dialog = None;
+                    self.dismiss_dialog();
                 }
                 window.focus(&self.handle, cx);
                 return Some(Action::PluginSetting(edit));
@@ -837,15 +947,16 @@ impl Settings {
                     self.error = Some(tr("plugins-source-offline").into());
                     return None;
                 }
-                self.dialog = None;
+                self.dismiss_dialog();
                 return Some(Action::Catalog(Box::new(job)));
             }
             Prompt::AddLink if index > cancel => {
                 let label = self.input.read(cx).text().trim();
                 let url = self.link_url.read(cx).text().trim();
                 if label.is_empty() || url.is_empty() {
-                    self.error = Some(tr("settings-invalid").into());
-                    dialog.reveal();
+                    let missing = usize::from(!label.is_empty());
+                    self.dialog_action(missing, window, cx);
+                    self.error = Some(tr("plugins-web-required").into());
                     return None;
                 }
                 action = Some(Action::Extra("link-add".into(), Some(format!("{label}\n{url}"))));
@@ -855,7 +966,7 @@ impl Settings {
         // Keep drafts while saving. A failed edit leaves the user in the
         // prompt, with both the original text and the validation error.
         if action.is_none() {
-            self.dialog = None;
+            self.dismiss_dialog();
             window.focus(&self.handle, cx);
         }
         action
@@ -910,22 +1021,41 @@ impl Settings {
                     self.motion.jump();
                 }
                 if self.section != self.rows.sections[index] || !self.query.is_empty() {
-                    let now = Clock::global(cx).now();
-                    let animate = self.query.is_empty()
-                        && !Clock::global(cx).reduce_motion()
-                        && !self.changed.is_some_and(|last| now.since(last) < 0.125);
+                    let clock = Clock::global(cx);
+                    let now = clock.now();
                     let direction = if index < self.section_index() { -1.0 } else { 1.0 };
-                    self.previous = animate.then(|| PreviousPage {
-                        section: std::mem::take(&mut self.section),
-                        visible: std::mem::take(&mut self.visible),
-                        scroll: std::mem::take(&mut self.scroll),
-                        motion: PopupMotion::default(),
-                        direction,
-                    });
-                    self.changed = Some(now);
+                    let phase = self.previous.as_ref().map_or(1., |old| old.progress(now));
+                    let mut restore = None;
+                    if clock.reduce_motion() || !self.query.is_empty() {
+                        self.previous = None;
+                    } else if let Some(old) = &mut self.previous
+                        && phase < 0.
+                    {
+                        if old.section == self.rows.sections[index] {
+                            restore = Some(std::mem::take(&mut old.scroll));
+                            old.start_offset = old.offset(phase);
+                            old.from = -phase;
+                            old.started = now;
+                            old.direction = direction;
+                        }
+                    } else {
+                        self.previous = Some(PreviousPage {
+                            section: std::mem::take(&mut self.section),
+                            visible: std::mem::take(&mut self.visible),
+                            scroll: std::mem::take(&mut self.scroll),
+                            motion: PopupMotion::default(),
+                            direction,
+                            started: now,
+                            from: -phase,
+                            start_offset: self.previous.as_ref().map_or(0., |old| old.offset(phase)),
+                        });
+                    }
                     self.section = self.rows.sections[index].clone();
                     self.query.clear();
                     self.update_list();
+                    if let Some(scroll) = restore {
+                        self.scroll = scroll;
+                    }
                 }
                 self.focus = Focus::Sidebar;
                 self.before_search = None;
@@ -955,17 +1085,21 @@ impl Settings {
             }
             Event::Dialog(index) => return self.dialog_action(index, window, cx),
             Event::Choose(index) => {
-                let menu = self.menu.take()?;
-                if menu.sections {
+                let menu = self.menu.as_ref()?;
+                let choice = menu.choices.get(index)?.clone();
+                let sections = menu.sections;
+                self.dismiss_menu();
+                if sections {
                     return self.event(Event::Section(index), window, cx);
                 }
-                return self.change(Some(menu.choices.get(index)?.to_string()));
+                return self.change(Some(choice));
             }
             Event::Cancel => {
-                if self.menu.take().is_some() {
+                if self.menu.is_some() {
+                    self.dismiss_menu();
                     return None;
                 }
-                if let Some(dialog) = self.dialog.take() {
+                if let Some(mut dialog) = self.dialog.take() {
                     if let Prompt::Session(form) = &dialog.prompt {
                         self.error = None;
                         window.focus(&self.handle, cx);
@@ -981,7 +1115,10 @@ impl Settings {
                         self.closing = Some(Clock::global(cx).now());
                         return None;
                     }
-                    self.dialog = dialog.previous.map(|d| *d);
+                    self.dialog = dialog.previous.take().map(|d| *d);
+                    if self.dialog.is_none() {
+                        self.fading_dialog = Some(dialog);
+                    }
                     self.motion.jump();
                     return None;
                 }
@@ -1024,8 +1161,6 @@ impl Settings {
             if repeat {
                 return handled;
             }
-            self.menu = None;
-            self.dialog = None;
             return (true, self.event(Event::Close, window, cx));
         }
         if let Some(menu) = self.menu.as_mut().filter(|m| m.filtering) {
@@ -1066,7 +1201,7 @@ impl Settings {
             if key == Key::Char('/') && menu.languages.is_some() {
                 Event::LanguageSearch
             } else if key == Key::Enter {
-                if menu.choices.is_empty() {
+                if menu.choices.is_empty() || menu.scroll.reveal_hidden(menu.index) {
                     return handled;
                 }
                 Event::Choose(menu.index)
@@ -1112,6 +1247,11 @@ impl Settings {
                     3
                 })
             } else if activate && !repeat {
+                if matches!(&dialog.prompt, Prompt::Folders(folders) if dialog.index <= folders.len())
+                    && dialog.scroll.reveal_hidden(dialog.index + 1)
+                {
+                    return handled;
+                }
                 Event::Dialog(dialog.index)
             } else if vertical || left || right || key == Key::Tab {
                 dialog.index = destination(dialog.index, dialog.button_count(), key, shift);
@@ -1138,6 +1278,7 @@ impl Settings {
                 return (false, None);
             }
             self.error = None;
+            self.reveal();
             let action = self.change(Some(self.input.read(cx).text().into()));
             return (true, action);
         } else if key == Key::Char('/') || key == Key::Char('f') && (modifiers.ctrl || modifiers.cmd) {
@@ -1198,7 +1339,16 @@ impl Settings {
         } else {
             return handled;
         };
-        (true, self.event(event, window, cx))
+        if matches!(event, Event::Activate(_) | Event::Author(_) | Event::PickPath(_) | Event::Reset(_))
+            && self.scroll.reveal_hidden(self.scroll_index())
+        {
+            return handled;
+        }
+        let action = self.event(event, window, cx);
+        if repeat && matches!(event, Event::Row(_)) && !matches!(key, Key::Home | Key::End) {
+            self.scroll.repeat();
+        }
+        (true, action)
     }
 }
 
@@ -1321,6 +1471,35 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn switching_sections_mid_slide_keeps_the_visible_opacity_and_position() {
+        let start = Time(0.);
+        for elapsed in [0., 0.035, 0.09, 0.165, 0.245] {
+            let mut page = PreviousPage {
+                section: "general".into(),
+                visible: vec![],
+                scroll: Pane::default(),
+                motion: PopupMotion::default(),
+                direction: 1.,
+                started: start,
+                from: -1.,
+                start_offset: 0.,
+            };
+            let now = start.after(elapsed);
+            let phase = page.progress(now);
+            let position = page.offset(phase);
+            page.start_offset = position;
+            page.from = -phase;
+            page.direction = -1.;
+            page.started = now;
+            assert!((page.progress(now).abs() - phase.abs()).abs() < 0.0001);
+            assert!((page.offset(page.progress(now)) - position).abs() < 0.0001);
+            let end = page.progress(now.after(0.25));
+            assert_eq!(end, 1.);
+            assert_eq!(page.offset(end), 0.);
+        }
+    }
 
     #[test]
     fn scrolling_an_empty_query_does_not_move_the_original_page() {

@@ -109,9 +109,8 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 # Publish native file clipboard offers on Wayland and X11.
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 x11rb = "0.13"
-# The desktop portal for global shortcuts on Wayland; the same version and runtime
-# feature as GPUI's own use of it.
-ashpd = { version = "0.13", default-features = false, features = ["async-io", "global_shortcuts"] }
+# Desktop portals for Wayland shortcuts and Flatpak launch at login.
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "background", "global_shortcuts"] }
 # Bound the startup call to systemd using the same I/O backend as ashpd.
 async-io = "2"
 # MPRIS on the session bus; its zbus is the one GPUI's notifications use.

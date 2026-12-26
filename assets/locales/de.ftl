@@ -925,6 +925,7 @@ platform-nothing-after-this-track = Nach diesem Titel folgt nichts
 platform-login-on = ein
 platform-login-off = aus
 platform-login-blocked = blockiert
+platform-login-pending = Die Bestätigung der Autostart-Änderung durch das System steht noch aus.
 platform-home-unknown = Benutzerordner unbekannt
 platform-program-unknown = Speicherort von honeyamp unbekannt
 platform-login-windows = honeyamp startet bei Anmeldung ohne Fenster im Infobereich

@@ -25,7 +25,8 @@ install -Dm644 LICENSE "$target/release/THIRD-PARTY.txt" -t "$share/licenses/$id
 printf '[Application]\nname=%s\nruntime=org.freedesktop.Platform/%s/25.08\nsdk=org.freedesktop.Sdk/%s/25.08\n' \
     "$id" "$arch" "$arch" > "$app/metadata"
 flatpak build-finish --command=honeyamp --socket=wayland --socket=fallback-x11 \
-    --device=dri --socket=pulseaudio --share=network "$app"
+    --device=dri --socket=pulseaudio --share=network \
+    --talk-name=org.kde.StatusNotifierWatcher "$app"
 flatpak build-export "$stage/repo" "$app" stable
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
     "$stage/repo" "$out/honeyamp-$version-linux-$arch.flatpak" "$id" stable

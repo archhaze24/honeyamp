@@ -158,7 +158,7 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 |---|---|---|
 | `command-palette` | `command-line` | Open the command palette |
 | `about` | | Show the app version, project links and credits |
-| `launch-at-login [on\|off\|toggle]` | | Start honeyamp at login, in the menu bar or tray without its window, or stop doing so; without an argument, switch. See [macOS](macos.md#launch-at-login), [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login) |
+| `launch-at-login [on\|off\|toggle]` | | Start honeyamp in the background at login. Omit the argument to toggle. In Flatpak, a pending reply means you still need to check **Settings → General** for the result. See [macOS](macos.md#launch-at-login), [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login) |
 | `network [on\|off\|toggle]` | | Let honeyamp use the network ([lyrics from LRCLIB](playback.md#lyrics-from-lrclib), [artist pictures](browsing.md#artist-pictures)), or keep it entirely offline; without an argument, switch. Updates `network.enabled` in the config. See [The network](configuration.md#network) |
 | `musicbrainz-warnings [on\|off\|toggle]` | | Show or hide warnings about missing MusicBrainz IDs. Without an argument, switch. Updates `library.musicbrainz_warnings` in the config. [Tag warnings](library.md#tag-warnings) |
 | `artist-pictures [on\|off\|toggle]` | | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup, or covers instead; off, honeyamp looks up no pictures. Without an argument, switch. Updates `appearance.artist_pictures` in the config |

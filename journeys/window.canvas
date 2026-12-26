@@ -240,7 +240,7 @@
       "width": 452,
       "height": 358,
       "color": "5",
-      "text": "### Icon menu\n\n`Right or middle mouse button`\n\nThe user clicks the app icon with the right or middle mouse button.\n\n**Response** The right button opens the system menu. The middle button toggles playback and updates the playback icon.\n\n[[window#W18|W18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-icon)"
+      "text": "### Icon menu\n\n`Right or middle mouse button`\n\nThe user clicks the app icon with the right or middle mouse button.\n\n**Response** The right button opens the system menu. The middle button toggles playback and updates the playback icon.\n\n[[window#W18|W18]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon)"
     },
     {
       "id": "W19",
@@ -250,7 +250,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Launch at login\n\n`:launch-at-login on`\n\nThe user enables launch at login in the menu or enters `:launch-at-login on`.\n\n**Response** A check mark appears. At the next login the player starts in the background and the icon appears.\n\n[[window#W19|W19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app)"
+      "text": "### Launch at login\n\n`:launch-at-login on`\n\nThe user enables launch at login in the menu or enters `:launch-at-login on`.\n\n**Response** The tray and Settings show the last confirmed state. If the desktop allows it, the player starts in the background at login.\n\n[[window#W19|W19]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L903)"
     },
     {
       "id": "W20",
@@ -270,7 +270,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### System media controls\n\n`Media key`\n\nThe user presses a media key or selects a command in the system panel.\n\n**Response** The player changes the track, playback state or position. The system updates its playback indicators.\n\n[[window#W21|W21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#global-hotkeys-and-media-keys) · [[playback.canvas|Playback and audio]]"
+      "text": "### System media controls\n\n`Media key`\n\nThe user presses a media key or selects a command in the system panel.\n\n**Response** The player changes the track, playback state or position. The system updates its playback indicators.\n\n[[window#W21|W21]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#media-keys-and-mpris) · [[playback.canvas|Playback and audio]]"
     },
     {
       "id": "W22",

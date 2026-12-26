@@ -322,9 +322,9 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The right button opens the system menu. The middle button toggles playback and updates the playback icon.
 
-**Check** Some desktops lack this menu. Ctrl+click also works on macOS.
+**Check** Check that the tray icon also appears in Flatpak on a desktop with tray support. On macOS, Ctrl+click opens the menu.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/macos.md#the-menu-bar-icon) · [play-pause](commands.md#play-pause)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon) · [play-pause](commands.md#play-pause)
 
 ### W19
 
@@ -336,11 +336,11 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** The user enables launch at login in the menu or enters `:launch-at-login on`.
 
-**Response** A check mark appears. At the next login the player starts in the background and the icon appears.
+**Response** The tray and Settings show the last confirmed state. If the desktop allows it, the player starts in the background at login.
 
-**Check** Use `:launch-at-login off` to disable automatic startup. Demo mode leaves the system setting unchanged.
+**Check** Cancel the desktop prompt. The check mark returns to its previous state. Demo mode leaves startup unchanged.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#app) · [launch-at-login](commands.md#launch-at-login)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#launch-at-login) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/app.rs#L903) · [launch-at-login](commands.md#launch-at-login)
 
 ### W20
 
@@ -368,9 +368,9 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The player changes the track, playback state or position. The system updates its playback indicators.
 
-**Check** Another app can intercept a media key it already uses.
+**Check** With Flatpak try `playerctl --player=io.github.archhaze24.honeyamp play-pause`. Another app may capture the media key.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/windows.md#global-hotkeys-and-media-keys) · [next](commands.md#next) · [play-pause](commands.md#play-pause) · [previous](commands.md#previous) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#media-keys-and-mpris) · [next](commands.md#next) · [play-pause](commands.md#play-pause) · [previous](commands.md#previous) · [Playback and audio](playback.md)
 
 ### W22
 
