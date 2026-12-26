@@ -18,7 +18,7 @@ use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::{LyricsNote, LyricsView};
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
-use honeyamp_ui::now_playing::{LinkRows, NowPlaying, PanelFades, PanelTrack, WebLink, WebLinkRows};
+use honeyamp_ui::now_playing::{LinkRows, NowPlaying, PanelFades, PanelTrack, TrackLink, WebLink, WebLinkRows};
 use honeyamp_ui::shell::drag_area;
 use honeyamp_ui::sized::sized;
 use honeyamp_ui::text_input::TextInput;
@@ -989,13 +989,6 @@ pub(crate) struct Shown {
     pub tags: LinkTags,
 }
 
-/// What the user did in the left panel besides the lyrics.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum NowPlayingEvent {
-    /// A link of the playing track (an artist, the album, the year) was followed.
-    Link(u64),
-}
-
 /// The playing track with its cover, its artists and album as links, and its lyrics
 /// below. A new cover fades in over the old one and the texts that differ fade out,
 /// then in. With the keyboard, the cursor walks the links.
@@ -1017,7 +1010,7 @@ pub(crate) struct NowPlayingView {
     web_rows: WebLinkRows,
 }
 
-impl EventEmitter<NowPlayingEvent> for NowPlayingView {}
+impl EventEmitter<TrackLink> for NowPlayingView {}
 
 impl Focusable for NowPlayingView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -1201,7 +1194,7 @@ impl NowPlayingView {
         };
         let links = self.links();
         if let Some(link) = links.get(index).copied() {
-            cx.emit(NowPlayingEvent::Link(link));
+            cx.emit(TrackLink::Follow(link));
         } else if let Some(button) = self.web_links(cx).get(index - links.len()) {
             cx.open_url(&button.url);
         }
@@ -1249,7 +1242,7 @@ impl Render for NowPlayingView {
                 .link_cursor(focused.then_some(self.link_cursor))
                 .web_links(web_links, |url, _, cx| cx.open_url(url))
                 .web_link_rows(self.web_rows.clone())
-                .on_link(move |link, _, cx| entity.update(cx, |_, cx| cx.emit(NowPlayingEvent::Link(link)))),
+                .on_link(move |link, _, cx| entity.update(cx, |_, cx| cx.emit(link))),
         )
     }
 }

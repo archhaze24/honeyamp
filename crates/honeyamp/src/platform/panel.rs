@@ -22,11 +22,12 @@ use gpui::{
 };
 use honeyamp_core::command::{Change, Command};
 use honeyamp_i18n::tr;
+use honeyamp_ui::context_menu::ContextMenu;
 use honeyamp_ui::fades::{self, ChangingLabel, CoverPicture, Layers};
 use honeyamp_ui::format;
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::motion::{Clock, Motion, Tween};
-use honeyamp_ui::now_playing::{LINK_PAD, LinkHandler, link_row};
+use honeyamp_ui::now_playing::{LINK_PAD, LinkHandler, TrackLink, link_row};
 use honeyamp_ui::player_bar::{PlayerBarEvent, elapsed_width, transport_row};
 use honeyamp_ui::spectrum;
 use honeyamp_ui::theme::{self, Frame, radius, tabular, text};
@@ -123,6 +124,7 @@ pub(crate) struct TrayPanel {
     next: ChangingLabel,
     task: ChangingLabel,
     metadata: Option<(SharedString, SharedString, media::TrackLinks)>,
+    artist_menu: Option<ContextMenu>,
     metadata_fade: Tween,
     presence: Tween,
     closing: Option<Task<()>>,
@@ -189,6 +191,7 @@ impl TrayPanel {
             next: ChangingLabel::default(),
             task: ChangingLabel::default(),
             metadata: None,
+            artist_menu: None,
             metadata_fade: Tween::fixed(1.0),
             presence: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
             closing: None,
@@ -198,6 +201,14 @@ impl TrayPanel {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.closing.is_some() {
+            cx.stop_propagation();
+            return;
+        }
+        if let Some(menu) = self.artist_menu.as_mut().filter(|menu| menu.is_open()) {
+            if let Some((stroke, _)) = crate::keyseq::read(&event.keystroke, crate::keyseq::layout(cx), false) {
+                crate::main_window::mouse::menu_key(menu, stroke, honeyamp_core::keymap::Context::Global, window, cx);
+                cx.notify();
+            }
             cx.stop_propagation();
             return;
         }
@@ -421,6 +432,9 @@ impl Render for TrayPanel {
             .as_ref()
             .is_some_and(|(artist, name, old)| artist != &subtitle || name != &album || old != &links);
         if changed {
+            if let Some(menu) = &mut self.artist_menu {
+                menu.close(cx);
+            }
             let clock = Clock::global(cx);
             self.metadata_fade = clock.tween(self.metadata_fade.value(frame.now).min(0.7), 1.0, Motion::FADE);
         }
@@ -429,10 +443,20 @@ impl Render for TrayPanel {
         }
         let album_link = links.album_link();
         let owner = cx.entity().downgrade();
-        let on_link: LinkHandler = Rc::new(move |link: u64, window: &mut Window, cx: &mut App| {
+        let on_link: LinkHandler = Rc::new(move |link, window, cx| {
             cx.stop_propagation();
-            dispatch::post(Action::FollowLink(link), Origin::Tray, cx);
-            owner.update(cx, |panel, cx| panel.hide(window, cx)).ok();
+            owner
+                .update(cx, |panel, cx| match link {
+                    TrackLink::Follow(id) => {
+                        dispatch::post(Action::FollowLink(id), Origin::Tray, cx);
+                        panel.hide(window, cx);
+                    }
+                    TrackLink::Artists(menu) => {
+                        menu.present(&mut panel.artist_menu, cx);
+                        cx.notify();
+                    }
+                })
+                .ok();
         });
         self.title.set(title, Clock::global(cx));
         let (heading, amount) = honeyamp_ui::controls::hover_surface("panel-title", window, cx, |_, _, _| {});
@@ -452,7 +476,7 @@ impl Render for TrayPanel {
                     .rounded(px(5.0))
                     .cursor_pointer()
                     .bg(palette.white(0.12 * amount))
-                    .on_click(move |_, window, cx| on_link(link, window, cx))
+                    .on_click(move |_, window, cx| on_link(TrackLink::Follow(link), window, cx))
             });
         let artists = if links.artists.is_empty() {
             div().truncate().child(subtitle)
@@ -676,6 +700,14 @@ impl Render for TrayPanel {
                     .child(div().mt_auto().child(up_next)),
             );
 
+        let menu = ContextMenu::frame(&mut self.artist_menu, frame.now).map(|menu| {
+            menu.on_dismiss(cx.listener(|this, (), _, cx| {
+                if let Some(menu) = &mut this.artist_menu {
+                    menu.close(cx);
+                    cx.notify();
+                }
+            }))
+        });
         div()
             .id("tray-panel-window")
             .track_focus(&self.focus)
@@ -693,6 +725,7 @@ impl Render for TrayPanel {
             .px(px(MARGIN_X))
             .when(self.gnome_overlay, |root| root.flex().flex_col().items_end())
             .child(panel)
+            .children(menu)
             .when(self.closing.is_some(), |root| root.child(div().absolute().inset_0().occlude()))
     }
 }

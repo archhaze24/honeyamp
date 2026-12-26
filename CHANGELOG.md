@@ -112,6 +112,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Fixed
 
+- Long artist lists keep names and "feat." together. Click the count beside the names to [choose any artist](docs/browsing.md#links).
 - When the queue has keyboard focus, the cursor follows the song you drag. Delete removes that song.
 - Clicking outside the command palette or keyboard help closes it without activating the button underneath.
 - Pressing Backspace to leave commands or help in local search keeps recent tracks visible. Running `:search-popup` there closes the popup without opening a second window.

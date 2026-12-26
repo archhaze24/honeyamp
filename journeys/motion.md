@@ -170,6 +170,8 @@ The clips use sample data. Service demos can use a test provider. The examples m
 
 ## Lyrics and Now Playing
 
+- [The keyboard highlight reaches the fourth artist and reverses during the transition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cb131dfefdc707ed549506ca57ea14da876aeab7/clips/artist-focus.gif) · [T16 · Navigate links above lyrics](lyrics.md#t16)
+- [Clicking +1 opens all four names. Choosing the orchestra filters the library](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cb131dfefdc707ed549506ca57ea14da876aeab7/clips/artist-list.gif) · [T18 · Follow a library link](lyrics.md#t18)
 - [Aurora starts and stops moving](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-aurora.gif) · [T35 · Aurora background](lyrics.md#t35) · [T40 · Pause with lyrics open](lyrics.md#t40)
 - [Esc closes full-screen lyrics in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-full-back.gif) · [T21 · Open full-screen lyrics](lyrics.md#t21)
 - [The spectrum below the cover stops on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-bars.gif) · [T39 · Toggle spectrum bars](lyrics.md#t39) · [T40 · Pause with lyrics open](lyrics.md#t40)

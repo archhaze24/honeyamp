@@ -20,7 +20,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Repeating the shortcut hides the pane. Lyrics use the whole window when space is tight.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1075) · [toggle-panel](commands.md#toggle-panel)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1066) · [toggle-panel](commands.md#toggle-panel)
 
 - GIF · [The left panel hides and returns](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-panel.gif)
 
@@ -76,7 +76,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Album colors remain visible while the image loads.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L316) · [play-album](commands.md#play-album)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L325) · [play-album](commands.md#play-album)
 
 - GIF · [The cover changes between albums](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-art.gif)
 
@@ -94,7 +94,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Tab from the grid goes to the queue first. If only links are available, they receive focus on entry.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2041) · [focus](commands.md#focus) · [focus-next](commands.md#focus-next) · [Route 06](routes.md#route-06)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2032) · [focus](commands.md#focus) · [focus-next](commands.md#focus-next) · [Route 06](routes.md#route-06)
 
 ### T06
 
@@ -277,15 +277,16 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Start** Lyrics cursor.
 
-**Event** The user presses k on the first line and moves between links with h and l.
+**Event** On the first lyric line, press k. Keep pressing k to reach the artist row. Move between names with h and l.
 
-**Response** The outline moves between links.
+**Response** The highlight follows the selected name. When the next artist is hidden, the row reveals their name.
 
-**Check** Pressing j below the last row returns focus to lyrics.
+**Check** Reverse direction mid-transition. The names stay legible. Press j below the last row to return to the lyrics.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L614) · [move](commands.md#move)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L623) · [move](commands.md#move)
 
 - GIF · [The focus outline moves between links and buttons](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-link.gif)
+- GIF · [The keyboard highlight reaches the fourth artist and reverses during the transition](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cb131dfefdc707ed549506ca57ea14da876aeab7/clips/artist-focus.gif)
 
 ### T17
 
@@ -299,7 +300,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Moving away restores the original appearance.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L691)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L718)
 
 - GIF · [Labels and external links respond to hover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-link-hover.gif)
 - GIF · [Links above the lyrics light up in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-link-hover.gif)
@@ -312,15 +313,16 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Start** Track links.
 
-**Event** The user clicks an artist, album or year.
+**Event** Click an artist, album or year. Click a count such as +2 beside the names to see all artists.
 
-**Response** The corresponding tab opens the group or album. A guest artist opens a filter.
+**Response** The library opens the group or album. An artist without an album of their own opens a filter.
 
-**Check** When the year arrives, the album stays visible. Check its link, then return with gb or Esc.
+**Check** Esc closes the list without following a link. After you pick a name, press g then b to go back.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2955) · [activate](commands.md#activate) · [back](commands.md#back) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2962) · [activate](commands.md#activate) · [back](commands.md#back) · [Library](library.md)
 
 - GIF · [The artist view opens and gb returns to the lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-jump.gif)
+- GIF · [Clicking +1 opens all four names. Choosing the orchestra filters the library](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cb131dfefdc707ed549506ca57ea14da876aeab7/clips/artist-list.gif)
 
 ### T19
 
@@ -336,7 +338,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** The button stays hidden if a required tag is missing.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1195) · [activate](commands.md#activate)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1188) · [activate](commands.md#activate)
 
 ### T20
 
@@ -350,7 +352,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** The hint disappears when the pointer leaves.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L690)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L685)
 
 - GIF · [A tooltip appears over the thumbnail in the player bar](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-lyric-cover.gif)
 
@@ -368,7 +370,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** If the queue covers the grid, Enter plays its selected track as soon as the lyrics close.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2200) · [close](commands.md#close) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Queue](queue.md) · [Window and focus](window.md) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2191) · [close](commands.md#close) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Queue](queue.md) · [Window and focus](window.md) · [Route 06](routes.md#route-06) · [Route 07](routes.md#route-07)
 
 - GIF · [Clicking the cover moves the playback controls into full-screen lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-lyric-full.gif)
 - GIF · [Esc closes full-screen lyrics in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-full-back.gif)
@@ -387,7 +389,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** The previous pane regains the keyboard when the panel returns.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L868) · [Window and focus](window.md) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L859) · [Window and focus](window.md) · [Route 09](routes.md#route-09)
 
 - GIF · [The lyrics fill the narrow window and return to the left panel as the window widens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/window-expand.gif)
 
@@ -405,7 +407,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** A quick skip back restores the previous rows. The column hides when space runs out or no tracks follow.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1182) · [next](commands.md#next) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1181) · [next](commands.md#next) · [Queue](queue.md)
 
 - GIF · [Esc returns from full-screen lyrics and Up next to the album grid](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-full-wide.gif)
 - GIF · [Up next scrolls through two skips and a return to the previous track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/focus-full-upnext.gif)
@@ -422,7 +424,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** On returning to a song with lyrics, the cover moves aside to make room.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L161) · [next](commands.md#next) · [previous](commands.md#previous)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L160) · [next](commands.md#next) · [previous](commands.md#previous)
 
 - GIF · [The cover moves to the center when no lyrics are available](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-none.gif)
 
@@ -434,13 +436,13 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Start** Full screen lyrics.
 
-**Event** The user presses K, ↑ or h in a narrow window or without lyrics.
+**Event** In a narrow window or on a song without lyrics, press Shift+K, ↑ or h.
 
-**Response** When links or buttons exist, ↑ selects the bottom row and h selects the first link. Esc clears link focus.
+**Response** Shift+K or ↑ selects the bottom row. Press h to start at the first link. Keep pressing l to reach hidden names.
 
-**Check** Enter opens the selected link. Esc returns to the lyrics. Press comma then l to toggle the queue. Press l alone to move to the next link.
+**Check** Enter opens the link. Esc clears the selection. If full-screen lyrics hide the links, press f and use the left panel.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L875) · [activate](commands.md#activate) · [focus-next](commands.md#focus-next) · [focus-previous](commands.md#focus-previous) · [move](commands.md#move)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L874) · [activate](commands.md#activate) · [focus-next](commands.md#focus-next) · [focus-previous](commands.md#focus-previous) · [move](commands.md#move)
 
 - GIF · [Focus moves between links beneath the large cover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-none-link.gif)
 - GIF · [Focus moves between rows of links in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-links.gif)
@@ -531,7 +533,7 @@ Lyrics sources, timed words, cover art and full-screen controls.
 
 **Check** Clicking elsewhere on the waveform changes position again.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L519) · [seek](commands.md#seek) · [Playback and audio](playback.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L518) · [seek](commands.md#seek) · [Playback and audio](playback.md)
 
 - GIF · [The waveform responds to hover and seeking](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-control.gif)
 
@@ -687,7 +689,7 @@ Motion without a recording · Track change
 
 **Check** Another b hides the spectrum. The player saves settings between 12 and 48 bars.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L716) · [lyrics-bars](commands.md#lyrics-bars)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L715) · [lyrics-bars](commands.md#lyrics-bars)
 
 - GIF · [Pressing b shifts the labels and reveals the spectrum in 240 ms](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/lyrics-bars-toggle.gif)
 - GIF · [The spectrum below the cover stops on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-full-bars.gif)
@@ -877,7 +879,7 @@ Motion without a recording · Track change
 
 **Check** Moving away returns the title to the start. Saver mode and reduced motion keep the ellipsis.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L1057)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L1084)
 
 - GIF · [A long title scrolls at 2× scale and returns to an ellipsis](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/title-scroll.gif)
 

@@ -11,6 +11,7 @@
 //! album stays as it is. When the layout changes with the window, the old one fades
 //! out, then the new one in.
 
+mod credits;
 mod focus;
 
 use std::{cell::RefCell, rc::Rc, sync::Arc};
@@ -50,8 +51,16 @@ const MARGIN: f32 = 28.0;
 /// How far the pill of a hovered or selected link reaches beyond its text.
 pub const LINK_PAD: f32 = 4.0;
 
-/// Called with the owner's id of a link ([`MetaPart::link`]) that was clicked.
-pub type LinkHandler = Rc<dyn Fn(u64, &mut Window, &mut App)>;
+/// Metadata actions shared by the player bar, lyrics and playing track.
+pub enum TrackLink {
+    /// Follow the owner's id of a link ([`MetaPart::link`]).
+    Follow(u64),
+    /// Show every artist in the window that received the click.
+    Artists(Box<crate::context_menu::ContextMenu>),
+}
+
+/// Called when a link or the artist count is clicked.
+pub type LinkHandler = Rc<dyn Fn(TrackLink, &mut Window, &mut App)>;
 type TitleHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// Called with the address of a [`WebLink`] that was clicked.
@@ -467,8 +476,8 @@ impl NowPlaying {
         self
     }
 
-    /// Calls `handler` with the id of a link that is clicked.
-    pub fn on_link(mut self, handler: impl Fn(u64, &mut Window, &mut App) + 'static) -> Self {
+    /// Calls `handler` when a link or the artist count is clicked.
+    pub fn on_link(mut self, handler: impl Fn(TrackLink, &mut Window, &mut App) + 'static) -> Self {
         self.on_link = Some(Rc::new(handler));
         self
     }
@@ -620,58 +629,76 @@ pub(crate) fn focused_link_row(
     on_link: Option<LinkHandler>,
     palette: &Palette,
 ) -> Div {
-    let hover = palette.white(0.12);
-    // The row reaches past the text by the links' padding on both sides, so that a
-    // link's pill at either end is not cut while the text stays where it was.
-    let mut row = div().flex().items_center().overflow_hidden().whitespace_nowrap().px(px(LINK_PAD)).mx(px(-LINK_PAD));
-    let separated = parts.len() == 3 && parts[1].text.as_ref() == " · ";
+    let links = LinkRow { id, focus: focus.clone(), on_link, palette: *palette };
+    // Paint the end pills in the extra padding while keeping the text aligned.
+    let mut row = link_strip();
+    let artists = match kind {
+        LinkLine::Artists => parts.len(),
+        LinkLine::Bar => parts.iter().take_while(|part| part.foldable).count(),
+        LinkLine::Album => 0,
+    };
+    if parts[..artists].iter().filter(|part| part.link.is_some()).nth(1).is_some() {
+        return row.child(links.credits(parts, first, artists));
+    }
+    let has_album = artists > 0 && artists < parts.len();
     let mut link_index = first;
     for (index, part) in parts.iter().enumerate() {
-        let linked = part.link.zip(on_link.clone());
-        let under_cursor = linked.is_some() && focus.index == Some(link_index);
-        link_index += usize::from(linked.is_some());
-        // Let names shrink to make room for separators and the year. An
-        // intrinsic-width line keeps short names and their pills snug even
-        // when the entire row is centred.
-        let fixed = part.text.trim() == "·" || kind == LinkLine::Album && separated && index == 2;
+        let fixed = part.text.trim() == "·" || kind == LinkLine::Album && index == 2;
+        let limit = has_album && index == 0;
+        row = row.child(links.part(index, part, link_index, fixed, limit));
+        link_index += usize::from(part.link.is_some());
+    }
+    row
+}
+
+fn link_strip() -> Div {
+    div().flex().items_center().overflow_hidden().whitespace_nowrap().px(px(LINK_PAD)).mx(px(-LINK_PAD))
+}
+
+#[derive(Clone)]
+struct LinkRow {
+    id: &'static str,
+    focus: LinkFocus,
+    on_link: Option<LinkHandler>,
+    palette: Palette,
+}
+
+impl LinkRow {
+    fn part(&self, index: usize, part: &MetaPart, link_index: usize, fixed: bool, limit: bool) -> AnyElement {
+        let linked = part.link.zip(self.on_link.clone());
+        let under_cursor = linked.is_some() && self.focus.index == Some(link_index);
         let name = crate::format::label(part.text.clone());
         let label = if fixed {
             div().flex_none().child(name)
         } else {
-            div()
-                .min_w_0()
-                .flex_shrink(1.0)
-                .when(separated && kind == LinkLine::Bar && index == 0, |name| {
-                    name.flex_none().max_w(gpui::relative(0.55))
-                })
-                .child(
-                    div()
-                        .relative()
-                        .overflow_hidden()
-                        .child(div().opacity(0.0).child(name.clone()))
-                        .child(div().absolute().inset_0().child(marquee_when("link-label", name, under_cursor))),
-                )
+            div().min_w_0().flex_shrink(1.0).when(limit, |name| name.flex_none().max_w(gpui::relative(0.55))).child(
+                div()
+                    .relative()
+                    .overflow_hidden()
+                    .child(div().opacity(0.0).child(name.clone()))
+                    .child(div().absolute().inset_0().child(marquee_when("link-label", name, under_cursor))),
+            )
         };
-        let label = label.id((id, index));
+        let label = label.id((self.id, index));
         let Some((target, handler)) = linked else {
-            row = row.child(label);
-            continue;
+            return label.into_any_element();
         };
         let link = label
             .px(px(LINK_PAD))
             .mx(px(-LINK_PAD))
             .rounded(px(5.0))
             .cursor_pointer()
-            .when(under_cursor && !focus.moving(), |link| link.bg(palette.white(0.2)).text_color(palette.text))
+            .when(under_cursor && !self.focus.moving(), |link| {
+                link.bg(self.palette.white(0.2)).text_color(self.palette.text)
+            })
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(move |_, window, cx| handler(target, window, cx));
-        row = if under_cursor {
-            row.child(link.children(focus.marker(false)))
+            .on_click(move |_, window, cx| handler(TrackLink::Follow(target), window, cx));
+        if under_cursor {
+            link.children(self.focus.marker(false)).into_any_element()
         } else {
-            row.child(crate::controls::HoverTint::new(link, palette.white(0.0), hover))
-        };
+            crate::controls::HoverTint::new(link, self.palette.white(0.0), self.palette.white(0.12)).into_any_element()
+        }
     }
-    row
 }
 
 /// The track's links to pages elsewhere: small quiet buttons with the arrow of a link,

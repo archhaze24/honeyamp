@@ -485,7 +485,9 @@ impl MainWindow {
         }
         if !same {
             self.line_seek = None;
-            if self.context_menu.as_ref().and_then(|menu| menu.target_kind()) == Some(honeyamp_i18n::tr("app-lyrics")) {
+            if matches!(self.context_menu.as_ref().and_then(|menu| menu.target_kind()),
+                Some(kind) if kind == honeyamp_i18n::tr("app-lyrics") || kind == honeyamp_i18n::tr("app-artists")
+            ) {
                 self.dismiss_menu(cx);
             }
             self.details.reset_scroll();
@@ -804,7 +806,9 @@ fn bar_line(now: &NowPlaying) -> Vec<MetaPart> {
     if now.artists.is_empty() {
         return Vec::new();
     }
-    let mut line = now.artists.clone();
+    // Only artist credits can fold into the count. The separator may also
+    // occur between artists, so it cannot identify the album by itself.
+    let mut line: Vec<_> = now.artists.iter().cloned().map(MetaPart::foldable).collect();
     if let Some(album) = now.album_parts.first() {
         line.push(MetaPart::text(" · "));
         line.push(album.clone());

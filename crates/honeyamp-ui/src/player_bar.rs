@@ -27,7 +27,7 @@ use crate::{
     icon::{Icon, icon},
     images::ImageStore,
     motion::{Clock, Motion, SwipeFeedback, Time, Tween},
-    now_playing::{LinkHandler, link_row},
+    now_playing::{LinkHandler, TrackLink, link_row},
     pointer::{self, Pointer},
     power,
     shell::{CoverFlight, Obscured},
@@ -104,11 +104,6 @@ pub enum PlayerBarEvent {
     /// Toggle mute without changing the saved volume.
     ToggleMute,
 }
-
-/// A link under the title of the player bar was clicked: the owner's id of it
-/// ([`MetaPart::link`]). The bar emits it besides its [`PlayerBarEvent`]s.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PlayerBarLink(pub u64);
 
 #[derive(Clone, PartialEq)]
 struct BarTitle {
@@ -286,7 +281,7 @@ pub struct LikePlaying;
 
 impl EventEmitter<LikePlaying> for PlayerBar {}
 impl EventEmitter<PlayerBarEvent> for PlayerBar {}
-impl EventEmitter<PlayerBarLink> for PlayerBar {}
+impl EventEmitter<TrackLink> for PlayerBar {}
 
 impl PlayerBar {
     /// A connected device reports which controls it can handle.
@@ -602,7 +597,7 @@ impl PlayerBar {
     ) -> AnyElement {
         let entity = cx.entity();
         let on_link = current.then(|| {
-            Rc::new(move |_: u64, _: &mut Window, cx: &mut App| {
+            Rc::new(move |_: TrackLink, _: &mut Window, cx: &mut App| {
                 entity.update(cx, |_, cx| cx.emit(PlayerBarEvent::ShowTrack));
             }) as LinkHandler
         });
@@ -640,8 +635,8 @@ impl PlayerBar {
     ) -> AnyElement {
         let entity = cx.entity();
         let on_link: Option<LinkHandler> = current.then(|| {
-            Rc::new(move |link: u64, _: &mut Window, cx: &mut App| {
-                entity.update(cx, |_, cx| cx.emit(PlayerBarLink(link)));
+            Rc::new(move |link: TrackLink, _: &mut Window, cx: &mut App| {
+                entity.update(cx, |_, cx| cx.emit(link));
             }) as LinkHandler
         });
         let id = if current { "bar-link" } else { "bar-old-link" };
@@ -1117,7 +1112,12 @@ fn speaker_icon(mute: f32, color: Rgba) -> impl IntoElement {
 /// text when it has no links.
 fn line_of(track: &PlayerTrack) -> Vec<MetaPart> {
     if track.line.is_empty() {
-        vec![MetaPart::text(track.artist.clone()), MetaPart::text(format!(" · {}", track.album))]
+        let line = match (track.artist.is_empty(), track.album.is_empty()) {
+            (true, _) => track.album.clone(),
+            (_, true) => track.artist.clone(),
+            _ => format!("{} · {}", track.artist, track.album).into(),
+        };
+        vec![MetaPart::text(line)]
     } else {
         track.line.clone()
     }

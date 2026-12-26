@@ -156,7 +156,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `,v`   [R10 · Toggle the spectrum](playback.md#r10)
 - `I · ,m`   [R11 · Show track details](playback.md#r11)
 - `f`   [R12 · Open lyrics from the cover](playback.md#r12)
-- `Click the title · gA`   [R13 · Follow the playing title](playback.md#r13)
+- `Click the title · gA · gP`   [R13 · Follow the playing title](playback.md#r13)
 - `+ · = · −`   [R14 · Adjust volume](playback.md#r14)
 - `m`   [R15 · Mute playback](playback.md#r15)
 - `s`   [R16 · Change shuffle mode](playback.md#r16)

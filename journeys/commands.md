@@ -122,7 +122,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### goto-playing
 
-[B19 · Find the playing source](library.md#b19) · [L33 · Find the playing copy](playlists.md#l33) · [T32 · Return to the grid](lyrics.md#t32) · [U05 · Find the playing album](service.md#u05) · [U62 · Find a local album](service.md#u62) · [X03 · Navigate on open](automation.md#x03)
+[B19 · Find the playing source](library.md#b19) · [L33 · Find the playing copy](playlists.md#l33) · [R13 · Follow the playing title](playback.md#r13) · [T32 · Return to the grid](lyrics.md#t32) · [U05 · Find the playing album](service.md#u05) · [U62 · Find a local album](service.md#u62) · [X03 · Navigate on open](automation.md#x03)
 
 ### goto-playing-track
 

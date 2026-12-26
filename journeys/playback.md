@@ -167,7 +167,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Dots grow into the waveform as peaks arrive. Only external playback uses a solid bar. Check the rounded edge after seeking.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L539) · [toggle-waveform](commands.md#toggle-waveform)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L534) · [toggle-waveform](commands.md#toggle-waveform)
 
 - GIF · [The waveform switches to dots and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-wave.gif)
 
@@ -185,7 +185,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** The user widens the window if necessary. A second press restores the previous mode.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L544) · [toggle-spectrum](commands.md#toggle-spectrum)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L539) · [toggle-spectrum](commands.md#toggle-spectrum)
 
 - GIF · [The spectrum hides, returns and stops on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-spectrum.gif)
 
@@ -221,7 +221,7 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Check** Esc returns. Track details appear if lyrics are missing.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L690) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Lyrics and Now Playing](lyrics.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L685) · [toggle-lyrics-fullscreen](commands.md#toggle-lyrics-fullscreen) · [Lyrics and Now Playing](lyrics.md)
 
 - GIF · [The cover lights up and a lyrics tooltip appears](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-cover.gif)
 
@@ -229,17 +229,17 @@ Transport controls, output devices, frame rates and session recovery.
 
 **Follow the playing title**
 
-`Click the title · gA`
+`Click the title · gA · gP`
 
 **Start** Title in the bottom bar.
 
-**Event** The user clicks the current song title.
+**Event** Click the current song title.
 
-**Response** The player opens the album and highlights the song even during playlist playback. A service opens the track if there is no album link.
+**Response** The album opens with the song selected, even during playlist playback. If a music service has no album link, the player opens its track page.
 
-**Check** The gb shortcut returns to the previous view. The gP shortcut finds the original playlist row.
+**Check** Press g then b to return, or g then P to find the original playlist row. Click the count beside the artist to see all names.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L595) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L590) · [goto-playing](commands.md#goto-playing) · [goto-playing-track](commands.md#goto-playing-track) · [Library](library.md) · [Lyrics and Now Playing](lyrics.md)
 
 ### R14
 

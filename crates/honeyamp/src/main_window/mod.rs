@@ -73,7 +73,8 @@ use honeyamp_ui::context_menu::ContextMenu;
 use honeyamp_ui::lyrics::{LyricsEvent, LyricsStyle, LyricsView};
 use honeyamp_ui::lyrics_screen::{LyricsScreen, LyricsScreenBack};
 use honeyamp_ui::motion::{Clock, Motion, Spring, Tween};
-use honeyamp_ui::player_bar::{PlayerBar, PlayerBarEvent, PlayerBarLink};
+use honeyamp_ui::now_playing::TrackLink;
+use honeyamp_ui::player_bar::{PlayerBar, PlayerBarEvent};
 use honeyamp_ui::queue::{QueueEvent, QueueLink, QueueView};
 use honeyamp_ui::shell::{self, Shell, ShellEvent, ShellSide, ShellSlots};
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
@@ -92,7 +93,7 @@ use feedback::{Feedback, NOTE_TIME, STATE_TIME, ToastSlot};
 pub(crate) use feedback::{Topic, Watched, queued, scanned};
 pub(crate) use popup_motion::PopupMotion;
 pub use surface::{Filtered, LinkTags, NowPlaying};
-use views::{CenterEvent, CenterView, NowPlayingEvent, NowPlayingView, TitleMenu, TitleView};
+use views::{CenterEvent, CenterView, NowPlayingView, TitleMenu, TitleView};
 
 /// The size the window opens with, in logical pixels.
 const OPEN_SIZE: (f32, f32) = (1360.0, 860.0);
@@ -568,19 +569,9 @@ impl MainWindow {
         cx.subscribe(&screen, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
         cx.subscribe_in(&screen, window, |this, _, _: &LyricsScreenBack, window, cx| this.close_screen(window, cx))
             .detach();
-        cx.subscribe_in(&screen, window, |this, _, PlayerBarLink(link): &PlayerBarLink, window, cx| {
-            this.follow_link(*link, window, cx)
-        })
-        .detach();
-        cx.subscribe_in(&player_bar, window, |this, _, PlayerBarLink(link): &PlayerBarLink, window, cx| {
-            this.follow_link(*link, window, cx)
-        })
-        .detach();
-        cx.subscribe_in(&now_playing, window, |this, _, event: &NowPlayingEvent, window, cx| {
-            let NowPlayingEvent::Link(link) = *event;
-            this.follow_link(link, window, cx);
-        })
-        .detach();
+        cx.subscribe_in(&screen, window, Self::on_track_link).detach();
+        cx.subscribe_in(&player_bar, window, Self::on_track_link).detach();
+        cx.subscribe_in(&now_playing, window, Self::on_track_link).detach();
         cx.subscribe_in(&command, window, Self::on_command_event).detach();
         // The current values in the palette follow the player while it is open.
         cx.observe_global::<palette::LiveState>(|this, cx| {
@@ -2937,6 +2928,22 @@ impl MainWindow {
             grid.update(cx, |grid, cx| grid.open(tile, details, cx));
         } else if let Some(details) = player::with(cx, |player, cx| player.group_details(tile, cx)) {
             grid.update(cx, |grid, cx| grid.open_group(tile, details, cx));
+        }
+    }
+
+    fn on_track_link<T: 'static>(
+        &mut self,
+        _: &Entity<T>,
+        link: &TrackLink,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match link {
+            TrackLink::Follow(id) => self.follow_link(*id, window, cx),
+            TrackLink::Artists(menu) => {
+                menu.as_ref().clone().present(&mut self.context_menu, cx);
+                cx.notify();
+            }
         }
     }
 

@@ -183,11 +183,18 @@ Turning off [playlists](configuration.md#library) hides the tab and keeps your l
 
 ## Links
 
-The artist, year and genres under an album's title, and the artists and album of the playing track in the left panel,
-are links. Following one (click, or Enter with the cursor on it) switches to the view of that kind with that group
-open, in the first view that groups that way (a year without a Years view opens its decade, when a view groups by
-decade). An artist who has no albums of their own, such as a guest on a track, opens the filter for
-`artist:Name` instead. `gb` or Esc goes back to where you were.
+Click the artist, year or genre under an album title to open its group, or select the link and press Enter.
+If several views group your library that way, the first one opens. If you group by decade but have no Years view,
+a year opens its decade. An artist with no album of their own opens a filter such as `artist:"Blue Sky"`.
+Press `g` then `b` or Esc to go back.
+
+The playing track also links to its artists and album. If the names don't fit, click the count beside them
+to see every artist. For example, `+2` means two more names. Click a name or use Up, Down and Enter.
+Esc closes the list.
+
+In the bottom bar and mini player, opening the list takes a click. With just the keyboard, press Ctrl+H
+in the main window to focus the left panel. Press `k` until you reach the artist row above the lyrics.
+Use `h` and `l` to move between names and Enter to open one. Hidden names come into view as you select them.
 
 Links to pages elsewhere, such as the artist on RateYourMusic or the lyrics on Genius, are small buttons under the
 playing track in the left panel. You define them under [`[[links]]`](configuration.md#links) in the config, with the
@@ -205,7 +212,8 @@ url = "https://genius.com/search?q={artist}%20{title}"
 Press `gP` (`g` then Shift+P) to open the playlist or album and select the playing track.
 `gA`, `gR`, `gY` and `gN` go to the playing album in Albums,
 or to its artist, year or genre. Use `gca`, `gcr`, `gcy` and `gcn` for the item under the cursor. On a track in an
-open album or the queue, `gcr` follows that track's artist, including a guest artist on a compilation.
+open album or the queue, `gcr` follows the first artist listed for that track. To pick another guest on the playing
+track, use the links above the lyrics.
 
 ## The live filter
 

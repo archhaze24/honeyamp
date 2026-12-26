@@ -77,7 +77,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** If closing the lyrics reveals the queue, Enter plays the highlighted track. Search and library tab changes restore the grid.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L817) · [close](commands.md#close) · [toggle-panel](commands.md#toggle-panel) · [Queue](queue.md) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L808) · [close](commands.md#close) · [toggle-panel](commands.md#toggle-panel) · [Queue](queue.md) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
 
 - GIF · [The queue and lyrics each cover the grid until Esc closes the panel](https://raw.githubusercontent.com/archhaze24/honeyamp-media/6f0b8debc536db6b7e2c5f20df0e6e256274c999/clips/window-narrow.gif)
 - GIF · [The layout switches modes as the window width changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-resize.gif)
@@ -97,7 +97,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** Widening the window returns the keyboard to the previous pane. Changing direction keeps one Play button visible.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L868) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L859) · [Lyrics and Now Playing](lyrics.md) · [Route 09](routes.md#route-09)
 
 - GIF · [Player buttons hide and return smoothly as the window resizes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-compact.gif)
 - GIF · [The layout switches modes as the window width changes](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/replay-pointer-resize.gif)
@@ -298,13 +298,13 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Start** macOS menu bar or system tray.
 
-**Event** The user clicks the tray or menu bar icon.
+**Event** Click the tray or menu bar icon.
 
-**Response** Space toggles playback and the arrow keys change tracks. Esc cancels a seek while dragging or closes the panel otherwise.
+**Response** Space toggles playback. Left and Right change tracks. Click the count beside a name, then use Up, Down and Enter to choose an artist.
 
-**Check** With the mouse button held down, Esc cancels the seek and leaves the panel open. After the user releases the button, a second Esc closes the panel.
+**Check** Esc closes the artist list. During a seek, Esc cancels the drag. Release the mouse button before pressing Esc again to close the panel.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/panel.rs#L202) · [Lyrics and Now Playing](lyrics.md)
 
 - GIF · [The mini player pauses playback and changes tracks](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tray.gif)
 - GIF · [Esc cancels a seek in the mini player](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/tray-cancel.gif)
@@ -402,6 +402,6 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** An explicit tab in the command takes precedence. The `view` command numbers tabs starting at 1.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3026) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3033) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The Orbit demo service returns to Home when the window reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif)

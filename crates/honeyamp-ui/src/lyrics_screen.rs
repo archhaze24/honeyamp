@@ -19,7 +19,7 @@
 //! The view is laid over the whole window ([`crate::shell::Shell::set_overlay`]). It is
 //! told the track, the position and the waveform like the player bar, shows the
 //! [`LyricsView`]s the owner feeds (one for each layout), and reports what the user
-//! asks for as [`PlayerBarEvent`]s, and links followed as [`PlayerBarLink`]s. A new
+//! asks for as [`PlayerBarEvent`]s, and links followed as [`TrackLink`]s. A new
 //! track does not end it: a new cover fades in over the old one, the texts that differ
 //! fade out and then in, and a track without lyrics says so quietly.
 
@@ -41,11 +41,10 @@ use crate::{
     lyrics_visual::{LyricsVisual, LyricsVisualView},
     marquee::marquee,
     motion::{Clock, Easing, Motion, SwipeFeedback, Time, Tween},
-    now_playing::{LinkFocus, LinkHandler, LinkRows, WebLink, WebLinkRows, focused_link_row, focused_web_link_row},
-    player_bar::{
-        Compact, PlayerBarEvent, PlayerBarLink, RowLayout, TransportAvailability, elapsed_width, same_text,
-        seek_position,
+    now_playing::{
+        LinkFocus, LinkHandler, LinkRows, TrackLink, WebLink, WebLinkRows, focused_link_row, focused_web_link_row,
     },
+    player_bar::{Compact, PlayerBarEvent, RowLayout, TransportAvailability, elapsed_width, same_text, seek_position},
     shell::{self, drag_area},
     theme::{self, Frame, Theme, size, tabular, text},
     tint::{CoverColors, Palette, Rgb},
@@ -491,7 +490,7 @@ pub struct LyricsScreen {
 }
 
 impl EventEmitter<PlayerBarEvent> for LyricsScreen {}
-impl EventEmitter<PlayerBarLink> for LyricsScreen {}
+impl EventEmitter<TrackLink> for LyricsScreen {}
 
 /// The Back button was clicked in full-screen lyrics.
 pub struct LyricsScreenBack;
@@ -928,14 +927,14 @@ impl LyricsScreen {
         }
     }
 
-    /// Follows the link under the cursor ([`PlayerBarLink`]), or opens the page of the
+    /// Follows the link under the cursor ([`TrackLink`]), or opens the page of the
     /// button under it.
     pub fn activate_link(&mut self, cx: &mut Context<Self>) {
         let Some(at) = self.link_cursor else { return };
         let links: Vec<u64> =
             self.artist_links.current().iter().chain(self.album_links.current()).filter_map(|p| p.link).collect();
         if let Some(link) = links.get(at).copied() {
-            cx.emit(PlayerBarLink(link));
+            cx.emit(TrackLink::Follow(link));
         } else if let Some(button) = self.web_links.get(at - links.len()) {
             cx.open_url(&button.url);
         }
@@ -1018,7 +1017,7 @@ impl LyricsScreen {
         let palette = frame.palette;
         let now = frame.now;
         let entity = cx.entity();
-        let on_link: LinkHandler = Rc::new(move |link, _, cx| entity.update(cx, |_, cx| cx.emit(PlayerBarLink(link))));
+        let on_link: LinkHandler = Rc::new(move |link, _, cx| entity.update(cx, |_, cx| cx.emit(link)));
         let (title_size, title_line) = if centered { (30.0, 38.0) } else { (26.0, 34.0) };
         let mut title = div()
             .h(px(title_line))

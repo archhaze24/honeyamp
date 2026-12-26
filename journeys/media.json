@@ -11,6 +11,18 @@
     "sha256": "abb643835d1d525cb79ee51bd4ff4502de38637f200e9aa29e80a0adda00e863",
     "size": [465, 366]
   },
+  "artist-focus.gif": {
+    "caption": "The keyboard highlight reaches the fourth artist and reverses during the transition",
+    "revision": "cb131dfefdc707ed549506ca57ea14da876aeab7",
+    "sha256": "5f54dbb00f18a91540dd826d6cf15de9daa60463ba89f2732b81fec029e32a76",
+    "size": [284, 98]
+  },
+  "artist-list.gif": {
+    "caption": "Clicking +1 opens all four names. Choosing the orchestra filters the library",
+    "revision": "cb131dfefdc707ed549506ca57ea14da876aeab7",
+    "sha256": "6d69bf139baf6d25e3784fcdf3fd0adda15e33a62a49703d29f166232667dbc0",
+    "size": [1120, 720]
+  },
   "bar-bass.gif": {
     "caption": "The Play button glows with the bass and fades on pause",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",

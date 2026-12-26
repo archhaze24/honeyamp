@@ -63,7 +63,7 @@
         "toggle-panel"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1075",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1066",
       "clips": [
         "focus-lyric-panel.gif"
       ]
@@ -124,7 +124,7 @@
         "play-album"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L316",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L325",
       "clips": [
         "focus-lyric-art.gif"
       ]
@@ -246,7 +246,7 @@
         "focus-next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2041"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2032"
     },
     {
       "id": "T06",
@@ -333,18 +333,19 @@
       "box": [-1280, 2160, 452, 358],
       "color": "5",
       "title": "Navigate links above lyrics",
-      "trigger": "The user presses k on the first line and moves between links with h and l.",
+      "trigger": "On the first lyric line, press k. Keep pressing k to reach the artist row. Move between names with h and l.",
       "state": "Lyrics cursor.",
-      "response": "The outline moves between links.",
-      "check": "Pressing j below the last row returns focus to lyrics.",
+      "response": "The highlight follows the selected name. When the next artist is hidden, the row reveals their name.",
+      "check": "Reverse direction mid-transition. The names stay legible. Press j below the last row to return to the lyrics.",
       "keys": "k → h j k l",
       "commands": [
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L614",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L623",
       "clips": [
-        "focus-lyric-link.gif"
+        "focus-lyric-link.gif",
+        "artist-focus.gif"
       ]
     },
     {
@@ -356,7 +357,7 @@
       "response": "The label color or button background changes gradually.",
       "check": "Moving away restores the original appearance.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L691",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L718",
       "clips": [
         "focus-lyric-link-hover.gif",
         "focus-full-link-hover.gif"
@@ -367,22 +368,23 @@
       "box": [-1920, 2700, 452, 358],
       "color": "4",
       "title": "Follow a library link",
-      "trigger": "The user clicks an artist, album or year.",
+      "trigger": "Click an artist, album or year. Click a count such as +2 beside the names to see all artists.",
       "state": "Track links.",
-      "response": "The corresponding tab opens the group or album. A guest artist opens a filter.",
-      "check": "When the year arrives, the album stays visible. Check its link, then return with gb or Esc.",
+      "response": "The library opens the group or album. An artist without an album of their own opens a filter.",
+      "check": "Esc closes the list without following a link. After you pick a name, press g then b to go back.",
       "keys": "Enter",
       "commands": [
         "activate",
         "back"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2955",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2962",
       "see": [
         "library"
       ],
       "clips": [
-        "focus-lyric-jump.gif"
+        "focus-lyric-jump.gif",
+        "artist-list.gif"
       ]
     },
     {
@@ -399,7 +401,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1195"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1188"
     },
     {
       "id": "T08",
@@ -558,7 +560,7 @@
       "response": "The cover darkens. An outline and lyrics hint appear.",
       "check": "The hint disappears when the pointer leaves.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L690",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L685",
       "clips": [
         "focus-lyric-cover.gif"
       ]
@@ -578,7 +580,7 @@
         "toggle-lyrics-fullscreen"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2200",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2191",
       "clips": [
         "focus-lyric-full.gif",
         "focus-full-back.gif",
@@ -600,7 +602,7 @@
       "response": "Lyrics fill the window. Widening it restores the panel beside the grid.",
       "check": "The previous pane regains the keyboard when the panel returns.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L868",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L859",
       "see": [
         "window"
       ],
@@ -628,7 +630,7 @@
         "next"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1182",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1181",
       "see": [
         "queue"
       ],
@@ -650,7 +652,7 @@
         "previous"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L161",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L160",
       "clips": [
         "focus-full-none.gif"
       ]
@@ -659,10 +661,10 @@
       "id": "T25",
       "box": [2560, 0, 452, 358],
       "title": "Focus track links",
-      "trigger": "The user presses K, ↑ or h in a narrow window or without lyrics.",
+      "trigger": "In a narrow window or on a song without lyrics, press Shift+K, ↑ or h.",
       "state": "Full screen lyrics.",
-      "response": "When links or buttons exist, ↑ selects the bottom row and h selects the first link. Esc clears link focus.",
-      "check": "Enter opens the selected link. Esc returns to the lyrics. Press comma then l to toggle the queue. Press l alone to move to the next link.",
+      "response": "Shift+K or ↑ selects the bottom row. Press h to start at the first link. Keep pressing l to reach hidden names.",
+      "check": "Enter opens the link. Esc clears the selection. If full-screen lyrics hide the links, press f and use the left panel.",
       "keys": "K · ↑ · h · l",
       "commands": [
         "activate",
@@ -671,7 +673,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L875",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L874",
       "clips": [
         "focus-full-none-link.gif",
         "focus-full-links.gif",
@@ -803,7 +805,7 @@
         "seek"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L519",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L518",
       "see": [
         "playback"
       ],
@@ -941,7 +943,7 @@
         "lyrics-bars"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L716",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L715",
       "clips": [
         "lyrics-bars-toggle.gif",
         "focus-full-bars.gif",
@@ -982,7 +984,7 @@
       "check": "Moving away returns the title to the start. Saver mode and reduced motion keep the ellipsis.",
       "keys": "Hover",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L1057",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/now_playing.rs#L1084",
       "clips": [
         "title-scroll.gif"
       ]
@@ -1442,7 +1444,7 @@
       "fromSide": "left",
       "toSide": "right",
       "color": "4",
-      "label": "Enter"
+      "label": "Click / Enter"
     },
     {
       "id": "e-T18-T16",

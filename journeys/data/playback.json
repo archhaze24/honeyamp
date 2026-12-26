@@ -217,7 +217,7 @@
         "toggle-waveform"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L539",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L534",
       "clips": [
         "bar-wave.gif"
       ]
@@ -235,7 +235,7 @@
         "toggle-spectrum"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L544",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L539",
       "clips": [
         "bar-spectrum.gif"
       ]
@@ -273,7 +273,7 @@
         "toggle-lyrics-fullscreen"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L690",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L685",
       "see": [
         "lyrics"
       ],
@@ -286,18 +286,20 @@
       "box": [3200, 540, 452, 358],
       "color": "4",
       "title": "Follow the playing title",
-      "trigger": "The user clicks the current song title.",
+      "trigger": "Click the current song title.",
       "state": "Title in the bottom bar.",
-      "response": "The player opens the album and highlights the song even during playlist playback. A service opens the track if there is no album link.",
-      "check": "The gb shortcut returns to the previous view. The gP shortcut finds the original playlist row.",
-      "keys": "Click the title · gA",
+      "response": "The album opens with the song selected, even during playlist playback. If a music service has no album link, the player opens its track page.",
+      "check": "Press g then b to return, or g then P to find the original playlist row. Click the count beside the artist to see all names.",
+      "keys": "Click the title · gA · gP",
       "commands": [
+        "goto-playing",
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L595",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L590",
       "see": [
-        "library"
+        "library",
+        "lyrics"
       ]
     },
     {

@@ -122,7 +122,7 @@
         "focus-full-queue.gif",
         "window-swipe.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L817"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L808"
     },
     {
       "id": "W05",
@@ -143,7 +143,7 @@
         "replay-pointer-resize-reduced.gif",
         "window-expand.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L868"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L859"
     },
     {
       "id": "W06",
@@ -331,16 +331,20 @@
       "id": "W17",
       "box": [1280, 1080, 452, 358],
       "title": "Mini player",
-      "trigger": "The user clicks the tray or menu bar icon.",
+      "trigger": "Click the tray or menu bar icon.",
       "state": "macOS menu bar or system tray.",
-      "response": "Space toggles playback and the arrow keys change tracks. Esc cancels a seek while dragging or closes the panel otherwise.",
-      "check": "With the mouse button held down, Esc cancels the seek and leaves the panel open. After the user releases the button, a second Esc closes the panel.",
+      "response": "Space toggles playback. Left and Right change tracks. Click the count beside a name, then use Up, Down and Enter to choose an artist.",
+      "check": "Esc closes the artist list. During a seek, Esc cancels the drag. Release the mouse button before pressing Esc again to close the panel.",
       "keys": "Click · Space · ← → · Esc",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/linux.md#the-tray-icon",
       "clips": [
         "window-tray.gif",
         "tray-cancel.gif",
         "window-tray-seek.gif"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/panel.rs#L202",
+      "see": [
+        "lyrics"
       ]
     },
     {
@@ -442,7 +446,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3026",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3033",
       "see": [
         "yandex"
       ],
@@ -686,7 +690,7 @@
       "toNode": "W18",
       "fromSide": "bottom",
       "toSide": "top",
-      "label": "Esc",
+      "label": "Right-click icon",
       "color": "5"
     },
     {
