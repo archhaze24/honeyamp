@@ -112,7 +112,17 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Hidden tabs\n\n`More → j k → Enter`\n\nClick More. Hold j or k to move through hidden tabs. Press Enter to open one.\n\n**Response** The list scrolls under the highlight. The selected tab replaces the current view.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-more.gif) · [[window#W06|W06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L135)"
+      "text": "### Hidden tabs\n\n`More → j k → Enter`\n\nClick More. Hold j or k to move through hidden tabs. Press Enter to open one.\n\n**Response** The list scrolls under the highlight. The selected tab replaces the current view.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-more.gif) · [[window#W06|W06]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L158)"
+    },
+    {
+      "id": "W25",
+      "type": "text",
+      "x": -1280,
+      "y": 1620,
+      "width": 452,
+      "height": 358,
+      "color": "4",
+      "text": "### Choose from all tabs\n\n`gv · ↑ ↓ · Enter · Esc`\n\nPress g then v. Use j or ↓ to move down and k or ↑ to move up. Press Enter.\n\n**Response** The list opens on the current tab at any window width. Enter switches to the highlighted tab.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5/clips/window-tab-list.gif) · [[window#W25|W25]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L138) · [[library.canvas|Library]] · [[service.canvas|Music services]] · [[routes#Route 09|↗09]]"
     },
     {
       "id": "W07",
@@ -300,7 +310,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The service tab returns. The current song and play or pause button appear at once. If you control another device, you see its song and lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3041) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
+      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The service tab returns. The current song and play or pause button appear at once. If you control another device, you see its song and lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3051) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
     },
     {
       "id": "W24",
@@ -412,6 +422,15 @@
       "fromSide": "right",
       "toSide": "left",
       "label": "Esc",
+      "color": "4"
+    },
+    {
+      "id": "e-W04-W25",
+      "fromNode": "W04",
+      "toNode": "W25",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "gv",
       "color": "4"
     },
     {

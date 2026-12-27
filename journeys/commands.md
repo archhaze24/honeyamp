@@ -412,6 +412,10 @@ These links show where each command matters. A click can have the same effect wi
 
 [U66 · Refresh the collection](service.md#u66)
 
+### tab-list
+
+[B01 · Switch tabs](library.md#b01) · [U02 · Switch tabs](service.md#u02) · [U56 · Choose a service tab](service.md#u56) · [W25 · Choose from all tabs](window.md#w25)
+
 ### tag-warnings
 
 [B15 · Inspect tag issues](library.md#b15) · [D06 · Tag warnings](files.md#d06)
@@ -454,7 +458,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### view
 
-[B01 · Switch tabs](library.md#b01) · [B02 · Jump to a view](library.md#b02) · [L07 · Change grids](playlists.md#l07) · [L26 · Browse playlists](playlists.md#l26) · [T32 · Return to the grid](lyrics.md#t32) · [U02 · Switch tabs](service.md#u02) · [U03 · Jump to a tab](service.md#u03) · [U56 · Reach hidden tabs](service.md#u56) · [W06 · Hidden tabs](window.md#w06) · [Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17) · [Y19 · Browse liked albums](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y19) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20) · [Y21 · Browse liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y21) · [Y23 · Browse personal playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y23) · [Y24 · View listening history](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y24) · [Y25 · Browse public playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y25) · [Y26 · View a saved copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y26) · [Y51 · Handle an oversized response](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y51)
+[B01 · Switch tabs](library.md#b01) · [B02 · Jump to a view](library.md#b02) · [L07 · Change grids](playlists.md#l07) · [L26 · Browse playlists](playlists.md#l26) · [T32 · Return to the grid](lyrics.md#t32) · [U02 · Switch tabs](service.md#u02) · [U03 · Jump to a tab](service.md#u03) · [U56 · Choose a service tab](service.md#u56) · [W06 · Hidden tabs](window.md#w06) · [Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17) · [Y19 · Browse liked albums](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y19) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20) · [Y21 · Browse liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y21) · [Y23 · Browse personal playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y23) · [Y24 · View listening history](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y24) · [Y25 · Browse public playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y25) · [Y26 · View a saved copy](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y26) · [Y51 · Handle an oversized response](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y51)
 
 ### visual
 

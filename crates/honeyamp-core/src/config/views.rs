@@ -95,7 +95,7 @@ impl SortOrder {
 pub struct View {
     /// The name, shown in the view tabs and used by the `view` command. Unique, ignoring
     /// case.
-    #[serde(deserialize_with = "super::non_empty")]
+    #[serde(deserialize_with = "view_name")]
     pub name: String,
     /// What albums are grouped by.
     #[serde(default)]
@@ -109,6 +109,11 @@ pub struct View {
     /// The order of the groups themselves, by their names or numbers.
     #[serde(default)]
     pub group_order: SortOrder,
+}
+
+// A tab sends its own name to the same lookup as `:view`, which trims its argument.
+fn view_name<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    super::non_empty(deserializer).map(|name| name.trim().to_owned())
 }
 
 impl View {
@@ -211,6 +216,15 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tab_names_round_trip_through_view_commands() {
+        let config = Config::from_toml("[[views]]\nname = '  Live  sessions  '\n").unwrap().config;
+        assert_eq!(config.tab_names()[0], "Live  sessions");
+        assert_eq!(config.resolve_tab("live  sessions"), Some(0));
+        assert_eq!(find_view(&config.views, " Live  sessions "), config.views.first());
+        assert!(Config::from_toml("[[views]]\nname = 'First'\n[[views]]\nname = ' first '\n").is_err());
+    }
 
     #[test]
     fn playlist_slot_keeps_numbers_names_and_album_data_in_sync() {

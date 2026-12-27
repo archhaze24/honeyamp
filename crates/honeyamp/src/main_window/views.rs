@@ -12,7 +12,7 @@ use honeyamp_core::command::Command;
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_ui::album_grid::{AlbumGrid, MetaPart, VisualChanged};
 use honeyamp_ui::command_line::SearchField;
-use honeyamp_ui::controls::{Button, IconButton, Tabs, Tooltip};
+use honeyamp_ui::controls::{Button, IconButton, TabMenu, Tabs, Tooltip};
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
@@ -47,21 +47,33 @@ pub(crate) struct TitleView {
     correction: Option<SharedString>,
 }
 
-/// Tabs hidden at the width at which the menu was opened.
+/// The tab indices in the open menu. Only the overflow list depends on width.
 struct More {
-    room: f32,
-    hidden: Vec<usize>,
+    menu: TabMenu,
+    items: Vec<usize>,
     cursor: Option<usize>,
     scroll: honeyamp_ui::menu_scroll::MenuScroll,
 }
 
 impl More {
+    fn all(count: usize, current: usize) -> Option<Self> {
+        if current >= count {
+            return None;
+        }
+        Some(Self {
+            menu: TabMenu::All,
+            items: (0..count).collect(),
+            cursor: Some(current),
+            scroll: Default::default(),
+        })
+    }
+
     fn selected(&self) -> Option<usize> {
-        self.cursor.map(|at| self.hidden[at])
+        self.cursor.map(|at| self.items[at])
     }
 
     fn step(&mut self, forward: bool) {
-        let count = self.hidden.len();
+        let count = self.items.len();
         self.cursor = Some(match (self.cursor, forward) {
             (None, true) => 0,
             (None, false) => count - 1,
@@ -122,6 +134,17 @@ impl TitleView {
         tabs.extend(self.source_return.clone());
         tabs
     }
+
+    pub(crate) fn list_tabs(&mut self, cx: &mut Context<Self>) -> bool {
+        let (count, current) = self.source_tabs.as_ref().map_or_else(
+            || (self.views.len() + usize::from(self.source_return.is_some()), self.current),
+            |(tabs, i)| (tabs.len(), *i),
+        );
+        self.more = More::all(count, current);
+        cx.notify();
+        self.more.is_some()
+    }
+
     pub(crate) fn more_open(&self) -> bool {
         self.more.is_some()
     }
@@ -197,7 +220,7 @@ impl Render for TitleView {
         let service = self.source_tabs.is_some();
         let back = self.can_go_back;
         let reserve_back = service || self.source_return.is_some();
-        let menu_room = self.more.as_ref().map(|more| more.room);
+        let menu = self.more.as_ref().map(|more| more.menu);
         let cursor = self.more.as_ref().and_then(More::selected);
         let scroll = self.more.as_ref().map(|more| more.scroll.clone()).unwrap_or_default();
         let (count, correction) = if self.source_tabs.is_some() {
@@ -247,8 +270,11 @@ impl Render for TitleView {
                 }
                 alpha
             });
-            let more_open = menu_room == Some(tabs_room) && show_tabs;
-            if menu_room.is_some() && !more_open {
+            let active = menu.filter(|m| match m {
+                TabMenu::All => !views.is_empty(),
+                TabMenu::Hidden { room } => *room == tabs_room && show_tabs,
+            });
+            if menu.is_some() && active.is_none() {
                 entity.update(cx, TitleView::close_more);
             }
 
@@ -256,12 +282,12 @@ impl Render for TitleView {
             let toggled = entity.clone();
             let pointed = entity.clone();
             let tabs = Tabs::new(views, current)
-                .menu_cursor(cursor.filter(|_| more_open), scroll.clone(), move |index, _, cx| {
+                .menu_cursor(cursor.filter(|_| active.is_some()), scroll.clone(), move |index, _, cx| {
                     pointed.update(cx, |this, cx| {
                         if let Some(more) = &mut this.more
                             && more.selected() != Some(index)
                         {
-                            more.cursor = more.hidden.iter().position(|&i| i == index);
+                            more.cursor = more.items.iter().position(|&i| i == index);
                             cx.notify();
                         }
                     });
@@ -276,9 +302,9 @@ impl Render for TitleView {
                         dispatch::post(Action::Command(Command::View(name.to_string())), Origin::Window, cx);
                     }
                 })
-                .fit(tabs_room, more_open, move |window, cx| {
+                .fit(show_tabs.then_some(tabs_room), active, move |window, cx| {
                     toggled.update(cx, |this, cx| {
-                        if more_open {
+                        if active.is_some() {
                             this.close_more(cx);
                             return;
                         }
@@ -290,8 +316,12 @@ impl Render for TitleView {
                             cx,
                         );
                         if !hidden.is_empty() {
-                            this.more =
-                                Some(More { room: tabs_room, hidden, cursor: None, scroll: Default::default() });
+                            this.more = Some(More {
+                                menu: TabMenu::Hidden { room: tabs_room },
+                                items: hidden,
+                                cursor: None,
+                                scroll: Default::default(),
+                            });
                             cx.emit(TitleMenu::More);
                         }
                         cx.notify();
@@ -379,7 +409,11 @@ impl Render for TitleView {
                         }),
                     )
                 })
-                .when(show_tabs, |row| {
+                .map(|row| {
+                    if !show_tabs {
+                        // The filter owns the strip. Keep the keyboard menu anchored to its start.
+                        return row.child(div().absolute().left_0().top(px(6.)).child(tabs));
+                    }
                     let cap = |key| {
                         div()
                             .flex_none()
@@ -1330,8 +1364,27 @@ mod tests {
     }
 
     #[test]
+    fn the_keyboard_menu_starts_on_the_current_tab_and_covers_the_entire_strip() {
+        assert!(More::all(0, 0).is_none());
+        assert!(More::all(3, 3).is_none());
+        let mut more = More::all(35, 34).unwrap();
+        assert_eq!(more.selected(), Some(34));
+        for expected in 0..35 {
+            more.step(true);
+            assert_eq!(more.selected(), Some(expected));
+        }
+        more.step(false);
+        assert_eq!(more.selected(), Some(33));
+    }
+
+    #[test]
     fn the_more_cursor_only_walks_hidden_tabs_and_wraps() {
-        let mut more = More { room: 280.0, hidden: vec![1, 3, 4], cursor: None, scroll: Default::default() };
+        let mut more = More {
+            menu: TabMenu::Hidden { room: 280.0 },
+            items: vec![1, 3, 4],
+            cursor: None,
+            scroll: Default::default(),
+        };
         assert_eq!(more.selected(), None);
         more.step(false);
         assert_eq!(more.selected(), Some(4));

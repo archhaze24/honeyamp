@@ -151,17 +151,42 @@
       "trigger": "Click More. Hold j or k to move through hidden tabs. Press Enter to open one.",
       "state": "Tabs overflow the window.",
       "response": "The list scrolls under the highlight. The selected tab replaces the current view.",
-      "check": "Use the wheel to scroll past the highlight. Enter reveals it without changing tabs. Esc cancels. Use `gt` or `gT` to cycle through tabs.",
+      "check": "Scroll past the highlight with the wheel. Enter reveals it first. Esc closes the menu. Use gv to include visible tabs too.",
       "keys": "More → j k → Enter",
       "commands": [
         "view"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L135",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L158",
       "clips": [
         "window-more.gif",
         "window-more-scroll.gif",
         "window-more-reveal.gif"
+      ]
+    },
+    {
+      "id": "W25",
+      "box": [-1280, 1620, 452, 358],
+      "color": "4",
+      "title": "Choose from all tabs",
+      "trigger": "Press g then v. Use j or ↓ to move down and k or ↑ to move up. Press Enter.",
+      "state": "Library or service. If you're typing a library filter, press Enter first to keep the results.",
+      "response": "The list opens on the current tab at any window width. Enter switches to the highlighted tab.",
+      "check": "End selects the last tab. Shrink the window and check that it stays visible. Esc keeps the current tab and filter.",
+      "keys": "gv · ↑ ↓ · Enter · Esc",
+      "commands": [
+        "tab-list"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab",
+      "see": [
+        "library",
+        "service"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L138",
+      "clips": [
+        "window-tab-list.gif",
+        "window-tab-wrap.gif",
+        "window-tab-filter.gif"
       ]
     },
     {
@@ -455,7 +480,7 @@
         "show-window"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3041",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3051",
       "see": [
         "yandex"
       ],
@@ -563,6 +588,15 @@
       "fromSide": "right",
       "toSide": "left",
       "label": "Esc",
+      "color": "4"
+    },
+    {
+      "id": "e-W04-W25",
+      "fromNode": "W04",
+      "toNode": "W25",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "gv",
       "color": "4"
     },
     {

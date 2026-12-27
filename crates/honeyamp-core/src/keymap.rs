@@ -170,6 +170,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<Enter>", "activate"),
     (Context::Global, "<Esc>", "close"),
     // `g`: go somewhere.
+    (Context::Global, "g v", "tab-list"),
     (Context::Global, "g t", "next-view"),
     (Context::Global, "g T", "previous-view"),
     (Context::Global, "g p", "goto-playing"),
@@ -898,6 +899,9 @@ mod tests {
         assert_eq!(keymap.lookup(Context::Grid, &keys("j")), KeyMatch::Command(&Command::Move(Direction::Down)));
         assert_eq!(keymap.lookup(Context::Grid, &keys("g")), KeyMatch::Pending);
         assert_eq!(keymap.lookup(Context::Grid, &keys("gg")), KeyMatch::Command(&Command::Top));
+        for area in [Context::Grid, Context::Album, Context::Queue, Context::Lyrics] {
+            assert_eq!(keymap.lookup(area, &keys("gv")), KeyMatch::Command(&Command::TabList));
+        }
         // `g t` comes from the global context.
         assert_eq!(keymap.lookup(Context::Grid, &keys("gt")), KeyMatch::Command(&Command::NextView));
         assert_eq!(keymap.lookup(Context::Grid, &keys("gx")), KeyMatch::None);
@@ -1241,6 +1245,7 @@ mod tests {
                 ("r", "view Artists"),
                 ("s", "view Playlists"),
                 ("t", "next-view"),
+                ("v", "tab-list"),
                 ("y", "view Years"),
                 ("A", "goto-playing album"),
                 ("N", "goto-playing genre"),
@@ -1289,7 +1294,7 @@ mod tests {
         // From nothing typed: every first key, with prefixes counted.
         let first = keymap.continuations(Context::Queue, &[]);
         let g = first.iter().find(|next| next.key.to_string() == "g").expect("g");
-        assert_eq!((g.command, g.longer), (None, 23));
+        assert_eq!((g.command, g.longer), (None, 24));
         let escape = first.iter().find(|next| next.key.to_string() == "<Esc>").expect("Esc");
         assert_eq!(escape.command, Some(&Command::Close), "Esc clears marks before leaving the queue");
         let range = first.iter().find(|next| next.key.to_string() == "V").expect("V");

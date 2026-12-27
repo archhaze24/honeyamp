@@ -114,9 +114,9 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** The list scrolls under the highlight. The selected tab replaces the current view.
 
-**Check** Use the wheel to scroll past the highlight. Enter reveals it without changing tabs. Esc cancels. Use `gt` or `gT` to cycle through tabs.
+**Check** Scroll past the highlight with the wheel. Enter reveals it first. Esc closes the menu. Use gv to include visible tabs too.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L135) · [view](commands.md#view)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L158) · [view](commands.md#view)
 
 - GIF · [More opens a hidden tab](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-more.gif)
 - GIF · [Hold j and then k in a long list of hidden tabs](https://raw.githubusercontent.com/archhaze24/honeyamp-media/b1898255d88c1bf10dae1a31c4635a161a260059/clips/window-more-scroll.gif)
@@ -406,7 +406,7 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Check** An explicit tab in the command takes precedence. The `view` command numbers tabs starting at 1.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3041) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3051) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
 - GIF · [The window closes and reopens on Orbit. The local track keeps playing.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif)
 
@@ -425,3 +425,23 @@ Panels, focus, shortcuts, window size and background playback.
 **Check** If there is a report, check the UTC time and version. Reports omit error text and library paths.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#crash-reports) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/platform/window_actions.rs#L120) · [crash-logs](commands.md#crash-logs)
+
+### W25
+
+**Choose from all tabs**
+
+`gv · ↑ ↓ · Enter · Esc`
+
+**Start** Library or service. If you're typing a library filter, press Enter first to keep the results.
+
+**Event** Press g then v. Use j or ↓ to move down and k or ↑ to move up. Press Enter.
+
+**Response** The list opens on the current tab at any window width. Enter switches to the highlighted tab.
+
+**Check** End selects the last tab. Shrink the window and check that it stays visible. Esc keeps the current tab and filter.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L138) · [tab-list](commands.md#tab-list) · [Library](library.md) · [Music services](service.md) · [Route 09](routes.md#route-09)
+
+- GIF · [Press gv in Years and choose Albums with the keyboard](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5/clips/window-tab-list.gif)
+- GIF · [Open the list on the last tab and move down to the first](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5/clips/window-tab-wrap.gif)
+- GIF · [Press Enter to keep the filter, gv to list tabs and Esc to return to the same results](https://raw.githubusercontent.com/archhaze24/honeyamp-media/a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5/clips/window-tab-filter.gif)

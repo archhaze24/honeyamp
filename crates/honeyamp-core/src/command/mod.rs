@@ -761,6 +761,8 @@ pub enum Command {
     View(String),
     /// Switch to the next browse view.
     NextView,
+    /// Choose a visible or hidden tab by name in the current library or service.
+    TabList,
     /// Switch to the previous browse view.
     PreviousView,
 
@@ -950,6 +952,7 @@ impl Command {
             Command::UiScale(_) => "ui-scale",
             Command::LyricsBars(_) | Command::LyricsBarCount(_) => "lyrics-bars",
             Command::View(_) => "view",
+            Command::TabList => "tab-list",
             Command::NextView => "next-view",
             Command::PreviousView => "previous-view",
             Command::Search(_) => "search",
@@ -1096,6 +1099,7 @@ impl Command {
             Command::TogglePanel(Panel::Right) => "key-panel-right",
             Command::Top => "key-top",
             Command::Bottom => "key-bottom",
+            Command::TabList => "key-tab-list",
             Command::NextView => "key-next-view",
             Command::PreviousView => "key-previous-view",
             Command::Rescan => "key-rescan",

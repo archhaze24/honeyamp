@@ -501,11 +501,21 @@ type SelectHandler = Box<dyn Fn(usize, &mut Window, &mut App) + 'static>;
 
 type ToggleHandler = std::rc::Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
-/// How tabs fit a row of limited width: the width, whether the menu of the tabs
-/// that do not fit is open, and what opens or closes it.
+/// Tabs available for selection in the open menu.
+#[derive(Clone, Copy)]
+pub enum TabMenu {
+    /// Every tab, even when the filter takes the place of the strip.
+    All,
+    /// Only tabs behind More.
+    Hidden {
+        /// Space reserved for the strip when the menu opened.
+        room: f32,
+    },
+}
+
 struct Fit {
-    width: f32,
-    menu_open: bool,
+    width: Option<f32>,
+    menu: Option<TabMenu>,
     on_toggle: ToggleHandler,
 }
 
@@ -551,16 +561,19 @@ impl Tabs {
         self
     }
 
-    /// Keeps the row within `width`: tabs that do not fit go into the menu of a
-    /// `More` chip, shown while `menu_open`; `on_toggle` is called when the chip is
-    /// clicked. The owner keeps whether the menu is open and closes it when a tab is
-    /// chosen.
-    pub fn fit(mut self, width: f32, menu_open: bool, on_toggle: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.fit = Some(Fit { width, menu_open, on_toggle: std::rc::Rc::new(on_toggle) });
+    /// Fit as many tabs as possible beside More. Without room for the strip,
+    /// keep the keyboard menu available on its own.
+    pub fn fit(
+        mut self,
+        width: Option<f32>,
+        menu: Option<TabMenu>,
+        on_toggle: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.fit = Some(Fit { width, menu, on_toggle: std::rc::Rc::new(on_toggle) });
         self
     }
 
-    /// Shares a single overflow selection between the keyboard and pointer.
+    /// Shares the menu selection between the keyboard and pointer.
     pub fn menu_cursor(
         mut self,
         cursor: Option<usize>,
@@ -666,12 +679,23 @@ pub fn tabs_that_fit(widths: &[f32], current: usize, width: f32) -> Vec<usize> {
     kept
 }
 
+/// Center the initial choice. On resize, move only as far as necessary to keep
+/// the selected row visible, leaving the same padding at both ends.
+fn tab_scroll(initial: Option<f32>, index: usize, count: usize, pitch: f32, height: f32) -> f32 {
+    let top = pitch * index as f32;
+    let overflow = (12. + pitch * count as f32 - height).max(0.);
+    let room = (height - 12. - pitch).max(0.);
+    initial.unwrap_or(top - room * 0.5).clamp(top - room, top).clamp(0., overflow).round()
+}
+
 struct TabMotion {
     current: usize,
     left: Tween,
     width: Tween,
     menu: Tween,
     extent: f32,
+    menu_height: f32,
+    anchor: f32,
     items: Vec<SharedString>,
     cursor: Option<usize>,
     highlight: Option<f32>,
@@ -700,8 +724,9 @@ impl RenderOnce for Tabs {
         let palette = palette(window, cx);
         let current = self.current;
         let on_select = self.on_select;
-        let mut widths = tab_widths(&self.labels, window, cx);
-        let room = self.fit.as_ref().map_or(f32::INFINITY, |fit| fit.width);
+        let strip = self.fit.as_ref().is_none_or(|fit| fit.width.is_some());
+        let mut widths = if strip { tab_widths(&self.labels, window, cx) } else { Vec::new() };
+        let room = self.fit.as_ref().and_then(|fit| fit.width).unwrap_or(f32::INFINITY);
         let kept = tabs_that_fit(&widths, current, room);
         let hidden: Vec<_> = (0..widths.len()).filter(|index| !kept.contains(index)).collect();
         let chip = SharedString::from(honeyamp_i18n::format("ui-more", &[("count", hidden.len().into())]));
@@ -715,19 +740,25 @@ impl RenderOnce for Tabs {
         }
         let left = kept.iter().take_while(|&&i| i != current).map(|&i| widths[i] + TAB_GAP).sum();
         let width = widths.get(current).copied().unwrap_or_default();
-        let open = self.fit.as_ref().is_some_and(|fit| fit.menu_open) && !hidden.is_empty();
+        let menu = self.fit.as_ref().and_then(|fit| fit.menu);
+        let all = matches!(menu, Some(TabMenu::All));
+        let open = menu.is_some() && if all { !self.labels.is_empty() } else { !hidden.is_empty() };
         let tabs = window.use_keyed_state("tabs-motion", cx, |_, _| TabMotion {
             current,
             left: Tween::fixed(left),
             width: Tween::fixed(width),
             menu: Tween::fixed(0.0),
             extent: 0.0,
+            menu_height: 0.0,
+            anchor: 0.0,
             items: Vec::new(),
             cursor: None,
             highlight: None,
             scroll: px(0.0),
         });
         let row_height = text::BODY.line + 10.0;
+        let viewport = crate::shell::content_size(window);
+        let available = (f32::from(viewport.height) - 72.0).max(row_height + 14.0);
         let now = Clock::global(cx).now();
         tabs.update(cx, |state, cx| {
             let clock = Clock::global(cx);
@@ -741,8 +772,28 @@ impl RenderOnce for Tabs {
             );
             if open {
                 state.extent = if clock.reduce_motion() { 1.0 } else { state.menu.value(now) };
-                state.items = hidden.iter().map(|&i| self.labels[i].clone()).collect();
-                state.cursor = hidden.iter().position(|&i| Some(i) == self.menu_cursor);
+                if all {
+                    state.anchor = if strip { left } else { 0. };
+                    state.items.clone_from(&self.labels);
+                    state.cursor = self.menu_cursor.filter(|&i| i < state.items.len());
+                } else {
+                    state.anchor = kept.iter().map(|&i| widths[i] + TAB_GAP).sum();
+                    state.items = hidden.iter().map(|&i| self.labels[i].clone()).collect();
+                    state.cursor = hidden.iter().position(|&i| Some(i) == self.menu_cursor);
+                }
+                let pitch = row_height + 2.;
+                let height = (12. + pitch * state.items.len() as f32).min(available);
+                let scroll = &self.menu_scroll;
+                if let Some(slot) = state.cursor {
+                    let fresh = scroll.handle.bounds_for_item(slot).is_none();
+                    if fresh || state.menu_height != height {
+                        let current = (!fresh).then(|| -f32::from(scroll.handle.offset().y));
+                        let top = tab_scroll(current, slot, state.items.len(), pitch, height);
+                        scroll.stop();
+                        scroll.handle.set_offset(gpui::point(px(0.), px(-top)));
+                    }
+                }
+                state.menu_height = height;
                 state.highlight = self.menu_scroll.advance(state.cursor, clock, now, window.scale_factor());
                 state.scroll = self.menu_scroll.handle.offset().y;
             } else if state.menu.done(now) {
@@ -793,21 +844,23 @@ impl RenderOnce for Tabs {
                     })
                     .child(label)
             }));
-        let Some(fit) = self.fit.filter(|_| !hidden.is_empty()) else { return row };
+        let Some(fit) = self.fit else { return row };
+        let row =
+            if strip { row } else { div().relative().text_size(px(text::BODY.size)).line_height(px(text::BODY.line)) };
         let toggle = fit.on_toggle.clone();
         let state = tabs.read(cx);
         let menu = (open || !state.menu.done(now)).then(|| {
             let close = fit.on_toggle;
             let progress = state.menu.value(now);
             let extent = state.extent;
-            let width = px(14.0
+            let natural = px(14.0
                 + state
                     .items
                     .iter()
                     .map(|label| tab_label_width(label, FontWeight::NORMAL, window, cx))
                     .fold(0.0, f32::max));
-            let available = (f32::from(crate::shell::content_size(window).height) - 72.0).max(row_height + 14.0);
-            let height = px((12.0 + (row_height + 2.0) * state.items.len() as f32).min(available));
+            let width = natural.min((viewport.width - px(16.0)).max(px(14.0)));
+            let height = px(state.menu_height.min(available));
             let (shown_width, shown_height) = crate::context_menu::revealed_size(width, height, extent);
             let rows = state.items.iter().enumerate().map(|(slot, label)| {
                 let top = 7.0 + slot as f32 * (row_height + 2.0) + f32::from(state.scroll);
@@ -837,11 +890,20 @@ impl RenderOnce for Tabs {
                                 .bg(palette.white(0.12)),
                         )
                     })
-                    .child(label.clone());
+                    .map(|row| {
+                        if natural > width && px(tab_label_width(label, FontWeight::NORMAL, window, cx) + 14.) > width {
+                            let full = label.clone();
+                            // Clip the text alone so the highlight can move between rows.
+                            row.child(div().w_full().truncate().child(label.clone()))
+                                .tooltip(move |_, cx| Tooltip::view(full.clone(), cx))
+                        } else {
+                            row.child(label.clone())
+                        }
+                    });
                 if !open {
                     return row.top(state.scroll);
                 }
-                let index = hidden[slot];
+                let index = if all { slot } else { hidden[slot] };
                 row.cursor_pointer()
                     .when_some(self.on_point.clone(), |row, point| {
                         row.on_mouse_move(move |_, window, cx| {
@@ -854,46 +916,59 @@ impl RenderOnce for Tabs {
                     })
             });
             gpui::deferred(
-                gpui::anchored().offset(gpui::point(px(0.0), px(32.0))).snap_to_window_with_margin(px(8.0)).child(
-                    div().w(width).h(height).child(
-                        div()
-                            .id("tabs-more-menu")
-                            .w(shown_width)
-                            .h(shown_height)
-                            .overflow_hidden()
-                            .opacity(progress)
-                            .when(open, |menu| menu.occlude().on_mouse_down_out(move |_, window, cx| close(window, cx)))
-                            .rounded(px(14.0))
-                            .bg(Rgba { a: 0.97, ..palette.overlay })
-                            .border_1()
-                            .border_color(palette.white(0.14))
-                            .shadow(theme::drop_shadow(12.0, 30.0, -8.0, 0.75))
-                            .child(
-                                div()
-                                    .absolute()
-                                    .top_0()
-                                    .left_0()
-                                    .w(width - px(2.0))
-                                    .h(height - px(2.0))
-                                    .id("more-scroll")
-                                    .when(open, |list| {
-                                        let scroll = self.menu_scroll.clone();
-                                        list.overflow_y_scroll()
-                                            .track_scroll(&scroll.handle)
-                                            .on_scroll(move |_, _, _| scroll.stop())
-                                    })
-                                    .when(!open, |list| list.overflow_hidden())
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(2.0))
-                                    .p(px(6.0))
-                                    .children(rows),
-                            ),
+                gpui::anchored()
+                    .offset(gpui::point(px(state.anchor), px(32.0)))
+                    .snap_to_window_with_margin(px(8.0))
+                    .child(
+                        div().w(width).h(height).child(
+                            div()
+                                .id("tabs-more-menu")
+                                .w(shown_width)
+                                .h(shown_height)
+                                .overflow_hidden()
+                                .opacity(progress)
+                                .when(open, |menu| {
+                                    menu.occlude().on_mouse_down_out(move |_, window, cx| close(window, cx))
+                                })
+                                .rounded(px(14.0))
+                                .bg(Rgba { a: 0.97, ..palette.overlay })
+                                .border_1()
+                                .border_color(palette.white(0.14))
+                                .shadow(theme::drop_shadow(12.0, 30.0, -8.0, 0.75))
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .top_0()
+                                        .left_0()
+                                        .w(width - px(2.0))
+                                        .h(height - px(2.0))
+                                        .id("more-scroll")
+                                        .when(open, |list| {
+                                            let scroll = self.menu_scroll.clone();
+                                            list.overflow_y_scroll()
+                                                .track_scroll(&scroll.handle)
+                                                .on_scroll(move |_, _, _| scroll.stop())
+                                        })
+                                        .when(!open, |list| list.overflow_hidden())
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(2.0))
+                                        .p(px(6.0))
+                                        .children(rows),
+                                ),
+                        ),
                     ),
-                ),
             )
             .with_priority(1)
         });
+        // Keep the anchor fixed until the outgoing menu has faded, even if a
+        // new tab takes a different amount of space or there is no More chip.
+        // A direct absolute child of the flex row would be vertically centered
+        // against the strip and overlap it when the list is tall.
+        let row = row.when_some(menu, |row, menu| row.child(div().absolute().left_0().top_0().child(menu)));
+        if !strip || hidden.is_empty() {
+            return row;
+        }
         let (more, amount) = hover_surface("tabs-more", window, cx, |_, _, _| {});
         row.child(
             more.relative()
@@ -903,13 +978,12 @@ impl RenderOnce for Tabs {
                 .whitespace_nowrap()
                 .cursor_pointer()
                 .text_color(crate::tint::mix(palette.text_3, palette.text_2, amount))
-                .when(fit.menu_open, |chip| chip.bg(palette.white(0.08)))
+                .when(open && !all, |chip| chip.bg(palette.white(0.08)))
                 // While open, a press on More is already a press outside the menu.
-                .when(!fit.menu_open, |chip| {
+                .when(!open, |chip| {
                     chip.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| toggle(window, cx))
                 })
-                .child(chip)
-                .children(menu),
+                .child(chip),
         )
     }
 }
@@ -1004,6 +1078,20 @@ mod tests {
     }
 
     #[test]
+    fn initial_tab_scroll_reveals_the_current_tab_even_at_the_ends() {
+        for available in [41., 254., 438., 1200.] {
+            for i in 0..36 {
+                let top = 7. + i as f32 * 29. - tab_scroll(None, i, 36, 29., available);
+                assert!(top >= 7. && top + 27. <= available - 7., "index {i} at {top} in {available}");
+            }
+        }
+        assert_eq!(tab_scroll(None, 17, 36, 29., 419.), 304.);
+        assert_eq!(tab_scroll(Some(300.), 17, 36, 29., 419.), 300.);
+        assert_eq!(tab_scroll(Some(300.), 17, 36, 29., 180.), 354.);
+        assert_eq!(tab_scroll(Some(815.), 35, 36, 29., 438.), 618.);
+    }
+
+    #[test]
     fn tab_reversal_starts_at_the_visible_position_and_size() {
         let mut clock = Clock::new();
         let mut tabs = TabMotion {
@@ -1012,6 +1100,8 @@ mod tests {
             width: Tween::fixed(64.0),
             menu: Tween::fixed(0.0),
             extent: 0.0,
+            menu_height: 0.0,
+            anchor: 0.0,
             items: Vec::new(),
             cursor: None,
             highlight: None,

@@ -166,9 +166,13 @@
 
 [A10 · Install on Windows](start.md#a10)
 
+### [keyboard / choosing a tab](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab)
+
+[U56 · Choose a service tab](service.md#u56) · [W06 · Hidden tabs](window.md#w06) · [W25 · Choose from all tabs](window.md#w25)
+
 ### [keyboard / context menus](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus)
 
-[B16 · Open the context menu](library.md#b16) · [U56 · Reach hidden tabs](service.md#u56) · [W06 · Hidden tabs](window.md#w06) · [W07 · Window menu](window.md#w07) · [W08 · Context menu](window.md#w08)
+[B16 · Open the context menu](library.md#b16) · [W07 · Window menu](window.md#w07) · [W08 · Context menu](window.md#w08)
 
 ### [keyboard / copying music files](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files)
 

@@ -91,7 +91,8 @@ To keep a local library filter and seek, press Enter to return to the grid, then
 
 | Key | Command | What it does |
 |---|---|---|
-| `gt`, `gT` | `next-view`, `previous-view` | Next or previous view |
+| `gv` | `tab-list` | [Choose from all tabs](#choosing-a-tab) in the library or a service |
+| `gt`, `gT` | `next-view`, `previous-view` | Next or previous tab in the library or service |
 | `ga` `gr` `gy` `gn` `gd` `gh` | `view …` | Albums, Artists, Years, Genres, Recently added, Recently played |
 | `gs` | `view Playlists` | Open Playlists |
 | `<D-1>` to `<D-7>` | `view 1` to `view 7` | The library view or service tab at that position |
@@ -290,11 +291,20 @@ Press `M` (Shift+M) or Shift+F10 to open the highlighted item's menu. In the sea
 In the library grid, opening the menu on a marked item targets the whole selection.
 Opening it on an unmarked item clears the marks and targets only that item.
 
-Click **More** beside the tabs to see the hidden ones. To switch views using only the keyboard, press `gt` for the next view,
-`gT` for the previous one or a number followed by `gt` for a specific view. For example, `3gt` selects the third view.
-In either menu, press `j` or ↓ to move down and `k` or ↑ to move up. Home and End select the first and last available items.
-Press Enter to choose the highlighted item or Esc to close the menu. If you use the mouse wheel to scroll past the highlight,
-press Enter once to bring it back and again to choose it.
+Press `j` or ↓ to move down and `k` or ↑ to move up. Home and End select the first and last available actions.
+Press Enter to run the highlighted action or Esc to close the menu. If you scroll past the highlight with the mouse wheel,
+press Enter once to bring it back and again to run the action.
+
+## Choosing a tab
+
+Press `g` then `v` outside a text field. If you're typing a library filter, press Enter first to keep the results
+and return to the grid. The list opens on the current tab and shows every tab in the library or service.
+Clicking **More** lists only the hidden tabs.
+
+Use ↑ and ↓ or `k` and `j` to move. Pressing ↓ on the last tab takes you back to the first.
+Home and End jump to the first and last tabs. Enter opens the highlighted tab. Esc closes the list without switching.
+Your filter stays in place when you switch between album views.
+If you scroll past the highlight with the mouse wheel, press Enter to reveal it first.
 
 ## Copying titles and lyrics
 

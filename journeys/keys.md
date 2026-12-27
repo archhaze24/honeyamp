@@ -35,7 +35,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 
 ## Library
 
-- `gt · gT · ⌘/Alt + number`   [B01 · Switch tabs](library.md#b01)
+- `gv · gt · gT · ⌘/Alt + number`   [B01 · Switch tabs](library.md#b01)
 - `ga · gr · gy · gn · gs · gd · gh`   [B02 · Jump to a view](library.md#b02)
 - `← ↓ ↑ → · h j k l`   [B03 · Move the grid cursor](library.md#b03)
 - `gg / Home · G / End · PgUp/Dn · Ctrl+U/D · zz`   [B04 · Scroll the grid](library.md#b04)
@@ -234,6 +234,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `⌘/Ctrl+Q`   [W22 · Quit and restore playback](window.md#w22)
 - `honeyamp show`   [W23 · Return from the background](window.md#w23)
 - `:crash-logs`   [W24 · Local crash reports](window.md#w24)
+- `gv · ↑ ↓ · Enter · Esc`   [W25 · Choose from all tabs](window.md#w25)
 
 ## Settings
 
@@ -376,7 +377,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 
 ## Music services
 
-- `gt · gT`   [U02 · Switch tabs](service.md#u02)
+- `gv · gt · gT`   [U02 · Switch tabs](service.md#u02)
 - `g → letter · App modifier + 1 to 7`   [U03 · Jump to a tab](service.md#u03)
 - `Two-finger swipe`   [U04 · Swipe between tabs](service.md#u04)
 - `gp`   [U05 · Find the playing album](service.md#u05)
@@ -419,7 +420,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Enter`   [U51 · Submit a form](service.md#u51)
 - `F5`   [U53 · Retry opening an item](service.md#u53)
 - `Enter`   [U55 · Retry an empty result](service.md#u55)
-- `↑ ↓ → Enter`   [U56 · Reach hidden tabs](service.md#u56)
+- `gv · ↑ ↓ · Enter`   [U56 · Choose a service tab](service.md#u56)
 - `L`   [U57 · Like a list item](service.md#u57)
 - `L`   [U58 · Like an album](service.md#u58)
 - `L`   [U59 · Like the header track](service.md#u59)
@@ -522,6 +523,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | `zz` | `zz` | [scroll-to-cursor](commands.md#scroll-to-cursor) |
 | `Enter` | `Enter` | [activate](commands.md#activate) |
 | `Esc` | `Esc` | [close](commands.md#close) |
+| `gv` | `gv` | [tab-list](commands.md#tab-list) |
 | `gt` | `gt` | [next-view](commands.md#next-view) |
 | `gT` | `gT` | [previous-view](commands.md#previous-view) |
 | `gp` · `Cmd+l` | `gp` · `Alt+l` | [goto-playing](commands.md#goto-playing) |

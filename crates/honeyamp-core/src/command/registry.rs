@@ -600,13 +600,10 @@ static COMMANDS: &[CommandSpec] = &[
     spec("zoom", &[], Layout, ZOOM_ARG, "Resize library covers or reset grid zoom to 100 %", |a| {
         a.choice(args::ZOOMS).map(Command::Zoom)
     }),
-    spec("view", &[], Layout, VIEW_ARG, "Switch to a library view by name or number", |a| {
-        a.required_text().map(Command::View)
-    }),
-    spec("next-view", &[], Layout, NO_ARGS, "Switch to the next library view", |_| Ok(Command::NextView)),
-    spec("previous-view", &["prev-view"], Layout, NO_ARGS, "Switch to the previous library view", |_| {
-        Ok(Command::PreviousView)
-    }),
+    spec("view", &[], Layout, VIEW_ARG, "Switch tabs by name or number", |a| a.required_text().map(Command::View)),
+    spec("tab-list", &[], Layout, NO_ARGS, "List all tabs in the library or service", |_| Ok(Command::TabList)),
+    spec("next-view", &[], Layout, NO_ARGS, "Switch to the next tab", |_| Ok(Command::NextView)),
+    spec("previous-view", &["prev-view"], Layout, NO_ARGS, "Switch to the previous tab", |_| Ok(Command::PreviousView)),
     spec(
         "search",
         &[],

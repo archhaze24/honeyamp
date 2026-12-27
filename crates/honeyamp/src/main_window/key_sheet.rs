@@ -408,7 +408,9 @@ pub(super) fn continuations(
 /// window it goes to, the views it switches to, or the rest.
 fn group_of(command: &Command) -> &'static str {
     match command {
-        Command::View(_) | Command::NextView | Command::PreviousView => honeyamp_i18n::tr("app-ctx-views"),
+        Command::View(_) | Command::NextView | Command::PreviousView | Command::TabList => {
+            honeyamp_i18n::tr("app-ctx-views")
+        }
         Command::Focus(_)
         | Command::FocusPanel(_)
         | Command::GotoPlaying

@@ -1971,6 +1971,12 @@
     "sha256": "429ba617cb5cd1d5b7eba8d8a7d864fee3880ebec51194753371c3ae217bb12c",
     "size": [777, 620]
   },
+  "svc-tab-list.gif": {
+    "caption": "Use gv to open Liked tracks in a service",
+    "revision": "a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5",
+    "sha256": "2094a0c741ffeccec03ce8a65f4053911530c2232f4f11a74f7d4ec928931abd",
+    "size": [1280, 800]
+  },
   "svc-tabs.gif": {
     "caption": "The highlight follows the selected service tab",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -2143,6 +2149,24 @@
     "revision": "6f0b8debc536db6b7e2c5f20df0e6e256274c999",
     "sha256": "648ea56ff1873a9e0fe41253f193b73681dd4d06572919b75f246018c473af8b",
     "size": [580, 720]
+  },
+  "window-tab-filter.gif": {
+    "caption": "Press Enter to keep the filter, gv to list tabs and Esc to return to the same results",
+    "revision": "a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5",
+    "sha256": "2b520039c9ef74f6c670151894fc09bc58d1b797ea7a9b9ccb28b77cd6ff5253",
+    "size": [438, 532]
+  },
+  "window-tab-list.gif": {
+    "caption": "Press gv in Years and choose Albums with the keyboard",
+    "revision": "a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5",
+    "sha256": "9cafb5b2ef463ecda44cd42699a36a7c51491e6b46b19d68381dc7ec2c304678",
+    "size": [1280, 720]
+  },
+  "window-tab-wrap.gif": {
+    "caption": "Open the list on the last tab and move down to the first",
+    "revision": "a0fbaa5d838e3626a57393f5ed9b8b7dd74a08b5",
+    "sha256": "d0a4c9a6c5d78af572f73603a994d07fa2006225515a7f1bc97abc70fb522711",
+    "size": [764, 510]
   },
   "window-tab.gif": {
     "caption": "Tab and Shift+Tab move between the grid, queue and lyrics",

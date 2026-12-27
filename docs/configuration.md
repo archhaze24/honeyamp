@@ -229,8 +229,8 @@ left panel (see [Browsing](browsing.md#links)).
 
 ## `[[views]]`
 
-The browse views, shown as tabs. The first is the main view. Defining any view replaces all of the default ones, so
-copy those you want to keep from `honeyamp default-config`.
+Defining a view replaces the default album views. Copy the ones you want to keep from `honeyamp default-config`.
+Playlists has its own [library settings](#library).
 
 ```toml
 [[views]]
@@ -242,7 +242,7 @@ order = "descending"
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `name` | text, not empty | (required) | The name on the tab and for `:view`. Two views cannot share a name, ignoring letter case. |
+| `name` | text, not empty | (required) | The name on the tab and for `:view`. Names must be unique. honeyamp ignores case and spaces at either end. |
 | `group` | `"none"`, `"artist"`, `"year"`, `"decade"` or `"genre"` | `"none"` | What albums are grouped by. A view that groups shows one tile per group, which opens to its albums; `"none"` shows the albums. |
 | `sort` | `"title"`, `"artist"`, `"year"`, `"date-added"` or `"last-played"` | `"title"` | How albums are sorted within a group. `"artist"` sorts by the album artist's sort name, then the year; `"year"` by year, then title; `"date-added"` by the newest file of the album; `"last-played"` puts albums never played last. |
 | `order` | `"ascending"` or `"descending"` | `"ascending"` | The direction of `sort`. |

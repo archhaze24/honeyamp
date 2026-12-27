@@ -1089,6 +1089,16 @@ impl MainWindow {
             }
             return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-dialog-open")));
         }
+        if command == Command::TabList {
+            if !self.panel_available() {
+                return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-dialog-open")));
+            }
+            self.dismiss_transients(cx);
+            if !self.title.update(cx, TitleView::list_tabs) {
+                return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-unavailable")));
+            }
+            return Ok(None);
+        }
         // The text fields take the commands of their own contexts.
         match self.key_context(window, cx) {
             KeyContext::CommandLine => return self.run_in_command_line(command, window, cx),

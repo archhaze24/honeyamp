@@ -26,15 +26,18 @@ The tabs at the top are the browse views. By default:
 An album credited to two artists is in both artists' tiles, and an album with two genres is in both genres. Albums
 without a year or genre come after the others.
 
-Switch views with `gt` and `gT` (next and previous), Command+1 to 7 on macOS or Alt+1 to 7 by default on Windows
-and Linux, a letter after `g`
-(`ga` Albums, `gr` Artists, `gy` Years, `gn` Genres, `gs` Playlists, `gd` Recently added, `gh` Recently played), or `:view` with a
-name or number (`:` opens the [command palette](commands.md) in the main window). The views can be changed or
-replaced in the [config file](configuration.md#views) (`:open-config` opens it); `g` and a letter
-still select the named view, or the corresponding album view by position if you renamed it.
-Moving Playlists does not change these letter shortcuts.
+If you're typing a filter, press Enter to keep the results and return to the grid.
+Press `gv` to [choose from all tabs](keyboard.md#choosing-a-tab). Use ↑ and ↓ to move, Enter to switch and Esc to cancel.
+Switching between album views keeps your filter. Clicking **More** shows only the tabs that do not fit.
 
-`3gt` selects the third view, while `3gT` goes back three views.
+* `gt` selects the next tab and `gT` the previous one. `3gt` selects the third tab and `3gT` goes back three tabs.
+* Command+1 through Command+7 on macOS and Alt+1 through Alt+7 on Windows and Linux select a tab by position.
+* Jump to Albums with `ga`, Artists with `gr`, Years with `gy`, Genres with `gn`, Playlists with `gs`,
+  Recently added with `gd` or Recently played with `gh`.
+* Press `:` to open the [command palette](commands.md). Type `view` followed by a name or number and press Enter.
+
+Use `:open-config` to [rename or replace views](configuration.md#views).
+`gr` looks for Artists by name. If you rename Artists, `gr` opens the second album view, skipping Playlists.
 
 honeyamp remembers the view and where you were in it for the next start.
 

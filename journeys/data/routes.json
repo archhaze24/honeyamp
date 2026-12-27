@@ -818,9 +818,15 @@
     },
     {
       "id": "r09-b-2-W04",
-      "box": [4970, 10472, 480, 410],
+      "box": [4260, 10472, 480, 410],
       "color": "2",
       "event": "W04"
+    },
+    {
+      "id": "r09-b-3-W25",
+      "box": [4970, 10472, 480, 410],
+      "color": "2",
+      "event": "W25"
     },
     {
       "id": "area-10",
@@ -2796,12 +2802,21 @@
       "color": "2"
     },
     {
-      "id": "link-131",
+      "id": "r09-tab-list",
       "fromNode": "r09-b-2-W04",
+      "toNode": "r09-b-3-W25",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "gv",
+      "color": "2"
+    },
+    {
+      "id": "link-131",
+      "fromNode": "r09-b-3-W25",
       "toNode": "r09-a-7-B01",
       "fromSide": "top",
       "toSide": "bottom",
-      "label": "gt",
+      "label": "Enter",
       "color": "4"
     },
     {
@@ -4335,6 +4350,7 @@
         "W04",
         "Q09",
         "W04",
+        "W25",
         "B01"
       ]
     }

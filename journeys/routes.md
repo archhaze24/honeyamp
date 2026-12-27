@@ -74,7 +74,7 @@
 
 [B08 · Open an album](library.md#b08) → [B10 · Start at a track](library.md#b10) → [W03 · Toggle a side panel](window.md#w03) → [W05 · Switch layouts](window.md#w05) → [T22 · Narrow the window](lyrics.md#t22) → [T27 · Seek by line](lyrics.md#t27) → [T32 · Return to the grid](lyrics.md#t32) → [B01 · Switch tabs](library.md#b01)
 
-**Return to the queue** · [W05 · Switch layouts](window.md#w05) → [W04 · Panels in narrow windows](window.md#w04) → [Q09 · Mark a queue item](queue.md#q09) → [W04 · Panels in narrow windows](window.md#w04) → [B01 · Switch tabs](library.md#b01)
+**Return to the queue** · [W05 · Switch layouts](window.md#w05) → [W04 · Panels in narrow windows](window.md#w04) → [Q09 · Mark a queue item](queue.md#q09) → [W04 · Panels in narrow windows](window.md#w04) → [W25 · Choose from all tabs](window.md#w25) → [B01 · Switch tabs](library.md#b01)
 
 ## Route 10
 

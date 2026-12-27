@@ -73,15 +73,16 @@
       "box": [0, 540, 452, 358],
       "color": "5",
       "title": "Switch tabs",
-      "trigger": "The user clicks a tab or presses gt or gT.",
+      "trigger": "Click a tab, press gt or gT to switch, or press gv to list all tabs.",
       "state": "Service home.",
       "response": "The highlight slides to the label. Cached rows stay on screen. Selection wraps at either end.",
       "check": "Returning restores the query and position while the page is current. Wide headers show the gamepad buttons for switching tabs.",
-      "keys": "gt · gT",
+      "keys": "gv · gt · gT",
       "commands": [
         "next-view",
         "previous-view",
-        "view"
+        "view",
+        "tab-list"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1450",
@@ -126,19 +127,21 @@
     {
       "id": "U56",
       "box": [-640, 1080, 452, 358],
-      "title": "Reach hidden tabs",
-      "trigger": "In a narrow window, the user clicks More and chooses a tab with the arrows and Enter.",
+      "title": "Choose a service tab",
+      "trigger": "Press gv to list all tabs or click More for just the hidden ones. Move with ↑ or ↓ and press Enter.",
       "state": "Service page.",
-      "response": "The menu highlight follows the selection. The chosen tab appears in the header.",
+      "response": "The list highlights the current tab when opened with gv. Enter opens the chosen page.",
       "check": "Home and End select the first and last items. Esc closes the menu without selecting a tab.",
-      "keys": "↑ ↓ → Enter",
+      "keys": "gv · ↑ ↓ · Enter",
       "commands": [
-        "view"
+        "view",
+        "tab-list"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#context-menus",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L135",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#choosing-a-tab",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L158",
       "clips": [
-        "svc-more.gif"
+        "svc-more.gif",
+        "svc-tab-list.gif"
       ],
       "demo": true
     },
@@ -221,7 +224,7 @@
         "goto-playing-track"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1234"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1244"
     },
     {
       "id": "U62",
@@ -238,7 +241,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3087",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3097",
       "see": [
         "library"
       ],

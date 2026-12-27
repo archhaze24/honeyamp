@@ -163,6 +163,7 @@ pub fn route(command: &Command) -> Route {
         | Command::Download
         | Command::CopyOriginal
         | Command::ContextMenu
+        | Command::TabList
         | Command::GotoPlayingIn(_)
         | Command::GotoCursor(_)
         | Command::GotoQueueCurrent
@@ -356,6 +357,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::GotoLyricsCurrent
         | Command::Back
         | Command::View(_)
+        | Command::TabList
         | Command::NextView
         | Command::PreviousView
         | Command::ShowInWindow(_)
@@ -535,6 +537,7 @@ pub fn over_panel_in_place(command: &Command, panel: command::Panel) -> OverPane
         | Command::GotoPlayingIn(_)
         | Command::Back
         | Command::View(_)
+        | Command::TabList
         | Command::NextView
         | Command::PreviousView
         | Command::ShowInWindow(_)
@@ -1070,6 +1073,7 @@ mod tests {
             assert_eq!(route(&command), Route::App, "{command}");
         }
         let window = [
+            Command::TabList,
             Command::CommandLine,
             Command::Move(Direction::Down),
             Command::Page(Vertical::Up),
@@ -1147,6 +1151,7 @@ mod tests {
             "filter",
             "view Albums",
             "next-view",
+            "tab-list",
             "back",
             "focus queue",
             "tag-notes",
@@ -1208,6 +1213,7 @@ mod tests {
             "search-next",
             "view Albums",
             "next-view",
+            "tab-list",
             "tag-notes",
             "play-album",
             "queue-add",
