@@ -19,7 +19,9 @@ without giving it access, or press Esc to cancel. You can check the type again u
 
 ## Open a plugin
 
-Press Command+, on macOS or Ctrl+, on Windows and Linux to open Settings. Choose **Plugins**.
+Click **⋯** next to Search and choose **Settings → Plugins**.
+With the keyboard, press Command+, on macOS or Ctrl+, on Windows and Linux.
+Use Up or Down to select **Plugins**, then Right to move into the list.
 Choose **Installed** for a plugin you have or [**Find plugins**](#connect-a-plugin-catalog) for a new one.
 To open a local `.hamp` package, choose **Install from file…** on any tab.
 
@@ -37,9 +39,16 @@ Select a track and press Enter to play it. To switch back, type `:source` and ch
 The player remembers this choice next time you open it.
 Run `:resume-library` to resume your [local queue](browsing.md#playlists) at its saved position.
 
-On the plugin page you can also edit settings and review **Permissions and details**.
-Press Esc to return to the list or search result you opened. If a form is open, Esc cancels the form first.
-For a built-in lookup such as LRCLIB, press `p` on its row to go straight to the permission prompt.
+Choose **Permissions and details** on the plugin page to see the full list. Press Esc to return to the same row.
+To revoke the plugin's access to honeyamp, use Up or Down to select **Disable** and press Enter.
+Check which other plugins will stop, then press Right and Enter to confirm. The plugin stays installed.
+Honeyamp cancels its background jobs. If an external plugin started other programs, they may keep running.
+
+For the built-in LRCLIB and Artist Pictures plugins, choose **Permissions** to review or change access.
+
+With a row selected on the plugin page, press `p` for the same review.
+On a field with a file or folder picker, `p` opens the picker instead.
+For built-in plugins, `p` also works in **Installed**.
 
 If honeyamp can't use a plugin for a particular task, the installation review and the plugin page
 name the task and explain why. Other compatible functions still work. For lyrics or artist photos,

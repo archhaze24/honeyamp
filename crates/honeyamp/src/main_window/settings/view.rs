@@ -76,6 +76,20 @@ fn bold() -> Div {
     div().font_weight(FontWeight::SEMIBOLD)
 }
 
+fn key_hint(key: &'static str) -> Div {
+    row()
+        .justify_center()
+        .w(px(21.0))
+        .h(px(21.0))
+        .rounded(px(5.0))
+        .bg(white(0.06))
+        .border_1()
+        .border_color(white(0.12))
+        .text_color(rgb(DIM))
+        .text_size(px(12.0))
+        .child(key)
+}
+
 fn title(text: &'static str) -> Div {
     bold().text_size(px(21.0)).line_height(px(27.0)).child(text)
 }
@@ -117,6 +131,13 @@ fn modified_dot(palette: Palette, amount: f32) -> Div {
 
 fn reset_icon(palette: Palette) -> Div {
     div().text_color(palette.accent_soft).text_size(px(17.0)).line_height(px(19.0)).child("↶")
+}
+
+#[derive(Clone, Copy)]
+enum Author<'a> {
+    Row(usize),
+    Page,
+    Dialog(&'a Dialog),
 }
 
 struct View<'a> {
@@ -197,18 +218,18 @@ impl View<'_> {
             })
     }
 
-    fn author(&self, manifest: &honeyamp_plugins::Manifest, row_index: Option<usize>) -> Option<Div> {
+    fn author(&self, manifest: &honeyamp_plugins::Manifest, at: Author<'_>) -> Option<Div> {
         let name = manifest.author.clone()?;
         let label = small().truncate().child(name);
-        let mut line = row().gap(px(5.0)).min_w_0().child(small().child(tr("plugins-author")));
+        let mut line = row().min_w_0().child(small().mr(px(5.)).child(tr("plugins-author")));
         if let Some(url) = manifest.author_link.as_deref() {
-            let (id, event, focused) = if let Some(index) = row_index {
-                ("settings-author", Event::Author(index), false)
-            } else {
-                ("review-author", Event::Dialog(0), self.state.dialog.as_ref().is_some_and(|d| d.index == 0))
+            let (id, index, event, focused) = match at {
+                Author::Row(i) => ("settings-author", i, Event::Author(i), false),
+                Author::Page => ("settings-page-author", 0, Event::Author(self.state.index), false),
+                Author::Dialog(dialog) => ("review-author", 0, Event::Dialog(0), dialog.index == 0),
             };
             let link = self
-                .click(id, row_index.unwrap_or(0), event)
+                .click(id, index, event)
                 .min_w_0()
                 .rounded(px(5.0))
                 .px(px(4.0))
@@ -216,22 +237,31 @@ impl View<'_> {
                 .when(focused, |el| el.child(self.effects.marker()))
                 .child(label.text_color(self.palette.accent_soft))
                 .child(icon(Icon::Link, 12., self.palette.accent_soft));
-            line = line.child(link).when(row_index.is_some(), |line| {
-                let active = row_index == Some(self.state.index) && self.focused(Focus::Row);
-                line.child(
-                    small()
-                        .opacity(self.effects.value(format!("author-key-{row_index:?}"), active))
-                        .px(px(4.))
-                        .rounded(px(4.))
-                        .border_1()
-                        .border_color(white(0.14))
-                        .bg(white(0.05))
-                        .child("a"),
-                )
-            });
-            if row_index.is_none() && !matches!(self.state.dialog.as_ref().map(|d| &d.prompt), Some(Prompt::Plugin(_)))
-            {
-                return Some(column().min_w_0().gap(px(2.)).child(line).child(small().child(url.to_owned())));
+            line = line.child(link);
+            if let Author::Dialog(dialog) = at {
+                if matches!(dialog.prompt, Prompt::Permission(_)) {
+                    return Some(column().min_w_0().gap(px(2.)).child(line).child(small().child(url.to_owned())));
+                }
+            } else {
+                let active = matches!(at, Author::Page) || self.state.index == index;
+                // The covered page keeps its layout until the menu or dialog closes.
+                let amount = self.effects.value(
+                    format!("author-key-{id}-{index}"),
+                    active && self.state.focus == Focus::Row && !self.controller,
+                );
+                // Collapse the space before the key as well as the key itself.
+                let key = small()
+                    .flex_none()
+                    .w(px(17.))
+                    .text_center()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(white(0.14))
+                    .bg(white(0.05))
+                    .child("a");
+                line = line.child(
+                    row().flex_none().overflow_hidden().justify_end().w(px(22. * amount)).opacity(amount).child(key),
+                );
             }
         } else {
             line = line.child(label);
@@ -266,7 +296,9 @@ impl View<'_> {
             .when(primary, |button| button.text_color(mix(rgb(INK), self.palette.ink, amount)))
             .border_1()
             .border_color(white(0.09))
-            .when(focused, |button| button.child(self.button_marker(matches!(event, Event::Activate(_)))))
+            .when(focused, |button| {
+                button.child(self.button_marker(matches!(event, Event::Activate(_) | Event::Dialog(_))))
+            })
     }
 
     fn search(&self) -> Div {
@@ -624,6 +656,10 @@ impl View<'_> {
                 }
                 Item::AddPlugin => "plugins-add",
                 Item::Plugin(_) | Item::Bundled(_) => return self.plugin_tile(index, item, focused),
+                Item::BundledDetails(i) => {
+                    let manifest = honeyamp_core::net::bundled_provider(i == 1);
+                    return self.permissions_row(index, manifest, true, focused);
+                }
                 Item::Step(step) => return self.page_step(index, step, focused),
                 Item::ClearCache(kind) => {
                     let audio = kind == honeyamp_core::media_cache::CacheKind::Audio;
@@ -699,7 +735,7 @@ impl View<'_> {
             );
         }
         if let Item::Permission(i) = item {
-            label = label.children(self.author(honeyamp_core::net::bundled_provider(i == 1), Some(index)));
+            label = label.children(self.author(honeyamp_core::net::bundled_provider(i == 1), Author::Row(index)));
         }
         if plugin {
             label = label.child(
@@ -816,26 +852,13 @@ impl View<'_> {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(tab.label())
         });
-        let hint = |key| {
-            row()
-                .justify_center()
-                .w(px(21.0))
-                .h(px(21.0))
-                .rounded(px(5.0))
-                .bg(white(0.06))
-                .border_1()
-                .border_color(white(0.12))
-                .text_color(rgb(DIM))
-                .text_size(px(12.0))
-                .child(key)
-        };
         row()
             .mt(px(12.0))
             .gap(px(4.0))
             .flex_wrap()
-            .when(!self.controller, |r| r.child(hint("[")))
+            .when(!self.controller, |r| r.child(key_hint("[")))
             .children(tabs)
-            .when(!self.controller, |r| r.child(hint("]")))
+            .when(!self.controller, |r| r.child(key_hint("]")))
     }
 
     fn plugin_heading(&self) -> Div {
@@ -1108,8 +1131,7 @@ impl View<'_> {
     fn dialog(&self, dialog: &Dialog, progress: f32) -> Div {
         let state = self.state;
         let cancel = dialog.cancel();
-        let missing_link =
-            matches!(dialog.prompt, Prompt::AddLink) && state.error.as_deref() == Some(tr("plugins-web-required"));
+        let missing_link = dialog.feedback.missing_link;
         let mut content = column()
             .id("settings-dialog-body")
             .min_h_0()
@@ -1120,7 +1142,7 @@ impl View<'_> {
         let confirm = match &dialog.prompt {
             Prompt::Plugin(review) => {
                 content = content
-                    .child(self.review(review))
+                    .child(self.review(review, dialog))
                     .when(review.shows_access(), |body| body.child(self.package_info(review, dialog)));
                 review.label()
             }
@@ -1134,12 +1156,14 @@ impl View<'_> {
                 "settings-restore"
             }
             Prompt::Permission(index) => {
+                let provider = honeyamp_core::net::bundled_provider(*index == 1);
                 let granted = state.rows.get(Item::Permission(*index)).is_some_and(Field::checked);
                 content = content
                     .child(title(section_title(PLUGINS[*index])))
-                    .children(self.author(honeyamp_core::net::bundled_provider(*index == 1), None))
+                    .children(self.author(provider, Author::Dialog(dialog)))
                     .child(small().child(tr("settings-bundled")))
                     .child(div().child(tr(if *index == 0 { "welcome-lyrics" } else { "welcome-pictures" })));
+                content = content.children(review::bundled_hosts(provider));
                 if state.rows.get(Item::Scalar(Preference::Network)).is_some_and(|field| !field.checked()) {
                     content = content.child(small().child(tr("settings-offline")));
                 }
@@ -1379,11 +1403,10 @@ impl MainWindow {
         let menu_opacity = motion.visibility("menu", layer == 1);
         let dialog_opacity = motion.visibility("dialog", layer == 2 || state.holding_review());
         if let Some(dialog) = &mut state.dialog {
-            let error = state
-                .error
-                .as_ref()
-                .filter(|error| !matches!(dialog.prompt, Prompt::AddLink) || *error != tr("plugins-web-required"));
             let feedback = &mut dialog.feedback;
+            feedback.missing_link =
+                matches!(dialog.prompt, Prompt::AddLink) && state.error.as_deref() == Some(tr("plugins-web-required"));
+            let error = state.error.as_ref().filter(|_| !feedback.missing_link);
             feedback.amount = motion.visibility("dialog-error", error.is_some());
             if error.is_some() || feedback.amount == 0. {
                 feedback.text = error.cloned();
@@ -1558,9 +1581,7 @@ impl MainWindow {
             (2, "j k", tr("welcome-move")),
             if view.focused(Focus::Row) && state.has_path_picker() {
                 (1, "p", tr("ui-select"))
-            } else if view.focused(Focus::Row)
-                && matches!(state.visible.get(state.index), Some(Item::Bundled(_) | Item::Permission(_)))
-            {
+            } else if view.focused(Focus::Row) && state.has_permissions() {
                 (1, "p", tr("settings-permissions"))
             } else {
                 (4, "h l", tr("settings-panels"))
@@ -1577,6 +1598,7 @@ impl MainWindow {
                                     | Item::Plugin(_)
                                     | Item::Bundled(_)
                                     | Item::Permission(_)
+                                    | Item::BundledDetails(_)
                                     | Item::Release(..)
                             )
                         )
@@ -1662,8 +1684,8 @@ impl MainWindow {
             .text_color(rgb(INK))
             .child(card)
             .when(state.fading_menu.is_some() || state.fading_dialog.is_some(), |overlay| {
-                let fading = View {
-                    effects: &super::PopupMotion::default(),
+                let outgoing = |effects| View {
+                    effects,
                     outgoing: true,
                     font: view.font.clone(),
                     entity: view.entity.clone(),
@@ -1671,14 +1693,17 @@ impl MainWindow {
                 };
                 overlay
                     .when_some(state.fading_menu.as_ref(), |root, last| {
+                        last.motion.opacity(menu_opacity);
                         root.child(
-                            fading
+                            outgoing(&last.motion)
                                 .menu(&last.menu, menu_opacity, last.anchor, last.labels.clone())
                                 .opacity(menu_opacity),
                         )
+                        .child(last.motion.overlay())
                     })
-                    .when_some(state.fading_dialog.as_ref(), |root, dialog| {
-                        root.child(fading.dialog(dialog, dialog_opacity))
+                    .when_some(state.fading_dialog.as_ref(), |root, (dialog, motion)| {
+                        motion.opacity(dialog_opacity);
+                        root.child(outgoing(motion).dialog(dialog, dialog_opacity)).child(motion.overlay())
                     })
                     .child(div().absolute().inset_0().occlude())
             })

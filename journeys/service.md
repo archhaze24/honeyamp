@@ -21,7 +21,7 @@ Source switching, browsing, searching, streaming and recovering from failures.
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L753) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 11](routes.md#route-11) · [Route 12](routes.md#route-12)
 
 - Demo · [Choosing Orbit as the music source keeps the local track playing](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif)
-- Demo · [Open service switches to Orbit while the local track keeps playing](https://raw.githubusercontent.com/archhaze24/honeyamp-media/5230773f2233e146b82bca9483ec9a40533297da/clips/settings-open-service.gif)
+- Demo · [Open service switches to Orbit while the local track keeps playing](https://raw.githubusercontent.com/archhaze24/honeyamp-media/552b0fd11d80c4b44d7cb8b80c3fbe5410d9b4cb/clips/settings-open-service.gif)
 
 ### U02
 

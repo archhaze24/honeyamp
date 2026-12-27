@@ -12,6 +12,7 @@ use honeyamp_ui::motion::{Clock, Easing, Motion, Spring, Time, lerp};
 #[derive(Clone, Default)]
 pub(crate) struct PopupMotion(Rc<RefCell<State>>);
 
+#[derive(Clone)]
 struct Change {
     motion: Motion,
     seen: bool,
@@ -35,6 +36,7 @@ impl Change {
 struct State {
     now: Time,
     reduced: bool,
+    frozen: bool,
     moving: bool,
     following: bool,
     sliding: bool,
@@ -54,6 +56,9 @@ impl State {
     }
 
     fn animate(&mut self, key: String, target: f32, motion: Motion, highlight: bool) -> f32 {
+        if self.frozen {
+            return self.values.get(&key).map_or(target, |change| change.value(self.now));
+        }
         let change = self.values.entry(key).or_insert(Change {
             motion,
             highlight,
@@ -85,6 +90,11 @@ impl State {
         self.following = false;
         let springs = self.ring.get_or_insert_with(|| edges.map(Spring::rest));
         for (spring, edge) in springs.iter_mut().zip(edges) {
+            if self.frozen {
+                // Keep the last painted distance from a moving target during dismissal.
+                spring.shift(edge - spring.target());
+                continue;
+            }
             if self.reduced {
                 spring.snap(edge);
             } else if spring.target() != edge {
@@ -107,6 +117,19 @@ impl PopupMotion {
         state.moving = false;
         state.opacity = 1.0;
         state.target = None;
+    }
+
+    /// Keep a dismissing layer at its last sampled size and highlight. Its
+    /// opacity and offset still follow the parent, including the focus ring.
+    pub(super) fn snapshot(&self) -> Self {
+        let state = self.0.borrow();
+        Self(Rc::new(RefCell::new(State {
+            now: state.now,
+            values: state.values.clone(),
+            ring: state.ring,
+            frozen: true,
+            ..State::default()
+        })))
     }
 
     /// Finish most of a step within one repeat interval, preserving velocity.
@@ -247,6 +270,43 @@ impl PopupMotion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_between_buttons_keeps_the_ring_at_its_last_position() {
+        let motion = PopupMotion::default();
+        let button = |x, y| Bounds::new(point(px(x), px(y)), size(px(40.), px(20.)));
+        let mut state = motion.0.borrow_mut();
+        state.target = Some(button(0., 0.));
+        state.bounds();
+        state.target = Some(button(100., 0.));
+        state.bounds();
+        state.now = Time(0.06);
+        let x = state.bounds().unwrap().left();
+        assert!(x > px(0.) && x < px(100.));
+        drop(state);
+        let closing = motion.snapshot();
+        let mut state = closing.0.borrow_mut();
+        state.target = Some(button(100., 8.));
+        let bounds = state.bounds().unwrap();
+        assert_eq!(bounds.left(), x);
+        assert_eq!(bounds.top(), px(8.));
+        assert!(!state.moving);
+    }
+
+    #[test]
+    fn closing_mid_disclosure_preserves_the_visible_height() {
+        let motion = PopupMotion::default();
+        motion.disclosure(false);
+        motion.disclosure(true);
+        motion.0.borrow_mut().now = Time(0.1);
+        let half = motion.disclosure(true);
+        assert!(half > 0. && half < 1.);
+        let last = motion.snapshot();
+        motion.0.borrow_mut().now = Time(0.4);
+        assert_eq!(motion.disclosure(true), 1.);
+        assert_eq!(last.disclosure(true), half);
+        assert_eq!(last.disclosure(false), half);
+    }
 
     #[test]
     fn closing_a_popup_retains_the_first_frames_and_can_reverse() {

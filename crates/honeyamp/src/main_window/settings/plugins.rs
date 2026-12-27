@@ -16,7 +16,7 @@ use honeyamp_i18n::tr;
 use honeyamp_plugins::registry::{AccountUpdate, RollbackTarget};
 use honeyamp_plugins::{Manifest, Package, Registry, Runtime, package::MAX_PACKAGE, registry::Installed};
 
-use super::{Action, Focus, MainWindow, Prompt, Settings};
+use super::{Action, Focus, Item, MainWindow, Prompt, Settings};
 
 fn picked_path(paths: Option<Vec<PathBuf>>) -> Result<Option<String>, &'static str> {
     let mut paths = paths.unwrap_or_default().into_iter();
@@ -34,6 +34,11 @@ fn follow_plugin(start: (u64, Focus), current: (u64, Focus)) -> bool {
 }
 
 impl Settings {
+    pub(super) fn has_permissions(&self) -> bool {
+        matches!(self.visible.get(self.index), Some(Item::Bundled(_) | Item::Permission(_) | Item::BundledDetails(_)))
+            || self.query.trim().is_empty() && self.rows.page_entry(&self.section).is_some()
+    }
+
     pub(super) fn has_path_picker(&self) -> bool {
         self.visible.get(self.index).and_then(|&item| self.rows.path_picker(item)).is_some()
     }
@@ -480,7 +485,7 @@ impl Settings {
         let Some(started) = self.working.and_then(|job| job.review_started) else { return false };
         !self.show_busy()
             && self.closing.is_none()
-            && matches!(self.fading_dialog.as_ref().map(|d| &d.prompt),
+            && matches!(self.fading_dialog.as_ref().map(|(d, _)| &d.prompt),
                 Some(Prompt::Plugin(review)) if review.started == started)
     }
 

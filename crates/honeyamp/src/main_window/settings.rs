@@ -224,6 +224,7 @@ impl Menu {
 }
 
 struct FadingMenu {
+    motion: PopupMotion,
     menu: Menu,
     anchor: Bounds<Pixels>,
     labels: Vec<String>,
@@ -250,6 +251,7 @@ enum Prompt {
 
 #[derive(Default)]
 struct DialogFeedback {
+    missing_link: bool,
     text: Option<String>,
     height: Rc<Cell<Pixels>>,
     amount: f32,
@@ -350,7 +352,7 @@ pub(super) struct Settings {
     menu: Option<Menu>,
     dialog: Option<Dialog>,
     fading_menu: Option<FadingMenu>,
-    fading_dialog: Option<Dialog>,
+    fading_dialog: Option<(Dialog, PopupMotion)>,
     section_bounds: Rc<Cell<Bounds<Pixels>>>,
     sidebar: Pane,
     scroll: Pane,
@@ -719,13 +721,13 @@ impl Settings {
         if let Some(menu) = self.menu.take()
             && let Some((anchor, labels)) = menu.presentation(self)
         {
-            self.fading_menu = Some(FadingMenu { menu, anchor, labels });
+            self.fading_menu = Some(FadingMenu { motion: self.motion.snapshot(), menu, anchor, labels });
         }
     }
 
     fn dismiss_dialog(&mut self) {
         if let Some(dialog) = self.dialog.take() {
-            self.fading_dialog = Some(dialog);
+            self.fading_dialog = Some((dialog, self.motion.snapshot()));
         }
     }
 
@@ -786,7 +788,10 @@ impl Settings {
             Item::ClearCache(kind) => return Some(Action::ClearCache(kind)),
             Item::ResetAll => self.prompt(Prompt::Reset, 0),
             Item::Folders => self.prompt(Prompt::Folders(self.rows.folders.clone()), self.rows.folders.len()),
-            Item::Permission(i) => self.prompt(Prompt::Permission(i), 0),
+            Item::Permission(i) | Item::BundledDetails(i) => {
+                self.select(index);
+                self.prompt(Prompt::Permission(i), 0);
+            }
             _ => {
                 let field = self.rows.get(item)?;
                 match field.kind {
@@ -1010,8 +1015,11 @@ impl Settings {
         }
         match event {
             Event::Access(index) => {
-                if let Some(Item::Bundled(i)) = self.visible.get(index) {
+                if let Some(Item::Bundled(i) | Item::Permission(i) | Item::BundledDetails(i)) = self.visible.get(index)
+                {
                     self.prompt(Prompt::Permission(*i), 0);
+                } else if self.has_permissions() && !self.plugin_edit_busy(Item::Step(page::Step::Details)) {
+                    return self.step(page::Step::Details, window, cx);
                 }
             }
             Event::Author(index) => {
@@ -1020,7 +1028,9 @@ impl Settings {
                     Item::Step(_) | Item::PluginSetting(..) | Item::PluginClient(_) if self.query.trim().is_empty() => {
                         &self.rows.page_entry(&self.section)?.manifest
                     }
-                    Item::Bundled(i) | Item::Permission(i) => honeyamp_core::net::bundled_provider(*i == 1),
+                    Item::Bundled(i) | Item::Permission(i) | Item::BundledDetails(i) => {
+                        honeyamp_core::net::bundled_provider(*i == 1)
+                    }
                     _ => return None,
                 };
                 if let Some(url) = manifest.author_link.as_deref() {
@@ -1120,24 +1130,23 @@ impl Settings {
                     self.dismiss_menu();
                     return None;
                 }
-                if let Some(dialog) = self.dialog.take() {
-                    if let Prompt::Session(form) = &dialog.prompt {
-                        self.error = None;
-                        window.focus(&self.handle, cx);
-                        if form.close_settings {
-                            self.closing = Some(Clock::global(cx).now());
-                            return None;
+                if let Some(dialog) = &self.dialog {
+                    let close_settings = match &dialog.prompt {
+                        Prompt::Session(form) => {
+                            window.focus(&self.handle, cx);
+                            form.close_settings
                         }
-                    }
-                    if matches!(
-                        dialog.prompt,
-                        Prompt::Client { login: Some(PendingLogin { close_settings: true, .. }), .. }
-                    ) {
+                        Prompt::Client { login: Some(login), .. } => login.close_settings,
+                        _ => false,
+                    };
+                    if close_settings {
+                        // The form leaves with Settings. Don't expose the page
+                        // underneath it for the duration of the closing fade.
                         self.closing = Some(Clock::global(cx).now());
-                        return None;
+                    } else {
+                        self.dismiss_dialog();
+                        self.motion.jump();
                     }
-                    self.fading_dialog = Some(dialog);
-                    self.motion.jump();
                     return None;
                 }
                 if self.focus == Focus::Edit {
@@ -1350,20 +1359,16 @@ impl Settings {
             }
             Event::Row(next)
         } else if key == Key::Char('a')
-            && (matches!(self.visible.get(self.index), Some(Item::Plugin(_) | Item::Bundled(_) | Item::Permission(_)))
-                || self.query.trim().is_empty() && self.rows.page_entry(&self.section).is_some())
+            && (matches!(self.visible.get(self.index), Some(Item::Plugin(_))) || self.has_permissions())
         {
             Event::Author(self.index)
         } else if key == Key::Char('r') {
             Event::Reset(self.index)
-        } else if key == Key::Char('p') && matches!(self.visible.get(self.index), Some(Item::Bundled(_))) {
-            Event::Access(self.index)
         } else if key == Key::Char('p') && self.has_path_picker() {
             Event::PickPath(self.index)
-        } else if right
-            || activate
-            || key == Key::Char('p') && matches!(self.visible.get(self.index), Some(Item::Permission(_)))
-        {
+        } else if key == Key::Char('p') && self.has_permissions() {
+            Event::Access(self.index)
+        } else if right || activate {
             Event::Activate(self.index)
         } else {
             return handled;

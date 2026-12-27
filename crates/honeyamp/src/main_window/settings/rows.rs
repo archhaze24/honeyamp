@@ -61,6 +61,7 @@ pub(super) enum Item {
     Release(usize, usize),
     Plugin(usize),
     Bundled(usize),
+    BundledDetails(usize),
     Step(super::page::Step),
     ClearCache(honeyamp_core::media_cache::CacheKind),
     ResetAll,
@@ -405,6 +406,7 @@ impl Rows {
             | Item::Folders
             | Item::Permission(_)
             | Item::Bundled(_)
+            | Item::BundledDetails(_)
             | Item::Step(_)
             | Item::Setup
             | Item::AddPlugin
@@ -747,7 +749,7 @@ impl Rows {
         if query.is_empty()
             && let Some(index) = PLUGINS.iter().position(|name| *name == section)
         {
-            items.push(Item::Permission(index));
+            items.extend([Item::Permission(index), Item::BundledDetails(index)]);
         }
         items.extend(
             self.fields
@@ -1242,8 +1244,8 @@ mod tests {
     fn each_permission_has_one_modified_row_and_its_own_page() {
         let rows = Rows::new(&Config::default(), Some([true, false]), vec![]);
         assert_eq!(rows.visible("modified", ""), [Item::Permission(0)]);
-        assert_eq!(rows.visible("lrclib", ""), [Item::Permission(0)]);
-        assert_eq!(rows.visible("pictures", ""), [Item::Permission(1)]);
+        assert_eq!(rows.visible("lrclib", ""), [Item::Permission(0), Item::BundledDetails(0)]);
+        assert_eq!(rows.visible("pictures", ""), [Item::Permission(1), Item::BundledDetails(1)]);
         assert!(rows.sections.iter().all(|s| !PLUGINS.contains(&s.as_str())));
         let expected = vec![Item::Bundled(0), Item::Bundled(1), Item::AddPlugin];
         assert_eq!(rows.visible("plugins", ""), expected);

@@ -61,7 +61,7 @@ impl View<'_> {
                         .flex_wrap()
                         .mt(px(3.))
                         .gap(px(6.))
-                        .children(self.author(&p.manifest, Some(0)))
+                        .children(self.author(&p.manifest, super::Author::Page))
                         .when(p.manifest.author.is_some(), |line| line.child(small().child("·")))
                         .child(small().truncate().child(source.to_owned())),
                 )
@@ -80,7 +80,7 @@ impl View<'_> {
                     .min_w_0()
                     .gap(px(6.))
                     .flex_wrap()
-                    .children(self.author(&p.manifest, Some(index)))
+                    .children(self.author(&p.manifest, super::Author::Row(index)))
                     .when(p.manifest.author.is_some(), |r| r.child(small().child("·")))
                     .child(small().child(p.manifest.version.to_string()));
                 (&p.manifest, p.enabled, info)
@@ -123,7 +123,7 @@ impl View<'_> {
         let details = row()
             .flex_wrap()
             .gap(px(5.))
-            .children(self.author(manifest, Some(index)))
+            .children(self.author(manifest, super::Author::Page))
             .child(small().child(format!("· {} · {}", tr("settings-bundled"), manifest.version)));
         column().gap(px(12.)).child(details).child(
             self.click("settings-access", index, Event::Activate(index))
@@ -144,22 +144,51 @@ impl View<'_> {
                         .child(small().child(field.info.clone())),
                 )
                 .child(
-                    column()
-                        .items_center()
-                        .gap(px(3.))
-                        .child(
-                            bold()
-                                .px(px(12.))
-                                .py(px(8.))
-                                .text_size(px(12.))
-                                .rounded(px(8.))
-                                .bg(self.palette.accent)
-                                .text_color(self.palette.ink)
-                                .child(tr(label)),
-                        )
-                        .child(small().child(tr("settings-permissions"))),
+                    bold()
+                        .px(px(12.))
+                        .py(px(8.))
+                        .text_size(px(12.))
+                        .rounded(px(8.))
+                        .bg(self.palette.accent)
+                        .text_color(self.palette.ink)
+                        .child(tr(label)),
                 ),
         )
+    }
+
+    pub(super) fn permissions_row(
+        &self,
+        index: usize,
+        manifest: &honeyamp_plugins::Manifest,
+        bundled: bool,
+        focused: bool,
+    ) -> Div {
+        let label = if bundled { "settings-permissions" } else { "plugins-permissions-details" };
+        let target = self
+            .step_target(index, focused, false)
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.))
+                    .child(bold().child(tr(label)))
+                    .child(small().truncate().child(review::permission_summary(manifest, bundled))),
+            )
+            .when(!self.controller && !self.state.has_path_picker(), |line| line.child(key_hint("p")))
+            .child(icon(Icon::ChevronRight, 14., rgb(DIM)));
+        div().mt(px(if index == 0 { 0. } else { 14. })).child(target)
+    }
+
+    fn step_target(&self, index: usize, focused: bool, primary: bool) -> Stateful<Div> {
+        self.click("plugin-step", index, Event::Activate(index))
+            .w_full()
+            .gap(px(10.))
+            .p(px(12.))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(if primary { self.palette.accent_wash(0.22) } else { white(0.085) })
+            .bg(if primary { self.palette.accent_wash(0.09) } else { white(0.043) })
+            .when(focused, |line| line.child(self.effects.marker_in_pane(px(11.), true)))
     }
 
     pub(super) fn page_step(&self, index: usize, step: Step, focused: bool) -> Div {
@@ -167,7 +196,7 @@ impl View<'_> {
         let id = &entry.manifest.id;
         let account = self.state.rows.account(id);
         let pending = self.state.account_jobs.contains_key(id);
-        let primary = index == 0 && step != Step::Details;
+        let primary = index == 0;
         let connected = self.state.rows.sources.iter().any(|s| s.id == entry.source);
         let info = match step {
             Step::Network => tr("plugins-source-offline"),
@@ -195,21 +224,12 @@ impl View<'_> {
                 "settings-catalog"
             }
             Step::FindUpdate => "settings-sources",
-            Step::Details => "plugins-permissions-details",
+            Step::Details => return self.permissions_row(index, &entry.manifest, false, focused),
             Step::Disable => "plugins-disable",
             Step::Rollback => "plugins-rollback",
             Step::Uninstall => "plugins-remove",
         };
-        let target = self
-            .click("plugin-step", index, Event::Activate(index))
-            .w_full()
-            .gap(px(10.))
-            .p(px(12.))
-            .rounded(px(12.))
-            .border_1()
-            .border_color(if primary { self.palette.accent_wash(0.22) } else { white(0.085) })
-            .bg(if primary { self.palette.accent_wash(0.09) } else { white(0.043) })
-            .when(focused, |line| line.child(self.effects.marker_in_pane(px(11.), true)));
+        let target = self.step_target(index, focused, primary);
         let target = if primary {
             let status = match step {
                 Step::SignIn => tr("plugins-account-title"),
@@ -247,33 +267,18 @@ impl View<'_> {
                         .child(tr(label)),
                 )
         } else {
-            let details = step == Step::Details;
-            let name = if details { bold() } else { div() };
             target
                 .child(
                     column()
                         .flex_1()
                         .min_w_0()
                         .gap(px(2.))
-                        .child(name.child(tr(label)))
-                        .when(details, |text| {
-                            text.child(
-                                small().truncate().child(format!("{} · {id}", runtime_label(entry.manifest.runtime))),
-                            )
-                        })
+                        .child(div().child(tr(label)))
                         .when(step == Step::Network, |text| text.child(small().child(tr("settings-offline"))))
                         .when(step == Step::SignOut, |text| text.child(small().child(tr("plugins-signed-in")))),
                 )
                 .child(icon(Icon::ChevronRight, 14., rgb(DIM)))
         };
-        div()
-            .mt(px(if step == Step::Details && index > 0 {
-                14.
-            } else if index > 0 {
-                6.
-            } else {
-                0.
-            }))
-            .child(target)
+        div().mt(px(if index == 0 { 0. } else { 6. })).child(target)
     }
 }

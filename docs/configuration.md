@@ -92,8 +92,9 @@ Music plugins share a separate 512 MiB cache for covers and page previews, inclu
 Honeyamp shows a preview while it refreshes the page. Both caches discard the least recently used data first.
 Open Settings → Network to see how much space each cache uses or to clear it.
 
-In the main window, type `:network off` and press Enter to suspend streaming and block new network requests.
-Requests already sent may finish.
+In the main window, type `:network off` and press Enter to suspend streaming and block new requests
+by honeyamp and its sandboxed plugins. Requests already sent may finish.
+[External plugins](plugins.md#check-a-plugin-before-installing) can still use their own network connections.
 This setting survives restarts. Cached lyrics and artist pictures still appear.
 After `:network off`, run `:network on` to allow network requests again. Plugins with existing permissions can resume requests without asking again.
 Playback stays paused. If you only lost your internet connection, leave network access on and wait for the connection to return.
@@ -104,8 +105,10 @@ Playing the track again from its service page also starts it over.
 
 First launch starts offline. Leaving the switch off or choosing **Skip setup** writes `enabled = false`. That choice survives a restart. The file default applies if you remove the setting.
 LRCLIB and Artist Pictures each need your permission even when `enabled` is `true`.
-Use **Settings → Network** for all connections. Under **Settings → Plugins → Installed**, select a built-in
-plugin and press `p` to review, grant or revoke its access.
+Under **Settings → Plugins → Installed**, open either built-in plugin and choose **Permissions**.
+You can also press `p` on its name in the list. Review what the sites receive.
+Cancel has focus. Press Right, then Enter to allow or revoke access. Esc keeps your current choice.
+For artist photos, also turn on **Artist photos** in **Settings → Network**.
 
 To let one plugin reach a home server, add this table to `config.toml`.
 Replace all three values with the `id` from the plugin's `plugin.json`, its approved hostname and your server's private address.

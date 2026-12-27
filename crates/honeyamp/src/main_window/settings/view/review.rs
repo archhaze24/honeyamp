@@ -121,6 +121,37 @@ fn access(manifest: &Manifest, previous: Option<&Manifest>) -> Access {
     groups
 }
 
+pub(super) fn permission_summary(manifest: &Manifest, bundled: bool) -> String {
+    let groups = access(manifest, None);
+    let mut parts = Vec::new();
+    if !bundled {
+        parts.push(runtime_label(manifest.runtime).to_owned());
+    }
+    if !groups.web.is_empty() {
+        parts.push(tr("plugins-web-title").to_owned());
+        parts.push(groups.web.join(", "));
+    }
+    if !groups.network.is_empty() {
+        parts.push(tr("settings-section-network").to_owned());
+        parts.push(groups.network.join(", "));
+    }
+    if !groups.redirects.is_empty() {
+        parts.push(format!("{} {}", tr("plugins-audio-redirect"), groups.redirects.join(", ")));
+    }
+    parts.extend(groups.player);
+    parts.extend(groups.library);
+    if !groups.links.is_empty() {
+        parts.push(format!("{} {}", tr("plugins-open-url"), groups.links.join(", ")));
+    }
+    parts.join(" · ")
+}
+
+pub(super) fn bundled_hosts(manifest: &Manifest) -> Option<Div> {
+    let hosts = access(manifest, None).network;
+    // The lyrics consent text already names its single host.
+    (hosts.len() > 1).then(|| pills(hosts))
+}
+
 fn pills(items: impl IntoIterator<Item = String>) -> Div {
     row().flex_wrap().gap(px(5.)).children(items.into_iter().map(|text| {
         div()
@@ -159,7 +190,7 @@ fn external_warning() -> Div {
 }
 
 impl View<'_> {
-    pub(super) fn review(&self, review: &Review) -> Div {
+    pub(super) fn review(&self, review: &Review, dialog: &Dialog) -> Div {
         let manifest = &review.manifest;
         let installed = self.state.rows.installed.iter().find(|e| e.manifest.id == manifest.id);
         let old = installed.map(|e| &e.manifest);
@@ -195,7 +226,7 @@ impl View<'_> {
             )
             .when(review.shows_access() && manifest.runtime == Runtime::Native, |body| body.child(external_warning()))
             .when(!purpose.is_empty(), |body| body.child(small().child(purpose)))
-            .child(row().flex_wrap().gap(px(12.)).children(self.author(manifest, None)).when(
+            .child(row().flex_wrap().gap(px(12.)).children(self.author(manifest, super::Author::Dialog(dialog))).when(
                 review.shows_access(),
                 |line| {
                     line.child(
@@ -468,7 +499,7 @@ impl View<'_> {
             .absolute()
             .inset_0(),
         );
-        body = body.gap_0().child(row().child(toggle));
+        body = body.gap_0().pb(px(4.)).child(row().child(toggle));
         body.child(column().flex_none().h(px(height)).overflow_hidden().opacity(amount).child(details))
     }
 }
