@@ -155,12 +155,12 @@ fn roots_with_content(library: &Library) -> HashSet<&Path> {
 }
 
 /// Why a root that is not nested in another cannot be walked now, or `None` if it can.
-fn unavailable_reason(root: &Path, with_content: &HashSet<&Path>) -> Option<String> {
+fn unavailable_reason(root: &Path, had_content: bool) -> Option<String> {
     match probe_root(root) {
         RootState::Available => None,
         // An empty folder where music used to be is most likely the mount point of a
         // drive that is not connected.
-        RootState::Empty if with_content.contains(root) => Some("the folder is empty".to_string()),
+        RootState::Empty if had_content => Some("the folder is empty".to_string()),
         RootState::Empty => None,
         RootState::Unavailable(reason) => Some(reason),
     }
@@ -173,7 +173,72 @@ fn unavailable_reason(root: &Path, with_content: &HashSet<&Path>) -> Option<Stri
 /// it is cheap; a network share that does not answer may hold it up, as it would a scan.
 pub fn available_roots(library: &Library) -> Vec<bool> {
     let with_content = roots_with_content(library);
-    library.roots.iter().map(|root| unavailable_reason(root, &with_content).is_none()).collect()
+    library.roots.iter().map(|root| unavailable_reason(root, with_content.contains(root.as_path())).is_none()).collect()
+}
+
+// The outermost folder owns the scan. For aliases of the same folder the first wins.
+fn root_owner<'a>(roots: &'a [Option<PathBuf>], folder: &Path) -> Option<(usize, &'a Path)> {
+    roots
+        .iter()
+        .enumerate()
+        .filter_map(|(i, path)| Some((i, path.as_deref()?)))
+        .filter(|(_, path)| folder.starts_with(path))
+        .min_by_key(|(_, path)| path.as_os_str().len())
+}
+
+/// A single library folder to recheck across a slow operation, without retaining
+/// the catalog or probing all the other drives again.
+#[derive(Debug)]
+pub struct RootProbe {
+    selected: PathBuf,
+    canonical: PathBuf,
+    indexed: PathBuf,
+    had_content: bool,
+}
+
+impl RootProbe {
+    /// Resolve an absolute library folder off the UI thread. A folder with no
+    /// entries of its own may be an alias or a child of another scanned root.
+    pub fn new(library: &Library, selected: &Path) -> Option<Self> {
+        let canonical = selected.canonicalize().ok()?;
+        let known = |index: usize, relative: &Path| {
+            library
+                .albums
+                .iter()
+                .map(|a| (a.root, &a.dir))
+                .chain(library.unreadable.iter().map(|f| (f.root, &f.dir)))
+                .any(|(root, dir)| root as usize == index && Path::new(dir).starts_with(relative))
+        };
+        let mut indexed = selected.to_owned();
+        let mut had_content =
+            library.roots.iter().position(|root| root == selected).is_some_and(|index| known(index, Path::new("")));
+        if !had_content && library.roots.iter().any(|root| root != selected) {
+            let paths: Vec<_> = library.roots.iter().map(|root| root.canonicalize().ok()).collect();
+            if let Some((index, path)) = root_owner(&paths, &canonical) {
+                let relative = canonical.strip_prefix(path).ok()?;
+                indexed = library.roots[index].join(relative);
+                had_content = known(index, relative);
+            }
+        }
+        Some(Self { selected: selected.to_owned(), canonical, indexed, had_content })
+    }
+
+    /// The folder must still resolve to the original path and pass the scan's mount check.
+    pub fn available(&self) -> bool {
+        self.selected.canonicalize().is_ok_and(|path| path == self.canonical)
+            && (self.selected == self.indexed || self.indexed.canonicalize().is_ok_and(|path| path == self.canonical))
+            && unavailable_reason(&self.canonical, self.had_content).is_none()
+    }
+
+    /// The resolved path, including any platform prefix.
+    pub fn path(&self) -> &Path {
+        &self.canonical
+    }
+
+    /// The path the next scan will use for files in this folder.
+    pub fn indexed(&self) -> &Path {
+        &self.indexed
+    }
 }
 
 /// Decides what to do with each root.
@@ -186,19 +251,16 @@ pub(crate) fn check_roots(roots: &[PathBuf], library: &Library) -> (Vec<RootUse>
         .iter()
         .enumerate()
         .map(|(position, root)| {
-            let nested = canonical.get(position).and_then(Option::as_ref).is_some_and(|own| {
-                canonical.iter().enumerate().any(|(other_position, other)| match other {
-                    Some(other) if other_position != position => {
-                        (own != other && own.starts_with(other)) || (own == other && other_position < position)
-                    }
-                    _ => false,
-                })
-            });
-            if nested {
+            if canonical[position]
+                .as_ref()
+                .is_some_and(|path| root_owner(&canonical, path).is_some_and(|(i, _)| i != position))
+            {
                 problems.push(Problem { path: root.clone(), kind: ProblemKind::NestedRoot });
                 return RootUse::Excluded;
             }
-            let Some(reason) = unavailable_reason(root, &with_content) else { return RootUse::Active };
+            let Some(reason) = unavailable_reason(root, with_content.contains(root.as_path())) else {
+                return RootUse::Active;
+            };
             problems.push(Problem { path: root.clone(), kind: ProblemKind::RootUnavailable(reason) });
             RootUse::Offline
         })
@@ -221,7 +283,7 @@ pub(crate) fn recheck_roots(
         if *root_use != RootUse::Active {
             continue;
         }
-        if let Some(reason) = unavailable_reason(root, &with_content) {
+        if let Some(reason) = unavailable_reason(root, with_content.contains(root.as_path())) {
             *root_use = RootUse::Offline;
             walked.forget_root(crate::model::index_u32(position));
             problems.push(Problem { path: root.clone(), kind: ProblemKind::RootUnavailable(reason) });

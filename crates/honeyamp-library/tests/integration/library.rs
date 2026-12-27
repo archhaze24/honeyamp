@@ -15,7 +15,7 @@ use honeyamp_library::names::INCOMPLETE_MARKER;
 use honeyamp_library::watch::{WatchOptions, watch};
 use honeyamp_library::{
     Album, AlbumId, AlbumKey, AlbumKind, Codec, EmbeddedPicture, Library, LibraryStore, LyricsStore, Mbid, OpenSource,
-    PartialDate, ProblemKind, ScanOptions, Track, TrackId, TrackKey, TrackLyrics,
+    PartialDate, ProblemKind, RootProbe, ScanOptions, Track, TrackId, TrackKey, TrackLyrics,
 };
 
 fn album<'a>(library: &'a Library, title: &str) -> (AlbumId, &'a Album) {
@@ -957,6 +957,56 @@ fn unreadable_files_are_problems_not_failures() {
 }
 
 #[test]
+fn root_probes_distinguish_a_new_folder_from_a_disconnected_drive() {
+    let fixture = Fixture::new();
+    fs::create_dir_all(&fixture.root).unwrap();
+    fs::create_dir_all(&fixture.other_root).unwrap();
+    let mut roots = vec![fixture.root.clone(), fixture.other_root.clone()];
+    let nested = fixture.root.join("Albums");
+    fs::create_dir(&nested).unwrap();
+    fs::write(nested.join("Broken.mp3"), b"broken").unwrap();
+    roots.insert(0, nested.clone());
+    #[cfg(unix)]
+    let alias = {
+        let path = fixture.root.with_extension("alias");
+        std::os::unix::fs::symlink(&fixture.root, &path).unwrap();
+        roots.push(path.clone());
+        path
+    };
+    let (mut store, _) = LibraryStore::open(&fixture.cache).unwrap();
+    store.set_roots(roots).unwrap();
+    let library = rescan(&mut store).library;
+    assert_eq!(library.unreadable.len(), 1);
+    let probe = |path| RootProbe::new(&library, path).unwrap();
+    let music = probe(&fixture.root);
+    let empty = probe(&fixture.other_root);
+    assert!(music.available() && empty.available());
+    let child = probe(&nested);
+    assert_eq!(child.indexed(), nested);
+    assert!(child.available());
+    fs::rename(&fixture.root, fixture.root.with_extension("parked")).unwrap();
+    assert!(!music.available());
+    fs::create_dir_all(fixture.root.join(".honeyamp/history")).unwrap();
+    assert!(!music.available());
+    assert!(!probe(&fixture.root).available());
+    assert!(empty.available());
+    #[cfg(unix)]
+    {
+        let other_name = probe(&alias);
+        assert_eq!(other_name.indexed(), fixture.root);
+        assert!(!other_name.available());
+        fs::remove_file(&alias).unwrap();
+        std::os::unix::fs::symlink(&fixture.other_root, &alias).unwrap();
+        fs::write(fixture.root.join("back"), b"").unwrap();
+        assert!(music.available());
+        assert!(!other_name.available());
+    }
+    fs::create_dir(&nested).unwrap();
+    assert!(!child.available());
+    assert!(!probe(&nested).available());
+}
+
+#[test]
 fn several_roots_and_roots_that_go_away() {
     require_tools!("opusenc", "flac");
     let fixture = Fixture::new();
@@ -992,6 +1042,8 @@ fn several_roots_and_roots_that_go_away() {
     let codecs: HashSet<Codec> = library.tracks.iter().map(|track| track.audio.codec).collect();
     assert_eq!(codecs.len(), 2);
 
+    let drive = RootProbe::new(&library, &fixture.other_root).unwrap();
+    assert!(drive.available());
     // A root that cannot be reached keeps its albums.
     let parked = fixture.other_root.with_extension("parked");
     fs::rename(&fixture.other_root, &parked).expect("park the root");
@@ -1002,6 +1054,7 @@ fn several_roots_and_roots_that_go_away() {
     assert_eq!(unavailable.map(|problem| problem.path.as_path()), Some(fixture.other_root.as_path()));
     // So does a root that is suddenly empty, like the mount point of an unplugged drive.
     fs::create_dir(&fixture.other_root).expect("create an empty folder");
+    assert!(!drive.available());
     let outcome = rescan(&mut store);
     assert_eq!(outcome.library.tracks.len(), 5);
     assert!(outcome.problems.iter().any(|problem| matches!(problem.kind, ProblemKind::RootUnavailable(_))));
@@ -1017,6 +1070,7 @@ fn several_roots_and_roots_that_go_away() {
     assert!(outcome.problems.iter().any(|problem| matches!(problem.kind, ProblemKind::RootUnavailable(_))));
     fs::rename(&fixture.other_root, fixture.other_root.with_extension("offline")).expect("move aside the mount point");
     fs::rename(&parked, &fixture.other_root).expect("bring the root back");
+    assert!(drive.available());
     let outcome = rescan(&mut store);
     assert!(outcome.stats.unchanged);
 

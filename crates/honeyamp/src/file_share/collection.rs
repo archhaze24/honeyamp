@@ -144,10 +144,10 @@ impl Batch {
                             *label = summary(label).into();
                         }
                     }
-                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                        notice(recipient, ToastText::Error(summary(tr("source-export-exists")).into()), cx)
+                    Err(error) => {
+                        let label = remote::failure_label(&error, job.root.as_deref(), "collection-failed", cx);
+                        notice(recipient, ToastText::Error(summary(&label).into()), cx)
                     }
-                    Err(_) => notice(recipient, ToastText::Error(summary(tr("collection-failed")).into()), cx),
                 }
             });
         })
@@ -241,16 +241,26 @@ impl Job {
     }
 
     async fn run(&mut self, batch: Batch, cx: &mut AsyncApp) -> io::Result<Option<FileToShare>> {
-        cx.update(|cx| self.check(cx))?;
+        let folder = cx.update(|cx| self.check(cx))?;
+        let library = if let Some(root) = self.root.clone() {
+            let folder = folder.ok_or_else(failed)?;
+            let prepared = cx.update(|cx| remote::LibraryFolder::prepare(root, folder, cx)).await?;
+            cx.update(|cx| self.check(cx))?;
+            Some(prepared)
+        } else {
+            None
+        };
         let rows = self.rows(batch.selection, cx).await?;
         let cache = cx.update(|cx| player::with(cx, |p, _| p.media_cache()));
         let mut saved = Vec::new();
         let mut known = HashMap::<String, PathBuf>::new();
-        let root = self.root.clone();
-        let title = batch.title.clone();
-        let folder = cx.update(|cx| self.check(cx))?;
-        let mut output =
-            cx.background_spawn(async move { Output::new(root, folder.as_deref(), &title, batch.playlist) }).await?;
+        cx.update(|cx| self.check(cx))?;
+        let mut output = if let Some(folder) = library {
+            Output::Library(folder)
+        } else {
+            let title = batch.title.clone();
+            cx.background_spawn(async move { Output::zip(&title, batch.playlist) }).await?
+        };
         let total = rows.len();
         for (index, row) in rows.into_iter().enumerate() {
             cx.update(|cx| {
@@ -286,6 +296,9 @@ impl Job {
                         }
                         Row::Remote(id, row) => {
                             let export = export.ok_or_else(failed)?;
+                            if let Output::Library(folder) = &output {
+                                folder.check()?;
+                            }
                             let mut transfer = match Mp3Transfer::open(
                                 export.source,
                                 export.session,
@@ -306,13 +319,14 @@ impl Job {
                             let t = transfer.track();
                             match &mut output {
                                 Output::Library(folder) => {
-                                    let (base, name) = remote::destination(&folder.path, t)?;
+                                    let (base, name) = remote::destination(&folder.ensure(&cancel)?, t)?;
                                     let target = base.join(&name);
                                     match target.symlink_metadata() {
                                         Ok(meta) if meta.is_file() && meta.len() > 0 => {
-                                            verify_existing(&target, |out| transfer.write(out))?;
+                                            verify_existing(&target, |out| transfer.write(out))
+                                                .map_err(|error| remote::existing_file_error(error, &name))?;
                                         }
-                                        Ok(_) => return Err(failed()),
+                                        Ok(_) => return Err(remote::conflict(&name)),
                                         Err(e) if e.kind() == io::ErrorKind::NotFound => {
                                             remote::save(&base, &name, |out| transfer.write(out), &cancel)?
                                         }
@@ -406,10 +420,7 @@ enum Output {
     Zip { archive: Box<CollectionZip>, path: PathBuf, dir: TempDir },
 }
 impl Output {
-    fn new(root: Option<PathBuf>, folder: Option<&str>, title: &str, playlist: bool) -> io::Result<Self> {
-        if let Some(root) = root {
-            return remote::library_folder(&root, folder.ok_or_else(failed)?).map(Self::Library);
-        }
+    fn zip(title: &str, playlist: bool) -> io::Result<Self> {
         let base = archive_dir().ok_or_else(failed)?;
         fs::create_dir_all(&base)?;
         let dir = private_directory(&base, ALBUM_ARCHIVE_PREFIX)?;
@@ -522,10 +533,13 @@ mod tests {
         }
         #[cfg(windows)]
         fs::create_dir(&root).unwrap();
-        let output = Output::new(Some(root.clone()), Some("Example Music"), "Mix", true).unwrap();
-        let Output::Library(folder) = output else { panic!("expected a library save") };
-        assert_eq!(folder.path, root.canonicalize().unwrap().join("Example Music"));
-        let album = folder.path.join("Band").join("Album");
+        let mut folder = remote::LibraryFolder::new(&root, "Example Music".into(), &Default::default()).unwrap();
+        assert!(!root.join("Example Music").exists());
+        assert_eq!(folder.ensure(&AtomicBool::new(true)).unwrap_err().kind(), io::ErrorKind::Interrupted);
+        assert!(!root.join("Example Music").exists());
+        let path = folder.ensure(&AtomicBool::new(false)).unwrap();
+        assert_eq!(path, root.canonicalize().unwrap().join("Example Music"));
+        let album = path.join("Band").join("Album");
         fs::create_dir_all(&album).unwrap();
         let file = album.join("Song.mp3");
         fs::write(&file, b"example").unwrap();

@@ -167,6 +167,11 @@ Select a track in the catalog, search results or queue. Press ⌘⇧C on Mac or 
 to copy an MP3. You can also right-click the track and choose **Copy to clipboard**.
 Right-click an album or playlist cover and choose **Copy album as ZIP** or **Copy playlist as ZIP**.
 If a **Copy** button appears, click it when the file is ready. Paste the file into a folder.
+To take a playlist to another computer, extract the ZIP on your drive. It contains both the playable tracks
+and `Playlist.m3u8`. Open that file in a player that supports M3U8.
+
+**Save to local library** puts only the MP3s on the drive. The playlist stays in
+[Local library → Playlists](browsing.md#playlists) on this computer, in order and with repeats.
 
 To add a destination, switch to **Local library** and choose **⋯ → Add music folder…**.
 Repeat for each folder, then return to Yandex Music.
@@ -177,20 +182,27 @@ If you have several music folders, either method opens a menu.
 If several folders have the same name, the menu shows enough of each path to tell them apart,
 such as `East/Library/Music` and `West/Library/Music`. Use ↑ or ↓ to select the destination and press Enter.
 
+If the selected folder is missing or looks empty after holding music, honeyamp stops and names the folder.
+Reconnect the drive and try again, or choose another folder. A new empty folder works too.
+
 Honeyamp groups tracks by album artist and release, for example
 `Yandex Music/Sky/2024 - Night/1-05. Rain.mp3`. The two numbers identify the disc and track.
 When available, the MP3 includes the track and album artists, title, album, year, genre, disc, track number and cover.
 Honeyamp never overwrites an existing track
 and rescans after saving. When saving an album or playlist, honeyamp compares each existing file with the new copy.
-If the contents differ, the save stops and the original stays intact. For playlists it also creates a
-[local playlist](browsing.md#playlists) in the original order, including repeats.
+If the contents differ, honeyamp stops and shows the file name. The original and completed tracks stay intact.
+Look for that name in the release folder under `Yandex Music`. To keep both versions, rename the existing file
+and save the selection again, or choose another music folder.
 
-Honeyamp skips unavailable tracks. Press Esc to cancel. Signing out or changing accounts
+Wait for **Saved to local library** before ejecting the drive. **Skipped** counts unavailable tracks.
+To see which ones are missing, compare the local playlist or release folder with the service's track list.
+
+Press Esc to cancel. Signing out or changing accounts
 through honeyamp also stops the transfer. Completed MP3s stay in your library. Cancelling
 a copy discards the temporary ZIP. Copying never adds tracks to your library.
 
-Both actions need network access and permission to play the full track in MP3 format. Honeyamp uses cached audio when available
-and fetches missing data from the service. Only save music you have permission to copy.
+Both actions need network access and permission to play the full track in MP3 format.
+Try one track before saving a large playlist. Only save music you have permission to copy.
 
 ## The cache
 

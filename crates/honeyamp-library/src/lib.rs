@@ -91,7 +91,7 @@ pub use model::{
 };
 pub use notes::{AlbumNotes, TagNote, TrackPosition};
 pub use problem::{Problem, ProblemKind};
-pub use scan::{ScanOptions, ScanProgress, ScanStats, available_roots};
+pub use scan::{RootProbe, ScanOptions, ScanProgress, ScanStats, available_roots};
 pub use store::{LibraryStore, OpenReport, OpenSource, ScanOutcome};
 
 /// Whether the scanner recognizes this file extension, without the dot.

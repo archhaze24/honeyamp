@@ -1,7 +1,12 @@
 //! User-initiated copies of individual MP3 tracks from opted-in sources.
 use super::*;
 use crate::api;
-use honeyamp_core::{command::Command, net::playback::Mp3Transfer, share_archive::portable_component};
+use honeyamp_core::{
+    command::Command,
+    library::{Library, RootProbe},
+    net::playback::Mp3Transfer,
+    share_archive::portable_component,
+};
 use honeyamp_ui::context_menu::MenuItem;
 
 /// Keep a menu action and every song it downloads on the original sign-in.
@@ -108,7 +113,12 @@ fn start(export: Export, track: String, root: Option<PathBuf>, window: &Window, 
     #[cfg(not(target_os = "linux"))]
     let generation = clipboard::generation();
     let source = export.source.clone();
+    let destination_folder = root.clone().map(|root| LibraryFolder::prepare(root, folder, cx));
     let job = cx.background_spawn(async move {
+        let library = match destination_folder {
+            Some(folder) => Some(folder.await?),
+            None => None,
+        };
         let mut transfer = Mp3Transfer::open(
             source,
             export.session,
@@ -119,10 +129,10 @@ fn start(export: Export, track: String, root: Option<PathBuf>, window: &Window, 
             |_| {},
         )?;
         let t = transfer.track();
-        if let Some(root) = root {
-            let (base, name) = destination(&library_folder(&root, &folder)?.path, t)?;
+        if let Some(mut folder) = library {
+            let (base, name) = destination(&folder.ensure(&cancelled)?, t)?;
             if base.join(&name).try_exists()? {
-                return Err(io::ErrorKind::AlreadyExists.into());
+                return Err(conflict(&name));
             }
             save(&base, &name, |output| transfer.write(output), &cancelled)?;
             Ok::<_, io::Error>(None)
@@ -170,12 +180,8 @@ fn start(export: Export, track: String, root: Option<PathBuf>, window: &Window, 
                     replace(recipient, Feedback::Ready { file, failed: false }, cx);
                 }
                 Err(error) => {
-                    let key = if error.kind() == io::ErrorKind::AlreadyExists {
-                        "source-export-exists"
-                    } else {
-                        "source-export-failed"
-                    };
-                    notice(recipient, ToastText::Error(tr(key).into()), cx);
+                    let label = failure_label(&error, root.as_deref(), "source-export-failed", cx);
+                    notice(recipient, ToastText::Error(label.into()), cx);
                 }
             }
         });
@@ -195,32 +201,99 @@ pub(super) fn save(
     if cancelled.load(Ordering::Acquire) {
         return Err(io::ErrorKind::Interrupted.into());
     }
-    temporary.persist_noclobber(base.join(name)).map_err(|error| error.error)?;
+    temporary.persist_noclobber(base.join(name)).map_err(|error| {
+        if error.error.kind() == io::ErrorKind::AlreadyExists { conflict(name) } else { error.error }
+    })?;
     Ok(())
 }
 
+#[derive(Debug, thiserror::Error)]
+enum SaveError {
+    #[error("music folder unavailable")]
+    Unavailable,
+    #[error("file already exists")]
+    Conflict(String),
+    #[error("existing file has different contents")]
+    Different(String),
+}
+
+pub(super) fn conflict(name: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::AlreadyExists, SaveError::Conflict(name.to_owned()))
+}
+
+pub(super) fn existing_file_error(error: io::Error, name: &str) -> io::Error {
+    if error.kind() != io::ErrorKind::AlreadyExists {
+        return error;
+    }
+    io::Error::new(error.kind(), SaveError::Different(name.to_owned()))
+}
+
+pub(super) fn failure_label(error: &io::Error, root: Option<&Path>, fallback: &'static str, cx: &App) -> String {
+    match error.get_ref().and_then(|cause| cause.downcast_ref::<SaveError>()) {
+        Some(SaveError::Unavailable) => {
+            let label = tr("source-export-offline");
+            match root {
+                Some(path) => format!("{} · {label}", folder_label(path, &app::state(cx).config.library.roots)),
+                None => label.to_owned(),
+            }
+        }
+        Some(SaveError::Conflict(name)) => format!("{} · {name}", tr("source-export-exists")),
+        Some(SaveError::Different(name)) => format!("{} · {name}", tr("source-export-conflict")),
+        None => tr(fallback).to_owned(),
+    }
+}
+
 pub(super) struct LibraryFolder {
-    pub(super) path: PathBuf,
-    indexed: PathBuf,
+    root: RootProbe,
+    service: String,
+    created: bool,
 }
 
 impl LibraryFolder {
-    // The scanner keeps the configured root, including symlinks. Windows
-    // canonicalization can also add a verbatim prefix to an ordinary path.
+    pub(super) fn prepare(root: PathBuf, service: String, cx: &mut App) -> gpui::Task<io::Result<Self>> {
+        let library = player::with(cx, |p, _| p.snapshot().map(|s| s.catalog.library().clone()));
+        cx.background_spawn(async move {
+            let library = library.ok_or_else(|| io::Error::other(SaveError::Unavailable))?;
+            Self::new(&root, service, &library)
+        })
+    }
+
+    pub(super) fn new(root: &Path, service: String, library: &Library) -> io::Result<Self> {
+        let root =
+            RootProbe::new(library, &scan_root(root)?).ok_or_else(|| io::Error::other(SaveError::Unavailable))?;
+        let folder = Self { root, service, created: false };
+        folder.check()?;
+        Ok(folder)
+    }
+
+    pub(super) fn check(&self) -> io::Result<()> {
+        if !self.root.available() || (self.created && !self.root.path().join(&self.service).is_dir()) {
+            return Err(io::Error::other(SaveError::Unavailable));
+        }
+        Ok(())
+    }
+
+    // Only create the service directory once we have a track to write. An empty
+    // service directory on a detached mount would make a scan forget its music.
+    pub(super) fn ensure(&mut self, cancelled: &AtomicBool) -> io::Result<PathBuf> {
+        self.check()?;
+        if cancelled.load(Ordering::Acquire) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let path = child_folder(self.root.path(), &self.service)?;
+        self.created = true;
+        Ok(path)
+    }
+
     pub(super) fn indexed_file(&self, file: &Path) -> io::Result<PathBuf> {
-        let relative = file.strip_prefix(&self.path).map_err(|_| io::ErrorKind::InvalidInput)?;
-        Ok(self.indexed.join(relative))
+        let relative =
+            file.strip_prefix(self.root.path().join(&self.service)).map_err(|_| io::ErrorKind::InvalidInput)?;
+        Ok(self.root.indexed().join(&self.service).join(relative))
     }
 }
 
 fn scan_root(root: &Path) -> io::Result<PathBuf> {
     std::path::absolute(paths::expand_home(root))
-}
-
-pub(super) fn library_folder(root: &Path, folder: &str) -> io::Result<LibraryFolder> {
-    let root = scan_root(root)?;
-    let path = child_folder(&root.canonicalize()?, folder)?;
-    Ok(LibraryFolder { path, indexed: root.join(folder) })
 }
 
 fn child_folder(parent: &Path, folder: &str) -> io::Result<PathBuf> {
@@ -291,6 +364,10 @@ mod tests {
     use super::*;
     use std::io::Write;
 
+    fn library_folder(root: &Path) -> io::Result<PathBuf> {
+        LibraryFolder::new(root, "Example Music".into(), &Library::default())?.ensure(&AtomicBool::new(false))
+    }
+
     #[test]
     fn downloads_expand_the_home_folder_like_library_scans() {
         let root = Path::new("~/Music");
@@ -309,7 +386,7 @@ mod tests {
     #[test]
     fn downloads_group_guests_by_release_and_preserve_disc_numbers() {
         let root = tempfile::tempdir().unwrap();
-        let base = library_folder(root.path(), "Example Music").unwrap().path;
+        let base = library_folder(root.path()).unwrap();
         let metadata = serde_json::json!({
             "title":"雨 / Sun", "artist":"Sky feat. Star", "album_artist":"Sky", "album":"Night",
             "duration_ms":1000, "extension":"mp3","year":2024,"disc":2,"number":5
@@ -341,9 +418,22 @@ mod tests {
     }
 
     #[test]
+    fn losing_a_new_folder_between_tracks_stops_the_save() {
+        let root = tempfile::tempdir().unwrap();
+        let mut folder = LibraryFolder::new(root.path(), "Example Music".into(), &Library::default()).unwrap();
+        let stop = AtomicBool::new(false);
+        let path = folder.ensure(&stop).unwrap();
+        fs::remove_dir(&path).unwrap();
+        assert!(folder.check().is_err());
+        let error = folder.ensure(&stop).unwrap_err();
+        assert!(matches!(error.get_ref().and_then(|e| e.downcast_ref::<SaveError>()), Some(SaveError::Unavailable)));
+        assert!(!path.exists());
+    }
+
+    #[test]
     fn only_a_complete_new_track_is_published() {
         let root = tempfile::tempdir().unwrap();
-        let base = library_folder(root.path(), "Example Music").unwrap().path;
+        let base = library_folder(root.path()).unwrap();
         assert_eq!(base, root.path().canonicalize().unwrap().join("Example Music"));
         let name = filename("../NUL", "..", "雨/\\:*?", Some(3), Some(2), "track:42:album:7");
         assert_eq!(Path::new(&name).components().count(), 1);
@@ -365,10 +455,12 @@ mod tests {
         assert!(save(&base, &name, write, &AtomicBool::new(true)).is_err());
         assert_eq!(fs::read_dir(&base).unwrap().count(), 0);
         save(&base, &name, write, &stop).unwrap();
-        assert_eq!(
-            save(&base, &name, |f| f.write_all(b"other"), &stop).unwrap_err().kind(),
-            io::ErrorKind::AlreadyExists
-        );
+        let error = save(&base, &name, |f| f.write_all(b"other"), &stop).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(matches!(
+            error.get_ref().and_then(|e| e.downcast_ref::<SaveError>()),
+            Some(SaveError::Conflict(file)) if file == &name
+        ));
         assert_eq!(fs::read(base.join(name)).unwrap(), b"audio");
     }
 
@@ -378,6 +470,6 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let other = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink(other.path(), root.path().join("Example Music")).unwrap();
-        assert!(library_folder(root.path(), "Example Music").is_err());
+        assert!(library_folder(root.path()).is_err());
     }
 }

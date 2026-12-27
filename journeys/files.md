@@ -367,8 +367,8 @@ Library scans, tags, archives, caches and listening history.
 
 **Event** Select a track, album or playlist and press ⌘/Ctrl+Shift+D.
 
-**Response** Choose a music folder if asked. Parent names distinguish folders with the same name even if the paths share a long prefix. Honeyamp saves tracks by release and rescans.
+**Response** Choose a folder if asked. Parent names identify folders with the same name. Honeyamp saves by release and rescans. If a drive is missing, reconnect it and retry.
 
-**Check** Esc or switching accounts stops the transfer. Completed files stay intact. Try saving a playlist through a symbolic link to your library. Play it offline in Local library → Playlists and check the order, including repeats.
+**Check** Esc or switching accounts stops the transfer. Completed files stay intact. Tracks on a disconnected drive stay listed. After saving a playlist, check its order in Local library → Playlists, including repeats.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L220) · [download](commands.md#download) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L253) · [download](commands.md#download) · [Music services](service.md)
