@@ -309,6 +309,12 @@ pub enum GridEvent {
     },
 }
 
+// A panel can scroll past y = 0. Keep half pixels on the same side of
+// the edge above and below it so the whole list moves by exactly one row.
+fn snap_row(y: f32, scale: f32) -> f32 {
+    (y * scale + 0.5).floor() / scale
+}
+
 /// How a tile's title is drawn.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Title {
@@ -327,6 +333,8 @@ struct PanelPlace {
     slot: usize,
     /// Its top edge from the top of the viewport.
     top: f32,
+    /// Offset to the panel's unrounded position relative to its final pixel.
+    scroll_fraction: f32,
     /// Its left edge from the left of the viewport.
     left: f32,
     /// How much of its height is unfolded.
@@ -1840,7 +1848,7 @@ impl AlbumGrid {
         let (swipe, settling) = self.swipe.sample(now, Clock::global(cx));
         let swipe = px((f32::from(swipe) * scale).round() / scale);
         let snap_x = move |value: f32| ((origin_x + value) * scale).round() / scale - origin_x;
-        let snap_y = move |value: f32| ((origin_y + value) * scale).round() / scale - origin_y;
+        let snap_y = move |value: f32| snap_row(origin_y + value, scale) - origin_y;
         let mut animating = self.visual.tick(now) || prepared.moving || settling;
         animating |= self.model.update_playing_titles(
             palette.text,
@@ -1884,6 +1892,11 @@ impl AlbumGrid {
                 (Some(from), Some(to), Some(shape)) => cursor::Morph::retarget(self.morph, from, to, shape, clock, now),
                 _ => None,
             };
+            if let Some(morph) = &mut self.morph
+                && let (Some(cursor::Target::Track(..)), Some(cursor::Target::Track(..))) = (self.cursor_target, target)
+            {
+                morph.track_ring = self.model.track_ring;
+            }
             self.cursor_target = target;
         }
         // A reordered track already carries its outline along its own path.
@@ -2022,7 +2035,14 @@ impl AlbumGrid {
                 side: layout.cover,
             });
             let left = snap_x(place.left + offset_x) - outset;
-            let top = snap_y(place.top + offset_y) - outset;
+            // Round once after subtracting the scroll. Rounding both positions
+            // independently makes a stationary outline flicker by a pixel.
+            let top = if offset_y != 0. && model.reflow.done(now) {
+                layout.row_top(layout.row_of(selected), false) - prepared.scroll
+            } else {
+                place.top
+            };
+            let top = snap_y(top + offset_y) - outset;
             let side = place.side + 2.0 * outset;
             // Bright while the keyboard is on the tile, dim while it is elsewhere, and
             // gone while the cursor is inside a panel: one cursor on screen.
@@ -2084,18 +2104,33 @@ impl AlbumGrid {
             }
         });
         let mut panel_notes = None;
+        let mut scroll_fraction = 0.0;
+        let goal = model.scroll.target();
+        let final_scroll = model.device_scroll(goal, scale);
 
         // The cursor inside a panel shows only while the grid has the keyboard.
         for slot in &layout.panels {
             let Some(panel) = model.panels.get(slot.panel) else { continue };
-            let top = layout.panel_top(slot.row, false) - scroll;
+            let panel_y = layout.panel_top(slot.row, false);
+            let top = panel_y - scroll;
             let shown = (slot.height_now - model.metrics.row_gap).max(0.0);
             if shown < 1.0 || top > height || top + shown < 0.0 {
                 continue;
             }
             let focus = focus.filter(|_| !panel.closing);
-            let place =
-                PanelPlace { slot: slot.panel, top: snap_y(top), left: snap_x(model.metrics.pad_x), shown, focus };
+            let place = PanelPlace {
+                slot: slot.panel,
+                top: snap_y(top),
+                // Start at the final pixel and add the remaining travel. Otherwise
+                // the last frame can move one pixel as the row takes over the ring.
+                scroll_fraction: snap_y(panel_y - final_scroll) - snap_y(top) + (goal - prepared.scroll),
+                left: snap_x(model.metrics.pad_x),
+                shown,
+                focus,
+            };
+            if focus == Some(GridFocus::Tracks) {
+                scroll_fraction = place.scroll_fraction;
+            }
             let (element, settling, overlay) = self.render_panel(place, panel, layout, &frame, window, cx);
             animating |= settling;
             if overlay.is_some() {
@@ -2122,7 +2157,11 @@ impl AlbumGrid {
                     |_, _, _| (),
                     move |mut bounds, _, window, _| {
                         if let Some(to) = mark.get() {
-                            let shape = morph.at(&to, now);
+                            let mut shape = morph.at(&to, now);
+                            if morph.track_ring.is_some() {
+                                let y = f32::from(shape.bounds.origin.y) + scroll_fraction;
+                                shape.bounds.origin.y = px(snap_row(y, scale));
+                            }
                             if let Some(height) = pinned {
                                 bounds.origin.y += px(height);
                                 bounds.size.height = (bounds.size.height - px(height)).max(px(0.0));
@@ -3437,7 +3476,11 @@ impl AlbumGrid {
         // The ring follows the selection above the covers, even while the selected
         // row is still outside the viewport. The panel and grid clip it as they scroll.
         if in_strip && let Some(album) = group.details.albums.get(group.selected) {
-            let (left, top) = group.cursor_cover_origin(&geometry, now);
+            let (left, mut top) = group.cursor_cover_origin(&geometry, now);
+            if top != geometry.row_top(geometry.row_of(group.selected)) {
+                let scale = window.scale_factor();
+                top = snap_row(top + place.scroll_fraction, scale);
+            }
             let outset = RING_GAP + RING_WIDTH;
             let ring_radius = radius::COVER + outset;
             let alpha = 0.95 * album_opacity(album);
@@ -3698,8 +3741,19 @@ pub fn fallback_colors(index: usize) -> CoverColors {
 mod tests {
     use super::{
         AlbumKey, Clock, LINES_DELAY, PlaylistDrag, PlaylistPress, RING_GAP, RING_WIDTH, TagNotes, Time, Tween,
-        panel_opacity, playlist_drag_offset, ring_pulse_size,
+        panel_opacity, playlist_drag_offset, ring_pulse_size, snap_row,
     };
+
+    #[test]
+    fn snapping_a_panel_above_the_viewport_keeps_the_same_row_spacing() {
+        // Each starting edge is exactly half way between two physical pixels.
+        for (scale, y) in [(1., 12.5), (1.25, 10.), (1.5, 9.), (2., 6.25)] {
+            let pitch = 28.;
+            let before = snap_row(y, scale);
+            let after = snap_row(y - pitch, scale);
+            assert!((before - after - pitch).abs() < 0.001, "scale {scale}: {before} to {after}");
+        }
+    }
 
     #[test]
     fn tag_notes_keep_the_last_card_through_dismissal_and_reverse_without_a_jump() {

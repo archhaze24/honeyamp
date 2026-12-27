@@ -40,25 +40,29 @@ honeyamp remembers the view and where you were in it for the next start.
 
 ## The grid and open albums
 
-Move with `h` `j` `k` `l` or the arrows, `gg` and `G` for the first and last tile, Control+D and Control+U for half a
-page. A count repeats a move: `5j`. In views sorted by a name (albums by title or artist, artists, genres) a strip of
-letters beside the grid jumps to a letter when clicked.
+Use the arrows or `h`, `j`, `k` and `l` to move left, down, up and right.
+Hold `j` or `k` to scroll through rows. Type `5j` to move down five rows.
+Press `gg` or `G` for the first or last tile. Ctrl+D and Ctrl+U move half a page down or up.
+If the grid is sorted by album title, artist or genre, click a letter beside it to jump to that letter.
 
-Click an album, or press Enter on it with nothing marked, to open a panel under its row with the cover, the track list, and a line under the
-title with the artist, the year, the genres, the number of tracks and the length. Genres that do not fit fold into a
-`+N` chip. The cursor steps down from the tile into the panel: onto the links under the title, then the tracks. In
-the panel:
+If you see numbered marks, click × on the selection bar or press Esc until the marks disappear.
+Click an album or press Enter on its cover to open it below the row.
+Press Down to reach its tracks. Use Left and Right to switch columns.
+Up on the first track in a column reaches the artist, year and genre links under the title.
+If the genres do not fit, expand `+N` to see the rest.
 
-- Enter on a track plays the album from that track;
-- `p` or Shift+Enter plays the whole album;
-- `i` plays the album, or the track under the cursor, next; `a` adds it to the end of the queue.
+- Press Enter on a track to replace the queue and play the album from there.
+- To play just one track, mark it with `v` and press Shift+Enter. Press `u` to restore the previous queue.
+- Press `i` on a track or cover to play that track or album next. Press `a` to add it to the end of the queue.
+- Press `p` or Shift+Enter with no marks to play the whole album, even with its cover closed.
 
-A group tile (an artist, a year, a genre) shows a few of its covers. Enter opens it into a row of its albums; Enter
-on one of them opens it below. Press `gr` to switch to Artists. With no marks, Shift+Enter on a group tile replaces the queue with its albums and starts playback.
-If you marked items, Shift+Enter plays those instead. An artist's oldest album plays first. Years and genres use release date order.
+In Artists, Years or Genres, select a group and press Enter. Press Down to reach its albums.
+Left and Right move along a row. If there are more groups below, Down past the last row reaches them.
+To open an album, press Enter on it. Down then moves into its tracks. Esc closes one level at a time.
 
-Esc closes what is open, one step at a time. On a closed album tile, `p` or Shift+Enter plays the whole album
-without opening it.
+With no marks, Shift+Enter on a group replaces the queue with its albums and starts playback.
+An artist's oldest album plays first. Years and genres use release date order.
+With [marks](#selecting-several-albums-or-tracks), Shift+Enter plays only the selection.
 
 Right-click a tile or a track for actions on that item. An album or track menu can play it, queue it next or at the
 end, show its artist, or open its folder. A group menu can open the group or play its albums.

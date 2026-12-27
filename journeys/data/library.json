@@ -85,20 +85,22 @@
       "box": [2560, 0, 452, 358],
       "color": "6",
       "title": "Expand a group",
-      "trigger": "The user presses Enter on an artist, year or genre.",
+      "trigger": "Press Enter on an artist, year or genre.",
       "state": "Group tile.",
-      "response": "Album covers appear inside the group. Opening an album adds its track panel.",
-      "check": "Esc closes one level at a time.",
-      "keys": "Enter",
+      "response": "The group opens. Press Down to reach the covers. Press Enter on one to see its tracks.",
+      "check": "Hold j to scroll through albums. Press k to reverse direction. Esc closes one level at a time.",
+      "keys": "Enter · ↓",
       "commands": [
         "close",
+        "move",
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2932",
       "clips": [
         "grid-group.gif",
-        "grid-nested.gif"
+        "grid-nested.gif",
+        "grid-group-repeat.gif"
       ]
     },
     {
@@ -149,11 +151,11 @@
       "box": [640, 1080, 452, 358],
       "color": "5",
       "title": "Move the grid cursor",
-      "trigger": "The user presses a direction key, optionally after a count.",
+      "trigger": "Use the arrow keys or h, j, k and l to move. Type a count first to move several tiles.",
       "state": "Library grid.",
-      "response": "The outline moves one tile or the specified distance. The grid scrolls with it.",
-      "check": "Other panes have their own bindings. Ctrl+J returns to the grid.",
-      "motion": "Press j on the bottom track row, then k on the cover below. One outline moves to the cover and back without dimming under the open album. Reversing midway turns the outline back from its current position.",
+      "response": "The outline shows the selected cover. Hold j or k to scroll through rows.",
+      "check": "Release j while scrolling. The outline should stop without bouncing back.",
+      "motion": "Open an album, move to the bottom track in a column and press j. Press k on the cover below. One outline moves to the cover and back. Reversing midway turns the outline back from its current position.",
       "keys": "← ↓ ↑ → · h j k l",
       "commands": [
         "move"
@@ -162,7 +164,8 @@
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2079",
       "clips": [
         "grid-move.gif",
-        "grid-hover.gif"
+        "grid-hover.gif",
+        "grid-repeat.gif"
       ]
     },
     {
@@ -197,7 +200,7 @@
       "check": "From a track in another album, click a letter and press Enter. The selected tile opens. Filtering hides the index until the filter clears.",
       "keys": "Click a letter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1501",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L1507",
       "clips": [
         "grid-index.gif",
         "grid-clear.gif",
@@ -218,7 +221,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1646",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1654",
       "clips": [
         "interrupt-cursor.gif"
       ]
@@ -236,7 +239,7 @@
         "zoom"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#grid-zoom",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2939",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2977",
       "clips": [
         "grid-zoom.gif",
         "zoom-reversal.gif"
@@ -287,7 +290,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3660",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L3704",
       "clips": [
         "grid-other.gif",
         "replay-pointer-albums.gif",
@@ -299,11 +302,11 @@
       "box": [3200, 1620, 452, 358],
       "color": "4",
       "title": "Start at a track",
-      "trigger": "Press Down until the outline reaches the track, then press Enter. Or click the track.",
-      "state": "Use the arrow keys to select a cover. If covers show selection numbers, press Esc until the marks clear. Press Enter to open the album.",
+      "trigger": "Press Down to reach the tracks. Use the arrows to select a track in either column. Press Enter or click the track.",
+      "state": "Press Esc until any marks disappear. Select a cover and press Enter.",
       "response": "The album replaces the queue and starts at that track. A filled background shows which song is playing.",
-      "check": "Press u to restore the previous queue. With marks, Enter closes the album. A click clears the marks and plays the track.",
-      "keys": "↓ · Enter",
+      "check": "Press u to restore the queue. With marks, Enter closes the album. A click clears the marks and starts the album at that track.",
+      "keys": "← ↓ ↑ → · Enter",
       "commands": [
         "activate",
         "move",
@@ -317,8 +320,10 @@
       "clips": [
         "grid-playing-click.gif",
         "grid-playing-columns.gif",
-        "grid-tracks.gif"
-      ]
+        "grid-tracks.gif",
+        "grid-track-repeat.gif"
+      ],
+      "motion": "Hold j or k to move down or up the column. The outline passes disc headings without stopping on them."
     },
     {
       "id": "B11",
@@ -357,7 +362,7 @@
         "tag-warnings"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#tag-warnings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1532",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid.rs#L1540",
       "see": [
         "files"
       ],

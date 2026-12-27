@@ -17,7 +17,7 @@ use gpui::{
 };
 
 use super::AlbumKey;
-use crate::motion::{Clock, Easing, Motion, Time, Tween, lerp};
+use crate::motion::{Clock, Easing, Motion, Spring, Time, Tween, lerp};
 
 /// The destinations that use a shape transition. Tile and strip moves within their
 /// own grids are driven by their existing springs.
@@ -162,6 +162,8 @@ pub fn marker(mark: &Mark, shape: Shape) -> Canvas<()> {
 pub(super) struct Morph {
     pub from: Shape,
     pub progress: Tween,
+    /// Rows moving with the scroll use its spring for the vertical position.
+    pub track_ring: Option<Spring>,
 }
 
 impl Morph {
@@ -176,17 +178,21 @@ impl Morph {
     ) -> Option<Self> {
         let motion = from.motion_to(to)?;
         let from = previous.map_or(shape, |morph| morph.at(&shape, now));
-        Some(Self { from, progress: clock.tween_at(now, 0.0, 1.0, motion) })
+        Some(Self { from, progress: clock.tween_at(now, 0.0, 1.0, motion), track_ring: None })
     }
 
     /// Whether it is still on its way at `now`.
     pub fn moving(&self, now: Time) -> bool {
-        !self.progress.done(now)
+        !self.progress.done(now) || self.track_ring.is_some_and(|ring| !ring.settled(now))
     }
 
     /// The stand-in at `now`, on its way to `to`.
     pub fn at(&self, to: &Shape, now: Time) -> Shape {
-        self.from.towards(to, self.progress.value(now))
+        let mut shape = self.from.towards(to, self.progress.value(now));
+        if let Some(ring) = self.track_ring {
+            shape.bounds.origin.y = to.bounds.origin.y + px(ring.value(now));
+        }
+        shape
     }
 }
 

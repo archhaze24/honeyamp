@@ -475,13 +475,14 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Event** The user presses j or ↓ on the open playlist's cover.
 
-**Response** The outline moves to the first track. The header sticks to the top during scrolling.
+**Response** The outline moves to the first track. Hold j to scroll down or k to go back up. The header stays above the tracks.
 
 **Check** An empty playlist has no selectable tracks.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L142) · [move](commands.md#move)
 
 - GIF · [Enter opens Winter. Pressing j moves the outline to the first track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-open.gif)
+- GIF · [Hold j and then k to scroll through a playlist below its pinned header](https://raw.githubusercontent.com/archhaze24/honeyamp-media/38ca783a26c7cdd9dc5181771e4358264ea14903/clips/focus-playlist-repeat.gif)
 
 ### L29
 
@@ -495,7 +496,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Track covers update even if both lists have the same length. Old buttons cannot control the new playlist.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2595) · [move](commands.md#move) · [open](commands.md#open)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2633) · [move](commands.md#move) · [open](commands.md#open)
 
 - GIF · [The panel switches quickly between two playlists](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-switch.gif)
 

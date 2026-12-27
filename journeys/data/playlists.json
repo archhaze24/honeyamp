@@ -529,7 +529,7 @@
       "title": "Select the first track",
       "trigger": "The user presses j or ↓ on the open playlist's cover.",
       "state": "Open playlist.",
-      "response": "The outline moves to the first track. The header sticks to the top during scrolling.",
+      "response": "The outline moves to the first track. Hold j to scroll down or k to go back up. The header stays above the tracks.",
       "check": "An empty playlist has no selectable tracks.",
       "keys": "j · ↓",
       "commands": [
@@ -538,7 +538,8 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L142",
       "clips": [
-        "focus-playlist-open.gif"
+        "focus-playlist-open.gif",
+        "focus-playlist-repeat.gif"
       ]
     },
     {
@@ -554,7 +555,7 @@
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2595",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/album_grid/model.rs#L2633",
       "clips": [
         "focus-playlist-switch.gif"
       ]

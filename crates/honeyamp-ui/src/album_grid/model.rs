@@ -628,6 +628,8 @@ pub(super) struct Model {
     scroll_origin: f32,
     /// Offset of the selection ring from the selected cell; it springs to zero.
     pub ring: (Spring, Spring),
+    /// A vertical track step starts at the same instant as its scroll, even between frames.
+    pub track_ring: Option<Spring>,
     /// The ring fading in on the tiles, and the cursor inside a panel fading in.
     ring_shown: Tween,
     inner_shown: Tween,
@@ -716,6 +718,7 @@ impl Model {
             page_offset: None,
             scroll_origin: 0.0,
             ring: (Spring::rest(0.0), Spring::rest(0.0)),
+            track_ring: None,
             ring_shown: Tween::fixed(1.0),
             inner_shown: Tween::fixed(1.0),
             ring_on_tiles: true,
@@ -1477,7 +1480,8 @@ impl Model {
             let (old_x, old_y) =
                 (layout.column_left(self.selected % layout.cols), layout.row_top(layout.row_of(self.selected), false));
             let (new_x, new_y) = (layout.column_left(album % layout.cols), layout.row_top(layout.row_of(album), false));
-            if clock.reduce_motion() || (old_y - new_y).abs() > layout.height {
+            let jump = clock.reduce_motion() || (old_y - new_y).abs() > layout.height;
+            if jump {
                 self.ring.0.snap(0.0);
                 self.ring.1.snap(0.0);
             } else {
@@ -1486,7 +1490,9 @@ impl Model {
             }
             self.selected = album;
             if let Some(goal) = layout.scroll_to_reveal(layout.row_of(album), self.scroll.target()) {
-                self.spring_scroll_to(goal, clock, now);
+                // Match the ring so repeats move tiles under a steady outline at the edge.
+                let stiffness = if jump || old_y == new_y { Spring::SCROLL } else { Spring::RING };
+                self.spring_scroll_with(goal, clock, now, stiffness);
             }
         } else {
             self.selected = album;
@@ -1664,8 +1670,9 @@ impl Model {
         if target == body.cursor && !dismissed {
             return false;
         }
+        let previous = body.cursor_line();
         body.cursor = target;
-        self.reveal_track_cursor(clock, now);
+        self.follow_track_cursor(previous, clock, now);
         true
     }
 
@@ -1682,30 +1689,56 @@ impl Model {
         } else {
             return;
         };
-        self.spring_scroll_to(goal.clamp(0.0, layout.max_scroll(true)), clock, now);
+        let stiffness = match self.focus() {
+            GridFocus::Tracks | GridFocus::Strip => Spring::RING,
+            GridFocus::Meta | GridFocus::Tiles => Spring::SCROLL,
+        };
+        self.spring_scroll_with(goal.clamp(0.0, layout.max_scroll(true)), clock, now, stiffness);
     }
 
     /// Scrolls so that the cursor line of the open album is in view, with a line of
     /// room around it.
     fn reveal_track_cursor(&mut self, clock: &Clock, now: Time) {
+        self.follow_track_cursor(None, clock, now);
+    }
+
+    fn follow_track_cursor(&mut self, previous: Option<usize>, clock: &Clock, now: Time) {
+        let moving = self.track_ring.take();
         let width = self.panel_width();
         let Some(panel) = self.open_panel() else { return };
         let (Some(body), Some((album_top, geometry))) = (panel.album_body(), panel.album_frame(width)) else {
             return;
         };
         let Some(line) = body.cursor_line() else { return };
-        let (_, row) = geometry.place(line);
+        let (column, row) = geometry.place(line);
         let top = album_top + geometry.list_top() + row as f32 * geometry.pitch;
-        if !geometry.playlist {
-            self.reveal_in_panel(top, geometry.pitch, geometry.pitch, clock, now);
-            return;
-        }
         let Some(layout) = self.layout(now) else { return };
         let panel_top = layout.panel_top(layout.row_of(panel.album), true);
-        let clear = layout.clear_height() - geometry.list_top();
+        let travel = (layout.clear_height() - geometry.list_top() - geometry.pitch).max(0.0);
+        let (margin, stiffness) = if geometry.playlist {
+            Spring::list_follow(geometry.pitch, travel)
+        } else {
+            (geometry.pitch, Spring::RING)
+        };
+        // Use the row distance, including disc separators. Crossing columns
+        // or entering the panel still uses the transition between shapes.
+        if !clock.reduce_motion()
+            && let Some((old_column, old_row)) = previous.map(|line| geometry.place(line))
+            && column == old_column
+        {
+            let distance = (old_row as f32 - row as f32) * geometry.pitch;
+            if distance.abs() <= layout.clear_height() {
+                let mut ring = moving.unwrap_or_else(|| Spring::rest(0.0));
+                ring.displace(now, distance, stiffness);
+                self.track_ring = Some(ring);
+            }
+        }
+        if !geometry.playlist {
+            self.reveal_in_panel(top, geometry.pitch, margin, clock, now);
+            return;
+        }
         let upper = panel_top + top - geometry.list_top();
-        let lower = upper - (clear - geometry.pitch).max(0.0);
-        let (margin, stiffness) = Spring::list_follow(geometry.pitch, upper - lower);
+        let lower = upper - travel;
         let goal = self.scroll.target().max(lower + margin).min(upper - margin).clamp(0.0, layout.max_scroll(true));
         if goal != self.scroll.target() {
             self.spring_scroll_with(goal, clock, now, stiffness);
@@ -1716,6 +1749,9 @@ impl Model {
             let bounded = current.clamp(lower, upper);
             if bounded != current {
                 spring.displace(now, bounded - current, stiffness);
+                if let Some(ring) = &mut self.track_ring {
+                    ring.displace(now, bounded - current, stiffness);
+                }
             }
         }
     }
@@ -1985,13 +2021,15 @@ impl Model {
 
     /// Puts the cursor in the open album's track list, on `track`.
     fn enter_tracks(&mut self, track: usize, clock: &Clock, now: Time) -> bool {
+        let stepping = self.in_tracks();
         let Some(body) = self.open_panel_mut().and_then(Panel::album_body_mut) else { return false };
         if body.details.tracks.is_empty() {
             return false;
         }
+        let previous = if stepping { body.cursor_line() } else { None };
         body.cursor = track.min(body.details.tracks.len() - 1);
         self.focus = GridFocus::Tracks;
-        self.reveal_track_cursor(clock, now);
+        self.follow_track_cursor(previous, clock, now);
         true
     }
 
@@ -3326,7 +3364,13 @@ impl Model {
             picture.opacity(now) > 0.0
         });
         self.selection_on_screen = self.cursor_band(&layout).map_or_else(
-            || !self.albums.is_empty() && visible.contains(&layout.row_of(self.selected)),
+            || {
+                // A held key can move the destination several rows beyond the current frame.
+                let row = layout.row_of(self.selected);
+                !self.albums.is_empty()
+                    && (visible.contains(&row)
+                        || (ring_moving && layout.visible_rows(self.scroll.target()).contains(&row)))
+            },
             |(top, height)| top + height > self.scroll.target() && top < self.scroll.target() + layout.clear_height(),
         );
 
@@ -4143,6 +4187,73 @@ mod tests {
     }
 
     #[test]
+    fn held_vertical_steps_scroll_under_the_tile_and_group_outlines() {
+        for grouped in [false, true] {
+            for interval in [0.016, 0.033, 0.051] {
+                let width = WIDTH + 1.75;
+                let clock = Clock::new();
+                let mut model = Model::new(albums(0..520));
+                model.prepare(Time(0.), width, HEIGHT, 0., &clock);
+                if grouped {
+                    assert!(model.open_group(AlbumKey(0), group(800..1320), &clock, Time(0.1)));
+                    model.select_in_group(0, &clock, Time(1.));
+                }
+                let mut previous = None;
+                for (step, row) in (0..35).chain((8..34).rev()).enumerate() {
+                    let t = step as f64 * interval + 2.;
+                    if grouped {
+                        let selected = row * model.group_cursor().unwrap().0.cols;
+                        model.select_in_group(selected, &clock, Time(t));
+                    } else {
+                        let selected = row * model.cols;
+                        model.select(selected, &clock, Time(t));
+                    }
+                    if step == 35 {
+                        previous = None;
+                    }
+                    for delta in [0.0, 0.008, 0.015] {
+                        let now = Time(t + delta);
+                        let frame = model.prepare(now, width, HEIGHT, 0., &clock);
+                        let top = if grouped {
+                            let group = model.open_panel().unwrap().group().unwrap();
+                            let geometry = group.geometry(model.panel_width());
+                            frame.layout.panel_top(0, false) + group.cursor_cover_origin(&geometry, now).1
+                        } else {
+                            frame.layout.row_top(row, false) + model.ring.1.value(now)
+                        } - frame.scroll;
+                        if let Some(last) = previous {
+                            let direction = if step < 35 { 1. } else { -1. };
+                            assert!(
+                                (top - last) * direction > -0.5,
+                                "group {grouped}, {interval}s step {step}, y {last} to {top}"
+                            );
+                        }
+                        previous = Some(top);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn resizing_during_repeat_keeps_the_approaching_selection() {
+        let clock = Clock::new();
+        let mut model = Model::new(albums(0..500));
+        model.prepare(Time(0.), WIDTH, HEIGHT, 0., &clock);
+        for i in 1..28 {
+            let time = Time(0.016 * i as f64);
+            model.step(GridStep::Down, &clock, time);
+            model.prepare(time, WIDTH, HEIGHT, 0., &clock);
+        }
+        let selected = model.selected;
+        assert!(model.selection_on_screen);
+        let frame = model.prepare(Time(0.45), WIDTH - 142., HEIGHT, 0., &clock);
+        let top = frame.layout.row_top(frame.layout.row_of(selected), false) - model.scroll.target();
+        assert!((0.0..HEIGHT - frame.layout.cover).contains(&top), "target at {top}");
+        assert_eq!(model.selected, selected);
+    }
+
+    #[test]
     fn a_selection_on_screen_stays_on_screen_when_the_window_shrinks() {
         let (mut model, clock) = grid();
         // Row 2 is the last one fully on screen in a 600 px viewport.
@@ -4347,6 +4458,44 @@ mod tests {
         assert_eq!(model.track_cursor(), Some((AlbumKey(0), 4)));
         assert!(model.move_track_cursor(1, &clock, Time(3.)));
         assert_eq!(model.track_cursor(), Some((AlbumKey(0), 5)));
+    }
+
+    #[test]
+    fn track_outlines_follow_scrolling_without_bouncing_at_each_repeat() {
+        for playlist in [false, true] {
+            for interval in [0.016, 0.034, 0.051] {
+                let (mut model, clock) = grid();
+                let mut album = details(360);
+                if playlist {
+                    album.layout = panel::PanelLayout::Playlist(Vec::new());
+                } else {
+                    for (n, track) in album.tracks.iter_mut().enumerate() {
+                        track.disc = (n / 20) as u32 + 1;
+                    }
+                }
+                model.open(AlbumKey(0), album, &clock, Time(1.));
+                model.put_track_cursor(0, &clock, Time(2.));
+                for (start, direction) in [(3., GridStep::Down), (8., GridStep::Up)] {
+                    let mut previous = None;
+                    for i in 0..70 {
+                        let time = Time(start + i as f64 * interval);
+                        assert!(model.step(direction, &clock, time));
+                        for now in [time, time.after(0.008), time.after(0.015)] {
+                            let frame = model.prepare(now, WIDTH, HEIGHT, 0., &clock);
+                            let (top, pitch) = model.cursor_band(&frame.layout).unwrap();
+                            let offset = model.track_ring.map_or(0., |ring| ring.value(now));
+                            let y = top + offset - frame.scroll;
+                            assert!(y >= -0.5 && y + pitch < HEIGHT + 0.5, "step {i}, top {y}");
+                            if let Some(last) = previous {
+                                let forward = if direction == GridStep::Down { y - last } else { last - y };
+                                assert!(forward > -0.5, "playlist {playlist}, {interval}s step {i}, y {last} to {y}");
+                            }
+                            previous = Some(y);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

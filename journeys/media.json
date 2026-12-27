@@ -569,6 +569,12 @@
     "sha256": "5a6b48c92e43908f39ca98f90be77d5288a749ff8dfe86d4e64d80f2f3e6a7a2",
     "size": [655, 360]
   },
+  "focus-playlist-repeat.gif": {
+    "caption": "Hold j and then k to scroll through a playlist below its pinned header",
+    "revision": "38ca783a26c7cdd9dc5181771e4358264ea14903",
+    "sha256": "cd0d890ae08397936414699ff4f2188553e951b97d74d13cd581010c348d91a6",
+    "size": [633, 648]
+  },
   "focus-playlist-reverse.gif": {
     "caption": "Undo reverses the row shift before it finishes",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -610,6 +616,12 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "63941dd94bf5e82c35fbaccef593f3eabe858d9ae1116e5f38a2592b3d2e23c7",
     "size": [530, 554]
+  },
+  "grid-group-repeat.gif": {
+    "caption": "Hold j to move down the rows of albums by one artist",
+    "revision": "38ca783a26c7cdd9dc5181771e4358264ea14903",
+    "sha256": "406d61ded7828a56e6e73eabcc59ead0de4f051913eb98063955bf221617c39f",
+    "size": [633, 648]
   },
   "grid-group.gif": {
     "caption": "A group expands into a row of covers",
@@ -737,6 +749,12 @@
     "sha256": "5d31b24e05b5fefb9e2debaf38fab76c1a4945349fe57e8772c84001fbe4c3af",
     "size": [442, 498]
   },
+  "grid-repeat.gif": {
+    "caption": "Hold j to scroll through albums, then k to go back",
+    "revision": "38ca783a26c7cdd9dc5181771e4358264ea14903",
+    "sha256": "21d187158f6b747889d24aaec6add18e1e764488705575518ccb85ad2fb8fca6",
+    "size": [633, 648]
+  },
   "grid-result.gif": {
     "caption": "Enter opens the track list for a filtered album",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -748,6 +766,12 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "d2be9a9591f032a3e7e6a4cd444753dd355f89eb5caada414ccb3cb1b2142c5e",
     "size": [455, 476]
+  },
+  "grid-track-repeat.gif": {
+    "caption": "Hold j to move past disc headings in the first column",
+    "revision": "38ca783a26c7cdd9dc5181771e4358264ea14903",
+    "sha256": "bcf1feb6ca6ba69333bea3e9bdfd50361a81684747b5fe29bfe03d486e70c4ed",
+    "size": [633, 648]
   },
   "grid-tracks.gif": {
     "caption": "The cursor moves from the cover through the track rows",
