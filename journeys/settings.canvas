@@ -505,7 +505,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Playlist access\n\n`Enter`\n\nThe user disables playlists.\n\n**Response** Saved playlists disappear from view.\n\n[[settings#S40|S40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [[playlists.canvas|Selections and playlists]]"
+      "text": "### Playlist access\n\n`Enter`\n\nThe user disables playlists.\n\n**Response** Saved playlists disappear from view. Trying to save a service playlist points back to Settings → Queue → Playlists before any tracks download.\n\n[[settings#S40|S40]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [[playlists.canvas|Selections and playlists]]"
     },
     {
       "id": "settings-play",

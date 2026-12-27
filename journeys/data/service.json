@@ -370,7 +370,7 @@
         "play-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api.rs#L385",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api.rs#L388",
       "see": [
         "queue"
       ],

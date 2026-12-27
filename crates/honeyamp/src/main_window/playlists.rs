@@ -226,11 +226,8 @@ impl Board {
             if let PlaylistTrack::Stream(item) = track {
                 return filter.matches(&item.title) || filter.matches(&item.artist);
             }
-            let PlaylistTrack::Local(key) = track else { return false };
-            self.catalog
-                .as_ref()
-                .and_then(|cat| cat.track_in_album(*key))
-                .is_some_and(|(_, track)| filter.matches(&track.title) || filter.matches(&track.artist))
+            self.metadata(&entry.track)
+                .is_some_and(|(track, _)| filter.matches(&track.title) || filter.matches(&track.artist))
         })
     }
 

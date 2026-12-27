@@ -181,7 +181,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Download to the library\n\n`⌘/Ctrl+Shift+D`\n\nSelect a track, album or playlist and press ⌘/Ctrl+Shift+D.\n\n**Response** Choose a folder if asked. Parent names identify folders with the same name. Honeyamp saves by release and rescans. If a drive is missing, reconnect it and retry.\n\n[[files#D22|D22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L253) · [[service.canvas|Music services]]"
+      "text": "### Download to the library\n\n`⌘/Ctrl+Shift+D`\n\nSelect a track, album or playlist and press ⌘/Ctrl+Shift+D.\n\n**Response** Choose a folder if asked. Parent names identify folders with the same name. Honeyamp saves by release and rescans. If a drive is missing, reconnect it and retry.\n\n[[files#D22|D22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L269) · [[service.canvas|Music services]]"
     },
     {
       "id": "files-folder",

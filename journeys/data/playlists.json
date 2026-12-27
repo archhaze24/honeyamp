@@ -406,7 +406,7 @@
       "check": "A click adds to the clicked playlist. Each copy gets a separate row.",
       "keys": "↑ ↓ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L413",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L410",
       "clips": [
         "focus-playlist-add.gif"
       ]
@@ -573,7 +573,7 @@
         "filter"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L251",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L248",
       "clips": [
         "focus-playlist-filter.gif",
         "focus-playlist-empty.gif"
@@ -655,7 +655,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L628",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L625",
       "see": [
         "playback"
       ],
@@ -672,7 +672,7 @@
       "trigger": "Press p or Shift+Enter in an open playlist.",
       "state": "Open playlist.",
       "response": "Marked tracks play in selection order. With no marks, the whole playlist plays.",
-      "check": "Play in the header always plays the whole list. Later edits leave the queued copy intact.",
+      "check": "Play in the header always plays the whole list. A track missing from the preferred album plays from another library folder. Later edits leave the queued copy intact.",
       "keys": "p · Shift+Enter",
       "commands": [
         "play-album",
@@ -699,7 +699,7 @@
         "queue-add"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L628",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L625",
       "see": [
         "queue"
       ]
@@ -718,7 +718,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L525",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L522",
       "clips": [
         "focus-playlist-menu.gif"
       ]
@@ -845,7 +845,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L687",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists.rs#L684",
       "clips": [
         "focus-playlist-cover-menu.gif"
       ]
@@ -928,7 +928,7 @@
       "response": "The ZIP contains numbered audio files and Playlist.m3u8 in playlist order.",
       "check": "Repeats keep their order. Esc cancels. A saved stream from another package blocks export.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L57"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L67"
     }
   ],
   "edges": [

@@ -249,7 +249,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Play the whole album\n\n`p · Shift+Enter`\n\nThe user presses p on an album.\n\n**Response** A closed tile plays the release. In an open panel, Play starts at the first playable track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-play-album.gif) · [[service#U12|U12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api.rs#L385) · [[queue.canvas|Queue]]"
+      "text": "### Play the whole album\n\n`p · Shift+Enter`\n\nThe user presses p on an album.\n\n**Response** A closed tile plays the release. In an open panel, Play starts at the first playable track.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-play-album.gif) · [[service#U12|U12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api.rs#L388) · [[queue.canvas|Queue]]"
     },
     {
       "id": "U09",

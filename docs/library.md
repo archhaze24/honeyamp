@@ -53,18 +53,18 @@ or `ALBUM` tag; those that name no album become the "non-album tracks" of their 
 
 ### The same album in two library folders
 
-The same album in two library folders (FLAC masters in one, an Opus copy in another) is shown and played once. The
-copy in the folder listed first in `roots` plays, as long as that folder can be reached; reorder `roots` in the
-[config file](configuration.md#library) (`:open-config`) to choose the other copy. Two copies count as the same album when they have the same MusicBrainz release ID, or, without IDs, the
-same album artist and title.
+Honeyamp shows one tile per album. Two copies count as the same album if they share a MusicBrainz release ID
+or, without IDs, the same album artist and title.
 
-A folder on a drive that is not connected (an external SSD, a network share) is passed over: with the Opus folder
-listed after the FLAC one, the FLAC copies play while the drive is plugged in and the Opus copies otherwise. Albums
-that are only on that drive stay in the library and play again once it is back. honeyamp notices when a drive is
-connected or ejected as soon as the system reports it. What is
-queued keeps playing the copy it was queued with while that file can be reached; what you play from then on uses the
-preferred copy. When a drive goes away, the queued tracks that were on it move to the other copy, and the track
-playing goes on from the same place in it.
+The grid shows the copy in the first available folder. To prefer your FLAC files over the Opus copies,
+type `:open-config` in the player and press Enter. Put the FLAC folder first in the [`roots`](configuration.md#library) list,
+save the file and run `:reload-config`.
+If a [playlist](browsing.md#playlists) needs a track missing from that copy, honeyamp also looks for it in
+the other folders. The track list on the album tile stays the same.
+
+If you unplug the FLAC drive, playback continues at the same position in the Opus copy when available.
+Albums found only on the disconnected drive stay visible. They play again when you reconnect it.
+Tracks already in the queue keep using their current files as long as the files remain available.
 
 ## Tags
 
@@ -170,8 +170,10 @@ If a **Copy** button appears, click it when the file is ready. Paste the file in
 To take a playlist to another computer, extract the ZIP on your drive. It contains both the playable tracks
 and `Playlist.m3u8`. Open that file in a player that supports M3U8.
 
-**Save to local library** puts only the MP3s on the drive. The playlist stays in
-[Local library → Playlists](browsing.md#playlists) on this computer, in order and with repeats.
+**Save to local library** puts the MP3s on the drive. If playlists are off, no download starts for a playlist.
+Turn on **Settings → Queue → Playlists** and save it again.
+Find it in [Local library → Playlists](browsing.md#playlists) on this computer, in order and with repeats.
+Saving again reuses a list with the same name, tracks and order. If you have edited it, you get a separate copy.
 
 To add a destination, switch to **Local library** and choose **⋯ → Add music folder…**.
 Repeat for each folder, then return to Yandex Music.
@@ -191,10 +193,16 @@ When available, the MP3 includes the track and album artists, title, album, year
 Honeyamp never overwrites an existing track
 and rescans after saving. When saving an album or playlist, honeyamp compares each existing file with the new copy.
 If the contents differ, honeyamp stops and shows the file name. The original and completed tracks stay intact.
-Look for that name in the release folder under `Yandex Music`. To keep both versions, rename the existing file
-and save the selection again, or choose another music folder.
+Look for that name in the release folder under `Yandex Music`. To keep both MP3s, save to another music folder.
+For a playlist, put that destination first in `roots` and run `:reload-config` before retrying.
 
-Wait for **Saved to local library** before ejecting the drive. **Skipped** counts unavailable tracks.
+If you see **Files saved. Another copy differs**, the MP3s are on disk but the playlist is missing.
+Keep the drive connected. The message names the folder and file honeyamp would play from an
+[earlier folder](#the-same-album-in-two-library-folders) instead of the downloaded track.
+Put the download folder first in `roots`, run `:reload-config` and save the playlist again.
+
+Wait for **Saved to local library** before ejecting the drive.
+**Skipped** counts unavailable tracks.
 To see which ones are missing, compare the local playlist or release folder with the service's track list.
 
 Press Esc to cancel. Signing out or changing accounts

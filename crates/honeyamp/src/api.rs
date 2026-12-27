@@ -340,7 +340,10 @@ fn quick_play_detail(item: &honeyamp_plugins::source::Item, placement: Option<Pl
 fn playlist_tracks_ready(tracks: &[PlaylistTrack], catalog: Option<&Catalog>) -> bool {
     tracks.iter().all(|track| match track {
         PlaylistTrack::Local(key) => catalog.is_some_and(|catalog| {
-            catalog.track(*key).and_then(|id| catalog.queue_track(id)).is_some_and(|t| catalog.is_reachable(&t.path))
+            catalog
+                .playlist_track(*key)
+                .and_then(|id| catalog.queue_track(id))
+                .is_some_and(|t| catalog.is_reachable(&t.path))
         }),
         PlaylistTrack::Stream(_) => true,
         PlaylistTrack::Provider { .. } => false,

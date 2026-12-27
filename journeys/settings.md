@@ -691,9 +691,9 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Event** The user disables playlists.
 
-**Response** Saved playlists disappear from view.
+**Response** Saved playlists disappear from view. Trying to save a service playlist points back to Settings → Queue → Playlists before any tracks download.
 
-**Check** Enabling playlists again restores access to the saved data. The configuration file controls the tab position.
+**Check** Enable Playlists again to restore access to your lists. Saving a service playlist works again.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback) · [Selections and playlists](playlists.md)
 

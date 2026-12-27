@@ -93,21 +93,29 @@ impl Board {
         match self.metadata.display(source) {
             PlaylistTrack::Stream(remote) => label(&remote.title),
             PlaylistTrack::Provider { .. } => tr("playlist-unavailable").to_owned(),
-            PlaylistTrack::Local(_) => self
-                .metadata(source)
-                .map_or_else(|| tr("playlist-unavailable").to_string(), |(t, _, _)| label(&t.title)),
+            PlaylistTrack::Local(_) => {
+                self.metadata(source).map_or_else(|| tr("playlist-unavailable").to_string(), |(t, _)| label(&t.title))
+            }
         }
     }
 
-    pub(super) fn metadata(&self, source: &PlaylistTrack) -> Option<(&Track, &Album, usize)> {
+    pub(super) fn metadata(&self, source: &PlaylistTrack) -> Option<(&Track, &Album)> {
+        let PlaylistTrack::Local(key) = self.metadata.display(source) else { return None };
+        let catalog = self.catalog.as_ref()?;
+        let track = catalog.library().track(catalog.playlist_track(*key)?)?;
+        Some((track, catalog.library().album(track.album)?))
+    }
+
+    // Only the copy shown in the grid defines a row in its album panel.
+    pub(super) fn album_position(&self, source: &PlaylistTrack) -> Option<(AlbumKey, usize)> {
         let PlaylistTrack::Local(key) = self.metadata.display(source) else { return None };
         let catalog = self.catalog.as_ref()?;
         let (at, track) = catalog.track_in_album(*key)?;
-        Some((track, catalog.library().album(track.album)?, at))
+        Some((grid_key(&catalog.library().album(track.album)?.key), at))
     }
 
     fn key(&self, source: &PlaylistTrack) -> Option<AlbumKey> {
-        self.metadata(source).map(|(_, album, _)| grid_key(&album.key))
+        self.metadata(source).map(|(_, album)| grid_key(&album.key))
     }
 
     fn artwork(&self, playlist: &Playlist) -> Vec<AlbumKey> {
@@ -212,7 +220,7 @@ impl Board {
                     PlaylistTrack::Stream(t) => Some((t.artist.as_str(), t.album.as_str(), t.duration_ms)),
                     _ => self
                         .metadata(&entry.track)
-                        .map(|(t, album, _)| (t.artist.as_str(), album.title.as_str(), u64::from(t.duration_ms))),
+                        .map(|(t, album)| (t.artist.as_str(), album.title.as_str(), u64::from(t.duration_ms))),
                 };
                 total = total.and_then(|sum| sum.checked_add(info?.2));
                 sources.push(TrackSource {
@@ -379,9 +387,7 @@ impl MainWindow {
             ed.playlist.entries.iter().position(|entry| entry.id == row)
         } else {
             self.shown_track.as_ref().and_then(|(key, index, _)| {
-                ed.playlist.entries.iter().position(|entry| {
-                    b.metadata(&entry.track).is_some_and(|(_, a, i)| grid_key(&a.key) == *key && i == *index)
-                })
+                ed.playlist.entries.iter().position(|entry| b.album_position(&entry.track) == Some((*key, *index)))
             })
         };
         grid.update(cx, |g, cx| g.set_playing_track(AlbumKey(ed.playlist.summary.id as u64), track, cx));

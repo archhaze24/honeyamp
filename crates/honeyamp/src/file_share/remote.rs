@@ -215,6 +215,8 @@ enum SaveError {
     Conflict(String),
     #[error("existing file has different contents")]
     Different(String),
+    #[error("another copy of this track differs")]
+    OtherCopy(String),
 }
 
 pub(super) fn conflict(name: &str) -> io::Error {
@@ -228,6 +230,19 @@ pub(super) fn existing_file_error(error: io::Error, name: &str) -> io::Error {
     io::Error::new(error.kind(), SaveError::Different(name.to_owned()))
 }
 
+pub(super) fn other_copy_error(error: io::Error, chosen: &Path, roots: &[PathBuf]) -> io::Error {
+    if error.kind() != io::ErrorKind::AlreadyExists {
+        return error;
+    }
+    let name = chosen.file_name().unwrap_or_default().to_string_lossy();
+    let root = roots.iter().filter(|r| chosen.starts_with(r)).max_by_key(|r| r.components().count());
+    let label = match root {
+        Some(path) => format!("{} · {name}", folder_label(path, roots)),
+        None => name.into_owned(),
+    };
+    io::Error::new(error.kind(), SaveError::OtherCopy(label))
+}
+
 pub(super) fn failure_label(error: &io::Error, root: Option<&Path>, fallback: &'static str, cx: &App) -> String {
     match error.get_ref().and_then(|cause| cause.downcast_ref::<SaveError>()) {
         Some(SaveError::Unavailable) => {
@@ -239,6 +254,7 @@ pub(super) fn failure_label(error: &io::Error, root: Option<&Path>, fallback: &'
         }
         Some(SaveError::Conflict(name)) => format!("{} · {name}", tr("source-export-exists")),
         Some(SaveError::Different(name)) => format!("{} · {name}", tr("source-export-conflict")),
+        Some(SaveError::OtherCopy(name)) => format!("{} · {name}", tr("source-export-other-copy")),
         None => tr(fallback).to_owned(),
     }
 }

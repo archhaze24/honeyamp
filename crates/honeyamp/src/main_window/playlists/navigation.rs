@@ -32,8 +32,8 @@ impl Board {
         let grid = self.grid.as_ref()?.read(cx);
         let (_, row) = grid.track_cursor().filter(|_| grid.in_tracks())?;
         let entry = self.editor.as_ref()?.playlist.entries.get(row)?;
-        let (_, album, track) = self.metadata(&entry.track)?;
-        Some(Pick::AlbumTrack { album: crate::backend::keys::grid_key(&album.key), track })
+        let (album, track) = self.album_position(&entry.track)?;
+        Some(Pick::AlbumTrack { album, track })
     }
 
     pub(in crate::main_window) fn in_tracks(&self, cx: &App) -> bool {

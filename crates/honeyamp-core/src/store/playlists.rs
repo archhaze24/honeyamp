@@ -173,6 +173,14 @@ fn read(tx: &Transaction<'_>, library: Option<&str>, id: i64) -> Result<Playlist
     Ok(Playlist { summary, entries })
 }
 
+fn insert_list(tx: &Transaction<'_>, library: Option<&str>, name: &str) -> Result<i64, PlaylistError> {
+    Ok(tx.query_row(
+        "INSERT INTO playlists(name, library) VALUES (?1, ?2) RETURNING id",
+        params![name_of(name)?, library],
+        |row| row.get(0),
+    )?)
+}
+
 fn insert_tracks<'a>(
     tx: &Transaction<'_>,
     id: i64,
@@ -249,15 +257,62 @@ impl Playlists<'_> {
     pub fn create_with_tracks(&mut self, name: &str, tracks: &[PlaylistTrack]) -> Result<Playlist, PlaylistError> {
         let library = self.library;
         let tx = self.connection()?.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let id = tx.query_row(
-            "INSERT INTO playlists(name, library) VALUES (?1, ?2) RETURNING id",
-            params![name_of(name)?, library],
-            |row| row.get(0),
-        )?;
+        let id = insert_list(&tx, library, name)?;
         insert_tracks(&tx, id, tracks.iter().enumerate())?;
         let playlist = read(&tx, library, id)?;
         tx.commit()?;
         Ok(playlist)
+    }
+
+    /// Import the keys just read from the saved files. A track can reappear with
+    /// its old key after a retag, so only ordinary edits follow past key moves.
+    /// A retry reuses an identical list. Cancellation rolls back the entire import.
+    pub fn import_scanned(
+        &mut self,
+        name: &str,
+        tracks: &[TrackKey],
+        cancelled: impl Fn() -> bool,
+    ) -> Result<Option<i64>, PlaylistError> {
+        let name = name_of(name)?;
+        if tracks.is_empty() {
+            return Err(PlaylistError::InvalidTrack);
+        }
+        let library = self.library;
+        let tx = self.connection()?.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        {
+            let mut candidates = tx.prepare(&format!("{SUMMARY} AND name = ?2"))?;
+            for candidate in candidates.query_map(params![library, name], summary)? {
+                if cancelled() {
+                    return Ok(None);
+                }
+                let candidate = candidate?;
+                if candidate.entry_count == tracks.len()
+                    && read(&tx, library, candidate.id)?
+                        .entries
+                        .iter()
+                        .zip(tracks)
+                        .all(|(entry, key)| entry.track == PlaylistTrack::Local(*key))
+                {
+                    return Ok(Some(candidate.id));
+                }
+            }
+        }
+        let id = insert_list(&tx, library, name)?;
+        {
+            let mut insert =
+                tx.prepare("INSERT INTO playlist_entries(playlist_id, position, track_key) VALUES (?1, ?2, ?3)")?;
+            for (position, key) in tracks.iter().enumerate() {
+                if cancelled() {
+                    return Ok(None);
+                }
+                insert.execute(params![id, position as i64, key.to_string()])?;
+            }
+        }
+        if cancelled() {
+            return Ok(None);
+        }
+        tx.commit()?;
+        Ok(Some(id))
     }
 
     /// Append in selection order without rewriting existing entries.
@@ -508,6 +563,39 @@ mod tests {
         }
         let added = lists.replace_entries(a.id, after.summary.revision, &[New(Local(old))]).unwrap();
         assert_eq!(added.entries[0].track, Local(new));
+    }
+
+    #[test]
+    fn importing_a_rescanned_key_preserves_occurrences_and_ignores_past_moves() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("lists.sqlite");
+        let mut store = UserStore::open(&db).unwrap();
+        let old = key("Old");
+        let new = key("New");
+        store.move_keys(&KeyMoves { tracks: vec![(old, new)], ..Default::default() }).unwrap();
+        let mut lists = store.playlists(true);
+        let other = lists.create_with_tracks("Mix", &[Local(old), Local(old)]).unwrap();
+        assert_eq!(other.entries[0].track, Local(new));
+        let tracks = [old, old];
+        let calls = std::cell::Cell::new(0);
+        let cancelled = || {
+            calls.set(calls.get() + 1);
+            calls.get() > 2
+        };
+        assert_eq!(lists.import_scanned("Mix", &tracks, cancelled).unwrap(), None);
+        assert_eq!(lists.list().unwrap().len(), 1);
+        let id = lists.import_scanned(" Mix ", &tracks, || false).unwrap().unwrap();
+        assert_ne!(id, other.summary.id);
+        drop(store);
+        let mut reopened = UserStore::open(&db).unwrap();
+        let mut lists = reopened.playlists(true);
+        let saved = lists.get(id).unwrap();
+        assert_eq!(lists.import_scanned("Mix", &tracks, || false).unwrap(), Some(id));
+        assert_eq!(lists.list().unwrap().len(), 2);
+        assert_eq!(lists.get(id).unwrap(), saved);
+        assert_eq!(lists.get(other.summary.id).unwrap(), other);
+        assert!(saved.entries.iter().map(|e| &e.track).eq([&Local(old), &Local(old)]));
+        assert_ne!(saved.entries[0].id, saved.entries[1].id);
     }
 
     #[test]

@@ -704,8 +704,8 @@
       "title": "Playlist access",
       "trigger": "The user disables playlists.",
       "state": "Queue section.",
-      "response": "Saved playlists disappear from view.",
-      "check": "Enabling playlists again restores access to the saved data. The configuration file controls the tab position.",
+      "response": "Saved playlists disappear from view. Trying to save a service playlist points back to Settings → Queue → Playlists before any tracks download.",
+      "check": "Enable Playlists again to restore access to your lists. Saving a service playlist works again.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback",
       "see": [

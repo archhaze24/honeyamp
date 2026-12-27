@@ -3363,7 +3363,7 @@ impl Core {
                 }
                 _ => return self.error(tr("plugins-stream-unavailable").into()),
             };
-            let Some(track) = self.catalog.track(key).and_then(|id| self.catalog.queue_track(id)) else {
+            let Some(track) = self.catalog.playlist_track(key).and_then(|id| self.catalog.queue_track(id)) else {
                 return self.error(format!("{key} is not in the library"));
             };
             if !self.catalog.is_reachable(&track.path) {

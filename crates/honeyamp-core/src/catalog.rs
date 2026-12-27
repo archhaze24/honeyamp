@@ -36,7 +36,7 @@ pub struct Catalog {
     albums: Vec<AlbumId>,
     album_by_key: HashMap<AlbumKey, AlbumId>,
     track_by_key: HashMap<TrackKey, TrackId>,
-    /// Every copy of the tracks the library holds more than once.
+    /// Tracks outside the chosen copies and extra files with a duplicate key.
     other_copies: HashMap<TrackKey, Vec<TrackId>>,
 }
 
@@ -159,6 +159,21 @@ impl Catalog {
     /// The track with this key in the chosen copy of its album.
     pub fn track(&self, key: TrackKey) -> Option<TrackId> {
         self.track_by_key.get(&key).copied()
+    }
+
+    /// A playlist names a track independently of the album grid. If the
+    /// preferred release is incomplete, look for this exact key in the other
+    /// folders. Keep the album and its track numbers unchanged in the grid.
+    pub fn playlist_track(&self, key: TrackKey) -> Option<TrackId> {
+        self.track(key).or_else(|| {
+            self.other_copies
+                .get(&key)?
+                .iter()
+                .copied()
+                .filter_map(|id| Some((id, self.library.album_of(id)?)))
+                .min_by_key(|(_, album)| (!self.root_available(album.root as usize), album.root, &album.dir))
+                .map(|(id, _)| id)
+        })
     }
 
     /// The position in the chosen album and the matching track in that same copy.
@@ -360,6 +375,27 @@ mod tests {
         library.tracks.extend(tracks);
         library.albums.push(copy);
         Arc::new(library)
+    }
+
+    #[test]
+    fn playlist_can_play_a_track_missing_from_the_preferred_album() {
+        let mut library = two_copies();
+        let other = library.albums[1].first_track as usize;
+        let key = TrackKey::from_names("Artist", "Album", 1, Some(7), "Bonus");
+        Arc::make_mut(&mut library).tracks[other].key = key;
+        let catalog = Catalog::new(library.clone());
+        assert_eq!(catalog.albums(), [AlbumId(0)]);
+        assert!(catalog.track_in_album(key).is_none());
+        let id = catalog.playlist_track(key).unwrap();
+        assert_eq!(id.index(), other);
+        let queued = catalog.queue_track(id).unwrap();
+        assert!(queued.path.starts_with("/opus"));
+        assert_eq!(catalog.queued(&queued).unwrap().0, id);
+        let away = Catalog::with_available_roots(library.clone(), Arc::from([true, false]));
+        assert!(!away.is_reachable(&queued.path));
+        let back = Catalog::with_available_roots(library, Arc::from([false, true]));
+        assert_eq!(back.track(key), Some(id));
+        assert_eq!(back.playlist_track(key), Some(id));
     }
 
     #[test]

@@ -214,7 +214,7 @@ Motion without a recording · Tab moves
 
 **Check** For an external player, check the selected device. If two albums load out of order, only your latest choice may start.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api.rs#L385) · [play-album](commands.md#play-album) · [play-selection](commands.md#play-selection) · [Queue](queue.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api.rs#L388) · [play-album](commands.md#play-album) · [play-selection](commands.md#play-selection) · [Queue](queue.md)
 
 - Demo · [Pressing p starts an album in the grid](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-play-album.gif)
 - Demo · [The queue stays unchanged when the sample album lacks a track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-missing.gif)

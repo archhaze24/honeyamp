@@ -84,7 +84,7 @@
       "trigger": "The user puts the preferred folder first in `roots` and reloads settings.",
       "state": "Two copies of a release.",
       "response": "One tile remains in the grid. If the drive disconnects, playback continues from the same position in the other copy.",
-      "check": "Does playback keep its position when the user disconnects the preferred drive while the second copy is available?",
+      "check": "Disconnect the preferred drive during playback. Does the position hold? If only one copy has a bonus track, play it from a playlist with both drives connected.",
       "commands": [
         "reload-config"
       ],
@@ -248,8 +248,8 @@
       "trigger": "Select a track, album or playlist and press ⌘/Ctrl+Shift+D.",
       "state": "Service with MP3 export.",
       "response": "Choose a folder if asked. Parent names identify folders with the same name. Honeyamp saves by release and rescans. If a drive is missing, reconnect it and retry.",
-      "check": "Esc or switching accounts stops the transfer. Completed files stay intact. Tracks on a disconnected drive stay listed. After saving a playlist, check its order in Local library → Playlists, including repeats.",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L253",
+      "check": "Esc stops saving. Completed files stay intact. Try a disconnected drive. With Playlists off, saving a playlist stops before downloading. Turn it on and save twice. One list keeps the order and repeats.",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L269",
       "keys": "⌘/Ctrl+Shift+D",
       "commands": ["download"],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music",
