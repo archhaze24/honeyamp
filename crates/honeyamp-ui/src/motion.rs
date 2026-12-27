@@ -209,6 +209,11 @@ impl Clock {
 
     /// Starts a transition from `from` to `to` now.
     pub fn tween(&self, from: f32, to: f32, motion: Motion) -> Tween {
+        // A renderer may have sampled this frame's time before calling us.
+        // An immediate change must already be visible at that timestamp.
+        if self.reduce_motion && motion.moves {
+            return Tween::fixed(to);
+        }
         self.tween_at(self.now(), from, to, motion)
     }
 
@@ -618,6 +623,22 @@ mod tests {
         let (early, moving) = swipe.sample(start.after(0.02), &clock);
         assert!(moving && early > px(-28.0) && early < px(-25.0));
         assert_eq!(swipe.sample(swipe.offset.end().after(0.001), &clock), (px(0.0), false));
+    }
+
+    #[test]
+    fn a_reduced_move_started_during_render_is_final_on_that_frame() {
+        let mut clock = Clock::new();
+        clock.set_reduce_motion(true);
+        // Rendering can read the frame's timestamp before constructing the tween.
+        let frame = Time(0.0);
+        let immediate = clock.tween(0.65, 1.0, Motion::REFLOW);
+        assert_eq!(immediate.value(frame), 1.0);
+        assert!(immediate.done(frame));
+
+        let delayed = clock.tween_at(frame.after(0.1), 0.65, 1.0, Motion::REFLOW);
+        assert_eq!(delayed.value(frame), 0.65);
+        assert!(!delayed.done(frame));
+        assert_eq!(delayed.value(frame.after(0.1)), 1.0);
     }
 
     #[test]
