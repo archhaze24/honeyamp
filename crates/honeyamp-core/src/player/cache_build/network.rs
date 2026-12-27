@@ -113,11 +113,9 @@ impl Jobs {
             let input = setup.input.clone();
             workers.lyrics =
                 Worker::start("ha-cache-lyrics", gate.clone(), self.lyrics, move |gate, (track, query)| {
-                    let found = fetch_lyrics(gate, &cache, track, &query)?;
-                    if found {
-                        let _ = input.send(Input::CacheLyrics(track));
-                    }
-                    Ok(found)
+                    let Some(synced) = fetch_lyrics(gate, &cache, track, &query)? else { return Ok(false) };
+                    let _ = input.send(Input::CacheLyrics(track));
+                    Ok(synced)
                 });
         }
         workers.gate = Some(gate);
@@ -125,17 +123,21 @@ impl Jobs {
     }
 }
 
-fn fetch_lyrics(gate: &Gate, cache: &LyricsCache, track: TrackKey, query: &Query) -> Result<bool, HttpError> {
+/// Return whether the new entry is synced, or `None` if the cache did not change.
+fn fetch_lyrics(gate: &Gate, cache: &LyricsCache, track: TrackKey, query: &Query) -> Result<Option<bool>, HttpError> {
     if gate.instrumental(&track) || !cache.needs_lyricsfile(&track, unix_now()) {
-        return Ok(false);
+        return Ok(None);
     }
     let found = lrclib::fetch(gate, query)?;
     if !gate.lyrics_allowed() {
         return Err(HttpError::Offline);
     }
+    if gate.instrumental(&track) {
+        return Ok(None);
+    }
     let written =
         cache.write_bulk(&track, &found, unix_now()).map_err(|error| HttpError::Transport(error.to_string()))?;
-    Ok(written && found.synced())
+    Ok(written.then(|| found.synced()))
 }
 
 pub(super) fn estimate_time(pictures: usize, lyrics: usize) -> Duration {
@@ -322,6 +324,76 @@ mod tests {
             assert!(matches!(lyrics.read(&track).expect("cached").found, Found::Lyricsfile(_)));
         }
         assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start).counts(), (0, 0));
+    }
+
+    #[test]
+    fn marking_a_track_instrumental_during_a_lookup_discards_the_response() {
+        use crate::net::{Http, HttpResponse};
+        use std::sync::Mutex;
+
+        struct MarkOnRequest(TrackKey, Arc<Mutex<HashSet<TrackKey>>>);
+        impl Http for MarkOnRequest {
+            fn get(&self, _: &str) -> Result<HttpResponse, HttpError> {
+                self.1.lock().unwrap().insert(self.0);
+                Ok(HttpResponse { status: 404, body: Vec::new() })
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let cache = LyricsCache::new(dir.path());
+        let catalog = testlib::library(&[AlbumSpec::new("One", "Artist", 2024)]);
+        let track = catalog.library().tracks[0].key;
+        let marks = Arc::default();
+        let query = Query { title: "Test".into(), artist: "Artist".into(), album: "One".into(), duration_s: None };
+        let request = Arc::new(MarkOnRequest(track, Arc::clone(&marks)));
+        let mut gate = Gate::unspaced(request, NetworkSwitch::new(true));
+        gate.instrumental = marks;
+
+        assert_eq!(fetch_lyrics(&gate, &cache, track, &query).unwrap(), None);
+        assert!(gate.instrumental(&track));
+        assert!(cache.read(&track).is_none());
+    }
+
+    #[test]
+    fn bulk_writes_refresh_untimed_lyrics_offline_but_only_count_synced_lyrics() {
+        let dir = tempfile::tempdir().unwrap();
+        let album = AlbumSpec::new("One", "Artist", 2024).tracks(&["Plain", "New", "Timed", "Miss", "Legacy"]);
+        let catalog = testlib::library(&[album]);
+        let [plain, new, timed, miss, legacy] = [0, 1, 2, 3, 4].map(|i| catalog.library().tracks[i].key);
+        let fixtures = Arc::new(Fixtures::default());
+        let get = "https://lrclib.net/api/get?artist_name=Artist&track_name=";
+        for title in ["Plain", "New", "Timed"] {
+            let body = if title == "Timed" { "lines: [{text: New, start_ms: 5000}]" } else { "plain: New" };
+            let file = format!("version: '1.0'\nmetadata: {{artist: Artist, title: {title}}}\n{body}");
+            fixtures.answer(&format!("{get}{title}"), 200, serde_json::json!({"lyricsfile":file}).to_string());
+        }
+        fixtures.answer(&format!("{get}Legacy"), 200, r#"{"plainLyrics":"Skipped"}"#);
+        let switch = NetworkSwitch::new(true);
+        let gate = Gate::unspaced(fixtures, switch.clone());
+        let mut setup = setup(dir.path(), catalog, gate.clone());
+        let (input, events) = std::sync::mpsc::channel();
+        setup.input = input;
+        let mut online = crate::net::lyrics::OnlineLyrics::start(gate.clone(), dir.path(), |_| {}).unwrap();
+        LyricsCache::new(dir.path()).write(&plain, &Found::Plain("Old".into()), 1).unwrap();
+        assert_eq!(online.cached(&plain).unwrap().found, Found::Plain("Old".into()));
+        assert!(online.cached(&new).is_none());
+        let work = Jobs::survey(&setup, Some(&gate), CacheBuildAction::Lyrics);
+        assert_eq!(work.start(&setup, Some(gate)).finish(), (0, 1, 0));
+        switch.set(false);
+        let mut written = Vec::new();
+        for event in events.try_iter() {
+            let Input::CacheLyrics(track) = event else { panic!("unexpected event") };
+            written.push(track);
+            online.forget(&track);
+        }
+        assert_eq!(written, [plain, new, timed, miss]);
+        for track in [plain, new] {
+            let answer = online.cached(&track).unwrap();
+            assert!(matches!(&answer.found, Found::Lyricsfile(file) if file.plain.as_deref() == Some("New")));
+        }
+        assert!(online.cached(&timed).unwrap().found.synced());
+        assert_eq!(online.cached(&miss).unwrap().found, Found::Nothing);
+        assert!(online.cached(&legacy).is_none());
     }
 
     #[test]

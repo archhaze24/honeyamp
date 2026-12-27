@@ -188,7 +188,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Fetch album lyrics\n\n`:lyrics-fetch album`\n\nThe user enters :lyrics-fetch album in an open album.\n\n**Response** The player skips tracks with local timestamps and reports how many lyrics it found.\n\n[[lyrics#T49|T49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1276)"
+      "text": "### Fetch album lyrics\n\n`:lyrics-fetch album`\n\nRun :lyrics-fetch album.\n\n**Response** The player skips local synced lyrics. The count covers only the tracks it checks and reports how many have synced lyrics.\n\n[[lyrics#T49|T49]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1276)"
     },
     {
       "id": "T05",

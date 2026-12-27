@@ -19,9 +19,10 @@
 //! `.lrc` files can take them from this cache: [`LyricsCache::read`] gives the LRC text of
 //! a track, and [`OnlineLyrics::keep_seam`] is where honeyamp would hand them over.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
@@ -29,7 +30,7 @@ use honeyamp_library::TrackKey;
 use serde::{Deserialize, Serialize};
 
 use super::lrclib::{self, Found, LineEdition, Lyricsfile, Query};
-use super::{Gate, HttpError, file_stem, unix_now, write_atomically};
+use super::{Gate, file_stem, unix_now, write_atomically};
 
 /// The folder of the cache, below the cache folder.
 pub(crate) const CACHE_FOLDER: &str = "lyrics-lrclib";
@@ -238,29 +239,68 @@ pub(crate) enum Urgency {
     Now,
 }
 
+/// Switching the network or grant off and back on cancels even jobs still in the queue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct Access {
+    network: u64,
+    grant: u64,
+}
+
+impl Access {
+    fn current(gate: &Gate) -> Self {
+        Self {
+            network: gate.switch.0.load(Ordering::Acquire),
+            grant: gate.permissions.lyrics.0.load(Ordering::Acquire),
+        }
+    }
+}
+
 /// A track to ask LRCLIB for.
-#[derive(Clone, Debug)]
-pub(crate) struct LyricsJob {
-    pub(crate) track: TrackKey,
-    pub(crate) query: Query,
-    pub(crate) urgency: Urgency,
+struct LyricsJob {
+    track: TrackKey,
+    query: Query,
+    urgency: Urgency,
     /// Ask even when an answer that stands is in the cache.
-    pub(crate) force: bool,
-    /// The `lyrics-fetch album` the job belongs to.
-    pub(crate) batch: Option<u64>,
+    force: bool,
+    access: Access,
+}
+
+impl LyricsJob {
+    fn fetch(&self, gate: &Gate, cache: &LyricsCache) -> Option<bool> {
+        let allowed =
+            || self.access == Access::current(gate) && gate.lyrics_allowed() && !gate.instrumental(&self.track);
+        if !allowed() {
+            return None;
+        }
+        let now = unix_now();
+        if !self.force
+            && let Some(cached) = cache.read(&self.track)
+            && cached.stands(now)
+        {
+            return Some(cached.found.synced());
+        }
+        let found = lrclib::fetch(gate, &self.query).ok()?;
+        if !allowed() {
+            return None;
+        }
+        // A failed write must not trigger an immediate lookup loop.
+        cache.update(&self.track, &found, now, self.force).ok()
+    }
 }
 
 /// What became of a job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LyricsDone {
     pub(crate) track: TrackKey,
-    pub(crate) batch: Option<u64>,
+    access: Access,
     /// Whether synced lyrics are in the cache now; `None` when no answer came.
     pub(crate) synced: Option<bool>,
 }
 
 enum Message {
     Job(LyricsJob),
+    /// Raise the priority of a queued job. An in-flight job will already answer.
+    Promote(LyricsJob),
 }
 
 /// The thread that asks LRCLIB, one track after the other, most urgent first.
@@ -281,14 +321,6 @@ impl Fetcher {
 
 fn fetch_loop(gate: &Gate, cache: &LyricsCache, receiver: &Receiver<Message>, done: &dyn Fn(LyricsDone)) {
     let mut waiting: Vec<LyricsJob> = Vec::new();
-    let add = |waiting: &mut Vec<LyricsJob>, job: LyricsJob| match waiting.iter_mut().find(|w| w.track == job.track) {
-        Some(known) => {
-            known.urgency = known.urgency.max(job.urgency);
-            known.force |= job.force;
-            known.batch = known.batch.or(job.batch);
-        }
-        None => waiting.push(job),
-    };
     loop {
         let message = if waiting.is_empty() {
             match receiver.recv() {
@@ -302,8 +334,16 @@ fn fetch_loop(gate: &Gate, cache: &LyricsCache, receiver: &Receiver<Message>, do
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         };
-        if let Some(Message::Job(job)) = message {
-            add(&mut waiting, job);
+        if let Some(message) = message {
+            match message {
+                Message::Job(job) => waiting.push(job),
+                Message::Promote(job) => {
+                    if let Some(known) = waiting.iter_mut().find(|w| w.track == job.track && w.access == job.access) {
+                        known.urgency = known.urgency.max(job.urgency);
+                        known.force |= job.force;
+                    }
+                }
+            }
             continue;
         }
         // The most urgent, the oldest of those.
@@ -313,24 +353,7 @@ fn fetch_loop(gate: &Gate, cache: &LyricsCache, receiver: &Receiver<Message>, do
             continue;
         };
         let job = waiting.remove(at);
-        if gate.instrumental(&job.track) {
-            done(LyricsDone { track: job.track, batch: job.batch, synced: None });
-            continue;
-        }
-        let now = unix_now();
-        if !job.force
-            && let Some(cached) = cache.read(&job.track)
-            && cached.stands(now)
-        {
-            done(LyricsDone { track: job.track, batch: job.batch, synced: Some(cached.found.synced()) });
-            continue;
-        }
-        let synced = match lrclib::fetch(gate, &job.query) {
-            // A failed write must not trigger an immediate lookup loop.
-            Ok(found) => cache.update(&job.track, &found, now, job.force).ok(),
-            Err(HttpError::Offline | HttpError::Transport(_)) => None,
-        };
-        done(LyricsDone { track: job.track, batch: job.batch, synced });
+        done(LyricsDone { track: job.track, access: job.access, synced: job.fetch(gate, cache) });
     }
 }
 
@@ -338,7 +361,10 @@ fn fetch_loop(gate: &Gate, cache: &LyricsCache, receiver: &Receiver<Message>, do
 #[derive(Debug)]
 struct Batch {
     album: String,
-    left: usize,
+    access: Access,
+    /// Identify repeats before the cache removes any newly completed tracks.
+    tracks: HashSet<TrackKey>,
+    pending: HashSet<TrackKey>,
     total: usize,
     found: usize,
 }
@@ -352,11 +378,10 @@ pub(crate) struct OnlineLyrics {
     /// Parsed answers and misses, invalidated on fetch or cache build.
     remembered: HashMap<TrackKey, Option<Arc<Cached>>>,
     /// Tracks asked for and not answered yet.
-    asked: HashMap<TrackKey, Urgency>,
+    asked: HashMap<(TrackKey, Access), Urgency>,
     /// Tracks whose request got no answer, and when.
     failed: HashMap<TrackKey, Instant>,
-    batches: HashMap<u64, Batch>,
-    next_batch: u64,
+    batches: Vec<Batch>,
 }
 
 impl OnlineLyrics {
@@ -380,8 +405,7 @@ impl OnlineLyrics {
             remembered: HashMap::new(),
             asked: HashMap::new(),
             failed: HashMap::new(),
-            batches: HashMap::new(),
-            next_batch: 0,
+            batches: Vec::new(),
         })
     }
 
@@ -401,106 +425,107 @@ impl OnlineLyrics {
     /// is being asked for, or its last request failed a moment ago. Nothing while the
     /// network is off.
     pub(crate) fn want(&mut self, track: TrackKey, query: impl FnOnce() -> Option<Query>, urgency: Urgency) {
+        let access = Access::current(&self.gate);
         if !self.gate.lyrics_allowed()
             || self.gate.instrumental(&track)
-            || self.asked.get(&track).is_some_and(|asked| *asked >= urgency)
+            || self.asked.get(&(track, access)).is_some_and(|asked| *asked >= urgency)
             || self.failed.get(&track).is_some_and(|at| at.elapsed() < RETRY_FAILED)
             || self.cached(&track).is_some_and(|cached| cached.stands(unix_now()))
         {
             return;
         }
         let Some(query) = query() else { return };
-        self.send(LyricsJob { track, query, urgency, force: false, batch: None });
+        self.send(LyricsJob { track, query, urgency, force: false, access });
     }
 
     /// Whether a track is being asked for.
     pub(crate) fn is_asking(&self, track: &TrackKey) -> bool {
-        self.asked.contains_key(track)
+        self.asked.contains_key(&(*track, Access::current(&self.gate)))
     }
 
     /// Asks for a track's lyrics whatever the cache holds: `lyrics-fetch`. Returns
     /// `false` while the network is off.
     pub(crate) fn refetch(&mut self, track: TrackKey, query: Query) -> bool {
+        let access = Access::current(&self.gate);
         if !self.gate.lyrics_allowed() {
             return false;
         }
         self.failed.remove(&track);
-        self.send(LyricsJob { track, query, urgency: Urgency::Now, force: true, batch: None });
+        self.send(LyricsJob { track, query, urgency: Urgency::Now, force: true, access });
         true
     }
 
     /// Asks for the lyrics of an album's tracks without local synced lyrics, whatever
     /// the cache says of those without synced lyrics: `lyrics-fetch album`. Returns how
     /// many tracks are asked for, or `None` while the network is off.
-    pub(crate) fn fetch_album(&mut self, album: String, tracks: Vec<(TrackKey, Query)>) -> Option<usize> {
+    pub(crate) fn fetch_album(&mut self, album: String, mut tracks: Vec<(TrackKey, Query)>) -> Option<usize> {
+        let access = Access::current(&self.gate);
         if !self.gate.lyrics_allowed() {
             return None;
         }
-        let tracks: Vec<(TrackKey, Query)> = tracks
-            .into_iter()
-            .filter(|(track, _)| !self.gate.instrumental(track))
-            .filter(|(track, _)| !self.cache.read(track).is_some_and(|c| c.found.synced() && c.checked_lyricsfile))
-            .collect();
+        let mut keys = HashSet::new();
+        tracks.retain(|(track, _)| !self.gate.instrumental(track) && keys.insert(*track));
+        if let Some(batch) = self.batches.iter().find(|b| b.access == access && b.album == album && b.tracks == keys) {
+            return Some(batch.total);
+        }
+        tracks.retain(|(track, _)| !self.cache.read(track).is_some_and(|c| c.found.synced() && c.checked_lyricsfile));
         let total = tracks.len();
         if total == 0 {
             return Some(0);
         }
-        let batch = self.next_batch;
-        self.next_batch += 1;
-        self.batches.insert(batch, Batch { album, left: total, total, found: 0 });
+        let pending = tracks.iter().map(|(track, _)| *track).collect();
+        self.batches.push(Batch { album, access, tracks: keys, pending, total, found: 0 });
         for (track, query) in tracks {
             self.failed.remove(&track);
-            self.send(LyricsJob { track, query, urgency: Urgency::Later, force: true, batch: Some(batch) });
+            self.send(LyricsJob { track, query, urgency: Urgency::Later, force: true, access });
         }
         Some(total)
     }
 
     fn send(&mut self, job: LyricsJob) {
-        let urgency = self.asked.get(&job.track).copied().map_or(job.urgency, |asked| asked.max(job.urgency));
-        self.asked.insert(job.track, urgency);
+        let key = (job.track, job.access);
+        let message = if let Some(asked) = self.asked.get_mut(&key) {
+            *asked = (*asked).max(job.urgency);
+            Message::Promote(job)
+        } else {
+            self.asked.insert(key, job.urgency);
+            Message::Job(job)
+        };
         // The thread ends only with the player.
-        let _ = self.fetcher.sender.send(Message::Job(job));
+        let _ = self.fetcher.sender.send(message);
     }
 
     /// Takes up an answer of the thread. Returns what to tell the listener when it ends an
     /// album fetch.
     pub(crate) fn done(&mut self, done: &LyricsDone) -> Option<String> {
-        self.asked.remove(&done.track);
+        self.asked.remove(&(done.track, done.access));
         self.remembered.remove(&done.track);
-        match done.synced {
-            Some(_) => {
+        if done.access == Access::current(&self.gate) {
+            if done.synced.is_some() {
                 self.failed.remove(&done.track);
-            }
-            None => {
+            } else {
                 self.failed.insert(done.track, Instant::now());
             }
         }
-        let batch_id = done.batch?;
-        let batch = self.batches.get_mut(&batch_id)?;
-        batch.left = batch.left.saturating_sub(1);
-        batch.found += usize::from(done.synced == Some(true));
-        if batch.left > 0 {
-            return None;
-        }
-        let batch = self.batches.remove(&batch_id)?;
-        Some(match batch.found {
-            0 => honeyamp_i18n::format("player-lyrics-none", &[("title", batch.album.into())]),
-            found => honeyamp_i18n::format(
-                "player-lyrics-found",
-                &[
-                    ("title", batch.album.into()),
-                    ("found", crate::task::count(found as u64).into()),
-                    ("count", batch.total.into()),
-                    ("text", crate::task::count(batch.total as u64).into()),
-                ],
-            ),
-        })
+        // One answer can finish several albums that share the same recording.
+        let mut notices = Vec::new();
+        self.batches.retain_mut(|batch| {
+            if batch.access == done.access && batch.pending.remove(&done.track) {
+                batch.found += usize::from(done.synced == Some(true));
+                if batch.pending.is_empty() {
+                    notices.push(batch.message());
+                    return false;
+                }
+            }
+            true
+        });
+        (!notices.is_empty()).then(|| notices.join(" · "))
     }
 
-    /// Forgets the tracks being asked for and those that failed, after the network was
-    /// switched on again: they are asked for anew.
+    /// Old replies still count toward their album totals, but no longer block a retry.
     pub(crate) fn network_changed(&mut self) {
-        self.asked.clear();
+        let access = Access::current(&self.gate);
+        self.asked.retain(|(_, started), _| *started == access);
         self.failed.clear();
     }
 
@@ -515,11 +540,28 @@ impl OnlineLyrics {
     }
 }
 
+impl Batch {
+    fn message(&self) -> String {
+        match self.found {
+            0 => honeyamp_i18n::format("player-lyrics-none", &[("title", self.album.clone().into())]),
+            found => honeyamp_i18n::format(
+                "player-lyrics-found",
+                &[
+                    ("title", self.album.clone().into()),
+                    ("found", crate::task::count(found as u64).into()),
+                    ("count", self.total.into()),
+                    ("text", crate::task::count(self.total as u64).into()),
+                ],
+            ),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::net::NetworkSwitch;
     use crate::net::fixture::Fixtures;
+    use crate::net::{Http, HttpError, HttpResponse, NetworkSwitch};
 
     fn key(n: u8) -> TrackKey {
         format!("h:{:032x}", n).parse().expect("key")
@@ -630,7 +672,7 @@ mod tests {
         let mut done: Vec<LyricsDone> =
             (0..2).map(|_| answers.recv_timeout(Duration::from_secs(5)).expect("answer")).collect();
         done.sort_by_key(|d| d.track);
-        assert_eq!(done[0], LyricsDone { track: key(1), batch: None, synced: Some(true) });
+        assert_eq!(done[0], LyricsDone { track: key(1), access: Access::current(&online.gate), synced: Some(true) });
         assert_eq!(done[1].synced, Some(false));
         for d in &done {
             online.done(d);
@@ -673,6 +715,135 @@ mod tests {
             said = said.or(online.done(&done));
         }
         assert_eq!(said.as_deref(), Some("Lyrics from LRCLIB for 1 of 3 tracks of Quiet Water"));
+    }
+
+    /// Hold each response until the test has submitted any overlapping commands.
+    struct PausedHttp(Sender<(String, Sender<()>)>);
+
+    impl Http for PausedHttp {
+        fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
+            let (release, wait) = mpsc::channel();
+            self.0.send((url.into(), release)).map_err(|_| HttpError::Offline)?;
+            wait.recv_timeout(Duration::from_secs(5)).map_err(|_| HttpError::Offline)?;
+            Ok(HttpResponse { status: 200, body: br#"{"syncedLyrics":"[00:01] Text"}"#.to_vec() })
+        }
+    }
+
+    struct AlbumFetch {
+        online: OnlineLyrics,
+        requests: Receiver<(String, Sender<()>)>,
+        answers: Receiver<LyricsDone>,
+        _dir: tempfile::TempDir,
+    }
+
+    impl AlbumFetch {
+        fn start() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let (http, requests) = mpsc::channel();
+            let gate = Gate::unspaced(Arc::new(PausedHttp(http)), NetworkSwitch::new(true));
+            let (sender, answers) = mpsc::channel();
+            let online = OnlineLyrics::start(gate, dir.path(), move |done| {
+                let _ = sender.send(done);
+            })
+            .unwrap();
+            Self { online, requests, answers, _dir: dir }
+        }
+
+        fn request(&self, title: &str) -> Sender<()> {
+            let (url, release) = self.requests.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert!(url.contains(&format!("track_name={title}&")), "{url}");
+            release
+        }
+
+        fn done(&mut self, synced: Option<bool>) -> Option<String> {
+            let answer = self.answers.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(answer.synced, synced);
+            self.online.done(&answer)
+        }
+    }
+
+    #[test]
+    fn repeating_an_active_album_keeps_its_total_and_shares_in_flight_and_queued_tracks() {
+        let mut fetch = AlbumFetch::start();
+        let tracks = vec![(key(1), query("A")), (key(2), query("B")), (key(3), query("C")), (key(4), query("D"))];
+        assert_eq!(fetch.online.fetch_album("First".into(), tracks.clone()), Some(4));
+        fetch.request("A").send(()).unwrap();
+        assert_eq!(fetch.done(Some(true)), None);
+        let second = fetch.request("B");
+        assert_eq!(fetch.online.fetch_album("First".into(), tracks), Some(4));
+        assert_eq!(fetch.online.batches.len(), 1);
+        let other = vec![(key(2), query("B")), (key(3), query("C")), (key(5), query("E")), (key(5), query("E"))];
+        assert_eq!(fetch.online.fetch_album("Second".into(), other), Some(3));
+        fetch.online.want(key(4), || Some(query("D")), Urgency::Now);
+        second.send(()).unwrap();
+        assert_eq!(fetch.done(Some(true)), None);
+        fetch.request("D").send(()).unwrap();
+        assert_eq!(fetch.done(Some(true)), None);
+        fetch.request("C").send(()).unwrap();
+        assert_eq!(fetch.done(Some(true)).as_deref(), Some("Lyrics from LRCLIB for 4 of 4 tracks of First"));
+        fetch.request("E").send(()).unwrap();
+        assert_eq!(fetch.done(Some(true)).as_deref(), Some("Lyrics from LRCLIB for 3 of 3 tracks of Second"));
+        assert!(fetch.online.batches.is_empty());
+        assert!(fetch.online.asked.is_empty());
+    }
+
+    #[test]
+    fn one_playback_request_can_finish_two_albums() {
+        let mut fetch = AlbumFetch::start();
+        fetch.online.want(key(1), || Some(query("A")), Urgency::Now);
+        let first = fetch.request("A");
+        for album in ["First", "Second"] {
+            assert_eq!(fetch.online.fetch_album(album.into(), vec![(key(1), query("A"))]), Some(1));
+        }
+        first.send(()).unwrap();
+        let notice = fetch.done(Some(true)).unwrap();
+        assert!(notice.contains("1 of 1 track of First"));
+        assert!(notice.contains("1 of 1 track of Second"));
+        assert!(fetch.online.batches.is_empty());
+        assert!(fetch.online.asked.is_empty());
+        assert!(fetch.online.refetch(key(2), query("B")));
+        fetch.request("B").send(()).unwrap();
+        assert_eq!(fetch.done(Some(true)), None);
+    }
+
+    #[test]
+    fn reconnecting_does_not_revive_cancelled_album_jobs_or_lose_the_retry() {
+        for revoke_grant in [false, true] {
+            let mut fetch = AlbumFetch::start();
+            let tracks = vec![(key(1), query("A")), (key(2), query("B")), (key(3), query("C"))];
+            let album = |online: &mut OnlineLyrics| online.fetch_album("First".into(), tracks.clone());
+            assert_eq!(album(&mut fetch.online), Some(3));
+            fetch.request("A").send(()).unwrap();
+            assert_eq!(fetch.done(Some(true)), None);
+            let second = fetch.request("B");
+            let set_access = |online: &mut OnlineLyrics, on| {
+                if revoke_grant {
+                    online.gate.permissions.set(on, true);
+                } else {
+                    online.gate.switch.set(on);
+                }
+                online.network_changed();
+            };
+            set_access(&mut fetch.online, false);
+            assert_eq!(album(&mut fetch.online), None);
+            set_access(&mut fetch.online, true);
+            assert_eq!(album(&mut fetch.online), Some(2));
+            second.send(()).unwrap();
+            assert_eq!(fetch.done(None), None);
+            assert_eq!(fetch.done(None).as_deref(), Some("Lyrics from LRCLIB for 1 of 3 tracks of First"));
+            for track in [key(2), key(3)] {
+                assert!(fetch.online.is_asking(&track));
+                assert!(fetch.online.cached(&track).is_none());
+                assert!(!fetch.online.failed.contains_key(&track));
+            }
+            fetch.request("B").send(()).unwrap();
+            assert_eq!(fetch.done(Some(true)), None);
+            fetch.request("C").send(()).unwrap();
+            assert_eq!(fetch.done(Some(true)).as_deref(), Some("Lyrics from LRCLIB for 2 of 2 tracks of First"));
+            assert_eq!(album(&mut fetch.online), Some(0));
+            assert!(fetch.online.batches.is_empty());
+            assert!(fetch.online.asked.is_empty());
+        }
     }
 
     #[test]

@@ -369,8 +369,8 @@ Synced lyrics appear like those of a `.lrc` file, offset and the output delay in
 LRCLIB" in the corner of the left panel's lyrics. A track whose answer is still on its way waits a few seconds
 before it says it has no lyrics.
 
-- LRCLIB supplies two synced formats. In word mode, a Lyricsfile with line or word timings takes priority over synced local lyrics.
-  An ordinary LRC from LRCLIB only wins if the local lyrics have no timings or are missing.
+- LRCLIB supplies two synced formats. In [word mode](#lyrics) (`:lyrics-sync words`), a Lyricsfile with line or word timings takes priority over synced local lyrics.
+  An LRC file with line timings from LRCLIB only wins if the local lyrics have no timings or are missing.
   Untimed lyrics and instrumental labels never replace synced lyrics on disk or in the cache.
 - A Lyricsfile can time individual words or syllables. In word mode, the side panel and full-screen view highlight them as they are sung, even when
   voices overlap. The active word rises slightly and settles back. If the last word falls far into the outro,
@@ -388,9 +388,12 @@ before it says it has no lyrics.
   version, honeyamp automatically checks once for a Lyricsfile when lookups are allowed. It keeps synced lyrics
   and retries "nothing found" and plain-only answers after a week, instrumental tracks
   after three months, and a request that got no answer (no connection) after a quarter of an hour.
-- LRCLIB is asked at most once a second.
+- Playback and `:lyrics-fetch` send at most one LRCLIB request a second. A [cache build](commands.md#building-the-caches) sends at most one every two seconds.
 - To retry now, type `:lyrics-fetch` in the main window and press Enter. In automatic mode this skips the wait
   after a failed request or an empty result. If you [marked the track as instrumental](#lyrics),
   press `,i` again first.
-- `:lyrics-fetch album` checks tracks on the selected album without local synced lyrics and reports how many it found.
+- Select an album in the library or a track inside it and run `:lyrics-fetch album`.
+  It retries missing and plain text results immediately. It skips tracks with synced lyrics
+  in your music files and reports how many of the tracks it checked have synced lyrics.
+  Running it again during the search keeps the original count.
 - The search popup and filter use local lyrics only.

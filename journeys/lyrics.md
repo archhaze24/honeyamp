@@ -856,13 +856,13 @@ Motion without a recording · Track change
 
 `:lyrics-fetch album`
 
-**Start** Open album.
+**Start** An album or one of its tracks is selected in the library.
 
-**Event** The user enters :lyrics-fetch album in an open album.
+**Event** Run :lyrics-fetch album.
 
-**Response** The player skips tracks with local timestamps and reports how many lyrics it found.
+**Response** The player skips local synced lyrics. The count covers only the tracks it checks and reports how many have synced lyrics.
 
-**Check** The player skips tracks with local timing. Filtering and lyrics search use local text only.
+**Check** Run it again before it finishes. Does it keep the original total and report completion once? Filtering and search still use local lyrics only.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1276) · [lyrics-fetch](commands.md#lyrics-fetch)
 
@@ -971,7 +971,7 @@ Motion without a recording · Track change
 
 **Response** Timed lyrics stay available. Otherwise plain text appears or Instrumental fades in. The LRCLIB label fades out.
 
-**Check** Neither normal nor forced fetches may replace a timed cache entry with untimed data. When both arrive together, timed LRC wins over untimed Lyricsfile.
+**Check** After a cache build, untimed text should appear offline without a restart. Neither the build nor a manual lookup may replace synced lyrics. Timed LRC wins over an untimed Lyricsfile.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L467) · [instrumental](commands.md#instrumental) · [Route 07](routes.md#route-07)
 
@@ -990,7 +990,7 @@ Motion without a recording · Track change
 
 **Response** Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.
 
-**Check** Restart and press ,i again. The previous source returns. Files stay unchanged.
+**Check** Mark the track during a lookup. Does the player ignore the late answer? Restart and press ,i again. The previous source returns. Files stay unchanged.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3144) · [force-instrumental](commands.md#force-instrumental) · [Route 07](routes.md#route-07)
 

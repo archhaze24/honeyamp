@@ -270,11 +270,11 @@ Library scans, tags, archives, caches and listening history.
 
 **Event** The user runs `:build-caches pictures` or `:build-caches lyrics`.
 
-**Response** Both require network access and permission. Photos require image downloads. Only Lyricsfile results enter the lyrics cache.
+**Response** Photos need image downloads. Both lookups need network access and permission for the plugin. The lyrics build saves Lyricsfiles, including those without timestamps.
 
-**Check** Can the player access LRCLIB? Does it skip existing Lyricsfile entries? Untimed results must preserve synced lyrics. Caching leaves local `.lrc` files intact.
+**Check** After the build, switch off the network and play a track again. Does its new text appear without a restart? Synced lyrics and local files must stay intact.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [build-caches](commands.md#build-caches)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L127) · [build-caches](commands.md#build-caches)
 
 ### D17
 

@@ -221,10 +221,10 @@
       "box": [-2560, 2160, 452, 358],
       "color": "4",
       "title": "Fetch album lyrics",
-      "trigger": "The user enters :lyrics-fetch album in an open album.",
-      "state": "Open album.",
-      "response": "The player skips tracks with local timestamps and reports how many lyrics it found.",
-      "check": "The player skips tracks with local timing. Filtering and lyrics search use local text only.",
+      "trigger": "Run :lyrics-fetch album.",
+      "state": "An album or one of its tracks is selected in the library.",
+      "response": "The player skips local synced lyrics. The count covers only the tracks it checks and reports how many have synced lyrics.",
+      "check": "Run it again before it finishes. Does it keep the original total and report completion once? Filtering and search still use local lyrics only.",
       "keys": ":lyrics-fetch album",
       "commands": [
         "lyrics-fetch"
@@ -1085,7 +1085,7 @@
         "instrumental"
       ],
       "motion": "Strings appear by default with Instrumental and No lyrics. Switch to Pulse and back during playback in either view. With none, only the label remains and neither animation requests frames. Toggle to restore Pulse. Play a drum hit over a sustained chord. A beat widens and speeds up the waves. Half-height spectrum bars should leave room for a louder passage. Even with full bars the waves take over a second per cycle. Hold a loud chord for six seconds. Brief dips should ease the motion without slowing it to the pace of a quiet passage. Opening on a loud chord should not cause a sudden jump. Check persistence after restart, pause and reduced motion.",
-      "check": "Neither normal nor forced fetches may replace a timed cache entry with untimed data. When both arrive together, timed LRC wins over untimed Lyricsfile.",
+      "check": "After a cache build, untimed text should appear offline without a restart. Neither the build nor a manual lookup may replace synced lyrics. Timed LRC wins over an untimed Lyricsfile.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics-from-lrclib",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/lyrics.rs#L467",
       "clips": [
@@ -1101,7 +1101,7 @@
       "state": "A song plays locally or on a device that reports its track ID.",
       "trigger": "Press ,i or run :force-instrumental.",
       "response": "Instrumental replaces the lyrics. LRCLIB skips this track even during cache builds and album lookups.",
-      "check": "Restart and press ,i again. The previous source returns. Files stay unchanged.",
+      "check": "Mark the track during a lookup. Does the player ignore the late answer? Restart and press ,i again. The previous source returns. Files stay unchanged.",
       "keys": ",i · :force-instrumental",
       "commands": ["force-instrumental"],
       "motion": "The lyrics give way to the selected instrumental animation. Check Strings, Pulse and reduced motion.",

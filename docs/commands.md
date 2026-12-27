@@ -204,8 +204,10 @@ It does not download streaming albums. For reliable offline playback, use local 
 With the [network](configuration.md#network) on, the same build also looks up the missing
 [artist pictures](browsing.md#artist-pictures) and [Lyricsfiles from LRCLIB](playback.md#lyrics-from-lrclib).
 The build looks for a Lyricsfile even if you have a local `.lrc` file, since a Lyricsfile can include word timings.
-It leaves your files alone and skips tracks with a synced Lyricsfile in the cache. If LRCLIB returns only LRC or
-plain text, the build skips that result. The player can still fetch it during playback.
+The build leaves your files alone and skips tracks with a synced Lyricsfile in the cache.
+A Lyricsfile without timestamps can supply plain text immediately, even offline after the build.
+It never replaces synced lyrics. If LRCLIB sends only LRC or plain text outside a Lyricsfile,
+the player skips that result during the build but can still fetch it during playback.
 For lyrics, enable LRCLIB under **Built in** in Settings → Plugins → Installed. The build sends LRCLIB at most one request every two seconds,
 so lyrics for a large library can take hours. With [`artist-pictures off`](browsing.md#artist-pictures) the build
 leaves the pictures out of the estimate and the cache build.

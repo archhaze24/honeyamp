@@ -241,7 +241,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Cache photos or lyrics\n\n`:build-caches pictures / lyrics`\n\nThe user runs `:build-caches pictures` or `:build-caches lyrics`.\n\n**Response** Both require network access and permission. Photos require image downloads. Only Lyricsfile results enter the lyrics cache.\n\n[[files#D16|D16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches)"
+      "text": "### Cache photos or lyrics\n\n`:build-caches pictures / lyrics`\n\nThe user runs `:build-caches pictures` or `:build-caches lyrics`.\n\n**Response** Photos need image downloads. Both lookups need network access and permission for the plugin. The lyrics build saves Lyricsfiles, including those without timestamps.\n\n[[files#D16|D16]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/cache_build/network.rs#L127)"
     },
     {
       "id": "D17",
