@@ -64,11 +64,43 @@ pub(crate) fn shortcut(source: &api::SourceId, item: &Item, save: bool, window: 
     })
 }
 
-pub(crate) fn playlist(list: &Playlist, cx: &App) -> Vec<MenuItem> {
-    let tracks = list.entries.iter().map(|e| &e.track);
-    let Ok(source) = playlist_source(tracks, api::selected_source(cx)) else { return vec![] };
+fn saved(list: &Playlist) -> Batch {
     Batch { title: list.summary.name.clone(), playlist: true, selection: Selection::Playlist(Arc::new(list.clone())) }
-        .actions(source, cx)
+}
+
+fn export_source(list: &Playlist, cx: &App) -> io::Result<Option<api::SourceId>> {
+    let source = playlist_source(list.entries.iter().map(|e| &e.track), api::selected_source(cx))?;
+    if source.as_ref().is_some_and(|s| remote::Export::new(s, cx).is_none()) {
+        return Err(failed());
+    }
+    Ok(source)
+}
+
+pub(crate) fn playlist_downloadable(list: &Playlist, cx: &App) -> bool {
+    matches!(export_source(list, cx), Ok(Some(_)))
+}
+
+pub(crate) fn playlist(list: &Playlist, cx: &App) -> Vec<MenuItem> {
+    let Ok(source) = export_source(list, cx) else { return vec![] };
+    saved(list).actions(source, cx)
+}
+
+// Return false only when the user needs the menu to choose a destination.
+pub(crate) fn playlist_shortcut(list: &Playlist, save: bool, w: &Window, cx: &mut App) -> bool {
+    if list.entries.is_empty() {
+        return true;
+    }
+    match export_source(list, cx) {
+        Ok(Some(source)) => {
+            return remote::run_shortcut(&source, save, w, cx, |export, root, w, cx| {
+                saved(list).start(Some(export), root, w, cx)
+            });
+        }
+        Ok(None) if !save => saved(list).start(None, None, w, cx),
+        Ok(None) => {}
+        Err(_) => notice(w.window_handle(), ToastText::Error(tr("plugins-stream-unavailable").into()), cx),
+    }
+    true
 }
 
 // A bare provider reference resolves against the selected package. A saved stream pins its own digest.
@@ -106,6 +138,10 @@ fn playlists_disabled(w: &Window, cx: &mut App) {
     notice(w.window_handle(), ToastText::Error(label.into()), cx);
 }
 
+pub(super) fn summary(label: &str, skipped: usize) -> String {
+    if skipped == 0 { label.to_owned() } else { format!("{label} · {} {skipped}", tr("collection-skipped")) }
+}
+
 impl Batch {
     fn actions(self, source: Option<api::SourceId>, cx: &App) -> Vec<MenuItem> {
         let copy = if self.playlist { "playlist-zip" } else { "app-album-zip" };
@@ -120,8 +156,26 @@ impl Batch {
             }
             items
         } else {
-            vec![MenuItem::new(tr(copy), None, move |w, cx| self.clone().start(None, None, w, cx))]
+            let hint = crate::main_window::mouse::shortcut_hint(
+                cx,
+                honeyamp_core::keymap::Context::Global,
+                &Command::CopyFile,
+            );
+            vec![MenuItem::new(tr(copy), hint, move |w, cx| self.clone().start(None, None, w, cx))]
         }
+    }
+
+    fn copy_item(&self, export: Option<remote::Export>) -> Option<CopyItem> {
+        Some(match &self.selection {
+            Selection::Catalog(id) => CopyItem::Service {
+                export: export?,
+                kind: if self.playlist { Kind::Playlist } else { Kind::Album },
+                id: id.clone(),
+            },
+            Selection::Playlist(list) => {
+                CopyItem::Playlist { export, id: list.summary.id, revision: list.summary.revision }
+            }
+        })
     }
 
     fn start(self, export: Option<remote::Export>, root: Option<PathBuf>, w: &Window, cx: &mut App) {
@@ -130,25 +184,32 @@ impl Batch {
         if saving_playlist && !app::state(cx).config.library.playlists {
             return playlists_disabled(w, cx);
         }
-        let cancel = Arc::new(AtomicBool::new(false));
-        cx.global_mut::<FileShare>().item = None;
-        let id = replace(owner, Feedback::Working { label: tr("collection-preparing"), cancelled: cancel.clone() }, cx);
-        #[cfg(not(target_os = "linux"))]
-        let generation = clipboard::generation();
         let online = setup::plugin_network(cx);
         let require_selected = matches!(self.selection, Selection::Playlist(_));
+        if export.as_ref().is_some_and(|export| {
+            !online.allowed()
+                || export.folder(cx).is_none()
+                || (require_selected && api::selected_source(cx).as_ref() != Some(&export.source))
+        }) {
+            return notice(owner, ToastText::Error(tr("collection-failed").into()), cx);
+        }
+        if root.is_some() {
+            cx.global_mut::<FileShare>().item = None;
+        } else if let Some(item) = self.copy_item(export.clone())
+            && reuse_copy(item, w, cx)
+        {
+            return;
+        }
+        let (id, cancel) = begin_copy(owner, tr("collection-preparing"), cx);
+        #[cfg(not(target_os = "linux"))]
+        let generation = clipboard::generation();
         let mut job =
             Job { id, cancel, root, export, require_selected, saving_playlist, online, changed: false, skipped: 0 };
         cx.spawn(async move |cx| {
-            let result = job.run(self, cx).await;
+            let mut runner = cx.clone();
+            let result = await_copy(id, job.run(self, &mut runner), cx).await;
             cx.update(|cx| {
-                let summary = |label: &str| {
-                    if job.skipped == 0 {
-                        label.to_owned()
-                    } else {
-                        format!("{label} · {} {}", tr("collection-skipped"), job.skipped)
-                    }
-                };
+                let summary = |label: &str| summary(label, job.skipped);
                 if job.changed {
                     rescan(cx);
                 }
@@ -170,12 +231,9 @@ impl Batch {
                                 .update(cx, |_, window, _| file.publish(window, generation))
                                 .is_ok_and(|r| r.is_ok())
                         {
-                            return notice(recipient, ToastText::Note(summary(&file.copied()).into()), cx);
+                            return notice(recipient, ToastText::Note(file.copied()), cx);
                         }
                         replace(recipient, Feedback::Ready { file, failed: false }, cx);
-                        if let Some(Message::Ready { label, .. }) = &mut cx.global_mut::<FileShare>().message {
-                            *label = summary(label).into();
-                        }
                     }
                     Err(error) => {
                         let label = remote::failure_label(&error, job.root.as_deref(), "collection-failed", cx);
@@ -300,8 +358,8 @@ impl Job {
         for (index, row) in rows.into_iter().enumerate() {
             cx.update(|cx| {
                 self.check(cx)?;
-                cx.global_mut::<FileShare>().message =
-                    Some(Message::Working(format!("{}  {} / {total}", tr("collection-preparing"), index + 1).into()));
+                let progress = format!("{}  {} / {total}", tr("collection-preparing"), index + 1);
+                cx.global_mut::<FileShare>().update_progress(self.id, progress.into());
                 Ok::<_, io::Error>(())
             })?;
             if self.root.is_some()
@@ -398,9 +456,14 @@ impl Job {
         cx.update(|cx| self.check(cx))?;
         match output {
             Output::Zip { archive, path, dir } => {
+                let skipped = self.skipped;
                 cx.background_spawn(async move {
                     archive.finish(batch.playlist)?;
-                    let kind = if batch.playlist { SharedFile::PlaylistZip } else { SharedFile::AlbumZip };
+                    let kind = if batch.playlist {
+                        SharedFile::PlaylistZip { skipped }
+                    } else {
+                        SharedFile::AlbumZip { skipped }
+                    };
                     FileToShare::temporary(path, kind, dir).map(Some)
                 })
                 .await
@@ -622,6 +685,35 @@ mod tests {
             assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         }
         assert_eq!(fs::read(target).unwrap(), original);
+    }
+
+    #[test]
+    fn prepared_copies_belong_to_one_item_revision_and_account() {
+        use honeyamp_core::store::PlaylistSummary;
+        let export = remote::Export { source: ("music".into(), [1; 32]), session: 11 };
+        let other = remote::Export { session: 12, ..export.clone() };
+        let changed = remote::Export { source: ("music".into(), [2; 32]), ..export.clone() };
+        let mut batch = Batch { title: "Record".into(), playlist: false, selection: Selection::Catalog("one".into()) };
+        let album = batch.copy_item(Some(export.clone()));
+        assert!(album.is_some() && album == batch.copy_item(Some(export.clone())));
+        assert!(album != batch.copy_item(Some(other.clone())));
+        assert!(album != batch.copy_item(Some(changed)));
+        let track = CopyItem::Service { export: export.clone(), kind: Kind::Track, id: "one".into() };
+        assert!(album.as_ref() != Some(&track));
+        batch.playlist = true;
+        assert!(album != batch.copy_item(Some(export.clone())));
+        let mut list = Playlist {
+            summary: PlaylistSummary { id: 8, revision: 1, name: "Mix".into(), entry_count: 0 },
+            entries: vec![],
+        };
+        let local = saved(&list).copy_item(None);
+        assert!(local.is_some() && local == saved(&list).copy_item(None));
+        let mixed = saved(&list).copy_item(Some(export.clone()));
+        assert!(mixed != local);
+        assert!(mixed != saved(&list).copy_item(Some(other)));
+        list.summary.revision += 1;
+        assert!(mixed != saved(&list).copy_item(Some(export)));
+        assert!(local != saved(&list).copy_item(None));
     }
 
     #[test]

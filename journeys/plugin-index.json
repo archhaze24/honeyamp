@@ -426,7 +426,10 @@
     },
     {
       "id": "Y54",
-      "title": "Copy a track"
+      "title": "Copy a track",
+      "clips": [
+        "svc-copy-track.gif"
+      ]
     },
     {
       "id": "Y55",
@@ -471,7 +474,10 @@
     },
     {
       "id": "Y56",
-      "title": "Copy an album or playlist"
+      "title": "Copy an album or playlist",
+      "clips": [
+        "svc-copy-playlist.gif"
+      ]
     },
     {
       "id": "Y57",

@@ -905,6 +905,12 @@
     "sha256": "4a5630bada208e10c19fde241e8c982d7bf3a73d91b6e4b221c394415213c254",
     "size": [570, 570]
   },
+  "playlist-copy-zip.gif": {
+    "caption": "Ctrl+Shift+C on a playlist cover prepares a ZIP. When Copy ZIP appears, the same shortcut copies it.",
+    "revision": "0fe20bfffe33efbb8858078744f95becf6f8495d",
+    "sha256": "8c2753a754bfa370e1025112c90d240428465e39279c06f04b22385de9c39088",
+    "size": [536, 598]
+  },
   "queue-append.gif": {
     "caption": "Tracks join the queue at the end and after the current song",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -1622,6 +1628,18 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "a4fecf423b5cf5f7da4e2329507d6cf0c446be53f2d037a410ae8d3b9dece5c9",
     "size": [792, 362]
+  },
+  "svc-copy-playlist.gif": {
+    "caption": "The playlist ZIP is ready. The confirmation still counts one skipped track.",
+    "revision": "0fe20bfffe33efbb8858078744f95becf6f8495d",
+    "sha256": "db8ddec5c2c555c7ef22227174e6436962e837de8e6753d6e6fc17886b3a83a6",
+    "size": [676, 112]
+  },
+  "svc-copy-track.gif": {
+    "caption": "Once Copy file appears, repeating the shortcut copies the prepared MP3.",
+    "revision": "0fe20bfffe33efbb8858078744f95becf6f8495d",
+    "sha256": "970ce3385bd9d993928150fd755ecfe2eb740b2bf12f006881ea584529d9e0d4",
+    "size": [676, 112]
   },
   "svc-data-saver.gif": {
     "caption": "The command palette turns on data saver",

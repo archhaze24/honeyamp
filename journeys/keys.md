@@ -122,6 +122,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `M`   [L42 · Choose a custom cover](playlists.md#l42)
 - `r or F2 → Enter`   [L44 · Rename a playlist](playlists.md#l44)
 - `Shift+D · Tab or → · Enter`   [L45 · Delete a playlist](playlists.md#l45)
+- `⌘/Ctrl+Shift+C, ⌘/Ctrl+Shift+D`   [L46 · Copy a playlist as ZIP](playlists.md#l46)
 
 ## Queue
 

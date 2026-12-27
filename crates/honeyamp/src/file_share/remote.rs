@@ -10,7 +10,7 @@ use honeyamp_core::{
 use honeyamp_ui::context_menu::MenuItem;
 
 /// Keep a menu action and every song it downloads on the original sign-in.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Export {
     pub source: api::SourceId,
     pub session: u64,
@@ -106,10 +106,20 @@ fn start(export: Export, track: String, root: Option<PathBuf>, window: &Window, 
     if !online.allowed() || root.as_ref().is_some_and(|path| !app::state(cx).config.library.roots.contains(path)) {
         return notice(owner, ToastText::Error(tr("source-export-failed").into()), cx);
     }
+    if root.is_some() {
+        cx.global_mut::<FileShare>().item = None;
+    } else {
+        let item = CopyItem::Service {
+            export: export.clone(),
+            kind: honeyamp_plugins::source::Kind::Track,
+            id: track.clone(),
+        };
+        if reuse_copy(item, window, cx) {
+            return;
+        }
+    }
     let cache = player::with(cx, |p, _| p.media_cache());
-    let cancelled = Arc::new(AtomicBool::new(false));
-    cx.global_mut::<FileShare>().item = None;
-    let id = replace(owner, Feedback::Working { label: tr("card-preparing"), cancelled: cancelled.clone() }, cx);
+    let (id, cancelled) = begin_copy(owner, tr("card-preparing"), cx);
     #[cfg(not(target_os = "linux"))]
     let generation = clipboard::generation();
     let source = export.source.clone();
@@ -149,7 +159,7 @@ fn start(export: Export, track: String, root: Option<PathBuf>, window: &Window, 
         }
     });
     cx.spawn(async move |cx| {
-        let result = job.await;
+        let result = await_copy(id, job, cx).await;
         cx.update(|cx| {
             if matches!(result, Ok(None)) {
                 // The user-facing rescan command is disabled while browsing a service.

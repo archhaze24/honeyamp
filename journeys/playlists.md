@@ -479,7 +479,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** An empty playlist has no selectable tracks.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L124) · [move](commands.md#move)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L142) · [move](commands.md#move)
 
 - GIF · [Enter opens Winter. Pressing j moves the outline to the first track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-open.gif)
 
@@ -551,7 +551,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Back restores the row and scroll position. A missing genre leaves no outline on the previous genre.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L31) · [back](commands.md#back) · [goto-cursor](commands.md#goto-cursor) · [Library](library.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L49) · [back](commands.md#back) · [goto-cursor](commands.md#goto-cursor) · [Library](library.md)
 
 - GIF · [Opening the second track's album and going back restores the playlist and cursor](https://raw.githubusercontent.com/archhaze24/honeyamp-media/f18e37f95c958f445263f429469d39bf191566ed/clips/focus-playlist-context.gif)
 
@@ -604,7 +604,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Play in the header always plays the whole list. A track missing from the preferred album plays from another library folder. Later edits leave the queued copy intact.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L124) · [play-album](commands.md#play-album) · [play-selection](commands.md#play-selection) · [Playback and audio](playback.md) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L142) · [play-album](commands.md#play-album) · [play-selection](commands.md#play-selection) · [Playback and audio](playback.md) · [Route 05](routes.md#route-05)
 
 ### L36
 
@@ -692,7 +692,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** Without marks, press once to reveal a hidden row and again to remove it. Marks survive a rename.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L64) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/navigation.rs#L82) · [Route 05](routes.md#route-05)
 
 - GIF · [Undo restores the first copy without overlapping the headers](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-undo.gif)
 - GIF · [A track slides back into the middle of the playlist after removal](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-middle.gif)
@@ -796,12 +796,16 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Copy a playlist as ZIP**
 
-**Start** A nonempty playlist. Remote tracks require one selected source that allows export.
+`⌘/Ctrl+Shift+C, ⌘/Ctrl+Shift+D`
 
-**Event** Open the cover menu with M or right-click and choose Copy playlist as ZIP.
+**Start** A nonempty playlist. All service tracks must come from the selected source, which must allow export.
 
-**Response** The ZIP contains numbered audio files and Playlist.m3u8 in playlist order.
+**Event** On the cover, press ⌘/Ctrl+Shift+C or choose Copy playlist as ZIP in the menu.
 
-**Check** Repeats keep their order. Esc cancels. A saved stream from another package blocks export.
+**Response** Click Copy ZIP if prompted, or repeat the shortcut. Numbered audio files and Playlist.m3u8 preserve the order and repeats.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L67)
+**Check** Esc cancels. After a plugin update, you may need to replace old service entries. For service tracks, ⌘/Ctrl+Shift+D saves to the library. Choose a folder if prompted.
+
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/collection.rs#L89) · [copy-file](commands.md#copy-file) · [download](commands.md#download)
+
+- GIF · [Ctrl+Shift+C on a playlist cover prepares a ZIP. When Copy ZIP appears, the same shortcut copies it.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0fe20bfffe33efbb8858078744f95becf6f8495d/clips/playlist-copy-zip.gif)

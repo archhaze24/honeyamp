@@ -148,7 +148,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** Esc cancels preparation. If the local copy fails, look for a warning that honeyamp used the original. A failed download leaves no partial file on the clipboard.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L421) · [copy-file](commands.md#copy-file)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L460) · [copy-file](commands.md#copy-file)
 
 - GIF · [The pasted FLAC copy includes the missing cover and lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-track.gif)
 
@@ -166,7 +166,7 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** Paste it and compare with the source. If the original lacked artwork or lyrics, they are still missing.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L311) · [copy-original](commands.md#copy-original)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L353) · [copy-original](commands.md#copy-original)
 
 - GIF · [The original FLAC keeps its tags when pasted](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-original.gif)
 
@@ -178,13 +178,13 @@ Library scans, tags, archives, caches and listening history.
 
 **Start** Local album, artist or playlist, or an album or playlist with MP3 export.
 
-**Event** Select the album, artist or playlist and use the copy shortcut.
+**Event** On an album, artist or playlist, press ⌘/Ctrl+Shift+C.
 
 **Response** The ZIP contains originals or service MP3s. Choose Copy ZIP if it appears, then paste the archive.
 
-**Check** Esc cancels preparation. If a symbolic link prevents a copy, try the folder with the originals.
+**Check** Repeated presses keep the same job. Esc cancels it. If a link blocks a ZIP, put the originals first in roots and run :reload-config.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L421) · [copy-file](commands.md#copy-file)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L460) · [copy-file](commands.md#copy-file)
 
 - GIF · [The pasted ZIP contains two songs, a lyrics file and an album cover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-copy.gif)
 
@@ -198,11 +198,12 @@ Library scans, tags, archives, caches and listening history.
 
 **Response** The buttons close. Paste the file or archive into an app that accepts attachments.
 
-**Check** If the clipboard is unavailable, the user reveals the file in its folder. At startup the player removes temporary copies older than a day.
+**Check** Repeat on the same item to copy without a second download. Selecting another track prepares that track. If the clipboard fails, click Show file or Show ZIP to open its folder.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L573) · [copy-file](commands.md#copy-file)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L612) · [copy-file](commands.md#copy-file)
 
 - GIF · [The pasted ZIP contains two songs, a lyrics file and an album cover](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-copy.gif)
+- GIF · [Once Copy file appears, repeating the shortcut copies the prepared MP3.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/0fe20bfffe33efbb8858078744f95becf6f8495d/clips/svc-copy-track.gif)
 
 ### D13
 
@@ -371,4 +372,4 @@ Library scans, tags, archives, caches and listening history.
 
 **Check** Esc stops saving. Completed files stay intact. Try a disconnected drive. With Playlists off, saving a playlist stops before downloading. Turn it on and save twice. One list keeps the order and repeats.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L269) · [download](commands.md#download) · [Music services](service.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L279) · [download](commands.md#download) · [Music services](service.md)

@@ -46,8 +46,8 @@ const NOTICE_TIME: Duration = Duration::from_secs(3);
 enum SharedFile {
     Audio,
     OriginalFallback,
-    AlbumZip,
-    PlaylistZip,
+    AlbumZip { skipped: usize },
+    PlaylistZip { skipped: usize },
     ArtistZip { skipped: Vec<String> },
 }
 
@@ -75,7 +75,7 @@ impl FileToShare {
     }
 
     fn is_zip(&self) -> bool {
-        matches!(self.kind, SharedFile::PlaylistZip | SharedFile::AlbumZip | SharedFile::ArtistZip { .. })
+        matches!(self.kind, SharedFile::PlaylistZip { .. } | SharedFile::AlbumZip { .. } | SharedFile::ArtistZip { .. })
     }
 
     // A ready button can outlive the file it refers to. In particular,
@@ -126,13 +126,16 @@ impl FileToShare {
         self.with_skipped(match self.kind {
             SharedFile::Audio => tr("card-copied"),
             SharedFile::OriginalFallback => tr("card-copied-original"),
-            SharedFile::AlbumZip => tr("card-copied-album"),
-            SharedFile::PlaylistZip => tr("card-clipboard"),
+            SharedFile::AlbumZip { .. } => tr("card-copied-album"),
+            SharedFile::PlaylistZip { .. } => tr("card-clipboard"),
             SharedFile::ArtistZip { .. } => tr("card-copied-artist"),
         })
     }
 
     fn with_skipped(&self, label: &str) -> SharedString {
+        if let SharedFile::AlbumZip { skipped } | SharedFile::PlaylistZip { skipped } = self.kind {
+            return collection::summary(label, skipped).into();
+        }
         if let SharedFile::ArtistZip { skipped } = &self.kind
             && !skipped.is_empty()
         {
@@ -161,16 +164,25 @@ impl FileToShare {
 }
 
 enum Feedback {
-    Working { label: &'static str, cancelled: Arc<AtomicBool> },
+    Working { label: SharedString, cancelled: Arc<AtomicBool> },
     Ready { file: FileToShare, failed: bool },
     Notice(ToastText),
+}
+
+// Scope a repeated copy shortcut to the same selection and sign-in.
+// None covers saves to disk and errors. Neither can publish a previous copy.
+#[derive(PartialEq, Eq)]
+enum CopyItem {
+    Local(ShareItem),
+    Service { export: remote::Export, kind: honeyamp_plugins::source::Kind, id: String },
+    Playlist { export: Option<remote::Export>, id: i64, revision: i64 },
 }
 
 #[derive(Default)]
 pub(crate) struct FileShare {
     id: u64,
     owner: Option<AnyWindowHandle>,
-    item: Option<ShareItem>,
+    item: Option<CopyItem>,
     held_key: Option<(AnyWindowHandle, String)>,
     feedback: Option<Feedback>,
     message: Option<Message>,
@@ -183,11 +195,24 @@ impl FileShare {
         matches!(self.message, Some(Message::Ready { .. }))
     }
 
+    // A fast batch can finish before the progress delay. Keep its count
+    // without replacing a pending ready row or flashing a Cancel button.
+    fn update_progress(&mut self, id: u64, progress: SharedString) {
+        if self.id == id
+            && let Some(Feedback::Working { label, .. }) = &mut self.feedback
+        {
+            *label = progress;
+            if matches!(self.message, Some(Message::Working(_))) {
+                self.show_progress(id);
+            }
+        }
+    }
+
     fn show_progress(&mut self, id: u64) {
         if self.id == id
             && let Some(Feedback::Working { label, .. }) = &self.feedback
         {
-            self.message = Some(Message::Working((*label).into()));
+            self.message = Some(Message::Working(label.clone()));
         }
     }
 }
@@ -262,7 +287,7 @@ fn begin_copy(owner: AnyWindowHandle, label: &'static str, cx: &mut App) -> (u64
     let share = cx.global_mut::<FileShare>();
     let previous = if share.owner == Some(owner) && share.ready_row() { share.message.take() } else { None };
     let cancelled = Arc::new(AtomicBool::new(false));
-    let id = replace(owner, Feedback::Working { label, cancelled: cancelled.clone() }, cx);
+    let id = replace(owner, Feedback::Working { label: label.into(), cancelled: cancelled.clone() }, cx);
     cx.global_mut::<FileShare>().message = previous;
     (id, cancelled)
 }
@@ -303,6 +328,23 @@ fn notice(owner: AnyWindowHandle, text: ToastText, cx: &mut App) {
     .detach();
 }
 
+// A second press finishes a prepared copy, or leaves the current job running.
+fn reuse_copy(item: CopyItem, window: &Window, cx: &mut App) -> bool {
+    let share = cx.global::<FileShare>();
+    if is_feedback_owner(window, cx) && share.item.as_ref() == Some(&item) {
+        match share.feedback {
+            Some(Feedback::Ready { .. }) => {
+                copy_ready(share.id, window, cx);
+                return true;
+            }
+            Some(Feedback::Working { .. }) => return true,
+            _ => {}
+        }
+    }
+    cx.global_mut::<FileShare>().item = Some(item);
+    false
+}
+
 pub(crate) fn copy_at(pick: Pick, original: bool, window: &Window, cx: &mut App) {
     let Some(item) = player::with(cx, |player, _| player.file_to_share(pick)) else { return };
     copy_item(item, original, window, cx);
@@ -312,20 +354,17 @@ pub(crate) fn copy_item(item: Result<ShareItem, ArchiveError>, original: bool, w
     let owner = window.window_handle();
     if original {
         if let Ok(ShareItem::Track { path, label, plan }) = item {
-            cx.global_mut::<FileShare>().item = Some(ShareItem::Track { path: path.clone(), label, plan: None });
+            cx.global_mut::<FileShare>().item =
+                Some(CopyItem::Local(ShareItem::Track { path: path.clone(), label, plan: None }));
             publish(FileToShare::original(path, plan), window, cx);
         }
         return;
     }
-    let share = cx.global::<FileShare>();
-    if is_feedback_owner(window, cx) && share.item.as_ref() == item.as_ref().ok() {
-        match share.feedback {
-            Some(Feedback::Ready { .. }) => return copy_ready(share.id, window, cx),
-            Some(Feedback::Working { .. }) => return,
-            _ => {}
-        }
+    if let Ok(selection) = &item
+        && reuse_copy(CopyItem::Local(selection.clone()), window, cx)
+    {
+        return;
     }
-    cx.global_mut::<FileShare>().item = item.as_ref().ok().cloned();
     match item {
         Ok(ShareItem::Track { plan: Some(plan), .. }) if plan.has_additions() => {
             prepare(Preparation::Track(plan), owner, cx)
@@ -372,8 +411,8 @@ fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
     }
     let label = match file.kind {
         SharedFile::Audio | SharedFile::OriginalFallback => tr("card-copying"),
-        SharedFile::AlbumZip => tr("card-copying-album"),
-        SharedFile::PlaylistZip => tr("card-copying"),
+        SharedFile::AlbumZip { .. } => tr("card-copying-album"),
+        SharedFile::PlaylistZip { .. } => tr("card-copying"),
         SharedFile::ArtistZip { .. } => tr("card-copying-artist"),
     };
     let (id, cancelled) = begin_copy(owner, label, cx);
@@ -532,7 +571,7 @@ fn create_archive(plan: &ShareArchive, cancelled: &AtomicBool) -> Result<FileToS
     let kind = match plan {
         ShareArchive::Album(plan) => {
             plan.write(&path, stopped)?;
-            SharedFile::AlbumZip
+            SharedFile::AlbumZip { skipped: 0 }
         }
         ShareArchive::Artist(plan) => {
             let report = plan.write(&path, stopped)?;
@@ -637,22 +676,22 @@ enum Message {
 }
 
 impl Feedback {
-    fn message(&self, item: Option<&ShareItem>) -> Message {
+    fn message(&self, item: Option<&CopyItem>) -> Message {
         match self {
             Self::Notice(text) => Message::Notice(text.clone()),
-            Self::Working { label, .. } => Message::Working((*label).into()),
+            Self::Working { label, .. } => Message::Working(label.clone()),
             Self::Ready { file, failed } => {
                 let label = match (&file.kind, failed) {
                     (SharedFile::Audio, false) => tr("card-audio-ready"),
                     (SharedFile::OriginalFallback, false) => tr("card-original-ready"),
-                    (SharedFile::PlaylistZip, false) => tr("playlist-zip-ready"),
-                    (SharedFile::AlbumZip, false) => tr("card-album-ready"),
+                    (SharedFile::PlaylistZip { .. }, false) => tr("playlist-zip-ready"),
+                    (SharedFile::AlbumZip { .. }, false) => tr("card-album-ready"),
                     (SharedFile::ArtistZip { .. }, false) => tr("card-artist-ready"),
                     _ if file.is_zip() => tr("card-zip-failed"),
                     _ => tr("card-copy-failed"),
                 };
                 let name = match item {
-                    Some(ShareItem::Track { label, .. }) if !label.is_empty() => label.clone(),
+                    Some(CopyItem::Local(ShareItem::Track { label, .. })) if !label.is_empty() => label.clone(),
                     _ => file.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
                 };
                 let name = name.replace(['\n', '\r'], " ");
@@ -806,8 +845,19 @@ mod tests {
         let item = ShareItem::Track { path: path.clone(), label: "Glasshouse\n · Test Signal".into(), plan: None };
         let file = FileToShare { path, kind: SharedFile::Audio, source: Source::Original };
         let ready = Feedback::Ready { file, failed: false };
-        let Message::Ready { name, .. } = ready.message(Some(&item)) else { panic!() };
+        let Message::Ready { name, .. } = ready.message(Some(&CopyItem::Local(item))) else { panic!() };
         assert!(name.contains("Glasshouse") && name.contains("Test Signal") && !name.contains('\n'));
+    }
+
+    #[test]
+    fn skipped_track_count_survives_copy_and_clipboard_retry() {
+        for kind in [SharedFile::AlbumZip { skipped: 2 }, SharedFile::PlaylistZip { skipped: 2 }] {
+            let file = FileToShare { path: "Demo.zip".into(), kind, source: Source::Original };
+            assert!(file.copied().ends_with(" 2"));
+            let ready = Feedback::Ready { file, failed: true };
+            let Message::Ready { label, .. } = ready.message(None) else { panic!() };
+            assert!(label.ends_with(" 2"));
+        }
     }
 
     #[test]
@@ -847,14 +897,18 @@ mod tests {
     fn progress_only_replaces_the_ready_row_for_the_current_copy() {
         let mut share = FileShare {
             id: 2,
-            feedback: Some(Feedback::Working { label: "Preparing", cancelled: Arc::default() }),
+            feedback: Some(Feedback::Working { label: "Preparing".into(), cancelled: Arc::default() }),
             message: Some(Message::Ready { name: "Blue.zip".into(), label: "Ready".into(), zip: true }),
             ..FileShare::default()
         };
+        share.update_progress(2, "1 / 3".into());
+        share.update_progress(1, "Stale".into());
         share.show_progress(1);
         assert!(share.ready_row());
         share.show_progress(2);
-        assert!(share.message == Some(Message::Working("Preparing".into())));
+        assert!(share.message == Some(Message::Working("1 / 3".into())));
+        share.update_progress(2, "2 / 3".into());
+        assert!(share.message == Some(Message::Working("2 / 3".into())));
         share.message = None;
         share.feedback = None;
         share.show_progress(2);
@@ -906,7 +960,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("music.zip");
         fs::write(&path, "prepared").unwrap();
-        let file = FileToShare::temporary(path.clone(), SharedFile::AlbumZip, directory).unwrap();
+        let file = FileToShare::temporary(path.clone(), SharedFile::AlbumZip { skipped: 0 }, directory).unwrap();
         assert!(file.available());
         fs::write(path, "another version").unwrap();
         assert!(!file.available());
@@ -917,7 +971,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("music.zip");
         fs::write(&path, "test").unwrap();
-        let mut file = FileToShare::temporary(path.clone(), SharedFile::AlbumZip, directory).unwrap();
+        let mut file = FileToShare::temporary(path.clone(), SharedFile::AlbumZip { skipped: 0 }, directory).unwrap();
         file.keep();
         assert!(file.available());
         let shown = path.metadata().unwrap().modified().unwrap();

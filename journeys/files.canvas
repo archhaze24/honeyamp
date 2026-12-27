@@ -143,7 +143,7 @@
       "y": 0,
       "width": 452,
       "height": 358,
-      "text": "### Copy an audio file\n\n`⌘/Ctrl+Shift+C`\n\nCopy a track from the library, catalog, search or queue.\n\n**Response** Local copies include missing artwork and lyrics when possible. Choose Copy file if it appears, then paste. Longer jobs show a Cancel button.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-track.gif) · [[files#D09|D09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L421)"
+      "text": "### Copy an audio file\n\n`⌘/Ctrl+Shift+C`\n\nCopy a track from the library, catalog, search or queue.\n\n**Response** Local copies include missing artwork and lyrics when possible. Choose Copy file if it appears, then paste. Longer jobs show a Cancel button.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-track.gif) · [[files#D09|D09]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L460)"
     },
     {
       "id": "D10",
@@ -152,7 +152,7 @@
       "y": 0,
       "width": 452,
       "height": 358,
-      "text": "### Copy the original file\n\n`⌘+Shift+Ctrl+C / Ctrl+Shift+Alt+C`\n\nUse the original file shortcut. The menu also offers Copy original audio file when artwork or lyrics can be added.\n\n**Response** Paste the original right away, including on Linux. No second press is needed.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-original.gif) · [[files#D10|D10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L311)"
+      "text": "### Copy the original file\n\n`⌘+Shift+Ctrl+C / Ctrl+Shift+Alt+C`\n\nUse the original file shortcut. The menu also offers Copy original audio file when artwork or lyrics can be added.\n\n**Response** Paste the original right away, including on Linux. No second press is needed.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-original.gif) · [[files#D10|D10]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L353)"
     },
     {
       "id": "D11",
@@ -161,7 +161,7 @@
       "y": 540,
       "width": 452,
       "height": 358,
-      "text": "### Create a ZIP archive\n\n`⌘/Ctrl+Shift+C, Esc to cancel`\n\nSelect the album, artist or playlist and use the copy shortcut.\n\n**Response** The ZIP contains originals or service MP3s. Choose Copy ZIP if it appears, then paste the archive.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-copy.gif) · [[files#D11|D11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L421)"
+      "text": "### Create a ZIP archive\n\n`⌘/Ctrl+Shift+C, Esc to cancel`\n\nOn an album, artist or playlist, press ⌘/Ctrl+Shift+C.\n\n**Response** The ZIP contains originals or service MP3s. Choose Copy ZIP if it appears, then paste the archive.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-copy.gif) · [[files#D11|D11]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L460)"
     },
     {
       "id": "D12",
@@ -171,7 +171,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Copy an attachment\n\nIf you see Copy file or Copy ZIP, click it or repeat the shortcut on the same selection.\n\n**Response** The buttons close. Paste the file or archive into an app that accepts attachments.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-copy.gif) · [[files#D12|D12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L573)"
+      "text": "### Copy an attachment\n\nIf you see Copy file or Copy ZIP, click it or repeat the shortcut on the same selection.\n\n**Response** The buttons close. Paste the file or archive into an app that accepts attachments.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/files-copy.gif) · [[files#D12|D12]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L612)"
     },
     {
       "id": "D22",
@@ -181,7 +181,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Download to the library\n\n`⌘/Ctrl+Shift+D`\n\nSelect a track, album or playlist and press ⌘/Ctrl+Shift+D.\n\n**Response** Choose a folder if asked. Parent names identify folders with the same name. Honeyamp saves by release and rescans. If a drive is missing, reconnect it and retry.\n\n[[files#D22|D22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L269) · [[service.canvas|Music services]]"
+      "text": "### Download to the library\n\n`⌘/Ctrl+Shift+D`\n\nSelect a track, album or playlist and press ⌘/Ctrl+Shift+D.\n\n**Response** Choose a folder if asked. Parent names identify folders with the same name. Honeyamp saves by release and rescans. If a drive is missing, reconnect it and retry.\n\n[[files#D22|D22]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L279) · [[service.canvas|Music services]]"
     },
     {
       "id": "files-folder",

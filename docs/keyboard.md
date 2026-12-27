@@ -300,13 +300,16 @@ If preparation fails, honeyamp tells you and uses the original.
 
 Select an album and use ⌘⇧C or Ctrl+Shift+C or **Copy album as ZIP** to prepare a ZIP with the original
 music, cover and lyrics from the library folder. A queue header offers this action only for a complete album.
+On a [playlist cover](browsing.md#playlists), the same shortcut copies a ZIP with numbered tracks and a playlist file.
 In the Artists view or search, use the same shortcut on an artist, or right-click and choose **Copy artist as ZIP**.
 The ZIP includes full albums where the artist has an album credit, including collaborations. Guest appearances
 credited only on a track are excluded. Releases with missing files or on disconnected drives are skipped and reported.
 You can keep browsing while honeyamp prepares the copy. Press Esc to stop. For longer jobs, a **Cancel** button
 appears at the bottom of the window.
 ZIPs can fail when an album folder or track is a symbolic link. If yours are links, open the **⋯** menu and
-choose **Add music folder…**. Select the folder containing the originals and copy the album from there.
+choose **Add music folder…**. Select the folder containing the originals. To use those files in a playlist,
+run `:open-config`, put that folder first in [`roots`](configuration.md#library), save and run `:reload-config`.
+Try copying the same playlist again. Matching tracks keep their places, including repeats.
 
 When honeyamp prepares a new file or ZIP on Linux, or if the clipboard changed during preparation,
 choose **Copy file** or **Copy ZIP** at the bottom of the window. You can also repeat the shortcut on the same selection.

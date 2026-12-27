@@ -162,7 +162,9 @@ impl MainWindow {
             }
         }
         if command == &Command::Download && !self.source.active {
-            return false;
+            return context == Keys::Grid
+                && self.playlists.active
+                && self.playlists.focused_cover(cx).is_some_and(|list| collection::playlist_downloadable(list, cx));
         }
         if !self.source.active || context == Keys::CommandLine {
             return true;

@@ -181,7 +181,7 @@
         "copy-file"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L421",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L460",
       "clips": [
         "files-track.gif"
       ]
@@ -199,7 +199,7 @@
         "copy-original"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L311",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L353",
       "clips": [
         "files-original.gif"
       ]
@@ -208,10 +208,10 @@
       "id": "D11",
       "box": [1280, 540, 452, 358],
       "title": "Create a ZIP archive",
-      "trigger": "Select the album, artist or playlist and use the copy shortcut.",
+      "trigger": "On an album, artist or playlist, press ⌘/Ctrl+Shift+C.",
       "state": "Local album, artist or playlist, or an album or playlist with MP3 export.",
       "response": "The ZIP contains originals or service MP3s. Choose Copy ZIP if it appears, then paste the archive.",
-      "check": "Esc cancels preparation. If a symbolic link prevents a copy, try the folder with the originals.",
+      "check": "Repeated presses keep the same job. Esc cancels it. If a link blocks a ZIP, put the originals first in roots and run :reload-config.",
       "keys": "⌘/Ctrl+Shift+C, Esc to cancel",
       "commands": [
         "copy-file"
@@ -220,7 +220,7 @@
       "clips": [
         "files-copy.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L421"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L460"
     },
     {
       "id": "D12",
@@ -230,15 +230,16 @@
       "trigger": "If you see Copy file or Copy ZIP, click it or repeat the shortcut on the same selection.",
       "state": "A prepared copy on Linux, or the clipboard changed during preparation.",
       "response": "The buttons close. Paste the file or archive into an app that accepts attachments.",
-      "check": "If the clipboard is unavailable, the user reveals the file in its folder. At startup the player removes temporary copies older than a day.",
+      "check": "Repeat on the same item to copy without a second download. Selecting another track prepares that track. If the clipboard fails, click Show file or Show ZIP to open its folder.",
       "commands": [
         "copy-file"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files",
       "clips": [
-        "files-copy.gif"
+        "files-copy.gif",
+        "svc-copy-track.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L573"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share.rs#L612"
     },
     {
       "id": "D22",
@@ -249,7 +250,7 @@
       "state": "Service with MP3 export.",
       "response": "Choose a folder if asked. Parent names identify folders with the same name. Honeyamp saves by release and rescans. If a drive is missing, reconnect it and retry.",
       "check": "Esc stops saving. Completed files stay intact. Try a disconnected drive. With Playlists off, saving a playlist stops before downloading. Turn it on and save twice. One list keeps the order and repeats.",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L269",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/file_share/remote.rs#L279",
       "keys": "⌘/Ctrl+Shift+D",
       "commands": ["download"],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#yandex-music",

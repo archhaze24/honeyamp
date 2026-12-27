@@ -175,9 +175,13 @@ Press `j` or ↓ to move to the first track. The playlist name stays visible as 
 Esc clears marks first. With no marks, Esc closes the playlist. Browsing leaves the queue alone.
 Press `gp` to select the playing playlist's cover without changing whether it's open.
 
-To share a local playlist, right-click its cover and choose **Copy playlist as ZIP**. Click **Copy ZIP**
-if prompted, then paste into a folder. Extract the ZIP and open `Playlist.m3u8` to play the included
-audio files in order, including repeated tracks. If a file is missing, reconnect its drive and try again.
+To share a playlist, select its cover and press ⌘⇧C on Mac or Ctrl+Shift+C on Windows and Linux.
+You can also right-click the cover and choose **Copy playlist as ZIP**.
+If **Copy ZIP** appears, click it or repeat the shortcut on the same cover. Paste into a folder.
+If the clipboard fails, click **Show ZIP** to open the folder that holds the archive.
+Extract the ZIP and open `Playlist.m3u8` to play the tracks in order, including repeats.
+If a local file is missing, reconnect its drive and try again. All service tracks must come from the
+[selected music source](plugins.md#music-sources), which must allow [MP3 downloads](library.md#yandex-music).
 
 With the cursor on the cover, press `M` or right-click it, then select **Choose cover…**.
 Pick a JPEG or PNG up to 8 MiB and 4096 pixels per side. The player saves a copy.

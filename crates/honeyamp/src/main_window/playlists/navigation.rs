@@ -17,7 +17,13 @@ fn targets_cursor(action: &Action, marked: bool) -> bool {
 
 fn command_targets_cursor(cmd: &Command, marked: bool) -> bool {
     match cmd {
-        Command::Open | Command::Activate | Command::ContextMenu | Command::Visual | Command::VisualRange => true,
+        Command::Open
+        | Command::Activate
+        | Command::ContextMenu
+        | Command::Visual
+        | Command::VisualRange
+        | Command::CopyFile
+        | Command::Download => true,
         Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist => !marked,
         _ => false,
     }
@@ -26,6 +32,18 @@ fn command_targets_cursor(cmd: &Command, marked: bool) -> bool {
 impl Board {
     pub(super) fn has_marks(&self) -> bool {
         self.editor.as_ref().is_some_and(|editor| !editor.marks().is_empty())
+    }
+
+    pub(in crate::main_window) fn focused_cover(&self, cx: &App) -> Option<&Playlist> {
+        let grid = self.grid.as_ref()?.read(cx);
+        if grid.in_tracks() || self.has_marks() {
+            return None;
+        }
+        let list = match &self.editor {
+            Some(editor) => &editor.playlist,
+            None => self.tile(grid.selected())?,
+        };
+        (grid.selected_key() == Some(AlbumKey(list.summary.id as u64))).then_some(list)
     }
 
     pub(in crate::main_window) fn navigation_pick(&self, cx: &App) -> Option<Pick> {
@@ -212,12 +230,14 @@ impl MainWindow {
                 }
             }
             Command::RevealCursor => grid.update(cx, |g, cx| g.reveal_cursor(cx)),
-            Command::CopySelection
-            | Command::OpenFolder
-            | Command::CopyFile
-            | Command::Download
-            | Command::CopyOriginal
-            | Command::TagNotes => {}
+            Command::CopyFile | Command::Download => {
+                if let Some(list) = self.playlists.focused_cover(cx)
+                    && !crate::file_share::collection::playlist_shortcut(list, *cmd == Command::Download, window, cx)
+                {
+                    self.playlist_menu(None, menu, cx);
+                }
+            }
+            Command::CopySelection | Command::OpenFolder | Command::CopyOriginal | Command::TagNotes => {}
             _ => return false,
         }
         true
@@ -241,7 +261,15 @@ mod tests {
 
     #[test]
     fn keyboard_menus_and_new_marks_must_reveal_their_target_even_with_other_rows_marked() {
-        for cmd in [Command::ContextMenu, Command::Visual, Command::VisualRange, Command::Activate, Command::Open] {
+        for cmd in [
+            Command::ContextMenu,
+            Command::Visual,
+            Command::VisualRange,
+            Command::Activate,
+            Command::Open,
+            Command::CopyFile,
+            Command::Download,
+        ] {
             assert!(command_targets_cursor(&cmd, false));
             assert!(command_targets_cursor(&cmd, true));
         }

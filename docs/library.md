@@ -165,8 +165,10 @@ If it is missing, [install the plugin and sign in](plugins.md#music-sources).
 
 Select a track in the catalog, search results or queue. Press ⌘⇧C on Mac or Ctrl+Shift+C on Windows and Linux
 to copy an MP3. You can also right-click the track and choose **Copy to clipboard**.
-Right-click an album or playlist cover and choose **Copy album as ZIP** or **Copy playlist as ZIP**.
-If a **Copy** button appears, click it when the file is ready. Paste the file into a folder.
+Use the same shortcut on an album or playlist cover, or right-click and choose **Copy album as ZIP**
+or **Copy playlist as ZIP**. If **Copy file** or **Copy ZIP** appears, click it or repeat the shortcut
+on the same item. On Linux, wait for that button before pressing again. Paste the file into a folder.
+If the clipboard fails, click **Show file** or **Show ZIP** to open the folder that holds the copy.
 To take a playlist to another computer, extract the ZIP on your drive. It contains both the playable tracks
 and `Playlist.m3u8`. Open that file in a player that supports M3U8.
 
@@ -203,7 +205,7 @@ Put the download folder first in `roots`, run `:reload-config` and save the play
 
 Wait for **Saved to local library** before ejecting the drive.
 **Skipped** counts unavailable tracks.
-To see which ones are missing, compare the local playlist or release folder with the service's track list.
+Compare the local playlist, album folder or extracted ZIP with the service's track list to see what's missing.
 
 Press Esc to cancel. Signing out or changing accounts
 through honeyamp also stops the transfer. Completed MP3s stay in your library. Cancelling

@@ -50,7 +50,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### copy-file
 
-[D09 · Copy an audio file](files.md#d09) · [D11 · Create a ZIP archive](files.md#d11) · [D12 · Copy an attachment](files.md#d12)
+[D09 · Copy an audio file](files.md#d09) · [D11 · Create a ZIP archive](files.md#d11) · [D12 · Copy an attachment](files.md#d12) · [L46 · Copy a playlist as ZIP](playlists.md#l46)
 
 ### copy-original
 
@@ -74,7 +74,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### download
 
-[D22 · Download to the library](files.md#d22)
+[D22 · Download to the library](files.md#d22) · [L46 · Copy a playlist as ZIP](playlists.md#l46)
 
 ### filter
 
