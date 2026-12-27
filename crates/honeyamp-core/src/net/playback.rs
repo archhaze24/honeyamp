@@ -229,13 +229,16 @@ impl Remote {
     }
 
     pub(crate) fn source(self: &Arc<Self>, gate: Option<Gate>) -> Arc<Source> {
-        Arc::new(Source { item: self.clone(), gate, live: Arc::default() })
+        Arc::new(Source { item: self.clone(), gate, live: Arc::default(), revoked: Arc::default() })
     }
 }
 
 #[derive(Clone)]
 pub(crate) struct Source {
     live: Arc<std::sync::Mutex<Live>>,
+    // The decoder can lose its session before the UI sends new grants.
+    // The access callback must not hold Live, which can own the reader.
+    revoked: Arc<AtomicBool>,
     item: Arc<Remote>,
     gate: Option<Gate>,
 }
@@ -445,6 +448,10 @@ pub(crate) fn preload_delay() -> Duration {
 }
 
 impl Source {
+    pub(crate) fn session_revoked(&self) -> bool {
+        self.revoked.load(Ordering::Acquire)
+    }
+
     /// Only call on a dedicated source. The engine owns its own analysis cursor.
     pub(crate) fn preload(
         &self,
@@ -552,10 +559,12 @@ impl StreamSource for Source {
         let item = self.item.clone();
         let gate = self.gate.clone();
         let state = Arc::downgrade(&self.live);
+        let revoked = self.revoked.clone();
         let stop = cancelled.clone();
         targets.renew = Some(Box::new(move |end| {
             let source = Source {
                 live: state.upgrade().ok_or(io::ErrorKind::Interrupted)?,
+                revoked: revoked.clone(),
                 item: item.clone(),
                 gate: gate.clone(),
             };
@@ -599,6 +608,7 @@ impl Source {
             provider: self.item.provider.clone(),
             digest: self.item.digest,
             session: self.item.session.ok_or_else(denied)?,
+            revoked: self.revoked.clone(),
             id: self.item.id.clone(),
             media_cache,
             server,
@@ -647,6 +657,7 @@ impl Mp3Transfer {
             id: id.clone(),
             media_cache: cache,
             server: None,
+            revoked: Arc::default(),
         };
         let (stream, allowed, targets) =
             request.resolve(&path, online, &cancelled, Instant::now() + Duration::from_secs(10))?;
@@ -713,12 +724,25 @@ struct StreamRequest {
     provider: String,
     digest: [u8; 32],
     session: u64,
+    revoked: Arc<AtomicBool>,
     id: String,
     media_cache: Option<crate::media_cache::MediaCache>,
     server: Option<plugin_http::PrivateServer>,
 }
 
 impl StreamRequest {
+    // A database error also denies access, but is a real playback failure.
+    fn session_current(&self, db: &Registry) -> bool {
+        match db.session_epoch(&self.provider, self.digest) {
+            Ok(session) if session == self.session => true,
+            Ok(_) | Err(honeyamp_plugins::registry::Error::Disabled) => {
+                self.revoked.store(true, Ordering::Release);
+                false
+            }
+            Err(_) => false,
+        }
+    }
+
     fn resolve(
         self,
         path: &std::path::Path,
@@ -728,12 +752,17 @@ impl StreamRequest {
     ) -> io::Result<(Box<Stream>, Access, super::stream::Targets)> {
         let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
         let db = Registry::open(path).map_err(|_| denied())?;
-        let item = self;
-        let server = item.server;
-        let media_cache = item.media_cache;
-        let installed = db.get(&item.provider).map_err(|_| denied())?;
-        let session = installed.session.ok_or_else(denied)?;
-        if installed.digest != item.digest || item.session != session {
+        let mut item = self;
+        let server = item.server.take();
+        let media_cache = item.media_cache.take();
+        let session = item.session;
+        let denied_after_lookup = |_| {
+            item.session_current(&db);
+            denied()
+        };
+        let installed = db.get(&item.provider).map_err(denied_after_lookup)?;
+        if installed.digest != item.digest || installed.session != Some(session) {
+            item.revoked.store(true, Ordering::Release);
             return Err(denied());
         }
         let account = installed
@@ -741,7 +770,7 @@ impl StreamRequest {
             .has_account()
             .then(|| db.account_key(&item.provider, item.digest))
             .transpose()
-            .map_err(|_| denied())?;
+            .map_err(denied_after_lookup)?;
         let mut host = Resolver {
             throttled: None,
             failure: None,
@@ -750,6 +779,9 @@ impl StreamRequest {
             end,
         };
         let result = db.resolve_queued_at(&item.provider, item.digest, session, &item.id, &mut host);
+        if result.is_err() {
+            item.session_current(&db);
+        }
         let stream = match result {
             Ok(Playback::Remote { stream }) => stream,
             Ok(Playback::Local { .. }) => return Err(denied()),
@@ -783,14 +815,14 @@ impl StreamRequest {
         let allowed = Arc::new(move || {
             online()
                 && db.lock().is_ok_and(|registry| {
-                    registry.stream_allowed(&item.provider, item.digest, &domain)
-                        && registry.session_epoch(&item.provider, item.digest).ok() == Some(session)
+                    let allowed = registry.stream_allowed(&item.provider, item.digest, &domain)
                         && account.as_ref().is_none_or(|key| {
                             registry
                                 .account_key(&item.provider, item.digest)
                                 .as_ref()
                                 .is_ok_and(|current| current == key)
-                        })
+                        });
+                    item.session_current(&registry) && allowed
                 })
         });
         Ok((stream, allowed, targets))
@@ -1052,6 +1084,7 @@ mod tests {
 
         const TIMEOUT: Duration = Duration::from_secs(8);
         const STEP: Duration = Duration::from_millis(100);
+        const SEEK: u32 = 3800;
 
         // Keep playback in the first range. Only the analysis worker should
         // read ahead far enough to measure the whole track before the seek.
@@ -1134,7 +1167,9 @@ mod tests {
                 if ready(&update) {
                     return;
                 }
-                if matches!(update, Update::Event(PlayerEvent::Error(_) | PlayerEvent::TrackFailed { .. })) {
+                if matches!(&update, Update::Event(PlayerEvent::Stream(event)) if event.kind == crate::player::StreamPhase::Failed)
+                    || matches!(update, Update::Event(PlayerEvent::Error(_) | PlayerEvent::TrackFailed { .. }))
+                {
                     panic!("{update:?}");
                 }
             }
@@ -1207,14 +1242,14 @@ mod tests {
         });
         player.command(Command::Pause).unwrap();
         wait(&updates, |u| matches!(u, Update::State(state) if state.playback == State::Paused));
-        player.command(Command::Seek(Change::To(5000))).unwrap();
+        player.command(Command::Seek(Change::To(SEEK.into()))).unwrap();
         wait(&updates, |u| {
             let Update::State(state) = u else { return false };
-            state.playback == State::Paused && state.position == Duration::from_secs(5)
+            state.playback == State::Paused && state.position == Duration::from_millis(SEEK.into())
         });
         player.command(Command::Play).unwrap();
         output.advance(&player);
-        let expected = Duration::from_secs(5) + STEP;
+        let expected = Duration::from_millis(SEEK.into()) + STEP;
         wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == expected));
         player.shutdown();
         let saved = UserStore::open(&store).unwrap().load_session().unwrap().unwrap();
@@ -1251,7 +1286,21 @@ mod tests {
         // A second sign-in can keep the same keychain address. Do not start
         // another decoder until the listener explicitly resumes this queue.
         let key = registry.account_key("music", digest).unwrap();
-        registry.replace_session("music", digest, &key, || ()).unwrap();
+        // At 4 s the one-second output buffer stops short of the next range.
+        // Consume 800 ms while the keychain write is in progress. The decoder
+        // must read past 5.46 s before the new grant reaches the player.
+        assert!(player.sync_playback(TIMEOUT));
+        let resumed = resumed + Duration::from_millis(800);
+        registry
+            .replace_session("music", digest, &key, || {
+                let mut samples = vec![0.; 38_400 * 2];
+                let pulled = output.0.lock().unwrap().as_mut().unwrap().pull(&mut samples);
+                assert_eq!(pulled.frames, 38_400);
+                wait(&updates, |u| {
+                    matches!(u, Update::State(state) if state.playback == State::Paused && state.position == resumed)
+                });
+            })
+            .unwrap();
         let next = registry.session_epoch("music", digest).unwrap();
         assert_ne!(session, next);
         player.send(Request::StreamGrants(vec![("music".into(), crate::player::StreamGrant::new(digest, next))]));
@@ -1266,6 +1315,19 @@ mod tests {
                     .iter()
                     .flat_map(|b| &b.tracks)
                     .all(|t| t.remote.as_ref().is_some_and(|r| r.session == Some(next)))
+        });
+        player.send(Request::ResumeLibrary(Some("music".into())));
+        output.advance(&player);
+        let resumed = resumed + STEP;
+        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == resumed));
+        // This time publish the changed grants without consuming another
+        // buffer. Both orders must leave the same queue paused.
+        registry.replace_session("music", digest, &key, || ()).unwrap();
+        let latest = registry.session_epoch("music", digest).unwrap();
+        player.send(Request::StreamGrants(vec![("music".into(), crate::player::StreamGrant::new(digest, latest))]));
+        wait(&updates, |u| {
+            matches!(u, Update::State(state)
+            if state.playback == State::Paused && state.position == resumed && state.queue.track_count == 2)
         });
         player.send(Request::ResumeLibrary(Some("music".into())));
         output.advance(&player);
@@ -1360,7 +1422,8 @@ mod tests {
                 extension: "wav".into(),
             },
         );
-        let mut source = Source { item: Arc::new(item), gate: Some(gate), live: Arc::default() };
+        let mut source =
+            Source { item: Arc::new(item), gate: Some(gate), live: Arc::default(), revoked: Arc::default() };
         assert!(source.resolve(&AtomicBool::new(false)).is_err());
         Arc::make_mut(&mut source.item).session = Some(registry.session_epoch("music", digest).unwrap());
         let (url, allowed, hosts) = source.resolve(&AtomicBool::new(false)).unwrap();
@@ -1387,9 +1450,11 @@ mod tests {
         source.gate.as_mut().unwrap().set_server(None);
         assert!(!private());
         assert!(previous.check_access().is_err());
+        assert!(!source.session_revoked());
         let (_, allowed, _) = source.resolve(&AtomicBool::new(false)).unwrap();
         registry.sign_out("music", digest).unwrap();
         assert!(!allowed());
+        assert!(source.session_revoked());
         assert!(source.resolve(&AtomicBool::new(false)).is_err());
         Arc::make_mut(&mut source.item).session = Some(registry.session_epoch("music", digest).unwrap());
         let (_, allowed, _) = source.resolve(&AtomicBool::new(false)).unwrap();

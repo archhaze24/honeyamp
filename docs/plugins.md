@@ -32,12 +32,14 @@ After installation, honeyamp opens this page for you.
 - For a music service, choose **Sign in** if needed. If **Network access** appears instead,
   open it, turn on the switch and press Esc to return.
 - After you sign in on this page, **Open service** has focus. Press Enter to switch to the service.
-  The current track keeps playing. Choose **Sign out** on the same page to disconnect your account.
+  Switching views keeps the current track playing.
+- Choose **Sign out** on the same page to disconnect your account. Tracks from that service pause.
+  After signing in again, press Esc until Settings closes. Press Space to resume the paused queue.
 
 To [find a track](search.md), click the magnifying glass, type a title and press Enter.
 Select a track and press Enter to play it. To switch back, type `:source` and choose **Local library**.
 The player remembers this choice next time you open it.
-Run `:resume-library` to resume your [local queue](browsing.md#playlists) at its saved position.
+To switch queues, run `:resume-library`. It resumes the [saved queue](browsing.md#playlists) of the library or service you're browsing.
 
 Choose **Permissions and details** on the plugin page to see the full list. Press Esc to return to the same row.
 To revoke the plugin's access to honeyamp, use Up or Down to select **Disable** and press Enter.

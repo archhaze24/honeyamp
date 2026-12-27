@@ -902,10 +902,10 @@
       "box": [1280, 7020, 452, 358],
       "color": "2",
       "title": "Sign out of a plugin",
-      "trigger": "Choose Sign out on the plugin page or run its logout command.",
+      "trigger": "Choose Sign out on the plugin page.",
       "state": "A plugin has a saved account.",
-      "response": "The player clears session values, tokens and account cache. OAuth keeps the app registration for the next sign-in.",
-      "check": "After sign-out, old search results disappear. The queue stays, but the station stops adding tracks. If a database error leaves you signed in, Sign out keeps focus. Press Enter to retry.",
+      "response": "The player removes your saved sign-in and cached account data. For OAuth, it keeps the app registration so you can sign in again.",
+      "check": "Search results clear. Playback from that service pauses without skipping a track. The station stops adding tracks. On database errors, Sign out keeps focus. Press Enter to retry.",
       "keys": "Enter",
       "commands": [
         "plugin"

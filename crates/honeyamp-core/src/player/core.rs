@@ -1842,10 +1842,21 @@ impl Core {
             Event::TrackFinished { id } => self.end_listen(id, None),
             Event::TrackSkipped { id, position } => self.end_listen(id, Some(position)),
             Event::TrackError { id, path, error } => {
+                let entry = entry_of(&id);
+                // A sign-in invalidates the old reader. Its next range can fail
+                // either before or after the replacement grants arrive.
+                if !self.engine_active {
+                    return;
+                }
+                if self.streams.get_mut().get(&entry).is_some_and(|source| source.session_revoked()) {
+                    if self.current_engine_id() == Some(id) {
+                        self.suspend_stream();
+                    }
+                    return;
+                }
                 if self.has_stream(id) {
                     self.close_stream(StreamPhase::Failed);
                 }
-                let entry = entry_of(&id);
                 // The engine opens files ahead of time, so the error can come before the
                 // start of the track it plays first; either way the file is broken.
                 self.failed.insert(entry);

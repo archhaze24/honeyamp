@@ -957,11 +957,11 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Start** A plugin has a saved account.
 
-**Event** Choose Sign out on the plugin page or run its logout command.
+**Event** Choose Sign out on the plugin page.
 
-**Response** The player clears session values, tokens and account cache. OAuth keeps the app registration for the next sign-in.
+**Response** The player removes your saved sign-in and cached account data. For OAuth, it keeps the app registration so you can sign in again.
 
-**Check** After sign-out, old search results disappear. The queue stays, but the station stops adding tracks. If a database error leaves you signed in, Sign out keeps focus. Press Enter to retry.
+**Check** Search results clear. Playback from that service pauses without skipping a track. The station stops adding tracks. On database errors, Sign out keeps focus. Press Enter to retry.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#trouble-signing-out) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L796) · [plugin](commands.md#plugin)
 
