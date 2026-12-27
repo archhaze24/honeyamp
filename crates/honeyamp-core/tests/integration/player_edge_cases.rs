@@ -256,6 +256,54 @@ fn library_sessions_resume_independently_across_switches_and_restart() {
 }
 
 #[test]
+fn resume_checks_files_before_replacing_a_playing_queue_even_before_the_next_scan() {
+    require_encoders!();
+    let fixture = Fixture::new(3000);
+    let mut config = fixture.config();
+    config.library.roots.truncate(1);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, config);
+    h.wait_ready();
+    let other = "example.music";
+    h.player.send(Request::StreamGrants(vec![(other.into(), StreamGrant::new([1; 32], 4))]));
+    let picks = ["Alpha 1", "Alpha 2", "Alpha 3", "Alpha 3"];
+    h.player.send(Request::PlayTracks(picks.iter().map(|title| h.track(title)).collect()));
+    h.player.command(Command::Next).unwrap();
+    audio.advance(&mut h, 450);
+    h.player.send(Request::LibrarySelection(other.into(), vec![Target::Track(h.track("Bravo 2"))], None));
+    audio.advance(&mut h, 850);
+    let active = h.state.queue.clone();
+    let path = |n| fixture.flac_root.join(format!("Tin Foxes/1999 - Amber Fields/1-0{n}. Alpha {n}.flac"));
+    let away = |n| fixture.path().join(format!("{n}.away"));
+
+    // The watcher is off. The catalog still lists all three files.
+    for missing in [&[2][..], &[1, 3]] {
+        for &n in missing {
+            fs::rename(path(n), away(n)).unwrap();
+        }
+        let count = h.events.len();
+        h.player.send(Request::ResumeLibrary(None));
+        h.sync_playback();
+        assert_eq!(h.state.queue, active);
+        assert_eq!(h.state.playing_library.as_deref(), Some(other));
+        assert_eq!(h.state.playback, Playback::Playing);
+        assert_eq!(h.state.position, Duration::from_millis(850));
+        assert!(h.events[count..].iter().any(|e| matches!(e, PlayerEvent::Notice(_))));
+        for &n in missing {
+            fs::rename(away(n), path(n)).unwrap();
+        }
+    }
+
+    // One missing file accounts for two of four entries. Exactly half is enough.
+    fs::rename(path(3), away(3)).unwrap();
+    h.player.send(Request::ResumeLibrary(None));
+    h.sync_playback();
+    assert_eq!(h.state.playing_library, None);
+    assert_eq!(h.queue_titles(), ["Alpha 1", "Alpha 2"]);
+    assert_eq!(h.now(), Some("Alpha 2"));
+    assert_eq!(h.state.position, Duration::from_millis(450));
+}
+
+#[test]
 fn a_saved_stream_restores_offline_without_opening_a_file_or_losing_position() {
     check_restored_stream(false, Some("Sky & Friends"), Some("Ambient"));
 }

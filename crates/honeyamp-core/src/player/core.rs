@@ -187,6 +187,15 @@ struct Listening {
     stream: Option<Run>,
 }
 
+/// One request owns the saved queue until the library has checked its files.
+/// The allocation identifies this attempt, including retries of the same library.
+struct PendingResume {
+    library: Arc<str>,
+    queue: Queue,
+    position: Duration,
+    original_len: usize,
+}
+
 /// A track the engine started that is not heard yet: events run ahead of the sound by the
 /// device's latency, and what is shown switches when the position gets there.
 struct PendingStart {
@@ -277,6 +286,7 @@ struct Core {
     playing_library: String,
     // Keep a copy until the library is used again. The writer may still be busy.
     parked: HashMap<String, (Queue, Duration)>,
+    pending_resume: Option<PendingResume>,
     data: UserData,
     history_worker: Option<Worker>,
     history_revision: u64,
@@ -496,6 +506,7 @@ impl Core {
             undo: None,
             playing_library: String::new(),
             parked: HashMap::new(),
+            pending_resume: None,
             data,
             history_worker: None,
             history_revision: 0,
@@ -644,6 +655,7 @@ impl Core {
 
     fn run(&mut self, inputs: &Receiver<Input>) {
         self.publish_state();
+        let mut waiting_for_resume = Vec::new();
         loop {
             let input = match self.wake_in() {
                 Some(timeout) => inputs.recv_timeout(timeout),
@@ -677,6 +689,7 @@ impl Core {
                         self.data.merge_from(expand_home(&path).to_path_buf(), self.input.clone(), Some(reply));
                     }
                     Input::DataMerged { report, reply, revision } => self.data_merged(report, reply, revision),
+                    Input::SyncPlayback(done) if self.pending_resume.is_some() => waiting_for_resume.push(done),
                     Input::SyncPlayback(done) => {
                         self.engine.sync();
                         // Process the engine events queued by the sync before replying.
@@ -721,6 +734,11 @@ impl Core {
                         let _ = probe.send(self.jobs.clone());
                         panic!("a test asked for it");
                     }
+                }
+            }
+            if self.pending_resume.is_none() {
+                for done in waiting_for_resume.drain(..) {
+                    let _ = self.input.send(Input::SyncPlayback(done));
                 }
             }
             self.tick();
@@ -2190,6 +2208,10 @@ impl Core {
                 | Request::Command(Command::QueueRandomAlbum | Command::QueueClear)
                 | Request::Counted(Command::QueueRandomAlbum | Command::QueueClear, _)
         );
+        // A delayed drive check must not override a newer queue, transport command or handover.
+        if edits_queue || local_transport(&request) || matches!(request, Request::ExternalSession(Some(_))) {
+            self.pending_resume = None;
+        }
         // This also covers late stream resolutions and playlist lookups.
         if self.external_session.is_some() && (edits_queue || local_transport(&request)) {
             self.error(tr("external-stop-first").into());
@@ -3462,6 +3484,7 @@ impl Core {
             config.views = crate::config::default_views();
         }
         if config.library.resolved_roots() != self.config.library.resolved_roots() {
+            self.pending_resume = None;
             self.job(LibraryJob::SetRoots(config.library.resolved_roots()));
         }
         let playlists_open = self.config.playlist_index() == Some(self.view_index);
@@ -3573,6 +3596,7 @@ impl Core {
             }
             // A drive came or went: other copies may be the ones to play now.
             LibraryMessage::Availability(catalog) => self.set_catalog(catalog),
+            LibraryMessage::SessionFiles { request, files } => self.checked_resume(&request, &files),
             LibraryMessage::Task(progress) => self.send(Update::Task(progress)),
             LibraryMessage::Lyrics(lyrics) => {
                 if lyrics.is_for(self.catalog.library()) {
@@ -3613,6 +3637,9 @@ impl Core {
         self.queue.retain_tracks(rename);
         for (queue, _) in self.parked.values_mut() {
             queue.retain_tracks(rename);
+        }
+        if let Some(pending) = &mut self.pending_resume {
+            pending.queue.retain_tracks(rename);
         }
         if let Some(undo) = &mut self.undo {
             undo.queue.retain_tracks(rename);
@@ -3725,8 +3752,12 @@ impl Core {
         self.carried = None;
     }
 
+    fn library_enabled(&self, library: &str) -> bool {
+        library.is_empty() || self.stream_grants.as_ref().is_some_and(|grants| grants.contains_key(library))
+    }
+
     fn resume_library(&mut self, library: String) {
-        if !library.is_empty() && !self.stream_grants.as_ref().is_some_and(|grants| grants.contains_key(&library)) {
+        if !self.library_enabled(&library) {
             return self.error(tr("plugins-stream-unavailable").into());
         }
         if library == self.playing_library && self.queue.is_empty() && self.session_dirty {
@@ -3759,6 +3790,42 @@ impl Core {
         if removed || queue.is_empty() || queue.len() * 2 < before {
             return self.notice(tr("player-saved-tracks-unavailable").into());
         }
+        let files: HashSet<_> = queue.tracks().filter(|t| t.remote.is_none()).map(|t| t.path.clone()).collect();
+        if files.is_empty() {
+            self.install_resume(&library, queue, position);
+            return;
+        }
+        let library = Arc::from(library);
+        let job = LibraryJob::CheckSession { request: Arc::downgrade(&library), files };
+        if self.jobs.send(job).is_err() {
+            return self.notice(tr("player-saved-tracks-unavailable").into());
+        }
+        self.pending_resume = Some(PendingResume { library, queue, position, original_len: before });
+    }
+
+    fn checked_resume(&mut self, request: &Arc<str>, files: &HashSet<PathBuf>) {
+        let Some(mut pending) = self.pending_resume.take_if(|pending| Arc::ptr_eq(&pending.library, request)) else {
+            return;
+        };
+        if !self.library_enabled(request) {
+            return self.error(tr("plugins-stream-unavailable").into());
+        }
+        // A scan may have finished while the check waited behind it. Count
+        // occurrences against the original queue, even when several share a file.
+        let removed = pending.queue.retain_tracks(|track| {
+            remap(&self.catalog, track) && (track.remote.is_some() || files.contains(&track.path))
+        });
+        if removed || pending.queue.len() * 2 < pending.original_len {
+            return self.notice(tr("player-saved-tracks-unavailable").into());
+        }
+        let previous = self.playing_library.clone();
+        self.install_resume(request, pending.queue, pending.position);
+        if previous != self.playing_library {
+            self.save_session();
+        }
+    }
+
+    fn install_resume(&mut self, library: &str, mut queue: Queue, position: Duration) {
         if queue.current_index().is_none() && !matches!(queue.next(QueueEndPolicy::Stop), Advance::Play(_)) {
             queue.restart();
             queue.next(QueueEndPolicy::Stop);
@@ -3772,7 +3839,7 @@ impl Core {
                 return self.notice(tr("player-saved-tracks-unavailable").into());
             }
         }
-        self.switch_library(&library);
+        self.switch_library(library);
         self.queue.install_session(queue);
         self.start_current(position, false);
     }

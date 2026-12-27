@@ -50,7 +50,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2540",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2562",
       "clips": [
         "bar-bass.gif",
         "bar-hover.gif"
@@ -89,7 +89,7 @@
         "previous"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2822",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2844",
       "clips": [
         "bar-change.gif",
         "grid-playing-skip.gif",
@@ -115,7 +115,7 @@
         "previous-album"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2849",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2871",
       "see": [
         "queue"
       ],
@@ -137,7 +137,7 @@
         "stop"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1682"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1700"
     },
     {
       "id": "R06",
@@ -153,7 +153,7 @@
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3728",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759",
       "see": [
         "service"
       ]
@@ -200,7 +200,7 @@
         "seek"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2952",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2974",
       "clips": [
         "bar-seek.gif"
       ]
@@ -326,7 +326,7 @@
         "volume"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2540",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2562",
       "clips": [
         "bar-slider.gif",
         "bar-toast.gif",
@@ -347,7 +347,7 @@
         "mute"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2540",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2562",
       "clips": [
         "bar-volume.gif",
         "bar-slider.gif"
@@ -389,7 +389,7 @@
         "repeat"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2540",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2562",
       "clips": [
         "bar-modes.gif"
       ]
@@ -407,7 +407,7 @@
         "stop"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2068",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2086",
       "see": [
         "settings"
       ]
@@ -422,7 +422,7 @@
       "response": "Automatic mode selects album or track gain.",
       "check": "Changing gain in settings leaves files unchanged.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1563",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1581",
       "see": [
         "settings"
       ]
@@ -441,7 +441,7 @@
         "output-delay"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3044",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3066",
       "see": [
         "settings"
       ]
@@ -475,7 +475,7 @@
         "fps"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2540",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2562",
       "see": [
         "settings"
       ]
@@ -528,48 +528,48 @@
       "box": [-640, 1080, 452, 358],
       "color": "2",
       "title": "Handle a missing queue",
-      "trigger": "The selected library has no saved queue.",
-      "state": "Library queue requested.",
+      "trigger": "Select Local with :source, then run :resume-library.",
+      "state": "A service is playing. Local has no saved queue.",
       "response": "A notification appears and existing playback continues. Playing a track from the new library creates a queue.",
-      "check": "In a fresh profile, the user plays Replay, selects Local and runs :resume-library. Order and play_id stay unchanged. Playing a local album creates the Local queue.",
+      "check": "The same track keeps playing. Start a local album, select the service with :source and run :resume-library. The earlier song resumes.",
       "keys": ":resume-library",
       "commands": [
         "resume-library"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3728"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759"
     },
     {
       "id": "R24",
       "box": [640, 1080, 452, 358],
       "color": "4",
       "title": "Restore a partial queue",
-      "trigger": "The player checks saved tracks against the library.",
-      "state": "Library queue requested.",
-      "response": "If the current song and at least half the list remain, the surviving tracks play in their original order.",
-      "check": "The user plays Two in a queue of One, Two and Three. After removing Three, the user restores One and Two, then removes One before the next restore. Two plays because exactly half is enough.",
+      "trigger": "Start a service track. Move Three out of the library, select Local and run :resume-library.",
+      "state": "Two is playing in a local queue of One, Two and Three.",
+      "response": "Two resumes. The saved queue now contains One and Two. Restoring Three to disk does not add it back.",
+      "check": "Resume the service. Move One out too. Resume Local. Two plays because exactly half is enough. Put the files back.",
       "keys": ":resume-library",
       "commands": [
         "resume-library"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3728"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759"
     },
     {
       "id": "R25",
       "box": [1280, 1080, 452, 358],
       "color": "2",
       "title": "Retry a failed restore",
-      "trigger": "The current track is missing or fewer than half the tracks remain.",
-      "state": "Library queue requested.",
-      "response": "The queue stays unchanged. After reconnecting the drive and scanning, the user retries :resume-library.",
-      "check": "The other source stays active when only Two is missing and when both One and Three are missing. Restoring Two and rescanning allows playback to resume at the saved position.",
+      "trigger": "Switch to Local and run :resume-library just after disconnecting the drive.",
+      "state": "A service is playing. Two was playing in the local queue of One, Two and Three.",
+      "response": "The service keeps playing. Reconnect the drive, rescan and retry to resume Two at the saved position.",
+      "check": "While the service plays, try moving Two out of the library. Put Two back, then move One and Three out instead. Resume Local before each scan. Neither attempt stops the service. Put the files back.",
       "keys": ":resume-library",
       "commands": [
         "resume-library"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3728"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759"
     },
     {
       "id": "R26",
@@ -585,7 +585,7 @@
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3728"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3759"
     },
     {
       "id": "R27",

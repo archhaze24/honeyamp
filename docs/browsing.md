@@ -139,9 +139,19 @@ Playing or queuing the selection leaves the cursor in place and clears the marks
 
 ## Playlists
 
-Each music source has its own playlists and saved queue. Switching tabs leaves playback alone.
-Press `:resume-library` then Enter to resume the library you are browsing. Play next and Add to queue
-always change the queue you are listening to.
+Each music source has its own playlists and saved queue. Switching sources leaves playback alone.
+**Play next** and **Add to queue** always change the queue you are listening to.
+
+**Resuming a local queue drops missing tracks without a preview.** Connect all your drives first,
+run `:rescan-library` and wait for the scan in the player bar to finish. Check your albums in the library.
+A later scan can find missing files again, but you need to add them back to the queue yourself.
+
+Type `:source`, choose **Local library** or an [enabled service](plugins.md#open-a-plugin) and press Enter.
+Run `:resume-library` to continue its queue at the saved position. If you have no saved queue there,
+play a track to start one.
+
+If the saved track is unavailable or less than half the queue remains, honeyamp keeps the saved queue
+intact. Your current music keeps playing and you can retry later.
 
 Press `P` (Shift+P) on an album, a track or a [selection](#selecting-several-albums-or-tracks).
 **New playlist** starts selected. Press Enter, type a name and press Enter again to create it.

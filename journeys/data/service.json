@@ -162,15 +162,15 @@
       "box": [-1280, 540, 452, 358],
       "color": "4",
       "title": "Resume a library queue",
-      "trigger": "The user types `:resume-library` and presses Enter.",
+      "trigger": "Run :resume-library to resume this service.",
       "state": "Service page.",
       "response": "The command restores the saved queue and position. If the saved current track is missing or fewer than half the tracks remain, the active queue stays intact.",
-      "check": "Each source has its own saved queue. The i and a keys edit the queue currently playing.",
+      "check": "With a local queue saved on a disconnected drive, select Local and try :resume-library. The service keeps playing. Use i for Play next and a for Add to queue.",
       "keys": ":resume-library",
       "commands": [
         "resume-library"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
       "see": [
         "queue"
       ],

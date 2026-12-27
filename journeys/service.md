@@ -117,13 +117,13 @@ Motion without a recording · Tab moves
 
 **Start** Service page.
 
-**Event** The user types `:resume-library` and presses Enter.
+**Event** Run :resume-library to resume this service.
 
 **Response** The command restores the saved queue and position. If the saved current track is missing or fewer than half the tracks remain, the active queue stays intact.
 
-**Check** Each source has its own saved queue. The i and a keys edit the queue currently playing.
+**Check** With a local queue saved on a disconnected drive, select Local and try :resume-library. The service keeps playing. Use i for Play next and a for Add to queue.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [resume-library](commands.md#resume-library) · [Queue](queue.md) · [Route 14](routes.md#route-14)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [resume-library](commands.md#resume-library) · [Queue](queue.md) · [Route 14](routes.md#route-14)
 
 - Demo · [The :resume-library command resumes the selected source's queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-resume.gif)
 - Demo · [Local playback resumes after the Replay test service denies a stream](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/relay-resume.gif)

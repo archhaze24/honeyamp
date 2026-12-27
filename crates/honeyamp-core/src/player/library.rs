@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -39,6 +39,8 @@ pub(crate) enum LibraryJob {
     CoverColours(Vec<(CoverKey, Rgb)>),
     /// The system mounted or unmounted a drive: see which folders can be reached now.
     Mounts,
+    /// A saved queue can outlive its files between scans. Check without blocking playback.
+    CheckSession { request: Weak<str>, files: HashSet<PathBuf> },
     /// Build the search index.
     Index(IndexJob),
     /// Save the cache and end the thread.
@@ -51,6 +53,8 @@ pub(crate) enum LibraryMessage {
     Opened(Arc<Catalog>),
     /// The library cache cannot be used at all; the player has no library.
     Failed(String),
+    /// Files that can still be opened for this resume request.
+    SessionFiles { request: Arc<str>, files: HashSet<PathBuf> },
     /// A rescan finished.
     /// `moves` are the keys that gained MusicBrainz IDs in it.
     Rescanned { catalog: Arc<Catalog>, summary: ScanSummary, moves: honeyamp_library::KeyMoves },
@@ -266,6 +270,17 @@ pub(crate) fn run(
                     Err(error) => send(LibraryMessage::Notice(format!("cover colours were not stored: {error}"))),
                 },
                 LibraryJob::Mounts => worker.check_availability(&send),
+                LibraryJob::CheckSession { request, mut files } => {
+                    files.retain(|path| {
+                        request.strong_count() > 0
+                            && !worker.stopping()
+                            && path.metadata().is_ok_and(|info| info.is_file() && info.len() > 0)
+                            && std::fs::File::open(path).is_ok()
+                    });
+                    if let Some(request) = request.upgrade() {
+                        send(LibraryMessage::SessionFiles { request, files });
+                    }
+                }
                 LibraryJob::Index(job) => match search::index(&worker.setup.search, job) {
                     Ok(generation) => send(LibraryMessage::Indexed { generation }),
                     Err(error) => send(LibraryMessage::Notice(format!("the search index was not built: {error}"))),

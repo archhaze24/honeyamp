@@ -139,7 +139,7 @@
       "width": 452,
       "height": 358,
       "color": "4",
-      "text": "### Resume a library queue\n\n`:resume-library`\n\nThe user types `:resume-library` and presses Enter.\n\n**Response** The command restores the saved queue and position. If the saved current track is missing or fewer than half the tracks remain, the active queue stays intact.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-resume.gif) · [[service#U07|U07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g) · [[queue.canvas|Queue]] · [[routes#Route 14|↗14]]"
+      "text": "### Resume a library queue\n\n`:resume-library`\n\nRun :resume-library to resume this service.\n\n**Response** The command restores the saved queue and position. If the saved current track is missing or fewer than half the tracks remain, the active queue stays intact.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-resume.gif) · [[service#U07|U07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [[queue.canvas|Queue]] · [[routes#Route 14|↗14]]"
     },
     {
       "id": "service-other",
