@@ -48,17 +48,18 @@
       "box": [0, 0, 452, 358],
       "color": "5",
       "title": "Choose a source",
-      "trigger": "The user selects a music source in plugin settings.",
-      "state": "Plugin settings.",
-      "response": "A loading indicator appears on first use, then the service tabs appear.",
-      "check": "Switching libraries alone never starts playback.",
+      "trigger": "Choose Open service on the plugin page or change Music source under Installed.",
+      "state": "A music service plugin is enabled.",
+      "response": "On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.",
+      "check": "Signing in on the plugin page leaves Open service focused until you activate it. Test switching with `:source` as well. A paused track must stay paused.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L732",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L733",
       "see": [
         "plugins"
       ],
       "clips": [
-        "svc-source-select.gif"
+        "svc-source-select.gif",
+        "settings-open-service.gif"
       ],
       "demo": true
     },
@@ -1276,8 +1277,8 @@
       "title": "Handle a page failure",
       "trigger": "The service fails to return the requested page.",
       "state": "Service page.",
-      "response": "An error or sign-in prompt replaces the loading indicator. Sign in opens the service's web form (P63) or OAuth flow (P54).",
-      "check": "Click Try again or press Enter to retry or sign in. Turning on network access in Settings → Network retries a failed first page without repeating playback commands.",
+      "response": "An error or a sign-in prompt replaces the loading indicator. Sign in starts OAuth or opens the plugin's web form.",
+      "check": "Click Try again or press Enter to retry or sign in. The plugin page also offers Sign in through P54 or P63. Turning on Network access retries a failed first page without repeating playback commands.",
       "commands": [
         "activate",
         "open"

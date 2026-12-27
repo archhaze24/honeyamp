@@ -58,6 +58,8 @@ pub(super) enum Item {
     RemoveSource(usize),
     Release(usize, usize),
     Plugin(usize),
+    Bundled(usize),
+    Step(super::page::Step),
     ClearCache(honeyamp_core::media_cache::CacheKind),
     ResetAll,
 }
@@ -233,7 +235,8 @@ pub(super) struct Rows {
     has_profile: bool,
     pub plugin_tab: PluginTab,
     pub fields: Vec<Field>,
-    pub saved_clients: std::collections::BTreeSet<String>,
+    pub accounts: BTreeMap<String, Result<honeyamp_core::net::account::SavedStatus, String>>,
+    pub unavailable: std::collections::BTreeSet<String>,
     pub sources: Vec<honeyamp_plugins::registry::Source>,
     pub installed: Vec<honeyamp_plugins::registry::Installed>,
     pub sections: Vec<String>,
@@ -297,15 +300,15 @@ impl Rows {
             .copied()
             .filter(|section| {
                 *section == "modified"
-                    || grants.is_some() && PLUGINS.contains(section)
-                    || fields.iter().any(|field| field.category == *section)
+                    || (!PLUGINS.contains(section) && fields.iter().any(|field| field.category == *section))
             })
             .map(str::to_owned)
             .collect();
         Self {
             has_profile: grants.is_some(),
             plugin_tab: PluginTab::Installed,
-            saved_clients: Default::default(),
+            accounts: Default::default(),
+            unavailable: Default::default(),
             sources: Vec::new(),
             installed: Vec::new(),
             selections: Default::default(),
@@ -342,6 +345,8 @@ impl Rows {
             Item::Scalar(_)
             | Item::Folders
             | Item::Permission(_)
+            | Item::Bundled(_)
+            | Item::Step(_)
             | Item::Setup
             | Item::AddPlugin
             | Item::AddSource
@@ -371,7 +376,14 @@ impl Rows {
     }
 
     pub fn set_plugins(&mut self, installed: Vec<Installed>) {
-        self.sections.retain(|s| !s.starts_with("plugin:"));
+        self.accounts.retain(|id, _| {
+            let previous = self.installed.iter().find(|p| p.manifest.id == *id);
+            installed.iter().any(|p| {
+                p.manifest.id == *id
+                    && p.enabled
+                    && previous.is_some_and(|old| old.digest == p.digest && old.session == p.session)
+            })
+        });
         self.fields.retain(|f| !matches!(f.item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_)));
         self.routes.clear();
         let mut routes = std::collections::BTreeMap::<String, Vec<String>>::new();
@@ -382,9 +394,8 @@ impl Rows {
                 {
                     continue;
                 }
-                if interface == "honeyamp.playback"
-                    || (matches!(interface.as_str(), "honeyamp.music-source" | "honeyamp.transport")
-                        && (version.major != 1 || !version.pre.is_empty()))
+                if matches!(interface.as_str(), "honeyamp.music-source" | "honeyamp.transport")
+                    && (version.major != 1 || !version.pre.is_empty())
                 {
                     continue;
                 }
@@ -395,6 +406,10 @@ impl Rows {
             routes.entry(interface.clone()).or_default();
         }
         for (interface, providers) in routes {
+            // Older profiles may still have a saved choice for a stream-only interface.
+            if honeyamp_plugins::source::follows_stream(&interface) {
+                continue;
+            }
             let default = provider_default(&interface);
             let pin = self.selections.get(&interface);
             let unavailable = pin.filter(|id| !providers.contains(id));
@@ -409,8 +424,6 @@ impl Rows {
                     (tr("plugins-playlist-rules").to_owned(), tr("plugins-playlist-rules-info"))
                 }
                 "honeyamp.music-source" => (tr("plugins-music-source").to_owned(), tr("plugins-music-source-info")),
-                "honeyamp.playback-events" => (tr("plugins-playback-events").into(), tr("plugins-provider-info")),
-                "honeyamp.radio" => (tr("plugins-radio-title").into(), tr("plugins-provider-info")),
                 "honeyamp.lyrics" => (tr("app-lyrics").into(), tr("plugins-provider-info")),
                 "honeyamp.artist-picture" => (tr("settings-artist-pictures").into(), tr("plugins-provider-info")),
                 _ => (format!("{} · {interface}", tr("plugins-provider")), tr("plugins-provider-info")),
@@ -449,7 +462,6 @@ impl Rows {
             }
             let category = format!("plugin:{}", p.manifest.id);
             let plugin_name = p.manifest.translated_name(locale());
-            self.sections.push(category.clone());
             if personal {
                 self.fields.push(Field {
                     item: Item::PluginClient(i),
@@ -605,6 +617,23 @@ impl Rows {
         self.fields.iter().find(|field| field.item == item)
     }
 
+    pub(super) fn update_target(&self, id: &str, catalog: &str) -> (PluginTab, Item) {
+        let Some((n, source)) = self.sources.iter().enumerate().find(|(_, s)| s.id == catalog) else {
+            return if catalog == honeyamp_plugins::registry::OFFICIAL_ID {
+                (PluginTab::Catalog, Item::Official)
+            } else {
+                (PluginTab::Sources, Item::AddSource)
+            };
+        };
+        if source.expires > super::catalog::now()
+            && let Some(j) =
+                super::catalog::available(source, &self.installed).into_iter().find(|&j| source.releases[j].id == id)
+        {
+            return (PluginTab::Catalog, Item::Release(n, j));
+        }
+        (PluginTab::Sources, Item::RefreshSource(n))
+    }
+
     pub fn visible(&self, section: &str, query: &str) -> Vec<Item> {
         let query = query.trim().to_lowercase();
         let mut items = Vec::new();
@@ -629,6 +658,11 @@ impl Rows {
             return items;
         }
         if query.is_empty()
+            && let Some(entry) = self.page_entry(section)
+        {
+            return self.page_items(entry);
+        }
+        if query.is_empty()
             && let Some(index) = PLUGINS.iter().position(|name| *name == section)
         {
             items.push(Item::Permission(index));
@@ -642,7 +676,7 @@ impl Rows {
                     } else if section == "modified" {
                         field.modified()
                     } else {
-                        field.category == section
+                        field.category == section && !matches!(field.item, Item::Permission(_))
                     }
                 })
                 .map(|field| field.item),
@@ -689,7 +723,10 @@ impl Rows {
         }
         if query.is_empty() {
             match section {
-                "plugins" => items.push(Item::AddPlugin),
+                "plugins" if self.has_profile => {
+                    items.extend((0..PLUGINS.len()).map(Item::Bundled));
+                    items.push(Item::AddPlugin);
+                }
                 "general" if self.has_profile => items.push(Item::Setup),
                 "network" => {
                     use honeyamp_core::media_cache::CacheKind;
@@ -912,9 +949,10 @@ mod tests {
         }]);
         assert!(rows.visible("general", "archhaze24").contains(&Item::Plugin(0)));
         let installed = rows.visible("plugins", "");
-        assert!(installed.ends_with(&[Item::Plugin(0), Item::AddPlugin]));
+        assert!(installed.ends_with(&[Item::Plugin(0), Item::Bundled(0), Item::Bundled(1), Item::AddPlugin]));
         let item = Item::PluginSetting(0, 0);
-        assert_eq!(rows.visible("plugin:example.echo", ""), [item]);
+        assert!(rows.visible("plugin:example.echo", "").contains(&item));
+        assert!(!rows.sections.iter().any(|s| s.starts_with("plugin:")));
         assert_eq!(rows.visible("general", "letter case"), [item]);
         assert_eq!(rows.visible("modified", ""), [item]);
         let field = rows.get(item).unwrap();
@@ -944,6 +982,27 @@ mod tests {
                 sha256: [0; 32],
             }],
         }
+    }
+
+    #[test]
+    fn a_revoked_package_points_to_its_own_catalog_and_latest_usable_release() {
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        let target = |rows: &Rows| rows.update_target("example.cloud", "test.catalog");
+        assert_eq!(target(&rows), (PluginTab::Sources, Item::AddSource));
+        assert_eq!(
+            rows.update_target("example.cloud", honeyamp_plugins::registry::OFFICIAL_ID),
+            (PluginTab::Catalog, Item::Official)
+        );
+        rows.sources = vec![source("other"), source("test.catalog")];
+        let mut newer = rows.sources[1].releases[0].clone();
+        newer.version.patch += 1;
+        rows.sources[1].releases.push(newer);
+        assert_eq!(target(&rows), (PluginTab::Catalog, Item::Release(1, 1)));
+        rows.sources[1].expires = 0;
+        assert_eq!(target(&rows), (PluginTab::Sources, Item::RefreshSource(1)));
+        rows.sources[1].expires = u64::MAX;
+        rows.sources[1].releases.clear();
+        assert_eq!(target(&rows), (PluginTab::Sources, Item::RefreshSource(1)));
     }
 
     #[test]
@@ -1028,7 +1087,8 @@ mod tests {
         assert_eq!(rows.visible("modified", ""), [Item::Permission(0)]);
         assert_eq!(rows.visible("lrclib", ""), [Item::Permission(0)]);
         assert_eq!(rows.visible("pictures", ""), [Item::Permission(1)]);
-        let expected = vec![Item::Permission(0), Item::Permission(1), Item::AddPlugin];
+        assert!(rows.sections.iter().all(|s| !PLUGINS.contains(&s.as_str())));
+        let expected = vec![Item::Bundled(0), Item::Bundled(1), Item::AddPlugin];
         assert_eq!(rows.visible("plugins", ""), expected);
     }
 

@@ -70,6 +70,13 @@ pub(super) struct Actions {
 }
 
 impl Actions {
+    fn account_action(&self, source: &super::SourceId, mode: ActionMode) -> Option<&Key> {
+        self.specs.iter().find_map(|(key, spec)| {
+            (key.0 == source.0 && spec.digest == source.1 && spec.mode == mode && spec.web_login.is_none())
+                .then_some(key)
+        })
+    }
+
     pub(super) fn count(&self) -> usize {
         self.running.len()
     }
@@ -206,6 +213,22 @@ pub(crate) fn source_login(source: &super::SourceId, cx: &App) -> Option<(String
         (id == &source.0 && spec.digest == source.1 && spec.mode == ActionMode::Login)
             .then(|| (action.clone(), spec.label.clone()))
     })
+}
+
+/// Settings has explicit account buttons. A second activation must never
+/// toggle a sign-in off, or start a different action after an update.
+pub(crate) fn start_account(source: &super::SourceId, sign_in: bool, cx: &mut App) -> Result<u64, String> {
+    let unavailable = honeyamp_i18n::tr("plugins-stream-unavailable");
+    let actions = &cx.try_global::<Directory>().ok_or(unavailable)?.background;
+    let mode = if sign_in { ActionMode::Login } else { ActionMode::Logout };
+    let key = actions.account_action(source, mode).ok_or(unavailable)?.clone();
+    if actions.running.keys().any(|k| {
+        k.0 == key.0 && actions.specs.get(k).is_some_and(|s| matches!(s.mode, ActionMode::Login | ActionMode::Logout))
+    }) {
+        return Err(honeyamp_i18n::tr("plugins-busy").into());
+    }
+    start(&key.0, &key.1, None, true, cx)?;
+    cx.default_global::<Directory>().background.running.get(&key).map(|r| r.chip).ok_or_else(|| unavailable.into())
 }
 
 pub(super) fn handles(id: &str, action: &str, cx: &App) -> bool {
@@ -612,6 +635,10 @@ pub(super) fn select_item(
 }
 
 pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mut App) -> Result<(), String> {
+    start(id, action, pick, false, cx)
+}
+
+fn start(id: &str, action: &str, pick: Option<player::Pick>, from_settings: bool, cx: &mut App) -> Result<(), String> {
     let key = (id.to_owned(), action.to_owned());
     let directory = cx.default_global::<Directory>();
     let actions = &mut directory.background;
@@ -745,7 +772,6 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
             let stopped = run.stop.cancelled();
             let current = actions.specs.get(&key).is_some_and(|s| s.digest == digest);
             // Stopping the progress indicator after the keychain write cannot undo a login.
-            let signed_in = current && result.is_ok() && actions.specs[&key].mode == ActionMode::Login;
             let registration = actions
                 .specs
                 .get(&key)
@@ -761,10 +787,17 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
                 }
                 return;
             }
+            if (mode == ActionMode::Login || logout)
+                && let Some(window) = app::main_window(cx)
+            {
+                let error = result.as_ref().err().filter(|_| current && !stopped).cloned();
+                let _ = window.update(cx, |main, _, cx| main.refresh_account_settings(&key.0, chip, error, cx));
+            }
             if !current {
                 return;
             }
-            if result.as_ref().is_err_and(|e| e == honeyamp_core::net::account::NEED_CLIENT)
+            if !from_settings
+                && result.as_ref().is_err_and(|e| e == honeyamp_core::net::account::NEED_CLIENT)
                 && let Some(endpoint) = registration
                 && app::show_main_window(cx).is_ok()
                 && let Some(window) = app::main_window(cx)
@@ -775,11 +808,6 @@ pub(super) fn toggle(id: &str, action: &str, pick: Option<player::Pick>, cx: &mu
                     .unwrap_or(false)
             {
                 return;
-            }
-            if (signed_in || logout)
-                && let Some(window) = app::main_window(cx)
-            {
-                let _ = window.update(cx, |main, _, cx| main.refresh_account_settings(&key.0, cx));
             }
             if !stopped && may_rescan && result.as_ref().is_ok_and(|v| v["rescan"] == true) {
                 player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Rescan));

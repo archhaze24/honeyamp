@@ -89,9 +89,9 @@ Installation, setup, permissions and the first track.
 
 **Response** Setup closes. Albums appear as the player reads files.
 
-**Check** Change network access in Settings. Change permissions for lyrics and photos under Plugins.
+**Check** Change Network access in Settings. For lyrics or photos, open Plugins, choose Installed and select LRCLIB or Artist Pictures under Built in.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Settings](settings.md) · [Plugins](plugins.md) · [Route 01](routes.md#route-01)
 
 - GIF · [Esc returns to the folders and Continue changes to Open library on the next step](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cc292e6a3a2b8c883e74907383b0e3f24d88a1f7/clips/settings-intro-ready.gif)
 - GIF · [Setup finishes and the library opens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cc292e6a3a2b8c883e74907383b0e3f24d88a1f7/clips/settings-intro-finish.gif)
@@ -108,7 +108,7 @@ Installation, setup, permissions and the first track.
 
 **Check** Even if you tried a switch, no plugin gets access. Use Settings to reopen setup.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L307) · [Route 01](routes.md#route-01)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L313) · [Route 01](routes.md#route-01)
 
 - GIF · [Focus moves to Skip and setup closes without granting permissions](https://raw.githubusercontent.com/archhaze24/honeyamp-media/65d6c5e513566d6ee189b688f12a5935db04f8db/clips/settings-intro-skip.gif)
 
@@ -228,7 +228,7 @@ Installation, setup, permissions and the first track.
 
 **Response** The second step names GitHub and offers another catalog.
 
-**Check** Turn on network access, then choose Connect catalog. Only then does honeyamp request the list. No plugin installs automatically.
+**Check** Turn on network access, then choose Connect catalog. Only then does honeyamp request the list. Find plugins opens without installing anything.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L81) · [Plugins](plugins.md) · [Route 17](routes.md#route-17)
 

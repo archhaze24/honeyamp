@@ -30,7 +30,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - On supported services, press Shift+A in a section marked **Show All** to see the full list. Press lowercase `l` on a track to see its artist, album and similar tracks.
 - In the search popup, Enter plays an album or an artist's popular tracks when the service supports playback in honeyamp. For an external player, Enter on an artist opens their profile and leaves playback alone. Hold Command on macOS or Alt on Windows and Linux to see [alternate actions](docs/search.md#music-service-results).
 - Use `:sync` to refresh a service collection. If you filtered the current list with `/`, honeyamp reapplies that filter to the refreshed list. Use `:data-saver on` to skip preloading upcoming tracks.
-- Signing out keeps your OAuth client ID and secret for the next sign-in. To remove them, choose **Revoke and disable** for the plugin in Settings → Plugins.
+- Signing out keeps your OAuth client ID and secret for the next sign-in. To remove them, choose **Disable** on the [plugin page](docs/plugins.md#open-a-plugin).
 - Selecting a track already queued from the same service list jumps to it and keeps your queue edits.
 - In the queue, the **Liked tracks** list has a heart on its cover and **Recently played** has a clock. The active list's cover follows the player's accent color.
 - With the music cache on, honeyamp prepares the selected track even on pause and loads up to three more ahead. Turn on **Data Saver** in Settings → Network to reduce background downloads.
@@ -74,11 +74,10 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - When a [music source](docs/plugins.md#stream-a-track) offers local and streamed tracks, use `a` to queue either kind or `P` to add it to that source's playlists.
 - Choose a [music source](docs/plugins.md#music-sources) in Settings → Plugins to change the library tabs and search. Source albums and playlists open in the library grid. More results load as you scroll.
 - See a plugin’s author in Settings and during installation. Select the name to open the author’s profile when a link is available.
-- Plugins can add their own [settings](docs/plugins.md#plugin-settings) to the sidebar. Search for them or reset changes under Settings → Modified.
-- Connect the [official plugin catalog](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog) from Settings → Plugins.
+- Open **Settings → Plugins → Find plugins** to connect the [official plugin catalog](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog). Under **Catalogs**, add your own or check for updates.
 - Install plugins from local files or [signed catalogs](docs/plugins.md#connect-a-plugin-catalog). After canceling, choose **Review package** to reopen a download that Settings still has in memory.
 - If a plugin targets a different system or processor, honeyamp shows the build you need. Look for that label in the plugin author's downloads, for example `Windows x64`.
-- In Settings → Plugins → Installed, each plugin shows its current status. Click a plugin or press Enter to review permissions, enable, disable or uninstall it. After an update you can also restore the previous version. Press Esc to go back without confirming a change.
+- Each [plugin page](docs/plugins.md#open-a-plugin) brings together its settings, permissions and account. After sign-in, press Enter on **Open service** to switch without interrupting playback. Press Esc to return to the plugin in the list or search results. You can also disable, uninstall or restore the previous version from this page.
 
 ### Changed
 
@@ -99,7 +98,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - On a music service's track page, the keyboard highlight moves between the track list, artist name and playback buttons. With a button selected, `i` plays the track named at the top of the page next and `a` adds it to the end of the queue.
 - When you sign in with a code, the waveform stays in place. The Enter hint moves to **Open in browser** as soon as you copy the code, and the button fades to yellow.
 - Aurora, the default background for full-screen lyrics in new profiles, pulses more gently on fast beats. Existing profiles keep their background. On battery, Auto power mode runs Aurora at 30 fps unless you [set a frame rate](docs/playback.md#frame-rates-and-battery).
-- Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
+- Settings → Plugins now has three tabs called Installed, Find plugins and Catalogs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
 - Searching lyrics is faster in large libraries. The lyrics index uses more memory, while the index for track, album and artist names uses less.
 - The player spends less time extracting colours from large covers and calculating waveforms.
@@ -133,7 +132,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - A seek at the end of one track no longer skips the start of the next, even with two copies of the same song in the queue.
 - Stop resets the current track in honeyamp's own queue to the beginning even if you quit and reopen honeyamp.
 - Undo keeps your new position if you seek after editing the queue while a restored track is paused.
-- The focus ring stays inside the settings list as you scroll. Turning a plugin on or off keeps its row in place.
+- The focus ring stays inside the settings list as you scroll. When you close a plugin page, focus follows the plugin even if enabling it added a provider choice above it.
 - Reopening the window restores the music service tab you were browsing.
 - The left panel shows the bottoms of letters such as g and y in long track titles, even while the title scrolls.
 - Album titles fade out of the way when covers cross rows as you resize the grid.

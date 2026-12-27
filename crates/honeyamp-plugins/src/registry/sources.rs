@@ -94,6 +94,22 @@ pub(super) fn check_release(tx: &Connection, id: &str, selected: &Release, packa
 }
 
 impl Registry {
+    /// Whether this exact package is installed and its source still permits it.
+    /// Approval and dependency checks happen separately when enabling the plugin.
+    pub fn package_available(&self, id: &str, digest: [u8; 32]) -> Result<bool> {
+        let mut statement = self.0.prepare_cached("SELECT 1 FROM packages WHERE id=?1 AND digest=?2")?;
+        // Keep the cursor open so both queries see the same registry snapshot.
+        let mut rows = statement.query(params![id, digest])?;
+        if rows.next()?.is_none() {
+            return Ok(false);
+        }
+        match check_digest(&self.0, id, digest) {
+            Ok(()) => Ok(true),
+            Err(Error::Disabled) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// A removed source keeps its identity and checkpoint even after all packages are uninstalled.
     pub fn pin_source(&mut self, id: &str, url: &str, public_key: [u8; 32]) -> Result<()> {
         let tx = self.0.transaction()?;

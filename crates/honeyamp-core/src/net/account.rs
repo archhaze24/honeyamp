@@ -90,14 +90,16 @@ impl Client {
     }
 
     pub fn new(id: String, secret: String) -> Option<Self> {
-        if id.is_empty()
-            || id.len() > 256
-            || secret.len() > 1024
-            || !id.bytes().chain(secret.bytes()).all(|b| b.is_ascii_graphic())
-        {
-            return None;
-        }
-        Some(Self { id, secret: (!secret.is_empty()).then_some(secret) })
+        let client = Self { id, secret: (!secret.is_empty()).then_some(secret) };
+        client.valid().then_some(client)
+    }
+
+    fn valid(&self) -> bool {
+        let secret = self.secret.as_deref().unwrap_or_default();
+        !self.id.is_empty()
+            && self.id.len() <= 256
+            && secret.len() <= 1024
+            && self.id.bytes().chain(secret.bytes()).all(|b| b.is_ascii_graphic())
     }
 
     fn load(account: &Account, key: &str) -> Result<Self> {
@@ -116,12 +118,43 @@ struct Personal<C = Client, T = Tokens> {
     tokens: Option<T>,
 }
 
-/// Check personal client configuration independently of the sign-in session.
-pub fn client_saved(key: &str) -> bool {
-    keychain(key, Credential::Read)
-        .ok()
-        .flatten()
-        .is_some_and(|bytes| serde_json::from_slice::<Personal>(&bytes).is_ok())
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SavedStatus {
+    NeedsClient,
+    SignedOut,
+    SignedIn,
+}
+
+/// Read on a worker thread. A saved refresh grant counts as signed in until
+/// the next request can check it with the service.
+pub fn saved_status(key: &str, personal: bool) -> Result<SavedStatus> {
+    let lock = lock(key);
+    let _guard = lock.lock().map_err(|_| DENIED)?;
+    let bytes = keychain(key, Credential::Read)?;
+    SavedStatus::decode(bytes.as_deref(), personal, super::unix_now())
+}
+
+impl SavedStatus {
+    fn decode(bytes: Option<&[u8]>, personal: bool, now: u64) -> Result<Self> {
+        const CORRUPT: &str = "The saved OAuth credentials are invalid.";
+        let Some(bytes) = bytes else {
+            return Ok(if personal { Self::NeedsClient } else { Self::SignedOut });
+        };
+        let tokens = if personal {
+            let saved: Personal = serde_json::from_slice(bytes).map_err(|_| CORRUPT)?;
+            if !saved.client.valid() {
+                return Err(CORRUPT.into());
+            }
+            let Some(tokens) = saved.tokens else { return Ok(Self::SignedOut) };
+            tokens
+        } else {
+            serde_json::from_slice(bytes).map_err(|_| CORRUPT)?
+        };
+        if !valid_token(&tokens.access_token) || tokens.refresh_token.as_deref().is_some_and(|t| !valid_token(t)) {
+            return Err(CORRUPT.into());
+        }
+        Ok(if tokens.needs_refresh(now).is_ok() { Self::SignedIn } else { Self::SignedOut })
+    }
 }
 
 /// An approved address can outlive a sign-in. Invalidate cached media when
@@ -210,11 +243,14 @@ fn parse_tokens(bytes: &[u8], previous: Option<String>, now: u64, device: bool) 
     validate_tokens(serde_json::from_slice(bytes).map_err(|_| INVALID)?, previous, now, device)
 }
 
+fn valid_token(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 8192 && s.bytes().all(|b| b.is_ascii_graphic())
+}
+
 fn validate_tokens(reply: TokenResponse, previous: Option<String>, now: u64, device: bool) -> Result<Tokens> {
-    let valid = |s: &str| !s.is_empty() && s.len() <= 8192 && s.bytes().all(|b| b.is_ascii_graphic());
     if !reply.token_type.as_deref().map_or(device, |kind| kind.eq_ignore_ascii_case("bearer"))
-        || !valid(&reply.access_token)
-        || reply.refresh_token.as_deref().is_some_and(|s| !valid(s))
+        || !valid_token(&reply.access_token)
+        || reply.refresh_token.as_deref().is_some_and(|s| !valid_token(s))
         || reply.expires_in == Some(0)
     {
         return Err(INVALID.into());
@@ -647,16 +683,54 @@ mod tests {
     }
 
     #[test]
+    fn saved_status_distinguishes_registration_expiry_and_refresh() {
+        use SavedStatus::*;
+        assert_eq!(SavedStatus::decode(None, true, 10), Ok(NeedsClient));
+        assert_eq!(SavedStatus::decode(None, false, 10), Ok(SignedOut));
+        let client = Client::new("listener".into(), String::new()).unwrap();
+        for personal in [false, true] {
+            let mut grant = Tokens { access_token: "sample".into(), refresh_token: None, expires_at: 10 };
+            let status = |tokens: &Tokens, now| {
+                let bytes = if personal {
+                    serde_json::to_vec(&Personal { client: &client, tokens: Some(tokens) })
+                } else {
+                    serde_json::to_vec(tokens)
+                };
+                SavedStatus::decode(Some(&bytes.unwrap()), personal, now)
+            };
+            assert_eq!(status(&grant, 9), Ok(SignedIn));
+            assert_eq!(status(&grant, 10), Ok(SignedOut));
+            grant.refresh_token = Some("refresh".into());
+            assert_eq!(status(&grant, 11), Ok(SignedIn));
+        }
+    }
+
+    #[test]
+    fn corrupt_credentials_do_not_look_like_a_missing_account() {
+        for personal in [false, true] {
+            assert!(SavedStatus::decode(Some(b"{"), personal, 10).is_err());
+        }
+        let invalid = br#"{"access_token":"","expires_at":20}"#;
+        assert!(SavedStatus::decode(Some(invalid), false, 10).is_err());
+        let invalid = br#"{"client":{"id":""},"tokens":null}"#;
+        assert!(SavedStatus::decode(Some(invalid), true, 10).is_err());
+    }
+
+    #[test]
     fn personal_sign_in_keeps_the_secret_out_of_the_browser_and_replaces_the_grant() {
+        use std::sync::atomic::{AtomicBool, Ordering};
         let vault = Mutex::new(HashMap::new());
-        let failure = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let fail = failure.clone();
+        let read_failure = Arc::new(AtomicBool::new(false));
+        let write_failure = Arc::new(AtomicBool::new(false));
+        let fail_read = read_failure.clone();
+        let fail_write = write_failure.clone();
         install(move |key, op| {
             let mut rows = vault.lock().unwrap();
             match op {
+                Credential::Read if fail_read.load(Ordering::Relaxed) => return Err("Keyring locked.".into()),
                 Credential::Read => return Ok(rows.get(&key).cloned()),
                 Credential::Write(bytes) => {
-                    if fail.load(std::sync::atomic::Ordering::Relaxed) {
+                    if fail_write.load(Ordering::Relaxed) {
                         return Err(DENIED.into());
                     }
                     rows.insert(key, bytes);
@@ -694,7 +768,7 @@ mod tests {
         let epoch = || registry.cache_epoch("music", pkg.digest()).unwrap();
         let client = || Client::new("listener".into(), "synthetic".into()).unwrap();
         binding.configure(client()).unwrap();
-        assert!(client_saved(&key));
+        assert_eq!(saved_status(&key, true), Ok(SavedStatus::SignedOut));
         let initial = epoch();
         let check_login = |binding: &Binding<'_>| {
             let mut opened = false;
@@ -716,6 +790,11 @@ mod tests {
         assert_eq!(epoch(), initial);
         let grant = Tokens { access_token: "fake".into(), refresh_token: Some("test".into()), expires_at: 100 };
         save_session(&key, true, &client(), &grant, &|| true).unwrap();
+        read_failure.store(true, Ordering::Relaxed);
+        assert_eq!(saved_status(&key, true), Err("Keyring locked.".into()));
+        read_failure.store(false, Ordering::Relaxed);
+        assert_eq!(saved_status(&key, true), Ok(SavedStatus::SignedIn));
+        assert!(!has_session(&key));
         let read =
             |key: &str| serde_json::from_slice::<Personal>(&keychain(key, Credential::Read).unwrap().unwrap()).unwrap();
         assert!(read(&key).tokens.is_some() && read(&key).client == client());
@@ -724,11 +803,11 @@ mod tests {
         let prior = revision(&key);
         let reply = json!({"status":200,"text":"old account"});
         limits::remember(&key, prior, "/me", &reply, false);
-        failure.store(true, std::sync::atomic::Ordering::Relaxed);
+        write_failure.store(true, Ordering::Relaxed);
         assert!(sign_out(&mut registry, "music", pkg.digest()).is_err());
         assert!(registry.account_key("music", pkg.digest()).unwrap() == key);
         assert!(read(&key).client == client());
-        failure.store(false, std::sync::atomic::Ordering::Relaxed);
+        write_failure.store(false, Ordering::Relaxed);
         sign_out(&mut registry, "music", pkg.digest()).unwrap();
         let signed_out = registry.cache_epoch("music", pkg.digest()).unwrap();
         assert_ne!(signed_out, initial);
@@ -739,7 +818,8 @@ mod tests {
         assert!(keychain(&key, Credential::Read).unwrap().is_none());
         assert!(registry.retired_accounts().unwrap().is_empty());
         let binding = Binding::new(&registry, "music", pkg.digest()).unwrap();
-        assert!(binding.key != key && client_saved(&binding.key));
+        assert!(binding.key != key);
+        assert_eq!(saved_status(&binding.key, true), Ok(SavedStatus::SignedOut));
         assert!(Client::load(&account, &binding.key).unwrap() == client());
         assert!(read(&binding.key).tokens.is_none());
         check_login(&binding);
@@ -753,7 +833,7 @@ mod tests {
         assert!(read(&key).tokens.is_none() && read(&key).client.secret.is_none());
         registry.revoke("music").unwrap();
         logout(&key).unwrap();
-        assert!(!client_saved(&key));
+        assert_eq!(saved_status(&key, true), Ok(SavedStatus::NeedsClient));
         assert!(Client::load(&account, &key).is_err());
     }
 

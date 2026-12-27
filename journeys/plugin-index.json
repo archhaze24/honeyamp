@@ -32,44 +32,47 @@
       "id": "Y03",
       "title": "Review Yandex Music",
       "clips": [
-        "settings-package.gif"
+        "settings-service-download.gif",
+        "settings-service-review.gif"
       ]
     },
     {
       "id": "Y04",
       "title": "Install Yandex Music",
-      "keys": "l → Enter",
+      "keys": "→ then Enter",
       "clips": [
-        "settings-install.gif"
+        "settings-service-install.gif"
       ]
     },
     {
       "id": "Y05",
       "title": "Update from a file",
       "clips": [
-        "settings-update.gif"
+        "settings-service-update.gif"
       ]
     },
     {
       "id": "Y06",
       "title": "Keep the account signed in",
-      "keys": "Tab to Update → Enter"
+      "keys": "Shift+Tab · Space · Tab twice · Enter"
     },
     {
       "id": "Y07",
       "title": "Select Yandex Music",
+      "keys": "Enter",
       "clips": [
-        "svc-source-select.gif"
+        "settings-service-select.gif"
       ]
     },
     {
       "id": "Y08",
-      "title": "Choose the start screen"
+      "title": "Choose the start screen",
+      "keys": "Enter · ↑ ↓ · Enter · Esc"
     },
     {
       "id": "Y09",
       "title": "Start sign-in",
-      "keys": ":plugin honeyamp.yandex-music login",
+      "keys": "Enter · :plugin honeyamp.yandex-music login",
       "commands": [
         "plugin"
       ]

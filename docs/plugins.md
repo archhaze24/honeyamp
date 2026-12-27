@@ -1,13 +1,49 @@
-# Writing a honeyamp plugin
+# Using and writing plugins
 
-The `picker` and `radio_post` fields require an unreleased player build from the same
+[Install a plugin](#connect-a-plugin-catalog) or [open one you have](#open-a-plugin).
+To write your own, start with the [Echo example](#build-the-echo-example).
+
+## Open a plugin
+
+Press Command+, on macOS or Ctrl+, on Windows and Linux to open Settings. Choose **Plugins**.
+Choose **Installed** for a plugin you have or [**Find plugins**](#connect-a-plugin-catalog) for a new one.
+To open a local `.hamp` package, choose **Install from file…** on any tab.
+
+Click an installed plugin or select it and press Enter. Its page opens on the right.
+After installation, honeyamp opens this page for you.
+
+- If the plugin is disabled, choose **Enable**, check the permissions and confirm **Allow and enable**.
+- For a music service, choose **Sign in** if needed. If **Network access** appears instead,
+  open it, turn on the switch and press Esc to return.
+- After you sign in on this page, **Open service** has focus. Press Enter to switch to the service.
+  The current track keeps playing. Choose **Sign out** on the same page to disconnect your account.
+
+To [find a track](search.md), click the magnifying glass, type a title and press Enter.
+Select a track and press Enter to play it. To switch back, type `:source` and choose **Local library**.
+The player remembers this choice next time you open it.
+Run `:resume-library` to resume your [local queue](browsing.md#playlists) at its saved position.
+
+On the plugin page you can also edit settings and review **Permissions and details**.
+Press Esc to return to the list or search result you opened. If a form is open, Esc cancels the form first.
+For a built-in lookup such as LRCLIB, press `p` on its row to go straight to the permission prompt.
+
+### Sign in with a plugin form
+
+Some plugins ask for sign-in details in honeyamp. Check the author and the site shown
+next to each field. Follow the plugin's sign-in guide. A warning tells you if the plugin
+can also read these values. Cancel if you don't trust it with your session.
+Press Enter to move between fields, then choose **Sign in**. Esc cancels the form.
+Use **Sign out** on the plugin page to remove the saved session. For OAuth, disable
+or uninstall the plugin to remove the saved Client ID and secret too.
+
+## Build the echo example
+
+For plugin authors, the `picker` and `radio_post` fields require an unreleased player build from the same
 source tree as the Playlist Rules 1.2.0 example or later. To support earlier builds
 with one package, omit both fields and use text paths and GET requests for radio.
 
 For a service that uses cookies, custom headers or POST requests during search, follow the
 [Wasm web requests guide](plugin-web-requests.md). It includes a working plugin example.
-
-## Build the echo example
 
 To build Echo from the repository root, install Rust with rustup
 and add the Wasm target with `rustup target add wasm32-unknown-unknown`.
@@ -53,7 +89,7 @@ support older players that reject unknown fields.
 
 Both author fields are optional. Set `author` to a name (up to 128 characters).
 Add `author_link` to make the name clickable in Settings and during installation.
-In Settings, focus the plugin and press `a` to open the profile.
+In **Installed**, focus the plugin and press `a` to open the profile. This also works on the plugin page.
 Use an HTTPS profile URL such as `https://github.com/archhaze24`. A link requires a name.
 These fields are supplied by the plugin and do not verify the author's identity.
 
@@ -99,15 +135,16 @@ If you built from source, start the player with `cargo run -p honeyamp` and use
 
 Drop `echo.hamp` on the main window or run `honeyamp echo.hamp`. On macOS, you can also
 open the file in Finder with honeyamp.app. Finish or skip the first setup screen if it appears.
-To choose the file manually, use Settings → Plugins → Installed → **Install from file…**. Review the
+To choose the file manually, use Settings → Plugins → **Install from file…**. Review the
 permissions. Leave **Allow and enable** checked and choose **Install** after five seconds.
-Clear the checkbox to install a plugin without letting it run.
-To check installation in the player, press `:`, type `Say hello` and press Enter.
+To install without letting Echo run, clear the checkbox. [Enable Echo](#open-a-plugin) before testing it.
+
+Close Settings with the × button. Press `:`, type `Say hello` and press Enter.
 For the Terminal examples on macOS, [link the command](getting-started.md#macos) first.
 Run `honeyamp api plugins.call '{"id":"example.echo","method":"echo","params":{"id":7}}'`.
 You should see `"result":{"id":7}` in the reply.
 For your own crate, use your package filename, plugin ID and declared actions or methods.
-For a music source, select the plugin under Music source and open an album.
+For a music source, choose **Open service** on the plugin page and open an album.
 For a local update, increase `version` and select the new file from any folder. Keep `id` unchanged.
 Disabling a plugin clears approval. For updates, see [how to keep a saved account](#updating-a-plugin-with-a-saved-account).
 
@@ -130,7 +167,7 @@ Honeyamp extracts the build for the current system before starting it.
 
 ## Plugin settings
 
-Select **Echo** in the Settings sidebar and set **Letter case** to **Uppercase**.
+Open **Settings → Plugins → Installed → Echo** and set **Letter case** to **Uppercase**.
 With Echo enabled, run this command to get `"RAIN"` in the result.
 
 ```sh
@@ -504,9 +541,9 @@ The caller receives the result through `resume`.
 
 ## Music sources
 
-If the music plugin is disabled, enable it in Settings → Plugins → Installed.
-Type `:source` to select it. Press `:` and choose its sign-in action if needed.
-For plugins that require your own app ID, see [Account sign-in](#account-sign-in).
+[Open the plugin](#open-a-plugin), sign in if prompted and choose **Open service**.
+To switch sources later, type `:source` or change **Music source** in Settings → Plugins → Installed.
+For plugins that require your own Client ID, see [Account sign-in](#account-sign-in).
 
 ### Build the Shelf example
 
@@ -520,9 +557,9 @@ cargo build --release -p honeyamp-plugin-sdk --example shelf --target wasm32-unk
 cargo run -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examples/shelf.json target/wasm32-unknown-unknown/release/examples/shelf.wasm shelf.hamp
 ```
 
-In Settings → Plugins → Installed → Install from file…, choose `shelf.hamp` and review its access to your library.
-In Settings → Plugins → Installed → Music source, select `example.shelf`. Close Settings, run `:search`, type a query and
-press Enter to send it to Shelf. Use `j` and `k` to move and Enter to play the selected track.
+In Settings → Plugins → Install from file…, choose `shelf.hamp` and review its access to your library.
+Install it with **Allow and enable** checked, then choose **Open service**.
+Run `:search`, type a query and press Enter to send it to Shelf. Use `j` and `k` to move and Enter to play the selected track.
 Browsing leaves the queue alone. Playing replaces it with that track. Press `i` to play it next, `a` to append it or `P` to add it to a playlist.
 Choose **Local library** in the tab bar to switch back for now, or in Settings to make it the default.
 
@@ -748,15 +785,25 @@ the ID in the plugin cache. Queries are rejected.
 
 ### Account sign-in
 
-For services without OAuth, see [Wasm sign-in forms](plugin-web-requests.md#declare-access).
+For a form in honeyamp, follow [Sign in with a plugin form](#sign-in-with-a-plugin-form).
+Plugin authors can [declare the sign-in fields](plugin-web-requests.md#declare-access).
 For OAuth, choose a [browser](#configuring-a-plugin-for-browser-sign-in) or [device](#configuring-a-plugin-for-device-sign-in) flow.
 
-If the plugin requires your own app ID, register an app on the music service's developer site.
-Press `:` and choose the plugin's sign-in action. If prompted, check the token URL,
-enter your app ID and any required secret, then choose **Apply** to continue.
+If the plugin asks for a Client ID, register an app on the music service's developer site.
+Check the [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music#check-a-yandex-music-account)
+or [Spotify](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/spotify#connect-your-account)
+guide first. The services restrict which apps can use their music APIs.
+Choose **Sign in** on the [plugin page](#open-a-plugin) or press `:` in the player and choose the plugin's sign-in action.
+If prompted, compare the token URL with the one in the service's developer documentation.
+If it matches, enter the Client ID and any required secret and choose **Apply**.
 To change these later, open **OAuth client** in the plugin's settings.
 Device sign-in requires no callback URL. Press Enter to copy the code and Enter again
 to open the browser. Paste the code there. Press Esc in honeyamp to cancel.
+
+If honeyamp cannot read or save your sign-in, check the credential store for your desktop account.
+On Linux, unlock your keyring in the desktop's password manager. It must support Secret Service.
+On macOS, check the login keychain in Keychain Access. On Windows, open Credential Manager.
+Return to the plugin page and choose **Try again** or **Sign in**.
 
 #### Configuring a plugin for browser sign-in
 
@@ -857,16 +904,17 @@ Enable it in Settings → Plugins → Installed and enter them again.
 
 [LRCLIB and Artist Pictures](https://github.com/archhaze24/honeyamp-plugins) use the Rust SDK. The player
 includes both handlers and checks their network permissions before
-each request. Enable network access in Settings → Network and choose a provider in Settings → Plugins. Run
+each request. Enable network access in Settings → Network. Under Settings → Plugins → Installed,
+choose **LRCLIB** or **Artist Pictures** in the **Built in** group and allow access. Run
 `:lyrics-fetch` while a song plays or run `:artist-pictures on` and open Artists to load missing photos.
 Only installed packages satisfy `requires`.
 
 To try a local build, [build the modules](https://github.com/archhaze24/honeyamp-plugins#build-and-test)
 and [stage the packages](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog)
 in that repository. Install the desired `.hamp` from `target/staging/catalog/packages/`
-and enable it. In **Settings → Plugins**, leave the LRCLIB or Artist Pictures switch on
-and select the installed ID in the **Provider** row for `honeyamp.lyrics` or
-`honeyamp.artist-picture`. Choose **Built-in** to switch back. Cached results stay in
+and enable it. Under **Installed**, keep the corresponding built-in lookup enabled.
+In the **Lyrics** or **Artist photos** row above the installed plugins, select the new provider.
+Choose **Built-in** to switch back. Cached results stay in
 place. Use `:lyrics-fetch` to request fresh lyrics for the current song.
 
 A replacement must use Wasm, leave `requires` empty and request exactly the network
@@ -909,28 +957,27 @@ when the lookup ends.
 
 ## Connect a plugin catalog
 
-Open Settings with Command+, on macOS or Ctrl+, on Windows and Linux.
-Use `j` and `k` to move, `l` to enter a list, Enter to toggle a setting and `h` to return to the sidebar.
+Open Settings with Command+, on macOS or Ctrl+, on Windows and Linux. Turn on **Network access** in **Network**.
 In **Plugins**, click a tab or press `[` and `]` to switch tabs.
-**Installed** lists your plugins, including the ones that ship with honeyamp.
-
-Turn on network access in Settings → Network. Choose **Plugins → Catalog → Connect official catalog** to browse
+Choose **Find plugins → Connect official catalog** to browse
 [the honeyamp catalog](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog).
 The player checks the signature with a built-in key. It confirms who published the catalog.
-Review each plugin’s access before you install it.
+Review each plugin's access before you install it. An account permission can list service-specific
+names called scopes. Check these against the service's permission guide. If the list is unclear, cancel.
 
 For another catalog, ask its publisher for the public HTTPS address ending in `.json` and the Ed25519 public key (64 hex digits).
 Compare the key with a copy from a separate channel you trust. If they match, enter both values
-under **Plugins → Sources → Add source…** and choose **Trust and connect**.
+under **Plugins → Catalogs → Add catalog…** and choose **Trust and connect**.
 
-Under **Sources**, use **Check for updates** beside a source to refresh its list.
-**Catalog** shows new plugins and updates. Press `l` to enter the list, move with `j` and `k`,
+Refreshing a catalog immediately disables revoked versions and the plugins that depend on them,
+even if you close Settings. To refresh, open **Catalogs** and choose **Check for updates**.
+**Find plugins** lists new plugins and updates. Press `l` to enter the list, move with `j` and `k`,
 then press Enter to download the package and see its permissions.
-For a local `.hamp` file, choose **Installed → Install from file…**. This works offline.
+Use **Install from file…** for a local `.hamp` file. This works offline.
 
 - Press Esc on the review screen to cancel. Reopening it resets the countdown and your choices.
   For a new plugin, **Allow and enable** is checked again.
-- For a catalog download, keep Settings open and choose **Review package** or **Update** on the same entry.
+- After canceling a catalog review, keep Settings open and choose **Review package** or **Update** on the same entry.
   The player verifies the package against the saved catalog without another download. Closing Settings, refreshing the catalog,
   turning off network access or downloading another plugin clears the saved package.
 - To install a new plugin without enabling it, press Shift+Tab from **Cancel**, then Space to clear
@@ -938,13 +985,14 @@ For a local `.hamp` file, choose **Installed → Install from file…**. This wo
 - After five seconds the confirmation button becomes available. Press Tab from **Cancel**, then Enter to **Install** or **Update**.
 
 Compatible [catalog updates](#updating-a-plugin-with-a-saved-account) keep enabled plugins active by default.
-Rollbacks start disabled. To enable a disabled plugin, switch to **Installed** with `[`,
-select the plugin and press Enter. Choose **Enable**, review the permissions and confirm
-with **Allow and enable**. If the plugin uses an account, sign in again.
-To roll back, open the plugin under **Installed** and choose **Restore previous version**. Review the version before confirming. You cannot restore a version the catalog has revoked.
-If you disable a selected music source, honeyamp shows **Local library** and remembers your choice
-and switches back when you enable it again, unless you reset it or select another source. Disconnecting a catalog disables
-its plugins and their dependents. Reconnecting requires the same URL and key.
+To roll back, [open the plugin](#open-a-plugin) and choose **Restore previous version**. Review the version before confirming.
+The restored version starts disabled. Enable it and sign in again if required.
+A revoked version cannot run. Open the plugin to find an update or check its catalog.
+
+If you disable the selected music service, honeyamp shows **Local library** until you enable the service again,
+reset the selection or choose another source. **Disconnect catalog** disables that catalog's plugins and
+any plugins that require them. To reconnect a custom catalog, use the same URL and key.
+Before uninstalling a native plugin, sign out. The plugin can store its own files and credentials on this device.
 
 ## Publish a catalog
 

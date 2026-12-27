@@ -178,10 +178,17 @@ On the second step, you can also allow lyrics and artist photos. Going back keep
 If you finish offline, honeyamp saves no new permissions. Canceling the catalog form or a failed download
 leaves saved permissions in place. **Skip setup** keeps your language and folders and opens the library offline.
 
-In the catalog, select a plugin to [review its permissions](plugins.md#connect-a-plugin-catalog).
-**Allow and enable** is checked by default. If you clear it, enable the plugin in **Plugins → Installed**
-when you're ready to use it. Close Settings and type `:source` to choose the service. If it needs an account,
-press `:` and choose its sign-in action.
+Choose a plugin and select **Download and review** to [check its permissions](plugins.md#connect-a-plugin-catalog).
+For example, [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music)
+offers guest browsing. To play full tracks in honeyamp, sign in with a Client ID from
+[a developer registration with Music access](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/yandex-music#check-a-yandex-music-account).
+[Spotify](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/spotify) needs Premium, a developer registration and a separate playback device or app.
+After five seconds, choose **Install**. The [plugin page](plugins.md#open-a-plugin) opens.
+**Allow and enable** is checked by default. If you cleared it, choose **Enable** when you're ready.
+Sign in if needed, then choose **Open service**. Click the magnifying glass, [search](search.md) for a track
+and press Enter. Select a track and press Enter to play it. Change the plugin's settings under
+**Settings → Plugins → Installed**. To return to your own music, type `:source`, choose **Local library**
+and, if you have a saved queue, run `:resume-library` to play it.
 
 To try again, open **Settings → General → Reopen setup…**. Use Command+, on macOS or Ctrl+, on Windows and Linux.
 On a return visit, **Close** keeps the language and network choices you had before reopening setup.

@@ -824,7 +824,7 @@
     },
     {
       "id": "area-10",
-      "box": [-788, 11096, 6322, 1096],
+      "box": [-788, 11096, 7742, 1096],
       "group": "10 / Install a service"
     },
     {
@@ -836,7 +836,7 @@
     {
       "id": "demo-10",
       "box": [40, 11752, 400, 310],
-      "clip": "settings-install.gif"
+      "clip": "settings-service-install.gif"
     },
     {
       "id": "r10-a-0-S01",
@@ -845,92 +845,104 @@
       "event": "S01"
     },
     {
-      "id": "r10-a-1-P01",
+      "id": "r10-a-1-S47",
       "box": [710, 11160, 480, 410],
+      "color": "5",
+      "event": "S47"
+    },
+    {
+      "id": "r10-a-2-P01",
+      "box": [1420, 11160, 480, 410],
       "color": "5",
       "event": "P01"
     },
     {
-      "id": "r10-a-2-P02",
-      "box": [1420, 11160, 480, 410],
+      "id": "r10-a-3-P02",
+      "box": [2130, 11160, 480, 410],
       "color": "5",
       "event": "P02"
     },
     {
-      "id": "r10-a-3-P18",
-      "box": [2130, 11160, 480, 410],
+      "id": "r10-a-4-P11",
+      "box": [2840, 11160, 480, 410],
+      "color": "5",
+      "event": "P11"
+    },
+    {
+      "id": "r10-a-5-P18",
+      "box": [3550, 11160, 480, 410],
       "color": "6",
       "event": "P18"
     },
     {
-      "id": "r10-a-4-P24",
-      "box": [2840, 11160, 480, 410],
+      "id": "r10-a-6-P24",
+      "box": [4260, 11160, 480, 410],
       "color": "5",
       "event": "P24"
     },
     {
-      "id": "r10-a-5-P27",
-      "box": [3550, 11160, 480, 410],
+      "id": "r10-a-7-P27",
+      "box": [4970, 11160, 480, 410],
       "color": "5",
       "event": "P27"
     },
     {
-      "id": "r10-a-6-P43",
-      "box": [4260, 11160, 480, 410],
+      "id": "r10-a-8-P66",
+      "box": [5680, 11160, 480, 410],
       "color": "5",
-      "event": "P43"
+      "event": "P66"
     },
     {
-      "id": "r10-a-7-U01",
-      "box": [4970, 11160, 480, 410],
+      "id": "r10-a-9-U01",
+      "box": [6390, 11160, 480, 410],
       "color": "4",
       "event": "U01"
     },
     {
       "id": "r10-b-0-P28",
-      "box": [680, 11712, 480, 410],
+      "box": [2100, 11712, 480, 410],
       "color": "2",
       "event": "P28"
     },
     {
       "id": "r10-b-1-P20",
-      "box": [1340, 11712, 480, 410],
+      "box": [2760, 11712, 480, 410],
       "color": "2",
       "event": "P20"
     },
     {
       "id": "r10-b-2-P21",
-      "box": [2000, 11712, 480, 410],
+      "box": [3420, 11712, 480, 410],
       "color": "2",
       "event": "P21"
     },
     {
       "id": "r10-b-3-P26",
-      "box": [2660, 11712, 480, 410],
+      "box": [4080, 11712, 480, 410],
       "color": "2",
       "event": "P26"
     },
     {
       "id": "r10-b-4-P27",
-      "box": [3320, 11712, 480, 410],
+      "box": [4740, 11712, 480, 410],
       "color": "2",
       "event": "P27"
     },
     {
       "id": "r10-b-5-P31",
-      "box": [3980, 11712, 480, 410],
+      "box": [5400, 11712, 480, 410],
       "color": "2",
       "event": "P31"
     },
     {
       "id": "r10-b-6-P32",
-      "box": [4640, 11712, 480, 410],
+      "box": [6060, 11712, 480, 410],
       "color": "2",
       "event": "P32"
     },
     {
       "id": "area-11",
-      "box": [-788, 12336, 6322, 1096],
+      "box": [-788, 12336, 7032, 1096],
       "group": "11 / Sign in to Yandex"
     },
     {
@@ -945,52 +957,58 @@
       "clip": "account-device.gif"
     },
     {
-      "id": "r11-a-0-P54",
+      "id": "r11-a-0-P29",
       "box": [0, 12400, 480, 410],
       "color": "5",
+      "event": "P29"
+    },
+    {
+      "id": "r11-a-1-P54",
+      "box": [710, 12400, 480, 410],
+      "color": "6",
       "event": "P54"
     },
     {
-      "id": "r11-a-1-Y09",
-      "box": [710, 12400, 480, 410],
-      "color": "6",
-      "event": "Y09"
+      "id": "r11-a-2-Y10",
+      "box": [1420, 12400, 480, 410],
+      "color": "5",
+      "event": "Y10"
     },
     {
-      "id": "r11-a-2-Y11",
-      "box": [1420, 12400, 480, 410],
+      "id": "r11-a-3-Y11",
+      "box": [2130, 12400, 480, 410],
       "color": "5",
       "event": "Y11"
     },
     {
-      "id": "r11-a-3-Y12",
-      "box": [2130, 12400, 480, 410],
+      "id": "r11-a-4-Y12",
+      "box": [2840, 12400, 480, 410],
       "color": "5",
       "event": "Y12"
     },
     {
-      "id": "r11-a-4-Y13",
-      "box": [2840, 12400, 480, 410],
+      "id": "r11-a-5-Y13",
+      "box": [3550, 12400, 480, 410],
       "color": "5",
       "event": "Y13"
     },
     {
-      "id": "r11-a-5-Y15",
-      "box": [3550, 12400, 480, 410],
-      "color": "5",
-      "event": "Y15"
-    },
-    {
-      "id": "r11-a-6-Y17",
+      "id": "r11-a-6-P66",
       "box": [4260, 12400, 480, 410],
       "color": "5",
-      "event": "Y17"
+      "event": "P66"
     },
     {
-      "id": "r11-a-7-Y21",
+      "id": "r11-a-7-U01",
       "box": [4970, 12400, 480, 410],
+      "color": "5",
+      "event": "U01"
+    },
+    {
+      "id": "r11-a-8-Y17",
+      "box": [5680, 12400, 480, 410],
       "color": "4",
-      "event": "Y21"
+      "event": "Y17"
     },
     {
       "id": "r11-b-0-Y14",
@@ -1000,27 +1018,27 @@
     },
     {
       "id": "r11-b-1-P54",
-      "box": [1340, 12952, 480, 410],
+      "box": [1500, 12952, 480, 410],
       "color": "2",
       "event": "P54"
     },
     {
-      "id": "r11-b-2-Y09",
-      "box": [2000, 12952, 480, 410],
-      "color": "2",
-      "event": "Y09"
-    },
-    {
-      "id": "r11-b-3-Y11",
-      "box": [2660, 12952, 480, 410],
+      "id": "r11-b-2-Y11",
+      "box": [2320, 12952, 480, 410],
       "color": "2",
       "event": "Y11"
     },
     {
-      "id": "r11-b-4-Y12",
-      "box": [3320, 12952, 480, 410],
+      "id": "r11-b-3-Y12",
+      "box": [3140, 12952, 480, 410],
       "color": "2",
       "event": "Y12"
+    },
+    {
+      "id": "r11-b-4-Y13",
+      "box": [3960, 12952, 480, 410],
+      "color": "2",
+      "event": "Y13"
     },
     {
       "id": "area-12",
@@ -2372,7 +2390,7 @@
       "toNode": "r07-a-1-P06",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Online",
+      "label": "Installed · p",
       "color": "5"
     },
     {
@@ -2381,7 +2399,7 @@
       "toNode": "r07-a-2-P07",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Access",
+      "label": "Allow and enable",
       "color": "5"
     },
     {
@@ -2817,9 +2835,18 @@
       "toEnd": "none"
     },
     {
-      "id": "link-135",
+      "id": "link-10-S47",
       "fromNode": "r10-a-0-S01",
-      "toNode": "r10-a-1-P01",
+      "toNode": "r10-a-1-S47",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Allow network access",
+      "color": "5"
+    },
+    {
+      "id": "link-135",
+      "fromNode": "r10-a-1-S47",
+      "toNode": "r10-a-2-P01",
       "fromSide": "right",
       "toSide": "left",
       "label": "Plugins",
@@ -2827,53 +2854,62 @@
     },
     {
       "id": "link-136",
-      "fromNode": "r10-a-1-P01",
-      "toNode": "r10-a-2-P02",
+      "fromNode": "r10-a-2-P01",
+      "toNode": "r10-a-3-P02",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Catalog",
+      "label": "Find plugins",
+      "color": "5"
+    },
+    {
+      "id": "link-10-P11",
+      "fromNode": "r10-a-3-P02",
+      "toNode": "r10-a-4-P11",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Connect catalog",
       "color": "5"
     },
     {
       "id": "link-137",
-      "fromNode": "r10-a-2-P02",
-      "toNode": "r10-a-3-P18",
+      "fromNode": "r10-a-4-P11",
+      "toNode": "r10-a-5-P18",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Loading",
+      "label": "Select package",
       "color": "5"
     },
     {
       "id": "link-138",
-      "fromNode": "r10-a-3-P18",
-      "toNode": "r10-a-4-P24",
+      "fromNode": "r10-a-5-P18",
+      "toNode": "r10-a-6-P24",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Package",
+      "label": "Review",
       "color": "5"
     },
     {
       "id": "link-139",
-      "fromNode": "r10-a-4-P24",
-      "toNode": "r10-a-5-P27",
+      "fromNode": "r10-a-6-P24",
+      "toNode": "r10-a-7-P27",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Accept",
+      "label": "Install",
       "color": "5"
     },
     {
       "id": "link-140",
-      "fromNode": "r10-a-5-P27",
-      "toNode": "r10-a-6-P43",
+      "fromNode": "r10-a-7-P27",
+      "toNode": "r10-a-8-P66",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Source",
+      "label": "Open service",
       "color": "5"
     },
     {
       "id": "link-141",
-      "fromNode": "r10-a-6-P43",
-      "toNode": "r10-a-7-U01",
+      "fromNode": "r10-a-8-P66",
+      "toNode": "r10-a-9-U01",
       "fromSide": "right",
       "toSide": "left",
       "label": "Enter",
@@ -2881,7 +2917,7 @@
     },
     {
       "id": "link-142",
-      "fromNode": "r10-a-3-P18",
+      "fromNode": "r10-a-5-P18",
       "toNode": "r10-b-0-P28",
       "fromSide": "bottom",
       "toSide": "top",
@@ -2894,7 +2930,7 @@
       "toNode": "r10-b-1-P20",
       "fromSide": "right",
       "toSide": "left",
-      "label": "File",
+      "label": "Local file",
       "color": "2"
     },
     {
@@ -2903,7 +2939,7 @@
       "toNode": "r10-b-2-P21",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Check",
+      "label": "Select file",
       "color": "2"
     },
     {
@@ -2912,7 +2948,7 @@
       "toNode": "r10-b-3-P26",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Space",
+      "label": "← Space",
       "color": "2"
     },
     {
@@ -2927,10 +2963,10 @@
     {
       "id": "link-147",
       "fromNode": "r10-b-6-P32",
-      "toNode": "r10-a-6-P43",
+      "toNode": "r10-a-8-P66",
       "fromSide": "top",
       "toSide": "bottom",
-      "label": "Provider",
+      "label": "Open service",
       "color": "4"
     },
     {
@@ -2948,7 +2984,7 @@
       "toNode": "r10-b-6-P32",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Allow",
+      "label": "Approve",
       "color": "2"
     },
     {
@@ -2974,7 +3010,7 @@
     {
       "id": "link-150",
       "fromNode": "journey-11",
-      "toNode": "r11-a-0-P54",
+      "toNode": "r11-a-0-P29",
       "fromSide": "right",
       "toSide": "left",
       "label": "Start",
@@ -2983,26 +3019,35 @@
     },
     {
       "id": "link-151",
-      "fromNode": "r11-a-0-P54",
-      "toNode": "r11-a-1-Y09",
+      "fromNode": "r11-a-0-P29",
+      "toNode": "r11-a-1-P54",
       "fromSide": "right",
       "toSide": "left",
-      "label": "login",
+      "label": "Sign in",
+      "color": "5"
+    },
+    {
+      "id": "link-yandex-client",
+      "fromNode": "r11-a-1-P54",
+      "toNode": "r11-a-2-Y10",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "First sign-in",
       "color": "5"
     },
     {
       "id": "link-152",
-      "fromNode": "r11-a-1-Y09",
-      "toNode": "r11-a-2-Y11",
+      "fromNode": "r11-a-2-Y10",
+      "toNode": "r11-a-3-Y11",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Code",
+      "label": "Device code",
       "color": "5"
     },
     {
       "id": "link-153",
-      "fromNode": "r11-a-2-Y11",
-      "toNode": "r11-a-3-Y12",
+      "fromNode": "r11-a-3-Y11",
+      "toNode": "r11-a-4-Y12",
       "fromSide": "right",
       "toSide": "left",
       "label": "Enter",
@@ -3010,43 +3055,43 @@
     },
     {
       "id": "link-154",
-      "fromNode": "r11-a-3-Y12",
-      "toNode": "r11-a-4-Y13",
+      "fromNode": "r11-a-4-Y12",
+      "toNode": "r11-a-5-Y13",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Sign-in",
+      "label": "Use code",
       "color": "5"
     },
     {
       "id": "link-155",
-      "fromNode": "r11-a-4-Y13",
-      "toNode": "r11-a-5-Y15",
+      "fromNode": "r11-a-5-Y13",
+      "toNode": "r11-a-6-P66",
       "fromSide": "right",
       "toSide": "left",
-      "label": "check",
+      "label": "Open service",
       "color": "5"
     },
     {
       "id": "link-156",
-      "fromNode": "r11-a-5-Y15",
-      "toNode": "r11-a-6-Y17",
+      "fromNode": "r11-a-6-P66",
+      "toNode": "r11-a-7-U01",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Enter",
+      "color": "5"
+    },
+    {
+      "id": "link-157",
+      "fromNode": "r11-a-7-U01",
+      "toNode": "r11-a-8-Y17",
       "fromSide": "right",
       "toSide": "left",
       "label": "go",
       "color": "5"
     },
     {
-      "id": "link-157",
-      "fromNode": "r11-a-6-Y17",
-      "toNode": "r11-a-7-Y21",
-      "fromSide": "right",
-      "toSide": "left",
-      "label": "gf",
-      "color": "5"
-    },
-    {
       "id": "link-158",
-      "fromNode": "r11-a-1-Y09",
+      "fromNode": "r11-a-1-P54",
       "toNode": "r11-b-0-Y14",
       "fromSide": "bottom",
       "toSide": "top",
@@ -3059,48 +3104,48 @@
       "toNode": "r11-b-1-P54",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Repeat",
+      "label": "Sign in again",
       "color": "2"
     },
     {
       "id": "link-160",
       "fromNode": "r11-b-1-P54",
-      "toNode": "r11-b-2-Y09",
+      "toNode": "r11-b-2-Y11",
       "fromSide": "right",
       "toSide": "left",
-      "label": "login",
+      "label": "New code",
       "color": "2"
     },
     {
       "id": "link-161",
-      "fromNode": "r11-b-2-Y09",
-      "toNode": "r11-b-3-Y11",
-      "fromSide": "right",
-      "toSide": "left",
-      "label": "Code",
-      "color": "2"
-    },
-    {
-      "id": "link-162",
-      "fromNode": "r11-b-3-Y11",
-      "toNode": "r11-b-4-Y12",
+      "fromNode": "r11-b-2-Y11",
+      "toNode": "r11-b-3-Y12",
       "fromSide": "right",
       "toSide": "left",
       "label": "Enter",
       "color": "2"
     },
     {
+      "id": "link-162",
+      "fromNode": "r11-b-3-Y12",
+      "toNode": "r11-b-4-Y13",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Use code",
+      "color": "2"
+    },
+    {
       "id": "link-163",
-      "fromNode": "r11-b-4-Y12",
-      "toNode": "r11-a-4-Y13",
+      "fromNode": "r11-b-4-Y13",
+      "toNode": "r11-a-6-P66",
       "fromSide": "top",
       "toSide": "bottom",
-      "label": "Enter code",
+      "label": "Open service",
       "color": "4"
     },
     {
       "id": "link-164",
-      "fromNode": "r11-a-0-P54",
+      "fromNode": "r11-a-0-P29",
       "toNode": "demo-11",
       "fromSide": "bottom",
       "toSide": "top",
@@ -3813,7 +3858,7 @@
       "toNode": "r17-a-4-P02",
       "fromSide": "right",
       "toSide": "left",
-      "label": "Verified",
+      "label": "Find plugins",
       "color": "5"
     },
     {
@@ -3876,7 +3921,7 @@
       "toNode": "r17-a-4-P02",
       "fromSide": "top",
       "toSide": "bottom",
-      "label": "Verified",
+      "label": "Find plugins",
       "color": "4"
     },
     {
@@ -3893,16 +3938,18 @@
   "routes": {
     "10": {
       "title": "Install a service",
-      "description": "The user reviews permissions, cancels and opens the package again.",
-      "branch": "Deny access",
+      "description": "Install Yandex Music to browse as a guest. Review its permissions and choose Open service on its page. Playback stays unchanged.",
+      "branch": "Cancel, install from a file with access off, then enable it",
       "main": [
         "S01",
+        "S47",
         "P01",
         "P02",
+        "P11",
         "P18",
         "P24",
         "P27",
-        "P43",
+        "P66",
         "U01"
       ],
       "alternative": [
@@ -3914,33 +3961,35 @@
         "P27",
         "P31",
         "P32",
-        "P43",
+        "P66",
         "U01"
       ]
     },
     "11": {
       "title": "Sign in to Yandex",
-      "description": "With the client ID saved, the user confirms in the browser or starts over.",
-      "branch": "Cancel and retry",
+      "description": "Use a Yandex app with Music access. Choose Sign in and enter its Client ID. After browser approval, press Enter on Open service.",
+      "branch": "With a saved Client ID, cancel the code dialog and request a new code",
       "main": [
+        "P29",
         "P54",
-        "Y09",
+        "Y10",
         "Y11",
         "Y12",
         "Y13",
-        "Y15",
-        "Y17",
-        "Y21"
+        "P66",
+        "U01",
+        "Y17"
       ],
       "alternative": [
-        "Y09",
+        "P54",
         "Y14",
         "P54",
-        "Y09",
         "Y11",
         "Y12",
         "Y13",
-        "Y15"
+        "P66",
+        "U01",
+        "Y17"
       ]
     },
     "12": {
@@ -4058,7 +4107,7 @@
     },
     "17": {
       "title": "Start with a music service",
-      "description": "Open the plugin catalog without a local library. Review the selected package before installing it.",
+      "description": "Connect a catalog without adding a music folder. Find plugins opens. Review and install a package to reach its plugin page.",
       "branch": "Use your own catalog",
       "main": [
         "A01",

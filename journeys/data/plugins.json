@@ -5,12 +5,12 @@
     {
       "id": "plugins-area-1",
       "box": [-2595, -28, 2442, 1494],
-      "group": "1   Sources"
+      "group": "1   Find plugins and manage catalogs"
     },
     {
       "id": "plugins-area-2",
       "box": [-35, -28, 2442, 1494],
-      "group": "2   Installed packages"
+      "group": "2   Installed plugins"
     },
     {
       "id": "plugins-area-3",
@@ -30,7 +30,7 @@
     {
       "id": "plugins-area-6",
       "box": [1245, 4292, 1802, 1494],
-      "group": "6   Plugin fields"
+      "group": "6   Plugin settings"
     },
     {
       "id": "plugins-area-7",
@@ -40,7 +40,7 @@
     {
       "id": "plugins-area-8",
       "box": [605, 5912, 2442, 1494],
-      "group": "8   Registration and sign-in"
+      "group": "8   Accounts and music services"
     },
     {
       "id": "plugins",
@@ -53,16 +53,16 @@
       "box": [0, 0, 452, 358],
       "color": "5",
       "title": "Open Plugins",
-      "trigger": "The user chooses Plugins in settings.",
-      "state": "Settings sections.",
-      "response": "Installed appears first. Returning within the same settings session restores the selected tab.",
-      "check": "Does the tab stay selected when the user presses h to move from the list to the sections and then returns?",
+      "trigger": "Choose Plugins in Settings.",
+      "state": "The section list has focus.",
+      "response": "Installed opens first. Providers, installed packages and the Built in group share one list.",
+      "check": "The sidebar has one Plugins entry. Each plugin opens in the same pane. Switch tabs, leave the section and return. The same tab should still be selected.",
       "keys": "j k · ↑ ↓",
       "commands": [
         "settings"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L608",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L637",
       "see": [
         "settings"
       ]
@@ -71,14 +71,14 @@
       "id": "P02",
       "box": [-640, 0, 452, 358],
       "color": "5",
-      "title": "Open the catalog",
-      "trigger": "Press ] on Installed or finish setup through Music services.",
+      "title": "Find plugins",
+      "trigger": "Press `]` on Installed or connect a catalog during setup.",
       "state": "Plugins.",
-      "response": "The tab highlight slides to Catalog. Each release shows a name, version, ID and domain.",
-      "check": "Clear a search to see tabs. Press [ to return to Installed. A gamepad hides key hints.",
+      "response": "The Find plugins tab shows new packages and updates. Each release lists its name, version, ID and download domain.",
+      "check": "The page moves up and fades. Press `[` to reverse the transition. Reduced motion skips the slide. A gamepad hides key hints. With network access off, check the message below the list.",
       "keys": "]",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L815",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view.rs#L803",
       "clips": [
         "settings-tabs.gif"
       ]
@@ -87,14 +87,14 @@
       "id": "P03",
       "box": [-1280, 0, 452, 358],
       "color": "5",
-      "title": "View catalog sources",
-      "trigger": "The user presses ] in the catalog.",
-      "state": "Plugin catalog.",
-      "response": "Sources opens with the button to add a source at the top.",
-      "check": "[ returns to the catalog and l moves focus to the rows.",
+      "title": "Manage catalogs",
+      "trigger": "Press `]` on Find plugins or click Catalogs.",
+      "state": "Plugins.",
+      "response": "Add catalog… appears first. Each connected catalog offers Check for updates and Disconnect catalog.",
+      "check": "Press `l` to focus the rows. Press `[` to return to Find plugins.",
       "keys": "]",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L975",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L990",
       "clips": [
         "settings-tabs.gif"
       ]
@@ -104,13 +104,13 @@
       "box": [0, 540, 452, 358],
       "color": "5",
       "title": "Return to installed plugins",
-      "trigger": "The user presses ] in the sources list.",
-      "state": "Catalog sources.",
-      "response": "Installed packages reappear. Focus stays in the list if it has items.",
-      "check": "Clicking leaves focus on the section. Switching by key from a list keeps focus in a nonempty list.",
+      "trigger": "Press `]` on Catalogs or click Installed.",
+      "state": "Plugins.",
+      "response": "The tabs wrap to Installed. Switching by key from a list keeps focus in the list. Clicking a tab focuses the sidebar.",
+      "check": "Clicking the current tab keeps the row and scroll position. Press `l` to focus the list again.",
       "keys": "]",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1392",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1410",
       "clips": [
         "settings-tabs.gif"
       ]
@@ -120,15 +120,18 @@
       "box": [640, 0, 452, 358],
       "color": "6",
       "title": "Search plugins",
-      "trigger": "The user searches settings by name, ID, author or source address.",
-      "state": "Settings sections.",
-      "response": "Matching packages, fields, sources and cached versions appear. The tabs disappear.",
-      "check": "Search by author, disable a music source and press Esc. The original plugin stays selected even if the rows above it change.",
-      "keys": "/",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L608",
+      "trigger": "Search Settings by plugin name, ID, author or catalog URL.",
+      "state": "An installed plugin has focus.",
+      "response": "Matching settings, packages, catalogs and releases replace the tabs. Enter on an installed package opens its page.",
+      "check": "Disable a music source you found by author. Esc restores the query and result. Press Esc again. The original plugin keeps focus even if a provider row disappeared.",
+      "keys": "/ · Enter · Esc",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L637",
       "clips": [
         "settings-plugin-search.gif"
+      ],
+      "see": [
+        "settings"
       ]
     },
     {
@@ -136,13 +139,13 @@
       "box": [1280, 540, 452, 358],
       "color": "6",
       "title": "Review LRCLIB access",
-      "trigger": "The user presses p on LRCLIB.",
-      "state": "Installed plugins.",
-      "response": "The dialog lists the track data sent with a lyrics request. Cancel has focus.",
-      "check": "The LRCLIB settings page opens the same permission. Esc keeps the previous choice.",
-      "keys": "Enter · p",
+      "trigger": "Press `p` on LRCLIB under Built in.",
+      "state": "Plugins, Installed tab.",
+      "response": "Cancel has focus. The dialog lists what lrclib.net receives for this track and the next local file.",
+      "check": "Check the artist, title, album and duration. Esc keeps the previous choice. Enter on LRCLIB opens its page. Enter on Enable or Disable opens the same review. Enter on the permission in search opens the review directly.",
+      "keys": "p · Enter twice",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L713",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L727",
       "clips": [
         "settings-permission.gif",
         "settings-builtin.gif"
@@ -153,13 +156,13 @@
       "box": [1920, 540, 452, 358],
       "color": "4",
       "title": "Change LRCLIB access",
-      "trigger": "The user confirms granting or revoking LRCLIB permission.",
+      "trigger": "Choose Allow and enable or Revoke and disable.",
       "state": "LRCLIB permission dialog.",
-      "response": "The dialog closes and the switch slides over 180 ms. The permission applies to this device.",
-      "check": "Blocking global network access prevents new requests. The user can revoke access by pressing r in the list and confirming.",
+      "response": "The dialog closes. LRCLIB shows Enabled or Disabled on this device.",
+      "check": "Return to Installed and check the same status. Network access must also be on for new requests. Press `r` on the enabled permission in Modified to review revocation.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L198",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L211",
       "see": [
         "lyrics"
       ],
@@ -172,13 +175,13 @@
       "box": [1280, 1080, 452, 358],
       "color": "6",
       "title": "Review photo requests",
-      "trigger": "The user opens Artist Pictures permissions.",
-      "state": "Installed plugins.",
-      "response": "The dialog rises 9 px over 180 ms and lists the recipients of photo requests.",
-      "check": "The Artist Pictures page opens the same setting. Esc preserves the permission.",
-      "keys": "Enter · p",
+      "trigger": "Open Artist Pictures under Built in and choose Enable or Disable.",
+      "state": "Plugins, Installed tab.",
+      "response": "The dialog lists which data goes to MusicBrainz, Wikidata and Wikimedia Commons. Cancel has focus.",
+      "check": "Check that MusicBrainz gets artist names, Wikidata gets IDs and Wikimedia Commons gets image filenames. Esc preserves access. Press `p` on the tile for the same review.",
+      "keys": "Enter twice · p",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L608",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L637",
       "clips": [
         "settings-permission.gif"
       ]
@@ -188,25 +191,26 @@
       "box": [1920, 1080, 452, 358],
       "color": "4",
       "title": "Change photo access",
-      "trigger": "The user confirms granting or revoking Artist Pictures permission.",
+      "trigger": "Choose Allow and enable or Revoke and disable.",
       "state": "Photo permission dialog.",
-      "response": "The switch moves. Revoking permission leaves the cache on disk.",
-      "check": "Requests also require network access and enabled photo display.",
+      "response": "Artist Pictures shows the new status. Revoking access leaves cached photos on disk.",
+      "check": "Use Back to check the status under Built in. New requests also require network access and Artist photos.",
       "keys": "→ then Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L216"
     },
     {
       "id": "P10",
       "box": [0, 1080, 452, 358],
       "color": "4",
       "title": "Open an author's profile",
-      "trigger": "The user presses a on an installed package row.",
-      "state": "Installed plugins.",
-      "response": "If the package provides a link, the default browser opens the author's profile.",
-      "check": "The package supplies author details. Without a link, the player stays open. After checking the profile, the user returns to the player.",
+      "trigger": "Press `a` on a plugin or click the linked author name.",
+      "state": "An installed plugin or its page has focus.",
+      "response": "If the package supplies a link, the default browser opens the author's profile.",
+      "check": "Try `a` on a setting on the plugin page. No browser opens if the author provided no link.",
       "keys": "a",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L975",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L990",
       "clips": [
         "settings-author.gif"
       ]
@@ -216,8 +220,8 @@
       "box": [-640, 540, 452, 358],
       "color": "6",
       "title": "Connect the official catalog",
-      "trigger": "Choose Connect catalog in setup or Connect official catalog in Settings.",
-      "state": "Network allowed.",
+      "trigger": "Choose Connect catalog in setup or Connect official catalog under Find plugins.",
+      "state": "Network access is on.",
       "response": "The player checks the GitHub catalog signature with its built-in key and lists packages.",
       "check": "If verification fails, retry. A successful connection installs nothing.",
       "keys": "Enter",
@@ -234,14 +238,14 @@
       "id": "P12",
       "box": [-1920, 0, 452, 358],
       "color": "6",
-      "title": "Add a source",
-      "trigger": "Choose Add source or Use another catalog in setup.",
-      "state": "Sources or Music services.",
+      "title": "Add a catalog",
+      "trigger": "Choose Add catalog… or Use another catalog in setup.",
+      "state": "Catalogs or Music services.",
       "response": "The form opens with focus in the URL field. No catalog request starts yet.",
       "check": "Esc or Cancel discards the URL and key. Permissions saved by setup stay in effect.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L630",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L646",
       "clips": [
         "settings-source.gif"
       ],
@@ -254,7 +258,7 @@
       "box": [-2560, 0, 452, 358],
       "title": "Enter a catalog URL",
       "trigger": "The user enters an HTTPS URL for a `.json` file without query parameters and presses Enter.",
-      "state": "New source form.",
+      "state": "Add catalog form.",
       "response": "The outline moves to the Ed25519 public key field.",
       "check": "Tab cycles through the fields. The user verifies the key through an independent channel.",
       "keys": "Enter",
@@ -268,13 +272,13 @@
       "id": "P14",
       "box": [-2560, 540, 452, 358],
       "title": "Enter a catalog key",
-      "trigger": "The user enters 64 hexadecimal digits and confirms the connection.",
+      "trigger": "Enter the 64 hexadecimal digits of the public key and choose Trust and connect.",
       "state": "Catalog key field.",
-      "response": "The form closes. The player fetches the catalog and signature in the background.",
-      "check": "Invalid input or disabled networking keeps the form open. Signature errors appear in the list.",
+      "response": "The form closes. The player fetches the catalog and its signature in the background.",
+      "check": "Invalid input or disabled networking keeps the form open. On success, check Find plugins for releases. A signature error leaves the list available.",
       "keys": "Enter → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L811",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L837",
       "clips": [
         "settings-source.gif"
       ]
@@ -283,11 +287,11 @@
       "id": "P15",
       "box": [-1920, 540, 452, 358],
       "color": "5",
-      "title": "Check a source for updates",
-      "trigger": "The user checks for updates.",
-      "state": "Catalog sources.",
-      "response": "The button stays in place. The package count updates and revoked versions stop working before optional names arrive.",
-      "check": "An expired catalog blocks downloads. Missing or invalid signed names leave the catalog usable.",
+      "title": "Refresh a catalog",
+      "trigger": "Choose Check for updates.",
+      "state": "Plugins, Catalogs tab.",
+      "response": "The player refreshes the count. Revoked versions stop working before optional names arrive.",
+      "check": "Open a revoked plugin. Find plugins focuses its newest update. If none is available or the catalog expired, Catalogs focuses Check for updates for that catalog. Missing or invalid signed names leave the catalog usable.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L280"
@@ -297,38 +301,42 @@
       "box": [-1920, 1080, 452, 358],
       "color": "6",
       "title": "Review disconnection",
-      "trigger": "The user chooses to disconnect a source.",
-      "state": "Catalog sources.",
+      "trigger": "Choose Disconnect catalog.",
+      "state": "Plugins, Catalogs tab.",
       "response": "The dialog rises 9 px over 180 ms with focus on Cancel.",
       "check": "Esc closes the dialog without changes.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L713"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L727"
     },
     {
       "id": "P17",
       "box": [-2560, 1080, 452, 358],
       "color": "2",
-      "title": "Disconnect a source",
-      "trigger": "The user confirms disconnection.",
+      "title": "Disconnect a catalog",
+      "trigger": "Confirm Disconnect catalog.",
       "state": "Catalog disconnection dialog.",
-      "response": "The player disables plugins from this source and their dependents, even offline.",
-      "check": "Reconnecting requires the original URL and key.",
+      "response": "The player disables the catalog's plugins and any that require them, even offline. Open a disabled plugin to reconnect.",
+      "check": "For the official catalog, Find plugins focuses Connect official catalog. For a custom catalog, Catalogs focuses Add catalog… Reuse the original URL and key, then enable the plugin again.",
       "keys": "→ then Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L620"
     },
     {
       "id": "P18",
       "box": [-640, 1620, 452, 358],
       "color": "6",
       "title": "Download a package",
-      "trigger": "The user selects a package or update in the catalog.",
-      "state": "Plugin catalog.",
-      "response": "The player checks the signed release, file and platform before review. A failed transfer, wrong size, failed verification or incompatible build leaves the list open with a specific error.",
-      "check": "The catalog shows one version per plugin. For installed plugins it only offers newer releases from the same source.",
+      "trigger": "Select Download and review or Update.",
+      "state": "Plugins, Find plugins tab.",
+      "response": "The player checks the signed release, package and platform. A failed transfer or check leaves the list open with an error.",
+      "check": "Each plugin has one offer per catalog. An installed plugin gets only newer versions from the same catalog. Check the connection, refresh a stale catalog and retry.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L174"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/catalog.rs#L174",
+      "clips": [
+        "settings-service-download.gif"
+      ]
     },
     {
       "id": "P19",
@@ -336,7 +344,7 @@
       "color": "2",
       "title": "Search during download",
       "trigger": "The user presses / during a package download.",
-      "state": "Plugin catalog.",
+      "state": "Plugins, Find plugins tab.",
       "response": "The user can keep typing. The download finishes without opening a review or showing an error over the search.",
       "check": "Select the package again to review it or retry the download. Moving to the sidebar also dismisses the pending review.",
       "keys": "/",
@@ -350,32 +358,32 @@
       "id": "plugins-back",
       "box": [-1280, 1080, 452, 358],
       "color": "5",
-      "text": "### Return to the catalog\n\nThe user cancels the disconnect and opens Catalog.\n\n**Response**　The source stays connected and its packages remain listed."
+      "text": "### Return to Find plugins\n\nCancel the disconnection and press `[`.\n\n**Response**　The catalog stays connected and its packages remain listed."
     },
     {
       "id": "P20",
       "box": [640, 1080, 452, 358],
       "color": "6",
       "title": "Install from a file",
-      "trigger": "The user clicks the button to install from a file.",
-      "state": "Installed plugins.",
-      "response": "The system file picker opens for a single file.",
-      "check": "Cancel returns to the list without installing anything.",
-      "keys": "Enter",
+      "trigger": "Click Install from file… in the Plugins header.",
+      "state": "Any Plugins tab.",
+      "response": "The system file picker opens for a single file. This works offline.",
+      "check": "On Installed, press End in the list and Enter to open the picker. Cancel leaves the list unchanged.",
+      "keys": "End then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L728"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L782"
     },
     {
       "id": "P21",
       "box": [640, 1620, 452, 358],
       "title": "Open a local package",
-      "trigger": "The user double-clicks a `.hamp` file in the picker.",
+      "trigger": "Choose a local `.hamp` file.",
       "state": "Package file picker.",
-      "response": "The player checks the format and platform, then shows the review card.",
-      "check": "A different source, the installed version or an older version causes an error. Moving to another row may discard the response.",
+      "response": "The player checks the package format and platform, then shows permissions with Cancel focused.",
+      "check": "A different source, the installed version or an older version causes an error. Moving to another row discards a late result. For a file opened on the Installed tab, Back selects the new package after installation.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L728",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L782",
       "clips": [
         "interrupt-package.gif"
       ]
@@ -390,7 +398,7 @@
       "check": "An open menu, dialog or busy player blocks drops. One file can wait during setup.",
       "keys": "Drag and drop",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L692",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L734",
       "clips": [
         "interrupt-drop.gif"
       ]
@@ -399,29 +407,31 @@
       "id": "P23",
       "box": [1280, 2160, 452, 358],
       "title": "Open a package at startup",
-      "trigger": "Launch honeyamp with a .hamp file.",
+      "trigger": "Launch honeyamp with a `.hamp` file.",
       "state": "Desktop.",
-      "response": "The review waits for setup to close. A pending package takes priority over opening the catalog.",
-      "check": "Finish or skip setup. Check that Cancel has focus. Esc leaves the package uninstalled.",
+      "response": "The review waits for setup to close and takes priority over opening a catalog. Cancel has focus.",
+      "check": "Even when the list loads late, an update shows Update and a new package shows Install. Esc cancels the review. Reopen a new package and install with Allow and enable cleared. The plugin page opens with Enable focused.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
       "clips": [
-        "settings-package.gif",
-        "settings-update.gif"
+        "settings-startup.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L692"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L758"
     },
     {
       "id": "P24",
       "box": [0, 2160, 452, 358],
       "color": "5",
       "title": "Read package permissions",
-      "trigger": "The user presses j to scroll a long permission list.",
+      "trigger": "Scroll through the requested permissions with `j`.",
       "state": "Package review.",
-      "response": "Each step scrolls 44 px. The review identifies native code and sites that accept background POST requests.",
-      "check": "Check audio redirects separately. A plugin that can read sign-in values needs its own warning. Tab reaches the buttons.",
+      "response": "Each step scrolls 44 px. The review flags native code and sites that accept background POST requests.",
+      "check": "Check audio redirects, sign-in destinations and warnings about reading saved values. When present, the approval checkbox stays visible as you scroll. Tab reaches the buttons.",
       "keys": "↑ ↓ · j k · Home · End",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1143"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1153",
+      "clips": [
+        "settings-service-review.gif"
+      ]
     },
     {
       "id": "P25",
@@ -434,20 +444,20 @@
       "check": "If `author_link` exists, which control has focus before Enter? On Install, Enter installs the package after the countdown.",
       "keys": "Tab × 2 from Cancel → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L811"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L837"
     },
     {
       "id": "P26",
       "box": [-640, 2700, 452, 358],
       "color": "6",
       "title": "Install without access",
-      "trigger": "The user clears Allow and enable.",
-      "state": "Package review.",
-      "response": "The check mark and fill fade over 180 ms. The plugin stays disabled after installation.",
-      "check": "Focus starts on Cancel. Space toggles the checkbox. From there, Tab reaches Cancel and another Tab reaches Install.",
-      "keys": "← from Cancel · Space or Enter",
+      "trigger": "Move left from Cancel and clear Allow and enable.",
+      "state": "New package review. Allow and enable starts checked.",
+      "response": "The check mark fades over 180 ms. After installation, the plugin stays disabled and Enable takes focus.",
+      "check": "Space or Enter toggles the checkbox. Press Tab for Cancel and Tab again for Install. Esc discards the choice.",
+      "keys": "← then Space or Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L364",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L371",
       "clips": [
         "settings-package.gif"
       ]
@@ -457,14 +467,15 @@
       "box": [-640, 3240, 452, 358],
       "color": "4",
       "title": "Install a package",
-      "trigger": "The user confirms installation after five seconds.",
-      "state": "Package review.",
-      "response": "The dialog closes and the package appears under Installed. Confirmation stays unavailable during the countdown.",
-      "check": "The user presses → from Cancel or Tab twice from the checkbox. Enter during the countdown leaves the package uninstalled.",
-      "keys": "→ or Tab × 2, then Enter",
+      "trigger": "Wait five seconds and confirm Install.",
+      "state": "New package review. Cancel has focus.",
+      "response": "The review closes and the plugin page opens. The first row depends on whether you left Allow and enable checked.",
+      "check": "Enter on Install during the countdown does nothing. With access cleared, Enable takes focus. Otherwise check the first setting or account action. A music service waits for Open service. If the installed package changes during review, reopen the package.",
+      "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L345",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L335",
       "clips": [
+        "settings-service-install.gif",
         "settings-install.gif"
       ]
     },
@@ -473,13 +484,13 @@
       "box": [-1280, 2160, 452, 358],
       "color": "2",
       "title": "Cancel installation",
-      "trigger": "The user presses Esc on the review card.",
+      "trigger": "Press Esc or choose Cancel.",
       "state": "Package review.",
-      "response": "Nothing is installed. Local files reopen offline via Install from file… in Installed. A new review restarts the countdown and selects Allow and enable for new plugins.",
-      "check": "For catalog packages, keep Settings open and network access on. Use Review package or Update to reopen the last download.",
+      "response": "Nothing installs. Reopening the review restarts the countdown and checks Allow and enable for a new plugin.",
+      "check": "Use Install from file… for local packages, even offline. For a catalog package, stay online and choose Review package or Update again. Closing Settings or refreshing the catalog clears the download.",
       "keys": "Esc · Enter on Cancel",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L975",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L990",
       "clips": [
         "interrupt-package.gif"
       ]
@@ -488,15 +499,16 @@
       "id": "P29",
       "box": [0, 3780, 452, 358],
       "color": "5",
-      "title": "View plugin details",
-      "trigger": "The user presses Enter on an installed package.",
-      "state": "Installed plugins.",
-      "response": "The card appears over 180 ms with focus on Close. Available actions depend on package state.",
-      "check": "Actions use the selected language when available. Esc or Close returns without changing permissions.",
-      "keys": "Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L166",
+      "title": "Open a plugin page",
+      "trigger": "Open a package under Installed or in search results.",
+      "state": "Plugins or Settings search.",
+      "response": "The page slides up and fades in. Its first row takes focus. The header shows the version, source and status.",
+      "check": "Back, Esc, Left or `h` restores the previous tab, row and scroll position. Reverse the slide partway through its 250 ms transition. It should continue from the current position. Reduced motion switches pages immediately.",
+      "keys": "Enter · → · l",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L162",
       "clips": [
+        "settings-service-select.gif",
         "settings-install.gif",
         "settings-technical.gif"
       ]
@@ -504,14 +516,14 @@
     {
       "id": "P30",
       "box": [-640, 3780, 452, 358],
-      "title": "Expand technical details",
-      "trigger": "The user expands technical details on the card.",
-      "state": "Plugin details.",
-      "response": "The arrow rotates 90 degrees over 220 ms. The section shows ID, runtime, license and addresses.",
-      "check": "Activating the control again collapses the section from its current height. Esc closes the card.",
-      "keys": "Shift+Tab → Enter",
+      "title": "Inspect permissions",
+      "trigger": "Choose Permissions and details.",
+      "state": "Installed plugin page.",
+      "response": "Close takes focus. Expand Technical details to see the ID, runtime and any license or links.",
+      "check": "Press Shift+Tab from Close, then Enter or Space. The arrow rotates 90 degrees. Reverse the 220 ms expansion partway through. Esc returns to Permissions and details without changing access.",
+      "keys": "Enter · Shift+Tab then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L391",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/view/review.rs#L398",
       "clips": [
         "settings-install.gif",
         "settings-technical.gif"
@@ -522,13 +534,13 @@
       "box": [0, 4320, 452, 358],
       "color": "6",
       "title": "Review permissions before enabling",
-      "trigger": "The user clicks Enable on a disabled plugin's card.",
-      "state": "Plugin details.",
-      "response": "Permissions replace the action list. Focus moves to Cancel.",
-      "check": "Only disabled packages offer Enable. Esc restores focus to that button.",
-      "keys": "Tab → Enter",
+      "trigger": "Press Enter on Enable.",
+      "state": "A disabled plugin's page.",
+      "response": "A dialog lists the requested permissions. Cancel has focus.",
+      "check": "Esc returns to Enable. A revoked or disconnected package offers Find plugins or Catalogs to help you update or reconnect.",
+      "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L811",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239",
       "clips": [
         "settings-enable.gif"
       ]
@@ -538,13 +550,13 @@
       "box": [0, 4860, 452, 358],
       "color": "4",
       "title": "Enable a plugin",
-      "trigger": "The user chooses Allow and enable.",
+      "trigger": "Confirm Allow and enable.",
       "state": "Enable confirmation.",
-      "response": "The player checks the version and dependencies. The indicator changes color and plugin commands become available.",
-      "check": "The same row stays focused and in place as music sources appear above it. A changed package needs another review.",
+      "response": "The player checks the package and dependencies. The status changes to Enabled and the first row takes focus.",
+      "check": "A changed package needs a new review. For a service, check the account action or Open service. If provider rows appeared above the selected plugin, use Back to check that the same plugin stays selected.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L345",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L335",
       "clips": [
         "settings-enable.gif"
       ]
@@ -554,13 +566,13 @@
       "box": [-1280, 3780, 452, 358],
       "color": "6",
       "title": "Review dependent plugins",
-      "trigger": "The user clicks Disable on an enabled plugin's card.",
-      "state": "Plugin details.",
-      "response": "The player lists plugins that would lose a required provider.",
-      "check": "Only enabled packages offer Disable. Esc returns to the card without changes.",
-      "keys": "Tab to Disable → Enter",
+      "trigger": "Choose Disable on the plugin page.",
+      "state": "Enabled plugin.",
+      "response": "The confirmation lists other plugins that would lose a required provider. Cancel has focus.",
+      "check": "Esc returns to Disable without changing access. Plugins with an optional dependency should stay enabled.",
+      "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L264",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L256",
       "clips": [
         "settings-disable.gif"
       ]
@@ -570,13 +582,13 @@
       "box": [-1280, 4320, 452, 358],
       "color": "2",
       "title": "Disable a plugin",
-      "trigger": "The user confirms disabling the plugin.",
+      "trigger": "Confirm Disable.",
       "state": "Disable confirmation.",
-      "response": "The plugin and any plugins that require it turn off. Each loses its saved sign-in, app credentials and account cache.",
-      "check": "Local replaces the service. Enabling restores it unless you chose another source. Sign in again to reload personal results.",
+      "response": "The plugin and any that require it turn off. Enable takes focus. The player clears the sign-ins and caches it manages.",
+      "check": "A selected service falls back to Local library. Enabling it again restores that choice unless you chose another source. Sign in again to reload personal results.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L345",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L335",
       "clips": [
         "settings-disable.gif"
       ]
@@ -586,13 +598,13 @@
       "box": [-1920, 3780, 452, 358],
       "color": "6",
       "title": "Review removal",
-      "trigger": "The user chooses Uninstall on a plugin card.",
-      "state": "Plugin details.",
-      "response": "A confirmation lists the data to be deleted. For Playlist Rules it explains how to preserve rules. Esc returns to Uninstall.",
-      "check": "Does the dialog show the name, version and consequences of removal? Canceling keeps an enabled package active.",
-      "keys": "Tab to Uninstall → Enter",
+      "trigger": "Choose Uninstall on the plugin page.",
+      "state": "Installed plugin.",
+      "response": "The dialog lists what will be removed. A native plugin can leave files and sign-in details behind.",
+      "check": "Esc returns to Uninstall. Sign out of native plugins before removal. For any provider of playlist rules, check how to keep rules that only the plugin stores.",
+      "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L166",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239",
       "clips": [
         "settings-remove.gif"
       ]
@@ -602,54 +614,56 @@
       "box": [-1920, 4320, 452, 358],
       "color": "2",
       "title": "Remove a package",
-      "trigger": "The user confirms removal.",
+      "trigger": "Confirm Uninstall.",
       "state": "Removal confirmation.",
-      "response": "The player removes both package versions, settings and data. Playlist Rules loses any rules still awaiting migration.",
-      "check": "The user reinstalls the package after migrating only one of two playlists. Only migrated rules return. Both song lists remain.",
+      "response": "The player removes the package, its previous version, settings and data it manages. The previous list returns.",
+      "check": "If the original row disappeared, focus returns to the sections. Reinstall Playlist Rules after migrating one of two playlists. Only the migrated rules return. Both song lists remain.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L345"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L335"
     },
     {
       "id": "P37",
       "box": [640, 2700, 452, 358],
       "color": "6",
       "title": "Transfer an account",
-      "trigger": "The user reviews a catalog update for an enabled native or Wasm plugin.",
-      "state": "Package review.",
-      "response": "Compatible updates keep access by default. A Wasm plugin with OAuth can also keep its account when adding only audio redirects. Check the box yourself.",
-      "check": "Clear the box to drop access. A changed sign-in form or new permission to read saved values prevents automatic transfer.",
-      "keys": "Enter · Space",
+      "trigger": "Review the checkbox before updating.",
+      "state": "An enabled plugin has an update.",
+      "response": "Compatible catalog updates keep access by default. Local OAuth transfers and new audio redirects need your approval.",
+      "check": "Clearing the checkbox installs the update disabled. A changed web form or new permission to read sign-in data blocks transfer. Only an eligible Wasm plugin with OAuth can add audio redirects and keep its account. That box starts unchecked.",
+      "keys": "Shift+Tab from Cancel · Space",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L220"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L212"
     },
     {
       "id": "P38",
       "box": [640, 3240, 452, 358],
       "color": "4",
       "title": "Update a package",
-      "trigger": "The user clicks Update after the five-second countdown.",
-      "state": "Press Enter on a catalog update (P18) or open a newer file (P20).",
-      "response": "Eligible updates can keep the account. Updating a web sign-in form from a file requires signing in again. Queue order, covers and saved plugin data stay intact.",
-      "check": "Esc before confirmation keeps the old version. With Playlist Rules 1.2.0, save one older smart playlist. Add a song matching its rules and run :rescan-library. Only the saved playlist should gain the song.",
-      "keys": "Tab to Update → Enter",
+      "trigger": "After five seconds, confirm Update.",
+      "state": "A newer package from the original catalog or a local file from the same source.",
+      "response": "The plugin page shows the new version. Without renewed access, Enable takes focus.",
+      "check": "Esc keeps the old version. A web form update from a file requires a new sign-in. Check queue order, covers and saved plugin data. With Playlist Rules 1.2.0, save one older smart playlist. Add a matching song and run `:rescan-library`. Only the saved playlist should gain it.",
+      "keys": "Tab from Cancel then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
       "clips": [
-        "settings-update.gif"
-      ]
+        "settings-update.gif",
+        "settings-service-update.gif"
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L665"
     },
     {
       "id": "P39",
       "box": [640, 3780, 452, 358],
       "color": "6",
       "title": "Review a rollback",
-      "trigger": "The user chooses to restore the previous version.",
-      "state": "Plugin details.",
-      "response": "The dialog shows the current and previous versions. Revoked versions cannot be restored.",
-      "check": "The button requires an available previous version. Does catalog revocation block rollback? Esc cancels.",
-      "keys": "Tab to Restore previous version → Enter",
+      "trigger": "Choose Restore previous version on the plugin page.",
+      "state": "The plugin has a previous version.",
+      "response": "The confirmation shows both versions and warns that the restored package starts disabled.",
+      "check": "Esc returns to the same action. If the catalog revoked the previous version, the player must reject the rollback.",
+      "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L166",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L239",
       "clips": [
         "settings-rollback.gif"
       ]
@@ -659,13 +673,13 @@
       "box": [640, 4320, 452, 358],
       "color": "2",
       "title": "Restore a previous version",
-      "trigger": "The user confirms the displayed version.",
+      "trigger": "Confirm Restore previous version.",
       "state": "Rollback confirmation.",
-      "response": "The player restores the package and leaves it disabled. The user must enable it and sign in again.",
-      "check": "Incompatible settings do not carry over.",
+      "response": "The old version replaces the current one. The page shows Disabled and focuses Enable.",
+      "check": "Only compatible settings carry over. The rollback action disappears. Review permissions again and sign in if the plugin needs an account.",
       "keys": "→ then Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L345",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L335",
       "clips": [
         "settings-rollback.gif"
       ]
@@ -675,12 +689,12 @@
       "box": [1280, 3240, 452, 358],
       "color": "4",
       "title": "Keep focus during updates",
-      "trigger": "The user focuses search or a plugin field during an update.",
-      "state": "Installed plugins.",
-      "response": "Focus stays in the same field when the list refreshes. If the section disappears, Plugins opens.",
-      "check": "Start a catalog refresh. While it runs, select a release in Catalog. When the list updates, the same plugin stays selected even if its version changed.",
+      "trigger": "Move to search or another row while an update finishes.",
+      "state": "A package or catalog update is in progress.",
+      "response": "The refresh keeps the new focus. If a plugin page disappears, the player returns to the previous list.",
+      "check": "Refresh a catalog and select a release in Find plugins. The same plugin stays selected if its version changes. If a reviewed version changes, the review closes with an error. Open the package again.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#updating-a-plugin-with-a-saved-account",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L491",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L519",
       "see": [
         "settings"
       ]
@@ -690,13 +704,13 @@
       "box": [-1280, 5400, 452, 358],
       "color": "5",
       "title": "Open the provider menu",
-      "trigger": "The user presses Enter on a provider value.",
-      "state": "Installed plugins.",
+      "trigger": "Press Enter on Music source or another provider value.",
+      "state": "Provider rows above the packages under Installed.",
       "response": "The menu opens over 180 ms with the default and compatible enabled plugins. Names follow the interface language.",
-      "check": "A row requires an available interface or a saved choice. The player skips `honeyamp.playback`.",
+      "check": "Use Back to reach Installed. A choice needs a compatible plugin or a saved selection. Audio, playback events and radio always use the track's service, so they have no menus.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L373",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L378",
       "clips": [
         "settings-provider.gif"
       ]
@@ -706,13 +720,13 @@
       "box": [-1920, 5400, 452, 358],
       "color": "4",
       "title": "Choose a provider",
-      "trigger": "The user selects a provider with the arrow keys and presses Enter.",
+      "trigger": "Select a provider and press Enter.",
       "state": "Provider menu.",
-      "response": "The menu closes and the player saves the choice for that interface.",
-      "check": "Esc cancels selection. Disabling a provider shows its status in the row. For Next and previous, press Stop while a skip is pending. Neither a late reply nor the 350 ms timeout should move the queue to another song.",
+      "response": "The menu closes and the player saves the choice. Choosing a music source changes the library without starting playback.",
+      "check": "Esc cancels. Disabling a provider shows its status in the row. For Next and previous, press Stop while a skip is pending. Neither a late reply nor the 350 ms timeout should move the queue to another song.",
       "keys": "↑ ↓ → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L563",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L575",
       "see": [
         "service"
       ],
@@ -726,12 +740,12 @@
       "color": "2",
       "title": "Reset a provider",
       "trigger": "The user presses r on a provider row.",
-      "state": "Installed plugins.",
-      "response": "Music returns to the local library. Controls, lyrics and photos revert to built-in providers.",
+      "state": "A provider row under Installed.",
+      "response": "Music source returns to Local library. Controls, lyrics and photos revert to built-in providers.",
       "check": "Reset also works for an unavailable provider. The user reopens the menu to choose another.",
       "keys": "r",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L246",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L249",
       "see": [
         "library"
       ],
@@ -743,14 +757,14 @@
       "id": "P45",
       "box": [1280, 4860, 452, 358],
       "color": "5",
-      "title": "Open plugin settings",
-      "trigger": "The user selects a plugin name in the section list.",
-      "state": "Settings sections.",
-      "response": "Fields from the package description appear over 245 ms. The plugin's own settings remain available while disabled.",
-      "check": "The package supplies translated labels. Without fields or personal registration the section stays hidden.",
-      "keys": "j · k",
+      "title": "Find a plugin setting",
+      "trigger": "Move to a setting on the plugin page.",
+      "state": "A plugin with settings is open.",
+      "response": "Plugin settings share the page with account and permission actions. You can edit settings while the plugin is disabled.",
+      "check": "Search for a translated label or option to edit it directly. Even a plugin without settings has a page. Back returns to the original row.",
+      "keys": "j k · Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L373",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L41",
       "clips": [
         "settings-plugin-field.gif"
       ]
@@ -760,24 +774,24 @@
       "box": [1920, 4320, 452, 358],
       "title": "Toggle a setting",
       "trigger": "The user presses Enter on a plugin switch.",
-      "state": "Plugin settings.",
+      "state": "A switch on the plugin page or in search results.",
       "response": "The switch slides 14 px over 180 ms. The player saves the value for this package.",
       "check": "In the Counter example, turning off Watch the library at startup stops the monitor. Turn it back on, close Settings and type :plugin example.counter in the player. Look for one Stop Watch the library command. Press r on the switch to reset it.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L373"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L378"
     },
     {
       "id": "P47",
       "box": [2560, 4320, 452, 358],
       "title": "Choose a setting value",
       "trigger": "The user selects a value in a setting's menu.",
-      "state": "Plugin settings.",
+      "state": "A choice on the plugin page or in search results.",
       "response": "The menu closes and the player checks the choice against the package's allowed values.",
       "check": "A translated choice saves its original value. Esc cancels. A package change prevents the save.",
       "keys": "↑ ↓ → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L539",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L551",
       "clips": [
         "settings-plugin-field.gif"
       ]
@@ -787,84 +801,84 @@
       "box": [2560, 4860, 452, 358],
       "title": "Edit a number",
       "trigger": "The user enters an integer in a plugin field and presses Tab.",
-      "state": "Plugin settings.",
+      "state": "A number on the plugin page or in search results.",
       "response": "The player checks the type and range. Invalid input keeps the field open.",
       "check": "The user corrects the number or presses Esc.",
       "keys": "Enter → Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L563"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L575"
     },
     {
       "id": "P49",
       "box": [1920, 5400, 452, 358],
       "title": "Edit text",
       "trigger": "The user edits a plugin string and presses Enter.",
-      "state": "Plugin settings.",
+      "state": "A text field on the plugin page or in search results.",
       "response": "The player checks string constraints and saves the value separately from `config.toml`.",
       "check": "Esc cancels input. The r key removes the override and restores the default.",
       "keys": "Enter → Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L563"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/rows.rs#L575"
     },
     {
       "id": "P50",
       "box": [2560, 5400, 452, 358],
       "title": "Choose a file or folder",
       "trigger": "The user presses p on a path field and chooses a file or folder.",
-      "state": "Plugin settings.",
-      "response": "The player validates the path as it would typed input. A package change invalidates the result.",
+      "state": "A path field on the plugin page or in search results.",
+      "response": "The player checks the path like typed input. Changing the package or moving to another row discards the picker result.",
       "check": "Only fields with a path picker support this action. Canceling preserves the text.",
       "keys": "p",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L38"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/plugins.rs#L41"
     },
     {
       "id": "P51",
       "box": [1280, 5940, 452, 358],
       "color": "5",
       "title": "Connect an existing OAuth app",
-      "trigger": "The user chooses OAuth client for an enabled plugin without a `client_id`.",
-      "state": "Plugin settings.",
-      "response": "A form showing the token endpoint appears over 180 ms with the cursor in the ID field.",
-      "check": "Esc closes the form without saving changes.",
+      "trigger": "Choose Sign in without a saved client ID, or select OAuth client.",
+      "state": "An enabled plugin requires your own OAuth app.",
+      "response": "A form shows the token endpoint. The cursor starts in the client ID field.",
+      "check": "Esc discards the draft and returns to the initiating row. OAuth client remains available to replace a saved registration. If the credential store could not be read, unlock it and choose Try again.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L713"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L727"
     },
     {
       "id": "P52",
       "box": [1920, 5940, 452, 358],
       "title": "Enter app details",
-      "trigger": "The user verifies the endpoint and enters the ID and any required secret.",
+      "trigger": "Verify the token endpoint. Enter the client ID and the secret if needed.",
       "state": "App registration.",
-      "response": "The form masks secret input. Enter moves the outline between fields and then to Apply.",
-      "check": "Tab changes fields. Esc cancels and also closes settings if the player opened them for sign-in.",
+      "response": "The form masks the secret. Enter moves to the next field, then to Apply.",
+      "check": "Tab changes fields. Esc cancels and closes Settings only if a sign-in command opened it.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1143"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L1153"
     },
     {
       "id": "P53",
-      "box": [1920, 6480, 452, 358],
+      "box": [2560, 5940, 452, 358],
       "color": "4",
       "title": "Save registration",
-      "trigger": "The user clicks Apply on the registration form.",
+      "trigger": "Choose Apply.",
       "state": "Registration confirmation.",
-      "response": "The player saves the client ID and secret. Replacing them ends the session and clears the plugin cache. Sign-in resumes only if it opened the form.",
-      "check": "Saving from settings alone leaves sign-in idle. Errors keep the form open. Disabled or changed packages receive no registration.",
+      "response": "The player saves the app credentials. If Sign in opened the form, login continues. Replacing the credentials ends the previous session.",
+      "check": "Saving through OAuth client leaves login idle and clears any previous account cache. An error keeps the form open. Disabled or changed packages receive no credentials.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L811"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L837"
     },
     {
       "id": "P54",
       "box": [640, 6480, 452, 358],
       "color": "6",
       "title": "Sign in to a plugin",
-      "trigger": "The user selects the connected plugin's sign-in command in the palette.",
-      "state": "Command palette.",
-      "response": "OAuth opens an app registration form, browser or device code dialog. A plugin with custom sign-in fields opens its own form in the player (P63).",
-      "check": "For device codes, Enter copies the code. Enter again opens the browser. Esc cancels. Previous account results stay hidden.",
+      "trigger": "Choose Sign in on the plugin page or run its login command.",
+      "state": "An enabled plugin needs an account. Network access is on.",
+      "response": "The plugin requests registration, browser approval or a web form. After sign-in, a music service's page stays open with Open service focused.",
+      "check": "Opening the page checks only this plugin's saved account. If the check finishes late, a different selected row keeps focus. Enter copies a device code. Enter again opens the browser. Esc cancels. Selecting Sign in again while busy leaves login running.",
       "keys": "Enter",
       "commands": [
         "plugin"
@@ -872,23 +886,24 @@
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
       "clips": [
         "account-device.gif"
-      ]
+      ],
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L286"
     },
     {
       "id": "P55",
       "box": [1280, 7020, 452, 358],
       "color": "2",
       "title": "Sign out of a plugin",
-      "trigger": "The user runs the sign-out command or clicks Sign out.",
-      "state": "Command palette or plugin details.",
-      "response": "The player clears session values, tokens and plugin cache. OAuth keeps its app ID and secret for later sign-in.",
-      "check": "Sign out during a search or a station. Old search results disappear. Tracks stay in the queue, but the station stops adding songs.",
+      "trigger": "Choose Sign out on the plugin page or run its logout command.",
+      "state": "A plugin has a saved account.",
+      "response": "The player clears session values, tokens and account cache. OAuth keeps the app registration for the next sign-in.",
+      "check": "Check that Sign in returns when online. Sign out during a search or station. Previous results disappear. Tracks stay in the queue, but the station stops adding songs.",
       "keys": "Enter",
       "commands": [
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L775"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L776"
     },
     {
       "id": "P56",
@@ -925,7 +940,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1115",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1116",
       "clips": [
         "settings-plugin-action.gif"
       ]
@@ -945,7 +960,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L523",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L546",
       "see": [
         "library"
       ]
@@ -964,7 +979,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1091",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1092",
       "see": [
         "service"
       ]
@@ -983,7 +998,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L614",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L637",
       "see": [
         "playback"
       ]
@@ -1001,7 +1016,7 @@
         "plugin"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#jobs-and-services",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L614"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins/background.rs#L637"
     },
     {
       "id": "P62",
@@ -1016,19 +1031,22 @@
     },
     {
       "id": "P63",
-      "box": [2560, 5940, 452, 358],
+      "box": [1920, 6480, 452, 358],
       "color": "6",
       "title": "Open a web sign-in form",
-      "trigger": "The user selects Sign in on the plugin card or runs its login command.",
+      "trigger": "Choose Sign in on the plugin page or run its login command.",
       "state": "Enabled Wasm plugin with a sign-in form.",
-      "response": "The form shows the plugin, author and site for each field. Focus starts in the first field.",
-      "check": "If the plugin can read the values, the warning repeats here. Esc returns to Sign in or closes the form opened by the command.",
-      "keys": "Tab from Close → Enter",
+      "response": "The form names the plugin, its author if listed and the site for each field. The first field takes focus.",
+      "check": "If the plugin can read saved values and tokens, the warning repeats here. Esc returns to Sign in or closes Settings when the command opened it.",
+      "keys": "Enter",
       "commands": [
         "plugin"
       ],
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugin-web-requests.md#run-the-web-music-example",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L91"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#sign-in-with-a-plugin-form",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L88",
+      "clips": [
+        "settings-web-sign-in.gif"
+      ]
     },
     {
       "id": "P64",
@@ -1038,44 +1056,50 @@
       "trigger": "The user types or pastes a value, then presses Enter.",
       "state": "Web sign-in form.",
       "response": "The form masks the value. Enter moves to the next field, then to Sign in.",
-      "check": "Leave a required field empty. Submission returns focus there. Try pasting two lines and check that the previous value cannot be saved.",
+      "check": "Leave a required field empty. Submission returns focus there. Paste two lines and check that the old value cannot be saved. Each value accepts up to 2048 printable ASCII characters on one line.",
       "keys": "Enter · Tab · Shift+Tab",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugin-web-requests.md#run-the-web-music-example",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L63"
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#sign-in-with-a-plugin-form",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L64",
+      "clips": [
+        "settings-web-sign-in.gif"
+      ]
     },
     {
       "id": "P65",
       "box": [2560, 7020, 452, 358],
       "color": "2",
       "title": "Save a web session",
-      "trigger": "The user confirms Sign in.",
+      "trigger": "Confirm Sign in.",
       "state": "All required fields filled.",
-      "response": "The player saves the session in the system credential store. The form closes. The plugin card now offers Sign out.",
-      "check": "Restart and check Sign out. When storage is locked, unlock it and retry. Signing out clears both entered values and tokens.",
+      "response": "The player saves the session in the system credential store. On the service's plugin page, Open service takes focus.",
+      "check": "Sign out appears on the page. Restart to check the saved session. A command that opened Settings closes it after saving. If storage is locked, unlock it and retry.",
       "keys": "Enter",
-      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugin-web-requests.md#run-the-web-music-example",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L119",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#sign-in-with-a-plugin-form",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/session.rs#L105",
       "see": [
         "service"
+      ],
+      "clips": [
+        "settings-web-sign-in.gif"
       ]
     },
     {
       "id": "plugins-built",
       "box": [640, 540, 452, 358],
       "color": "5",
-      "text": "### Built-in permissions\n\nThe user selects LRCLIB or Artist Pictures under Installed.\n\n**Response**　The row shows the module's access status."
+      "text": "### Built in\n\nSelect LRCLIB or Artist Pictures under Installed.\n\n**Response**　The tile shows its status. Enter opens the plugin page. Press `p` to review access directly."
     },
     {
       "id": "plugins-network",
       "box": [-1280, 540, 452, 358],
       "color": "1",
-      "text": "### Network disabled\n\nThe global network setting blocks catalog downloads.\n\n**Response**　Settings shows an error. The user can retry after enabling network access.\n\n[[settings.canvas|Settings]]"
+      "text": "### Network disabled\n\nNetwork access is off. The tabs still work.\n\n**Response**　A message below the list explains why downloads are unavailable. Enable Network access and retry.\n\n[[settings.canvas|Settings]]"
     },
     {
       "id": "plugins-versions",
       "box": [-640, 1080, 452, 358],
       "color": "5",
-      "text": "### Catalog versions\n\nThe user opens the catalog after refreshing sources.\n\n**Response**　Each ID shows its latest available version. Downloads stop when the catalog expires."
+      "text": "### Available versions\n\nOpen Find plugins after refreshing a catalog.\n\n**Response**　Each ID shows its latest available version. Downloads stop when the catalog expires."
     },
     {
       "id": "plugins-local",
@@ -1093,37 +1117,37 @@
       "id": "plugins-confirm",
       "box": [0, 2700, 452, 358],
       "color": "5",
-      "text": "### Install type\n\nThe player checks for an installed package with this ID.\n\n**Response**　New packages show an enable checkbox. Compatible catalog updates start checked. Local account transfers start unchecked."
+      "text": "### Review access\n\nCheck the version and permissions.\n\n**Response**　Allow and enable starts checked for a new plugin. An eligible update can keep access. Check the choice before confirming."
     },
     {
       "id": "plugins-packages",
       "box": [0, 3240, 452, 358],
       "color": "5",
-      "text": "### Package list\n\nThe install or update completes.\n\n**Response**　The package appears under Installed. Its state depends on the permissions granted."
+      "text": "### After installation\n\nInstall or update a package.\n\n**Response**　The plugin page opens unless you have moved elsewhere. A disabled plugin offers Enable first. A service can offer Sign in or Open service."
     },
     {
       "id": "plugins-manage",
       "box": [-1280, 3240, 452, 358],
       "color": "5",
-      "text": "### Package actions\n\nThe user opens an installed plugin's card.\n\n**Response**　The card offers Uninstall, Enable or Disable. A plugin with a sign-in form also shows its account action (P63)."
+      "text": "### Manage a plugin\n\nOpen a plugin under Installed.\n\n**Response**　Its page offers Enable or Disable, Permissions and details, and Uninstall. Restore previous version appears when a backup exists."
     },
     {
       "id": "plugins-setup",
       "box": [0, 5400, 452, 358],
       "color": "5",
-      "text": "### Enabled plugin\n\nThe player verifies dependencies during activation.\n\n**Response**　The plugin appears in compatible provider menus. The palette lists its commands."
+      "text": "### Enabled plugin\n\nConfirm the requested access.\n\n**Response**　The plugin appears in compatible provider menus. Its page offers settings and account actions when available. The palette lists its commands."
     },
     {
       "id": "plugins-fields",
       "box": [1920, 4860, 452, 358],
       "color": "5",
-      "text": "### Field type\n\nThe user selects a row in the plugin section.\n\n**Response**　The field definition determines whether the row shows a toggle, menu, number editor or text editor."
+      "text": "### Field type\n\nSelect a setting on the plugin page.\n\n**Response**　The field definition determines whether the row shows a toggle, menu, number editor or text editor."
     },
     {
       "id": "plugins-login",
       "box": [1280, 6480, 452, 358],
       "color": "4",
-      "text": "### Device code\n\nThe user presses `Enter` twice in the code dialog.\n\n**Response**　The first press copies the code. The second opens the browser. `Esc` cancels the request.\n\n[[yandex.canvas|Yandex Music]]"
+      "text": "### Sign-in methods\n\nUse the form in honeyamp or approve in your browser. For a device code, Enter copies it. Enter again opens the browser. Esc cancels.\n\n**Response**　After approval, the plugin page offers Open service.\n\n[[yandex.canvas|Yandex Music]]"
     },
     {
       "id": "plugins-motion",
@@ -1137,9 +1161,9 @@
       "clip": "settings-install.gif"
     },
     {
-      "id": "plugins-clip-settings-update",
+      "id": "plugins-clip-settings-startup",
       "box": [1920, 2160, 452, 358],
-      "clip": "settings-update.gif"
+      "clip": "settings-startup.gif"
     },
     {
       "id": "plugins-clip-settings-source",
@@ -1180,6 +1204,44 @@
       "id": "plugins-clip-account-device",
       "box": [640, 7020, 452, 358],
       "clip": "account-device.gif"
+    },
+    {
+      "id": "P66",
+      "box": [1920, 7020, 452, 358],
+      "color": "4",
+      "title": "Open a music service",
+      "trigger": "Press Enter on Open service or click it.",
+      "state": "An enabled music service's plugin page. After sign-in, Open service has focus.",
+      "response": "Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.",
+      "check": "Sign-in alone leaves the page open. Check a paused track and a playing one after switching sources in U01. If the package changed, check the error and reopen its page.",
+      "keys": "Enter",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255",
+      "see": [
+        "service"
+      ],
+      "clips": [
+        "settings-open-service.gif"
+      ]
+    },
+    {
+      "id": "P67",
+      "box": [640, 5940, 452, 358],
+      "color": "2",
+      "title": "Go online for sign-in",
+      "trigger": "Choose Network access on the plugin page.",
+      "state": "Network access is off. An OAuth plugin needs sign-in.",
+      "response": "Network opens with the switch focused. Press Enter to turn on access or go back to leave it off.",
+      "check": "Use Back, Esc or `h` without changing the switch. Network access stays focused. Turn it on and return. Sign in takes focus. A service with a saved account offers Open service.",
+      "keys": "Enter · Esc",
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L244",
+      "see": [
+        "settings"
+      ],
+      "clips": [
+        "settings-login-network.gif"
+      ]
     }
   ],
   "edges": [
@@ -1289,7 +1351,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "5",
-      "label": "]"
+      "label": "Installed"
     },
     {
       "id": "e-P04-P10",
@@ -1334,7 +1396,7 @@
       "fromSide": "right",
       "toSide": "left",
       "color": "6",
-      "label": "Enter"
+      "label": "p"
     },
     {
       "id": "e-P06-P07",
@@ -1346,13 +1408,13 @@
       "label": "→ Enter"
     },
     {
-      "id": "e-P06-P08",
-      "fromNode": "P06",
+      "id": "e-plugins-built-P08",
+      "fromNode": "plugins-built",
       "toNode": "P08",
       "fromSide": "bottom",
       "toSide": "top",
       "color": "6",
-      "label": "Enter"
+      "label": "Enter twice"
     },
     {
       "id": "e-P08-P09",
@@ -1415,7 +1477,7 @@
       "fromSide": "right",
       "toSide": "left",
       "color": "5",
-      "label": "Catalog"
+      "label": "Find plugins"
     },
     {
       "id": "e-P18-P19",
@@ -1469,7 +1531,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "6",
-      "label": "Enter"
+      "label": "End · Enter"
     },
     {
       "id": "e-P20-P21",
@@ -1504,7 +1566,7 @@
       "toNode": "P22",
       "fromSide": "right",
       "toSide": "left",
-      "label": "OS window",
+      "label": "Drop file",
       "color": "5"
     },
     {
@@ -1559,7 +1621,7 @@
       "fromSide": "left",
       "toSide": "right",
       "color": "6",
-      "label": "Space"
+      "label": "← Space"
     },
     {
       "id": "e-P26-P27",
@@ -1595,7 +1657,7 @@
       "fromSide": "right",
       "toSide": "left",
       "color": "6",
-      "label": "Enter"
+      "label": "Update"
     },
     {
       "id": "e-P37-P38",
@@ -1604,7 +1666,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "4",
-      "label": "Tab → Enter"
+      "label": "Confirm"
     },
     {
       "id": "e-P38-plugins-packages",
@@ -1631,7 +1693,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "5",
-      "label": "Enter"
+      "label": "Plugin page"
     },
     {
       "id": "e-P29-P30",
@@ -1640,7 +1702,7 @@
       "fromSide": "left",
       "toSide": "right",
       "color": "5",
-      "label": "⇧Tab Enter"
+      "label": "Details"
     },
     {
       "id": "e-P33-P34",
@@ -1658,7 +1720,7 @@
       "fromSide": "left",
       "toSide": "right",
       "color": "5",
-      "label": "Enter"
+      "label": "Enabled"
     },
     {
       "id": "e-plugins-manage-P33",
@@ -1694,7 +1756,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "6",
-      "label": "Tab → Enter"
+      "label": "Enable"
     },
     {
       "id": "e-P31-P32",
@@ -1730,7 +1792,7 @@
       "fromSide": "left",
       "toSide": "right",
       "color": "6",
-      "label": "Tab → Enter"
+      "label": "Enable"
     },
     {
       "id": "e-P32-plugins-setup",
@@ -1748,7 +1810,7 @@
       "fromSide": "left",
       "toSide": "right",
       "color": "5",
-      "label": "Enter"
+      "label": "Back · Enter"
     },
     {
       "id": "e-P42-P43",
@@ -1784,7 +1846,7 @@
       "fromSide": "right",
       "toSide": "left",
       "color": "5",
-      "label": "j"
+      "label": "Settings"
     },
     {
       "id": "e-P45-plugins-fields",
@@ -1847,7 +1909,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "5",
-      "label": "Enter"
+      "label": "OAuth client"
     },
     {
       "id": "e-P51-P52",
@@ -1862,19 +1924,19 @@
       "id": "e-P52-P53",
       "fromNode": "P52",
       "toNode": "P53",
-      "fromSide": "bottom",
-      "toSide": "top",
+      "fromSide": "right",
+      "toSide": "left",
       "color": "4",
       "label": "Enter"
     },
     {
-      "id": "e-P53-plugins-login",
-      "fromNode": "P53",
-      "toNode": "plugins-login",
-      "fromSide": "left",
-      "toSide": "right",
+      "id": "e-plugins-login-P63",
+      "fromNode": "plugins-login",
+      "toNode": "P63",
+      "fromSide": "right",
+      "toSide": "left",
       "color": "4",
-      "label": "Code"
+      "label": "Web form"
     },
     {
       "id": "e-plugins-setup-P56",
@@ -1910,7 +1972,7 @@
       "fromSide": "right",
       "toSide": "left",
       "color": "4",
-      "label": "Code"
+      "label": "Sign in"
     },
     {
       "id": "e-plugins-login-P55",
@@ -1919,7 +1981,7 @@
       "fromSide": "bottom",
       "toSide": "top",
       "color": "2",
-      "label": "Enter"
+      "label": "Sign out"
     },
     {
       "id": "e-P54-P51",
@@ -1995,10 +2057,10 @@
       "color": "6"
     },
     {
-      "id": "plugins-clip-settings-update-link",
+      "id": "plugins-clip-settings-startup-link",
       "fromNode": "P23",
       "fromSide": "right",
-      "toNode": "plugins-clip-settings-update",
+      "toNode": "plugins-clip-settings-startup",
       "toSide": "left",
       "color": "6",
       "toEnd": "none"
@@ -2079,8 +2141,8 @@
       "id": "e-P63-P64",
       "fromNode": "P63",
       "toNode": "P64",
-      "fromSide": "bottom",
-      "toSide": "top",
+      "fromSide": "right",
+      "toSide": "left",
       "color": "6",
       "label": "Enter"
     },
@@ -2094,13 +2156,40 @@
       "label": "Sign in"
     },
     {
-      "id": "e-P65-P55",
+      "id": "e-P65-P66",
       "fromNode": "P65",
-      "toNode": "P55",
+      "toNode": "P66",
       "fromSide": "left",
       "toSide": "right",
+      "color": "4",
+      "label": "Enter"
+    },
+    {
+      "id": "e-plugins-setup-P67",
+      "fromNode": "plugins-setup",
+      "toNode": "P67",
+      "fromSide": "right",
+      "toSide": "top",
       "color": "2",
-      "label": "Sign out"
+      "label": "Offline"
+    },
+    {
+      "id": "e-P67-P54",
+      "fromNode": "P67",
+      "toNode": "P54",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "5",
+      "label": "Back"
+    },
+    {
+      "id": "e-plugins-login-P66",
+      "fromNode": "plugins-login",
+      "toNode": "P66",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "4",
+      "label": "Approved"
     }
   ]
 }

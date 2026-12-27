@@ -25,12 +25,14 @@ cargo run --locked -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-
 ```
 
 Open `web-music.hamp` in a player built from the same checkout. Review the permissions, leave
-**Allow and enable** checked and click **Install** after five seconds. In Settings → Plugins →
-Installed, open Web Music and choose **Sign in**, or type `:plugin example.web-music connect`.
-Enter a made-up value and press Enter twice. **Sign out** removes it. You can do this offline.
-The form saves the value without checking it with a server. Replace the example hosts and handlers
-with your service's API before trying the catalog or audio. Turn on network access in Settings → Network.
-In Settings → Plugins, pick Web Music under **Music source**, close Settings and press Enter on a track.
+**Allow and enable** checked and click **Install** after five seconds. Choose **Sign in** on the
+[Web Music page](plugins.md#open-a-plugin). Enter a made-up value and press Enter twice.
+**Open service** takes focus. Choose **Sign out** to remove the value. You can do this offline.
+You can also open the form from the player with `:plugin example.web-music connect`.
+
+The form saves the value without checking it with a server. To try the catalog or audio, replace
+the example hosts and handlers with your service's API, rebuild and install the new version.
+Turn on network access in Settings → Network, sign in, choose **Open service** and press Enter on a track.
 
 ## Declare access
 

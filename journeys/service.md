@@ -10,17 +10,18 @@ Source switching, browsing, searching, streaming and recovering from failures.
 
 **Choose a source**
 
-**Start** Plugin settings.
+**Start** A music service plugin is enabled.
 
-**Event** The user selects a music source in plugin settings.
+**Event** Choose Open service on the plugin page or change Music source under Installed.
 
-**Response** A loading indicator appears on first use, then the service tabs appear.
+**Response** On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.
 
-**Check** Switching libraries alone never starts playback.
+**Check** Signing in on the plugin page leaves Open service focused until you activate it. Test switching with `:source` as well. A paused track must stay paused.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L732) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 12](routes.md#route-12)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L733) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 11](routes.md#route-11) · [Route 12](routes.md#route-12)
 
 - Demo · [The sample service becomes the selected music source in Settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif)
+- Demo · [Open service switches to the sample Shelf with playback stopped](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-open-service.gif)
 
 ### U02
 
@@ -915,9 +916,9 @@ Motion without a recording · Tab moves
 
 **Event** The service fails to return the requested page.
 
-**Response** An error or sign-in prompt replaces the loading indicator. Sign in opens the service's web form (P63) or OAuth flow (P54).
+**Response** An error or a sign-in prompt replaces the loading indicator. Sign in starts OAuth or opens the plugin's web form.
 
-**Check** Click Try again or press Enter to retry or sign in. Turning on network access in Settings → Network retries a failed first page without repeating playback commands.
+**Check** Click Try again or press Enter to retry or sign in. The plugin page also offers Sign in through P54 or P63. Turning on Network access retries a failed first page without repeating playback commands.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2047) · [activate](commands.md#activate) · [open](commands.md#open) · [Plugins](plugins.md) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md)
 

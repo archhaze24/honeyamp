@@ -338,7 +338,7 @@ impl Manifest {
         self.validate_web()?;
         if self.account.as_ref().is_some_and(|account| {
             !account.valid(&self.permissions)
-                || (!account.radio_post.is_empty() && !self.provides.contains_key("honeyamp.radio"))
+                || (!account.radio_post.is_empty() && !self.provides.contains_key(crate::source::RADIO))
         }) || self.has_account()
             && ![ActionMode::Login, ActionMode::Logout]
                 .iter()

@@ -299,12 +299,16 @@ fn checks_current_signed_metadata_at_install_even_after_restart() -> Result<(), 
     assert!(registry.install_reviewed(&old, "example", Some((&selected, 50)), true).is_err());
     registry.install_reviewed(&new, "example", Some((current, 50)), true)?;
     assert!(registry.get("one")?.enabled);
+    assert!(registry.package_available("one", new.digest())?);
     registry.uninstall("one")?;
+    assert!(!registry.package_available("one", new.digest())?);
     registry.install_release("example", current, &new, 50)?;
+    assert!(registry.package_available("one", new.digest())?);
     assert!(!registry.get("one")?.enabled);
     registry.approve("one", new.digest())?;
     registry.remove_source("example")?;
     assert!(!registry.get("one")?.enabled);
+    assert!(!registry.package_available("one", new.digest())?);
     assert!(registry.approve("one", new.digest()).is_err());
     assert!(registry.install_release("example", &selected, &old, 50).is_err());
     Ok(())
@@ -332,6 +336,8 @@ fn revocation_disables_dependents_and_survives_removal_and_omission() -> Result<
     registry.approve("viewer", caller.digest())?;
     refresh(&mut registry, &signer, 2, &old, &[old.digest(), caller.digest()])?;
     assert!(registry.resolution()?.activation_order().is_empty());
+    assert!(!registry.package_available("one", old.digest())?);
+    assert!(registry.package_available("viewer", caller.digest())?);
     assert!(registry.approve("one", old.digest()).is_err());
     registry.remove_source("example")?;
     assert!(registry.sources()?.is_empty());
@@ -347,6 +353,7 @@ fn revocation_disables_dependents_and_survives_removal_and_omission() -> Result<
     assert!(refresh(&mut registry, &signer, 1, &old, &[]).is_err());
     refresh(&mut registry, &signer, 3, &old, &[])?;
     assert!(registry.sources()?[0].releases.is_empty());
+    assert!(!registry.package_available("one", old.digest())?);
     assert!(registry.approve("one", old.digest()).is_err());
     refresh(&mut registry, &signer, 4, &new, &[])?;
     registry.install_release("example", &registry.sources()?[0].releases[0], &new, 50)?;
@@ -370,9 +377,11 @@ fn disconnect_and_revocation_hide_rollback_targets() -> Result<(), Error> {
         registry.install_release("example", &registry.sources()?[0].releases[0], package, 50)?;
     }
     let reviewed = registry.get("one")?.rollback.unwrap();
+    assert!(!registry.package_available("one", old.digest())?);
     registry.remove_source("example")?;
     assert!(registry.list()?[0].rollback.is_none());
     registry.pin_source("example", URL, key)?;
+    assert!(registry.package_available("one", new.digest())?);
     assert!(registry.get("one")?.rollback.is_some());
     refresh(&mut registry, &signer, 3, &new, &[old.digest()])?;
     assert!(registry.get("one")?.rollback.is_none());

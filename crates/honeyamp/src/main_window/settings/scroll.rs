@@ -19,10 +19,17 @@ pub(super) struct Pane {
 struct Motion {
     row: Option<usize>,
     repeat: bool,
+    include_title: bool,
     spring: Option<Spring>,
 }
 
 impl Motion {
+    // When Home reveals the first setting, include the page title and Back
+    // if both fit. In a short window the control takes precedence.
+    fn start(self, top: f32, bottom: f32, height: f32) -> f32 {
+        if self.include_title && bottom <= height { 0. } else { top }
+    }
+
     fn hidden(self, index: usize, at: f32, top: f32, bottom: f32, height: f32) -> bool {
         // A quick Enter after End can arrive before the first frame of the jump.
         if self.row == Some(index) || height <= 0. {
@@ -107,7 +114,9 @@ impl RowLayout {
                 if pane.handle.bounds().size != view.size {
                     let top = f32::from(row.top() - view.top());
                     let at = -f32::from(pane.handle.offset().y);
-                    let next = reveal(at, top, top + f32::from(row.size.height), view.size.height.into(), f32::MAX);
+                    let bottom = top + f32::from(row.size.height);
+                    let height = view.size.height.into();
+                    let next = reveal(at, pane.motion.get().start(top, bottom, height), bottom, height, f32::MAX);
                     pane.restore_row(px(-next), px(0.));
                     pane.motion.set(Motion { spring: None, ..pane.motion.get() });
                     motion.align_while_sliding(true);
@@ -192,7 +201,14 @@ impl Pane {
             // A new menu or page has no measured rows until prepaint.
             self.handle.scroll_to_item(index);
         }
-        self.motion.set(Motion { row: Some(index), repeat: false, ..self.motion.get() });
+        self.motion.set(Motion { row: Some(index), spring: self.motion.get().spring, ..Motion::default() });
+    }
+
+    pub fn follow_page(&self, index: usize, title: bool) {
+        self.follow(index + usize::from(title));
+        if index == 0 && title {
+            self.motion.set(Motion { include_title: true, ..self.motion.get() });
+        }
     }
 
     pub fn repeat(&self) {
@@ -257,6 +273,7 @@ impl Pane {
         if let Some(index) = motion.row
             && let Some((top, bottom, height)) = self.row_bounds(index)
         {
+            let top = motion.start(top, bottom, height);
             let mut spring = motion.spring.unwrap_or_else(|| Spring::rest(at));
             if motion.repeat && !clock.reduce_motion() {
                 follow_repeat(&mut spring, top, bottom, height, max, now);
@@ -281,6 +298,14 @@ impl Pane {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn home_shows_back_when_the_first_control_fits_below_it() {
+        let page = Motion { include_title: true, ..Motion::default() };
+        assert_eq!(page.start(106., 175., 175.), 0.);
+        assert_eq!(page.start(106., 175., 174.), 106.);
+        assert_eq!(Motion::default().start(106., 175., 400.), 106.);
+    }
 
     #[test]
     fn manual_scroll_reveals_clipped_rows_but_keyboard_jumps_accept_immediate_activation() {

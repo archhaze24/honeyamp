@@ -1,15 +1,19 @@
 //! The settings card, scrollable panes and the two types of overlay: a
 //! value list anchored to a control, or a prompt with explicit confirmation.
 
+mod page;
 mod review;
 
-use gpui::{Context, Div, Entity, FontWeight, MouseButton, Rgba, Stateful, Window, div, prelude::*, px, rgb, svg};
+use gpui::{
+    Context, Div, Entity, FontWeight, MouseButton, Rgba, Stateful, Window, div, linear_color_stop, linear_gradient,
+    prelude::*, px, rgb, svg,
+};
 use honeyamp_core::config::{Preference, PreferenceKind};
 use honeyamp_i18n::tr;
 use honeyamp_ui::{
     controls::Tooltip,
     icon::{Icon, icon},
-    motion::{Clock, Motion},
+    motion::{Clock, Easing, Motion},
     scrollbar,
     theme::{self, Frame},
     tint::{Palette, mix},
@@ -22,6 +26,25 @@ use super::{
 
 const INK: u32 = 0xfbf7f4;
 const DIM: u32 = 0xb8b5b1;
+const DIALOG: u32 = 0x262527;
+
+// Fade only the clipped edge of the permissions list. Keep the consent
+// checkbox and the confirmation buttons at full contrast.
+fn review_edges(pane: Div, scroll: &gpui::ScrollHandle) -> Div {
+    let above = -f32::from(scroll.offset().y);
+    let below = f32::from(scroll.max_offset().y) - above;
+    let ground = rgb(DIALOG);
+    let clear = Rgba { a: 0., ..ground };
+    let edge = |distance: f32, from, to| {
+        div().absolute().left_0().right_0().h(px(14.)).opacity((distance / 14.).clamp(0., 1.)).bg(linear_gradient(
+            180.,
+            linear_color_stop(from, 0.),
+            linear_color_stop(to, 1.),
+        ))
+    };
+    pane.when(above > 0., |pane| pane.child(edge(above, ground, clear).top_0()))
+        .when(below > 0., |pane| pane.child(edge(below, clear, ground).bottom_0()))
+}
 
 fn white(a: f32) -> Rgba {
     Rgba { a, ..rgb(0xffffff) }
@@ -100,6 +123,8 @@ struct View<'a> {
     login_pending: bool,
     state: &'a Settings,
     section: &'a str,
+    searching: bool,
+    tab: PluginTab,
     visible: &'a [Item],
     scroll: &'a super::Pane,
     effects: &'a super::PopupMotion,
@@ -309,7 +334,9 @@ impl View<'_> {
                         .child(
                             self.button("settings-sections", 0, Event::Sections, self.focused(Focus::Sidebar))
                                 .w_full()
-                                .child(div().flex_1().min_w_0().truncate().child(state.rows.title(&state.section)))
+                                .child(
+                                    div().flex_1().min_w_0().truncate().child(state.rows.title(state.menu_section())),
+                                )
                                 .child(icon(Icon::ChevronDown, 13.0, rgb(DIM))),
                         ),
                 )
@@ -318,8 +345,8 @@ impl View<'_> {
         let sidebar_focused = self.focused(Focus::Sidebar);
         let fill = self.effects.value("sidebar-fill", !sidebar_focused);
         let nav = state.rows.sections.iter().map(String::as_str).enumerate().map(|(index, section)| {
-            let active = section == state.section && state.query.trim().is_empty();
-            let focused = section == state.section && sidebar_focused;
+            let active = section == state.menu_section() && state.query.trim().is_empty();
+            let focused = section == state.menu_section() && sidebar_focused;
             let amount = self.effects.value(format!("section-{section}"), active);
             let color = mix(rgb(0xd4d0cb), self.palette.accent_soft, amount);
             div()
@@ -483,12 +510,12 @@ impl View<'_> {
     }
 
     fn detail(&self, item: Item) -> bool {
-        matches!(item, Item::Permission(_)) && PLUGINS.contains(&self.section) && self.state.query.trim().is_empty()
+        matches!(item, Item::Permission(_)) && PLUGINS.contains(&self.section) && !self.searching
     }
 
     fn group_heading(&self, item: Item) -> Option<String> {
         let field = self.state.rows.get(item)?;
-        if !self.state.query.trim().is_empty() || self.section == "modified" {
+        if self.searching || self.section == "modified" {
             return Some(self.state.rows.title(&field.category));
         }
         match self.section {
@@ -595,40 +622,8 @@ impl View<'_> {
                     );
                 }
                 Item::AddPlugin => "plugins-add",
-                Item::Plugin(i) => {
-                    let entry = &state.rows.installed[i];
-                    let label = if entry.enabled { "settings-plugin-enabled" } else { "settings-plugin-disabled" };
-                    let on = self.effects.value(format!("installed-{}", entry.manifest.id), entry.enabled);
-                    return row().child(
-                        self.click("settings-package", index, Event::Activate(index))
-                            .relative()
-                            .w_full()
-                            .gap(px(8.0))
-                            .mt(px(12.0))
-                            .p(px(12.0))
-                            .rounded(px(12.0))
-                            .bg(white(0.045))
-                            .when(focused, |row| row.child(self.effects.marker_in_pane(px(8.), true)))
-                            .child(
-                                column()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .gap(px(3.0))
-                                    .child(
-                                        bold()
-                                            .truncate()
-                                            .child(entry.manifest.translated_name(honeyamp_i18n::locale()).to_owned()),
-                                    )
-                                    .children(self.author(&entry.manifest, Some(index)))
-                                    .child(small().truncate().child(format!(
-                                        "{} · {} · {:?}",
-                                        entry.manifest.id, entry.manifest.version, entry.manifest.runtime
-                                    ))),
-                            )
-                            .child(div().size(px(7.0)).rounded_full().bg(mix(white(0.22), self.palette.accent, on)))
-                            .child(small().text_color(self.palette.accent_soft).child(tr(label))),
-                    );
-                }
+                Item::Plugin(_) | Item::Bundled(_) => return self.plugin_tile(index, item, focused),
+                Item::Step(step) => return self.page_step(index, step, focused),
                 Item::ClearCache(kind) => {
                     let audio = kind == honeyamp_core::media_cache::CacheKind::Audio;
                     let label = if audio { "settings-clear-audio" } else { "settings-clear-metadata" };
@@ -651,30 +646,24 @@ impl View<'_> {
             };
             return row().py(px(12.0)).when(item == Item::ResetAll, |line| line.justify_end()).child(button);
         };
+        if let Item::Permission(i) = item
+            && self.detail(item)
+        {
+            return self.bundled_access(index, i, field, focused);
+        }
         let heading = self.group_heading(item);
         let same_group = |other: &Item| state.rows.get(*other).is_some() && self.group_heading(*other) == heading;
         let first = index == 0 || !same_group(&self.visible[index - 1]);
         let last = !self.visible.get(index + 1).is_some_and(same_group);
         let plugin = matches!(item, Item::Permission(_));
-        let detail = self.detail(item);
-        // The permission summary has no reset control. Never retarget the
-        // animation of the editable permission row when switching pages.
-        let modified = if detail {
-            0.0
-        } else {
-            self.effects.dimension(format!("modified-{}", field.key), f32::from(field.resettable()))
-        };
+        let modified = self.effects.dimension(format!("modified-{}", field.key), f32::from(field.resettable()));
         let link_button = field.key == "link-add" || field.key.starts_with("link-remove:");
-        let toggle = !detail && matches!(field.kind, PreferenceKind::Toggle);
-        let name = if detail {
-            tr(if field.checked() { "settings-plugin-enabled" } else { "settings-plugin-disabled" }).into()
-        } else {
-            match item {
-                Item::Permission(i) => {
-                    format!("{} · {}", field.name, honeyamp_core::net::bundled_provider(i == 1).version).into()
-                }
-                _ => field.name.clone(),
+        let toggle = matches!(field.kind, PreferenceKind::Toggle);
+        let name = match item {
+            Item::Permission(i) => {
+                format!("{} · {}", field.name, honeyamp_core::net::bundled_provider(i == 1).version).into()
             }
+            _ => field.name.clone(),
         };
         let mut label = column()
             .flex_1()
@@ -686,9 +675,7 @@ impl View<'_> {
                     line.child(modified_dot(self.palette, modified).ml(px(space - 6.0 * modified)))
                 }))
             })
-            .child(small().child(if detail {
-                tr("settings-bundled").into()
-            } else if self.login_pending && field.key == "launch-at-login" {
+            .child(small().child(if self.login_pending && field.key == "launch-at-login" {
                 tr("platform-login-pending").into()
             } else {
                 field.info.clone()
@@ -753,10 +740,10 @@ impl View<'_> {
                         .child(reset_icon(self.palette)),
                 )
             })
-            .when(matches!(item, Item::PluginClient(_)) && state.rows.saved_clients.contains(&field.key), |line| {
+            .when(matches!(item, Item::PluginClient(i) if matches!(state.rows.accounts.get(&state.rows.installed[i].manifest.id), Some(Ok(honeyamp_core::net::account::SavedStatus::SignedIn | honeyamp_core::net::account::SavedStatus::SignedOut)))), |line| {
                 line.child(small().text_color(self.palette.accent_soft).child(tr("plugins-client-saved")))
             })
-            .when(!detail, |line| line.child(self.control(field, index)))
+            .child(self.control(field, index))
             .when(picker && !(self.focused(Focus::Edit) && state.index == index), |line| {
                 line.child(
                     self.click("settings-pick-path", index, Event::PickPath(index))
@@ -788,8 +775,9 @@ impl View<'_> {
                 })
             })
             .child(label)
-            .when(!detail, |line| line.child(controls));
+            .child(controls);
         let group = div()
+            .when(first && index > 0 && matches!(self.visible[index - 1], Item::Step(_)), |group| group.mt(px(14.)))
             .border_t_1()
             .border_l_1()
             .border_r_1()
@@ -814,7 +802,7 @@ impl View<'_> {
 
     fn plugin_tabs(&self) -> Div {
         let tabs = PluginTab::ALL.into_iter().enumerate().map(|(i, tab)| {
-            let active = self.state.rows.plugin_tab == tab;
+            let active = self.tab == tab;
             let amount = self.effects.value(format!("plugin-tab-{i}"), active);
             self.click("plugin-tab", i, Event::PluginTab(tab))
                 .justify_center()
@@ -849,35 +837,36 @@ impl View<'_> {
             .when(!self.controller, |r| r.child(hint("]")))
     }
 
-    fn body(&self, scan: Option<Div>, offset: f32) -> Div {
+    fn plugin_heading(&self) -> Div {
+        let padding = px(if self.narrow { 12. } else { 17. });
+        self.page_title(self.state.rows.title("plugins"))
+            .child(self.plugin_tabs())
+            .flex_none()
+            .px(padding)
+            .pt(padding)
+            .mb(px(12.))
+    }
+
+    fn body(&self, scan: Option<Div>, offset: f32, shared_tabs: bool) -> Div {
         let state = self.state;
-        let searching = !state.query.trim().is_empty();
-        let heading = if searching { tr("settings-results").to_owned() } else { state.rows.title(self.section) };
-        let title = column()
-            .child(
-                row()
-                    .child(
-                        bold()
-                            .flex_1()
-                            .text_size(px(if self.narrow { 22.0 } else { 26.0 }))
-                            .line_height(px(32.0))
-                            .child(heading),
-                    )
-                    .when(searching, |line| line.child(self.visible.len().to_string())),
-            )
-            .when(!searching && self.section == "plugins", |header| header.child(self.plugin_tabs()))
-            .when_some(scan, |title, scan| title.child(div().mt(px(9.0)).child(scan)))
-            .when(!searching && self.section != "appearance", |header| header.mb(px(12.0)));
+        let searching = self.searching;
         let offline = state.rows.get(Item::Scalar(Preference::Network)).is_some_and(|field| !field.checked());
         let changed =
             self.visible.iter().any(|item| !self.detail(*item) && state.rows.get(*item).is_some_and(Field::resettable));
         let padding = px(if self.narrow { 12.0 } else { 17.0 });
         let mut page = column().absolute().left_0().w_full().top(px(offset)).h_full();
         let scrolling_title = if !searching && self.section == "plugins" {
-            page = page.child(title.flex_none().px(padding).pt(padding));
+            if !shared_tabs {
+                page = page.child(self.plugin_heading());
+            }
             None
         } else {
-            Some(title)
+            let heading = if searching { tr("settings-results").to_owned() } else { state.rows.title(self.section) };
+            Some(
+                self.page_title(heading)
+                    .when_some(scan, |title, scan| title.child(div().mt(px(9.0)).child(scan)))
+                    .when(!searching && self.section != "appearance", |header| header.mb(px(12.0))),
+            )
         };
         let start = usize::from(scrolling_title.is_some());
         let target = self.scroll.following().filter(|_| !self.outgoing);
@@ -892,6 +881,9 @@ impl View<'_> {
             .pb(padding)
             .when_some(scrolling_title, |list, title| list.pt(padding).child(title))
             .children(self.visible.iter().enumerate().map(|(index, item)| {
+                if *item == Item::AddPlugin {
+                    return div().into_any_element();
+                }
                 let row = self.setting(index, *item);
                 if target == Some(index + start) { layout.track(row) } else { row.into_any_element() }
             }))
@@ -998,7 +990,7 @@ impl View<'_> {
                     .rounded(px(12.0))
                     .border_1()
                     .border_color(white(0.14))
-                    .bg(rgb(0x262527))
+                    .bg(rgb(DIALOG))
                     .shadow(theme::drop_shadow(6.0, 24.0, 0.0, 0.54))
                     .p(px(5.0))
                     .flex()
@@ -1087,7 +1079,6 @@ impl View<'_> {
             Prompt::Plugin(review) => {
                 content = content
                     .child(self.review(review))
-                    .when(review.account_update.is_some(), |body| body.children(self.install_choice(review, dialog)))
                     .when(review.shows_access(), |body| body.child(self.package_info(review, dialog)));
                 review.label()
             }
@@ -1237,53 +1228,25 @@ impl View<'_> {
             scrollbar::thumb(height, height + max, -f32::from(scroll.offset().y))
         };
         let thumb = measure_thumb();
+        let access = matches!(&dialog.prompt, Prompt::Plugin(review) if review.shows_access());
         if thumb.is_some()
-            || matches!(&dialog.prompt, Prompt::Plugin(review) if review.shows_access())
+            || access
             || self.viewport.1 < 350.
                 && matches!(dialog.prompt, Prompt::Client { .. } | Prompt::Session(_) | Prompt::AddSource)
         {
             // Leave 12 px between controls and the 4 px thumb with its 3 px inset.
             content = content.pr(px(19.));
         }
-        let actions = match &dialog.prompt {
-            Prompt::Plugin(review) => review.actions(),
-            _ => None,
-        };
-        let buttons =
-            row().flex_none().justify_end().flex_wrap().gap(px(9.0)).child(
-                self.button("settings-cancel", 0, Event::Cancel, dialog.index == cancel)
-                    .child(tr(if actions.is_some() { "ui-close" } else { "settings-cancel" })),
-            );
-        let session_error = match &dialog.prompt {
-            Prompt::Plugin(review) if review.web_button() => {
-                state.web_sessions.get(&review.manifest.id).and_then(|v| v.as_ref().err())
-            }
-            _ => None,
-        };
-        let buttons = if let Some(actions) = actions {
-            let mut first = cancel + 1;
-            let mut buttons = buttons;
-            if let Prompt::Plugin(review) = &dialog.prompt
-                && review.web_button()
-            {
-                let label = match state.web_sessions.get(&review.manifest.id) {
-                    _ if state.show_busy() => "plugins-busy",
-                    Some(Ok(true)) => "plugins-logout",
-                    Some(Ok(false)) => "plugins-login",
-                    Some(Err(_)) => "playlist-retry",
-                    None => "plugins-busy",
-                };
-                buttons = buttons.child(
-                    self.button("plugin-session", 0, Event::Dialog(first), dialog.index == first)
-                        .text_color(self.palette.accent_soft)
-                        .child(tr(label)),
-                );
-                first += 1;
-            }
-            buttons.children(actions.into_iter().enumerate().map(|(i, (label, _))| {
-                let index = first + i;
-                self.button("plugin-action", i, Event::Dialog(index), dialog.index == index).child(tr(label))
-            }))
+        let close_only = matches!(&dialog.prompt, Prompt::Plugin(r) if r.is_details());
+        let buttons = row().flex_none().justify_end().flex_wrap().gap(px(9.0)).child(
+            self.button("settings-cancel", 0, Event::Cancel, dialog.index == cancel).child(tr(if close_only {
+                "ui-close"
+            } else {
+                "settings-cancel"
+            })),
+        );
+        let buttons = if close_only {
+            buttons
         } else {
             buttons.child(
                 self.button("settings-ok", 0, Event::Dialog(cancel + 1), dialog.index > cancel && remaining == 0)
@@ -1304,7 +1267,10 @@ impl View<'_> {
                     }),
             )
         };
-        row().absolute().inset_0().occlude().justify_center().bg(Rgba { a: 0.56, ..rgb(0) }).child(
+        // Make the card opaque before the form labels reach full contrast.
+        // Otherwise two sets of text are legible in the same place mid-fade.
+        let cover = 1. - (1. - progress).powi(3);
+        row().absolute().inset_0().occlude().justify_center().bg(Rgba { a: 0.56 * progress, ..rgb(0) }).child(
             column()
                 .gap(px(if self.viewport.1 < 350. { 7. } else { 12. }))
                 .relative()
@@ -1315,11 +1281,12 @@ impl View<'_> {
                 .rounded(px(17.0))
                 .p(px(if self.viewport.1 < 350.0 { 10.0 } else { 22.0 }))
                 .border_1()
-                .border_color(white(0.14))
-                .bg(rgb(0x262527))
-                .shadow(theme::drop_shadow(9.0, 28.0, 0.0, 0.6))
+                .border_color(white(0.14 * cover))
+                .bg(Rgba { a: cover, ..rgb(DIALOG) })
+                .shadow(theme::drop_shadow(9.0, 28.0, 0.0, 0.6 * progress))
                 .child(
                     column()
+                        .opacity(progress)
                         .relative()
                         .min_h_0()
                         .child(content)
@@ -1329,28 +1296,27 @@ impl View<'_> {
                                 window.request_animation_frame();
                             }
                         })
+                        .when(access && thumb.is_some(), |pane| review_edges(pane, &dialog.scroll.handle))
                         .when_some(thumb, |pane, thumb| pane.child(scrollbar::bar(thumb, white(0.5)))),
                 )
                 // Keep the default grant visible even when the permissions need scrolling.
                 .children(match &dialog.prompt {
-                    Prompt::Plugin(review) if review.account_update.is_none() => self.install_choice(review, dialog),
+                    Prompt::Plugin(review) => self.install_choice(review, dialog).map(|row| row.opacity(progress)),
                     _ => None,
                 })
-                .when_some(
-                    state.error.as_ref().filter(|_| !missing_link).or(session_error).cloned(),
-                    |dialog, error| {
-                        dialog.child(
-                            small()
-                                .id("settings-dialog-error")
-                                .flex_none()
-                                .max_h(px((self.viewport.1 * 0.2).clamp(18.0, 85.0)))
-                                .overflow_y_scroll()
-                                .text_color(self.palette.accent_soft)
-                                .child(error),
-                        )
-                    },
-                )
-                .child(buttons),
+                .when_some(state.error.as_ref().filter(|_| !missing_link).cloned(), |dialog, error| {
+                    dialog.child(
+                        small()
+                            .id("settings-dialog-error")
+                            .opacity(progress)
+                            .flex_none()
+                            .max_h(px((self.viewport.1 * 0.2).clamp(18.0, 85.0)))
+                            .overflow_y_scroll()
+                            .text_color(self.palette.accent_soft)
+                            .child(error),
+                    )
+                })
+                .child(buttons.opacity(progress)),
         )
     }
 }
@@ -1378,7 +1344,7 @@ impl MainWindow {
         };
         motion.layer(if layer == 0 && state.focus == Focus::Edit { 3 } else { layer });
         let menu_opacity = motion.visibility("menu", layer == 1);
-        let dialog_opacity = motion.visibility("dialog", layer == 2);
+        let dialog_opacity = motion.visibility("dialog", layer == 2 || state.holding_review());
         // Keep only the presentation. Reopening immediately gives input to the new overlay.
         if menu_opacity < 0.001 || layer != 0 {
             state.fading_menu = None;
@@ -1426,9 +1392,10 @@ impl MainWindow {
         if phase >= 1.0 {
             state.previous = None;
         }
-        let closing = state
-            .closing
-            .map_or(1.0, |time| clock.tween_at(time, 1.0, 0.0, Motion { seconds: 0.15, ..Motion::REFLOW }).value(now));
+        let closing = state.closing.map_or(1.0, |time| {
+            let fade = Motion { seconds: 0.15, easing: Easing::ToRest { initial_slope: 1.15 }, ..Motion::REFLOW };
+            clock.tween_at(time, 1.0, 0.0, fade).value(now)
+        });
         // A setup card is replacing Settings. Keep the library covered until
         // the new card has its own backdrop.
         let replacing = self.welcome.is_some() && state.closing.is_some();
@@ -1458,6 +1425,8 @@ impl MainWindow {
             login_pending: crate::app::state(cx).login_pending,
             state,
             section: &state.section,
+            searching: !state.query.trim().is_empty(),
+            tab: state.rows.plugin_tab,
             visible: &state.visible,
             scroll: &state.scroll,
             effects: &state.motion,
@@ -1486,19 +1455,25 @@ impl MainWindow {
                     .rounded(px(8.0))
                     .child(icon(Icon::Close, 16.0, rgb(DIM))),
             );
-        let pages = div()
+        // A tab change replaces only the list. Keep the shared controls
+        // painted and clickable even as the outgoing rows disappear.
+        let shared_tabs = view.section == "plugins"
+            && !view.searching
+            && state.previous.as_ref().is_some_and(|p| p.section == "plugins" && p.query.trim().is_empty());
+        let content = div()
             .flex_1()
             .min_w_0()
             .min_h_0()
             .relative()
             .overflow_hidden()
-            .bg(white(0.012))
             .when_some(state.previous.as_ref().filter(|_| phase < 0.0), |pages, old| {
                 let previous = View {
                     controller: view.controller,
                     login_pending: view.login_pending,
                     state,
                     section: &old.section,
+                    searching: !old.query.trim().is_empty(),
+                    tab: old.tab,
                     visible: &old.visible,
                     scroll: &old.scroll,
                     effects: &old.motion,
@@ -1510,10 +1485,17 @@ impl MainWindow {
                     narrow: view.narrow,
                     viewport,
                 };
-                pages.child(previous.body(None, old.offset(phase)).opacity(-phase))
+                pages.child(previous.body(None, old.offset(phase), shared_tabs).opacity(-phase))
             })
-            .child(view.body(scan, offset).opacity(phase.max(0.)).occlude())
+            .child(view.body(scan, offset, shared_tabs).opacity(phase.max(0.)).occlude())
             .when(phase < 0., |pane| pane.child(div().absolute().inset_0().occlude()));
+        let pages = column()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .bg(white(0.012))
+            .when(shared_tabs, |pane| pane.child(view.plugin_heading()))
+            .child(content);
         let body = div()
             .flex()
             .flex_1()
@@ -1527,15 +1509,46 @@ impl MainWindow {
             (2, "j k", tr("welcome-move")),
             if view.focused(Focus::Row) && state.has_path_picker() {
                 (1, "p", tr("ui-select"))
+            } else if view.focused(Focus::Row)
+                && matches!(state.visible.get(state.index), Some(Item::Bundled(_) | Item::Permission(_)))
+            {
+                (1, "p", tr("settings-permissions"))
             } else {
                 (4, "h l", tr("settings-panels"))
             },
-            (0, "enter", tr("settings-edit")),
+            (
+                0,
+                "enter",
+                tr(
+                    if state.focus == Focus::Row
+                        && matches!(
+                            state.visible.get(state.index),
+                            Some(
+                                Item::Step(_)
+                                    | Item::Plugin(_)
+                                    | Item::Bundled(_)
+                                    | Item::Permission(_)
+                                    | Item::Release(..)
+                            )
+                        )
+                    {
+                        "ui-select"
+                    } else {
+                        "settings-edit"
+                    },
+                ),
+            ),
             (5, "/", tr("settings-search")),
             (1, "escape", tr("platform-back")),
         ];
         if resettable {
             shortcuts.insert(3, (6, "r", tr("settings-reset")));
+        }
+        if !state.history.is_empty() && state.before_search.is_none() {
+            shortcuts.retain(|(_, keys, _)| *keys != "h l");
+            if let Some((_, keys, _)) = shortcuts.last_mut() {
+                *keys = "h escape";
+            }
         }
         let labels: Vec<_> = shortcuts
             .iter()
@@ -1543,6 +1556,7 @@ impl MainWindow {
                 let buttons = match keys {
                     "j k" => "down up",
                     "h l" => "left right",
+                    "h escape" => "left escape",
                     // In Settings, p is a path picker, not the playback action.
                     "p" => return None,
                     _ => keys,
@@ -1615,7 +1629,7 @@ impl MainWindow {
                         )
                     })
                     .when_some(state.fading_dialog.as_ref(), |root, dialog| {
-                        root.child(fading.dialog(dialog, dialog_opacity).opacity(dialog_opacity))
+                        root.child(fading.dialog(dialog, dialog_opacity))
                     })
                     .child(div().absolute().inset_0().occlude())
             })
@@ -1623,9 +1637,7 @@ impl MainWindow {
                 let Some((anchor, labels)) = menu.presentation(state) else { return overlay };
                 overlay.child(view.menu(menu, menu_opacity, anchor, labels).opacity(menu_opacity))
             })
-            .when_some(state.dialog.as_ref(), |overlay, dialog| {
-                overlay.child(view.dialog(dialog, dialog_opacity).opacity(dialog_opacity))
-            })
+            .when_some(state.dialog.as_ref(), |overlay, dialog| overlay.child(view.dialog(dialog, dialog_opacity)))
             .child(state.motion.overlay())
     }
 }

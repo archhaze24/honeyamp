@@ -136,7 +136,7 @@
 
 ### [configuration / network](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)
 
-[P06 · Review LRCLIB access](plugins.md#p06) · [P07 · Change LRCLIB access](plugins.md#p07) · [P08 · Review photo requests](plugins.md#p08) · [P09 · Change photo access](plugins.md#p09) · [P10 · Open an author's profile](plugins.md#p10) · [S47 · Network access](settings.md#s47) · [S48 · Audio cache limit](settings.md#s48) · [S49 · Stream analysis](settings.md#s49) · [S50 · Data saver](settings.md#s50) · [S51 · Artist photos](settings.md#s51) · [S52 · Clear cached audio](settings.md#s52) · [S53 · Clear cached metadata](settings.md#s53)
+[P06 · Review LRCLIB access](plugins.md#p06) · [P07 · Change LRCLIB access](plugins.md#p07) · [P08 · Review photo requests](plugins.md#p08) · [P09 · Change photo access](plugins.md#p09) · [P67 · Go online for sign-in](plugins.md#p67) · [S47 · Network access](settings.md#s47) · [S48 · Audio cache limit](settings.md#s48) · [S49 · Stream analysis](settings.md#s49) · [S50 · Data saver](settings.md#s50) · [S51 · Artist photos](settings.md#s51) · [S52 · Clear cached audio](settings.md#s52) · [S53 · Clear cached metadata](settings.md#s53)
 
 ### [configuration / playback](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#playback)
 
@@ -290,10 +290,6 @@
 
 [R07 · Seek with the pointer](playback.md#r07) · [R08 · Seek by steps](playback.md#r08) · [R09 · Change the timeline](playback.md#r09) · [R10 · Toggle the spectrum](playback.md#r10) · [R11 · Show track details](playback.md#r11) · [R12 · Open lyrics from the cover](playback.md#r12) · [R13 · Follow the playing title](playback.md#r13)
 
-### [plugin web requests / run the web music example](https://github.com/archhaze24/honeyamp/blob/main/docs/plugin-web-requests.md#run-the-web-music-example)
-
-[P63 · Open a web sign-in form](plugins.md#p63) · [P64 · Enter sign-in details](plugins.md#p64) · [P65 · Save a web session](plugins.md#p65)
-
 ### [plugins / account sign in](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#account-sign-in)
 
 [P51 · Connect an existing OAuth app](plugins.md#p51) · [P52 · Enter app details](plugins.md#p52) · [P53 · Save registration](plugins.md#p53) · [P54 · Sign in to a plugin](plugins.md#p54) · [P55 · Sign out of a plugin](plugins.md#p55)
@@ -304,7 +300,7 @@
 
 ### [plugins / connect a plugin catalog](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#connect-a-plugin-catalog)
 
-[P11 · Connect the official catalog](plugins.md#p11) · [P12 · Add a source](plugins.md#p12) · [P13 · Enter a catalog URL](plugins.md#p13) · [P14 · Enter a catalog key](plugins.md#p14) · [P15 · Check a source for updates](plugins.md#p15) · [P16 · Review disconnection](plugins.md#p16) · [P17 · Disconnect a source](plugins.md#p17) · [P18 · Download a package](plugins.md#p18) · [P19 · Search during download](plugins.md#p19) · [P28 · Cancel installation](plugins.md#p28)
+[P02 · Find plugins](plugins.md#p02) · [P03 · Manage catalogs](plugins.md#p03) · [P11 · Connect the official catalog](plugins.md#p11) · [P12 · Add a catalog](plugins.md#p12) · [P13 · Enter a catalog URL](plugins.md#p13) · [P14 · Enter a catalog key](plugins.md#p14) · [P15 · Refresh a catalog](plugins.md#p15) · [P16 · Review disconnection](plugins.md#p16) · [P17 · Disconnect a catalog](plugins.md#p17) · [P18 · Download a package](plugins.md#p18) · [P19 · Search during download](plugins.md#p19) · [P28 · Cancel installation](plugins.md#p28)
 
 ### [plugins / interactive panels](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#interactive-panels)
 
@@ -316,15 +312,23 @@
 
 ### [plugins / music sources](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources)
 
-[U01 · Choose a source](service.md#u01) · [U47 · Focus a form field](service.md#u47) · [U48 · Edit a field](service.md#u48) · [U49 · Move between fields](service.md#u49) · [U50 · Focus the submit button](service.md#u50) · [U51 · Submit a form](service.md#u51)
+[P66 · Open a music service](plugins.md#p66) · [U01 · Choose a source](service.md#u01) · [U47 · Focus a form field](service.md#u47) · [U48 · Edit a field](service.md#u48) · [U49 · Move between fields](service.md#u49) · [U50 · Focus the submit button](service.md#u50) · [U51 · Submit a form](service.md#u51)
+
+### [plugins / open a plugin](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#open-a-plugin)
+
+[P01 · Open Plugins](plugins.md#p01) · [P05 · Search plugins](plugins.md#p05) · [P29 · Open a plugin page](plugins.md#p29)
 
 ### [plugins / package format and approval](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#package-format-and-approval)
 
-[P20 · Install from a file](plugins.md#p20) · [P21 · Open a local package](plugins.md#p21) · [P22 · Drop a package](plugins.md#p22) · [P23 · Open a package at startup](plugins.md#p23) · [P24 · Read package permissions](plugins.md#p24) · [P25 · Check a new package's author](plugins.md#p25) · [P26 · Install without access](plugins.md#p26) · [P27 · Install a package](plugins.md#p27) · [P29 · View plugin details](plugins.md#p29) · [P30 · Expand technical details](plugins.md#p30) · [P31 · Review permissions before enabling](plugins.md#p31) · [P32 · Enable a plugin](plugins.md#p32) · [P33 · Review dependent plugins](plugins.md#p33) · [P34 · Disable a plugin](plugins.md#p34) · [P35 · Review removal](plugins.md#p35) · [P36 · Remove a package](plugins.md#p36)
+[P20 · Install from a file](plugins.md#p20) · [P21 · Open a local package](plugins.md#p21) · [P22 · Drop a package](plugins.md#p22) · [P23 · Open a package at startup](plugins.md#p23) · [P24 · Read package permissions](plugins.md#p24) · [P25 · Check a new package's author](plugins.md#p25) · [P26 · Install without access](plugins.md#p26) · [P27 · Install a package](plugins.md#p27) · [P30 · Inspect permissions](plugins.md#p30) · [P31 · Review permissions before enabling](plugins.md#p31) · [P32 · Enable a plugin](plugins.md#p32) · [P33 · Review dependent plugins](plugins.md#p33) · [P34 · Disable a plugin](plugins.md#p34) · [P35 · Review removal](plugins.md#p35) · [P36 · Remove a package](plugins.md#p36)
 
 ### [plugins / plugin settings](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#plugin-settings)
 
-[P01 · Open Plugins](plugins.md#p01) · [P02 · Open the catalog](plugins.md#p02) · [P03 · View catalog sources](plugins.md#p03) · [P04 · Return to installed plugins](plugins.md#p04) · [P05 · Search plugins](plugins.md#p05) · [P42 · Open the provider menu](plugins.md#p42) · [P43 · Choose a provider](plugins.md#p43) · [P44 · Reset a provider](plugins.md#p44) · [P45 · Open plugin settings](plugins.md#p45) · [P46 · Toggle a setting](plugins.md#p46) · [P47 · Choose a setting value](plugins.md#p47) · [P48 · Edit a number](plugins.md#p48) · [P49 · Edit text](plugins.md#p49) · [P50 · Choose a file or folder](plugins.md#p50)
+[P04 · Return to installed plugins](plugins.md#p04) · [P10 · Open an author's profile](plugins.md#p10) · [P42 · Open the provider menu](plugins.md#p42) · [P43 · Choose a provider](plugins.md#p43) · [P44 · Reset a provider](plugins.md#p44) · [P45 · Find a plugin setting](plugins.md#p45) · [P46 · Toggle a setting](plugins.md#p46) · [P47 · Choose a setting value](plugins.md#p47) · [P48 · Edit a number](plugins.md#p48) · [P49 · Edit text](plugins.md#p49) · [P50 · Choose a file or folder](plugins.md#p50)
+
+### [plugins / sign in with a plugin form](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#sign-in-with-a-plugin-form)
+
+[P63 · Open a web sign-in form](plugins.md#p63) · [P64 · Enter sign-in details](plugins.md#p64) · [P65 · Save a web session](plugins.md#p65)
 
 ### [plugins / smart playlists](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#smart-playlists)
 

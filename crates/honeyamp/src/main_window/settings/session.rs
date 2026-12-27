@@ -4,6 +4,7 @@ use super::{
     Action, Context, Dialog, Entity, Focusable, MainWindow, Prompt, Settings, TextInput, Window, plugins::SettingEdit,
 };
 use gpui::AppContext;
+use honeyamp_core::net::account::SavedStatus;
 use honeyamp_i18n::tr;
 use honeyamp_plugins::{Manifest, Permission, manifest::SessionField};
 use std::collections::BTreeMap;
@@ -78,46 +79,36 @@ impl Form {
 
 impl Settings {
     fn open_session(&mut self, form: Form, window: &mut Window, cx: &mut Context<MainWindow>) {
-        let previous = self.dialog.take().map(Box::new);
         self.error = None;
         window.focus(&form.fields[0].1.read(cx).focus_handle(cx), cx);
         self.prompt(Prompt::Session(Box::new(form)), 0);
-        if let Some(dialog) = &mut self.dialog {
-            dialog.previous = previous;
-        }
         self.motion.jump();
     }
 
-    pub(super) fn session_action(&mut self, window: &mut Window, cx: &mut Context<MainWindow>) -> Option<Action> {
-        let dialog = self.dialog.as_ref()?;
-        let Prompt::Plugin(review) = &dialog.prompt else { return None };
-        let id = &review.manifest.id;
-        let digest = review.digest;
-        if !self.rows.installed.iter().any(|entry| entry.manifest.id == *id && entry.enabled && entry.digest == digest)
-        {
-            self.error = Some(tr("plugins-stream-unavailable").into());
-            return None;
+    pub(super) fn session_action(
+        &mut self,
+        id: String,
+        sign_in: bool,
+        window: &mut Window,
+        cx: &mut Context<MainWindow>,
+    ) -> Option<Action> {
+        let entry = self.rows.page_entry(&self.section)?;
+        let digest = entry.digest;
+        if !sign_in {
+            return Some(Action::PluginSetting(SettingEdit::Session { id, digest, values: None }));
         }
-        match self.web_sessions.get(id) {
-            Some(Ok(true)) => {
-                self.error = None;
-                return Some(Action::PluginSetting(SettingEdit::Session { id: id.clone(), digest, values: None }));
-            }
-            Some(Ok(false)) => {
-                let form = Form::new(&review.manifest, digest, false, window, cx)?;
-                self.open_session(form, window, cx);
-            }
-            Some(Err(_)) => {
-                self.web_sessions.remove(id);
-                return Some(Action::ReloadPlugins);
-            }
-            None => {}
-        }
+        let form = Form::new(&entry.manifest, digest, false, window, cx)?;
+        self.open_session(form, window, cx);
         None
     }
 
     pub(super) fn finish_session(&mut self, id: &str, digest: [u8; 32], signed_in: bool, cx: &gpui::App) {
-        self.web_sessions.insert(id.to_owned(), Ok(signed_in));
+        if self.rows.installed.iter().any(|e| e.enabled && e.manifest.id == id && e.digest == digest) {
+            self.rows
+                .accounts
+                .insert(id.to_owned(), Ok(if signed_in { SavedStatus::SignedIn } else { SavedStatus::SignedOut }));
+            self.refresh_steps();
+        }
         if let Some(Dialog { prompt: Prompt::Session(form), .. }) = &self.dialog
             && form.id == id
             && form.digest == digest
@@ -126,7 +117,6 @@ impl Settings {
                 self.closing = Some(super::Clock::global(cx).now());
             }
             self.dismiss_dialog();
-            self.dialog = self.fading_dialog.as_mut().and_then(|d| d.previous.take().map(|d| *d));
             self.motion.jump();
         }
     }

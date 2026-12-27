@@ -8,7 +8,10 @@ use std::{
 };
 
 use gpui::{AppContext, Context, PathPromptOptions};
-use honeyamp_core::paths;
+use honeyamp_core::{
+    net::account::{self, SavedStatus},
+    paths,
+};
 use honeyamp_i18n::tr;
 use honeyamp_plugins::registry::{AccountUpdate, RollbackTarget};
 use honeyamp_plugins::{Manifest, Package, Registry, Runtime, package::MAX_PACKAGE, registry::Installed};
@@ -94,9 +97,15 @@ pub(in crate::main_window) enum SettingEdit {
 
 const DELAY: Duration = Duration::from_secs(5);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Job {
+    busy_at: Instant,
+    review_started: Option<Instant>,
+}
+
 #[derive(Clone)]
 pub(super) enum Operation {
-    Details { enabled: bool, rollback: Option<RollbackTarget> },
+    Details,
     Install(Arc<Package>),
     Enable,
     Disable,
@@ -111,7 +120,9 @@ pub(in crate::main_window) struct Review {
     operation: Operation,
     pub(super) source: String,
     pub(super) release: Option<honeyamp_plugins::catalog::Release>,
-    pub update: bool,
+    // Bind the dialog to the version shown when it opened. Changing from
+    // Install to Update in place can move the default focus from Cancel to Update.
+    expected: Option<[u8; 32]>,
     pub(super) affected: Vec<String>,
     pub(super) account_update: Option<AccountUpdate>,
     pub(super) keep_account: bool,
@@ -123,15 +134,15 @@ impl Review {
     pub(super) fn install(package: impl Into<Arc<Package>>, installed: &[Installed]) -> Self {
         let package = package.into();
         let manifest = package.manifest().clone();
-        let update = installed.iter().any(|entry| entry.manifest.id == manifest.id);
+        let expected = installed.iter().find(|entry| entry.manifest.id == manifest.id).map(|p| p.digest);
         Self {
             manifest,
             digest: package.digest(),
             source: "local".into(),
             release: None,
             operation: Operation::Install(package),
-            enable_after_install: !update,
-            update,
+            enable_after_install: expected.is_none(),
+            expected,
             affected: Vec::new(),
             account_update: None,
             keep_account: false,
@@ -147,7 +158,7 @@ impl Review {
             release: None,
             operation,
             enable_after_install: false,
-            update: false,
+            expected: Some(entry.digest),
             affected: Vec::new(),
             account_update: None,
             keep_account: false,
@@ -155,31 +166,12 @@ impl Review {
         }
     }
 
-    pub(super) fn details(entry: &Installed) -> Self {
-        Self::installed(entry, Operation::Details { enabled: entry.enabled, rollback: entry.rollback.clone() })
+    pub(super) fn updating(&self) -> bool {
+        matches!(self.operation, Operation::Install(_)) && self.expected.is_some()
     }
 
-    pub(super) fn web_button(&self) -> bool {
-        matches!(self.operation, Operation::Details { enabled: true, .. }) && self.manifest.session_fields().is_some()
-    }
-
-    pub(super) fn actions(&self) -> Option<Vec<(&'static str, Operation)>> {
-        let Operation::Details { enabled, rollback } = &self.operation else { return None };
-        let mut actions = vec![if *enabled {
-            ("plugins-disable", Operation::Disable)
-        } else {
-            ("plugins-enable", Operation::Enable)
-        }];
-        if let Some(target) = rollback {
-            actions.push(("plugins-rollback", Operation::Rollback(target.clone())));
-        }
-        actions.push(("plugins-remove", Operation::Uninstall));
-        Some(actions)
-    }
-
-    pub(super) fn choose(&self, index: usize) -> Option<Self> {
-        let (_, operation) = self.actions()?.into_iter().nth(index)?;
-        Some(Self { operation, ..self.clone() })
+    fn current(&self, installed: &[Installed]) -> bool {
+        installed.iter().find(|p| p.manifest.id == self.manifest.id).map(|p| p.digest) == self.expected
     }
 
     pub(super) fn restoring(&self) -> bool {
@@ -195,8 +187,8 @@ impl Review {
 
     pub fn label(&self) -> &'static str {
         match self.operation {
-            Operation::Details { .. } => "ui-close",
-            Operation::Install(_) if self.update => "plugins-update",
+            Operation::Details => "ui-close",
+            Operation::Install(_) if self.updating() => "plugins-update",
             Operation::Install(_) => "plugins-install",
             Operation::Enable => "plugins-approve",
             Operation::Disable => "plugins-disable",
@@ -214,14 +206,14 @@ impl Review {
     }
 
     pub(super) fn is_details(&self) -> bool {
-        matches!(self.operation, Operation::Details { .. })
+        matches!(self.operation, Operation::Details)
     }
 
     pub(super) fn install_choice(&self) -> Option<(&'static str, bool)> {
         if self.account_update.is_some() {
             let label = if self.manifest.has_account() { "plugins-account-update" } else { "plugins-approve" };
             Some((label, self.keep_account))
-        } else if matches!(self.operation, Operation::Install(_)) && !self.update {
+        } else if matches!(self.operation, Operation::Install(_)) && self.expected.is_none() {
             Some(("plugins-approve", self.enable_after_install))
         } else {
             None
@@ -237,7 +229,7 @@ impl Review {
     }
 
     pub fn shows_access(&self) -> bool {
-        matches!(self.operation, Operation::Install(_) | Operation::Enable | Operation::Details { .. })
+        matches!(self.operation, Operation::Install(_) | Operation::Enable | Operation::Details)
     }
 
     pub fn disabling(&self) -> bool {
@@ -262,10 +254,8 @@ impl Review {
     }
 
     fn refresh(&mut self, rows: &super::Rows) {
-        self.update = matches!(self.operation, Operation::Install(_))
-            && rows.installed.iter().any(|e| e.manifest.id == self.manifest.id);
         self.affected.clear();
-        if self.shows_access() && !self.update {
+        if self.shows_access() && !self.updating() {
             return;
         }
         // Mirror Registry's cascade, respecting optional dependencies and pinned providers.
@@ -347,13 +337,16 @@ fn apply(registry: &mut Registry, review: Review) -> Result<Vec<Installed>, Stri
     if review.remaining() > 0 {
         return Err("installation timer is still active".into());
     }
-    if !matches!(review.operation, Operation::Install(_))
-        && registry.get(id).map_err(|e| e.to_string())?.digest != review.digest
-    {
-        return Err("package changed".into());
+    let current = match registry.get(id) {
+        Ok(installed) => Some(installed.digest),
+        Err(honeyamp_plugins::registry::Error::Missing) => None,
+        Err(error) => return Err(error.to_string()),
+    };
+    if current != review.expected {
+        return Err(tr("plugins-review-changed").into());
     }
     match review.operation {
-        Operation::Details { .. } => return Err("Choose a plugin action first.".into()),
+        Operation::Details => return Err("Choose a plugin action first.".into()),
         Operation::Install(package) if review.keep_account => {
             let consent = review.account_update.ok_or("Approval unavailable.")?;
             if let Some(release) = &review.release {
@@ -366,7 +359,7 @@ fn apply(registry: &mut Registry, review: Review) -> Result<Vec<Installed>, Stri
             &package,
             &review.source,
             review.release.as_ref().map(|release| (release, super::catalog::now())),
-            !review.update && review.account_update.is_none() && review.enable_after_install,
+            review.expected.is_none() && review.account_update.is_none() && review.enable_after_install,
         ),
         Operation::Enable => registry.approve(id, review.digest),
         Operation::Disable => registry.revoke(id),
@@ -375,6 +368,24 @@ fn apply(registry: &mut Registry, review: Review) -> Result<Vec<Installed>, Stri
     }
     .map_err(|e| e.to_string())?;
     registry.list().map_err(|e| e.to_string())
+}
+
+#[derive(Clone)]
+pub(super) struct AccountRead {
+    key: Result<String, String>,
+    web: bool,
+    personal: bool,
+}
+
+impl AccountRead {
+    fn status(self) -> Result<SavedStatus, String> {
+        let key = self.key?;
+        if self.web {
+            Ok(if account::web::saved(&key)? { SavedStatus::SignedIn } else { SavedStatus::SignedOut })
+        } else {
+            account::saved_status(&key, self.personal)
+        }
+    }
 }
 
 impl Settings {
@@ -392,46 +403,41 @@ impl Settings {
         }
         // Starting a login refreshes the main window, so release its borrow first.
         let action = login.action.clone();
-        cx.defer(move |cx| {
-            if let Err(error) = crate::api::plugin_action(&saved.0, &action, cx) {
-                crate::app::notify_main_window(error, cx);
-            }
-        });
         if login.close_settings {
             self.closing = Some(super::Clock::global(cx).now());
         }
         self.dismiss_dialog();
+        if let Some(action) = action {
+            cx.defer(move |cx| {
+                if crate::api::active_session(&saved, cx).is_some()
+                    && let Err(error) = crate::api::plugin_action(&saved.0, &action, cx)
+                {
+                    crate::app::notify_main_window(error, cx);
+                }
+            });
+        } else {
+            self.start_account(saved, true, cx);
+        }
     }
 
-    // Never hold the directory queue while the system credential store responds.
-    fn check_saved_clients(&mut self, clients: Vec<(String, String, bool)>, cx: &mut Context<MainWindow>) {
+    // Reading the keyring may prompt for a password. Do it only for the
+    // account the listener opened, never while holding the directory queue.
+    pub(super) fn check_account(&mut self, cx: &mut Context<MainWindow>) {
+        let Some(id) = self.section.strip_prefix("plugin:") else { return };
+        let Some(read) = self.account_reads.get(id).cloned() else { return };
+        if self.rows.accounts.contains_key(id) || self.account_jobs.contains_key(id) {
+            return;
+        }
+        let id = id.to_owned();
         self.client_check += 1;
         let check = self.client_check;
         let handle = self.handle.clone();
-        self.rows.saved_clients.retain(|field| clients.iter().any(|(name, _, web)| !web && name == field));
-        self.web_sessions.retain(|id, _| clients.iter().any(|(name, _, web)| *web && id == name));
-        if clients.is_empty() {
-            return;
-        }
         cx.spawn(async move |this, cx| {
-            let (saved, sessions) = cx
-                .background_spawn(async move {
-                    let mut saved = std::collections::BTreeSet::new();
-                    let mut sessions = std::collections::BTreeMap::new();
-                    for (name, key, web) in clients {
-                        if web {
-                            sessions.insert(name, honeyamp_core::net::account::web::saved(&key));
-                        } else if honeyamp_core::net::account::client_saved(&key) {
-                            saved.insert(name);
-                        }
-                    }
-                    (saved, sessions)
-                })
-                .await;
+            let status = cx.background_spawn(async move { read.status() }).await;
             this.update(cx, |this, cx| {
                 if let Some(view) = this.settings.as_mut().filter(|v| v.handle == handle && v.client_check == check) {
-                    view.rows.saved_clients = saved;
-                    view.web_sessions = sessions;
+                    view.rows.accounts.insert(id, status);
+                    view.refresh_steps();
                     cx.notify();
                 }
             })
@@ -441,13 +447,14 @@ impl Settings {
     }
 
     // Short registry reads and cached reviews should not flash a busy label.
-    pub(super) fn plugin_job_started(&mut self, cx: &mut Context<MainWindow>) {
+    pub(super) fn plugin_job_started(&mut self, review: Option<&Review>, cx: &mut Context<MainWindow>) {
         let at = Instant::now() + Duration::from_millis(120);
-        self.working = Some(at);
+        let job = Job { busy_at: at, review_started: review.map(|r| r.started) };
+        self.working = Some(job);
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(at.saturating_duration_since(Instant::now())).await;
             this.update(cx, |this, cx| {
-                if this.settings.as_ref().is_some_and(|s| s.working == Some(at)) {
+                if this.settings.as_ref().is_some_and(|s| s.working == Some(job)) {
                     cx.notify();
                 }
             })
@@ -457,7 +464,17 @@ impl Settings {
     }
 
     pub(super) fn show_busy(&self) -> bool {
-        self.working.is_some_and(|at| Instant::now() >= at)
+        self.working.is_some_and(|job| Instant::now() >= job.busy_at)
+    }
+
+    // A fast install should reveal the new plugin page directly. Keep the
+    // outgoing prompt over the catalog until the result or the busy label.
+    pub(super) fn holding_review(&self) -> bool {
+        let Some(started) = self.working.and_then(|job| job.review_started) else { return false };
+        !self.show_busy()
+            && self.closing.is_none()
+            && matches!(self.fading_dialog.as_ref().map(|d| &d.prompt),
+                Some(Prompt::Plugin(review)) if review.started == started)
     }
 
     pub(super) fn plugin_job_finished(&mut self) {
@@ -475,11 +492,22 @@ impl Settings {
 }
 
 impl MainWindow {
-    pub(crate) fn refresh_account_settings(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub(crate) fn refresh_account_settings(
+        &mut self,
+        id: &str,
+        chip: u64,
+        error: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(view) = &mut self.settings {
             view.client_check += 1;
-            view.rows.saved_clients.remove(&format!("plugin:{id}:oauth:client"));
-            view.web_sessions.remove(id);
+            view.rows.accounts.remove(id);
+            if view.account_jobs.get(id) == Some(&chip) {
+                view.account_jobs.remove(id);
+                if view.section.strip_prefix("plugin:") == Some(id) && view.query.is_empty() && view.dialog.is_none() {
+                    view.error = error;
+                }
+            }
             self.reload_plugins(None, cx);
         }
     }
@@ -498,7 +526,7 @@ impl MainWindow {
         // A read after a catalog update also synchronizes global grants without a live view.
         let (handle, owns_busy) = match self.settings.as_mut() {
             Some(view) if view.working.is_none() && view.closing.is_none() => {
-                view.plugin_job_started(cx);
+                view.plugin_job_started(action.as_deref(), cx);
                 (Some(view.handle.clone()), true)
             }
             view if action.is_none() && setting.is_none() && route.is_none() => {
@@ -555,28 +583,34 @@ impl MainWindow {
             };
             let selections = registry.selections().map_err(|e| e.to_string())?;
             let sources = registry.sources().map_err(|e| e.to_string());
-            let clients = installed
-                .iter()
-                .filter(|p| {
-                    check_clients
-                        && p.enabled
-                        && (p.manifest.session_fields().is_some()
-                            || p.manifest.account.as_ref().is_some_and(|a| a.client_id.is_none()))
-                })
-                .filter_map(|p| {
-                    let key = registry.account_key(&p.manifest.id, p.digest).ok()?;
-                    let web = p.manifest.session_fields().is_some();
-                    let name =
-                        if web { p.manifest.id.clone() } else { format!("plugin:{}:oauth:client", p.manifest.id) };
-                    Some((name, key, web))
-                })
-                .collect::<Vec<_>>();
-            Ok::<_, String>((installed, sources, selections, clients))
+            let mut clients = std::collections::BTreeMap::new();
+            let mut unavailable = std::collections::BTreeSet::new();
+            if check_clients {
+                for entry in &installed {
+                    let id = &entry.manifest.id;
+                    if entry.enabled && entry.manifest.has_account() {
+                        clients.insert(
+                            id.clone(),
+                            AccountRead {
+                                key: registry.account_key(id, entry.digest).map_err(|e| e.to_string()),
+                                web: entry.manifest.session_fields().is_some(),
+                                personal: entry.manifest.account.as_ref().is_some_and(|a| a.client_id.is_none()),
+                            },
+                        );
+                    } else if !entry.enabled
+                        && entry.source != "local"
+                        && !registry.package_available(id, entry.digest).map_err(|e| e.to_string())?
+                    {
+                        unavailable.insert(id.clone());
+                    }
+                }
+            }
+            Ok::<_, String>((installed, sources, selections, clients, unavailable))
         };
         cx.spawn(async move |this, cx| {
             let _turn = turn.await;
             let result = cx.background_spawn(job).await;
-            if let Ok((list, _, selections, _)) = &result {
+            if let Ok((list, _, selections, _, _)) = &result {
                 cx.update(|cx| crate::api::set_directory(list, selections, cx));
             } else if saved_client.is_some() || saved_session.is_some() {
                 // A failed keychain write can still retire the old session.
@@ -589,44 +623,52 @@ impl MainWindow {
                     view.plugin_job_finished();
                 }
                 match result {
-                    Ok((list, sources, selections, clients)) => {
-                        let old_index = view.index;
-                        let cursor = view.rows.cursor(&view.visible, old_index);
+                    Ok((list, sources, selections, clients, unavailable)) => {
+                        let cursor = view.rows.cursor(&view.visible, view.index);
+                        let follow = selected
+                            .filter(|(id, start)| {
+                                follow_plugin(*start, (view.picker_generation, view.focus))
+                                    && view.dialog.is_none()
+                                    && view.menu.is_none()
+                                    && view.closing.is_none()
+                                    && list.iter().any(|entry| entry.manifest.id == *id)
+                            })
+                            .map(|(id, _)| format!("plugin:{id}"));
+                        let origin = follow
+                            .as_ref()
+                            .filter(|section| view.section != **section || view.before_search.is_some())
+                            .map(|_| view.page_origin());
                         view.rows.selections = selections;
                         match sources {
                             Ok(sources) => view.rows.sources = sources,
                             Err(e) => view.error = Some(e),
                         }
                         view.rows.set_plugins(list);
-                        view.check_saved_clients(clients, cx);
+                        view.rows.unavailable = unavailable;
+                        view.account_reads = clients;
+                        view.client_check += 1;
                         if let Some(super::Dialog { prompt: Prompt::Plugin(review), .. }) = &mut view.dialog {
-                            review.refresh(&view.rows);
+                            if review.current(&view.rows.installed) {
+                                review.refresh(&view.rows);
+                            } else {
+                                view.dismiss_dialog();
+                                view.error = Some(tr("plugins-review-changed").into());
+                            }
                         }
-                        let position = view.reselect_item(cursor);
+                        view.reselect_item(cursor);
                         if let Some((id, digest, signed_in)) = saved_session {
                             view.finish_session(&id, digest, signed_in, cx);
                         }
                         if let Some(saved) = saved_client {
                             view.resume_login(saved, cx);
                         }
-                        if let Some((id, start)) = selected
-                            && follow_plugin(start, (view.picker_generation, view.focus))
-                            && view.dialog.is_none()
-                            && view.menu.is_none()
-                            && view.closing.is_none()
-                            && let Some(index) = view.visible.iter().position(
-                                |item| matches!(item,super::Item::Plugin(i) if view.rows.installed[*i].manifest.id==id),
-                            )
-                        {
-                            view.select(index);
-                            if old_index != index
-                                && view.section == "plugins"
-                                && view.query.trim().is_empty()
-                                && position == Some(index)
-                            {
-                                view.scroll.preserve_row(old_index, index);
+                        if let Some(section) = follow {
+                            if let Some(origin) = origin {
+                                view.enter_page(section, origin, cx);
                             }
+                            view.select(0);
                         }
+                        view.check_account(cx);
                     }
                     Err(e) => view.error = Some(e),
                 }
@@ -710,9 +752,21 @@ impl MainWindow {
             return false;
         }
         self.open_settings(window, cx);
+        self.review_file_in_settings(path, false, window, cx)
+    }
+
+    pub(in crate::main_window) fn review_file_in_settings(
+        &mut self,
+        path: PathBuf,
+        from_setup: bool,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(view) = self.settings.as_mut() else { return false };
+        view.from_setup |= from_setup;
         // A file can arrive while a search field or another plugin tab is active.
         view.previous = None;
+        view.history.clear();
         view.before_search = None;
         view.query.clear();
         view.focus = Focus::Sidebar;
@@ -753,6 +807,10 @@ impl MainWindow {
                 Ok(None) => return,
                 Err(e) => Err(e.to_string()),
             };
+            // Opening a file can also open Settings. Wait for its directory
+            // read before deciding if this is an install or an update. Do
+            // not hold the queue while waiting on the picker or reading bytes.
+            let _turn = cx.update(crate::api::directory_update).await;
             this.update(cx, |this, cx| {
                 let Some(view) = this.settings.as_mut().filter(|v| {
                     v.handle == handle
@@ -826,8 +884,8 @@ mod tests {
         edit(&mut registry, &rows, results[0], None);
         rows.set_plugins(registry.list().unwrap());
         let modified = rows.visible("modified", "");
-        assert!(active.restore(&rows, &modified, "modified").0 == Focus::Sidebar);
-        let (focus, index, _) = count.restore(&rows, &modified, "modified");
+        assert!(active.restore(&rows, &modified, false).0 == Focus::Sidebar);
+        let (focus, index, _) = count.restore(&rows, &modified, false);
         assert!(focus == Focus::Row);
         edit(&mut registry, &rows, modified[index], Some("8".into()));
         let settings = registry.get(&manifest.id).unwrap().settings;
@@ -851,13 +909,14 @@ mod tests {
             let sidebar = SearchOrigin::capture(&rows, &installed, index, Focus::Sidebar, &mut scroll);
             let results = rows.visible("plugins", "workshop");
             let Item::Plugin(i) = results[0] else { panic!("expected Shelf") };
-            let review = Review::details(&rows.installed[i]).choose(0).unwrap();
+            let review =
+                Review::installed(&rows.installed[i], if enabled { Operation::Enable } else { Operation::Disable });
             rows.set_plugins(apply(&mut registry, review).unwrap());
             let installed = rows.visible("plugins", "");
             assert_eq!(installed.contains(&Item::Provider(0)), enabled);
             assert_ne!(installed[index], Item::Plugin(0));
             for (origin, expected) in [(row, Focus::Row), (sidebar, Focus::Sidebar)] {
-                let (focus, index, pane) = origin.restore(&rows, &installed, "plugins");
+                let (focus, index, pane) = origin.restore(&rows, &installed, true);
                 assert!(focus == expected);
                 assert_eq!(pane.handle.offset().y, gpui::px(-32.));
                 assert_eq!(installed[index], Item::Plugin(0));
@@ -944,12 +1003,19 @@ mod tests {
             manifest.version.patch += 1;
             let mut stale = Review::install(package(&manifest), &[]);
             stale.started -= DELAY;
+            stale.toggle_install_choice();
+            assert!(!stale.current(&installed));
             assert!(apply(&mut registry, stale).is_err());
             assert_eq!(registry.get(&manifest.id).unwrap().digest, installed[0].digest);
             let mut update = Review::install(package(&manifest), &installed);
             assert_eq!(update.install_choice(), None);
             update.started -= DELAY;
-            assert!(!apply(&mut registry, update).unwrap()[0].enabled);
+            assert!(update.current(&installed));
+            let outdated = update.clone();
+            let installed = apply(&mut registry, update).unwrap();
+            assert!(!installed[0].enabled);
+            assert!(!outdated.current(&installed));
+            assert!(apply(&mut registry, outdated).is_err());
         }
     }
 
@@ -959,13 +1025,21 @@ mod tests {
         let manifest = Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
         let package = Package::build(&manifest, b"\0asm\x01\0\0\0").unwrap();
         registry.install(&package, "local").unwrap();
-        let details = Review::details(&registry.get(&manifest.id).unwrap());
-        assert_eq!(details.choose(0).unwrap().label(), "plugins-approve");
-        assert!(details.choose(1).unwrap().removing());
-        assert!(details.choose(2).is_none());
+        use super::super::{Item, Rows, page::Step};
+        let entry = registry.get(&manifest.id).unwrap();
+        let details = Review::installed(&entry, Operation::Details);
+        let rows = Rows::new(&Default::default(), Some([false; 2]), vec![]);
+        assert_eq!(
+            rows.page_items(&entry),
+            [Item::Step(Step::Enable), Item::Step(Step::Details), Item::Step(Step::Uninstall)]
+        );
         assert!(apply(&mut registry, details).is_err());
         registry.approve(&manifest.id, package.digest()).unwrap();
-        assert!(Review::details(&registry.get(&manifest.id).unwrap()).choose(0).unwrap().disabling());
+        let entry = registry.get(&manifest.id).unwrap();
+        assert_eq!(
+            rows.page_items(&entry),
+            [Item::Step(Step::Details), Item::Step(Step::Disable), Item::Step(Step::Uninstall)]
+        );
     }
 
     #[test]
@@ -980,7 +1054,7 @@ mod tests {
         registry.install(&old, "local").unwrap();
         registry.install(&current, "local").unwrap();
         let entry = registry.get(&manifest.id).unwrap();
-        let review = Review::details(&entry).choose(1).unwrap();
+        let review = Review::installed(&entry, Operation::Rollback(entry.rollback.clone().unwrap()));
         assert!(review.restoring());
         assert!(review.version().contains(&format!("{} → {}", manifest.version, old.manifest().version)));
         registry.uninstall(&manifest.id).unwrap();

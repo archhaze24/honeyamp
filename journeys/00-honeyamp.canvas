@@ -158,7 +158,7 @@
       "width": 380,
       "height": 205,
       "color": "6",
-      "text": "### [[plugins.canvas|Plugins]]\n\nThe player checks permissions. Installation adds a source. Rollback restores an earlier version."
+      "text": "### [[plugins.canvas|Plugins]]\n\nChoose Installed, Find plugins or Catalogs. Open a plugin to review permissions, change settings or sign in."
     },
     {
       "id": "map-u",
@@ -168,7 +168,7 @@
       "width": 380,
       "height": 205,
       "color": "5",
-      "text": "### [[service.canvas|Music services]]\n\nChanging the source changes the tabs, collection, catalog and available actions."
+      "text": "### [[service.canvas|Music services]]\n\nAfter sign-in, choose Open service. The library tabs change and playback continues."
     },
     {
       "id": "map-y",
@@ -427,7 +427,8 @@
       "toNode": "map-u",
       "fromSide": "right",
       "toSide": "left",
-      "color": "5"
+      "color": "5",
+      "label": "Open service"
     },
     {
       "id": "e-map-u-map-y",

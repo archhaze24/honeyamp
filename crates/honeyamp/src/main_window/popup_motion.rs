@@ -7,7 +7,7 @@ use gpui::{
     App, BorderStyle, Bounds, Canvas, Corners, Edges, Pixels, Rgba, Window, canvas, point, prelude::*, px, quad, rgb,
     size,
 };
-use honeyamp_ui::motion::{Clock, Motion, Spring, Time, lerp};
+use honeyamp_ui::motion::{Clock, Easing, Motion, Spring, Time, lerp};
 
 #[derive(Clone, Default)]
 pub(crate) struct PopupMotion(Rc<RefCell<State>>);
@@ -156,7 +156,13 @@ impl PopupMotion {
     }
 
     pub(super) fn visibility(&self, key: &str, visible: bool) -> f32 {
-        let motion = Motion { seconds: if visible { 0.18 } else { 0.125 }, ..Motion::FADE };
+        // A cubic fade-out can lose most of its opacity in a single frame
+        // when a credential prompt also has to release keyboard focus.
+        let motion = Motion {
+            seconds: if visible { 0.18 } else { 0.15 },
+            easing: Easing::ToRest { initial_slope: 1.15 },
+            ..Motion::FADE
+        };
         self.0.borrow_mut().animate(key.into(), f32::from(visible), motion, false)
     }
 
@@ -241,6 +247,21 @@ impl PopupMotion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_a_popup_retains_the_first_frames_and_can_reverse() {
+        let motion = PopupMotion::default();
+        assert_eq!(motion.visibility("dialog", true), 1.);
+        assert_eq!(motion.visibility("dialog", false), 1.);
+        motion.0.borrow_mut().now = Time(1. / 30.);
+        let mid = motion.visibility("dialog", false);
+        assert!(mid > 0.65 && mid < 0.8);
+        assert_eq!(motion.visibility("dialog", true), mid);
+        motion.0.borrow_mut().now = Time(0.25);
+        assert_eq!(motion.visibility("dialog", true), 1.);
+        motion.0.borrow_mut().reduced = true;
+        assert_eq!(motion.visibility("dialog", false), 0.);
+    }
 
     #[test]
     fn ring_tracks_the_popup_until_it_stops_then_glides_between_fields() {

@@ -78,19 +78,19 @@
 
 ## Route 10
 
-**Install a service**. The user reviews permissions, cancels and opens the package again.
+**Install a service**. Install Yandex Music to browse as a guest. Review its permissions and choose Open service on its page. Playback stays unchanged.
 
-[S01 · Open settings](settings.md#s01) → [P01 · Open Plugins](plugins.md#p01) → [P02 · Open the catalog](plugins.md#p02) → [P18 · Download a package](plugins.md#p18) → [P24 · Read package permissions](plugins.md#p24) → [P27 · Install a package](plugins.md#p27) → [P43 · Choose a provider](plugins.md#p43) → [U01 · Choose a source](service.md#u01)
+[S01 · Open settings](settings.md#s01) → [S47 · Network access](settings.md#s47) → [P01 · Open Plugins](plugins.md#p01) → [P02 · Find plugins](plugins.md#p02) → [P11 · Connect the official catalog](plugins.md#p11) → [P18 · Download a package](plugins.md#p18) → [P24 · Read package permissions](plugins.md#p24) → [P27 · Install a package](plugins.md#p27) → [P66 · Open a music service](plugins.md#p66) → [U01 · Choose a source](service.md#u01)
 
-**Deny access** · [P18 · Download a package](plugins.md#p18) → [P28 · Cancel installation](plugins.md#p28) → [P20 · Install from a file](plugins.md#p20) → [P21 · Open a local package](plugins.md#p21) → [P26 · Install without access](plugins.md#p26) → [P27 · Install a package](plugins.md#p27) → [P31 · Review permissions before enabling](plugins.md#p31) → [P32 · Enable a plugin](plugins.md#p32) → [P43 · Choose a provider](plugins.md#p43) → [U01 · Choose a source](service.md#u01)
+**Cancel, install from a file with access off, then enable it** · [P18 · Download a package](plugins.md#p18) → [P28 · Cancel installation](plugins.md#p28) → [P20 · Install from a file](plugins.md#p20) → [P21 · Open a local package](plugins.md#p21) → [P26 · Install without access](plugins.md#p26) → [P27 · Install a package](plugins.md#p27) → [P31 · Review permissions before enabling](plugins.md#p31) → [P32 · Enable a plugin](plugins.md#p32) → [P66 · Open a music service](plugins.md#p66) → [U01 · Choose a source](service.md#u01)
 
 ## Route 11
 
-**Sign in to Yandex**. With the client ID saved, the user confirms in the browser or starts over.
+**Sign in to Yandex**. Use a Yandex app with Music access. Choose Sign in and enter its Client ID. After browser approval, press Enter on Open service.
 
-[P54 · Sign in to a plugin](plugins.md#p54) → [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09) → [Y11 · Copy the code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y11) → [Y12 · Open the browser](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y12) → [Y13 · Authorize the app](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y13) → [Y15 · Check the account](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y15) → [Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17) → [Y21 · Browse liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y21)
+[P29 · Open a plugin page](plugins.md#p29) → [P54 · Sign in to a plugin](plugins.md#p54) → [Y10 · Enter the Yandex Client ID](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y10) → [Y11 · Copy the code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y11) → [Y12 · Open the browser](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y12) → [Y13 · Authorize the app](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y13) → [P66 · Open a music service](plugins.md#p66) → [U01 · Choose a source](service.md#u01) → [Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17)
 
-**Cancel and retry** · [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09) → [Y14 · Cancel sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y14) → [P54 · Sign in to a plugin](plugins.md#p54) → [Y09 · Start sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y09) → [Y11 · Copy the code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y11) → [Y12 · Open the browser](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y12) → [Y13 · Authorize the app](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y13) → [Y15 · Check the account](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y15)
+**With a saved Client ID, cancel the code dialog and request a new code** · [P54 · Sign in to a plugin](plugins.md#p54) → [Y14 · Cancel sign-in](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y14) → [P54 · Sign in to a plugin](plugins.md#p54) → [Y11 · Copy the code](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y11) → [Y12 · Open the browser](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y12) → [Y13 · Authorize the app](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y13) → [P66 · Open a music service](plugins.md#p66) → [U01 · Choose a source](service.md#u01) → [Y17 · Open Home](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y17)
 
 ## Route 12
 
@@ -134,8 +134,8 @@
 
 ## Route 17
 
-**Start with a music service**. Open the plugin catalog without a local library. Review the selected package before installing it.
+**Start with a music service**. Connect a catalog without adding a music folder. Find plugins opens. Review and install a package to reach its plugin page.
 
-[A01 · First launch](start.md#a01) → [A14 · Music services](start.md#a14) → [A04 · Network permissions](start.md#a04) → [P11 · Connect the official catalog](plugins.md#p11) → [P02 · Open the catalog](plugins.md#p02) → [P18 · Download a package](plugins.md#p18) → [P24 · Read package permissions](plugins.md#p24) → [P27 · Install a package](plugins.md#p27)
+[A01 · First launch](start.md#a01) → [A14 · Music services](start.md#a14) → [A04 · Network permissions](start.md#a04) → [P11 · Connect the official catalog](plugins.md#p11) → [P02 · Find plugins](plugins.md#p02) → [P18 · Download a package](plugins.md#p18) → [P24 · Read package permissions](plugins.md#p24) → [P27 · Install a package](plugins.md#p27)
 
-**Use your own catalog** · [A04 · Network permissions](start.md#a04) → [P12 · Add a source](plugins.md#p12) → [P13 · Enter a catalog URL](plugins.md#p13) → [P14 · Enter a catalog key](plugins.md#p14) → [P02 · Open the catalog](plugins.md#p02)
+**Use your own catalog** · [A04 · Network permissions](start.md#a04) → [P12 · Add a catalog](plugins.md#p12) → [P13 · Enter a catalog URL](plugins.md#p13) → [P14 · Enter a catalog key](plugins.md#p14) → [P02 · Find plugins](plugins.md#p02)

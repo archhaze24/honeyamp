@@ -207,7 +207,7 @@ fn provides_v1(manifest: &Manifest, interface: &str) -> bool {
 // A raw reply can contain a signed URL. Only typed host calls may route
 // these interfaces, even when both packages have user approval.
 fn public_route(interface: &str) -> Result<(), String> {
-    if matches!(interface, source::PLAYBACK | source::SOURCE | source::PLAYBACK_EVENTS | "honeyamp.radio") {
+    if interface == source::SOURCE || source::follows_stream(interface) {
         return Err("reserved music interface".into());
     }
     Ok(())
@@ -767,18 +767,18 @@ impl Registry {
         if package.digest() != digest
             || !provides_v1(m, source::SOURCE)
             || !provides_v1(m, source::PLAYBACK)
-            || !provides_v1(m, "honeyamp.radio")
+            || !provides_v1(m, source::RADIO)
             || !m.permissions.iter().any(|p| matches!(p, Permission::Network(_)))
         {
             return Err("unavailable radio capability".into());
         }
         let mut input = json!({"cursor":cursor});
-        if m.provides["honeyamp.radio"].minor >= 1 {
+        if m.provides[source::RADIO].minor >= 1 {
             input["cache_reads"] = json!(true);
             input["stream_details"] = json!(true);
             input["item_actions"] = json!(true);
         }
-        let params = interface_request("honeyamp.radio", "next", input)?;
+        let params = interface_request(source::RADIO, "next", input)?;
         let value = self.invoke_package_at(&package, Some(session), "interface.call", params, None, host)?;
         source::radio_reply(value, cursor)
     }

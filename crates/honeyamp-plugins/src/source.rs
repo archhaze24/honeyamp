@@ -11,7 +11,14 @@ use crate::settings::valid_text;
 pub const SOURCE: &str = "honeyamp.music-source";
 pub const PLAYBACK: &str = "honeyamp.playback";
 pub const PLAYBACK_EVENTS: &str = "honeyamp.playback-events";
+pub const RADIO: &str = "honeyamp.radio";
 pub const MAX_ITEMS: usize = 100;
+
+/// These calls go to the plugin that owns the track or station, even after
+/// the listener switches music sources. There is no separate provider choice.
+pub fn follows_stream(interface: &str) -> bool {
+    matches!(interface, PLAYBACK | PLAYBACK_EVENTS | RADIO)
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase", deny_unknown_fields)]

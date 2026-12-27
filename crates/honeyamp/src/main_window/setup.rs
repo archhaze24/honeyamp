@@ -233,17 +233,23 @@ impl MainWindow {
                 match finish(state, skip, cx) {
                     Ok(true) => {
                         cx.global_mut::<Setup>().preview = None;
+                        let pending = self.pending_package.is_some();
                         cx.defer(move |cx| {
                             let reload = app::reload_config(true, cx);
                             app::refresh_language(cx);
                             if let Err(error) = reload {
                                 app::notify_main_window(error.to_string(), cx);
-                            } else if let Action::Finish(Some(catalog)) = action
-                                && app::state(cx).config.network.enabled
+                                return;
+                            }
+                            let catalog = match action {
+                                Action::Finish(choice) if app::state(cx).config.network.enabled => choice,
+                                _ => None,
+                            };
+                            if (pending || catalog.is_some())
                                 && let Some(main) = app::main_window(cx)
                             {
                                 let _ =
-                                    main.update(cx, |this, window, cx| this.open_setup_catalog(catalog, window, cx));
+                                    main.update(cx, |this, window, cx| this.open_setup_plugins(catalog, window, cx));
                             }
                         });
                     }

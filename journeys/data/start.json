@@ -148,11 +148,15 @@
       "trigger": "Choose Open library.",
       "state": "Network step after Continue.",
       "response": "Setup closes. Albums appear as the player reads files.",
-      "check": "Change network access in Settings. Change permissions for lyrics and photos under Plugins.",
+      "check": "Change Network access in Settings. For lyrics or photos, open Plugins, choose Installed and select LRCLIB or Artist Pictures under Built in.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
       "clips": [
         "settings-intro-ready.gif",
         "settings-intro-finish.gif"
+      ],
+      "see": [
+        "settings",
+        "plugins"
       ]
     },
     {
@@ -168,7 +172,7 @@
       "clips": [
         "settings-intro-skip.gif"
       ],
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L307"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/setup.rs#L313"
     },
     {
       "id": "A07",
@@ -244,7 +248,7 @@
       "trigger": "Select Music services without adding a folder.",
       "state": "First step.",
       "response": "The second step names GitHub and offers another catalog.",
-      "check": "Turn on network access, then choose Connect catalog. Only then does honeyamp request the list. No plugin installs automatically.",
+      "check": "Turn on network access, then choose Connect catalog. Only then does honeyamp request the list. Find plugins opens without installing anything.",
       "keys": "↓ · Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#first-start",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/preferences.rs#L81",

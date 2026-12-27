@@ -10,6 +10,9 @@ Open **⋯ → Settings** or run `:settings`. Press Command+, on macOS or Ctrl+,
 - Use `j` and `k` to move down and up. Press `l` to enter the settings list and `h` to return to the sections.
   Press Enter to flip a switch, edit a field or open a menu. If you scroll the selected row out of view,
   Enter brings it back first.
+- Under **Plugins**, use `[` and `]` to switch between **Installed**, **Find plugins** and **Catalogs**.
+  Open an [installed plugin](plugins.md#open-a-plugin) to sign in, change settings or review permissions.
+  Press Esc on the page to return to the same plugin in the list or search results.
 - **Modified** lists values that differ from their defaults.
   Press `r` when the footer shows **Reset row**. Change network access directly in **Network**.
 - **General → Launch at login** starts honeyamp in the background when you sign in.
@@ -91,7 +94,8 @@ Use `:network on` to reconnect. Plugins with existing permissions can resume req
 
 First launch starts offline. Leaving the switch off or choosing **Skip setup** writes `enabled = false`. That choice survives a restart. The file default applies if you remove the setting.
 LRCLIB and Artist Pictures each need your permission even when `enabled` is `true`.
-Use **Settings → Network** for all connections and **Settings → Plugins** for individual permissions.
+Use **Settings → Network** for all connections. Under **Settings → Plugins → Installed**, select a built-in
+plugin and press `p` to review, grant or revoke its access.
 
 To let one plugin reach a home server, add this table to `config.toml`.
 Replace all three values with the `id` from the plugin's `plugin.json`, its approved hostname and your server's private address.
@@ -110,7 +114,8 @@ the address you chose (private IPv4 or IPv6 in `fc00::/7`). The server needs a p
 HTTPS certificate for that name on port 443. Redirects and loopback addresses are blocked.
 
 Music plugins need separate permission to send search terms, page requests and track IDs to their approved hosts.
-Check the domains in **Settings → Plugins**. The built-in lookup services receive the following data:
+For an installed package, check the domains under **Permissions and details** on its [page](plugins.md#open-a-plugin).
+The built-in services send the following data.
 
 - **LRCLIB** (`lrclib.net`) gets the artist, title, album and length of the current and next local track,
   even with a synced `.lrc` file, unless you chose [local lyrics](playback.md#lyrics) for that track.

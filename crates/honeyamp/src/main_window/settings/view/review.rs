@@ -153,7 +153,7 @@ impl View<'_> {
         } else {
             format!("{} · {}", tr("plugins-source-signed"), review.source)
         };
-        let version = if let Some(previous) = old.filter(|_| review.update) {
+        let version = if let Some(previous) = old.filter(|_| review.updating()) {
             format!("{} → {}", previous.version, manifest.version)
         } else {
             review.version()
@@ -230,7 +230,7 @@ impl View<'_> {
                     .child(div().min_w_0().child(line))
             }))
         };
-        if !review.shows_access() || review.update {
+        if !review.shows_access() || review.updating() {
             let mut effects = Vec::new();
             if review.disabling() {
                 effects.push(tr("plugins-stop-info").to_owned());
@@ -245,8 +245,15 @@ impl View<'_> {
                     })
                     .to_owned(),
                 );
-                effects.push(tr("plugins-remove-data").to_owned());
-                if manifest.id == "example.rules" {
+                effects.push(
+                    tr(if manifest.runtime == honeyamp_plugins::Runtime::Native {
+                        "plugins-remove-native"
+                    } else {
+                        "plugins-remove-data"
+                    })
+                    .to_owned(),
+                );
+                if manifest.provides.contains_key("honeyamp.playlist-rules") {
                     effects.push(tr("plugins-remove-rules").to_owned());
                 }
             }
@@ -279,7 +286,7 @@ impl View<'_> {
         if !review.shows_access() {
             return body;
         }
-        let groups = access(manifest, old.filter(|_| review.update));
+        let groups = access(manifest, old.filter(|_| review.updating()));
         if !groups.new.is_empty() {
             body = body.child(group("modified", "plugins-new-access", list(groups.new), true));
         }

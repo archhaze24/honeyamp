@@ -66,7 +66,7 @@ If a music service asks you to wait when a track starts, honeyamp shows the wait
 Pause to hold the retry until you resume. Skipping the track or stopping playback cancels it.
 If the service asks you to wait again, playback pauses on that track. Press Space after the wait to resume.
 For other HTTP errors, select the track and press Enter to retry. If several tracks fail, open
-**Settings → Plugins**, check that the source is enabled and sign in if prompted.
+the [plugin page](plugins.md#open-a-plugin), check that the source is enabled and sign in if prompted.
 
 ## Gapless playback
 
@@ -338,10 +338,10 @@ Going to the library with `gp`, `/`, a library tab or **Open in window** also cl
 ### Lyrics from LRCLIB
 
 Automatic mode is the default. In this mode, honeyamp asks [LRCLIB](https://lrclib.net), a free and open database of synced
-lyrics, when the [network](configuration.md#network) is on and you have allowed LRCLIB in Settings → Plugins.
+lyrics, when the [network](configuration.md#network) is on and you have allowed LRCLIB in Settings → Plugins → Installed.
 For local files, it checks the current and next track even if you have a synced `.lrc` file. For streaming services, it looks up only the
-current track. Requests include the artist, title, album and duration. To prevent all requests, turn off LRCLIB
-in Settings → Plugins before starting playback. This still lets cached lyrics appear for local files.
+current track. Requests include the artist, title, album and duration. To prevent all requests, select LRCLIB
+under **Built in**, press `p` and choose **Revoke and disable** before playback. Cached lyrics can still appear for local files.
 For a stream or a file with its own lyrics, `:lyrics-source local` hides LRCLIB lyrics and
 stops automatic lookups for the playing track. It cannot recall a request already sent. Use `:lyrics-source auto`
 to resume automatic lookups. Honeyamp remembers this choice per track. There is no library-wide local-only setting.

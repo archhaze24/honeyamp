@@ -745,15 +745,15 @@
   },
   "interrupt-drop.gif": {
     "caption": "After keyboard input, a drop from GTK opens a confirmation prompt",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "c92bccdbedbdb426e187678fba0448d6e8d1e191bee96d9799657deca7471126",
-    "size": [980, 620]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "790806c6e2df186e8a6b9128d4c354d80582bda81c29770c0ee8663af24275fb",
+    "size": [1120, 720]
   },
   "interrupt-package.gif": {
     "caption": "Esc closes the local package review without installing the plugin",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "cd14059812cec2e9fbc25392a5aaa54d5c90a00b110a65dd9eb0e4d31e858104",
-    "size": [724, 620]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "33bd9259896e29550867a61d2db659ce7548f1ee6732ade1f715d6fd34bb8416",
+    "size": [892, 676]
   },
   "interrupt-replace.gif": {
     "caption": "Playing the next album replaces the queue",
@@ -1156,22 +1156,22 @@
     "size": [1120, 720]
   },
   "settings-author.gif": {
-    "caption": "The shortcut hint for a follows the selected plugin author",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "8dadfe4f1b91b07882946a71a46639af8d0b3b32e8ab2a176e1539ed6c6d7ef9",
-    "size": [678, 463]
+    "caption": "The author shortcut appears on Echo in the list and on its page",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "8254a832a8d0eb79cf361b487e88cc2d1791c1013b7ca3a51c04faa9f654f29f",
+    "size": [892, 676]
   },
   "settings-builtin.gif": {
     "caption": "An offline profile grants LRCLIB access and r revokes it",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "f3906f8125d305818b127e982b7941c2fdd1f223136412959f8ad6c6da6cf52a",
-    "size": [775, 442]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "67cbbc9e84ca331e91079d709427ae33fb7a23800f6f508734d1acff3babd1e9",
+    "size": [892, 676]
   },
   "settings-catalog-error.gif": {
     "caption": "An offline catalog request fails and the list returns",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "e40df54b1d3d8df7d6b9d7a378d3994594c6a8cb2712207db246ec69ad60fc77",
-    "size": [685, 566]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "ee901383755e31f5b7b566a8a2bf266f6eb76218b0d6cde3c0ddbfe67faafc16",
+    "size": [892, 676]
   },
   "settings-choice.gif": {
     "caption": "The button resizes when the filter order changes and resets",
@@ -1186,16 +1186,16 @@
     "size": [850, 238]
   },
   "settings-disable.gif": {
-    "caption": "The provider list changes as Echo switches on and off",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "35b1ec9196209734c354da112550cb8260da0a16903b73a2986a90bf9569b929",
-    "size": [806, 544]
+    "caption": "Disabling Echo also disables the listed Echo Companion plugin",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "09809124a3601341d3330c398bbd5ef453e8a9b4fddf75efdab8f3c0c77721e6",
+    "size": [892, 676]
   },
   "settings-enable.gif": {
-    "caption": "Confirming Echo activation reveals the provider picker",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "b5e28a4fa084b903bc5d0005eddcf23c53722f0f6981be03e6230451c559d4c9",
-    "size": [798, 480]
+    "caption": "Allow and enable activates Echo and Esc returns to the provider list",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "37b5dbc44dfcb8b995691bacc113ed94df1d2bcbd8f0595b2225abaf137f8950",
+    "size": [892, 676]
   },
   "settings-first-albums.gif": {
     "caption": "Running library-add fills the empty library with six sample albums",
@@ -1234,10 +1234,10 @@
     "size": [671, 342]
   },
   "settings-install.gif": {
-    "caption": "Echo installs without permissions and its technical details expand",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "ed049b42b7fc1082784fb5b65ae8649ce561ae704d2aceeaf2db2e4fc09977cc",
-    "size": [794, 519]
+    "caption": "Echo installs disabled and Technical details expands",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "247414c3819478118e90408a1ff0142c968e5bfb29fa1ff2eabeeeffc5574787",
+    "size": [892, 676]
   },
   "settings-intro-added.gif": {
     "caption": "Adding a third folder expands the list and moves focus to Continue",
@@ -1329,11 +1329,17 @@
     "sha256": "41e78c6ba8155d8651ae01162dfd8bcf5051b719c20611f4e2222c6d3d6be783",
     "size": [677, 468]
   },
+  "settings-login-network.gif": {
+    "caption": "The sign-in shortcut opens Network and Esc returns with access still off",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "4771a7f19ed2bd3f8724107f82caff2d1ef58e959abdc9610237871420995d67",
+    "size": [892, 676]
+  },
   "settings-modified.gif": {
     "caption": "Cancel closes the reset prompt and preserves all settings",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "d10c4a0b04ed752aeaaf6eb04199eea91e7948cdc3aec2e0959175540f812034",
-    "size": [856, 538]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "d5f89393a87755d7dec1cac4aa6d7aa845e42b3849ed175555709489a69afb70",
+    "size": [856, 558]
   },
   "settings-narrow.gif": {
     "caption": "The section selection changes in a narrow window",
@@ -1347,17 +1353,23 @@
     "sha256": "303e692b0311543e85ac6d6b4d60fb49d0407510b4ccc1c1831c24381a0b93f0",
     "size": [680, 510]
   },
+  "settings-open-service.gif": {
+    "caption": "Open service switches to the sample Shelf with playback stopped",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "fd1071f9a34a54b31e5d66c6e430a254b18cb5af6082429e61dfc390d92289fa",
+    "size": [1120, 720]
+  },
   "settings-open.gif": {
     "caption": "Settings opens, closes and opens again",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "1d663038a7d9f406cacdcca98a0ed6e6442e76a8bda8ba6f89dbc7bf53101858",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "be87b073da0e83dff8beff5da7e342d4aaa807d950e6ec6b7c3cb4ee6dcaf9f6",
     "size": [920, 700]
   },
   "settings-package.gif": {
     "caption": "The Echo package checkbox clears before the countdown ends",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "6c43b512e06f92562e8f8ab845961e382137745d4e5a0114db11f6608c942d73",
-    "size": [704, 507]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "5152df2da78a81a208df40cbedc7c8174c6b4e67ac8e5ef4c4cb7e0fda81e773",
+    "size": [892, 676]
   },
   "settings-panel.gif": {
     "caption": "Settings switches sections in both directions",
@@ -1366,10 +1378,10 @@
     "size": [894, 508]
   },
   "settings-permission.gif": {
-    "caption": "LRCLIB and Artist Pictures permissions open without granting access",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "7fe3e0a87ab3e6fb545929417dc633ac1ee8cd1053ee3fc71b716fa6bf355cf2",
-    "size": [767, 424]
+    "caption": "The player asks about LRCLIB and Artist Pictures without granting access",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "5c1e9c0bbe7cf192c7890fa80f3cd9b894afc0a5bf6dfde0ed9cc8d952b40f68",
+    "size": [892, 676]
   },
   "settings-plugin-action.gif": {
     "caption": "The command palette finds an Echo action and a notification shows its response",
@@ -1378,22 +1390,22 @@
     "size": [859, 560]
   },
   "settings-plugin-field.gif": {
-    "caption": "A custom Echo setting changes and resets",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "dbdfb6e45c32830473700d45dc1f6a6b2bc8914809bb636529d5fe9e03d059ce",
-    "size": [848, 548]
+    "caption": "The sample Echo setting changes and resets",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "39400a49aedd2497eb2ce2c17c8dc30f91dddc21de34a41df62c1efd69d6389e",
+    "size": [892, 676]
   },
   "settings-plugin-search.gif": {
     "caption": "Searching for Echo finds the sample package and its setting",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "da81222d67847bd202e2db6ee77c5d2d2bbc27afcf13f1b4dfc7148ab092bbfe",
-    "size": [846, 505]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "6f5cb2638be7dd49b8006eb060e492fc407b9443815f197450887b3063e79ebd",
+    "size": [892, 676]
   },
   "settings-provider.gif": {
     "caption": "Next and Previous switch to Echo and back to the default provider",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "4132498fc0cd3e0ef48ba418d1cb731e92d06f17116825ec81784f79490c463e",
-    "size": [680, 481]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "1d06666305002aaa1973301a2823055140a657cb45c77d408ca0ef1e98242688",
+    "size": [892, 676]
   },
   "settings-quick.gif": {
     "caption": "Sections switch before the previous transition finishes",
@@ -1409,27 +1421,27 @@
   },
   "settings-remove.gif": {
     "caption": "Canceling removal returns to the installed package",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "37792ffee5c63b7e36e3ef8ce11b9bb2a9c66aabb2d1891517cfb5c98f5842b9",
-    "size": [745, 563]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "2a7bb91ddddb85a4a36f73666836941be51f67c0d17f28f78c80210da92778b4",
+    "size": [892, 676]
   },
   "settings-repeat.gif": {
     "caption": "Reopen setup in General returns to the choice of folders or music services",
-    "revision": "4c31e4878d38ae1e406b555552c11d7eccdfb6bb",
-    "sha256": "d087821fba268b7aaae20af289b138984a8c0ce5482e6a24f8630739b83e1717",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "3ccc81878ab8ecbf9e2bd69e0977a32c9a3aadc41f7ea669dab593facd884245",
     "size": [892, 676]
   },
   "settings-reset-one.gif": {
     "caption": "Resetting one setting removes its row from the modified list",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "9c95d8a694839f13f465ad16fc2926e6e17edffb1c91bff47ea8095df6c93cef",
-    "size": [861, 568]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "4d3e427c8ba5194365c926a8e13fbb258881a2a3c78dd6445d137f3f8945b641",
+    "size": [856, 558]
   },
   "settings-rollback.gif": {
     "caption": "The rollback prompt shows the version, closes and reopens for confirmation",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "4805ffe8c677793ee0a43e087852ac1f9c8075ace9d30ba21f75cc5cda9fe034",
-    "size": [745, 563]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "7405156a1d63b46ccb6bc45a99818b7f44c9c6585449082e13ad6527e2b296be",
+    "size": [892, 676]
   },
   "settings-scroll.gif": {
     "caption": "The list scrolls with keyboard focus and Home returns to the top",
@@ -1443,6 +1455,36 @@
     "sha256": "615b90fd7528cb8962b3d81c1936aed9a0e0666ab7f313a281820eacc6a52263",
     "size": [861, 394]
   },
+  "settings-service-download.gif": {
+    "caption": "Download and review opens the signed Yandex Music package",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "311d3ead4fe22bb4475c7c7f3ec17df6d5bbc1cabd35fb2a550c471bfde7e83b",
+    "size": [892, 720]
+  },
+  "settings-service-install.gif": {
+    "caption": "Installing Yandex Music leaves Sign in selected on its page",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "c4c5c5f78d82bff543b50b4c3d345c5e457fccca338019621c33c118dda90856",
+    "size": [892, 720]
+  },
+  "settings-service-review.gif": {
+    "caption": "The Yandex Music permissions scroll while Allow and enable stays in view",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "ad9c1a7edc0b4b25c6b62fe706f47741c14e3727e52d44c730c0f54b1164f433",
+    "size": [892, 720]
+  },
+  "settings-service-select.gif": {
+    "caption": "The Installed list opens the Yandex Music page and the focus moves to Open service",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "c5bdd81bc39d28432a4c6a0119749a88c29f0bc97ee168d782ded7b31c4bda78",
+    "size": [892, 676]
+  },
+  "settings-service-update.gif": {
+    "caption": "Canceling a file update leaves the earlier version of Yandex Music installed",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "b025fd7774b3bf747568b9149295100fbc36202287414fb285a6c672d5c7cdd6",
+    "size": [892, 720]
+  },
   "settings-shortcut.gif": {
     "caption": "The shortcut fields expand and close without changes",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
@@ -1450,10 +1492,16 @@
     "size": [680, 484]
   },
   "settings-source.gif": {
-    "caption": "Focus moves between source fields and an empty key triggers an error",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "21637bc2282cc0aea35b0da7bf2560c761b12c5e7a3189695ba3f8f5f96cb0de",
-    "size": [646, 454]
+    "caption": "The catalog form rejects an empty key and Esc closes it",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "831a90f2e2c56d9ee2546aa63054764365fe36048aebf2221a0dd604f7e0bb32",
+    "size": [892, 676]
+  },
+  "settings-startup.gif": {
+    "caption": "Skipping setup opens Echo for review and Esc leaves it uninstalled",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "370cc3c0f6f77f0e3ef67467087b315bfc1f4eb5f8536218c2b8cc510adac7f0",
+    "size": [892, 676]
   },
   "settings-switch.gif": {
     "caption": "A change marker appears when warnings switch and clears on reset",
@@ -1463,15 +1511,15 @@
   },
   "settings-tabs.gif": {
     "caption": "The selection wraps around the plugin tabs",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "aafb7e9defb1cabeb504b376f016ac1c5d3d8458610a6462c9acdc2544bb8ef6",
-    "size": [674, 412]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "93affd026b07a4674c77e60523cb858ab8fa80a86155b6e9feb82098844eee91",
+    "size": [892, 676]
   },
   "settings-technical.gif": {
     "caption": "The outline follows the expanding details and moves to the author",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "9d66b61d516c330437cbb715b2923f68c58fa0456b6d698dedc037f0b6779cdb",
-    "size": [745, 563]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "531b6167d54ae46809ed312cd794d4d8192a05279a6eb1cd35fa33961aa93c51",
+    "size": [892, 676]
   },
   "settings-tip.gif": {
     "caption": "A tooltip reveals the full value of a truncated setting",
@@ -1487,9 +1535,15 @@
   },
   "settings-update.gif": {
     "caption": "Echo updates from a file after a countdown of five seconds",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "16f40496b5d39062435b8474af8e299e202227626be5c1fa19783fd50949b539",
-    "size": [790, 546]
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "493d449cafe63d1e89a8d829c1798e36c539e7c0376a0b4f66f879c86a7a884b",
+    "size": [892, 676]
+  },
+  "settings-web-sign-in.gif": {
+    "caption": "Web Music rejects an empty field, then a sample sign-in moves focus to Open service",
+    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
+    "sha256": "aa0900ed062d14ad45e40b1518bbd189486847e4c5bd6b6c194cd69949e45339",
+    "size": [892, 676]
   },
   "svc-album-play.gif": {
     "caption": "Playback starts in an expanded album panel in a narrow window",

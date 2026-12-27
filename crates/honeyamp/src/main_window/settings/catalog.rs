@@ -283,7 +283,7 @@ impl MainWindow {
             return;
         }
         view.connect_after_setup = false;
-        view.plugin_job_started(cx);
+        view.plugin_job_started(None, cx);
         let handle = view.handle.clone();
         let generation = view.picker_generation;
         let online = setup::plugin_network(cx);

@@ -12,7 +12,8 @@ mod playlist;
 pub(super) mod radio;
 mod rules;
 pub(crate) use background::{
-    PluginInput, background_chip, context_action, context_actions, device, plugin_focus, source_login, stop_plugins,
+    PluginInput, background_chip, context_action, context_actions, device, plugin_focus, source_login, start_account,
+    stop_plugins,
 };
 use playlist::MetadataCache;
 pub(crate) use playlist::{cached_playlist_tracks, collection_resolver, playlist_preview, playlist_resolver};

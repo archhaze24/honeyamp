@@ -78,13 +78,17 @@ impl MainWindow {
         self.create_settings(None, window, cx);
     }
 
-    pub(super) fn open_setup_catalog(&mut self, catalog: Catalog, window: &mut Window, cx: &mut Context<Self>) {
-        // An explicitly opened package gets its own review after setup.
-        if self.pending_package.is_none()
-            && self.settings.is_none()
-            && self.welcome.as_ref().is_some_and(|state| state.closing.is_some())
-        {
-            self.create_settings(Some(catalog), window, cx);
+    pub(super) fn open_setup_plugins(&mut self, catalog: Option<Catalog>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.is_some() || !self.welcome.as_ref().is_some_and(|state| state.closing.is_some()) {
+            return;
+        }
+        // Keep the backdrop over the library while setup hands off to
+        // Settings. An explicit package takes priority over catalog discovery.
+        if let Some(path) = self.pending_package.take() {
+            self.create_settings(None, window, cx);
+            self.review_file_in_settings(path, true, window, cx);
+        } else if catalog.is_some() {
+            self.create_settings(catalog, window, cx);
         }
     }
 
@@ -108,9 +112,18 @@ impl MainWindow {
         cx.notify();
     }
 
-    pub(super) fn settings_action(&mut self, action: Action, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn settings_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::Close => self.settings = None,
+            Action::OpenService(id) => {
+                self.prepare_navigation(window, cx);
+                self.leave_lyrics_fullscreen(window, cx);
+                self.end_takeover(window, cx);
+                if let Some(view) = &mut self.settings {
+                    view.close_for_service(cx);
+                }
+                crate::api::select_source(Some(id), cx);
+            }
             Action::ClearCache(kind) => {
                 if let Some(view) = &mut self.settings {
                     view.update_cache(Some(kind), cx);

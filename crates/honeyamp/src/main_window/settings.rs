@@ -2,6 +2,7 @@
 //! the window, which refreshes the list only after the change succeeds.
 
 mod catalog;
+mod page;
 mod plugins;
 mod rows;
 mod scroll;
@@ -30,6 +31,7 @@ pub(super) enum Action {
     OpenConfig,
     PickPlugin,
     ReloadPlugins,
+    OpenService(String),
     PluginSetting(plugins::SettingEdit),
     Route(String, Option<String>),
     Catalog(Box<catalog::Job>),
@@ -67,12 +69,15 @@ enum Event {
     Config,
     Section(usize),
     PluginTab(PluginTab),
+    Back,
+    InstallFile,
     Sections,
     LanguageSearch,
     Row(usize),
     Activate(usize),
     PickPath(usize),
     Author(usize),
+    Access(usize),
     Reset(usize),
     Choose(usize),
     Dialog(usize),
@@ -81,6 +86,8 @@ enum Event {
 
 struct PreviousPage {
     section: String,
+    query: String,
+    tab: PluginTab,
     visible: Vec<Item>,
     scroll: Pane,
     motion: PopupMotion,
@@ -125,15 +132,15 @@ impl SearchOrigin {
         Self { focus, cursor: rows.cursor(visible, index), index, scroll: saved }
     }
 
-    fn restore(self, rows: &Rows, visible: &[Item], section: &str) -> (Focus, usize, Pane) {
+    fn restore(self, rows: &Rows, visible: &[Item], pinned: bool) -> (Focus, usize, Pane) {
         let Some(index) = rows.position(visible, self.cursor) else {
             // Enter after Esc must not activate a different row if the original disappeared.
             let focus = if self.focus == Focus::Row { Focus::Sidebar } else { self.focus };
             return (focus, 0, Pane::default());
         };
         if self.focus == Focus::Row {
-            self.scroll.follow(index + usize::from(section != "plugins"));
-            if section == "plugins" && self.index != index {
+            self.scroll.follow_page(index, !pinned);
+            if pinned && self.index != index {
                 self.scroll.preserve_row(self.index, index);
             }
         }
@@ -223,7 +230,7 @@ struct FadingMenu {
 }
 
 struct PendingLogin {
-    action: String,
+    action: Option<String>,
     close_settings: bool,
 }
 
@@ -244,7 +251,6 @@ enum Prompt {
 struct Dialog {
     technical: bool,
     technical_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
-    previous: Option<Box<Dialog>>,
     prompt: Prompt,
     index: usize,
     scroll: Pane,
@@ -278,11 +284,7 @@ impl Dialog {
     fn reveal(&self) {
         match &self.prompt {
             Prompt::Folders(folders) => self.scroll.follow(self.index.min(folders.len()) + 1),
-            Prompt::Plugin(review)
-                if (review.account_update.is_some() || review.is_details()) && self.index + 1 == self.cancel() =>
-            {
-                self.scroll.follow(1)
-            }
+            Prompt::Plugin(review) if review.is_details() && self.index + 1 == self.cancel() => self.scroll.follow(1),
             Prompt::Plugin(_) | Prompt::Permission(_) if self.index == 0 => self.scroll.follow(0),
             Prompt::Plugin(_) => {}
             Prompt::Session(form) => self.scroll.follow(self.index.min(form.fields.len() - 1) + 1),
@@ -293,11 +295,8 @@ impl Dialog {
     }
 
     fn button_count(&self) -> usize {
-        let actions = match &self.prompt {
-            Prompt::Plugin(review) => review.actions().map_or(1, |a| a.len() + usize::from(review.web_button())),
-            _ => 1,
-        };
-        self.cancel() + 1 + actions
+        let close_only = matches!(&self.prompt, Prompt::Plugin(r) if r.is_details());
+        self.cancel() + 1 + usize::from(!close_only)
     }
 
     fn cancel(&self) -> usize {
@@ -317,11 +316,13 @@ pub(super) struct Settings {
     cache_usage: Option<honeyamp_core::media_cache::CacheUsage>,
     cache_busy: bool,
     client_check: u64,
-    web_sessions: std::collections::BTreeMap<String, Result<bool, String>>,
+    account_reads: std::collections::BTreeMap<String, plugins::AccountRead>,
+    account_jobs: std::collections::BTreeMap<String, u64>,
+    history: Vec<page::Origin>,
     pub(super) original: Config,
     pub(super) error: Option<String>,
     rows: Rows,
-    working: Option<std::time::Instant>,
+    working: Option<plugins::Job>,
     downloading: Option<catalog::Pending>,
     prepared: Option<catalog::Prepared>,
     from_setup: bool,
@@ -442,7 +443,9 @@ impl Settings {
             cache_usage: None,
             cache_busy: false,
             client_check: 0,
-            web_sessions: Default::default(),
+            account_reads: Default::default(),
+            account_jobs: Default::default(),
+            history: Vec::new(),
             original: config.clone(),
             section: section.into(),
             visible,
@@ -536,13 +539,15 @@ impl Settings {
         let installed = std::mem::take(&mut self.rows.installed);
         let sources = std::mem::take(&mut self.rows.sources);
         let selections = std::mem::take(&mut self.rows.selections);
-        let saved_clients = std::mem::take(&mut self.rows.saved_clients);
+        let accounts = std::mem::take(&mut self.rows.accounts);
+        let unavailable = std::mem::take(&mut self.rows.unavailable);
         let tab = self.rows.plugin_tab;
         self.rows = Rows::new(config, grants, extras);
         self.rows.plugin_tab = tab;
-        self.rows.saved_clients = saved_clients;
         self.rows.selections = selections;
         self.rows.set_plugins(installed);
+        self.rows.accounts = accounts;
+        self.rows.unavailable = unavailable;
         self.rows.sources = sources;
         if !config.network.enabled {
             self.prepared = None;
@@ -559,14 +564,25 @@ impl Settings {
 
     fn reselect_item(&mut self, cursor: Option<RowKey>) -> Option<usize> {
         self.previous = None;
-        if !self.rows.sections.contains(&self.section) {
+        if !self.history.is_empty()
+            && !self.rows.sections.contains(&self.section)
+            && !rows::PLUGINS.contains(&self.section.as_str())
+            && self.rows.page_entry(&self.section).is_none()
+        {
+            self.menu = None;
+            self.back(None);
+            return None;
+        }
+        if self.history.is_empty() && !self.rows.sections.contains(&self.section) {
             self.section = "plugins".into();
             self.menu = None;
             self.sidebar.follow(self.section_index());
         }
         self.visible = self.rows.visible(&self.section, &self.query);
+        let step = matches!(cursor, Some(RowKey::Fixed(Item::Step(_))));
         let position = self.rows.position(&self.visible, cursor);
-        self.index = position.unwrap_or_else(|| self.index.min(self.visible.len().saturating_sub(1)));
+        self.index =
+            position.unwrap_or_else(|| if step { 0 } else { self.index.min(self.visible.len().saturating_sub(1)) });
         if self.focus == Focus::Row {
             if self.visible.is_empty() {
                 self.focus = Focus::Sidebar;
@@ -640,7 +656,7 @@ impl Settings {
     }
 
     fn section_index(&self) -> usize {
-        self.rows.sections.iter().position(|name| *name == self.section).unwrap_or_default()
+        self.rows.sections.iter().position(|name| name == self.menu_section()).unwrap_or_default()
     }
 
     fn sidebar_index(&self) -> usize {
@@ -654,7 +670,11 @@ impl Settings {
     }
 
     fn reveal(&self) {
-        self.scroll.follow(self.scroll_index());
+        if self.visible.get(self.index) == Some(&Item::AddPlugin) {
+            self.scroll.manual();
+        } else {
+            self.scroll.follow_page(self.index, self.section != "plugins" || !self.query.trim().is_empty());
+        }
     }
 
     fn select(&mut self, index: usize) {
@@ -666,14 +686,8 @@ impl Settings {
     }
 
     fn prompt(&mut self, prompt: Prompt, index: usize) {
-        let mut dialog = Dialog {
-            technical: false,
-            technical_bounds: Rc::default(),
-            previous: None,
-            prompt,
-            index,
-            scroll: Pane::default(),
-        };
+        let mut dialog =
+            Dialog { technical: false, technical_bounds: Rc::default(), prompt, index, scroll: Pane::default() };
         if matches!(dialog.prompt, Prompt::Plugin(_) | Prompt::Permission(_)) {
             dialog.index = dialog.cancel();
         }
@@ -742,9 +756,17 @@ impl Settings {
             }
             Item::AddPlugin if self.working.is_none() => return Some(Action::PickPlugin),
             Item::Plugin(i) if self.working.is_none() => {
-                let review = Review::details(self.rows.installed.get(i)?);
+                let section = format!("plugin:{}", self.rows.installed.get(i)?.manifest.id);
                 self.select(index);
-                self.review_plugin(review);
+                self.show_page(section, cx);
+            }
+            Item::Bundled(i) => {
+                self.select(index);
+                self.show_page(rows::PLUGINS[i].into(), cx);
+            }
+            Item::Step(step) => {
+                self.select(index);
+                return self.step(step, window, cx);
             }
             Item::Setup => return Some(Action::Setup),
             Item::ClearCache(kind) => return Some(Action::ClearCache(kind)),
@@ -785,7 +807,11 @@ impl Settings {
     }
 
     fn plugin_edit_busy(&mut self, item: Item) -> bool {
-        if self.working.is_some() && matches!(item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_))
+        if self.working.is_some()
+            && matches!(
+                item,
+                Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_) | Item::Step(_) | Item::Plugin(_)
+            )
         {
             self.error = Some(tr("plugins-busy").into());
             return true;
@@ -852,18 +878,7 @@ impl Settings {
                 if review.remaining() > 0 || self.working.is_some() {
                     return None;
                 }
-                if review.actions().is_some() {
-                    let offset = usize::from(review.web_button());
-                    if offset == 1 && index == cancel + 1 {
-                        dialog.index = index;
-                        return self.session_action(window, cx);
-                    }
-                    let chosen = review.choose(index - cancel - 1 - offset)?;
-                    dialog.index = index;
-                    let previous = self.dialog.take().map(Box::new);
-                    self.review_plugin(chosen);
-                    self.dialog.as_mut()?.previous = previous;
-                    self.motion.jump();
+                if review.is_details() {
                     return None;
                 }
                 let review = review.clone();
@@ -982,10 +997,18 @@ impl Settings {
             window.focus(&self.handle, cx);
         }
         match event {
+            Event::Access(index) => {
+                if let Some(Item::Bundled(i)) = self.visible.get(index) {
+                    self.prompt(Prompt::Permission(*i), 0);
+                }
+            }
             Event::Author(index) => {
                 let manifest = match self.visible.get(index)? {
                     Item::Plugin(i) => &self.rows.installed.get(*i)?.manifest,
-                    Item::Permission(i) => honeyamp_core::net::bundled_provider(*i == 1),
+                    Item::Step(_) | Item::PluginSetting(..) | Item::PluginClient(_) if self.query.trim().is_empty() => {
+                        &self.rows.page_entry(&self.section)?.manifest
+                    }
+                    Item::Bundled(i) | Item::Permission(i) => honeyamp_core::net::bundled_provider(*i == 1),
                     _ => return None,
                 };
                 if let Some(url) = manifest.author_link.as_deref() {
@@ -1021,51 +1044,37 @@ impl Settings {
                     self.motion.jump();
                 }
                 if self.section != self.rows.sections[index] || !self.query.is_empty() {
-                    let clock = Clock::global(cx);
-                    let now = clock.now();
                     let direction = if index < self.section_index() { -1.0 } else { 1.0 };
-                    let phase = self.previous.as_ref().map_or(1., |old| old.progress(now));
-                    let mut restore = None;
-                    if clock.reduce_motion() || !self.query.is_empty() {
-                        self.previous = None;
-                    } else if let Some(old) = &mut self.previous
-                        && phase < 0.
-                    {
-                        if old.section == self.rows.sections[index] {
-                            restore = Some(std::mem::take(&mut old.scroll));
-                            old.start_offset = old.offset(phase);
-                            old.from = -phase;
-                            old.started = now;
-                            old.direction = direction;
-                        }
-                    } else {
-                        self.previous = Some(PreviousPage {
-                            section: std::mem::take(&mut self.section),
-                            visible: std::mem::take(&mut self.visible),
-                            scroll: std::mem::take(&mut self.scroll),
-                            motion: PopupMotion::default(),
-                            direction,
-                            started: now,
-                            from: -phase,
-                            start_offset: self.previous.as_ref().map_or(0., |old| old.offset(phase)),
-                        });
-                    }
-                    self.section = self.rows.sections[index].clone();
-                    self.query.clear();
-                    self.update_list();
-                    if let Some(scroll) = restore {
-                        self.scroll = scroll;
-                    }
+                    self.navigate(
+                        self.rows.sections[index].clone(),
+                        self.rows.plugin_tab,
+                        String::new(),
+                        direction,
+                        cx,
+                    );
                 }
+                self.history.clear();
                 self.focus = Focus::Sidebar;
                 self.before_search = None;
                 self.sidebar.follow(index);
             }
+            Event::Back => {
+                self.back(Some(cx));
+                self.check_account(cx);
+            }
+            Event::InstallFile => {
+                if self.working.is_none() {
+                    return Some(Action::PickPlugin);
+                }
+                self.error = Some(tr("plugins-busy").into());
+            }
             Event::PluginTab(tab) => {
-                self.previous = None;
+                if tab == self.rows.plugin_tab {
+                    return None;
+                }
                 self.before_search = None;
-                self.rows.plugin_tab = tab;
-                self.update_list();
+                let direction = if (tab as usize) < self.rows.plugin_tab as usize { -1. } else { 1. };
+                self.navigate("plugins".into(), tab, String::new(), direction, cx);
                 if self.visible.is_empty() || self.focus != Focus::Row {
                     self.focus = Focus::Sidebar;
                 }
@@ -1099,7 +1108,7 @@ impl Settings {
                     self.dismiss_menu();
                     return None;
                 }
-                if let Some(mut dialog) = self.dialog.take() {
+                if let Some(dialog) = self.dialog.take() {
                     if let Prompt::Session(form) = &dialog.prompt {
                         self.error = None;
                         window.focus(&self.handle, cx);
@@ -1115,10 +1124,7 @@ impl Settings {
                         self.closing = Some(Clock::global(cx).now());
                         return None;
                     }
-                    self.dialog = dialog.previous.take().map(|d| *d);
-                    if self.dialog.is_none() {
-                        self.fading_dialog = Some(dialog);
-                    }
+                    self.fading_dialog = Some(dialog);
                     self.motion.jump();
                     return None;
                 }
@@ -1127,8 +1133,12 @@ impl Settings {
                 } else if let Some(origin) = self.before_search.take() {
                     self.query.clear();
                     self.visible = self.rows.visible(&self.section, "");
-                    (self.focus, self.index, self.scroll) = origin.restore(&self.rows, &self.visible, &self.section);
+                    (self.focus, self.index, self.scroll) =
+                        origin.restore(&self.rows, &self.visible, self.section == "plugins");
                     self.motion.jump();
+                } else if !self.history.is_empty() {
+                    self.back(Some(cx));
+                    self.check_account(cx);
                 } else if self.focus == Focus::Row {
                     self.focus = Focus::Sidebar;
                     self.sidebar.follow(self.section_index());
@@ -1314,6 +1324,8 @@ impl Settings {
             }
         } else if left && self.before_search.is_some() {
             Event::Search
+        } else if left && !self.history.is_empty() {
+            Event::Back
         } else if left {
             self.picker_generation += 1;
             self.focus = Focus::Sidebar;
@@ -1326,11 +1338,14 @@ impl Settings {
             }
             Event::Row(next)
         } else if key == Key::Char('a')
-            && matches!(self.visible.get(self.index), Some(Item::Plugin(_) | Item::Permission(_)))
+            && (matches!(self.visible.get(self.index), Some(Item::Plugin(_) | Item::Bundled(_) | Item::Permission(_)))
+                || self.query.trim().is_empty() && self.rows.page_entry(&self.section).is_some())
         {
             Event::Author(self.index)
         } else if key == Key::Char('r') {
             Event::Reset(self.index)
+        } else if key == Key::Char('p') && matches!(self.visible.get(self.index), Some(Item::Bundled(_))) {
+            Event::Access(self.index)
         } else if key == Key::Char('p') && self.has_path_picker() {
             Event::PickPath(self.index)
         } else if right
@@ -1341,7 +1356,10 @@ impl Settings {
         } else {
             return handled;
         };
-        if matches!(event, Event::Activate(_) | Event::Author(_) | Event::PickPath(_) | Event::Reset(_))
+        if matches!(
+            event,
+            Event::Activate(_) | Event::Author(_) | Event::Access(_) | Event::PickPath(_) | Event::Reset(_)
+        ) && self.visible.get(self.index) != Some(&Item::AddPlugin)
             && self.scroll.reveal_hidden(self.scroll_index())
         {
             return handled;
@@ -1381,7 +1399,7 @@ impl MainWindow {
             digest,
             endpoint,
             secret: cx.new(|cx| TextInput::new_secret(window, cx)),
-            login: Some(PendingLogin { action, close_settings }),
+            login: Some(PendingLogin { action: Some(action), close_settings }),
         };
         view.prompt(prompt, 0);
         view.edit_input("", window, cx);
@@ -1480,6 +1498,8 @@ mod tests {
         for elapsed in [0., 0.035, 0.09, 0.165, 0.245] {
             let mut page = PreviousPage {
                 section: "general".into(),
+                query: String::new(),
+                tab: PluginTab::Installed,
                 visible: vec![],
                 scroll: Pane::default(),
                 motion: PopupMotion::default(),
@@ -1513,7 +1533,7 @@ mod tests {
         let origin = SearchOrigin::capture(&rows, &visible, 1, Focus::Row, &mut scroll);
         assert_eq!(scroll.handle.offset(), offset);
         scroll.handle.set_offset(Default::default());
-        let (focus, index, restored) = origin.restore(&rows, &visible, "general");
+        let (focus, index, restored) = origin.restore(&rows, &visible, false);
         assert!(focus == Focus::Row);
         assert_eq!(index, 1);
         assert_eq!(restored.handle.offset(), offset);

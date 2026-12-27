@@ -206,7 +206,7 @@ With the [network](configuration.md#network) on, the same build also looks up th
 The build looks for a Lyricsfile even if you have a local `.lrc` file, since a Lyricsfile can include word timings.
 It leaves your files alone and skips tracks with a synced Lyricsfile in the cache. If LRCLIB returns only LRC or
 plain text, the build skips that result. The player can still fetch it during playback.
-For lyrics, enable LRCLIB in Settings → Plugins. The build sends LRCLIB at most one request every two seconds,
+For lyrics, enable LRCLIB under **Built in** in Settings → Plugins → Installed. The build sends LRCLIB at most one request every two seconds,
 so lyrics for a large library can take hours. With [`artist-pictures off`](browsing.md#artist-pictures) the build
 leaves the pictures out of the estimate and the cache build.
 
