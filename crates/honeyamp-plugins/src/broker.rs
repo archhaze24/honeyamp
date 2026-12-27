@@ -801,6 +801,9 @@ impl Registry {
         if m.provides[source::RADIO].minor >= 1 {
             input["cache_reads"] = json!(true);
             input["stream_details"] = json!(true);
+            if m.provides[source::PLAYBACK].minor >= 2 {
+                input["buffered_audio"] = json!(true);
+            }
             input["item_actions"] = json!(true);
         }
         let params = interface_request(source::RADIO, "next", input)?;
@@ -859,6 +862,7 @@ impl Registry {
         if m.provides[source::PLAYBACK].minor >= 2 {
             input["cache_reads"] = json!(true);
             input["stream_details"] = json!(true);
+            input["buffered_audio"] = json!(true);
             input["release_metadata"] = json!(true);
             input["download_metadata"] = json!(true);
             if known_liked {
@@ -905,8 +909,15 @@ impl Registry {
             return Err("unavailable source or playback capability".into());
         }
         let epoch = Some(session);
-        let mut input =
-            request.localized_params(package.manifest().provides[request.interface()].minor, host.locale())?;
+        let m = package.manifest();
+        let mut input = request.localized_params(m.provides[request.interface()].minor, host.locale())?;
+        // Only offer the same single-GET modes as the eventual resolve call.
+        if input.get("queue_metadata").is_some()
+            && provides_v1(m, source::PLAYBACK)
+            && m.provides[source::PLAYBACK].minor >= 2
+        {
+            input["buffered_audio"] = json!(true);
+        }
         if input.get("action_labels").is_some()
             && package.manifest().has_account()
             && self.account_key_at(id, digest, epoch).is_ok_and(|key| host.account_active(&key))

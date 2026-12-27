@@ -317,7 +317,11 @@ fn sync_seek_bar(seek_bar: &Entity<Waveform>, seek: &mut PanelSeek, cx: &mut App
             .and_then(|now| now.track.as_ref())
             .filter(|track| !track.sequential)
             .and_then(|track| track.duration);
-        seek_bar.set_seekable(duration.is_some_and(|length| !length.is_zero()), cx);
+        let buffered = now.as_ref().and_then(|now| now.track.as_ref()).is_some_and(|track| track.buffered);
+        seek_bar.set_seek_mode(
+            honeyamp_ui::waveform::SeekMode::for_track(duration.is_some_and(|length| !length.is_zero()), buffered),
+            cx,
+        );
         seek_bar.set_peaks(peaks, cx);
         seek_bar.set_style(honeyamp_ui::waveform::SeekStyle::for_playback(external, shape), cx);
         seek_bar.set_progress(progress, cx);

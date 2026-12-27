@@ -55,8 +55,8 @@ const LYRICS_BACK_WITHIN: Duration = Duration::from_millis(250);
 /// The track that plays, as the window shows it.
 #[derive(Clone)]
 pub struct NowPlaying {
-    /// False for sources that can only be read from the beginning.
-    pub seekable: bool,
+    /// Whether to wait for a seek to succeed before moving the playhead.
+    pub seek_mode: honeyamp_ui::waveform::SeekMode,
     /// The album in the grid.
     pub album: AlbumKey,
     /// The track, an index into the tracks of the album's
@@ -524,7 +524,7 @@ impl MainWindow {
             self.refresh_playlist_playing(cx);
         }
         let screen_track = now.as_ref().map(|now| ScreenTrack {
-            seekable: now.seekable,
+            seek_mode: now.seek_mode,
             title: now.title.clone(),
             artist: now.artist.clone(),
             album: now.album_line.clone(),
@@ -544,7 +544,7 @@ impl MainWindow {
             screen.set_web_links(web_links, cx);
         });
         let track = now.as_ref().map(|now| PlayerTrack {
-            seekable: now.seekable,
+            seek_mode: now.seek_mode,
             title: now.title.clone(),
             artist: now.artist.clone(),
             album: now.album_title.clone(),

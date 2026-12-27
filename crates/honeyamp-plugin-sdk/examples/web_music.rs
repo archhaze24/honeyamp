@@ -17,7 +17,7 @@ fn handle(request: Request) -> Result<Value, String> {
     if request.method != "interface.call" || !params.is_object() || !params["cursor"].is_null() {
         return Err("Expected a single page request.".into());
     }
-    let lookup = match (input["interface"].as_str(), input["method"].as_str()) {
+    let body = match (input["interface"].as_str(), input["method"].as_str()) {
         (Some(SOURCE), Some("describe")) => {
             return Ok(json!({
                 "name":"Web Music","icon":"cloud","search":true,
@@ -39,6 +39,7 @@ fn handle(request: Request) -> Result<Value, String> {
         }
         _ => return Err("Unsupported interface call or parameters.".into()),
     };
+    let lookup = json!({"body":body,"buffered_audio":params["buffered_audio"] == true});
     Ok(call("secrets.status", json!({}), json!({"step":"status","lookup":lookup})))
 }
 
@@ -97,12 +98,11 @@ fn resume(input: &Value) -> Result<Value, String> {
             Ok(call("secrets.remove", json!({"key":"access"}), json!({"step":"removed"})))
         }
         Some("removed") => Err("Access expired. Try again.".into()),
-        Some("tracks") => reply(lookup, &response(result)?),
+        Some("tracks") => reply(&lookup["body"], &response(result)?, lookup["buffered_audio"] == true),
         Some("probe") => {
             let mut stream = state["stream"].clone();
             stream["url"] = json!(result["url"].as_str().ok_or(INVALID)?);
-            stream["sequential"] = json!(!result["seekable"].as_bool().ok_or(INVALID)?);
-            Ok(json!({"stream":stream}))
+            stream_reply(stream, result, state["buffered_audio"] == true)
         }
         _ => Err("Unknown continuation.".into()),
     }
@@ -117,7 +117,7 @@ fn response(result: &Value) -> Result<Value, String> {
 
 fn tracks(lookup: &Value) -> Value {
     let params = json!({
-        "host":"api.example.org","path":"/tracks","method":"POST","body":lookup,
+        "host":"api.example.org","path":"/tracks","method":"POST","body":lookup["body"],
         "headers":{"Authorization":{"secret":"access","prefix":"Bearer "}}
     });
     call("http.request", params, json!({"step":"tracks","lookup":lookup}))
@@ -130,7 +130,18 @@ fn metadata(row: &Value) -> Value {
     })
 }
 
-fn reply(lookup: &Value, body: &Value) -> Result<Value, String> {
+fn stream_reply(mut stream: Value, source: &Value, buffered_audio: bool) -> Result<Value, String> {
+    let seekable = source["seekable"].as_bool().ok_or(INVALID)?;
+    // This service also offers every track as a complete MP3 in one GET.
+    if !seekable && buffered_audio {
+        stream["buffered"] = json!(true);
+    } else {
+        stream["sequential"] = json!(!seekable);
+    }
+    Ok(json!({"stream":stream}))
+}
+
+fn reply(lookup: &Value, body: &Value, buffered_audio: bool) -> Result<Value, String> {
     let rows = body["tracks"].as_array().ok_or(INVALID)?;
     if rows.len() > 100 || rows.iter().any(|row| !valid_id(&row["id"])) {
         return Err(INVALID.into());
@@ -141,9 +152,7 @@ fn reply(lookup: &Value, body: &Value) -> Result<Value, String> {
         // that only learns it from the audio server can use playback 1.0.0.
         let items = ids.iter().map(|id| {
             let Some(row) = find(id) else { return Ok(Value::Null) };
-            let mut stream = metadata(row);
-            stream["sequential"] = json!(!row["seekable"].as_bool().ok_or(INVALID)?);
-            Ok::<_, String>(json!({"stream":stream}))
+            stream_reply(metadata(row), row, buffered_audio)
         });
         return items.collect::<Result<Vec<_>, _>>().map(Value::Array);
     }
@@ -152,7 +161,8 @@ fn reply(lookup: &Value, body: &Value) -> Result<Value, String> {
         // The example service uses public numeric file IDs on a single audio host.
         let file = row["file"].as_u64().ok_or(INVALID)?;
         let url = format!("https://audio.example.org/{file}.mp3");
-        return Ok(call("http.probe_audio", json!({"url":url}), json!({"step":"probe","stream":metadata(row)})));
+        let state = json!({"step":"probe","stream":metadata(row),"buffered_audio":buffered_audio});
+        return Ok(call("http.probe_audio", json!({"url":url}), state));
     }
     let items: Vec<_> = rows
         .iter()
@@ -188,8 +198,9 @@ mod tests {
         next(call, json!({"signed_in":true,"keys":["session","access"]})).unwrap()
     }
 
-    fn catalog() -> Value {
-        let track = json!({"id":"7","file":42,"title":"Test","artist":"Example","album":"Demo","duration_ms":60000,"seekable":true});
+    fn catalog(seekable: Value) -> Value {
+        let track = json!({"id":"7","file":42,"title":"Test","artist":"Example","album":"Demo",
+            "duration_ms":60000,"seekable":seekable});
         json!({"status":200,"text":json!({"tracks":[track]}).to_string()})
     }
 
@@ -236,28 +247,25 @@ mod tests {
         let api = &request["$call"]["params"];
         assert_eq!(api["body"]["query"], "A & B");
         assert_eq!(api["headers"]["Authorization"], json!({"secret":"access","prefix":"Bearer "}));
-        assert_eq!(next(&request, catalog()).unwrap()["items"][0]["id"], "7");
+        assert_eq!(next(&request, catalog(json!(true))).unwrap()["items"][0]["id"], "7");
     }
 
     #[test]
     fn metadata_preserves_order_and_only_resolve_probes_audio() {
         let request = signed_in(&start(PLAYBACK, "metadata", json!({"ids":["8","7","7"]})));
-        let items = next(&request, catalog()).unwrap();
+        let items = next(&request, catalog(json!(true))).unwrap();
         assert!(items[0].is_null());
         assert_eq!(items[1], items[2]);
         assert_eq!(items[1]["stream"]["title"], "Test");
         assert_eq!(items[1]["stream"]["sequential"], false);
-        let mut batch = serde_json::from_str::<Value>(catalog()["text"].as_str().unwrap()).unwrap();
-        batch["tracks"][0]["seekable"] = json!(false);
-        let response = |body: &Value| json!({"status":200,"text":body.to_string()});
-        let linear = next(&request, response(&batch)).unwrap();
+        let linear = next(&request, catalog(json!(false))).unwrap();
         assert_eq!(linear[1]["stream"]["sequential"], true);
-        batch["tracks"][0]["seekable"] = Value::Null;
-        assert_eq!(next(&request, response(&batch)).unwrap_err(), INVALID);
+        assert!(linear[1]["stream"].get("buffered").is_none());
+        assert_eq!(next(&request, catalog(Value::Null)).unwrap_err(), INVALID);
         assert!(items[1]["stream"].get("url").is_none());
         let request = signed_in(&start(PLAYBACK, "resolve", json!({"id":"7","stream_details":true})));
         assert!(next(&request, json!({"status":503})).is_err());
-        let probe = next(&request, catalog()).unwrap();
+        let probe = next(&request, catalog(json!(true))).unwrap();
         assert_eq!(probe["$call"]["method"], "http.probe_audio");
         let url = "https://audio.example.org/42.mp3";
         assert_eq!(probe["$call"]["params"]["url"], url);
@@ -266,6 +274,34 @@ mod tests {
             let result = next(&probe, json!({"url":url,"seekable":seekable})).unwrap();
             assert_eq!(result["stream"]["url"], url);
             assert_eq!(result["stream"]["sequential"], !seekable);
+            assert!(result["stream"].get("buffered").is_none());
+        }
+    }
+
+    #[test]
+    fn metadata_and_resolve_agree_on_buffering() {
+        for (flag, seekable, field, enabled) in [
+            (json!(true), false, "buffered", true),
+            (json!(true), true, "sequential", false),
+            (json!(false), false, "sequential", true),
+            (json!("true"), false, "sequential", true),
+        ] {
+            let batch = signed_in(&start(PLAYBACK, "metadata", json!({"ids":["7"],"buffered_audio":flag})));
+            assert_eq!(batch["$call"]["params"]["body"], json!({"ids":["7"]}));
+            let items = next(&batch, catalog(json!(seekable))).unwrap();
+            let mut expected = json!({"title":"Test","artist":"Example","album":"Demo","duration_ms":60000,
+                "extension":"mp3"});
+            expected[field] = json!(enabled);
+            assert_eq!(items[0]["stream"], expected);
+
+            let request = signed_in(&start(PLAYBACK, "resolve", json!({"id":"7","buffered_audio":flag})));
+            assert_eq!(request["$call"]["params"]["body"], json!({"id":"7"}));
+            let probe = next(&request, catalog(Value::Null)).unwrap();
+            let url = "https://audio.example.org/42.mp3";
+            assert_eq!(next(&probe, json!({"url":url})).unwrap_err(), INVALID);
+            let result = next(&probe, json!({"url":url,"seekable":seekable})).unwrap();
+            expected["url"] = json!(url);
+            assert_eq!(result["stream"], expected);
         }
     }
 }

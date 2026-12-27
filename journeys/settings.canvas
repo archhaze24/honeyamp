@@ -628,7 +628,7 @@
       "width": 452,
       "height": 358,
       "color": "2",
-      "text": "### Clear cached audio\n\n`Enter`\n\nThe user clicks the button to clear cached music.\n\n**Response** Clearing starts without confirmation. The count updates on completion. Errors appear on failure.\n\n[[settings#S52|S52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L524)"
+      "text": "### Clear cached audio\n\n`Enter`\n\nThe user clicks the button to clear cached music.\n\n**Response** Clearing starts without confirmation. The count updates on completion. Errors appear on failure.\n\n[[settings#S52|S52]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L524) · [[routes#Route 18|↗18]]"
     },
     {
       "id": "S53",

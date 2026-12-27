@@ -1,9 +1,12 @@
 //! Remote queue entries persist provider IDs and metadata. Resolve fresh URLs
 //! on decoder workers, outside the UI, player loop and audio callback.
 mod peaks;
-use super::{Gate, plugin_http, stream::StreamReader};
+use super::{
+    Gate, plugin_http,
+    stream::{StreamReader, buffered::Buffer},
+};
 use crate::queue::Track;
-use honeyamp_audio::{MediaSource, StreamSource};
+use honeyamp_audio::{MediaSource, StreamBuffer, StreamSource};
 use honeyamp_library::{AlbumKey, TrackKey};
 use honeyamp_plugins::{
     Host, Registry,
@@ -132,6 +135,9 @@ pub struct Remote {
     /// One response, without random access or mid-track resume.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sequential: bool,
+    /// Seek within one response. Older sessions omit this opt-in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub buffered: bool,
     pub(crate) extension: String,
 }
 
@@ -171,6 +177,7 @@ impl Remote {
             station_id: None,
             event_context: None,
             sequential: stream.sequential,
+            buffered: stream.buffered,
             extension: stream.extension,
         }
     }
@@ -383,14 +390,20 @@ fn lookup_reply(
     Ok(reply)
 }
 
+enum Analysis {
+    Ranges(Box<StreamReader>),
+    // The engine owns the response. A pending waveform must not keep an old
+    // connection open when the listener leaves the track.
+    Buffered(std::sync::Weak<Buffer>),
+}
+
 #[derive(Default)]
 struct Live {
     metadata: Option<StreamMetadata>,
     peaks: peaks::Peaks,
-    pending: Option<StreamReader>,
+    pending: Option<Analysis>,
     cancel: Arc<AtomicBool>,
     complete: bool,
-    result: Option<crate::player::Waveform>,
 }
 
 impl Live {
@@ -399,7 +412,6 @@ impl Live {
         self.cancel = Arc::default();
         self.pending = None;
         self.complete = false;
-        self.result = None;
         self.peaks = Default::default();
     }
 }
@@ -458,11 +470,13 @@ impl Source {
         cancelled: Arc<AtomicBool>,
         wave: Option<crate::queue::EntryId>,
     ) -> Option<crate::player::Waveform> {
-        if self.gate.as_ref()?.server.as_ref().is_some_and(|pin| pin.plugin() == self.item.provider) {
+        if self.item.buffered
+            || self.gate.as_ref()?.server.as_ref().is_some_and(|pin| pin.plugin() == self.item.provider)
+        {
             return None;
         }
         self.open_cancellable(cancelled).ok()?;
-        let reader = self.live.lock().ok()?.pending.take()?;
+        let Analysis::Ranges(reader) = self.live.lock().ok()?.pending.take()? else { return None };
         if let Some(entry) = wave {
             return reader.analyse(&self.item.extension, entry, true);
         }
@@ -473,7 +487,7 @@ impl Source {
     fn prepare(&self, reader: StreamReader) -> Box<dyn MediaSource> {
         if let Ok(mut live) = self.live.lock() {
             live.reset_analysis();
-            live.pending = reader.analysis_reader(live.cancel.clone());
+            live.pending = reader.analysis_reader(live.cancel.clone()).map(|r| Analysis::Ranges(Box::new(r)));
         }
         Box::new(reader)
     }
@@ -482,24 +496,39 @@ impl Source {
         self.live.lock().ok()?.metadata.clone()
     }
 
-    pub(crate) fn waveform(&self, entry: crate::queue::EntryId, enabled: bool) -> Option<crate::player::Waveform> {
+    pub(crate) fn waveform(
+        &self,
+        entry: crate::queue::EntryId,
+        enabled: bool,
+        input: &std::sync::mpsc::Sender<crate::player::Input>,
+    ) -> Option<crate::player::Waveform> {
         let mut live = self.live.try_lock().ok()?;
         if live.complete {
-            return live.result.take();
+            return None;
         }
         if enabled && let Some(reader) = live.pending.take() {
             // Start only once the player is listening, never for a queued successor.
             let state = Arc::downgrade(&self.live);
+            let input = input.clone();
             let cancel = live.cancel.clone();
             let extension = self.item.extension.clone();
             let _ = std::thread::Builder::new().name("ha-stream-wave".into()).spawn(move || {
-                if let Some(wave) = reader.analyse(&extension, entry, false)
+                let result = match reader {
+                    Analysis::Ranges(reader) => reader.analyse(&extension, entry, false),
+                    Analysis::Buffered(weak) => {
+                        weak.upgrade().and_then(|b| b.analyse(&extension, entry, cancel.clone()))
+                    }
+                };
+                if let Some(wave) = result
                     && let Some(state) = state.upgrade()
                     && let Ok(mut live) = state.lock()
                     && !cancel.load(Ordering::Acquire)
                 {
                     live.complete = true;
-                    live.result = Some(wave);
+                    drop(live);
+                    // A paused player has no position ticks. Wake it once when
+                    // the waveform is ready instead of polling in the background.
+                    let _ = input.send(crate::player::Input::StreamWave(cancel, Arc::new(wave)));
                 }
             });
         }
@@ -545,7 +574,29 @@ impl StreamSource for Source {
     fn open(&self) -> io::Result<Box<dyn MediaSource>> {
         self.open_cancellable(Arc::default())
     }
+    fn open_buffer(&self, cancelled: Arc<AtomicBool>) -> io::Result<Option<Arc<dyn StreamBuffer>>> {
+        if !self.item.buffered {
+            return Ok(None);
+        }
+        let _opening = super::stream::Foreground::enter();
+        let (url, allowed, targets) = self.resolve(&cancelled)?;
+        let open = Buffer::open;
+        #[cfg(test)]
+        let open = if url == tests::TONE { Buffer::tone } else { open };
+        let buffer = open(&url, allowed, cancelled, &targets)?;
+        if let Ok(mut live) = self.live.lock() {
+            live.reset_analysis();
+            if buffer.can_analyse() {
+                live.pending = Some(Analysis::Buffered(Arc::downgrade(&buffer)));
+            }
+        }
+        Ok(Some(buffer))
+    }
+
     fn open_cancellable(&self, cancelled: Arc<AtomicBool>) -> io::Result<Box<dyn MediaSource>> {
+        if let Some(buffer) = self.open_buffer(cancelled.clone())? {
+            return buffer.reader();
+        }
         let _opening = super::stream::Foreground::enter();
         let (url, allowed, mut targets) = self.resolve(&cancelled)?;
         #[cfg(test)]
@@ -613,8 +664,17 @@ impl Source {
             media_cache,
             server,
         };
-        let (stream, allowed, targets) = request.resolve(&path, online, cancelled, end)?;
-        if stream.extension != self.item.extension || stream.sequential != self.item.sequential {
+        let (mut stream, allowed, targets) = request.resolve(&path, online, cancelled, end)?;
+        // An older host could only queue the single GET as sequential. Keep
+        // that promise on restore even when the plugin now offers buffering.
+        if self.item.sequential && stream.buffered {
+            stream.sequential = true;
+            stream.buffered = false;
+        }
+        if stream.extension != self.item.extension
+            || stream.sequential != self.item.sequential
+            || stream.buffered != self.item.buffered
+        {
             return Err(io::Error::other("stream format changed"));
         }
         if let Ok(mut live) = self.live.lock() {
@@ -661,7 +721,7 @@ impl Mp3Transfer {
         };
         let (stream, allowed, targets) =
             request.resolve(&path, online, &cancelled, Instant::now() + Duration::from_secs(10))?;
-        if stream.extension != "mp3" || stream.sequential || !allowed() {
+        if stream.extension != "mp3" || stream.sequential || stream.buffered || !allowed() {
             return Err(denied());
         }
         let mut track = Remote::new(provider, digest, id, &stream).in_session(session);
@@ -864,9 +924,13 @@ mod tests {
     }
 
     fn install(path: &std::path::Path, with_account: bool) -> (Registry, [u8; 32]) {
+        install_stream(path, with_account, false)
+    }
+
+    fn install_stream(path: &std::path::Path, with_account: bool, buffered: bool) -> (Registry, [u8; 32]) {
         let mut registry = Registry::open(path).unwrap();
         let reply = json!({"result":{"stream":{
-            "url":TONE,"bitrate_kbps":192,"artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
+            "url":TONE,"buffered":buffered,"bitrate_kbps":192,"artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000
         }}})
         .to_string();
         let module = wat::parse_str(format!(
@@ -880,7 +944,7 @@ mod tests {
         .unwrap();
         let mut description = json!({
             "api":1,"id":"music","name":"Music","version":"1.0.0","runtime":"wasm",
-            "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":"1.0.0"},
+            "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":if buffered {"1.2.0"} else {"1.0.0"}},
             "permissions":[{"network":"audio.example.org"}]
         });
         if with_account {
@@ -1072,6 +1136,15 @@ mod tests {
 
     #[test]
     fn installed_source_plays_seeks_and_restores_without_music_folders() {
+        play_and_restore(false);
+    }
+
+    #[test]
+    fn buffered_source_plays_analyses_seeks_and_restores_from_cache() {
+        play_and_restore(true);
+    }
+
+    fn play_and_restore(buffered: bool) {
         use crate::command::{Change, Command};
         use crate::config::Config;
         use crate::player::{OutputChoice, Playback as State, Player, PlayerEvent, PlayerOptions, Request, Update};
@@ -1178,7 +1251,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("plugins.sqlite");
         let store = tmp.path().join("user.sqlite");
-        let (mut registry, digest) = install(&path, true);
+        let (mut registry, digest) = install_stream(&path, true, buffered);
         registry.select(source::SOURCE, Some("music")).unwrap();
         let request = source::Request::Resolve { id: "track".into() };
         let mut host = Resolver {
@@ -1323,8 +1396,17 @@ mod tests {
         });
         player.send(Request::ResumeLibrary(Some("music".into())));
         output.advance(&player);
-        let resumed = resumed + STEP;
-        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == resumed));
+        // The new session cannot read the previous session's complete GET.
+        // Its first play starts at zero while that position is still loading.
+        let after_login = |time| if buffered { STEP } else { time + STEP };
+        let resumed = after_login(resumed);
+        let mut explained = false;
+        wait(&updates, |u| {
+            explained |= matches!(u, Update::Event(PlayerEvent::Notice(message))
+                if message == honeyamp_i18n::tr("plugins-stream-resume-unavailable"));
+            matches!(u, Update::Position { position, .. } if *position == resumed)
+        });
+        assert_eq!(explained, buffered);
         // This time publish the changed grants without consuming another
         // buffer. Both orders must leave the same queue paused.
         registry.replace_session("music", digest, &key, || ()).unwrap();
@@ -1336,7 +1418,7 @@ mod tests {
         });
         player.send(Request::ResumeLibrary(Some("music".into())));
         output.advance(&player);
-        let resumed = resumed + STEP;
+        let resumed = after_login(resumed);
         wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == resumed));
         registry.revoke("music").unwrap();
         player.send(Request::StreamGrants(Vec::new()));
@@ -1353,7 +1435,7 @@ mod tests {
             matches!(update, Update::Event(PlayerEvent::Error(message))
                 if message == honeyamp_i18n::tr("plugins-stream-unavailable"))
         });
-        // Restoring access leaves the queue paused. Play keeps the saved position.
+        // Restoring access leaves the queue paused until the user presses Play.
         registry.approve("music", digest).unwrap();
         let restored = registry.session_epoch("music", digest).unwrap();
         player.send(Request::StreamGrants(vec![("music".into(), crate::player::StreamGrant::new(digest, restored))]));
@@ -1368,7 +1450,7 @@ mod tests {
         }
         player.command(Command::Play).unwrap();
         output.advance(&player);
-        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == resumed + STEP));
+        wait(&updates, |u| matches!(u, Update::Position { position, .. } if *position == after_login(resumed)));
 
         // Starting the same track from its service page plays it from the beginning.
         player.send(Request::Stream(Arc::new((*item).clone().in_session(restored)), None));
@@ -1396,6 +1478,28 @@ mod tests {
     }
 
     #[test]
+    fn upgrading_the_player_keeps_sequential_queues_playable_without_enabling_read_ahead() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("plugins.sqlite");
+        let (registry, digest) = install_stream(&path, true, true);
+        let gate = Gate::unspaced(Arc::new(Fixtures::default()), NetworkSwitch::new(true)).with_registry(Some(path));
+        let metadata = serde_json::from_value(json!({
+            "artist":"Sky","album":"Blue","title":"Day","extension":"wav","duration_ms":10000,"sequential":true
+        }))
+        .unwrap();
+        let session = registry.session_epoch("music", digest).unwrap();
+        let mut item = Remote::from_metadata("music".into(), digest, "track".into(), metadata).in_session(session);
+        let source = Arc::new(item.clone()).source(Some(gate.clone()));
+        assert!(source.open_buffer(Arc::default()).unwrap().is_none());
+        source.resolve(&AtomicBool::new(false)).unwrap();
+        let mode = source.metadata().unwrap();
+        assert!(mode.sequential && !mode.buffered);
+        // A previous range entry may not silently opt into a single GET.
+        item.sequential = false;
+        assert!(Arc::new(item).source(Some(gate)).resolve(&AtomicBool::new(false)).is_err());
+    }
+
+    #[test]
     fn queued_item_resolves_a_new_url_and_loses_access_on_revocation() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("plugins.sqlite");
@@ -1408,6 +1512,7 @@ mod tests {
             "track".into(),
             &Stream {
                 sequential: false,
+                buffered: false,
                 url: "https://audio.example.org/old.wav".into(),
                 artist: "Sky".into(),
                 title: "Day".into(),

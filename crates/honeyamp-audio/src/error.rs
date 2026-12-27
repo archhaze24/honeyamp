@@ -12,6 +12,12 @@ use thiserror::Error;
 /// A file could not be opened, decoded or repositioned.
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
 pub enum DecodeError {
+    /// A seek went past the end of the downloaded part. The decoder has not moved.
+    #[error("this part of the track has not loaded yet")]
+    NotBuffered,
+    /// The response exceeds the memory limit for seeking. Playback can continue.
+    #[error("the track is too large to keep in the seek buffer")]
+    BufferLimit,
     /// The service refused a stream request until the specified delay has passed.
     #[error("{message}")]
     RateLimited {

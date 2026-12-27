@@ -385,7 +385,7 @@ Marking tracks, moving a selection, saving a list and undoing edits.
 
 **Check** After Esc, typing ga quickly opens Albums and keeps the queue intact.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L275) · [new-playlist](commands.md#new-playlist)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/playlists/editor.rs#L276) · [new-playlist](commands.md#new-playlist)
 
 - GIF · [A new empty playlist appears](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/focus-playlist-new.gif)
 

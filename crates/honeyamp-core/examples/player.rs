@@ -281,7 +281,7 @@ impl App {
             PlayerEvent::SearchReady { generation } => {
                 println!("search index {generation} ready ({} ms after start)", self.started.elapsed().as_millis());
             }
-            PlayerEvent::Notice(text) => println!("note: {text}"),
+            PlayerEvent::Notice(text) | PlayerEvent::SeekLimited(text) => println!("note: {text}"),
             PlayerEvent::Error(text) => println!("error: {text}"),
             PlayerEvent::Stream(_) => {}
         }

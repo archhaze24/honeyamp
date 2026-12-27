@@ -308,7 +308,7 @@
 
 ### [playback / the seek bar and the spectrum](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum)
 
-[R07 · Seek with the pointer](playback.md#r07) · [R08 · Seek by steps](playback.md#r08) · [R09 · Change the timeline](playback.md#r09) · [R10 · Toggle the spectrum](playback.md#r10)
+[R07 · Seek with the pointer](playback.md#r07) · [R08 · Seek by steps](playback.md#r08) · [R09 · Change the timeline](playback.md#r09) · [R10 · Toggle the spectrum](playback.md#r10) · [R28 · Seek while a song loads](playback.md#r28)
 
 ### [playback / track details in the player bar](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#track-details-in-the-player-bar)
 

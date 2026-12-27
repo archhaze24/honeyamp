@@ -818,7 +818,7 @@
       "trigger": "The user sets a limit between 0 and 65535 GiB.",
       "state": "Network section.",
       "response": "The player frees space in the background. Zero clears the audio cache and stops writes.",
-      "check": "Pressing `r` restores 5 GiB.",
+      "check": "Zero stops future writes. You can still rewind within the current track's memory buffer. Press r to restore 5 GiB.",
       "keys": "Enter → Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network"
     },
@@ -829,7 +829,7 @@
       "trigger": "Turn on Analyse full streamed tracks.",
       "state": "Settings → Network. The audio cache has room for a streamed track.",
       "response": "The player can download the whole current track for the waveform and spectrum, even on pause.",
-      "check": "Turn on Data Saver and restart with a paused queue. Stay paused. Skip to a new track and look for the waveform in the player bar. Turn analysis off and skip to another track you haven't played. No waveform appears.",
+      "check": "With Data Saver on, restore a paused queue. It stays paused. Play a new track and pause it. Watch the waveform fill. Turn analysis off and play a new track. Only peaks from playback should appear.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33"
@@ -876,7 +876,7 @@
       "trigger": "The user clicks the button to clear cached music.",
       "state": "Network section.",
       "response": "Clearing starts without confirmation. The count updates on completion. Errors appear on failure.",
-      "check": "Scroll past the selected button. The first Enter reveals it. The next clears audio only. There is no undo.",
+      "check": "Scroll past the button. The first Enter reveals it. The next clears audio only. A complete track already in memory can still play. Replaying it needs a fresh request.",
       "keys": "Enter",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L524"

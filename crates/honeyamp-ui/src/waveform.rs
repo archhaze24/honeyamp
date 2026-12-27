@@ -240,6 +240,34 @@ impl SeekStyle {
     }
 }
 
+/// How a seek bar handles pointer input for the current track.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SeekMode {
+    /// There is no timeline, or the source only plays forward.
+    Disabled,
+    /// Hold the requested position while earlier playback ticks arrive.
+    Immediate,
+    /// The requested part may not have loaded. Wait for the decoder to land.
+    Buffered,
+}
+
+impl SeekMode {
+    /// A finite stream can allow seeking only within the bytes received so far.
+    pub fn for_track(seekable: bool, buffered: bool) -> Self {
+        if !seekable {
+            Self::Disabled
+        } else if buffered {
+            Self::Buffered
+        } else {
+            Self::Immediate
+        }
+    }
+
+    pub(crate) fn with_duration(self, duration: f32) -> Self {
+        if duration.is_finite() && duration > 0.0 { self } else { Self::Disabled }
+    }
+}
+
 /// The waveform seek bar view.
 pub struct Waveform {
     peaks: Arc<[f32]>,
@@ -258,7 +286,7 @@ pub struct Waveform {
     // Position before release and when the command went out. Older decoder
     // ticks can arrive until the requested range has been read.
     seeking: Option<(f32, std::time::Instant)>,
-    seekable: bool,
+    seek_mode: SeekMode,
     style: SeekStyle,
 }
 
@@ -282,18 +310,16 @@ impl Waveform {
             preview: Preview::off(),
             drag: None,
             seeking: None,
-            seekable: false,
+            seek_mode: SeekMode::Disabled,
             style: SeekStyle::Waveform,
         }
     }
 
     /// With no track or no duration the bar is just a placeholder.
-    pub fn set_seekable(&mut self, seekable: bool, cx: &mut Context<Self>) {
-        if self.seekable != seekable {
-            self.seekable = seekable;
-            if !seekable {
-                self.cancel_pointer(cx);
-            }
+    pub fn set_seek_mode(&mut self, mode: SeekMode, cx: &mut Context<Self>) {
+        if self.seek_mode != mode {
+            self.seek_mode = mode;
+            self.cancel_pointer(cx);
             cx.notify();
         }
     }
@@ -339,7 +365,7 @@ impl Waveform {
         let steps = self.bars.len() as f32 * STEPS_PER_BAR;
         let changed = (self.progress * steps).floor() != (progress * steps).floor();
         self.progress = progress;
-        if changed && self.drag.is_none() {
+        if changed && (self.drag.is_none() || self.seek_mode == SeekMode::Buffered) {
             crate::power::notify_playback(cx);
         }
         true
@@ -393,13 +419,15 @@ impl Waveform {
     }
 
     fn handle_pointer(&mut self, pointer: Pointer) -> Option<WaveformEvent> {
-        if !self.seekable {
+        if self.seek_mode == SeekMode::Disabled {
             return None;
         }
         match pointer {
             Pointer::Down(at) => {
                 self.hover = None;
-                self.preview = Preview::off();
+                if self.seek_mode == SeekMode::Immediate {
+                    self.preview = Preview::off();
+                }
                 self.drag = Some(at);
                 Some(WaveformEvent::Scrub(at))
             }
@@ -415,10 +443,23 @@ impl Waveform {
             Pointer::Up { inside, at } => {
                 self.drag.take()?;
                 self.hover = inside.then_some(at);
-                self.seeking = Some((self.seeking.map_or(self.progress, |(old, _)| old), std::time::Instant::now()));
-                self.progress = at;
+                if self.seek_mode == SeekMode::Immediate {
+                    self.seeking =
+                        Some((self.seeking.map_or(self.progress, |(old, _)| old), std::time::Instant::now()));
+                    self.progress = at;
+                }
                 Some(WaveformEvent::Seek(at))
             }
+        }
+    }
+
+    // A buffered track can reject the seek. While dragging, tint the preview
+    // just as on hover and leave the bright bars at the last confirmed time.
+    fn playhead_and_preview(&self) -> (f32, Option<f32>) {
+        if self.seek_mode == SeekMode::Buffered {
+            (self.progress, self.pointer_position())
+        } else {
+            (self.drag.unwrap_or(self.progress), self.hover)
         }
     }
 
@@ -436,8 +477,12 @@ impl Waveform {
             let targets = self.targets(count);
             retarget(&mut self.bars, &targets, now, seconds);
         }
-        let progress = self.drag.unwrap_or(self.progress);
-        self.preview.follow(self.hover.filter(|_| window.is_window_hovered()), now, Clock::global(cx));
+        let (progress, preview) = self.playhead_and_preview();
+        self.preview.follow(
+            preview.filter(|_| self.drag.is_some() || window.is_window_hovered()),
+            now,
+            Clock::global(cx),
+        );
         if self.bars.iter().any(|bar| !bar.done(now)) || (count > 0 && self.preview.animating(now, progress)) {
             crate::debug::animate(window, cx, "waveform");
         }
@@ -541,7 +586,7 @@ impl Render for Waveform {
         let entity: Entity<Self> = cx.entity();
         div()
             .size_full()
-            .when(self.seekable, |bar| bar.cursor_pointer())
+            .when(self.seek_mode != SeekMode::Disabled, |bar| bar.cursor_pointer())
             .child(sized(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx))))
     }
 }
@@ -590,7 +635,7 @@ mod tests {
     fn a_drag_or_track_change_discards_even_a_fading_preview() {
         let clock = Clock::new();
         let mut waveform = Waveform::empty();
-        waveform.seekable = true;
+        waveform.seek_mode = SeekMode::Immediate;
         let now = Time(1.0);
         waveform.preview.follow(Some(0.8), Time(0.0), &clock);
         waveform.preview.follow(None, now, &clock);
@@ -622,9 +667,26 @@ mod tests {
     }
 
     #[test]
+    fn buffered_seek_previews_the_drag_without_moving_playback_before_confirmation() {
+        let mut bar = Waveform::empty();
+        bar.seek_mode = SeekMode::Buffered;
+        bar.progress = 0.01;
+        bar.handle_pointer(Pointer::Down(0.6));
+        assert_eq!(bar.playhead_and_preview(), (0.01, Some(0.6)));
+        bar.handle_pointer(Pointer::Move { inside: true, at: 0.65 });
+        assert_eq!(bar.playhead_and_preview(), (0.01, Some(0.65)));
+        assert_eq!(bar.handle_pointer(Pointer::Up { inside: true, at: 0.6 }), Some(WaveformEvent::Seek(0.6)));
+        bar.handle_pointer(Pointer::Move { inside: false, at: 0.6 });
+        assert_eq!(bar.playhead_and_preview(), (0.01, None));
+        assert!(!bar.stale_tick(0.01, std::time::Instant::now()));
+        assert!(!bar.stale_tick(0.6, std::time::Instant::now()));
+        assert_eq!(SeekMode::Buffered.with_duration(0.0), SeekMode::Disabled);
+    }
+
+    #[test]
     fn backwards_seek_holds_the_release_position_through_old_ticks() {
         let mut bar = Waveform::empty();
-        bar.seekable = true;
+        bar.seek_mode = SeekMode::Immediate;
         bar.progress = 0.8;
         bar.handle_pointer(Pointer::Down(0.25));
         bar.handle_pointer(Pointer::Up { inside: true, at: 0.25 });
@@ -643,7 +705,7 @@ mod tests {
     fn a_released_seek_never_reveals_the_hover_from_before_the_drag() {
         for inside in [true, false] {
             let mut waveform = Waveform::empty();
-            waveform.seekable = true;
+            waveform.seek_mode = SeekMode::Immediate;
             waveform.handle_pointer(Pointer::Move { inside: true, at: 0.1 });
             waveform.handle_pointer(Pointer::Down(0.1));
             waveform.handle_pointer(Pointer::Move { inside: true, at: 0.5 });

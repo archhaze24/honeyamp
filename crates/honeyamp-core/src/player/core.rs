@@ -712,6 +712,14 @@ impl Core {
                             self.send(Update::Waveform(wave));
                         }
                     }
+                    Input::StreamWave(cancel, wave) => {
+                        if !cancel.load(std::sync::atomic::Ordering::Acquire)
+                            && self.engine_active
+                            && self.shown_entry() == Some(wave.entry)
+                        {
+                            self.send(Update::Waveform(wave));
+                        }
+                    }
                     Input::LyricsFetched(done) => self.lyrics_fetched(&done),
                     Input::PlayingLyrics(id, lyrics) => {
                         self.reading_lyrics = false;
@@ -1441,7 +1449,8 @@ impl Core {
                 if let Some(listen) = &self.listening
                     && listen.stream.is_some()
                     && let Some(source) = self.streams.borrow().get(&listen.entry)
-                    && let Some(waveform) = source.waveform(listen.entry, self.config.network.stream_analysis)
+                    && let Some(waveform) =
+                        source.waveform(listen.entry, self.config.network.stream_analysis, &self.input)
                 {
                     self.send(Update::Waveform(Arc::new(waveform)));
                 }
@@ -1885,7 +1894,19 @@ impl Core {
                     self.report_stream(StreamPhase::Seeked);
                 }
             }
-            Event::SeekFailed { id, .. } => {
+            Event::SeekFailed { id, error } => {
+                match error {
+                    honeyamp_audio::DecodeError::NotBuffered if self.awaiting_start == Some(entry_of(&id)) => {
+                        self.notice(tr("plugins-stream-resume-unavailable").into());
+                    }
+                    honeyamp_audio::DecodeError::NotBuffered => {
+                        self.send(Update::Event(PlayerEvent::SeekLimited(tr("plugins-stream-not-yet-buffered").into())))
+                    }
+                    honeyamp_audio::DecodeError::BufferLimit => {
+                        self.send(Update::Event(PlayerEvent::SeekLimited(tr("plugins-stream-buffer-limit").into())))
+                    }
+                    _ => {}
+                }
                 let at = self.engine.position().filter(|p| p.id == id).map(|p| p.time());
                 if let (Some(listening), Some(at)) = (self.listening.as_mut().filter(|l| l.entry == entry_of(&id)), at)
                 {

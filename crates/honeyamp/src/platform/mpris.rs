@@ -249,6 +249,7 @@ mod tests {
             status: Status::Playing,
             track: Some(Track {
                 sequential: false,
+                buffered: false,
                 id: 42,
                 title: "Song".into(),
                 artist: "Artist".into(),

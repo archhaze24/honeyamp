@@ -115,6 +115,7 @@ fn radio_continuations_only_extend_the_requested_playing_queue() {
                 "song".into(),
                 &honeyamp_plugins::source::Stream {
                     sequential: false,
+                    buffered: false,
                     url: "https://audio.example.org/radio.wav".into(),
                     title: "Radio".into(),
                     artist: "Sky".into(),
@@ -305,19 +306,25 @@ fn resume_checks_files_before_replacing_a_playing_queue_even_before_the_next_sca
 
 #[test]
 fn a_saved_stream_restores_offline_without_opening_a_file_or_losing_position() {
-    check_restored_stream(false, Some("Sky & Friends"), Some("Ambient"));
+    check_restored_stream(false, false, Some("Sky & Friends"), Some("Ambient"));
 }
 
 #[test]
 fn a_sequential_stream_restores_at_zero_and_rejects_seek() {
-    check_restored_stream(true, None, None);
+    check_restored_stream(true, false, None, None);
 }
 
-fn check_restored_stream(sequential: bool, album_artist: Option<&str>, genre: Option<&str>) {
+#[test]
+fn a_buffered_stream_restores_the_position_and_mode_offline() {
+    check_restored_stream(false, true, None, None);
+}
+
+fn check_restored_stream(sequential: bool, buffered: bool, album_artist: Option<&str>, genre: Option<&str>) {
     require_encoders!();
     let fixture = Fixture::new(3_000);
     let stream = honeyamp_plugins::source::Stream {
         sequential,
+        buffered,
         url: "https://audio.example.org/sample.wav".into(),
         title: "Night".into(),
         artist: "Sky".into(),
@@ -352,6 +359,7 @@ fn check_restored_stream(sequential: bool, album_artist: Option<&str>, genre: Op
     let position = if sequential { Duration::ZERO } else { position };
     let now = h.state.now_playing.as_ref().unwrap();
     assert_eq!(now.seekable(), !sequential);
+    assert_eq!(now.remote.as_ref().unwrap().buffered, buffered);
     assert_eq!(now.artist, "Sky");
     assert_eq!(now.album_artist, album_artist.unwrap_or("Sky"));
     assert_eq!(now.genres, genre.as_slice());

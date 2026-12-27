@@ -57,7 +57,9 @@ impl Prepared {
             };
             // Seeking to zero would open the same remote source a second time.
             let reached = if frame == 0 { Ok(0) } else { decoder.seek(frame) };
-            if reached.is_err() {
+            // A buffer miss is reported before moving the decoder. Keep the
+            // original response at zero instead of requesting the track again.
+            if reached.is_err() && !matches!(reached, Err(DecodeError::NotBuffered | DecodeError::BufferLimit)) {
                 opened = TrackDecoder::open_track(track, flag);
             }
             seek = Some(reached);

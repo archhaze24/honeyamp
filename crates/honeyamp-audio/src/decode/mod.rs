@@ -91,6 +91,12 @@ pub trait StreamSource: Send + Sync + std::fmt::Debug {
         Ok(())
     }
 
+    /// Open one response for this playback, or return `None` to use independent readers.
+    /// This runs once per play, including when a queue entry repeats.
+    fn open_buffer(&self, _cancelled: Arc<AtomicBool>) -> std::io::Result<Option<Arc<dyn StreamBuffer>>> {
+        Ok(None)
+    }
+
     /// Long-running sources should check this flag while opening and reading. The engine
     /// sets it when stopped, dropped, given a replacement queue or abandoning a pending open.
     /// Never set it yourself.
@@ -99,9 +105,34 @@ pub trait StreamSource: Send + Sync + std::fmt::Debug {
     }
 }
 
-struct StreamInput {
+/// A single response retained until the output has played this occurrence.
+/// Rewinding a decoder must not repeat a request or switch to another recording.
+pub trait StreamBuffer: Send + Sync {
+    /// An independent cursor at the beginning of this response.
+    fn reader(self: Arc<Self>) -> std::io::Result<Box<dyn MediaSource>>;
+
+    /// Recheck the live grant after a queued open and before a seek.
+    fn check_access(&self) -> std::io::Result<()>;
+
+    /// Report the next frame after a decoded block, before resampling.
+    fn decoded_to(&self, frame: u64);
+
+    /// A complete response supports ordinary demuxer seeks.
+    fn is_complete(&self) -> bool;
+
+    /// Verify that reaching this frame does not require more network data.
+    ///
+    /// # Errors
+    /// Return [`DecodeError::NotBuffered`] for an unread part or
+    /// [`DecodeError::BufferLimit`] if the retained bytes had to be discarded.
+    fn check_seek(&self, frame: u64) -> Result<(), DecodeError>;
+}
+
+#[derive(Clone)]
+pub(crate) struct StreamInput {
     source: Arc<dyn StreamSource>,
     cancelled: Arc<AtomicBool>,
+    buffer: Option<Arc<dyn StreamBuffer>>,
 }
 
 /// Frames decoded and dropped in front of an Opus seek target. RFC 7845 asks for at least
@@ -272,8 +303,11 @@ fn open_input(path: &Path, stream: Option<&StreamInput>) -> Result<Opened, Decod
         if stream.cancelled.load(Ordering::Acquire) {
             return Err(DecodeError::io(path, &std::io::ErrorKind::Interrupted.into()));
         }
-        let reader =
-            stream.source.open_cancellable(Arc::clone(&stream.cancelled)).map_err(|e| DecodeError::io(path, &e))?;
+        let reader = match &stream.buffer {
+            Some(buffer) => buffer.clone().reader(),
+            None => stream.source.open_cancellable(Arc::clone(&stream.cancelled)),
+        }
+        .map_err(|e| DecodeError::io(path, &e))?;
         return probe(path, reader, Some(stream.source.extension()), false);
     }
     if let Some((decoder, info)) = native::Decoder::open(path)? {
@@ -478,11 +512,45 @@ impl TrackDecoder {
     }
 
     pub(crate) fn open_track(track: &crate::Track, cancelled: &Arc<AtomicBool>) -> Result<Self, DecodeError> {
-        let stream = track
-            .stream
-            .as_ref()
-            .map(|source| StreamInput { source: Arc::clone(source), cancelled: Arc::clone(cancelled) });
-        Self::open_source(&track.path, stream)
+        let Some(source) = &track.stream else {
+            return Self::open(&track.path);
+        };
+        if cancelled.load(Ordering::Acquire) {
+            return Err(DecodeError::io(&track.path, &std::io::ErrorKind::Interrupted.into()));
+        }
+        let buffer = source.open_buffer(cancelled.clone()).map_err(|e| DecodeError::io(&track.path, &e))?;
+        let stream = StreamInput { source: source.clone(), cancelled: cancelled.clone(), buffer };
+        Self::open_source(&track.path, Some(stream))
+    }
+
+    pub(crate) fn retained_stream(&self) -> Option<StreamInput> {
+        self.stream.as_ref().filter(|input| input.buffer.is_some()).cloned()
+    }
+
+    pub(crate) fn reopen(
+        track: &crate::Track,
+        cancelled: &Arc<AtomicBool>,
+        retained: Option<&StreamInput>,
+    ) -> Result<Self, DecodeError> {
+        match retained {
+            Some(stream) => {
+                if let Some(buffer) = &stream.buffer {
+                    buffer.check_seek(0)?;
+                }
+                Self::open_source(&track.path, Some(stream.clone()))
+            }
+            None => Self::open_track(track, cancelled),
+        }
+    }
+
+    pub(crate) fn check_access(&self) -> Result<(), DecodeError> {
+        if let Some(input) = &self.stream {
+            input.source.check_access().map_err(|e| DecodeError::io(&self.path, &e))?;
+            if let Some(buffer) = &input.buffer {
+                buffer.check_access().map_err(|e| DecodeError::io(&self.path, &e))?;
+            }
+        }
+        Ok(())
     }
 
     fn open_source(path: &Path, stream: Option<StreamInput>) -> Result<Self, DecodeError> {
@@ -556,6 +624,10 @@ impl TrackDecoder {
             Some(total) => frame.min(total),
             None => frame,
         };
+        if let Some(buffer) = self.stream.as_ref().and_then(|s| s.buffer.as_ref()) {
+            buffer.check_access().map_err(|e| DecodeError::io(&self.path, &e))?;
+            buffer.check_seek(frame)?;
+        }
         if self.opened.info.frames == Some(frame) {
             self.position = frame;
             self.finished = true;
@@ -595,7 +667,10 @@ impl TrackDecoder {
 
         // Close to the start, decoding from the very beginning is both exact and cheap, and it
         // avoids every special case of the first packets.
-        let mut from_start = land <= origin;
+        // A growing response has no stable byte length. Seek through its retained
+        // packets instead of asking the demuxer to seek to an unread byte.
+        let mut from_start = land <= origin
+            || self.stream.as_ref().and_then(|input| input.buffer.as_ref()).is_some_and(|b| !b.is_complete());
         if !from_start {
             // Once the MP4 atom iterator reaches EOF, seeking only resets its track cursor.
             if self.finished && matches!(self.opened.info.codec, Codec::Aac | Codec::Alac) {
@@ -773,6 +848,9 @@ impl TrackDecoder {
         let frame = self.position();
         let ready = self.read_block(out)?;
         if ready && let Some(input) = &self.stream {
+            if let Some(buffer) = &input.buffer {
+                buffer.decoded_to(self.position);
+            }
             input.source.decoded(frame, self.info(), out);
         }
         Ok(ready)

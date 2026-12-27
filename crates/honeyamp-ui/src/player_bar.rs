@@ -36,7 +36,7 @@ use crate::{
     task_chip::{CHIP_WIDTH, ChipSlot, TaskChip, chip_surface},
     theme::{self, Frame, Theme, radius, tabular, text},
     tint::{CoverColors, Palette},
-    waveform::{Waveform, WaveformEvent},
+    waveform::{SeekMode, Waveform, WaveformEvent},
 };
 
 /// Bars of the spectrum: one per band of the shared spectrum.
@@ -53,8 +53,8 @@ const AUX_GAP: f32 = 14.0;
 /// The track shown in the player bar.
 #[derive(Clone)]
 pub struct PlayerTrack {
-    /// Whether playback accepts a new position.
-    pub seekable: bool,
+    /// Whether the bar can seek and when to show the new position.
+    pub seek_mode: SeekMode,
     /// The track title.
     pub title: SharedString,
     /// The artist.
@@ -311,7 +311,9 @@ impl PlayerBar {
             WaveformEvent::Seek(at) => {
                 let duration = this.track.as_ref().map(|track| track.duration);
                 if let Some(position) = duration.and_then(|duration| seek_position(*at, duration)) {
-                    this.position = position;
+                    if this.track.as_ref().is_some_and(|track| track.seek_mode == SeekMode::Immediate) {
+                        this.position = position;
+                    }
                     cx.emit(PlayerBarEvent::Seek(position));
                 }
                 cx.notify();
@@ -450,10 +452,8 @@ impl PlayerBar {
                 waveform.set_peaks(Arc::from(Vec::new()), cx);
                 waveform.set_progress(0.0, cx);
             }
-            waveform.set_seekable(
-                self.track
-                    .as_ref()
-                    .is_some_and(|track| track.seekable && track.duration.is_finite() && track.duration > 0.0),
+            waveform.set_seek_mode(
+                self.track.as_ref().map_or(SeekMode::Disabled, |track| track.seek_mode.with_duration(track.duration)),
                 cx,
             );
         });

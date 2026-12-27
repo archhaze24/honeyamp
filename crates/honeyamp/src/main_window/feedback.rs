@@ -87,6 +87,7 @@ pub(crate) struct ToastSlot {
     pub(crate) text: ToastText,
     pub(super) retry: Option<super::source::Retry>,
     pub(crate) shown: Tween,
+    seek_limit: bool,
     _timer: Task<()>,
 }
 
@@ -112,21 +113,45 @@ impl ToastSlot {
             cx.background_executor().timer(time).await;
             view.update(cx, |view, cx| {
                 let _work = honeyamp_ui::debug::ui_work(cx, "timer: toast fade");
-                let clock = Clock::global(cx);
-                let now = clock.now();
                 if let Some(toast) = slot(view) {
-                    toast.shown = clock.tween_at(now, toast.shown.value(now), 0.0, Motion::FADE);
-                    cx.notify();
+                    toast.dismiss(cx);
                 }
             })
             .ok();
         });
-        *open = Some(ToastSlot { text, shown, retry: None, _timer: timer });
+        *open = Some(ToastSlot { text, shown, retry: None, seek_limit: false, _timer: timer });
         cx.notify();
+    }
+
+    fn dismiss<V: 'static>(&mut self, cx: &mut Context<V>) {
+        if self.shown.target() != 0.0 {
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            self.shown = clock.tween_at(now, self.shown.value(now), 0.0, Motion::FADE);
+            cx.notify();
+        }
     }
 
     pub(crate) fn gone(&self, now: Time) -> bool {
         self.shown.target() == 0.0 && self.shown.done(now)
+    }
+}
+
+impl super::MainWindow {
+    pub(crate) fn show_seek_limit(&mut self, text: String, cx: &mut Context<Self>) {
+        self.line_seek = None;
+        self.show_toast(ToastText::Note(text.into()), NOTE_TIME, cx);
+        if let Some(toast) = &mut self.toast {
+            toast.seek_limit = true;
+        }
+    }
+
+    pub(crate) fn dismiss_seek_limit(&mut self, cx: &mut Context<Self>) {
+        if let Some(toast) = &mut self.toast
+            && toast.seek_limit
+        {
+            toast.dismiss(cx);
+        }
     }
 }
 

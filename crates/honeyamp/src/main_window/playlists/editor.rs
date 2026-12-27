@@ -239,6 +239,7 @@ mod tests {
             extension: "opus".into(),
             duration_ms: 1000,
             sequential: false,
+            buffered: false,
         };
         mix.entries[0].track =
             PlaylistTrack::Stream(Remote::from_metadata("source".into(), [0; 32], "1".into(), metadata).into());

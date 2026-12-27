@@ -46,7 +46,7 @@ use honeyamp_core::library::{AlbumKey as LibraryKey, ArtistKey, CoverKey, Rgb as
 use honeyamp_core::net::{ArtistWish, cached_picture};
 use honeyamp_core::player::{
     CurrentLyrics, LyricsSource, OutputChoice, Playback, Player as CorePlayer, PlayerEvent, PlayerOptions, PlayerState,
-    Request, Target, Update, ViewFilter, Waveform,
+    Request, StreamPhase, Target, Update, ViewFilter, Waveform,
 };
 use honeyamp_core::queue::{EntryId, Placement};
 use honeyamp_core::share_archive::{ArchiveError, ArchivePlan, ArtistArchivePlan, TrackPlan};
@@ -724,7 +724,10 @@ impl Shared {
             _ => now.album_title.clone(),
         };
         Some(NowPlaying {
-            seekable: now.seekable(),
+            seek_mode: honeyamp_ui::waveform::SeekMode::for_track(
+                now.seekable(),
+                now.remote.as_ref().is_some_and(|r| r.buffered),
+            ),
             album: grid_key(&now.album),
             track,
             title: now.title.clone().into(),
@@ -1327,6 +1330,12 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
             return;
         }
         PlayerEvent::Notice(text) => (text, false),
+        PlayerEvent::SeekLimited(text) => {
+            if crate::api::external::snapshot(cx).is_none() {
+                with_window(shared, cx, |window, cx| window.show_seek_limit(text, cx));
+            }
+            return;
+        }
         PlayerEvent::Error(text) => (text, true),
         PlayerEvent::LibraryScanned(summary) => {
             honeyamp_ui::debug::measure(cx, "library scan", summary.elapsed);
@@ -1359,6 +1368,16 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
             return;
         }
         PlayerEvent::Stream(event) => {
+            if matches!(
+                event.kind,
+                StreamPhase::Seeked
+                    | StreamPhase::Skipped
+                    | StreamPhase::Stopped
+                    | StreamPhase::Failed
+                    | StreamPhase::Finished
+            ) {
+                with_window(shared, cx, |window, cx| window.dismiss_seek_limit(cx));
+            }
             crate::main_window::source::stream_started(&event, cx);
             return crate::api::stream_event(event, cx);
         }

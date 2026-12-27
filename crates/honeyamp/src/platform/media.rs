@@ -233,6 +233,7 @@ pub(crate) fn player_state(state: &PlayerState, stream_art: Option<(Arc<RenderIm
     let current = state.now_playing.as_ref();
     let track = current.map(|now| Track {
         sequential: !now.seekable(),
+        buffered: now.remote.as_ref().is_some_and(|r| r.buffered),
         id: now.entry.0,
         title: now.title.clone(),
         artist: now.artist.clone(),
@@ -557,6 +558,7 @@ pub(crate) fn external(cx: &mut App) {
         artist: device.artist.clone(),
         album: device.album.clone(),
         sequential: duration.is_none(),
+        buffered: false,
         duration,
         ..Default::default()
     };

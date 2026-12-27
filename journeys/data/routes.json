@@ -1549,6 +1549,82 @@
       "box": [2840, 20392, 480, 410],
       "color": "2",
       "event": "P14"
+    },
+    {
+      "id": "area-18",
+      "box": [-788, 21016, 6322, 1096],
+      "group": "18 / Seek in a buffered track"
+    },
+    {
+      "id": "journey-18",
+      "box": [-720, 21080, 480, 410],
+      "color": "5",
+      "route": "18"
+    },
+    {
+      "id": "demo-18",
+      "box": [2880, 21672, 400, 310],
+      "clip": "bar-buffered-seek.gif"
+    },
+    {
+      "id": "r18-a-0-U01",
+      "box": [0, 21080, 480, 410],
+      "color": "5",
+      "event": "U01"
+    },
+    {
+      "id": "r18-a-1-U11",
+      "box": [710, 21080, 480, 410],
+      "color": "5",
+      "event": "U11"
+    },
+    {
+      "id": "r18-a-2-R01",
+      "box": [1420, 21080, 480, 410],
+      "color": "5",
+      "event": "R01"
+    },
+    {
+      "id": "r18-a-3-R07",
+      "box": [2130, 21080, 480, 410],
+      "color": "5",
+      "event": "R07"
+    },
+    {
+      "id": "r18-a-4-R28",
+      "box": [2840, 21080, 480, 410],
+      "color": "6",
+      "event": "R28"
+    },
+    {
+      "id": "r18-a-5-R08",
+      "box": [3550, 21080, 480, 410],
+      "color": "5",
+      "event": "R08"
+    },
+    {
+      "id": "r18-a-6-R01",
+      "box": [4260, 21080, 480, 410],
+      "color": "5",
+      "event": "R01"
+    },
+    {
+      "id": "r18-a-7-U11",
+      "box": [4970, 21080, 480, 410],
+      "color": "4",
+      "event": "U11"
+    },
+    {
+      "id": "r18-b-0-R26",
+      "box": [4260, 21632, 480, 410],
+      "color": "2",
+      "event": "R26"
+    },
+    {
+      "id": "r18-b-1-S52",
+      "box": [4970, 21632, 480, 410],
+      "color": "2",
+      "event": "S52"
     }
   ],
   "edges": [
@@ -3948,6 +4024,115 @@
       "label": "Demo GIF",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "link-250",
+      "fromNode": "journey-18",
+      "toNode": "r18-a-0-U01",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Start",
+      "color": "5"
+    },
+    {
+      "id": "link-251",
+      "fromNode": "r18-a-0-U01",
+      "toNode": "r18-a-1-U11",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Play track",
+      "color": "5"
+    },
+    {
+      "id": "link-252",
+      "fromNode": "r18-a-1-U11",
+      "toNode": "r18-a-2-R01",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Pause",
+      "color": "5"
+    },
+    {
+      "id": "link-253",
+      "fromNode": "r18-a-2-R01",
+      "toNode": "r18-a-3-R07",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Preview",
+      "color": "5"
+    },
+    {
+      "id": "link-254",
+      "fromNode": "r18-a-3-R07",
+      "toNode": "r18-a-4-R28",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Drag or e",
+      "color": "5"
+    },
+    {
+      "id": "link-255",
+      "fromNode": "r18-a-4-R28",
+      "toNode": "r18-a-5-R08",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Retry",
+      "color": "5"
+    },
+    {
+      "id": "link-256",
+      "fromNode": "r18-a-5-R08",
+      "toNode": "r18-a-6-R01",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Resume",
+      "color": "5"
+    },
+    {
+      "id": "link-257",
+      "fromNode": "r18-a-6-R01",
+      "toNode": "r18-a-7-U11",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Replay",
+      "color": "4"
+    },
+    {
+      "id": "link-258",
+      "fromNode": "r18-a-6-R01",
+      "toNode": "r18-b-0-R26",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Network off",
+      "color": "2"
+    },
+    {
+      "id": "link-259",
+      "fromNode": "r18-b-0-R26",
+      "toNode": "r18-b-1-S52",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Clear audio",
+      "color": "2"
+    },
+    {
+      "id": "link-260",
+      "fromNode": "r18-b-1-S52",
+      "toNode": "r18-a-7-U11",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Replay",
+      "color": "4"
+    },
+    {
+      "id": "link-261",
+      "fromNode": "r18-a-4-R28",
+      "toNode": "demo-18",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Demo GIF",
+      "color": "6",
+      "toEnd": "none"
     }
   ],
   "routes": {
@@ -4140,6 +4325,27 @@
         "P13",
         "P14",
         "P02"
+      ]
+    },
+    "18": {
+      "title": "Seek in a buffered track",
+      "description": "Play a service track that loads in one response. Pause it, try a seek too early and try again after the audio arrives. Play the track again while its cache entry is valid.",
+      "branch": "Revoke access and clear the cache",
+      "main": [
+        "U01",
+        "U11",
+        "R01",
+        "R07",
+        "R28",
+        "R08",
+        "R01",
+        "U11"
+      ],
+      "alternative": [
+        "R01",
+        "R26",
+        "S52",
+        "U11"
       ]
     },
     "01": {

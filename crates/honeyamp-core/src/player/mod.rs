@@ -371,6 +371,9 @@ pub enum PlayerEvent {
     /// Something the user may want to know, in plain words: queued tracks that are gone,
     /// lyrics files that cannot be read, a library folder that is not watched.
     Notice(String),
+    /// A seek went past the available audio. Dismiss this hint when a seek
+    /// succeeds or the listener leaves this stream.
+    SeekLimited(String),
     /// Something failed that the player works around: user data that cannot be written,
     /// an output device that is gone.
     Error(String),
@@ -647,6 +650,7 @@ pub(crate) enum Input {
     /// The waveform worker measured the sample peak of a file.
     Peak(PathBuf, f32),
     Preloaded(Arc<AtomicBool>, Arc<Waveform>),
+    StreamWave(Arc<AtomicBool>, Arc<Waveform>),
     /// The cache build ended.
     CacheBuilt(cache_build::BuildReport),
     /// LRCLIB answered for a track, or did not.

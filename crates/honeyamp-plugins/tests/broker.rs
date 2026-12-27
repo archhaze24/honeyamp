@@ -30,6 +30,8 @@ fn matching(expected: Option<Value>, otherwise: Value) -> Vec<u8> {
     matching_reply(expected, otherwise, json!(true))
 }
 
+// This tiny guest compares bytes. Build expected fields in wire order so
+// the fixture also works when a workspace dependency enables preserve_order.
 fn matching_reply(expected: Option<Value>, otherwise: Value, result: Value) -> Vec<u8> {
     let reply = otherwise.to_string();
     let expected = expected.map(|v| v.to_string()).unwrap_or_default();
@@ -98,21 +100,24 @@ fn storage_conflicts_can_resume_with_the_saved_state() {
 
 #[test]
 fn radio_pages_use_the_original_approved_source_without_a_selection() {
-    let params = json!({"interface":"honeyamp.radio","method":"next","params":{"cursor":"one","cache_reads":true,"stream_details":true,"item_actions":true}});
+    let params = json!({"interface":"honeyamp.radio","method":"next","params":{
+        "cursor":"one","cache_reads":true,"stream_details":true,"buffered_audio":true,"item_actions":true}});
     let request = json!({"api":1,"method":"interface.call","params":params});
-    let stream = json!({"title":"Sun","artist":"Sky","album":"Light","duration_ms":1000,"extension":"flac"});
+    let stream = json!({"title":"Sun","artist":"Sky","album":"Light","duration_ms":1000,"extension":"flac",
+        "buffered":true});
     let reply = json!({"items":[{"id":"song","stream":stream}],"next_cursor":"two"});
     let module = matching_reply(Some(request), json!({"error":"unexpected request"}), reply);
     let mut registry = Registry::open(":memory:".as_ref()).unwrap();
     let manifest = json!({
         "id":"station","permissions":[{"network":"audio.example.org"}],
-        "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":"1.0.0","honeyamp.radio":"1.1.0"}
+        "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":"1.2.0","honeyamp.radio":"1.1.0"}
     });
     install(&mut registry, manifest.clone(), &module);
     let mut host = Player::default();
     let (digest, session) = approved_session(&registry, "station");
     let page = registry.radio_next("station", digest, session, "one", &mut host).unwrap();
     assert_eq!(page.items[0].id, "song");
+    assert!(page.items[0].stream.buffered);
     assert_eq!(page.next_cursor.as_deref(), Some("two"));
     assert!(registry.radio_next("station", [0; 32], session, "one", &mut host).is_err());
     assert!(registry.radio_next("station", digest, session, "", &mut host).is_err());
@@ -272,8 +277,8 @@ fn reapproval_during_a_stream_event_stops_the_continuation_even_without_an_accou
 fn metadata_keeps_the_like_hint_in_its_original_session() {
     use honeyamp_plugins::source::{PLAYBACK, SOURCE};
     let mut registry = Registry::open(":memory:".as_ref()).unwrap();
-    let input = json!({"ids":["song"],"cache_reads":true,"stream_details":true,"release_metadata":true,
-        "download_metadata":true,"known_liked":true,"item_actions":true});
+    let input = json!({"ids":["song"],"cache_reads":true,"stream_details":true,"buffered_audio":true,
+        "release_metadata":true,"download_metadata":true,"known_liked":true,"item_actions":true});
     let params = json!({"interface":PLAYBACK,"method":"metadata","params":input});
     let request = json!({"api":1,"method":"interface.call","params":params});
     let module = matching_reply(Some(request), json!({"error":"unexpected request"}), json!([null]));
@@ -293,6 +298,75 @@ fn metadata_keeps_the_like_hint_in_its_original_session() {
 }
 
 #[test]
+fn legacy_radio_and_metadata_receive_only_the_cursor_or_ids() {
+    use honeyamp_plugins::source::{PLAYBACK, RADIO, SOURCE};
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    for (id, interface, method, input, reply) in [
+        ("station", RADIO, "next", json!({"cursor":"one"}), json!({"items":[]})),
+        ("music", PLAYBACK, "metadata", json!({"ids":["song"]}), json!([null])),
+    ] {
+        let params = json!({"interface":interface,"method":method,"params":input});
+        let request = json!({"api":1,"method":"interface.call","params":params});
+        let module = matching_reply(Some(request), json!({"error":"unexpected request"}), reply);
+        let manifest = json!({"id":id,"permissions":[{"network":"audio.example.org"}],
+            "provides":{(SOURCE):"1.3.0",(PLAYBACK):"1.1.0",(RADIO):"1.0.0"}});
+        install(&mut registry, manifest, &module);
+    }
+    let mut host = Player::default();
+    let (digest, session) = approved_session(&registry, "station");
+    assert!(registry.radio_next("station", digest, session, "one", &mut host).unwrap().items.is_empty());
+    let (digest, _) = approved_session(&registry, "music");
+    assert_eq!(registry.batch_metadata("music", digest, &["song".into()], true, &mut host).unwrap(), [None]);
+}
+
+#[test]
+fn catalog_and_radio_offer_buffering_only_when_resolve_can_use_it() {
+    use honeyamp_plugins::source::{PLAYBACK, RADIO, Request, SOURCE};
+    for (version, offered) in [("1.1.0", false), ("1.2.0", true)] {
+        for radio in [false, true] {
+            let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+            let (interface, method, mut fields) = if radio {
+                (RADIO, "next", json!({"cursor":"one","cache_reads":true,"stream_details":true}))
+            } else {
+                (
+                    SOURCE,
+                    "browse",
+                    json!({"tab":"tracks","item_actions":true,"external_service":true,"track_columns":true,
+                    "rank":true,"explicit":true,"cache_reads":true,"queue_metadata":true,"queue_ids":true,
+                    "release_metadata":true,"download_metadata":true,"action_labels":true,"liked_collection":true,
+                    "liked_sections":true,"links":true}),
+                )
+            };
+            if offered {
+                fields["buffered_audio"] = json!(true);
+            }
+            if radio {
+                fields["item_actions"] = json!(true);
+            }
+            let request = json!({"api":1,"method":"interface.call","params":{
+                "interface":interface,"method":method,"params":fields
+            }});
+            let module = matching_reply(Some(request), json!({"error":"unexpected request"}), json!({"items":[]}));
+            install(
+                &mut registry,
+                json!({"id":"music","permissions":[{"network":"audio.example.org"}],
+                "provides":{(SOURCE):"1.3.0",(PLAYBACK):version,(RADIO):"1.1.0"}}),
+                &module,
+            );
+            let (digest, session) = approved_session(&registry, "music");
+            let mut host = Player::default();
+            if radio {
+                registry.radio_next("music", digest, session, "one", &mut host).unwrap();
+            } else {
+                registry.select(SOURCE, Some("music")).unwrap();
+                let browse = Request::Browse { tab: "tracks".into(), cursor: None };
+                registry.invoke_source("music", digest, &browse, &mut host).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
 fn resolve_negotiates_details_with_playback_independently_of_the_catalog() {
     use honeyamp_plugins::source::{PLAYBACK, SOURCE};
     for (catalog, playback, details) in [("1.3.0", "1.1.0", false), ("1.0.0", "1.2.0", true)] {
@@ -300,6 +374,7 @@ fn resolve_negotiates_details_with_playback_independently_of_the_catalog() {
         let mut input = json!({"id":"song"});
         if details {
             input["stream_details"] = json!(true);
+            input["buffered_audio"] = json!(true);
             input["release_metadata"] = json!(true);
             input["download_metadata"] = json!(true);
             input["item_actions"] = json!(true);
@@ -323,21 +398,27 @@ fn resolve_negotiates_details_with_playback_independently_of_the_catalog() {
 
 #[test]
 fn queued_streams_require_the_original_approval_and_exact_host_even_after_switching_sources() {
+    check_queued_stream_permissions("1.0.0", false);
+    check_queued_stream_permissions("1.2.0", true);
+}
+
+fn check_queued_stream_permissions(version: &str, buffered: bool) {
     use honeyamp_plugins::source::{PLAYBACK, Playback, Request, SOURCE};
 
-    let module = matching(
-        None,
-        json!({"result":{"stream":{
-            "url":"https://audio.example.org/song", "title":"Rain", "artist":"Cloud",
-            "album":"Sky", "duration_ms":1234, "extension":"mp3"
-        }}}),
-    );
+    let mut stream = json!({
+        "url":"https://audio.example.org/song", "title":"Rain", "artist":"Cloud",
+        "album":"Sky", "duration_ms":1234, "extension":"mp3"
+    });
+    if buffered {
+        stream["buffered"] = json!(true);
+    }
+    let module = matching(None, json!({"result":{"stream":stream}}));
     let mut registry = Registry::open(":memory:".as_ref()).unwrap();
     let mut host = Player::default();
     let request = Request::Resolve { id: "t".into() };
     for (id, domain) in [("music", "audio.example.org"), ("other", "example.org")] {
         let manifest = json!({
-            "id":id, "provides":{(SOURCE):"1.0.0",(PLAYBACK):"1.0.0"},
+            "id":id, "provides":{(SOURCE):"1.0.0",(PLAYBACK):version},
             "permissions":[{"network":domain},{"audio_redirect":"example.org"}]
         });
         install(&mut registry, manifest, &module);
@@ -359,6 +440,7 @@ fn queued_streams_require_the_original_approval_and_exact_host_even_after_switch
     assert!(registry.invoke_source("music", digest, &request, &mut host).is_err());
     let playback = registry.resolve_queued("music", digest, "t", &mut host).unwrap();
     let Playback::Remote { stream } = playback else { panic!("expected a stream") };
+    assert_eq!(stream.buffered, buffered);
     let domain = stream.host().unwrap();
     assert!(registry.stream_allowed("music", digest, domain));
     assert!(!registry.stream_allowed("music", [0; 32], domain));

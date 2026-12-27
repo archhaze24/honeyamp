@@ -173,6 +173,7 @@ The clips use sample data. Orbit and Replay are test services. The examples mark
 ## Playback and audio
 
 - [The Play button glows with the bass and fades on pause](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-bass.gif) · [R01 · Play or pause](playback.md#r01) · [R02 · Follow the music](playback.md#r02)
+- [A simulated service track stays paused after an early seek. Once it loads, jump ten seconds ahead and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/d2710691594821ff2abf78f1a59016f211aea463/clips/bar-buffered-seek.gif) · [R28 · Seek while a song loads](playback.md#r28)
 - [Esc cancels a drag and restores the position at 0:24](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-cancel.gif) · [R07 · Seek with the pointer](playback.md#r07)
 - [Playback advances to the next track and then another album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/bar-change.gif) · [R03 · Change tracks](playback.md#r03) · [R04 · Change albums](playback.md#r04) · [Y45 · Advance to another track](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y45)
 - [The cover shows a hint. A click opens full-screen lyrics and Esc closes them](https://raw.githubusercontent.com/archhaze24/honeyamp-media/045ca20059b9fa5d07713730c3b44e433bbeea00/clips/bar-cover.gif) · [R12 · Open lyrics from the cover](playback.md#r12)

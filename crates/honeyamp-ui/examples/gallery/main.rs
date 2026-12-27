@@ -832,7 +832,7 @@ impl Gallery {
         self.player.update(cx, |player, cx| {
             player.set_track(
                 Some(PlayerTrack {
-                    seekable: true,
+                    seek_mode: honeyamp_ui::waveform::SeekMode::Immediate,
                     title: title.clone(),
                     artist: artist.clone(),
                     album: album_title,
@@ -867,7 +867,7 @@ impl Gallery {
         self.screen.update(cx, |screen, cx| {
             let cover = if album_changed { None } else { screen.cover() };
             let track = ScreenTrack {
-                seekable: true,
+                seek_mode: honeyamp_ui::waveform::SeekMode::Immediate,
                 title,
                 artist,
                 album: album_line,

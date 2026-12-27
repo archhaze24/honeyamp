@@ -39,6 +39,8 @@ pub struct MediaCache {
 pub(crate) struct Store {
     path: Arc<PathBuf>,
     limit: Arc<AtomicU64>,
+    // A buffered track can finish after the listener has cleared the cache.
+    generation: Arc<AtomicU64>,
     // Keep a single connection warm so each LRU touch need not close and
     // checkpoint the WAL. Never hold this lock while SQLite is busy.
     idle: Arc<Mutex<Option<Connection>>>,
@@ -88,6 +90,9 @@ impl MediaCache {
     pub(crate) fn set_limit(&self, gib: u16) {
         let limit = u64::from(gib) * GIB;
         if self.audio.limit.swap(limit, Ordering::Relaxed) > limit {
+            if limit == 0 {
+                self.audio.generation.fetch_add(1, Ordering::AcqRel);
+            }
             self.trim_audio(false);
         }
     }
@@ -135,6 +140,7 @@ impl Store {
         Self {
             path: Arc::new(root.join("media").join(file)),
             limit: Arc::new(AtomicU64::new(limit)),
+            generation: Arc::default(),
             idle: Arc::default(),
         }
     }
@@ -212,7 +218,12 @@ impl Store {
         total(&db).map_err(io::Error::other)
     }
 
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+
     fn clear(&self) -> io::Result<()> {
+        self.generation.fetch_add(1, Ordering::AcqRel);
         if let Some(db) = self.existing_cache(WORKER_WAIT)? {
             db.execute("DELETE FROM entries", []).map_err(io::Error::other)?;
             let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
@@ -279,7 +290,15 @@ impl Store {
     }
 
     pub(crate) fn put(&self, id: &[u8; 32], data: &[u8]) -> bool {
-        !data.is_empty() && self.fits(data.len() as u64) && self.write(Some((id, data))).is_ok()
+        self.put_if(id, data, || true)
+    }
+
+    /// Check the grant and the cache generation again after waiting for a writer.
+    pub(crate) fn put_if(&self, id: &[u8; 32], data: &[u8], current: impl Fn() -> bool) -> bool {
+        !data.is_empty()
+            && self.fits(data.len() as u64)
+            && current()
+            && self.write(Some((id, data)), current).unwrap_or(false)
     }
 
     fn trim(&self, startup: bool) -> rusqlite::Result<()> {
@@ -288,16 +307,18 @@ impl Store {
         if startup && self.size().is_ok_and(|bytes| bytes <= self.limit.load(Ordering::Relaxed)) {
             return Ok(());
         }
-        self.write(None)
+        self.write(None, || true).map(|_| ())
     }
 
-    fn write(&self, entry: Option<(&[u8; 32], &[u8])>) -> rusqlite::Result<()> {
+    fn write(&self, entry: Option<(&[u8; 32], &[u8])>, current: impl Fn() -> bool) -> rusqlite::Result<bool> {
+        // Hash large responses before taking the SQLite writer lock.
+        let entry = entry.map(|(id, data)| (id, data, key(&[data])));
         let invalid = |_| rusqlite::Error::InvalidPath((*self.path).clone());
         let mut db = if entry.is_some() {
             self.open().map_err(invalid)?
         } else {
             let Some(db) = self.existing_cache(WORKER_WAIT).map_err(invalid)? else {
-                return Ok(());
+                return Ok(true);
             };
             db
         };
@@ -307,13 +328,16 @@ impl Store {
             tx.execute("DELETE FROM entries", [])?;
             tx.commit()?;
             let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
-            return Ok(());
+            return Ok(entry.is_none());
         }
-        if let Some((id, data)) = entry {
+        if let Some((id, data, checksum)) = entry {
+            if !current() || data.len() as u64 > limit {
+                return Ok(false);
+            }
             tx.execute(
                 "INSERT OR REPLACE INTO entries VALUES
                  (?1,(SELECT coalesce(max(used),0)+1 FROM entries),?2,?3,?4)",
-                params![id, data.len() as i64, key(&[data]), data],
+                params![id, data.len() as i64, checksum, data],
             )?;
         }
         let mut size = total(&tx)?;
@@ -325,7 +349,11 @@ impl Store {
             )?;
             size = size.saturating_sub(removed as u64);
         }
-        tx.commit()
+        if !current() {
+            return Ok(false);
+        }
+        tx.commit()?;
+        Ok(true)
     }
 }
 
@@ -336,6 +364,32 @@ fn total(db: &Connection) -> rusqlite::Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clearing_and_disabling_reject_pending_writes_even_when_reenabled() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = MediaCache::new(root.path(), 1);
+        let store = &cache.audio;
+        for clear in [true, false] {
+            let generation = store.generation();
+            if clear {
+                cache.clear(CacheKind::Audio).unwrap();
+            } else {
+                cache.set_limit(0);
+                cache.set_limit(1);
+            }
+            assert!(!store.put_if(&[3; 32], b"old", || store.generation() == generation));
+            assert!(store.get(&[3; 32], 3).is_none());
+        }
+        assert!(store.put(&[4; 32], b"old"));
+        let checks = std::cell::Cell::new(0);
+        let rejected = store.put_if(&[4; 32], b"new", || {
+            checks.set(checks.get() + 1);
+            checks.get() < 3
+        });
+        assert!(!rejected);
+        assert_eq!(store.get(&[4; 32], 3).unwrap(), b"old");
+    }
 
     #[test]
     fn measuring_or_clearing_an_empty_cache_does_not_initialize_it() {

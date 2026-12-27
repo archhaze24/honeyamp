@@ -53,6 +53,7 @@ fn report_rows(owner: &DeviceOwner, state: &external::Snapshot) -> Vec<Remote> {
                     liked: None,
                     actions: None,
                     sequential: false,
+                    buffered: false,
                     extension: String::new(),
                 },
             )

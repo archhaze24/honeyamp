@@ -29,6 +29,12 @@
     "sha256": "64fb7d328d1a601bae6c3513ad28fc689cb3a9a9d1f147bf3ecf290943cfa54c",
     "size": [265, 90]
   },
+  "bar-buffered-seek.gif": {
+    "caption": "A simulated service track stays paused after an early seek. Once it loads, jump ten seconds ahead and back",
+    "revision": "d2710691594821ff2abf78f1a59016f211aea463",
+    "sha256": "68b196da3a254a83d7b67bdb66e76780a227da2362a83b774a96718572d25eb3",
+    "size": [740, 200]
+  },
   "bar-cancel.gif": {
     "caption": "Esc cancels a drag and restores the position at 0:24",
     "revision": "045ca20059b9fa5d07713730c3b44e433bbeea00",

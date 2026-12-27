@@ -1,5 +1,6 @@
 //! HTTPS audio. Use stable ranges unless the provider explicitly selects a single response.
 
+pub(super) mod buffered;
 mod framing;
 mod probe;
 pub(super) mod sequential;
@@ -1066,7 +1067,7 @@ mod playback_tests {
     }
 
     // Mono PCM at 48 kHz with a 500 Hz square wave.
-    fn tone(seconds: u32) -> Vec<u8> {
+    pub(super) fn tone(seconds: u32) -> Vec<u8> {
         let size = 96_000 * seconds;
         let mut bytes = b"RIFF".to_vec();
         bytes.extend((size + 36).to_le_bytes());

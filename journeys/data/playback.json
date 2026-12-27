@@ -9,7 +9,7 @@
     },
     {
       "id": "playback-area-2",
-      "box": [1885, -28, 1802, 1494],
+      "box": [1885, -28, 2442, 1494],
       "group": "2   Position and details"
     },
     {
@@ -19,7 +19,7 @@
     },
     {
       "id": "playback-area-4",
-      "box": [1245, 1592, 2442, 954],
+      "box": [1245, 1592, 3082, 954],
       "group": "4   Queue and history"
     },
     {
@@ -40,7 +40,7 @@
       "color": "4",
       "title": "Play or pause",
       "trigger": "Press Space or click Pause.",
-      "state": "A local track is playing.",
+      "state": "A local or streamed track is playing.",
       "response": "The icon changes shape over 190 ms. Its glow fades on pause. The timer stops when the audio fades out.",
       "check": "Press Space again to resume at the same spot. Muting with `m` while paused leaves the timer unchanged. Reopening honeyamp restores the queue and position on pause.",
       "keys": "Space · :play · :pause",
@@ -50,7 +50,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2586",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2607",
       "clips": [
         "bar-bass.gif",
         "bar-hover.gif"
@@ -92,7 +92,7 @@
         "previous"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2868",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2889",
       "clips": [
         "bar-change.gif",
         "grid-playing-skip.gif",
@@ -120,7 +120,7 @@
         "previous-album"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2895",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2916",
       "see": [
         "queue"
       ],
@@ -142,7 +142,7 @@
         "stop"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1706"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1715"
     },
     {
       "id": "R06",
@@ -158,7 +158,7 @@
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3808",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3829",
       "see": [
         "service"
       ]
@@ -175,7 +175,7 @@
       "color": "6",
       "title": "Seek with the pointer",
       "trigger": "The user hovers over the seek bar, clicks or drags.",
-      "state": "A seekable track is playing.",
+      "state": "A seekable track is playing or paused.",
       "response": "The left time label previews the position under the pointer. Esc or a track change cancels the drag, including a skip with a media key.",
       "check": "In an open album, press Enter on a track, then i to play it again next. Start dragging on the first copy. Press ] and release. The second copy should start at zero. The bar should keep its width at 10:00 and 1:00:00.",
       "keys": "Click or drag",
@@ -197,15 +197,15 @@
       "color": "6",
       "title": "Seek by steps",
       "trigger": "Press w to go back or e to go forward. Shift+Left and Shift+Right do the same.",
-      "state": "Main window.",
-      "response": "Playback moves ten seconds per step.",
+      "state": "A seekable track is playing or paused in the main window.",
+      "response": "Each step moves ten seconds within the available audio.",
       "check": "Pause with a minute left and type 3e, then 3w. The player moves ahead 30 seconds and back. In a text field the letters type and Shift with either arrow selects text.",
       "keys": "w · e · Shift+← · Shift+→",
       "commands": [
         "seek"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2998",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3019",
       "clips": [
         "bar-seek.gif"
       ]
@@ -268,7 +268,7 @@
     },
     {
       "id": "R12",
-      "box": [3200, 1080, 452, 358],
+      "box": [3840, 1080, 452, 358],
       "color": "4",
       "title": "Open lyrics from the cover",
       "trigger": "The user hovers over the cover and clicks it.",
@@ -290,7 +290,7 @@
     },
     {
       "id": "R13",
-      "box": [3200, 540, 452, 358],
+      "box": [3840, 540, 452, 358],
       "color": "4",
       "title": "Follow the playing title",
       "trigger": "Click the current song title.",
@@ -332,7 +332,7 @@
         "volume"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2586",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2607",
       "clips": [
         "bar-slider.gif",
         "bar-toast.gif",
@@ -353,7 +353,7 @@
         "mute"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2586",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2607",
       "clips": [
         "bar-volume.gif",
         "bar-slider.gif"
@@ -373,7 +373,7 @@
         "shuffle"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1148",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/queue.rs#L1149",
       "see": [
         "queue"
       ],
@@ -395,7 +395,7 @@
         "repeat"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2586",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2607",
       "clips": [
         "bar-modes.gif"
       ]
@@ -413,7 +413,7 @@
         "stop"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2106",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2127",
       "see": [
         "settings"
       ]
@@ -428,7 +428,7 @@
       "response": "Automatic mode selects album or track gain.",
       "check": "Changing gain in settings leaves files unchanged.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#loudness",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1587",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L1596",
       "see": [
         "settings"
       ]
@@ -447,14 +447,14 @@
         "output-delay"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#output-delay",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3090",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3111",
       "see": [
         "settings"
       ]
     },
     {
       "id": "R21",
-      "box": [3200, 2160, 452, 358],
+      "box": [3840, 2160, 452, 358],
       "color": "4",
       "title": "Record a listen",
       "trigger": "Listening reaches half the track or four minutes.",
@@ -481,7 +481,7 @@
         "fps"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#frame-rates-and-battery",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2586",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L2607",
       "see": [
         "settings"
       ]
@@ -494,7 +494,7 @@
     },
     {
       "id": "playback-side",
-      "box": [3200, 0, 452, 358],
+      "box": [3840, 0, 452, 358],
       "color": "5",
       "text": "### Playback bar links\n\nThe user selects the cover or title in the bottom bar.\n\n**Response**　These links open the lyrics or the current track's source."
     },
@@ -511,7 +511,7 @@
     },
     {
       "id": "playback-clip-bar-cover",
-      "box": [3200, 1620, 452, 358],
+      "box": [3840, 1620, 452, 358],
       "clip": "bar-cover.gif"
     },
     {
@@ -543,7 +543,7 @@
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3808"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3829"
     },
     {
       "id": "R24",
@@ -559,7 +559,7 @@
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3808"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3829"
     },
     {
       "id": "R25",
@@ -575,7 +575,7 @@
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3808"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3829"
     },
     {
       "id": "R26",
@@ -583,16 +583,16 @@
       "color": "2",
       "title": "Handle revoked access",
       "trigger": "While browsing the service that's playing, run `:network off`, then `:resume-library`.",
-      "state": "You can seek in the current stream. A second track is queued.",
-      "response": "Playback pauses. The player reports the access error and keeps both tracks in order.",
-      "check": "Run `:network on`. Press Play to resume. Starting the song from its page plays it from the beginning. Repeat with the plugin disabled, then enabled. Sign out and back in during playback. The queue stays paused until you press Play.",
+      "state": "A service track is playing. A second track is queued.",
+      "response": "Playback pauses and both tracks stay in order. Access to the stream stops, including any buffered audio.",
+      "check": "Run `:network on`. Playback stays paused until you press Play. Repeat after disabling and enabling the plugin. Sign out during playback and sign in again. Starting the track from its page plays it from the beginning.",
       "keys": ":network off · :resume-library · :network on",
       "commands": [
         "network",
         "resume-library"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3808"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/core.rs#L3829"
     },
     {
       "id": "R27",
@@ -614,6 +614,29 @@
       "see": [
         "plugins",
         "automation"
+      ]
+    },
+    {
+      "id": "R28",
+      "box": [3200, 540, 452, 358],
+      "color": "6",
+      "title": "Seek while a song loads",
+      "trigger": "Press e before the next ten seconds have loaded.",
+      "state": "Full track analysis is on. Pause near the start of a buffered service track.",
+      "response": "A hint explains the limit. The position and queue stay put.",
+      "check": "Wait for the waveform to fill on pause. Press e again. The hint fades and the time moves ahead ten seconds. Press w to return. Drag beyond the loaded part of a new song. When the pointer leaves, the time shows the actual position.",
+      "keys": "e · w · Click or drag",
+      "commands": [
+        "seek"
+      ],
+      "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#the-seek-bar-and-the-spectrum",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/net/stream/buffered.rs#L274",
+      "see": [
+        "settings",
+        "service"
+      ],
+      "clips": [
+        "bar-buffered-seek.gif"
       ]
     }
   ],
@@ -1009,6 +1032,24 @@
       "toSide": "right",
       "color": "4",
       "label": "Device"
+    },
+    {
+      "id": "e-R07-R28",
+      "fromNode": "R07",
+      "toNode": "R28",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "color": "6",
+      "label": "Drag"
+    },
+    {
+      "id": "e-R08-R28",
+      "fromNode": "R08",
+      "toNode": "R28",
+      "fromSide": "right",
+      "toSide": "left",
+      "color": "6",
+      "label": "Loading"
     }
   ]
 }

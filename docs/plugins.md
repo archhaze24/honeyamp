@@ -677,6 +677,7 @@ Version `1.3.0` enables navigation and the `collection_query` and `collection_tr
 - With `params.queue_metadata: true`, a playable track can include `queue_metadata` with the same fields as the `stream` object in a playback metadata reply. This saves a second lookup when queuing a list. Never include a playback URL.
 - Every initial `browse` gets `params.queue_ids: true` regardless of tab role. For a list of liked tracks you can return `"liked_collection":true,"queue_ids":["t1","t2","t3"]`. List every track ID in playback order, including repeats, even if only the first page has metadata. Omit the list on later pages, when incomplete or above 10,000 entries. Keep IDs stable across requests and distinct for different editions.
 - With `params.release_metadata: true`, you can include positive integers `year`, `disc` and `number` in a track's `queue_metadata` or playback `stream`. Keep the selected edition when resolving its ID.
+- When `params.buffered_audio` is true, you can [buffer a finite track](#tracks-without-byte-ranges) that the service delivers in one response.
 - With `params.download_metadata: true` (source 1.3 or playback 1.2 and later, including `resolve`), you can add `album_artist` and `genre` to the same objects. Each accepts one line of up to 512 characters. Honeyamp writes these MP3 tags and groups downloads by album artist, falling back to the track artist.
 
 Handle `interface.call` with these methods. You can [try them from the command line](api.md#music-sources).
@@ -798,12 +799,53 @@ The player reuses the final URL while the track is open. Each byte range must re
 extensions are `mp3`, `flac`, `ogg`, `opus`, `wav`, `m4a` and `aac`. Live broadcasts,
 encrypted streams and playback through a service’s own SDK are unsupported.
 
-For a finite track without reliable ranges or a strong ETag, add `"sequential":true` inside
-`stream` in the `resolve` reply and any [metadata](#playlist-metadata) or radio `next` replies. The player reads one HTTP 200 response
-from the beginning. It accepts a missing `Content-Length`. Pause works, but seeking and
-resuming at a saved position do not. Failed range requests never switch modes automatically.
-If you have to [probe each track](plugin-web-requests.md#check-whether-audio-supports-seeking)
-to determine its mode, use playback 1.0.0 for individual lookups.
+### Tracks without byte ranges
+
+If the server can send the whole track in one HTTP 200 response, choose a mode before adding it
+to the queue. The decoder must be able to start playing without reading the end of the file first. The response can omit `Content-Length`.
+Use the same mode for `queue_metadata`, [playlist metadata](#playlist-metadata), radio `next` and `resolve`.
+When `params.queue_metadata` is true in `browse`, `detail` or `search`, you can attach the track
+fields directly to an item as `"queue_metadata":{"title":"Rain",...}`, without a `stream` wrapper or URL.
+Otherwise leave out `queue_metadata`. The player requests metadata separately.
+A failed range request never switches modes automatically.
+
+* For a server with reliable ranges, omit both flags.
+* For a single GET, set `"buffered":true` if `params.buffered_audio` is true.
+  Otherwise set `"sequential":true` to play and pause without seeking.
+* If the service forbids listener seeks, always use `"sequential":true`.
+
+For example, return this from `resolve` on a player that supports buffering.
+
+```json
+{"stream":{"url":"https://audio.example.org/42.mp3","title":"Rain","artist":"Cloud","album":"Sky","duration_ms":182000,"extension":"mp3","buffered":true}}
+```
+
+Honeyamp 0.5.0 is the first release with music sources. In the manifest's `provides`, set
+`"honeyamp.playback":"1.2.0"` for `metadata` and `resolve`. Add `"honeyamp.music-source":"1.3.0"`
+for inline queue metadata. If you also offer radio, use `"honeyamp.radio":"1.1.0"` for `next`.
+The player sends `params.buffered_audio: true` on those calls.
+A track queued as sequential stays sequential even if `resolve` now offers buffering.
+This also covers queues saved before an upgrade and tracks added by radio 1.0.
+
+To try the same plugin without buffering, use the [last development build before this feature](https://github.com/archhaze24/honeyamp/tree/0e73b8fab2aa53fe8e516266ac7dfb4db67ef4d2).
+It accepts these interface versions and omits the flag. Start the track in a fresh profile.
+Pause should work, and a seek should leave the position unchanged.
+When the delivery mode is unknown until you [probe the URL](plugin-web-requests.md#check-whether-audio-supports-seeking),
+playback 1.0 uses individual lookups and supports sequential mode.
+
+With buffering, the listener can [seek in the loaded audio](playback.md#the-seek-bar-and-the-spectrum).
+The player keeps up to 64 MiB per track in memory. A larger `Content-Length` disables seeking.
+With no length, seeking stops when the response crosses that limit. The track keeps playing.
+**Analyse full streamed tracks** in Settings → Network can read ahead on the same connection
+to draw the waveform. This requires an enabled audio cache and a response that allows storage.
+Test with `Cache-Control: private, max-age=300` for five minutes of reuse or
+`Cache-Control: no-store` for playback only. With storage disabled, the listener can still
+rewind the current track in memory.
+
+On replay the player calls `resolve` again. It can reuse a complete cached response for the same
+plugin build, account session, track, format and URL while access is still granted.
+A new temporary URL starts a fresh GET. Only range requests retry HTTP 403 or 410. The cache respects the server's restrictions and expires
+within 24 hours. Neither single GET mode supports saving a track to the local library.
 
 ### Receive playback events
 

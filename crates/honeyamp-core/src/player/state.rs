@@ -667,6 +667,7 @@ mod tests {
         let mut tracks = catalog.queue_tracks(catalog.albums()[0]);
         let remote = crate::net::playback::Remote {
             sequential: false,
+            buffered: false,
             provider: "example.music".into(),
             digest: [1; 32],
             session: Some(5),

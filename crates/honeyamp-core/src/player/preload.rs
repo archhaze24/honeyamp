@@ -47,6 +47,7 @@ pub(super) fn plan(
     for index in std::iter::once(current).chain(queue.successors(repeat).take(ahead)) {
         let Some(item) = queue.track(index).and_then(|track| track.remote.as_ref()) else { continue };
         if item.sequential
+            || item.buffered
             || !enabled(item)
             || (!deferred && playing.is_some_and(|p| same(p, item)))
             || jobs.iter().any(|job| same(&job.item, item))
@@ -142,6 +143,26 @@ fn run(rx: Receiver<Batch>, input: Sender<Input>) {
 mod tests {
     use super::*;
     use crate::queue::Shuffle;
+
+    #[test]
+    fn buffered_tracks_do_not_start_a_speculative_get() {
+        let tracks = ["a", "b"].map(|id| {
+            let metadata = serde_json::from_value(serde_json::json!({
+                "artist":"Sky","album":"Blue","title":"Day","extension":"mp3","duration_ms":10000,
+                "buffered":true
+            }))
+            .unwrap();
+            Arc::new(Remote::from_metadata("music".into(), [1; 32], id.into(), metadata)).queued()
+        });
+        let mut queue = Queue::new();
+        queue.play_album(tracks.into(), Some(0)).unwrap();
+        for data_saver in [false, true] {
+            for deferred in [false, true] {
+                let settings = NetworkConfig { data_saver, ..Default::default() };
+                assert!(plan(&queue, Repeat::Off, deferred, &settings, |_| true).is_empty());
+            }
+        }
+    }
 
     #[test]
     fn preload_follows_shuffle_and_repeat_and_skips_duplicate_or_denied_items() {

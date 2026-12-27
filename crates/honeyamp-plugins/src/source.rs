@@ -398,6 +398,9 @@ pub struct StreamMetadata {
     /// Fetch one continuous response and disable seeking for this entry.
     #[serde(default)]
     pub sequential: bool,
+    /// Fetch one complete response and allow seeking within the buffered audio.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub buffered: bool,
     pub title: String,
     pub artist: String,
     pub album: String,
@@ -420,6 +423,7 @@ impl From<&Stream> for StreamMetadata {
             number: stream.number,
             bitrate_kbps: stream.bitrate_kbps,
             sequential: stream.sequential,
+            buffered: stream.buffered,
             title: stream.title.clone(),
             artist: stream.artist.clone(),
             album: stream.album.clone(),
@@ -431,7 +435,8 @@ impl From<&Stream> for StreamMetadata {
 
 impl StreamMetadata {
     fn valid(&self) -> bool {
-        self.actions.as_deref().is_none_or(valid_actions)
+        !(self.sequential && self.buffered)
+            && self.actions.as_deref().is_none_or(valid_actions)
             && self.artwork.as_ref().is_none_or(ArtworkUrl::valid)
             && self.artist_id.iter().chain(&self.album_id).all(|id| valid_text(id, 256) && !id.contains("://"))
             && self.bitrate_kbps != Some(0)
@@ -492,6 +497,9 @@ pub struct Stream {
     /// Explicit transport selection. A failed range check never enables it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sequential: bool,
+    /// Fetch one complete response and allow seeking within the buffered audio.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub buffered: bool,
     #[serde(skip_serializing)]
     pub url: String,
     pub title: String,
@@ -647,6 +655,7 @@ impl Request {
         }
         if self.interface() == PLAYBACK && minor >= 2 {
             params["stream_details"] = json!(true);
+            params["buffered_audio"] = json!(true);
             params["release_metadata"] = json!(true);
             params["download_metadata"] = json!(true);
             params["item_actions"] = json!(true);
@@ -985,7 +994,7 @@ mod tests {
         assert_eq!(
             play.localized_params(2, Some("ru")).unwrap(),
             json!({"id":"song","stream_details":true,"item_actions":true,"release_metadata":true,
-                "download_metadata":true})
+                "download_metadata":true,"buffered_audio":true})
         );
     }
 
@@ -1264,6 +1273,7 @@ mod tests {
         assert_eq!(value["stream"]["title"], "Rain");
         assert!(value["stream"].get("url").is_none());
         assert!(value["stream"].get("artwork").is_none());
+        assert!(value["stream"].get("buffered").is_none());
         assert_eq!(value["stream"]["bitrate_kbps"], 192);
         assert_eq!(value["stream"]["album_artist"], "Cloud & Friends");
         assert_eq!(value["stream"]["genre"], "Ambient");
@@ -1275,6 +1285,7 @@ mod tests {
         }
         for (field, invalid) in [
             ("actions", json!(["bad id"])),
+            ("buffered", json!(1)),
             ("bitrate_kbps", json!(0)),
             ("artwork", json!("http://img.example.org/a")),
             ("artist_id", json!("https://example.org/a")),
@@ -1316,6 +1327,38 @@ mod tests {
         }
         assert!(resolve.reply(json!({"stream":stream,"track_key":"h:abcdef1234567890abcdef1234567890"})).is_err());
         assert!(resolve.reply(json!({"stream":[stream["url"],"Rain","Cloud","Sky",1234,"mp3"]})).is_err());
+    }
+
+    #[test]
+    fn queue_metadata_batch_radio_and_resolve_accept_only_one_stream_mode() {
+        let browse = Request::Browse { tab: "tracks".into(), cursor: None };
+        let resolve = Request::Resolve { id: "song".into() };
+        for (sequential, buffered) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut stream = json!({"title":"Rain","artist":"Sky","album":"Air","duration_ms":9000,"extension":"flac",
+                "sequential":sequential,"buffered":buffered});
+            let page = browse.reply(json!({"items":[{"kind":"track","id":"song","title":"Rain","play":true,
+                "queue_metadata":stream}]}));
+            let batch = metadata_reply(json!([{"stream":stream}]), 1);
+            let radio = radio_reply(json!({"items":[{"id":"song","stream":stream}]}), "one");
+            stream["url"] = json!("https://audio.example.org/song");
+            let playback = resolve.reply(json!({"stream":stream}));
+            if sequential && buffered {
+                assert!(page.is_err());
+                assert!(batch.is_err());
+                assert!(radio.is_err());
+                assert!(playback.is_err());
+                continue;
+            }
+            let Reply::Playback(Playback::Remote { stream }) = playback.unwrap() else { panic!() };
+            let metadata = StreamMetadata::from(stream.as_ref());
+            assert_eq!((metadata.sequential, metadata.buffered), (sequential, buffered));
+            assert_eq!(json!(stream).get("buffered"), buffered.then_some(&Value::Bool(true)));
+            assert_eq!(json!(metadata).get("buffered"), buffered.then_some(&Value::Bool(true)));
+            let Reply::Page(page) = page.unwrap() else { panic!() };
+            assert_eq!(page.items[0].queue_metadata.as_deref(), Some(&metadata));
+            assert_eq!(radio.unwrap().items[0].stream, metadata);
+            assert_eq!(batch.unwrap(), [Some(TrackMetadata::Remote { stream: Box::new(metadata) })]);
+        }
     }
 
     #[test]

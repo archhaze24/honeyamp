@@ -36,7 +36,7 @@ impl Display {
         let mut hash = DefaultHasher::new();
         (&self.source, &s.album_id, &s.album, &s.id).hash(&mut hash);
         NowPlaying {
-            seekable: s.duration_ms.is_some(),
+            seek_mode: honeyamp_ui::waveform::SeekMode::for_track(s.duration_ms.is_some(), false),
             album: AlbumKey(hash.finish()),
             track: 0,
             title: s.title.clone().into(),

@@ -51,7 +51,8 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - On music services that support likes, click the heart or press Shift+L to like or unlike the selection. For the playing track, press Command+Shift+L on macOS or Alt+Shift+L on Windows and Linux.
 - The queue labels each disc of a multi-disc album. The arrow keys skip the labels.
 
-- Music plugins can play tracks from servers without byte ranges and [receive playback events](docs/plugins.md#receive-playback-events) for their own tracks. These streams play from the beginning and cannot seek.
+- On services without byte ranges, plugins can [enable seeking in the loaded part of a track](docs/plugins.md#tracks-without-byte-ranges). Honeyamp can replay the full track from the audio cache when the service allows it.
+- Music plugins can [receive playback events](docs/plugins.md#receive-playback-events) for their own tracks.
 
 - Plugin settings can open a file or folder chooser. Press `p` on a path setting or click its folder button.
 - Plugins using the `honeyamp.playlist-rules` 1.2 interface save the name, tracks and rules together. Cancelling an update leaves the previous list intact.
@@ -70,7 +71,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Plugins can post form data and send playback feedback to approved paths for their own radio tracks.
 - When you skip quickly, honeyamp avoids opening intermediate streams. If a service asks you to wait before starting a track, honeyamp [retries once](docs/playback.md#playing-and-the-queue) and keeps your place in the queue.
 - The [filter](docs/browsing.md#the-live-filter) can reuse saved track details after a restart. The search popup in a music service now finds saved names even if you omit accents or type in the wrong keyboard layout (Russian or US English).
-- If a seekable stream returns HTTP 403 or 410 during playback, the player can request a fresh link and retry the failed part once.
+- If a byte range request returns HTTP 403 or 410 during playback, the player can request a fresh link and retry the failed part once.
 - [Build plugins in Rust](docs/plugins.md) as sandboxed WebAssembly modules or external programs. The SDK includes an echo example.
 - Run [plugin actions](docs/plugins.md#actions-and-shortcuts) from the command palette or a keyboard shortcut. Choose a plugin to [handle Next and Previous](docs/plugins.md#change-how-the-player-skips-tracks) in Settings → Plugins.
 - External plugins can open [interactive panels](docs/plugins.md#interactive-panels) with sound and keyboard controls. Press Esc to close the panel and stop the task.

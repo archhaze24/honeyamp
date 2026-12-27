@@ -153,6 +153,14 @@ The seek bar shows the track's waveform: its loudness from start to end as a row
 can see the quiet intro and the loud chorus. The waveform is computed in the background
 when a track starts and kept in the cache. `,w` switches it off and on. Dots show progress while the waveform loads or when you turn it off. When another player such as Spotify plays the audio, honeyamp shows a solid bar. Hover over the bar to preview the time, then click or drag to seek.
 
+Some services send a track in one response. If the plugin supports buffering, you can seek
+within the part that has loaded. Dragging and the `w` and `e` keys have the same limits.
+If you jump further ahead, playback stays where it is.
+The bar shows playback progress. It does not show the end of the buffer. Wait a little and try
+again. If a single response exceeds 64 MiB, playback continues without seeking.
+If the saved position hasn't loaded when you resume, the track starts at zero. To limit background loading, turn off **Analyse full streamed tracks**
+in [Settings → Network](configuration.md#network). A plugin can also disable seeking for a track.
+
 Press `,v` to toggle the spectrum on the right. Each bar responds to changes in its frequency band
 over the last few seconds, so it moves even in quiet passages. The playing track marker, search popup
 and menu bar or tray panel use the same spectrum. They stop moving when you pause playback.

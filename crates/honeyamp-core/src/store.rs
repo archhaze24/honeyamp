@@ -1569,6 +1569,7 @@ mod tests {
     fn remote_track() -> crate::net::playback::Remote {
         let stream = honeyamp_plugins::source::Stream {
             sequential: true,
+            buffered: false,
             url: "https://cdn.example.org/test.wav?token=transient".into(),
             title: "Night".into(),
             album: "Moon".into(),

@@ -52,6 +52,8 @@ impl Queued {
 struct Flight {
     track: Track,
     info: TrackInfo,
+    // Keep this response while the last decoded samples are still audible.
+    retained: Option<crate::decode::StreamInput>,
     /// Stream position one past its last frame, once its decoding has ended.
     end: Option<u64>,
     /// [`Event::TrackStarted`] was sent.
@@ -849,8 +851,7 @@ impl Core {
                 None => {}
             }
             prepared.opened.and_then(|decoder| {
-                let source = track.stream.as_ref().expect("remote track");
-                source.check_access().map_err(|error| DecodeError::io(&track.path, &error))?;
+                decoder.check_access()?;
                 Ok(decoder)
             })
         } else {
@@ -908,10 +909,19 @@ impl Core {
             first_frame: decoder.position(),
             frames: info.frames,
         });
+        let retained = decoder.retained_stream();
         let mut decoding = Decoding::new(decoder, mapper, track.gain);
         decoding.seek_target = seek_target;
         self.decoding = Some(decoding);
-        self.flights.push_back(Flight { track, info, end: None, started: resumed, cut_short: false, checkpoint: None });
+        self.flights.push_back(Flight {
+            track,
+            info,
+            retained,
+            end: None,
+            started: resumed,
+            cut_short: false,
+            checkpoint: None,
+        });
     }
 
     /// Drop everything produced after the track `index` of the flights and continue from the
@@ -1251,10 +1261,12 @@ impl Core {
         let mut decoding = match self.decoding.take_if(|_| reuse) {
             Some(decoding) => decoding,
             None => {
-                let opened = TrackDecoder::open_track(&front.track, &self.cancelled.all).and_then(|decoder| {
-                    let mapper = decoder.stereo_mapper()?;
-                    Ok(Decoding::new(decoder, mapper, gain))
-                });
+                let opened = TrackDecoder::reopen(&front.track, &self.cancelled.all, front.retained.as_ref()).and_then(
+                    |decoder| {
+                        let mapper = decoder.stereo_mapper()?;
+                        Ok(Decoding::new(decoder, mapper, gain))
+                    },
+                );
                 match opened {
                     Ok(decoding) => decoding,
                     Err(error) => {

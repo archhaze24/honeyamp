@@ -40,17 +40,41 @@ fn web_music_resumes_a_full_page_of_short_tracks() {
             })
         })
         .collect::<Vec<_>>();
-    let request = json!({"api":1,"method":"resume","params":{
-        "state":{"step":"tracks","lookup":{"ids":ids}},
-        "result":{"status":200,"text":json!({"tracks":rows}).to_string()}
-    }});
-    let reply = honeyamp_plugins::wasm::invoke(&wasm, &serde_json::to_vec(&request).unwrap()).unwrap();
-    let value: Value = serde_json::from_slice(&reply).unwrap();
-    let items = value["result"].as_array().unwrap();
-    assert_eq!(items.len(), ids.len());
-    for (row, id) in items.iter().zip(ids) {
-        assert_eq!(row["stream"]["title"], id);
-        assert_eq!(row["stream"]["sequential"], true);
+    let invoke = |method: &str, params: Value| {
+        let request = json!({"api":1,"method":method,"params":params});
+        let reply = honeyamp_plugins::wasm::invoke(&wasm, &serde_json::to_vec(&request).unwrap()).unwrap();
+        serde_json::from_slice::<Value>(&reply).unwrap()
+    };
+    for buffered in [false, true] {
+        let mut params = json!({"ids":ids});
+        if buffered {
+            params["buffered_audio"] = json!(true);
+        }
+        let status = invoke(
+            "interface.call",
+            json!({
+                "interface":"honeyamp.playback","method":"metadata","params":params
+            }),
+        );
+        let tracks = invoke(
+            "resume",
+            json!({
+                "state":status["result"]["$call"]["state"],"result":{"signed_in":true,"keys":["session","access"]}
+            }),
+        );
+        let value = invoke(
+            "resume",
+            json!({
+                "state":tracks["result"]["$call"]["state"],"result":{"status":200,"text":json!({"tracks":rows}).to_string()}
+            }),
+        );
+        let items = value["result"].as_array().unwrap();
+        assert_eq!(items.len(), ids.len());
+        for (row, id) in items.iter().zip(&ids) {
+            assert_eq!(row["stream"]["title"], *id);
+            assert_eq!(row["stream"]["sequential"] == true, !buffered);
+            assert_eq!(row["stream"]["buffered"] == true, buffered);
+        }
     }
 }
 

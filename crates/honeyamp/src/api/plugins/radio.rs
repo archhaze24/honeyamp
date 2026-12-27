@@ -332,6 +332,7 @@ mod tests {
     fn metadata() -> StreamMetadata {
         StreamMetadata {
             sequential: false,
+            buffered: false,
             title: "Rain".into(),
             artist: "Sky".into(),
             album: "Blue".into(),

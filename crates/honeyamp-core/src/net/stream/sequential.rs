@@ -14,11 +14,16 @@ pub(in crate::net) fn open(
     cancelled: Arc<AtomicBool>,
     targets: &super::Targets,
 ) -> io::Result<Box<dyn MediaSource>> {
+    let access = Access { allowed, cancelled };
+    let response = response(url, &access, targets)?;
+    Reader::from_response(response, access).map(|r| Box::new(r) as Box<dyn MediaSource>)
+}
+
+pub(super) fn response(url: &str, access: &Access, targets: &super::Targets) -> io::Result<Response<Body>> {
     let (origin, _) = plugin_http::target(url).map_err(|_| invalid())?;
     let agent = plugin_http::agent_for(RANGE_TIMEOUT, targets.server.as_ref());
-    let access = Access { allowed, cancelled };
     let deadline = Instant::now() + RANGE_TIMEOUT;
-    let response = follow(&origin, targets, |target| {
+    follow(&origin, targets, |target| {
         access.check()?;
         let left = deadline.checked_duration_since(Instant::now()).ok_or(ErrorKind::TimedOut)?;
         // Do not charge time spent playing or paused to the network timeout.
@@ -35,8 +40,7 @@ pub(in crate::net) fn open(
             .header("Accept-Encoding", "identity")
             .call()
             .map_err(|_| io::Error::other("audio request failed"))
-    })?;
-    Reader::from_response(response, access).map(|r| Box::new(r) as Box<dyn MediaSource>)
+    })
 }
 
 pub(super) struct Reader {
@@ -47,6 +51,10 @@ pub(super) struct Reader {
 }
 
 impl Reader {
+    pub(super) fn remaining(&self) -> Option<u64> {
+        self.remaining
+    }
+
     pub(super) fn from_response(response: Response<Body>, access: Access) -> io::Result<Self> {
         access.check()?;
         super::check_status(&response, super::super::playback::rate_limited)?;

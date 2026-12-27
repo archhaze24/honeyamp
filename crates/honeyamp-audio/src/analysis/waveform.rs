@@ -84,7 +84,7 @@ impl Stage {
 /// # Ok::<(), honeyamp_audio::AnalysisError>(())
 /// ```
 pub fn waveform_peaks(path: &Path, buckets: usize, cancel: &AtomicBool) -> Result<Peaks, AnalysisError> {
-    analyse(&mut TrackDecoder::open(path)?, buckets, cancel)
+    analyse(&mut TrackDecoder::open(path)?, buckets, cancel, |_| {})
 }
 
 /// Analyse an already authorized stream without resolving or opening it again.
@@ -97,8 +97,23 @@ pub fn stream_peaks(
     buckets: usize,
     cancel: &AtomicBool,
 ) -> Result<Peaks, AnalysisError> {
+    stream_peaks_with_progress(reader, extension, buckets, cancel, |_| {})
+}
+
+/// As [`stream_peaks`], reporting the end of each decoded block in source frames.
+/// This gives variable-bitrate streams a seek boundary without guessing from byte counts.
+///
+/// # Errors
+/// Returns an error if probing, decoding or reading fails, or the job is cancelled.
+pub fn stream_peaks_with_progress(
+    reader: Box<dyn crate::MediaSource>,
+    extension: &str,
+    buckets: usize,
+    cancel: &AtomicBool,
+    progress: impl FnMut(u64),
+) -> Result<Peaks, AnalysisError> {
     let mut decoder = TrackDecoder::for_analysis(reader, extension)?;
-    let peaks = analyse(&mut decoder, buckets, cancel)?;
+    let peaks = analyse(&mut decoder, buckets, cancel, progress)?;
     if decoder.decode_errors() != 0 || decoder.info().frames.is_some_and(|frames| peaks.frames < frames) {
         return Err(crate::DecodeError::Malformed("incomplete stream".into()).into());
     }
@@ -119,7 +134,12 @@ fn stage_preserves_extrema_and_energy_including_partial_chunks() {
     }
 }
 
-fn analyse(decoder: &mut TrackDecoder, buckets: usize, cancel: &AtomicBool) -> Result<Peaks, AnalysisError> {
+fn analyse(
+    decoder: &mut TrackDecoder,
+    buckets: usize,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(u64),
+) -> Result<Peaks, AnalysisError> {
     let channels = decoder.info().channels.max(1);
     let stage = STAGE_FRAMES * channels;
 
@@ -134,6 +154,7 @@ fn analyse(decoder: &mut TrackDecoder, buckets: usize, cancel: &AtomicBool) -> R
         if cancel.load(Ordering::Relaxed) {
             return Err(AnalysisError::Cancelled);
         }
+        progress(decoder.position());
         let mut rest: &[f32] = &block;
         if !carry.is_empty() {
             let need = (stage - carry.len()).min(rest.len());

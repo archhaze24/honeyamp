@@ -210,8 +210,7 @@ This is the URL you sent, so you can leave temporary links out of `state`. Check
   the same across requests for that file.
 - `false` means the server ignored the range (`params.result.reason` is `range_ignored`)
   or a large file lacked a strong ETag (`no_strong_etag`). If the service supports a
-  full download, return `"sequential":true` in the stream to play from the beginning
-  without seeking. Early builds omit `reason`.
+  full response, [choose a single GET mode](plugins.md#tracks-without-byte-ranges). Early builds omit `reason`.
 
 A failed probe does not tell you whether another playback mode would work. With
 `"on_error":true`, check `params.error.code` in the next `resume` call.
@@ -262,9 +261,27 @@ identify which reply failed validation.
    Check both offsets and the total size in `Content-Range`. Both `Content-Length` and
    the actual byte count must equal `end - start + 1`.
 
-Keep `stream.sequential` the same in `metadata`, radio `next` and `resolve` replies.
-The player rejects a track if the mode changes. Web Music uses its service's `seekable`
-flag in batch replies. If you only know the mode after probing each audio URL, declare
+Web Music uses its service's `seekable` flag in batch replies. If you only know the mode after probing each audio URL, declare
 `"honeyamp.playback":"1.0.0"` and handle `resolve` for each track. This skips [batch lookups](plugins.md#playlist-metadata)
 and still accepts `sequential`. Opening a large playlist takes more requests.
 For radio, choose the mode before returning each track in `next`.
+
+## Buffer a track without a probe
+
+If the service already tells you which files require a single GET, skip `http.probe_audio` for
+those files. Check `params.buffered_audio` on the original `interface.call`. For a callback,
+carry that boolean in `state`. Set one field on the track, as in the
+[Web Music example](../crates/honeyamp-plugin-sdk/examples/web_music.rs).
+
+```rust
+// stream is a serde_json::Value with the track fields and no delivery flags.
+if params["buffered_audio"] == true {
+    stream["buffered"] = serde_json::json!(true);
+} else {
+    stream["sequential"] = serde_json::json!(true);
+}
+```
+
+Use the [same choice in the queue and at playback](plugins.md#tracks-without-byte-ranges).
+After changing modes, reopen the list and add the track again. Entries already in the queue
+keep their original mode.

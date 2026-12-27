@@ -821,7 +821,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** The player frees space in the background. Zero clears the audio cache and stops writes.
 
-**Check** Pressing `r` restores 5 GiB.
+**Check** Zero stops future writes. You can still rewind within the current track's memory buffer. Press r to restore 5 GiB.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network)
 
@@ -837,7 +837,7 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** The player can download the whole current track for the waveform and spectrum, even on pause.
 
-**Check** Turn on Data Saver and restart with a paused queue. Stay paused. Skip to a new track and look for the waveform in the player bar. Turn analysis off and skip to another track you haven't played. No waveform appears.
+**Check** With Data Saver on, restore a paused queue. It stays paused. Play a new track and pause it. Watch the waveform fill. Turn analysis off and play a new track. Only peaks from playback should appear.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-core/src/player/preload.rs#L33)
 
@@ -885,9 +885,9 @@ Navigation, edits, validation, resets and their effect on the player.
 
 **Response** Clearing starts without confirmation. The count updates on completion. Errors appear on failure.
 
-**Check** Scroll past the selected button. The first Enter reveals it. The next clears audio only. There is no undo.
+**Check** Scroll past the button. The first Enter reveals it. The next clears audio only. A complete track already in memory can still play. Replaying it needs a fresh request.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L524)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings.rs#L524) · [Route 18](routes.md#route-18)
 
 ### S53
 

@@ -139,3 +139,11 @@
 [A01 · First launch](start.md#a01) → [A14 · Music services](start.md#a14) → [A04 · Network permissions](start.md#a04) → [P11 · Connect the official catalog](plugins.md#p11) → [P02 · Find plugins](plugins.md#p02) → [P18 · Download a package](plugins.md#p18) → [P24 · Read package permissions](plugins.md#p24) → [P27 · Install a package](plugins.md#p27)
 
 **Use your own catalog** · [A04 · Network permissions](start.md#a04) → [P12 · Add a catalog](plugins.md#p12) → [P13 · Enter a catalog URL](plugins.md#p13) → [P14 · Enter a catalog key](plugins.md#p14) → [P02 · Find plugins](plugins.md#p02)
+
+## Route 18
+
+**Seek in a buffered track**. Play a service track that loads in one response. Pause it, try a seek too early and try again after the audio arrives. Play the track again while its cache entry is valid.
+
+[U01 · Choose a source](service.md#u01) → [U11 · Play from a track](service.md#u11) → [R01 · Play or pause](playback.md#r01) → [R07 · Seek with the pointer](playback.md#r07) → [R28 · Seek while a song loads](playback.md#r28) → [R08 · Seek by steps](playback.md#r08) → [R01 · Play or pause](playback.md#r01) → [U11 · Play from a track](service.md#u11)
+
+**Revoke access and clear the cache** · [R01 · Play or pause](playback.md#r01) → [R26 · Handle revoked access](playback.md#r26) → [S52 · Clear cached audio](settings.md#s52) → [U11 · Play from a track](service.md#u11)

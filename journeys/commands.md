@@ -378,7 +378,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### seek
 
-[R07 · Seek with the pointer](playback.md#r07) · [R08 · Seek by steps](playback.md#r08) · [T30 · Seek on the waveform](lyrics.md#t30)
+[R07 · Seek with the pointer](playback.md#r07) · [R08 · Seek by steps](playback.md#r08) · [R28 · Seek while a song loads](playback.md#r28) · [T30 · Seek on the waveform](lyrics.md#t30)
 
 ### seek-line
 
