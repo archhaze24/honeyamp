@@ -95,7 +95,7 @@ To keep a local library filter and seek, press Enter to return to the grid, then
 | `gt`, `gT` | `next-view`, `previous-view` | Next or previous view |
 | `ga` `gr` `gy` `gn` `gd` `gh` | `view …` | Albums, Artists, Years, Genres, Recently added, Recently played |
 | `gs` | `view Playlists` | Open Playlists |
-| `<D-1>` to `<D-7>` | `view 1` to `view 7` | The view at that place |
+| `<D-1>` to `<D-7>` | `view 1` to `view 7` | The library view or service tab at that position |
 | `gp`, `<D-l>` | `goto-playing` | Select the source playlist or, outside a playlist, the album or its group |
 | `gP` | `goto-playing-track` | Open the playlist or album and select the playing track |
 | `gA` `gR` `gY` `gN` | `goto-playing album` … `genre` | The playing album in the Albums view, its artist, year, genre |
@@ -112,6 +112,18 @@ In Yandex Music, use `go` for Home, `gf` for Liked tracks, `ga` for Albums, `gr`
 `gs` for My playlists, `gu` for Public playlists and `gh` for Recently played.
 Press `g` to see which destinations are available. In a track list, press `l` to open a track page.
 Press Shift+A in a section marked **Show All** to see the full list.
+
+In a service list, Enter plays the selected track. On a track cover in a grid, Enter opens its page
+if available and otherwise plays it. On a standalone track cover, `p` starts a new queue with just that track.
+After opening an album, press ↓ until a track is highlighted. Enter plays the album from that track.
+
+Press Shift+F10 or right-click for the actions available on a track. With playback in honeyamp, press `i`
+to play it next, `a` to add it to the queue or `P` to save it to a local playlist. If you use an external
+player such as Spotify Connect, `a` adds to that device's queue in the right sidebar. Play next is unavailable.
+
+From the first row, press ↑ to reach the buttons above the list. On a track page, `i`, `a` and `P` now
+act on the track at the top. Press ↓ or Esc to return to the list.
+
 When a service track is playing, `gp` opens its album or the track itself if it has no album.
 If this switches sources, Esc takes you back. Use `gP` to open the track directly.
 

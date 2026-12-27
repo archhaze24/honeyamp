@@ -1020,11 +1020,11 @@ Catalogs, permissions, installation, updates, rollback and plugin actions.
 
 **Start** Service item.
 
-**Event** The user selects an action in the active service's item menu.
+**Event** Press Shift+F10 on an item in the active service and select a plugin action.
 
 **Response** After the response, the like and available actions change or an allowed link opens.
 
-**Check** The action requires a selected item in the active service. The player rejects undeclared links.
+**Check** Try the same command with the artist header focused. It must target the artist. Without a header item, it cannot act on the first track. Undeclared links stay blocked.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#actions-and-shortcuts) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L1092) · [plugin](commands.md#plugin) · [Music services](service.md)
 

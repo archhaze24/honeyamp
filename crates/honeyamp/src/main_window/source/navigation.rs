@@ -369,7 +369,9 @@ impl MainWindow {
             }
             (Some(_), Command::Move(Direction::Down) | Command::Back | Command::Close) => None,
             (Some(_), Command::Move(Direction::Up)) => return true,
-            (Some(_), Command::ContextMenu) if loc.page.subject.is_some() => {
+            // A heading without a subject has no item menu. Don't open the
+            // first row's menu while focus is still on a header button.
+            (Some(_), Command::ContextMenu) => {
                 let position = loc.native.scroll.bounds().center();
                 self.subject_menu(position, cx);
                 return true;

@@ -211,6 +211,11 @@ struct Saved {
 }
 
 impl Browser {
+    fn action_item(&self, cx: &App) -> Option<&Item> {
+        let loc = self.current.as_ref()?;
+        loc.action_target(loc.focused_item(cx))
+    }
+
     fn playback_options(&self, cx: &App) -> api::ServicePlayback {
         self.selected.as_ref().map(|source| api::service_playback(source, cx)).unwrap_or_default()
     }
@@ -671,6 +676,14 @@ impl Location {
             || self.page.items.get(self.cursor).is_some_and(|item| item.kind == Kind::Track && item.play),
             |grid| grid.read(cx).in_tracks(),
         )
+    }
+
+    fn action_target<'a>(&'a self, cursor: Option<&'a Item>) -> Option<&'a Item> {
+        if self.native.navigation.is_some() { self.page.subject.as_deref() } else { cursor }
+    }
+
+    fn page_track(&self) -> Option<&Item> {
+        self.page.items.get(self.cursor).filter(|item| item.play && item.kind == Kind::Track)
     }
 
     fn focused_item(&self, cx: &App) -> Option<&Item> {
@@ -1635,8 +1648,7 @@ impl MainWindow {
         if !s.active || (s.busy && !s.prefetch) || s.selected.as_ref() != Some(source) {
             return None;
         }
-        let loc = s.current.as_ref()?;
-        loc.focused_item(cx).cloned()
+        s.action_item(cx).cloned()
     }
 
     pub(crate) fn update_source_item(
@@ -1738,7 +1750,14 @@ impl MainWindow {
             }
         }
         if item.play && (item.kind == Kind::Station || playback.supports(item, &Command::Activate)) {
-            add("app-play", Command::Activate);
+            // Enter opens a track tile's details. The grid's play command works even
+            // when the tile can also open, and has its own keyboard/controller hint.
+            let play = if item.kind == Kind::Track && context == honeyamp_core::keymap::Context::Grid {
+                if crate::controller::active(cx) { Command::PlaySelection } else { Command::PlayAlbum }
+            } else {
+                Command::Activate
+            };
+            add("app-play", play);
         }
         if item.open {
             if (item.kind == Kind::Album || item.kind == Kind::Playlist && loc.native.grid.is_some())
@@ -1871,12 +1890,7 @@ impl MainWindow {
                     return true;
                 }
                 if (!self.source.busy || self.source.prefetch)
-                    && let Some(item) = self
-                        .source
-                        .current
-                        .as_ref()
-                        .and_then(|loc| loc.page.items.get(loc.cursor))
-                        .filter(|item| item.play && item.kind == Kind::Track)
+                    && let Some(item) = self.source.current.as_ref().and_then(Location::page_track)
                 {
                     self.fetch_source_at(Request::Resolve { id: item.id.clone() }, Some(cmd.clone()), cx);
                 }
@@ -2828,6 +2842,27 @@ mod tests {
     }
 
     #[test]
+    fn service_actions_follow_header_focus_instead_of_the_first_track() {
+        let mut loc = location(0);
+        for kind in ["artist", "playlist"] {
+            loc.page = serde_json::from_value(serde_json::json!({
+                "heading":{"title":"Heading"},
+                "subject":{"kind":kind,"id":"subject","title":"Heading","actions":["follow"]},
+                "items":[{"kind":"track","id":"first","title":"Song","play":true}]
+            }))
+            .unwrap();
+            loc.native.navigation = Some(0);
+            assert_eq!(loc.action_target(loc.page.items.first()).unwrap().id, "subject");
+            assert_eq!(loc.action_target(None).unwrap().id, "subject");
+            loc.native.navigation = None;
+            assert_eq!(loc.action_target(loc.page.items.first()).unwrap().id, "first");
+        }
+        loc.page.subject = None;
+        loc.native.navigation = Some(0);
+        assert!(loc.action_target(loc.page.items.first()).is_none());
+    }
+
+    #[test]
     fn service_keys_follow_ids_instead_of_localized_tab_order() {
         use honeyamp_core::{
             keymap::{Context, Keymap},
@@ -2858,13 +2893,13 @@ mod tests {
         let base = Keymap::default();
         for context in [Context::Album, Context::Grid, Context::Queue, Context::Filter] {
             let map = s.tab_keys(&base, context);
-            for (letter, title) in [('f', "Любимые"), ('o', "Главная"), ('u', "Подборки")] {
+            for (letter, role) in [('f', "favorites"), ('o', "home"), ('u', "discover")] {
                 let seq = ['g', letter].map(|key| KeyStroke::plain(Key::Char(key)));
                 let command = map.lookup(context, &seq);
                 if context.is_text_input() {
                     assert_eq!(command, base.lookup(context, &seq));
                 } else {
-                    assert_eq!(command, honeyamp_core::keymap::KeyMatch::Command(&Command::View(title.into())));
+                    assert_eq!(command, honeyamp_core::keymap::KeyMatch::Command(&Command::View(role.into())));
                 }
             }
         }

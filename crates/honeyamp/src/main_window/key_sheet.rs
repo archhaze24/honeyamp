@@ -19,6 +19,29 @@ use honeyamp_core::keymap::{Context, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_ui::which_key::NextKey;
 
+/// A service can give two tabs the same title or use a title such as "1".
+/// Keep the command intact for grouping, usage tracking and execution.
+#[derive(Clone, Debug)]
+pub(crate) struct ServiceKeys {
+    pub map: Keymap,
+    pub titles: std::collections::HashMap<String, String>,
+}
+
+impl From<Keymap> for ServiceKeys {
+    fn from(map: Keymap) -> Self {
+        Self { map, titles: Default::default() }
+    }
+}
+
+fn label(command: &Command, service: Option<&ServiceKeys>) -> String {
+    if let Command::View(name) = command
+        && let Some(title) = service.and_then(|s| s.titles.get(name))
+    {
+        return honeyamp_i18n::format("key-view", &[("name", title.as_str().into())]);
+    }
+    command.label()
+}
+
 /// A key as the keymap reads it, and the same key read another way (another layout, or
 /// Control for Command away from macOS).
 pub(crate) type ReadKey = (KeyStroke, Option<KeyStroke>);
@@ -58,7 +81,8 @@ pub(crate) struct KeyRow {
 
 /// Every command bound to keys, one row per context it is bound in, in the order of
 /// [`CONTEXTS`] and alphabetical within each.
-fn all_rows(keymap: &Keymap) -> Vec<KeyRow> {
+fn all_rows(base: &Keymap, service: Option<&ServiceKeys>) -> Vec<KeyRow> {
+    let keymap = service.map_or(base, |s| &s.map);
     let mut rows = Vec::new();
     for (context, _) in CONTEXTS {
         let mut found: Vec<KeyRow> = Vec::new();
@@ -67,7 +91,7 @@ fn all_rows(keymap: &Keymap) -> Vec<KeyRow> {
                 Some(row) => row.keys.push(keys.strokes().to_vec()),
                 None => found.push(KeyRow {
                     command: bound.clone(),
-                    label: capitalized(&bound.label()),
+                    label: capitalized(&label(bound, service)),
                     context,
                     keys: vec![keys.strokes().to_vec()],
                     hits: Vec::new(),
@@ -158,13 +182,14 @@ pub(crate) fn usage_lift(score: f64) -> u32 {
 /// `chord` pressed (which wins), best first. See the [module documentation](self).
 pub(crate) fn key_rows(
     keymap: &Keymap,
+    service: Option<&ServiceKeys>,
     context: Context,
     text: &str,
     chord: Option<&ReadKey>,
     usage: &CommandUsage,
     now: SystemTime,
 ) -> Vec<KeyRow> {
-    let rows = all_rows(keymap);
+    let rows = all_rows(keymap, service);
     // The rows of this context and the global ones first: their keys work here.
     let here = |row: &KeyRow| {
         if row.context == context {
@@ -354,14 +379,20 @@ fn capitalized(text: &str) -> String {
 
 /// The keys that may follow `typed` in `context`, for the which-key panel: the command
 /// each completes, or how many longer bindings it starts.
-pub(super) fn continuations(keymap: &Keymap, context: Context, typed: &[KeyStroke]) -> Vec<NextKey> {
-    keymap
+pub(super) fn continuations(
+    base: &Keymap,
+    service: Option<&ServiceKeys>,
+    context: Context,
+    typed: &[KeyStroke],
+) -> Vec<NextKey> {
+    service
+        .map_or(base, |s| &s.map)
         .continuations(context, typed)
         .iter()
         .map(|next| NextKey {
             key: stroke_text(&next.key).into(),
             label: match next.command {
-                Some(command) => command.label().into(),
+                Some(command) => label(command, service).into(),
                 None => SharedString::from(format!("×{}", next.longer)),
             },
             more: next.command.is_none() && next.longer > 0,
@@ -498,11 +529,30 @@ mod tests {
     }
 
     fn rows(context: Context, text: &str) -> Vec<KeyRow> {
-        key_rows(&Keymap::default(), context, text, None, &CommandUsage::default(), SystemTime::UNIX_EPOCH)
+        key_rows(&Keymap::default(), None, context, text, None, &CommandUsage::default(), SystemTime::UNIX_EPOCH)
     }
 
     fn lines(rows: &[KeyRow]) -> Vec<String> {
         rows.iter().map(|row| row.command.to_string()).collect()
+    }
+
+    #[test]
+    fn service_key_help_displays_titles_but_keeps_tabs_with_identical_names_separate() {
+        let map = Keymap::default();
+        let mut service = ServiceKeys::from(map.clone());
+        for (key, role) in [("g o", "home"), ("g u", "discover")] {
+            service.map.fallback(Context::Grid, key, Command::View(role.into()));
+            service.titles.insert(role.into(), "Mix".into());
+        }
+        let hints = continuations(&map, Some(&service), Context::Grid, &[stroke("g")]);
+        let usage = CommandUsage::default();
+        for (key, role) in [("go", "home"), ("gu", "discover")] {
+            let rows = key_rows(&map, Some(&service), Context::Grid, key, None, &usage, SystemTime::UNIX_EPOCH);
+            assert_eq!(rows[0].command, Command::View(role.into()));
+            let label = &rows[0].label;
+            assert!(label.contains("Mix"));
+            assert!(hints.iter().any(|hint| hint.key.as_ref() == &key[1..] && capitalized(&hint.label) == *label));
+        }
     }
 
     #[test]
@@ -531,7 +581,7 @@ mod tests {
             "the other places in order, each once"
         );
         // Every binding is there, each once.
-        let all = all_rows(&Keymap::default());
+        let all = all_rows(&Keymap::default(), None);
         assert_eq!(grid.len(), all.len());
         let queue = rows(Context::Queue, "");
         assert!(lines(&queue[..MOST_USED + 3]).iter().all(|line| line != "queue-add"), "the queue's own come first");
@@ -546,11 +596,11 @@ mod tests {
             usage.record("toggle-waveform", now);
         }
         usage.record("next", now);
-        let found = key_rows(&Keymap::default(), Context::Grid, "", None, &usage, now);
+        let found = key_rows(&Keymap::default(), None, Context::Grid, "", None, &usage, now);
         assert_eq!(lines(&found[..3]), ["toggle-waveform", "next", "play-pause"]);
         assert_eq!(found.iter().filter(|row| row.command == Command::Next).count(), 1, "once");
         // Among matches alike, the one run often first.
-        let found = key_rows(&Keymap::default(), Context::Grid, "toggle-", None, &usage, now);
+        let found = key_rows(&Keymap::default(), None, Context::Grid, "toggle-", None, &usage, now);
         assert_eq!(found[0].command, Command::ToggleWaveform);
     }
 
@@ -587,23 +637,27 @@ mod tests {
         let keymap = Keymap::default();
         let usage = CommandUsage::default();
         let ctrl_d = KeyStroke::new(Modifiers { ctrl: true, ..Modifiers::NONE }, Key::Char('d'));
-        let found = key_rows(&keymap, Context::Grid, "ignored", Some(&(ctrl_d, None)), &usage, SystemTime::UNIX_EPOCH);
+        let found =
+            key_rows(&keymap, None, Context::Grid, "ignored", Some(&(ctrl_d, None)), &usage, SystemTime::UNIX_EPOCH);
         assert_eq!(lines(&found), ["half-page down"]);
         // Read another way (Control as Command away from macOS), the key still counts.
         let ctrl_q = KeyStroke::new(Modifiers { ctrl: true, ..Modifiers::NONE }, Key::Char('q'));
         let cmd_q = KeyStroke::new(Modifiers { cmd: true, ..Modifiers::NONE }, Key::Char('q'));
-        let found = key_rows(&keymap, Context::Grid, "", Some(&(ctrl_q, Some(cmd_q))), &usage, SystemTime::UNIX_EPOCH);
+        let found =
+            key_rows(&keymap, None, Context::Grid, "", Some(&(ctrl_q, Some(cmd_q))), &usage, SystemTime::UNIX_EPOCH);
         assert_eq!(lines(&found), ["quit"]);
         // A key nothing binds finds nothing.
         let f13 = KeyStroke::plain(Key::F(13));
-        assert!(key_rows(&keymap, Context::Grid, "", Some(&(f13, None)), &usage, SystemTime::UNIX_EPOCH).is_empty());
+        assert!(
+            key_rows(&keymap, None, Context::Grid, "", Some(&(f13, None)), &usage, SystemTime::UNIX_EPOCH).is_empty()
+        );
     }
 
     #[test]
     fn which_key_lists_what_follows_a_prefix() {
         let keymap = Keymap::default();
         let g = KeyStroke::plain(Key::Char('g'));
-        let next = continuations(&keymap, Context::Grid, &[g]);
+        let next = continuations(&keymap, None, Context::Grid, &[g]);
         assert_eq!(rows(Context::Grid, "gp")[0].label, "Find playing playlist or album");
         assert!(
             next.iter().any(|key| key.key.as_ref() == "p" && key.label.as_ref() == "find playing playlist or album")
@@ -618,6 +672,6 @@ mod tests {
         assert_eq!(group("r").as_deref(), Some(honeyamp_i18n::tr("app-ctx-views")));
         assert_eq!(group("c").as_deref(), Some(honeyamp_i18n::tr("app-ctx-other")));
         assert!(next.iter().any(|key| key.key.as_ref() == "c" && key.more));
-        assert!(continuations(&keymap, Context::Grid, &[KeyStroke::plain(Key::Char('q'))]).is_empty());
+        assert!(continuations(&keymap, None, Context::Grid, &[KeyStroke::plain(Key::Char('q'))]).is_empty());
     }
 }

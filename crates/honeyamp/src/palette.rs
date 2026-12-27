@@ -121,7 +121,7 @@ pub(crate) enum Taken {
 /// The palette's suggestions, the one selected and its line of help.
 #[derive(Clone, Debug)]
 pub(crate) struct Palette {
-    service_keys: Option<Keymap>,
+    service_keys: Option<key_sheet::ServiceKeys>,
     hidden_actions: Vec<Command>,
     dig: Option<dig::Dig>,
     scroll: Option<Entity<PaletteScroll>>,
@@ -231,8 +231,8 @@ impl Palette {
             .collect();
     }
 
-    pub(crate) fn service_keys(&mut self, keys: Keymap, cx: &mut App) {
-        self.service_keys = Some(keys);
+    pub(crate) fn service_keys(&mut self, keys: impl Into<key_sheet::ServiceKeys>, cx: &mut App) {
+        self.service_keys = Some(keys.into());
         self.refresh("", cx);
     }
 
@@ -249,9 +249,17 @@ impl Palette {
             if !text.is_empty() {
                 self.chord = None;
             }
-            let keymap = self.service_keys.as_ref().unwrap_or(&app::state(cx).config.keymap);
+            let keymap = &app::state(cx).config.keymap;
             self.rows = with_usage(cx, |usage| {
-                key_sheet::key_rows(keymap, self.context, text, self.chord.as_ref(), usage, now)
+                key_sheet::key_rows(
+                    keymap,
+                    self.service_keys.as_ref(),
+                    self.context,
+                    text,
+                    self.chord.as_ref(),
+                    usage,
+                    now,
+                )
             });
             if crate::api::active_library(cx).is_some() {
                 self.rows.retain(|row| !crate::dispatch::local_library_command(row.command.name()));
@@ -604,7 +612,7 @@ impl Palette {
     /// What the palette shows for `text`: the suggestions with their keys and current
     /// values, the line of help, what Return does and how many match.
     pub(crate) fn content(&self, text: &str, cx: &App) -> PaletteContent {
-        let keymap = self.service_keys.as_ref().unwrap_or(&app::state(cx).config.keymap);
+        let keymap = self.service_keys.as_ref().map_or(&app::state(cx).config.keymap, |s| &s.map);
         let controller = crate::controller::active(cx).then_some(cx);
         let mut shortcuts = crate::popup::field_shortcuts(keymap, Context::CommandLine, controller);
         if let Some(dig) = &self.dig {
@@ -1503,8 +1511,15 @@ mod tests {
         for (text, here, elsewhere) in
             [("open-folder", Context::Grid, Context::Queue), ("copy-selection", Context::Global, Context::Search)]
         {
-            palette.rows =
-                key_sheet::key_rows(&keymap, Context::Grid, text, None, &CommandUsage::default(), SystemTime::now());
+            palette.rows = key_sheet::key_rows(
+                &keymap,
+                None,
+                Context::Grid,
+                text,
+                None,
+                &CommandUsage::default(),
+                SystemTime::now(),
+            );
             let find = |context| palette.rows.iter().position(|row| row.context == context).unwrap();
             palette.selected = Some(find(elsewhere));
             assert_eq!(palette.take(text), Taken::Invalid);

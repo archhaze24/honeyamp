@@ -1,6 +1,7 @@
 //! Resolve service navigation by stable tab IDs, even when titles or ordering change.
 use super::*;
 use crate::file_share::{collection, remote};
+use crate::main_window::key_sheet::ServiceKeys;
 use honeyamp_core::{
     command::Area,
     keymap::{Context as Keys, Keymap},
@@ -112,8 +113,8 @@ impl Browser {
             && !context.is_text_input()
         {
             for (keys, role) in [("g o", "home"), ("g f", "favorites"), ("g u", "discover")] {
-                if let Some(index) = d.roles.get(role).and_then(|id| d.tabs.iter().position(|t| t.id == *id)) {
-                    map.fallback(context, keys, Command::View(d.tabs[index].title.clone()));
+                if d.roles.contains_key(role) {
+                    map.fallback(context, keys, Command::View(role.into()));
                 }
             }
         }
@@ -136,17 +137,17 @@ impl Browser {
 impl MainWindow {
     /// Keyboard help follows the visible source. Playback and queue selection
     /// can still belong to another library.
-    pub(crate) fn source_shortcuts(&self, context: Keys, cx: &mut App) -> Keymap {
-        let mut map = self.source.tab_keys(&app::state(cx).config.keymap, context);
-        map.retain_commands(|area, command| {
+    pub(crate) fn source_shortcuts(&self, context: Keys, cx: &mut App) -> ServiceKeys {
+        let mut keys = ServiceKeys::from(self.source.tab_keys(&app::state(cx).config.keymap, context));
+        keys.map.retain_commands(|area, command| {
             if let Command::View(name) = command {
                 let Some(title) = self.source.view_title(name) else { return false };
-                *name = title.to_owned();
+                keys.titles.insert(name.clone(), title.to_owned());
                 return true;
             }
             self.source_shortcut_allowed(if area == Keys::Global { context } else { area }, command, cx)
         });
-        map
+        keys
     }
 
     pub(crate) fn source_shortcut_allowed(&self, context: Keys, command: &Command, cx: &mut App) -> bool {
@@ -238,15 +239,47 @@ impl MainWindow {
                     item.kind != Kind::Artist && self.source.playback_options(cx).supports(item, command)
                 }),
             Command::Like if grid => {
-                loc.and_then(
-                    |l| if l.native.navigation.is_some() { l.page.subject.as_deref() } else { l.focused_item(cx) },
-                )
-                .and_then(likes::heart)
-                .is_some()
-                    && api::supports_likes(cx)
+                self.source.action_item(cx).and_then(likes::heart).is_some() && api::supports_likes(cx)
             }
             Command::LikePlaying => api::supports_playing_like(cx),
             _ => true,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Command, Keymap, Keys, history_view, tab};
+    use honeyamp_core::{
+        keymap::KeyMatch,
+        keys::{Key, KeyStroke},
+    };
+    use honeyamp_plugins::source::Tab;
+
+    #[test]
+    fn tab_shortcuts_do_not_interpret_titles_as_names_history_or_numbers() {
+        let mut browser = super::super::tests::browser();
+        let d = browser.descriptor.as_mut().unwrap();
+        d.tabs = ["Mix", "Mix", "Recently played", "1"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, title)| Tab { id: format!("shelf{i}"), title: title.into() })
+            .collect();
+        d.roles = ["home", "favorites", "discover"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, role)| (role.to_string(), format!("shelf{}", i + 1)))
+            .collect();
+        let map = browser.tab_keys(&Keymap::default(), Keys::Grid);
+        let d = browser.descriptor.as_ref().unwrap();
+        for (letter, index) in [('o', 1), ('f', 2), ('u', 3)] {
+            let seq = ['g', letter].map(|key| KeyStroke::plain(Key::Char(key)));
+            let KeyMatch::Command(Command::View(name)) = map.lookup(Keys::Grid, &seq) else { panic!() };
+            assert!(!history_view(name));
+            assert_eq!(tab(d, name), Some(index));
+            assert_eq!(browser.view_title(name), Some(d.tabs[index].title.as_str()));
+        }
+        assert!(history_view("Recently played"));
+        assert_eq!(browser.view_title("1"), Some("Mix"));
     }
 }

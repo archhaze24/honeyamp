@@ -184,7 +184,7 @@ impl Place {
 
 /// The which-key panel: the keys it is shown for, and its fade.
 struct WhichKeyPanel {
-    service: Option<honeyamp_core::keymap::Keymap>,
+    service: Option<key_sheet::ServiceKeys>,
     context: KeyContext,
     typed: Vec<KeyStroke>,
     shown: Tween,
@@ -3835,7 +3835,7 @@ impl Render for MainWindow {
                 honeyamp_ui::debug::animate(window, cx, "which-key");
             }
             let keymap = &app::state(cx).config.keymap;
-            let keys = key_sheet::continuations(panel.service.as_ref().unwrap_or(keymap), panel.context, &panel.typed);
+            let keys = key_sheet::continuations(keymap, panel.service.as_ref(), panel.context, &panel.typed);
             let typed = key_sheet::sequence_text(&panel.typed);
             let shown = panel.shown.value(now);
             let lift = if Clock::global(cx).reduce_motion() { 0.0 } else { (1.0 - shown) * 10.0 };

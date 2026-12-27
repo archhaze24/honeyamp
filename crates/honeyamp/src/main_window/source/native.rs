@@ -236,7 +236,22 @@ struct Playlists {
     reading_liked: bool,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum GridPlayback {
+    PageTrack,
+    PanelTrack(AlbumKey, usize),
+    Album,
+}
+
 impl Location {
+    fn grid_playback(&self, cmd: &Command, row: Option<(AlbumKey, usize)>) -> GridPlayback {
+        match row {
+            Some((album, index)) if *cmd != Command::PlayAlbum => GridPlayback::PanelTrack(album, index),
+            None if self.page_track().is_some() => GridPlayback::PageTrack,
+            _ => GridPlayback::Album,
+        }
+    }
+
     fn group_playlists(&mut self, descriptor: &Descriptor) {
         use honeyamp_plugins::source::Section;
         let page = &mut self.page;
@@ -391,7 +406,8 @@ impl Location {
         // A standalone album may have no heading. Its tracks still link back to its ID.
         if page.sections.is_empty() {
             let Request::Detail { id, .. } = &self.request else { return None };
-            return (item.album_id.as_ref() == Some(id)
+            return (self.native.playlist && page.subject.is_none()
+                || item.album_id.as_ref() == Some(id)
                 || page
                     .subject
                     .as_ref()
@@ -1274,14 +1290,10 @@ impl MainWindow {
                 return true;
             }
         }
-        let Some(grid) = self.source.current.as_ref().and_then(|l| l.native.grid.clone()) else { return false };
+        let Some(loc) = self.source.current.as_ref() else { return false };
+        let Some(grid) = loc.native.grid.clone() else { return false };
         if matches!(cmd, Command::Open)
-            && let Some(item) = self
-                .source
-                .current
-                .as_ref()
-                .and_then(|loc| loc.focused_item(cx))
-                .filter(|item| item.open && item.kind == Kind::Track)
+            && let Some(item) = loc.focused_item(cx).filter(|item| item.open && item.kind == Kind::Track)
         {
             self.fetch_source(Request::Detail { id: item.id.clone(), cursor: None }, cx);
             return true;
@@ -1299,17 +1311,15 @@ impl MainWindow {
                 }
             }
             Command::PlayAlbum | Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist => {
-                if let Some((album, i)) = row.filter(|_| !matches!(cmd, Command::PlayAlbum)) {
-                    if self
-                        .source
-                        .current
-                        .as_ref()
-                        .is_some_and(|loc| loc.native.owns_track(grid.read(cx).open_album(), album, i))
-                    {
-                        self.play_source_row(i, cmd.clone(), cx)
+                match loc.grid_playback(cmd, row) {
+                    // Track tiles use the same commands and list context as track rows.
+                    GridPlayback::PageTrack => return false,
+                    GridPlayback::PanelTrack(album, i) => {
+                        if loc.native.owns_track(grid.read(cx).open_album(), album, i) {
+                            self.play_source_row(i, cmd.clone(), cx)
+                        }
                     }
-                } else {
-                    self.source_album_action(cmd.clone(), cx)
+                    GridPlayback::Album => self.source_album_action(cmd.clone(), cx),
                 }
             }
             Command::Top | Command::Bottom | Command::Page(_) | Command::HalfPage(_) if row.is_some() => {
@@ -1381,6 +1391,61 @@ impl MainWindow {
 mod tests {
     use super::{AlbumKey, Location, Reply, Request, View, tiles};
     use serde_json::json;
+
+    #[test]
+    fn track_tiles_accept_the_same_commands_in_grids_and_later_sections() {
+        use super::{GridPlayback, api::ServicePlayback};
+        use honeyamp_core::{
+            keymap::{Context, KeyMatch, Keymap},
+            keys::{Key, KeyStroke},
+        };
+        let keys = Keymap::default();
+        let local = ServicePlayback { resolver: true, ..Default::default() };
+        let external = ServicePlayback { external: true, ..Default::default() };
+        let other = ServicePlayback { other_device: true, ..local };
+        for sections in [
+            json!([]),
+            json!([
+                {"title":"Albums","layout":"grid","start":0},
+                {"title":"Tracks","layout":"grid","start":1}
+            ]),
+        ] {
+            let request = Request::Browse { tab: "picks".into(), cursor: None };
+            let Reply::Page(page) = request
+                .reply(json!({
+                    "layout":"grid", "sections":sections,
+                    "items":[{"kind":"album","id":"release","title":"Album","open":true},
+                             {"kind":"track","id":"song","title":"Song","play":true},
+                             {"kind":"track","id":"missing","title":"Unavailable","open":true}]
+                }))
+                .unwrap()
+            else {
+                unreachable!()
+            };
+            let mut loc = Location { request, page: *page, cursor: 0, native: View::default() };
+            for key in ['p', 'i', 'a', 'P'] {
+                let stroke = KeyStroke::plain(Key::Char(key));
+                let KeyMatch::Command(cmd) = keys.lookup(Context::Grid, &[stroke]) else { panic!() };
+                loc.cursor = 1;
+                assert_eq!(loc.grid_playback(cmd, None), GridPlayback::PageTrack);
+                let track = loc.page_track().unwrap();
+                assert_eq!(track.id, "song");
+                assert!(local.supports(track, cmd), "{key}");
+                assert_eq!(external.supports(track, cmd), matches!(key, 'p' | 'a'));
+                assert_eq!(other.supports(track, cmd), key == 'P');
+                assert!(!ServicePlayback::default().supports(track, cmd));
+                loc.cursor = 0;
+                assert_eq!(loc.grid_playback(cmd, None), GridPlayback::Album);
+                let panel = loc.grid_playback(cmd, Some((AlbumKey(0), 2)));
+                assert_eq!(
+                    panel,
+                    if key == 'p' { GridPlayback::Album } else { GridPlayback::PanelTrack(AlbumKey(0), 2) }
+                );
+            }
+            loc.cursor = 2;
+            assert!(loc.page_track().is_none());
+        }
+    }
 
     #[test]
     fn reopening_history_does_not_add_a_back_step_unless_leaving_a_filter() {
@@ -1535,8 +1600,27 @@ mod tests {
         assert!(!loc.eager_rows(true));
         loc.page.subject = None;
         assert!(!loc.eager_rows(false));
+        assert_eq!(loc.track_list(0), None);
         loc.native.playlist = true;
         assert!(loc.eager_rows(false));
+        assert_eq!(loc.track_list(0), Some(0..1));
+        let Reply::Page(next) = loc
+            .next()
+            .unwrap()
+            .reply(json!({
+                "items":[{"kind":"track","id":"missing","title":"Unavailable","open":true},
+                         {"kind":"track","id":"one","title":"Song","play":true}]
+            }))
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        loc.append(*next);
+        assert_eq!(loc.track_list(1), None);
+        assert_eq!(loc.track_list(0), Some(0..3));
+        let (rows, start) = loc.queue_rows(loc.track_list(2).unwrap(), 2);
+        assert_eq!(start, 1);
+        assert_eq!(rows.iter().map(|(_, n)| *n).collect::<Vec<_>>(), [0, 1]);
         loc.native.filter = Some(Default::default());
         assert!(!loc.eager_rows(false));
     }

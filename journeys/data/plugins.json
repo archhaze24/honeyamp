@@ -970,10 +970,10 @@
       "box": [-640, 6480, 452, 358],
       "color": "4",
       "title": "Run a service action",
-      "trigger": "The user selects an action in the active service's item menu.",
+      "trigger": "Press Shift+F10 on an item in the active service and select a plugin action.",
       "state": "Service item.",
       "response": "After the response, the like and available actions change or an allowed link opens.",
-      "check": "The action requires a selected item in the active service. The player rejects undeclared links.",
+      "check": "Try the same command with the artist header focused. It must target the artist. Without a header item, it cannot act on the first track. Undeclared links stay blocked.",
       "keys": "Enter",
       "commands": [
         "plugin"

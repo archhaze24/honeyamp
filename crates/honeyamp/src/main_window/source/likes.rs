@@ -63,15 +63,7 @@ impl MainWindow {
         if !self.source.active || (self.source.busy && !self.source.prefetch) {
             return false;
         }
-        let item =
-            self.source
-                .current
-                .as_ref()
-                .and_then(|loc| {
-                    if loc.native.navigation.is_some() { loc.page.subject.as_deref() } else { loc.focused_item(cx) }
-                })
-                .cloned();
-        self.toggle_like(item, cx)
+        self.toggle_like(self.source.action_item(cx).cloned(), cx)
     }
 
     fn toggle_like(&mut self, item: Option<Item>, cx: &mut Context<Self>) -> bool {
