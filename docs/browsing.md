@@ -252,9 +252,13 @@ keys on the other keyboard layout, Russian or US English. If a page fails to loa
 filter the results you have. Click **Try again** to retry that page.
 Use the arrow keys to select a match. Enter moves focus to the results and retries any failed page.
 Press Enter on a playable track to hear it in the original list. Esc clears the filter.
-To [search the catalog](search.md), press Tab in the field and then Enter. On the Home tab, you
+If a track or album fails to open, press F5 or click **Try again** in the notification.
+To [search the catalog](search.md) from a list, press Tab in the field and then Enter. On the Home tab, you
 always search the catalog. If your query is too long for a category, the current results stay in
 place. Shorten the query and search again.
+
+If the first page is too large to load and the service offers catalog search, press `/` on the
+error page. This opens **Entire catalog** directly. Type a track or album name and press Enter.
 
 Once the filter has loaded all your liked tracks, honeyamp can reuse their titles, artists and queue
 details for up to a day, even after a restart. The service supplies the current list and its order.

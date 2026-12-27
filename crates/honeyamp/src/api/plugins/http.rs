@@ -5,9 +5,6 @@ use honeyamp_core::net::{HttpResponse, plugin_http};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-// Leave space for base64 or JSON escaping, the resume envelope and guest state.
-const MAX_BODY: usize = 512 * 1024;
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Get {
@@ -37,7 +34,7 @@ pub(super) fn get_for_server(
     let (response, retry_after) = plugin_http::fetch_status_for_server(
         &format!("https://{}{path}", request.host),
         &request.host,
-        MAX_BODY,
+        plugin_http::MAX_RESPONSE,
         end.saturating_duration_since(Instant::now()),
         || allowed() && Instant::now() < end,
         server,
@@ -89,8 +86,8 @@ mod tests {
     #[test]
     fn catalog_and_binary_replies_fit_in_a_continuation() {
         let body = r#"{"title":"Музыка"}"#.repeat(16_384).into_bytes();
-        assert!((321 * 1024..=MAX_BODY).contains(&body.len()));
-        for (body, base64) in [(body, false), (vec![255; MAX_BODY], true)] {
+        assert!((321 * 1024..=plugin_http::MAX_RESPONSE).contains(&body.len()));
+        for (body, base64) in [(body, false), (vec![255; plugin_http::MAX_RESPONSE], true)] {
             let result = reply(HttpResponse { status: 200, body }, None, base64, true).unwrap();
             let request = json!({"api":1,"method":"resume","params":{"state":7,"result":result}});
             assert!(serde_json::to_vec(&request).unwrap().len() <= honeyamp_plugins::MAX_MESSAGE);

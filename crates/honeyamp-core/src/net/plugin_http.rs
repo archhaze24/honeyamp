@@ -15,6 +15,9 @@ use ureq::http::{Response, Uri};
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
+/// Leave space for base64 or JSON escaping, the resume envelope and guest state.
+pub const MAX_RESPONSE: usize = 512 * 1024;
+
 const INVALID_URL: &str = "expected an HTTPS URL with a public DNS name on port 443";
 const DENIED: &str = "network access denied";
 const PACKAGE_TIMEOUT: Duration = Duration::from_secs(120);
@@ -390,7 +393,7 @@ pub(super) fn read_body(reader: impl Read, max_bytes: usize, allowed: impl Fn() 
         match error {
             PackageFetchError::Denied => DENIED,
             PackageFetchError::Retrieval => "failed to read HTTPS response",
-            PackageFetchError::Size => "HTTPS response too large",
+            PackageFetchError::Size => honeyamp_plugins::broker::RESPONSE_TOO_LARGE,
         }
         .into()
     })

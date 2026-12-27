@@ -26,7 +26,7 @@ use std::{
 
 use gpui::{App, AppContext};
 use honeyamp_core::{command::Command, net::playback::Remote};
-use honeyamp_plugins::broker::{WebAccess, WebOperation};
+use honeyamp_plugins::broker::{RESPONSE_TOO_LARGE, WebAccess, WebOperation};
 use honeyamp_plugins::registry::Installed;
 use honeyamp_plugins::{Host, Registry, source};
 use serde::Deserialize;
@@ -49,7 +49,7 @@ struct Call {
 }
 
 struct PlayerHost {
-    login_required: bool,
+    page_failure: Option<&'static str>,
     prefetch: bool,
     locale: &'static str,
     scope: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -92,7 +92,7 @@ impl PlayerHost {
 
     fn new(cx: &App) -> Self {
         Self {
-            login_required: false,
+            page_failure: None,
             prefetch: false,
             locale: honeyamp_i18n::locale(),
             scope: cx
@@ -246,17 +246,27 @@ pub(super) fn open_registry() -> Result<Registry, String> {
 struct BrowseHost(PlayerHost);
 
 impl BrowseHost {
-    // A provider can recover from a failed account read. If it returns an error
-    // instead, preserve the native sign-in action even if it translated the error.
+    // A provider can recover with a second request. Only override its error when
+    // the host still has a more specific reason for the failure.
     fn page_error(&self, message: String) -> String {
-        if self.0.login_required { honeyamp_core::net::account::SIGN_IN.into() } else { message }
+        self.0.page_failure.map_or(message, str::to_owned)
     }
 
     fn record_account_result(&mut self, result: &Result<Value, String>) {
-        self.0.login_required = match result {
-            Ok(reply) => reply["status"] == 401 || reply["signed_in"] == false,
-            Err(message) => message == honeyamp_core::net::account::SIGN_IN,
+        use honeyamp_core::net::account::SIGN_IN;
+        self.0.page_failure = match result {
+            Ok(reply) if reply["status"] == 401 || reply["signed_in"] == false => Some(SIGN_IN),
+            Err(message) if message == SIGN_IN => Some(SIGN_IN),
+            Err(message) if message == RESPONSE_TOO_LARGE => Some(RESPONSE_TOO_LARGE),
+            _ => None,
         };
+    }
+
+    fn record_public_result(&mut self, result: &Result<Value, String>) {
+        // A public endpoint cannot establish or invalidate an account session.
+        if self.0.page_failure != Some(honeyamp_core::net::account::SIGN_IN) {
+            self.0.page_failure = matches!(result, Err(e) if e == RESPONSE_TOO_LARGE).then_some(RESPONSE_TOO_LARGE);
+        }
     }
 }
 
@@ -278,7 +288,9 @@ impl Host for BrowseHost {
     }
 
     fn http_get(&mut self, plugin: &str, params: Value) -> Result<Value, String> {
-        self.0.http_get(plugin, params)
+        let result = self.0.http_get(plugin, params);
+        self.record_public_result(&result);
+        result
     }
 
     fn account_request(
@@ -314,7 +326,12 @@ impl Host for BrowseHost {
     }
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         match method {
-            "library.tracks" | "library.albums" | "playlists.list" | "playlists.get" | "http.get" | "history.read"
+            "http.get" => {
+                let result = self.0.call(method, params);
+                self.record_public_result(&result);
+                result
+            }
+            "library.tracks" | "library.albums" | "playlists.list" | "playlists.get" | "history.read"
             | "history.counts" => self.0.call(method, params),
             _ => Err("operation unavailable during source browsing".into()),
         }
@@ -353,7 +370,10 @@ fn source_call(registry: &Registry, method: &str, input: Value, host: PlayerHost
         let interface = if method == "resolve" { source::PLAYBACK } else { source::SOURCE };
         source::Request::parse(interface, method, input.params).map_err(ApiError::invalid)?
     };
-    let reply = registry.invoke_source_at(&id, item.digest, session, &req, &mut BrowseHost(host)).map_err(invalid)?;
+    let mut host = BrowseHost(host);
+    let reply = registry
+        .invoke_source_at(&id, item.digest, session, &req, &mut host)
+        .map_err(|error| invalid(host.page_error(error)))?;
     Ok(json!({"source":token,"plugin":id,"result":reply}))
 }
 
@@ -1379,7 +1399,7 @@ mod tests {
 
     pub(super) fn host() -> PlayerHost {
         PlayerHost {
-            login_required: false,
+            page_failure: None,
             prefetch: false,
             locale: honeyamp_i18n::locale(),
             scope: Default::default(),
@@ -1406,6 +1426,31 @@ mod tests {
             browse.record_account_result(&Ok(json!({"status":status})));
             assert_eq!(browse.page_error("translated".into()), if status == 401 { SIGN_IN } else { "translated" });
         }
+    }
+
+    #[test]
+    fn public_page_failures_never_ask_for_account_access() {
+        let mut browse = BrowseHost(host());
+        browse.record_public_result(&Err(RESPONSE_TOO_LARGE.into()));
+        assert_eq!(browse.page_error("Check the network".into()), RESPONSE_TOO_LARGE);
+        browse.record_public_result(&Ok(json!({"status":401})));
+        assert_eq!(browse.page_error("public".into()), "public");
+        browse.record_account_result(&Ok(json!({"status":401})));
+        browse.record_public_result(&Ok(json!({"status":200})));
+        assert_eq!(browse.page_error("translated".into()), honeyamp_core::net::account::SIGN_IN);
+    }
+
+    #[test]
+    fn oversized_account_pages_keep_the_host_error_until_the_provider_recovers() {
+        let mut browse = BrowseHost(host());
+        let large = "HTTPS response too large";
+        browse.record_account_result(&Err(large.into()));
+        assert_eq!(browse.page_error("Check the network".into()), large);
+        browse.record_account_result(&Ok(json!({"status":200})));
+        assert_eq!(browse.page_error("next page".into()), "next page");
+        browse.record_account_result(&Err(large.into()));
+        browse.record_account_result(&Ok(json!({"status":401})));
+        assert_eq!(browse.page_error("translated".into()), honeyamp_core::net::account::SIGN_IN);
     }
 
     #[test]

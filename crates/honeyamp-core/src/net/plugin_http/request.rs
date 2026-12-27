@@ -256,7 +256,7 @@ fn reply(response: Response<Body>, allowed: impl Fn() -> bool) -> Result<Value, 
         .get("retry-after")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| retry_delay(value, unix_now()));
-    let (response, retry) = finish(status, delay, response.into_body().into_reader(), MAX_BODY, allowed)?;
+    let (response, retry) = finish(status, delay, response.into_body().into_reader(), super::MAX_RESPONSE, allowed)?;
     let mut result = json!({"status":status});
     if (200..300).contains(&status) {
         result["text"] = Value::String(String::from_utf8(response.body).map_err(|_| "expected a UTF-8 response")?);
@@ -449,7 +449,14 @@ mod tests {
         assert_eq!(answer(403).unwrap(), json!({"status":403}));
         assert_eq!(answer(429).unwrap(), json!({"status":429,"retry_after_seconds":17}));
         assert!(reply(response(200, vec![255]), || true).is_err());
-        assert!(reply(response(200, vec![0; MAX_BODY + 1]), || true).is_err());
+        let limit = super::super::MAX_RESPONSE;
+        let page = reply(response(200, vec![b'a'; limit]), || true).unwrap();
+        assert_eq!(page["text"].as_str().unwrap().len(), limit);
+        for size in [limit + 1, 612_938] {
+            let error = reply(response(200, vec![b'a'; size]), || true).unwrap_err();
+            assert_eq!(error, honeyamp_plugins::broker::RESPONSE_TOO_LARGE);
+            assert_eq!(reply(response(403, vec![b'a'; size]), || true).unwrap(), json!({"status":403}));
+        }
         let granted = Cell::new(true);
         assert_eq!(reply(response(200, vec![1]), || granted.replace(false)).unwrap_err(), DENIED);
     }

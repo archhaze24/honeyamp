@@ -320,6 +320,27 @@ fn passes_only_the_host_reply_and_rejects_failed_or_oversized_responses() {
 }
 
 #[test]
+fn oversized_responses_reach_only_guests_that_requested_error_handling() {
+    let message = honeyamp_plugins::broker::RESPONSE_TOO_LARGE;
+    for on_error in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Registry::open(&dir.path().join("plugins.db")).unwrap();
+        let effect = json!({"method":"account.request","params":{"path":"/tracks"},"state":7,"on_error":on_error});
+        install(&mut db, &package(manifest(), effect));
+        let mut host = Mock(|_: &str, _: &dyn Fn() -> bool| Err(message.into()));
+        let reply = db.invoke("music", "start", json!({}), &mut host);
+        if on_error {
+            assert_eq!(
+                reply.unwrap()["params"],
+                json!({"state":7,"error":{"code":"response_too_large","message":message}})
+            );
+        } else {
+            assert_eq!(reply.unwrap_err(), message);
+        }
+    }
+}
+
+#[test]
 fn sign_in_required_can_resume_but_logout_during_the_operation_cannot() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("plugins.db");

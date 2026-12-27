@@ -3,7 +3,7 @@ use honeyamp_ui::controls::{Button, ButtonStyle, HoverTint};
 
 impl Browser {
     pub(super) fn retry_label(&self, cx: &App) -> String {
-        if self.sign_in
+        if self.failure == PageFailure::SignIn
             && let Some(source) = &self.selected
             && let Some((_, label)) = api::source_login(source, cx)
         {

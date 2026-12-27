@@ -555,7 +555,7 @@ impl Location {
 
 impl MainWindow {
     pub(super) fn retry_source(&mut self, cx: &mut Context<Self>) {
-        if self.source.sign_in
+        if self.source.failure == PageFailure::SignIn
             && let Some(source) = self.source.selected.clone()
             && let Some((action, _)) = api::source_login(&source, cx)
         {

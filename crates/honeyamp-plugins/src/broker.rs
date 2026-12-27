@@ -18,6 +18,9 @@ use crate::{
 
 const ACCOUNT_CHANGED: &str = "account approval changed";
 
+/// The host stopped reading a successful HTTP response at its byte limit.
+pub const RESPONSE_TOO_LARGE: &str = "HTTPS response too large";
+
 /// The host implements only the public operations allowed below. It checks
 /// global settings (including offline mode) immediately before each effect.
 pub trait Host {
@@ -86,6 +89,7 @@ fn operation_error(message: &str) -> Value {
             "quota_exceeded"
         }
         "Network access denied." => "network_disabled",
+        RESPONSE_TOO_LARGE => "response_too_large",
         "Sign in to this music service." => "sign_in_required",
         "Credential store timed out." | "System credential storage unavailable." => "credential_store_unavailable",
         text if [
@@ -185,6 +189,8 @@ fn account_prompts_distinguish_store_errors_from_a_missing_session() {
     assert_eq!(operation_error("Sign in to this music service.")["code"], "sign_in_required");
     assert_eq!(operation_error("Could not save playlist.")["code"], "host_error");
     assert_eq!(operation_error("Network access denied.")["code"], "network_disabled");
+    assert_eq!(operation_error("HTTPS response too large")["code"], "response_too_large");
+    assert_eq!(operation_error("failed to read HTTPS response")["code"], "host_error");
     assert_eq!(operation_error("The session is too large for the credential store.")["code"], "quota_exceeded");
 }
 

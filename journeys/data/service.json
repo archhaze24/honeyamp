@@ -53,7 +53,7 @@
       "response": "On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.",
       "check": "After sign-in, Open service has focus. Switching sources leaves a paused track paused.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L733",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L753",
       "see": [
         "plugins"
       ],
@@ -79,7 +79,7 @@
         "view"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#going-places-g",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1355",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1384",
       "clips": [
         "svc-tabs.gif"
       ],
@@ -151,7 +151,7 @@
         "sync"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#commands",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L750",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L772",
       "clips": [
         "svc-sync.gif"
       ],
@@ -414,7 +414,7 @@
         "top"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1799",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1828",
       "clips": [
         "svc-rows.gif",
         "svc-page.gif"
@@ -433,7 +433,7 @@
         "scroll-to-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L634",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L656",
       "clips": [
         "svc-wheel.gif"
       ],
@@ -474,7 +474,7 @@
         "context-menu"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1686",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1715",
       "clips": [
         "svc-menu.gif"
       ],
@@ -494,7 +494,7 @@
         "add-to-playlist"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1799",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1828",
       "see": [
         "playlists"
       ],
@@ -539,7 +539,7 @@
         "play-pause"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1530",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1559",
       "see": [
         "playback"
       ],
@@ -562,7 +562,7 @@
         "goto-cursor"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1799",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1828",
       "clips": [
         "svc-related.gif"
       ],
@@ -583,7 +583,7 @@
         "close"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1482",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1511",
       "clips": [
         "svc-track.gif",
         "svc-artist.gif"
@@ -617,7 +617,7 @@
       "title": "Retry opening an item",
       "trigger": "After an item fails to open, the user presses F5 or clicks Try again.",
       "state": "Full list.",
-      "response": "The list stays visible during the retry. Another failure shows another notification.",
+      "response": "The list stays visible during the retry. Another failure shows another notification. If the page is too large, the notification says so.",
       "check": "Navigating away removes the old retry action.",
       "keys": "F5",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
@@ -1275,16 +1275,16 @@
       "box": [-1920, 1080, 452, 358],
       "color": "1",
       "title": "Handle a page failure",
-      "trigger": "The service fails to return the requested page.",
+      "trigger": "The service fails to return the first page.",
       "state": "Service page.",
-      "response": "An error or a sign-in prompt replaces the loading indicator. Sign in starts OAuth or opens the plugin's web form.",
-      "check": "Click Try again or press Enter to retry or sign in. The plugin page also offers Sign in through P54 or P63. Turning on Network access retries a failed first page without repeating playback commands.",
+      "response": "An error or a sign-in prompt replaces the loading indicator. If the page is too large, press / to search the catalog where supported.",
+      "check": "Click Try again or press Enter. Sign in opens OAuth or the plugin form. Enabling network access retries a failed first page, except after a size limit or a sign-in prompt. Playback commands never repeat.",
       "commands": [
         "activate",
         "open"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2062",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L2091",
       "see": [
         "plugins",
         "yandex"

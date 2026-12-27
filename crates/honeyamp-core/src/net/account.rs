@@ -635,7 +635,7 @@ fn send(
                 .into();
         }
         if response.status().is_success() {
-            let bytes = plugin_http::read_body(response.into_body().into_reader(), 512 * 1024, allowed)?;
+            let bytes = plugin_http::read_body(response.into_body().into_reader(), plugin_http::MAX_RESPONSE, allowed)?;
             let text = String::from_utf8(bytes).map_err(|_| "Expected UTF-8.")?;
             if client.secret.as_ref().is_some_and(|s| text.contains(s))
                 || text.contains(&current.access_token)

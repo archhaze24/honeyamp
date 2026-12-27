@@ -53,7 +53,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 - Plugin settings can open a file or folder chooser. Press `p` on a path setting or click its folder button.
 - Plugins using the `honeyamp.playlist-rules` 1.2 interface save the name, tracks and rules together. Cancelling an update leaves the previous list intact.
-- If a music source fails to load its first page, press Enter to retry without leaving the source.
+- If a music source fails to load its first page, press Enter to retry without leaving the source. If the page is too large to load, try [catalog search](docs/search.md) if available.
 - Plugins can add smart playlist rules and [account sign-in](docs/plugins.md#account-sign-in) through your browser. Native plugins can run background tasks. Install [Gamepad](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/gamepad) to browse albums and play music with a controller. On Windows, they start without a console window. WebAssembly and native sources can add actions to their own items.
 - Choose a playlist cover from a JPEG or PNG file. Plugins can supply covers too. Your choice takes priority.
 - Click Shuffle or Repeat beside the volume control, or press `s` or `R`. Repeat loops the queue, the current album or playlist, or one track. Next still skips a track on single-track repeat.

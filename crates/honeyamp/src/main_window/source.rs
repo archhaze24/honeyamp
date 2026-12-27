@@ -141,6 +141,28 @@ pub(crate) fn apply_row(remote: &mut Remote, row: Item) {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum PageFailure {
+    #[default]
+    Retry,
+    SignIn,
+    TooLarge,
+}
+
+impl PageFailure {
+    fn classify(message: &str, can_sign_in: impl FnOnce() -> bool) -> Self {
+        match message {
+            honeyamp_core::net::account::SIGN_IN if can_sign_in() => Self::SignIn,
+            honeyamp_plugins::broker::RESPONSE_TOO_LARGE => Self::TooLarge,
+            _ => Self::Retry,
+        }
+    }
+
+    fn notice(self, error: String) -> String {
+        if self == Self::TooLarge { tr("source-page-too-large").into() } else { error }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Browser {
     // Display only. History, actions and navigation always use the live location.
@@ -182,7 +204,7 @@ pub(super) struct Browser {
     generation: u64,
     busy: bool,
     retry: Option<(Request, Option<Command>)>,
-    sign_in: bool,
+    failure: PageFailure,
     pending: Option<(Request, Option<Command>)>,
 }
 
@@ -443,7 +465,7 @@ impl Browser {
         self.reloading = false;
         self.pending = None;
         self.retry = None;
-        self.sign_in = false;
+        self.failure = PageFailure::Retry;
     }
 }
 
@@ -831,7 +853,7 @@ impl MainWindow {
     pub(super) fn resume_source_read(&mut self, cx: &mut Context<Self>) {
         if self.source.active
             && !self.source.busy
-            && !self.source.sign_in
+            && self.source.failure == PageFailure::Retry
             && self.source.current.is_none()
             && self.source.selected == api::selected_source(cx)
             && matches!(self.source.retry, Some((Request::Describe | Request::Browse { cursor: None, .. }, None)))
@@ -968,7 +990,7 @@ impl MainWindow {
         let Some(id) = self.source.selected.clone() else { return };
         let Some(session) = api::active_session(&id, cx) else { return };
         self.source.retry = None;
-        self.source.sign_in = false;
+        self.source.failure = PageFailure::Retry;
         self.source.resolving = false;
         self.source.generation += 1;
         self.source.catalog_pending = matches!(req, Request::Search { cursor: None, .. });
@@ -1228,16 +1250,23 @@ impl MainWindow {
                                 this.fetch_source(Request::Detail { id: album, cursor: None }, cx);
                                 return;
                             }
-                            this.source.sign_in =
-                                e == honeyamp_core::net::account::SIGN_IN && api::source_login(&id, cx).is_some();
-                            if !this.source.sign_in
+                            let failure = PageFailure::classify(&e, || api::source_login(&id, cx).is_some());
+                            if failure != PageFailure::SignIn
                                 && let Request::Resolve { id } = req
                             {
-                                this.retry_error(e, Retry::Resolve(generation, id, action.map(Box::new)), cx);
+                                this.retry_error(
+                                    failure.notice(e),
+                                    Retry::Resolve(generation, id, action.map(Box::new)),
+                                    cx,
+                                );
                             } else {
                                 this.source.retry = Some((req, action));
-                                if !this.source.sign_in || this.source.current.is_some() {
-                                    this.retry_error(e, Retry::Page(generation), cx);
+                                this.source.failure = failure;
+                                if failure == PageFailure::Retry
+                                    || this.source.current.is_some()
+                                    || this.source.preview.is_some()
+                                {
+                                    this.retry_error(failure.notice(e), Retry::Page(generation), cx);
                                 }
                             }
                         }
@@ -2092,15 +2121,16 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
             let retry = owner.clone();
             let button = honeyamp_ui::controls::Button::new("source-empty-retry", s.retry_label(cx))
                 .on_click(move |_, _, cx| retry.update(cx, |m, cx| m.retry_source(cx)));
-            if s.sign_in
-                && let Some(d) = &s.descriptor
-            {
-                return root
-                    .child(super::views::empty_message(&frame, d.name.clone(), None, Some(button)).flex_1())
-                    .into_any_element();
-            }
+            let (title, hint) = match (s.failure, &s.descriptor) {
+                (PageFailure::SignIn, Some(d)) => (SharedString::from(d.name.clone()), None),
+                (PageFailure::TooLarge, descriptor) => (
+                    tr("source-page-too-large").into(),
+                    descriptor.as_ref().is_some_and(|d| d.search).then(|| tr("source-page-search")),
+                ),
+                _ => (tr("source-load-error").into(), None),
+            };
             return root
-                .child(super::views::empty_message(&frame, tr("source-load-error"), None, Some(button)).flex_1())
+                .child(super::views::empty_message(&frame, title, hint, Some(button)).flex_1())
                 .into_any_element();
         }
         if let Some(loc) = s.preview.as_ref().or(s.current.as_ref()) {
@@ -2622,6 +2652,21 @@ fn render_page(owner: Entity<MainWindow>, window: &mut Window, cx: &mut Context<
 mod tests {
     use super::{Browser, Command, Descriptor, Location, Page, Request, artwork, tab_names, tr, visible_rows};
     use honeyamp_plugins::source::Tab;
+
+    #[test]
+    fn large_pages_offer_manual_retry_without_requesting_another_sign_in() {
+        use super::PageFailure;
+        use honeyamp_core::net::account::SIGN_IN;
+        let failure = PageFailure::classify(honeyamp_plugins::broker::RESPONSE_TOO_LARGE, || panic!());
+        assert!(failure == PageFailure::TooLarge);
+        assert_eq!(failure.notice("internal detail".into()), tr("source-page-too-large"));
+        assert!(PageFailure::classify(SIGN_IN, || true) == PageFailure::SignIn);
+        assert!(PageFailure::classify(SIGN_IN, || false) == PageFailure::Retry);
+        assert!(PageFailure::classify("network", || panic!()) == PageFailure::Retry);
+        let mut browser = Browser { failure, ..Default::default() };
+        browser.cancel_requests();
+        assert!(browser.failure == PageFailure::Retry);
+    }
 
     #[test]
     fn incomplete_editions_only_inherit_artwork_and_numbers_from_the_same_album() {

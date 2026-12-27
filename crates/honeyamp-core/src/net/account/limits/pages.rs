@@ -41,7 +41,7 @@ impl Pages {
 
     pub(super) fn get(&mut self, path: &str, now: u64) -> Option<(Value, u64)> {
         let id = self.id(path);
-        let data = self.store.get(&id, 8 + 512 * 1024)?;
+        let data = self.store.get(&id, 8 + crate::net::plugin_http::MAX_RESPONSE)?;
         let saved = u64::from_le_bytes(data.get(..8)?.try_into().ok()?);
         if now.checked_sub(saved)? >= TTL {
             return None;

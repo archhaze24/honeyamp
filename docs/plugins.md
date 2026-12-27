@@ -210,11 +210,17 @@ reserves the top-level `$call` key in a handler's return value. For example, a p
 {"$call":{"method":"player.state","params":{},"state":{"step":"read-title"}}}
 ```
 
-On success the broker invokes the plugin again with method `resume`. Read the saved
+On success honeyamp invokes the plugin again with method `resume`. Read the saved
 `params.state` and the host reply in `params.result`. For this example, the title is in
 `params.result.current.title` when a track is loaded. A failed call ends the invocation by default.
 Set `"on_error":true` inside `$call` to receive `params.error` with `code` and `message` for a failed operation.
-Codes include `stale_revision`, `not_found`, `quota_exceeded`, `sign_in_required`, `network_disabled`, `credential_store_unavailable` and `host_error`.
+If the body of a successful `http.get`, `http.request` or `account.request` response exceeds 512 KiB,
+the host discards it. On `response_too_large`, request a smaller page if possible. Otherwise return
+`Err("Page too large".into())` from your Rust handler. When browsing, honeyamp uses the last failed
+request to identify oversized pages, regardless of your error text. It suggests catalog search if
+your [source descriptor](#music-sources) sets `"search":true`.
+The [1 MiB limit on plugin messages](#build-the-echo-example) is separate.
+Other codes include `stale_revision`, `not_found`, `quota_exceeded`, `sign_in_required`, `network_disabled`, `credential_store_unavailable` and `host_error`.
 If the credential store is unavailable, suggest unlocking it and retrying. Failed permission checks still stop the call.
 Nested calls and resumes normally share 16 plugin invocations. Each [smart playlist](#smart-playlists)
 operation gets 256 instead. Both limits allow up to 8 plugins on the call stack.
@@ -228,7 +234,7 @@ operation gets 256 instead. Both limits allow up to 8 plugins on the call stack.
 | `input` | `input.key` and `input.text` from a native job or service |
 | `playlist_read` | `playlists.list`, `playlists.get`, `playlists.rule` for [smart playlists](#smart-playlists) |
 | `playlist_write` | `playlists.create`, `playlists.rename`, `playlists.replace`, `playlists.splice`, `playlists.set_cover`, `playlists.delete`, `playlists.stage` for [smart playlists](#smart-playlists) |
-| `{"network":"api.example.org"}` | `http.get` for that exact lowercase host. Music sources with playback can also call `http.probe_audio` there. |
+| `{"network":"api.example.org"}` | `http.get` for that exact lowercase host. For the [account's](#account-sign-in) `api_host`, this also allows `account.request`. Music sources with playback can call `http.probe_audio` there. |
 | `{"web_request":"api.example.org"}` | [Wasm GET and POST requests](plugin-web-requests.md#declare-access) via `http.request` with `network` for the same host |
 | `{"session":[…]}` | [Sign-in fields](plugin-web-requests.md#declare-access) and `secrets.status`, `secrets.set` and `secrets.remove` |
 | `read_session` | `secrets.get` for every field and token in this plugin's session |
