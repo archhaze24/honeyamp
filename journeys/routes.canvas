@@ -580,7 +580,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Move the grid cursor\n\n`← ↑ ↓ → · h j k l`\n\nThe user presses a direction key, optionally after a count.\n\n**Response** The outline moves one tile or the specified distance. The grid scrolls with it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2079) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nThe user presses a direction key, optionally after a count.\n\n**Response** The outline moves one tile or the specified distance. The grid scrolls with it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2079) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r04-b-3-Q04",
@@ -628,7 +628,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Move the grid cursor\n\n`← ↑ ↓ → · h j k l`\n\nThe user presses a direction key, optionally after a count.\n\n**Response** The outline moves one tile or the specified distance. The grid scrolls with it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2079) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
+      "text": "### Move the grid cursor\n\n`← ↓ ↑ → · h j k l`\n\nThe user presses a direction key, optionally after a count.\n\n**Response** The outline moves one tile or the specified distance. The grid scrolls with it.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif) · [[library#B03|B03]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2079) · [[routes#Route 04|↗04]] · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r05-a-1-L01",
@@ -668,7 +668,7 @@
       "width": 480,
       "height": 410,
       "color": "6",
-      "text": "### Browse playlists\n\n`gs · ⌘/Alt+5`\n\nThe user selects Playlists or presses gs.\n\n**Response** The center pane shows saved playlists and a tile for creating one.\n\n[[playlists#L26|L26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L587) · [[routes#Route 05|↗05]]"
+      "text": "### Browse playlists\n\n`gs · ⌘/Alt+5`\n\nThe user selects Playlists or presses gs.\n\n**Response** The center pane shows saved playlists and a tile for creating one.\n\n[[playlists#L26|L26]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/surface.rs#L596) · [[routes#Route 05|↗05]]"
     },
     {
       "id": "r05-a-5-L27",
@@ -1498,7 +1498,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
+      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
     },
     {
       "id": "r10-a-9-U01",
@@ -1508,7 +1508,7 @@
       "width": 480,
       "height": 410,
       "color": "4",
-      "text": "### Choose a source\n\nChoose Open service on the plugin page or change Music source under Installed.\n\n**Response** On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L733) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]]"
+      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L733) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]]"
     },
     {
       "id": "r10-b-0-P28",
@@ -1676,7 +1676,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
+      "text": "### Open a music service\n\n`Enter`\n\nPress Enter on Open service or click it.\n\n**Response** Settings fades out over 150 ms. The service replaces the library tabs. Playback stays as it was.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/settings-open-service.gif) · [[plugins#P66|P66]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/settings/page.rs#L255) · [[service.canvas|Music services]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]]"
     },
     {
       "id": "r11-a-7-U01",
@@ -1686,7 +1686,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Choose a source\n\nChoose Open service on the plugin page or change Music source under Installed.\n\n**Response** On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L733) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]]"
+      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L733) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]]"
     },
     {
       "id": "r11-a-8-Y17",
@@ -1794,7 +1794,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Choose a source\n\nChoose Open service on the plugin page or change Music source under Installed.\n\n**Response** On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L733) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]]"
+      "text": "### Choose a source\n\nType `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.\n\n**Response** On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif) · [[service#U01|U01]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L733) · [[plugins.canvas|Plugins]] · [[routes#Route 10|↗10]] · [[routes#Route 11|↗11]] · [[routes#Route 12|↗12]]"
     },
     {
       "id": "r12-a-2-U02",
@@ -2070,7 +2070,7 @@
       "width": 480,
       "height": 410,
       "color": "5",
-      "text": "### Resume a library queue\n\n`:resume-library`\n\nRun :resume-library to resume this service.\n\n**Response** The command restores the saved queue and position. If the saved current track is missing or fewer than half the tracks remain, the active queue stays intact.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-resume.gif) · [[service#U07|U07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [[queue.canvas|Queue]] · [[routes#Route 14|↗14]]"
+      "text": "### Resume a library queue\n\n`:resume-library`\n\nRun `:source local`. If your local music is not playing, run `:resume-library`, even after a service refused a stream.\n\n**Response** Playback resumes at the saved position. If the saved track is missing or fewer than half the tracks remain, the active queue stays intact.\n\n[▶ Demo](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-resume.gif) · [[service#U07|U07]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [[queue.canvas|Queue]] · [[routes#Route 14|↗14]]"
     },
     {
       "id": "r14-a-4-B01",
@@ -2130,7 +2130,7 @@
       "width": 480,
       "height": 410,
       "color": "2",
-      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The service tab returns independently of the local grid. While controlling a device, the player shows its current song and lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3039) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
+      "text": "### Return from the background\n\n`honeyamp show`\n\nThe user shows the player from the Dock or tray or runs `honeyamp show`.\n\n**Response** The service tab returns. The current song and play or pause button appear at once. If you control another device, you see its song and lyrics.\n\n[▶ GIF](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif) · [[window#W23|W23]] · [Docs](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Code](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3039) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [[routes#Route 14|↗14]]"
     },
     {
       "id": "r14-b-2-U05",

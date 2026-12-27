@@ -1121,6 +1121,11 @@ impl NowPlayingView {
         cx.notify();
     }
 
+    pub(super) fn finish_track_change(&mut self, cx: &mut Context<Self>) {
+        self.fades = PanelFades::new(&self.current_track());
+        cx.notify();
+    }
+
     fn current_track(&self) -> PanelTrack {
         match &self.shown {
             Some(shown) => self.panel_track(shown),

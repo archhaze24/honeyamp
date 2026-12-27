@@ -176,6 +176,15 @@ impl<T> Layers<T> {
         self.layers = vec![Layer { value, opacity: Tween::fixed(1.0) }];
     }
 
+    /// Settle the most recent request, including a clear or a delayed cover.
+    pub(crate) fn finish(&mut self) {
+        let top = self.layers.pop().filter(|layer| layer.opacity.target() > 0.0);
+        self.layers.clear();
+        if let Some(top) = top {
+            self.snap(top.value);
+        }
+    }
+
     /// How much of the place is covered at `now`, from 0 to 1: the most opaque
     /// picture's opacity. A view that draws something around the pictures (a shadow)
     /// draws it at this opacity, and each picture at its own opacity divided by it, so
@@ -251,6 +260,12 @@ impl<T> Swap<T> {
     /// A text shown at once.
     pub fn new(value: T) -> Self {
         Self { current: value, key: 0, shown: Tween::fixed(1.0), previous: None }
+    }
+
+    /// Show the current value now, keeping its element key.
+    pub(crate) fn finish(&mut self) {
+        self.previous = None;
+        self.shown = Tween::fixed(1.0);
     }
 
     /// The text shown, or about to show.
@@ -502,6 +517,33 @@ mod tests {
         assert!(middle[0].1 < 1.0 && middle[0].1 > 0.0);
         assert!(layers.frame(Time(3.0)).is_empty());
         assert!(layers.top().is_none());
+    }
+
+    #[test]
+    fn restored_track_is_visible_at_once_and_the_next_change_still_fades() {
+        let clock = Clock::new();
+        let now = clock.now();
+        let mut title = Swap::new("idle");
+        let mut covers = Layers::new();
+        covers.snap(1);
+        covers.show(2, same, now.after(COVER_GRACE), Motion::TRACK_CHANGE, &clock);
+        title.set("playing", |a, b| a == b, &clock);
+        title.finish();
+        covers.finish();
+        assert_eq!(covers.frame(now), vec![(&2, 1.0)]);
+        let frame = title.frame(now);
+        assert_eq!(frame.len(), 1);
+        assert_eq!((*frame[0].value, frame[0].current, frame[0].opacity), ("playing", true, 1.0));
+        assert!(!title.is_animating(now));
+        assert!(!covers.is_animating(now));
+
+        title.set("next", |a, b| a == b, &clock);
+        covers.show(3, same, now, Motion::TRACK_CHANGE, &clock);
+        assert!(title.is_animating(now));
+        assert!(covers.is_animating(now));
+        covers.clear(now, Motion::TRACK_CHANGE, &clock);
+        covers.finish();
+        assert!(covers.frame(now).is_empty());
     }
 
     #[test]

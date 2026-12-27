@@ -46,7 +46,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Move the grid cursor**
 
-`← ↑ ↓ → · h j k l`
+`← ↓ ↑ → · h j k l`
 
 **Start** Library grid.
 
@@ -58,7 +58,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L2079) · [move](commands.md#move) · [Route 04](routes.md#route-04) · [Route 05](routes.md#route-05)
 
-- GIF · [The cursor moves and the grid scrolls half a page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif)
+- GIF · [The cursor moves between album covers](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif)
 - GIF · [Hovering over a tile highlights its title](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-hover.gif)
 
 ### B04
@@ -77,8 +77,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-grid-and-open-albums) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L1074) · [bottom](commands.md#bottom) · [half-page](commands.md#half-page) · [page](commands.md#page) · [scroll-to-cursor](commands.md#scroll-to-cursor) · [top](commands.md#top)
 
-- GIF · [The grid scrolls to the end and back to the start](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-jump.gif)
-- GIF · [The cursor moves and the grid scrolls half a page](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/grid-move.gif)
+- GIF · [End scrolls to the last album and Home returns to the first](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/grid-jump.gif)
 
 ### B05
 
@@ -263,7 +262,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Tiles keep their covers if no photo exists. Cached photos work offline.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2422) · [artist-pictures](commands.md#artist-pictures) · [Settings](settings.md)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#artist-pictures) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L2423) · [artist-pictures](commands.md#artist-pictures) · [Settings](settings.md)
 
 ### B15
 
@@ -335,7 +334,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Press `gcr` on a guest credited only on tracks. Open the match, then press `gb` to return to the original track.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1962) · [goto-cursor](commands.md#goto-cursor)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/backend/mod.rs#L1963) · [goto-cursor](commands.md#goto-cursor)
 
 - GIF · [The gcr shortcut filters by a guest artist, Enter shows the match and gb restores the original selection](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cabcbd28e2e860d5f35be32d0a2e6730bdbdbd74/clips/grid-guest.gif)
 
@@ -369,7 +368,7 @@ Grid navigation, albums, groups, filters and links between views.
 
 **Check** Missing required tags hide the button. The user switches back to the player afterward.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1219) · [activate](commands.md#activate)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1224) · [activate](commands.md#activate)
 
 ### B21
 

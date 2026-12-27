@@ -12,16 +12,16 @@ Source switching, browsing, searching, streaming and recovering from failures.
 
 **Start** A music service plugin is enabled.
 
-**Event** Choose Open service on the plugin page or change Music source under Installed.
+**Event** Type `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.
 
 **Response** On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.
 
-**Check** Signing in on the plugin page leaves Open service focused until you activate it. Test switching with `:source` as well. A paused track must stay paused.
+**Check** After sign-in, Open service has focus. Switching sources leaves a paused track paused.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L733) · [Plugins](plugins.md) · [Route 10](routes.md#route-10) · [Route 11](routes.md#route-11) · [Route 12](routes.md#route-12)
 
-- Demo · [The sample service becomes the selected music source in Settings](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-source-select.gif)
-- Demo · [Open service switches to the sample Shelf with playback stopped](https://raw.githubusercontent.com/archhaze24/honeyamp-media/3dfb6026819ef6f03b591bd405669fce0c6093fe/clips/settings-open-service.gif)
+- Demo · [Choosing Orbit as the music source keeps the local track playing](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-source-select.gif)
+- Demo · [Open service switches to Orbit while the local track keeps playing](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/settings-open-service.gif)
 
 ### U02
 
@@ -115,18 +115,18 @@ Motion without a recording · Tab moves
 
 `:resume-library`
 
-**Start** Service page.
+**Start** Browsing a service. Each library saves its queue automatically.
 
-**Event** Run :resume-library to resume this service.
+**Event** Run `:source local`. If your local music is not playing, run `:resume-library`, even after a service refused a stream.
 
-**Response** The command restores the saved queue and position. If the saved current track is missing or fewer than half the tracks remain, the active queue stays intact.
+**Response** Playback resumes at the saved position. If the saved track is missing or fewer than half the tracks remain, the active queue stays intact.
 
-**Check** With a local queue saved on a disconnected drive, select Local and try :resume-library. The service keeps playing. Use i for Play next and a for Add to queue.
+**Check** If a drive was disconnected, reconnect it and run `:rescan-library` before resuming. Missing files drop out of a restored queue.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#playlists) · [resume-library](commands.md#resume-library) · [Queue](queue.md) · [Route 14](routes.md#route-14)
 
 - Demo · [The :resume-library command resumes the selected source's queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-resume.gif)
-- Demo · [Local playback resumes after the Replay test service denies a stream](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/relay-resume.gif)
+- Demo · [After Replay refuses the stream, :source local and :resume-library bring back the local track](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/relay-resume.gif)
 
 ### U08
 
@@ -198,7 +198,7 @@ Motion without a recording · Tab moves
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/native.rs#L983) · [activate](commands.md#activate) · [open](commands.md#open) · [Playback and audio](playback.md)
 
-- Demo · [Playback starts in an expanded album panel in a narrow window](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-album-play.gif)
+- Demo · [Enter starts Dawn Flight, the third track in the open album](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-album-play.gif)
 
 ### U12
 
@@ -369,13 +369,13 @@ Motion without a recording · Tab moves
 
 **Event** From the first row of a track page, press ↑ to focus a button above the list. Press `i`.
 
-**Response** The song named at the top of the page goes next.
+**Response** The song named at the top goes next in the active queue, even if a local track is playing.
 
 **Check** Press ↓ or Esc to return to the list. On a row or track tile, `i` queues only that track. An external player offers no Play next action.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L236) · [play-next](commands.md#play-next) · [Queue](queue.md)
 
-- Demo · [With header focus, i and a queue the third track even when another track comes first](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-title-queue.gif)
+- Demo · [With a button above the list selected, i puts Dawn Flight next and a adds it again at the end](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-title-queue.gif)
 
 ### U22
 
@@ -387,13 +387,13 @@ Motion without a recording · Tab moves
 
 **Event** Press ↑ from the first row to focus a button above the list, then press `a`.
 
-**Response** The song named at the top of the page joins the queue.
+**Response** The song named at the top joins the end of the active queue, even if a local track is playing.
 
 **Check** Press ↓ or Esc to return to the list. On a row or a track tile, `a` appends only that track. With external playback, check the device queue.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#views) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/navigation.rs#L236) · [queue-add](commands.md#queue-add) · [Queue](queue.md)
 
-- Demo · [With header focus, i and a queue the third track even when another track comes first](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-title-queue.gif)
+- Demo · [With a button above the list selected, i puts Dawn Flight next and a adds it again at the end](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-title-queue.gif)
 
 ### U23
 
@@ -735,17 +735,17 @@ Motion without a recording · Tab moves
 
 `Enter · Esc`
 
-**Start** Grouped results.
+**Start** Music service selected.
 
-**Event** The user presses Enter on a search result.
+**Event** Press `,` then `f`, type a query and select a result with the arrow keys. Check the action beside it before pressing Enter.
 
-**Response** Enter plays tracks, albums and popular songs by an artist when supported. A playlist opens its page.
+**Response** Play starts music and can replace your queue. Open shows a page and leaves playback alone.
 
-**Check** For an external player, an artist opens their profile. With a browsing plugin, Enter opens a page and leaves music playing.
+**Check** Enter opens playlists. For an artist, it plays popular tracks if available or opens the artist page when another device handles playback.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L851) · [activate](commands.md#activate) · [Playback and audio](playback.md)
 
-- Demo · [Enter starts the selected track and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-popup-play.gif)
+- Demo · [Enter starts Dawn Glow in the search popup and replaces the queue](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-popup-play.gif)
 
 ### U43
 
@@ -808,13 +808,13 @@ Motion without a recording · Tab moves
 
 `:data-saver on`
 
-**Start** Network settings.
+**Start** Music service selected.
 
-**Event** The user enables data saver in network settings.
+**Event** Run `:data-saver on` or turn on Data Saver in Settings → Network.
 
-**Response** Search waits 550 ms. Only the first collection page gets priority.
+**Response** The search popup waits 550 ms after you type. It stops loading your collection after the first page with results.
 
-**Check** Check that a saved index cannot bypass the first-page limit. Turning data saver off restores normal preloading.
+**Check** Data Saver skips preloading upcoming songs. The current track can still download in full. Run `:data-saver off` and search again for the rest of your collection.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md#the-popup) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/popup/service.rs#L592) · [data-saver](commands.md#data-saver) · [Settings](settings.md)
 
@@ -1012,7 +1012,7 @@ Motion without a recording · Tab moves
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/likes.rs#L96) · [like](commands.md#like)
 
 - Demo · [A click removes a like and L restores it](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-like.gif)
-- Demo · [A track gets a like in a window 650 pixels wide](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-narrow-like.gif)
+- Demo · [L likes a track in a window 650 pixels wide](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-narrow-like.gif)
 
 ### U58
 
@@ -1078,13 +1078,13 @@ Motion without a recording · Tab moves
 
 **Event** The user presses Enter on a track, then Space.
 
-**Response** The title and position change. The spectrum freezes on pause. Another Space resumes playback.
+**Response** The title and position change. On pause the spectrum settles into a row of dots. Press Space again to resume.
 
 **Check** A rate limit at startup schedules one retry. Pause holds it. A second refusal pauses on the same track.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source.rs#L1530) · [activate](commands.md#activate) · [play-pause](commands.md#play-pause) · [Playback and audio](playback.md)
 
-- Demo · [A sample track starts, pauses and resumes in the player bar](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-playback.gif)
+- Demo · [Enter starts Dawn Flight. Space pauses it, then resumes it.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-playback.gif)
 
 ### U62
 

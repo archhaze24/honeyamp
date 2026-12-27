@@ -142,7 +142,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Stop resets the current track in honeyamp's own queue to the beginning even if you quit and reopen honeyamp.
 - Undo keeps your new position if you seek after editing the queue while a restored track is paused.
 - The focus ring stays inside the settings list as you scroll. When you close a plugin page, focus follows the plugin even if enabling it added a provider choice above it.
-- Reopening the window restores the music service tab you were browsing.
+- Reopening the window restores the music service tab you were browsing. If a song is playing, its title and the Pause button appear without a flash of "Nothing playing".
 - The left panel shows the bottoms of letters such as g and y in long track titles, even while the title scrolls.
 - Album titles fade out of the way when covers cross rows as you resize the grid.
 - Undoing a playlist removal no longer draws two songs on top of each other or cuts off the last cover.

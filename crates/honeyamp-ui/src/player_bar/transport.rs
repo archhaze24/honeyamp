@@ -274,7 +274,7 @@ impl PlayGlow {
 }
 
 pub(super) enum Style<'a> {
-    Bar(&'a Rc<PlayGlow>),
+    Bar { glow: &'a Rc<PlayGlow>, restoring: bool },
     Row(RowLayout),
 }
 
@@ -290,6 +290,11 @@ pub(super) fn button(
     let state = window.use_keyed_state(id, cx, |_, _| Feedback::new(glyph, enabled));
     let now = Clock::global(cx).now();
     let progress = state.update(cx, |feedback, cx| {
+        // GPUI measures a new window before it receives the player's snapshot.
+        // Never animate the placeholder controls from that first layout.
+        if matches!(style, Style::Bar { restoring: true, .. }) {
+            *feedback = Feedback::new(glyph, enabled);
+        }
         // A release in another application may never reach this button.
         if !window.is_window_active() {
             feedback.press = Tween::fixed(0.0);
@@ -303,7 +308,7 @@ pub(super) fn button(
     }
     let play = matches!(glyph, Icon::Play | Icon::Pause);
     let (glow, layout) = match style {
-        Style::Bar(glow) => (Some(glow), RowLayout::BAR),
+        Style::Bar { glow, .. } => (Some(glow), RowLayout::BAR),
         Style::Row(layout) => (None, layout),
     };
     let active = feedback.enabled.value(now);

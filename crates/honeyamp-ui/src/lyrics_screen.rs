@@ -612,6 +612,17 @@ impl LyricsScreen {
         self.show_track(track, true, cx);
     }
 
+    /// A reopened window already has a current song. Show it without a transition from idle.
+    pub fn finish_track_change(&mut self, cx: &mut Context<Self>) {
+        self.cover.finish();
+        self.title.finish();
+        self.artist.finish();
+        self.album.finish();
+        self.artist_links.finish();
+        self.album_links.finish();
+        cx.notify();
+    }
+
     /// Keep the playhead and any pointer interaction while tags or artwork change.
     pub fn refresh_track(&mut self, track: ScreenTrack, cx: &mut Context<Self>) {
         self.show_track(Some(track), false, cx);

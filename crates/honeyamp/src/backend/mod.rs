@@ -1666,6 +1666,7 @@ impl Player for LivePlayer {
             }
             if let Some(state) = state {
                 show_state(&shared, state, cx);
+                with_window(&shared, cx, MainWindow::finish_track_restore);
             }
             show_lyrics(&shared, lyrics, cx);
             if let Some(waveform) = waveform {

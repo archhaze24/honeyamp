@@ -11,16 +11,16 @@ use honeyamp_core::player::UiSettings;
 use honeyamp_ui::album_grid::{AlbumKey, CoverChange, GridAlbum, GridMetrics, MetaPart};
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::lyrics::{LyricLine, LyricsNote, LyricsView, has_words};
-use honeyamp_ui::lyrics_screen::{ScreenTrack, UpNextTrack};
+use honeyamp_ui::lyrics_screen::{LyricsScreen, ScreenTrack, UpNextTrack};
 use honeyamp_ui::lyrics_visual::LyricsVisual;
 use honeyamp_ui::now_playing::WebLink;
-use honeyamp_ui::player_bar::{PlayerTrack, TransportAvailability};
+use honeyamp_ui::player_bar::{PlayerBar, PlayerTrack, TransportAvailability};
 use honeyamp_ui::queue::QueueAlbum;
 use honeyamp_ui::theme::Theme;
 use honeyamp_ui::tint::CoverColors;
 
 use super::MainWindow;
-use super::views::Shown;
+use super::views::{NowPlayingView, Shown};
 use crate::covers::{self, Cover};
 use crate::platform::panel_swipe::SwipeSurface;
 
@@ -472,6 +472,15 @@ impl MainWindow {
     /// The waveform is cleared until [`MainWindow::set_peaks`].
     pub fn set_now_playing(&mut self, now: Option<NowPlaying>, cx: &mut Context<Self>) {
         self.show_queue_track(now, false, cx);
+    }
+
+    /// Called only as the player fills a new window with an existing session.
+    pub(crate) fn finish_track_restore(&mut self, cx: &mut Context<Self>) {
+        if self.shown_track.is_some() {
+            self.now_playing.update(cx, NowPlayingView::finish_track_change);
+            self.player_bar.update(cx, PlayerBar::finish_track_change);
+            self.screen.update(cx, LyricsScreen::finish_track_change);
+        }
     }
 
     pub(crate) fn show_queue_track(&mut self, now: Option<NowPlaying>, entry_changed: bool, cx: &mut Context<Self>) {

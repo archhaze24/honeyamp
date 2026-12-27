@@ -378,10 +378,10 @@
     "size": [271, 120]
   },
   "focus-lyric-panel.gif": {
-    "caption": "The left panel hides and returns",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "1ec269a3e8e22d035a38e58448a9779ac7d23f5a4dac7fb0d390215a3ea628e2",
-    "size": [493, 362]
+    "caption": "The lyrics panel slides out and back in",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "2b12c9a1fe3487c518b9804e20f40eefb3c1f972226775fb3b9fa28399c9acac",
+    "size": [808, 576]
   },
   "focus-lyric-wheel.gif": {
     "caption": "Lyrics resume following playback after wheel scrolling",
@@ -636,10 +636,10 @@
     "size": [235, 574]
   },
   "grid-jump.gif": {
-    "caption": "The grid scrolls to the end and back to the start",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "5a6fd2894cf1796e27f9d9c24b18fd6fa19c52f3f8654ad5257eb78bbcf7d0ec",
-    "size": [420, 440]
+    "caption": "End scrolls to the last album and Home returns to the first",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "cf1123013a835140b25f480b0de946522703c66b256d0175867ad038fbc5a6f9",
+    "size": [504, 574]
   },
   "grid-letter.gif": {
     "caption": "Clicking O selects Orange and Enter opens the album",
@@ -678,7 +678,7 @@
     "size": [449, 506]
   },
   "grid-move.gif": {
-    "caption": "The cursor moves and the grid scrolls half a page",
+    "caption": "The cursor moves between album covers",
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "bc7bcc81f711de9d52fc2e1df0679a804239f3b5c67256cf9cedeb943066767c",
     "size": [380, 428]
@@ -870,10 +870,10 @@
     "size": [420, 452]
   },
   "lyricsfile-short.gif": {
-    "caption": "Short words fill in time with the vocals",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "30aeb75242189ff05df017e6a6b1ac2302b4fe273ab7294876dbfad2a58ffff9",
-    "size": [420, 176]
+    "caption": "Words fill one at a time, including the shortest ones",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "49b10c354f89ea2a0907cd0bf7f2a1c6ec8a2b67cab4e3124e8aeb92ad74b0c4",
+    "size": [440, 306]
   },
   "lyricsfile-swap.gif": {
     "caption": "The track changes during a word, shows No lyrics and returns to the timed text",
@@ -978,10 +978,10 @@
     "size": [310, 572]
   },
   "relay-denied.gif": {
-    "caption": "The Replay test service reports an unavailable stream",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "7f069505b6d3b3b71b32301eb8e6e4731ad1af6f48b15e79024e44f318a47932",
-    "size": [784, 490]
+    "caption": "Playback stops when Replay refuses the stream",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "2c58642c4a98cd5712d049f70c573dd6ba4d3fe5e2c87305df191070f3ab9eff",
+    "size": [924, 552]
   },
   "relay-limit.gif": {
     "caption": "A manual retry follows a simulated rate limit in Replay",
@@ -990,16 +990,16 @@
     "size": [784, 490]
   },
   "relay-resume.gif": {
-    "caption": "Local playback resumes after the Replay test service denies a stream",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "90b5ea36eb641e4819e54f53e852fecfa7870bc4c8ec07092e0fd64110e26931",
-    "size": [784, 490]
+    "caption": "After Replay refuses the stream, :source local and :resume-library bring back the local track",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "67b25404a5f82769a323aa049e67606c46deea2a82a7a04c9183ec7a27415b05",
+    "size": [924, 552]
   },
   "relay-signin.gif": {
-    "caption": "The Replay test service asks the listener to sign in",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "2a6bbfa82196c4bc7ff8c773b87ad989f2ec7f2c4eedc6317f4ae1fc6f91648c",
-    "size": [784, 490]
+    "caption": "Replay asks the listener to sign in while the local track keeps playing",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "22b5f1b579d8ad172d5091507ab527b58fa3d7f0a907d560c67b66b11b6e5cad",
+    "size": [924, 552]
   },
   "replay-files-history.gif": {
     "caption": "The history folder comes back online. Sync resumes and the status card closes",
@@ -1384,9 +1384,9 @@
     "size": [680, 510]
   },
   "settings-open-service.gif": {
-    "caption": "Open service switches to the sample Shelf with playback stopped",
-    "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
-    "sha256": "fd1071f9a34a54b31e5d66c6e430a254b18cb5af6082429e61dfc390d92289fa",
+    "caption": "Open service switches to Orbit while the local track keeps playing",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "8ac4c53a43b55e6cd9e298e71906a67db2efd47194f035b7b882ebfd7e01c958",
     "size": [1120, 720]
   },
   "settings-open.gif": {
@@ -1564,7 +1564,7 @@
     "size": [686, 436]
   },
   "settings-update.gif": {
-    "caption": "Echo updates from a file after a countdown of five seconds",
+    "caption": "After a five-second wait, the local update installs with Echo disabled",
     "revision": "3dfb6026819ef6f03b591bd405669fce0c6093fe",
     "sha256": "493d449cafe63d1e89a8d829c1798e36c539e7c0376a0b4f66f879c86a7a884b",
     "size": [892, 676]
@@ -1576,10 +1576,10 @@
     "size": [892, 676]
   },
   "svc-album-play.gif": {
-    "caption": "Playback starts in an expanded album panel in a narrow window",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "f228c23dcba47dbdf0c95028c169ecd7cede33914e7f3ddc8847919bc52a10a7",
-    "size": [650, 550]
+    "caption": "Enter starts Dawn Flight, the third track in the open album",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "3ad91eadd17359734a8a8477bdfc9dfbf01da6437599483bdc90e69d255f1788",
+    "size": [896, 720]
   },
   "svc-album.gif": {
     "caption": "An album opens for track navigation and closes",
@@ -1678,10 +1678,10 @@
     "size": [465, 395]
   },
   "svc-narrow-like.gif": {
-    "caption": "A track gets a like in a window 650 pixels wide",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "bb61b39d87e5ed3d35d85af9cfa3847df479426b3d138cd52b7ee82b88be787e",
-    "size": [650, 309]
+    "caption": "L likes a track in a window 650 pixels wide",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "b15cfc644e4738d2288270f517da617be2e6ddc163f358e136da20acb770808a",
+    "size": [650, 340]
   },
   "svc-page-error.gif": {
     "caption": "A failed page load prompts a retry before another tab opens",
@@ -1714,10 +1714,10 @@
     "size": [977, 645]
   },
   "svc-playback.gif": {
-    "caption": "A sample track starts, pauses and resumes in the player bar",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "7a5ba7535fcad8fb07d920959c4930cbb7ed7eb0c49a3bfa03ddea150639067a",
-    "size": [1254, 95]
+    "caption": "Enter starts Dawn Flight. Space pauses it, then resumes it.",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "d7915df2550316abcc8ae1ff45e6d1766dbf1b739e91d1c978b286fb65223939",
+    "size": [1240, 496]
   },
   "svc-playlist-picker.gif": {
     "caption": "P opens the playlist picker for a track and Esc cancels the addition",
@@ -1756,10 +1756,10 @@
     "size": [760, 512]
   },
   "svc-popup-play.gif": {
-    "caption": "Enter starts the selected track and replaces the queue",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "9a3ca600970ea680ebeeca2b726a79f4835bf16048fe9a778cd76a498fdd3488",
-    "size": [1017, 514]
+    "caption": "Enter starts Dawn Glow in the search popup and replaces the queue",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "b5961bc8d82c03daaaaaabb9fe740e9a097c3bd7570b21075d06f4b8d21ac361",
+    "size": [1120, 720]
   },
   "svc-popup-queue.gif": {
     "caption": "Shift+Enter appends the track to the queue",
@@ -1780,10 +1780,10 @@
     "size": [504, 482]
   },
   "svc-reopen.gif": {
-    "caption": "The Orbit demo service returns to Home when the window reopens",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "ad169b645d9deec8ae1204a267f5e2ca5f93b2f95c60c39b7d0475156cfd2a63",
-    "size": [680, 194]
+    "caption": "The window closes and reopens on Orbit. The local track keeps playing.",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "896e5a37a16b10ee50c480440061f2b6b495e7b6a63f46f14233676af5090326",
+    "size": [840, 540]
   },
   "svc-resume.gif": {
     "caption": "The :resume-library command resumes the selected source's queue",
@@ -1834,10 +1834,10 @@
     "size": [970, 474]
   },
   "svc-source-select.gif": {
-    "caption": "The sample service becomes the selected music source in Settings",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "2bb49519b110e8441a6e2b40f9f97fac4e9f0ca733408ee351173d6edee31f7e",
-    "size": [684, 155]
+    "caption": "Choosing Orbit as the music source keeps the local track playing",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "a3fd6718f40ad165e4330fbf4a51848609f8e570bddd98983980710d3657853e",
+    "size": [1120, 720]
   },
   "svc-station-home.gif": {
     "caption": "Focus moves from the station card to the playlist and back",
@@ -1888,10 +1888,10 @@
     "size": [965, 262]
   },
   "svc-title-queue.gif": {
-    "caption": "With header focus, i and a queue the third track even when another track comes first",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "b126eed6c8d0a73236805a6242a70a7a5975d9d7fe1cecd97e779b3e9988302c",
-    "size": [970, 360]
+    "caption": "With a button above the list selected, i puts Dawn Flight next and a adds it again at the end",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "65e14a5e21d25aac93e122ec3669592659397eb6cc58d5d07764cdf9e4c08a7b",
+    "size": [808, 570]
   },
   "svc-track-focus.gif": {
     "caption": "Focus moves from the first row to the buttons, the artist and back",
@@ -1959,10 +1959,10 @@
     "size": [812, 720]
   },
   "window-focus.gif": {
-    "caption": "Tab moves focus between panels and back",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "585825c91f5ded9701fb0056a080ccdefc54045f75ed2c9964141b81a1f7720f",
-    "size": [680, 438]
+    "caption": "Holding Ctrl and pressing H, L, J or K moves focus between panels",
+    "revision": "50bae57438ef8a8e91d84d75b36873b148bb9226",
+    "sha256": "2c3a4ddfd4aeaa59dc46ba278ae93d9849cecc4a55222b3b09d2778d40937900",
+    "size": [1120, 576]
   },
   "window-menu.gif": {
     "caption": "The header menu opens and the selection moves between items",

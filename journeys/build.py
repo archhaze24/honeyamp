@@ -325,7 +325,7 @@ def pages(boards, media, binary, standalone=None):
     yield "guide.md", "\n\n".join(guide)
 
     motion = menu("Motion index")
-    motion.append("The clips use sample data. Service demos can use a test provider. The examples marked "
+    motion.append("The clips use sample data. Orbit and Replay are test services. The examples marked "
                   "Before the fix show earlier behavior for comparison.")
     for topic in boards["all"]["offsets"]:
         lines = []

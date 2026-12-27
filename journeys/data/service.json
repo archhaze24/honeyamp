@@ -48,10 +48,10 @@
       "box": [0, 0, 452, 358],
       "color": "5",
       "title": "Choose a source",
-      "trigger": "Choose Open service on the plugin page or change Music source under Installed.",
+      "trigger": "Type `:source`, select a service and press Enter. In Settings → Plugins → Installed, choose Open service on its page or change Music source.",
       "state": "A music service plugin is enabled.",
       "response": "On first use, the service tabs replace a loading indicator. Switching libraries leaves playback unchanged.",
-      "check": "Signing in on the plugin page leaves Open service focused until you activate it. Test switching with `:source` as well. A paused track must stay paused.",
+      "check": "After sign-in, Open service has focus. Switching sources leaves a paused track paused.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/plugins.md#music-sources",
       "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/api/plugins.rs#L733",
       "see": [
@@ -162,10 +162,10 @@
       "box": [-1280, 540, 452, 358],
       "color": "4",
       "title": "Resume a library queue",
-      "trigger": "Run :resume-library to resume this service.",
-      "state": "Service page.",
-      "response": "The command restores the saved queue and position. If the saved current track is missing or fewer than half the tracks remain, the active queue stays intact.",
-      "check": "With a local queue saved on a disconnected drive, select Local and try :resume-library. The service keeps playing. Use i for Play next and a for Add to queue.",
+      "trigger": "Run `:source local`. If your local music is not playing, run `:resume-library`, even after a service refused a stream.",
+      "state": "Browsing a service. Each library saves its queue automatically.",
+      "response": "Playback resumes at the saved position. If the saved track is missing or fewer than half the tracks remain, the active queue stays intact.",
+      "check": "If a drive was disconnected, reconnect it and run `:rescan-library` before resuming. Missing files drop out of a restored queue.",
       "keys": ":resume-library",
       "commands": [
         "resume-library"
@@ -531,7 +531,7 @@
       "title": "Pause after starting",
       "trigger": "The user presses Enter on a track, then Space.",
       "state": "Full list.",
-      "response": "The title and position change. The spectrum freezes on pause. Another Space resumes playback.",
+      "response": "The title and position change. On pause the spectrum settles into a row of dots. Press Space again to resume.",
       "check": "A rate limit at startup schedules one retry. Pause holds it. A second refusal pauses on the same track.",
       "keys": "Enter → Space",
       "commands": [
@@ -737,7 +737,7 @@
       "title": "Play next",
       "trigger": "From the first row of a track page, press ↑ to focus a button above the list. Press `i`.",
       "state": "Track controls.",
-      "response": "The song named at the top of the page goes next.",
+      "response": "The song named at the top goes next in the active queue, even if a local track is playing.",
       "check": "Press ↓ or Esc to return to the list. On a row or track tile, `i` queues only that track. An external player offers no Play next action.",
       "keys": "i",
       "commands": [
@@ -760,7 +760,7 @@
       "title": "Append to the queue",
       "trigger": "Press ↑ from the first row to focus a button above the list, then press `a`.",
       "state": "Track controls.",
-      "response": "The song named at the top of the page joins the queue.",
+      "response": "The song named at the top joins the end of the active queue, even if a local track is playing.",
       "check": "Press ↓ or Esc to return to the list. On a row or a track tile, `a` appends only that track. With external playback, check the device queue.",
       "keys": "a",
       "commands": [
@@ -1125,10 +1125,10 @@
       "box": [1920, 0, 452, 358],
       "color": "6",
       "title": "Save data",
-      "trigger": "The user enables data saver in network settings.",
-      "state": "Network settings.",
-      "response": "Search waits 550 ms. Only the first collection page gets priority.",
-      "check": "Check that a saved index cannot bypass the first-page limit. Turning data saver off restores normal preloading.",
+      "trigger": "Run `:data-saver on` or turn on Data Saver in Settings → Network.",
+      "state": "Music service selected.",
+      "response": "The search popup waits 550 ms after you type. It stops loading your collection after the first page with results.",
+      "check": "Data Saver skips preloading upcoming songs. The current track can still download in full. Run `:data-saver off` and search again for the rest of your collection.",
       "keys": ":data-saver on",
       "commands": [
         "data-saver"
@@ -1187,10 +1187,10 @@
       "box": [3840, 540, 452, 358],
       "color": "4",
       "title": "Play or open a search result",
-      "trigger": "The user presses Enter on a search result.",
-      "state": "Grouped results.",
-      "response": "Enter plays tracks, albums and popular songs by an artist when supported. A playlist opens its page.",
-      "check": "For an external player, an artist opens their profile. With a browsing plugin, Enter opens a page and leaves music playing.",
+      "trigger": "Press `,` then `f`, type a query and select a result with the arrow keys. Check the action beside it before pressing Enter.",
+      "state": "Music service selected.",
+      "response": "Play starts music and can replace your queue. Open shows a page and leaves playback alone.",
+      "check": "Enter opens playlists. For an artist, it plays popular tracks if available or opens the artist page when another device handles playback.",
       "keys": "Enter · Esc",
       "commands": [
         "activate"

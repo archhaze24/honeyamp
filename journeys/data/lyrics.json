@@ -57,7 +57,7 @@
       "trigger": "The user presses comma, then h.",
       "state": "Library grid.",
       "response": "The pane slides in from the left and the grid narrows. Lyrics fill a narrow window.",
-      "check": "Repeating the shortcut hides the pane. Lyrics use the whole window when space is tight.",
+      "check": "Repeat the shortcut to hide the pane.",
       "keys": ",h",
       "commands": [
         "toggle-panel"
@@ -409,7 +409,7 @@
         "activate"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#links",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1219"
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/views.rs#L1224"
     },
     {
       "id": "T08",
@@ -568,7 +568,7 @@
       "response": "The cover darkens. A border and a hint appear. Click to open full-screen lyrics.",
       "check": "The hint disappears when the pointer leaves.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L680",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/player_bar.rs#L691",
       "clips": [
         "focus-lyric-cover.gif"
       ]
@@ -639,7 +639,7 @@
         "previous"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#playing-and-the-queue",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1202",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L1213",
       "see": [
         "queue"
       ],
@@ -683,7 +683,7 @@
         "move"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L895",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L906",
       "clips": [
         "focus-full-none-link.gif",
         "focus-full-links.gif",
@@ -953,7 +953,7 @@
         "lyrics-bars"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#lyrics",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L736",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/lyrics_screen.rs#L747",
       "clips": [
         "lyrics-bars-toggle.gif",
         "focus-full-bars.gif",

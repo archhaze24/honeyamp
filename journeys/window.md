@@ -18,12 +18,11 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Response** Focus cycles through the grid, queue and left panel. The active panel has a brighter border.
 
-**Check** Changing panes clears marks. Esc from a panel returns to the grid.
+**Check** Switching panels clears the selection and keeps the queue. Esc returns to the grid.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [focus-next](commands.md#focus-next) · [focus-previous](commands.md#focus-previous)
 
 - GIF · [Tab and Shift+Tab move between the grid, queue and lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif)
-- GIF · [Tab moves focus between panels and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-focus.gif)
 
 ### W02
 
@@ -33,16 +32,15 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Start** Main window.
 
-**Event** The user holds Ctrl and presses H, L, J or K.
+**Event** Press Ctrl+H for the left panel, Ctrl+L for the queue or Ctrl+J or Ctrl+K for the grid.
 
-**Response** The focus ring appears in the left panel, queue or center of the window.
+**Response** A brighter border shows which panel has focus.
 
 **Check** The `gq` and `gl` shortcuts also locate the current song and lyric line respectively.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#moving-between-areas) · [focus](commands.md#focus) · [goto-lyrics](commands.md#goto-lyrics) · [goto-queue](commands.md#goto-queue)
 
-- GIF · [Tab and Shift+Tab move between the grid, queue and lyrics](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-tab.gif)
-- GIF · [Tab moves focus between panels and back](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/window-focus.gif)
+- GIF · [Holding Ctrl and pressing H, L, J or K moves focus between panels](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/window-focus.gif)
 
 ### W03
 
@@ -398,13 +396,13 @@ Panels, focus, shortcuts, window size and background playback.
 
 **Event** The user shows the player from the Dock or tray or runs `honeyamp show`.
 
-**Response** The service tab returns independently of the local grid. While controlling a device, the player shows its current song and lyrics.
+**Response** The service tab returns. The current song and play or pause button appear at once. If you control another device, you see its song and lyrics.
 
 **Check** An explicit tab in the command takes precedence. The `view` command numbers tabs starting at 1.
 
 [Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#the-window) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3039) · [show-window](commands.md#show-window) · [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md) · [Route 14](routes.md#route-14)
 
-- GIF · [The Orbit demo service returns to Home when the window reopens](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/svc-reopen.gif)
+- GIF · [The window closes and reopens on Orbit. The local track keeps playing.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/50bae57438ef8a8e91d84d75b36873b148bb9226/clips/svc-reopen.gif)
 
 ### W24
 

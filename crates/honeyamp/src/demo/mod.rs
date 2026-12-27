@@ -436,8 +436,9 @@ impl Player for DemoPlayer {
                 window.set_ui_settings(ui, cx);
             })
             .ok();
-        self.state.borrow_mut().window = Some(window);
+        self.state.borrow_mut().window = Some(window.clone());
         show_track(&self.state, cx);
+        window.update(cx, MainWindow::finish_track_restore).ok();
         show_queue(&self.state, cx);
     }
 

@@ -141,6 +141,7 @@ pub struct PlayerBar {
     codec: ChangingLabel,
     detail: ChangingLabel,
     playing: bool,
+    restoring: bool,
     available: TransportAvailability,
     position: f32,
     time_width: Option<Tween>,
@@ -328,6 +329,7 @@ impl PlayerBar {
             codec: ChangingLabel::default(),
             detail: ChangingLabel::default(),
             playing: false,
+            restoring: false,
             available: TransportAvailability::ALL,
             position: 0.0,
             time_width: None,
@@ -396,6 +398,15 @@ impl PlayerBar {
     /// positive number counts as unknown: the seek bar then does not seek.
     pub fn set_track(&mut self, track: Option<PlayerTrack>, cx: &mut Context<Self>) {
         self.show_track(track, true, cx);
+    }
+
+    /// A reopened window already has a current song. Show it without a transition from idle.
+    pub fn finish_track_change(&mut self, cx: &mut Context<Self>) {
+        self.cover.finish();
+        self.title.finish();
+        self.line.finish();
+        self.restoring = true;
+        cx.notify();
     }
 
     /// Keep the playhead and any pointer interaction while tags or artwork change.
@@ -857,9 +868,11 @@ impl PlayerBar {
         }
 
         // ---- transport and seek bar --------------------------------------------
+        let restoring = std::mem::take(&mut self.restoring);
         let control = |id, glyph, event, window: &mut Window, cx: &mut Context<Self>| {
             let enabled = self.available.allows(glyph);
-            transport::button(id, glyph, transport::Style::Bar(&self.play_glow), enabled, &palette, window, cx)
+            let style = transport::Style::Bar { glow: &self.play_glow, restoring };
+            transport::button(id, glyph, style, enabled, &palette, window, cx)
                 .when(enabled, |button| button.on_click(cx.listener(move |_, _, _, cx| cx.emit(event))))
         };
         let glyph = if self.playing { Icon::Pause } else { Icon::Play };
