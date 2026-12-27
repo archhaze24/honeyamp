@@ -1,6 +1,6 @@
 //! Profile-local media. The caller must validate live grants before using a hit.
 mod source;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 pub use source::SourceCache;
 use std::io;
@@ -9,7 +9,10 @@ use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
 };
+use std::time::Duration;
 
+const PLAYBACK_WAIT: Duration = Duration::from_millis(250);
+const WORKER_WAIT: Duration = Duration::from_secs(5);
 const GIB: u64 = 1 << 30;
 const METADATA: u64 = 512 << 20;
 
@@ -43,7 +46,7 @@ impl MediaCache {
         let cache =
             Self { audio: Store::new(root, "audio-v1.sqlite", u64::from(gib) * GIB), metadata: Store::metadata(root) };
         if cache.audio.path.exists() {
-            cache.trim_audio();
+            cache.trim_audio(true);
         }
         cache
     }
@@ -51,14 +54,14 @@ impl MediaCache {
     pub(crate) fn set_limit(&self, gib: u16) {
         let limit = u64::from(gib) * GIB;
         if self.audio.limit.swap(limit, Ordering::Relaxed) > limit {
-            self.trim_audio();
+            self.trim_audio(false);
         }
     }
 
-    fn trim_audio(&self) {
+    fn trim_audio(&self, startup: bool) {
         let audio = self.audio.clone();
         let _ = std::thread::Builder::new().name("ha-cache-trim".into()).spawn(move || {
-            let _ = audio.write(None);
+            let _ = audio.trim(startup);
         });
     }
 
@@ -104,7 +107,7 @@ impl Store {
         std::os::unix::fs::DirBuilderExt::mode(&mut dir, 0o700);
         dir.recursive(true).create(self.path.parent().unwrap())?;
         let db = Connection::open(&*self.path).map_err(io::Error::other)?;
-        db.busy_timeout(std::time::Duration::from_millis(250)).map_err(io::Error::other)?;
+        db.busy_timeout(PLAYBACK_WAIT).map_err(io::Error::other)?;
         db.execute_batch(
             "PRAGMA auto_vacuum=FULL;
              CREATE TABLE IF NOT EXISTS entries (
@@ -117,14 +120,14 @@ impl Store {
         Ok(db)
     }
 
-    // Both Settings actions run on a worker and can wait for a download or
-    // startup trim. Neither needs schema setup or the short playback timeout.
-    fn existing_cache(&self) -> io::Result<Option<Connection>> {
+    // Reads never initialize the schema. Playback has a shorter deadline
+    // than Settings and the background trim.
+    fn existing_cache(&self, patience: Duration) -> io::Result<Option<Connection>> {
         if !self.path.try_exists()? {
             return Ok(None);
         }
         let db = Connection::open(&*self.path).map_err(io::Error::other)?;
-        db.busy_timeout(std::time::Duration::from_secs(5)).map_err(io::Error::other)?;
+        db.busy_timeout(patience).map_err(io::Error::other)?;
         // The first download may have created the file but not the table yet.
         let initialized: bool = db
             .query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='entries')", [], |row| {
@@ -135,12 +138,12 @@ impl Store {
     }
 
     fn size(&self) -> io::Result<u64> {
-        let Some(db) = self.existing_cache()? else { return Ok(0) };
+        let Some(db) = self.existing_cache(WORKER_WAIT)? else { return Ok(0) };
         total(&db).map_err(io::Error::other)
     }
 
     fn clear(&self) -> io::Result<()> {
-        if let Some(db) = self.existing_cache()? {
+        if let Some(db) = self.existing_cache(WORKER_WAIT)? {
             db.execute("DELETE FROM entries", []).map_err(io::Error::other)?;
         }
         Ok(())
@@ -150,17 +153,25 @@ impl Store {
         if self.limit.load(Ordering::Relaxed) == 0 {
             return None;
         }
-        let db = self.open().ok()?;
-        let (checksum, data): (Vec<u8>, Vec<u8>) = db
+        let db = self.existing_cache(PLAYBACK_WAIT).ok()??;
+        let (checksum, data): ([u8; 32], Vec<u8>) = db
             .query_row(
-                "UPDATE entries SET used=(SELECT max(used)+1 FROM entries)
-             WHERE id=?1 AND length(data)<=?2 RETURNING checksum,data",
+                "SELECT checksum, data FROM entries WHERE id=?1 AND length(data)<=?2",
                 params![id, max as i64],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
-            .optional()
-            .ok()??;
-        (checksum == key(&[&data])).then_some(data)
+            .ok()?;
+        if checksum != key(&[&data]) || self.limit.load(Ordering::Relaxed) == 0 {
+            return None;
+        }
+        // A download can own the writer slot while the block is readable.
+        // Skip the recency update in that case instead of fetching the block again.
+        let _ = db.busy_timeout(Duration::ZERO);
+        let _ = db.execute(
+            "UPDATE entries SET used=(SELECT max(used)+1 FROM entries) WHERE id=?1 AND checksum=?2",
+            params![id, checksum],
+        );
+        Some(data)
     }
 
     pub(crate) fn fits(&self, bytes: u64) -> bool {
@@ -200,8 +211,25 @@ impl Store {
         !data.is_empty() && self.fits(data.len() as u64) && self.write(Some((id, data))).is_ok()
     }
 
+    fn trim(&self, startup: bool) -> rusqlite::Result<()> {
+        // On startup a cache within budget needs no write. A limit change,
+        // however, must wait for downloads that started under the previous limit.
+        if startup && self.size().is_ok_and(|bytes| bytes <= self.limit.load(Ordering::Relaxed)) {
+            return Ok(());
+        }
+        self.write(None)
+    }
+
     fn write(&self, entry: Option<(&[u8; 32], &[u8])>) -> rusqlite::Result<()> {
-        let mut db = self.open().map_err(|_| rusqlite::Error::InvalidPath((*self.path).clone()))?;
+        let invalid = |_| rusqlite::Error::InvalidPath((*self.path).clone());
+        let mut db = if entry.is_some() {
+            self.open().map_err(invalid)?
+        } else {
+            let Some(db) = self.existing_cache(WORKER_WAIT).map_err(invalid)? else {
+                return Ok(());
+            };
+            db
+        };
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let limit = self.limit.load(Ordering::Relaxed);
         if limit == 0 {
@@ -251,7 +279,6 @@ mod tests {
 
     #[test]
     fn clearing_audio_waits_for_a_writer_and_keeps_metadata() {
-        use std::time::Duration;
         let root = tempfile::tempdir().unwrap();
         let cache = MediaCache::new(root.path(), 1);
         assert!(cache.audio.put(&[1; 32], b"abc"));
@@ -270,7 +297,6 @@ mod tests {
 
     #[test]
     fn usage_waits_for_a_slow_cache_commit() {
-        use std::time::Duration;
         let root = tempfile::tempdir().unwrap();
         let cache = MediaCache::new(root.path(), 1);
         assert!(cache.audio.put(&[1; 32], b"abc"));
@@ -285,17 +311,52 @@ mod tests {
     }
 
     #[test]
+    fn a_busy_writer_does_not_hide_cached_audio_or_force_an_idle_trim_to_write() {
+        let root = tempfile::tempdir().unwrap();
+        let audio = Store::new(root.path(), "ranges.sqlite", 6);
+        assert!(audio.put(&[1; 32], b"abc"));
+        let db = audio.open().unwrap();
+        db.execute_batch("BEGIN IMMEDIATE; INSERT INTO entries VALUES (x'2a', 2, 1, x'00', x'00');").unwrap();
+        // Another download owns the writer slot, but committed blocks are readable.
+        assert_eq!(audio.get(&[1; 32], 3).as_deref(), Some(&b"abc"[..]));
+        assert!(audio.get(&[1; 32], 2).is_none());
+        assert!(audio.get(&[2; 32], 3).is_none());
+        audio.trim(true).expect("a cache within budget only needs a read");
+        db.execute_batch("ROLLBACK").unwrap();
+        audio.limit.store(2, Ordering::Relaxed);
+        audio.trim(true).expect("a smaller budget evicts the block");
+        assert_eq!(audio.size().unwrap(), 0);
+    }
+
+    #[test]
+    fn disabling_audio_waits_for_the_first_pending_download() {
+        let root = tempfile::tempdir().unwrap();
+        let audio = Store::new(root.path(), "ranges.sqlite", 6);
+        let db = audio.open().unwrap();
+        db.execute_batch("BEGIN IMMEDIATE; INSERT INTO entries VALUES (x'2a', 1, 1, x'00', x'00');").unwrap();
+        audio.limit.store(0, Ordering::Relaxed);
+        let worker = audio.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let trim = std::thread::spawn(move || tx.send(worker.trim(false)).unwrap());
+        assert!(matches!(rx.recv_timeout(Duration::from_millis(400)), Err(std::sync::mpsc::RecvTimeoutError::Timeout)));
+        db.execute_batch("COMMIT").unwrap();
+        rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        trim.join().unwrap();
+        assert_eq!(audio.size().unwrap(), 0);
+    }
+
+    #[test]
     fn budget_survives_restart_and_hits_update_recency() {
         let root = tempfile::tempdir().unwrap();
         let cache = MediaCache::new(root.path(), 5);
         let audio = &cache.audio;
         audio.limit.store(5, Ordering::Relaxed);
-        audio.put(&[1; 32], b"aa");
-        audio.put(&[2; 32], b"bb");
+        assert!(audio.put(&[1; 32], b"aa"));
+        assert!(audio.put(&[2; 32], b"bb"));
         assert_eq!(audio.get(&[1; 32], 2).unwrap(), b"aa");
-        audio.put(&[3; 32], b"ccc");
+        assert!(audio.put(&[3; 32], b"ccc"));
         assert!(audio.get(&[2; 32], 2).is_none());
-        cache.metadata.put(&[1; 32], b"art");
+        assert!(cache.metadata.put(&[1; 32], b"art"));
         let reopened = MediaCache::new(root.path(), 5);
         assert_eq!(reopened.usage().unwrap(), CacheUsage { audio_bytes: 5, metadata_bytes: 3 });
         assert_eq!(reopened.audio.get(&[1; 32], 2).unwrap(), b"aa");
