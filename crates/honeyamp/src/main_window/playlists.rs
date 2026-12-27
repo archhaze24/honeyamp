@@ -601,7 +601,13 @@ impl MainWindow {
             if self.playlists.art.user_cover(list.summary.id) {
                 item("playlist-cover-remove", None, Action::RemoveCover);
             }
-            item("playlist-rename", fixed("r"), Action::Rename);
+            let rename =
+                if crate::controller::active(cx) && navigation::f2_renames(&app::state(cx).config.keymap, in_tracks) {
+                    crate::controller::binding(cx, "f2")
+                } else {
+                    fixed("r")
+                };
+            item("playlist-rename", rename, Action::Rename);
             if crate::api::rule_provider(cx).is_some() {
                 item("playlist-rules", None, Action::Rules);
             }

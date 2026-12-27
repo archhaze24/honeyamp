@@ -62,7 +62,7 @@ work while typing in the filter, command palette or search popup.
 | `m` | `mute` | Mute or unmute |
 | `s` | `shuffle` | Shuffle: off, tracks, albums, in turn |
 | `R` | `repeat` | Cycle through off, the whole queue, the current album or playlist, and one track |
-| `r` | `queue-random-album` | Add a random album to the queue. In the Playlists grid, `r` renames the selected playlist instead |
+| `r` | `queue-random-album` | Add a random album to the queue. With focus in the local Playlists grid, `r` renames the selected playlist. F2 also renames it unless you bound F2 to another command |
 | `<leader>x` | `stop` | Stop |
 | `<leader>c` | `queue-clear` | Empty the queue |
 | `u`, ⌘Z (macOS), Ctrl+Z (Windows and Linux) | `undo` | [Undo the last queue edit or song choice](browsing.md#the-queue) |
@@ -166,7 +166,7 @@ With the list closed, press Esc to clear marks before opening a folder or copyin
 | `<Enter>` | `open` | Open the album or group; on a track, play the album from it; on a link, follow it |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the selected album’s folder in the file manager |
 | `p` | `play-album` | Play the whole selected album |
-| `<S-Enter>` | `play-selection` | Play the album, or all albums of a group |
+| `<S-Enter>` | `play-selection` | Play the album. On a group with no marks, replace the queue with all its albums and play them |
 | `i` | `play-next` | Play the album next |
 | `a` | `queue-add` | Add the album to the end of the queue |
 | `!` | `tag-warnings` | Show or hide the album's [tag warnings](library.md#tag-warnings) |

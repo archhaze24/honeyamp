@@ -1,6 +1,12 @@
 use super::*;
 use honeyamp_ui::album_grid::GridStep;
 
+pub(super) fn f2_renames(keymap: &honeyamp_core::keymap::Keymap, tracks: bool) -> bool {
+    use honeyamp_core::keymap::Context;
+    let context = if tracks { Context::Album } else { Context::Grid };
+    keymap.allows_fallback(context, KeyStroke::plain(Key::F(2)))
+}
+
 fn targets_cursor(action: &Action, marked: bool) -> bool {
     match action {
         Action::Rename | Action::Delete => true,
@@ -70,6 +76,7 @@ impl MainWindow {
         let action = match (stroke.modifiers, stroke.key) {
             (Modifiers::NONE, Key::Char('n')) => Action::New,
             (Modifiers::NONE, Key::Char('r')) => Action::Rename,
+            (Modifiers::NONE, Key::F(2)) if f2_renames(&app::state(cx).config.keymap, tracks) => Action::Rename,
             (Modifiers::NONE, Key::Char('x') | Key::Delete | Key::Backspace) if order => {
                 if !held {
                     self.awaiting_key_up = Some(key.to_owned());
@@ -220,6 +227,17 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use super::{Action, Command, command_targets_cursor, targets_cursor};
+
+    #[test]
+    fn playlist_rename_leaves_custom_function_keys_alone() {
+        use honeyamp_core::keymap::{Context, Keymap};
+        let mut keys = Keymap::default();
+        assert!(super::f2_renames(&keys, false));
+        assert!(super::f2_renames(&keys, true));
+        keys.fallback(Context::Grid, "<F2>", Command::ContextMenu);
+        assert!(!super::f2_renames(&keys, false));
+        assert!(super::f2_renames(&keys, true));
+    }
 
     #[test]
     fn keyboard_menus_and_new_marks_must_reveal_their_target_even_with_other_rows_marked() {

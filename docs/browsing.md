@@ -54,8 +54,8 @@ the panel:
 - `i` plays the album, or the track under the cursor, next; `a` adds it to the end of the queue.
 
 A group tile (an artist, a year, a genre) shows a few of its covers. Enter opens it into a row of its albums; Enter
-on one of them opens it below. Shift+Enter on a group tile plays all of its albums: an artist's oldest first, a
-year's or a genre's by release date.
+on one of them opens it below. Press `gr` to switch to Artists. With no marks, Shift+Enter on a group tile replaces the queue with its albums and starts playback.
+If you marked items, Shift+Enter plays those instead. An artist's oldest album plays first. Years and genres use release date order.
 
 Esc closes what is open, one step at a time. On a closed album tile, `p` or Shift+Enter plays the whole album
 without opening it.
@@ -191,7 +191,7 @@ selection will go. **Unmark** clears the mark on the indicated row. Esc closes t
   Move to the row with ↑ or ↓ and press `x`.
   If you scrolled that track out of view, the first press shows it. Press again to remove it. Undo a move or removal with
   Command+Z on macOS or Ctrl+Z elsewhere.
-- Press `r` to rename the playlist. Your marks stay in place. Press Shift+D to delete the playlist after confirmation.
+- Press `r` or F2 on the cover or a track to rename a local playlist. Type to replace the selected name. Enter saves and Esc cancels. Your marks stay in place. Press Shift+D to delete the playlist after confirmation.
   Your music files stay in place.
 
 Turning off [playlists](configuration.md#library) hides the tab and keeps your lists.

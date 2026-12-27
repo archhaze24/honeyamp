@@ -60,6 +60,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 - Press `gs` to open Playlists, drag tracks to reorder them and find playlists by name in global search.
 - By default, open Playlists with Command+5 on macOS or Alt+5 on Windows and Linux. Change its position with [playlist_position](docs/configuration.md#library).
 - Save albums and tracks to [playlists](docs/browsing.md#playlists) with `P`. Move tracks together or change the play order of a selection.
+- Press `r` or F2 to rename a playlist while its cover or a track has focus.
 - New playlists open with the keyboard cursor on their cover. Each queued copy keeps its own track order. In playlists and their queue blocks, each track shows album art and the artist below the title.
 - Open Settings with Command+, on macOS, Ctrl+, on Windows and Linux, or `:settings`. Search settings, review modified values and reset individual preferences. `:open-config` still opens the file in your editor.
 - [First launch](docs/getting-started.md#first-start) takes two steps. Add music folders or choose **Music services**, then decide what can go online. You can connect the official plugin catalog on GitHub or use your own. Skipping setup keeps your language and folders and leaves network access off. Upgrades keep your library and ask only about permissions.
