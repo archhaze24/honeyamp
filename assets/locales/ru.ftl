@@ -415,6 +415,7 @@ key-next-album = следующий альбом
 key-previous-album = предыдущий альбом или с начала
 key-play-album = заменить очередь и включить альбом
 key-play-selection = заменить очередь и включить альбом или группу
+key-play-filter-match = включить выделенный результат
 key-play-next = поставить следующим
 key-queue-add = добавить в конец очереди
 key-like = поставить или снять лайк

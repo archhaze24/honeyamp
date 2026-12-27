@@ -74,7 +74,7 @@ Playing next, reordering, removing tracks and undoing changes.
 
 **Check** When the device adds songs after an album, earlier tracks keep their numbers. Esc clears marks first, then returns to the grid.
 
-[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1090) · [focus](commands.md#focus) · [goto-queue](commands.md#goto-queue) · [move](commands.md#move) · [Route 02](routes.md#route-02) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04) · [Route 05](routes.md#route-05)
+[Guide](https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-queue) · [Source](https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp-ui/src/queue.rs#L1090) · [focus](commands.md#focus) · [goto-queue](commands.md#goto-queue) · [move](commands.md#move) · [Route 02](routes.md#route-02) · [Route 03](routes.md#route-03) · [Route 04](routes.md#route-04) · [Route 05](routes.md#route-05) · [Route 19](routes.md#route-19)
 
 - GIF · [The cursor moves to a song and its queue block folds and unfolds](https://raw.githubusercontent.com/archhaze24/honeyamp-media/91702b87290771b69f5635782acc3ed31aa6a347/clips/queue-fold.gif)
 - GIF · [Move one track at a time with j and k. The cursor skips the disc heading.](https://raw.githubusercontent.com/archhaze24/honeyamp-media/cef2ffe190fde5a31135926726dd882cf8fbb9fc/clips/queue-disc-step.gif)

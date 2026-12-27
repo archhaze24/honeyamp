@@ -356,14 +356,16 @@ At startup honeyamp removes temporary copies and ZIPs older than 24 hours.
 ## The filter field
 
 In a music service list, press Tab to switch between the current list and the entire catalog.
-In catalog mode, Enter sends the query to the service.
+In catalog mode, Enter sends the query to the service. Shift+Enter only plays a match
+in the [current list or library tab](browsing.md#the-live-filter). If nothing is highlighted, the queue stays as it is.
 
 | Key | Command | What it does |
 |---|---|---|
 | `<Enter>` | `focus grid` | Keep the filter and go to the grid |
+| `<S-Enter>` | `play-selection` | Play the highlighted match |
 | `<Esc>` | `filter-clear` | Remove the filter |
 | `<Down>`, `<Up>`, `<C-n>`, `<C-p>` | `filter-next`, `filter-previous` | Next or previous match |
-| `<D-Enter>` (Alt+Enter with the Ctrl setting) | `play-from-line` | Play the selected track from the lyric line that matched |
+| Command+Enter on macOS, Alt+Enter on Windows and Linux | `play-from-line` | Play the selected track from the lyric line that matched |
 
 ## The command line
 

@@ -298,7 +298,7 @@ These links show where each command matters. A click can have the same effect wi
 
 ### play-selection
 
-[B11 · Play an album](library.md#b11) · [B13 · Play a group](library.md#b13) · [L16 · Play marked items](playlists.md#l16) · [L35 · Play a playlist](playlists.md#l35) · [U12 · Play the whole album](service.md#u12) · [U68 · Play an artist from a list](service.md#u68) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20)
+[B11 · Play an album](library.md#b11) · [B13 · Play a group](library.md#b13) · [B27 · Play while filtering](library.md#b27) · [L16 · Play marked items](playlists.md#l16) · [L30 · Filter playlists](playlists.md#l30) · [L35 · Play a playlist](playlists.md#l35) · [U12 · Play the whole album](service.md#u12) · [U30 · Play a filtered track](service.md#u30) · [U68 · Play an artist from a list](service.md#u68) · [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20) · [Y22 · Filter liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y22)
 
 ### plugin
 

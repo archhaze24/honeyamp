@@ -401,6 +401,7 @@ key-next-album = 다음 앨범
 key-previous-album = 이전 앨범 또는 처음부터 재생
 key-play-album = 대기열 교체 후 앨범 재생
 key-play-selection = 대기열 교체 후 앨범 또는 그룹 재생
+key-play-filter-match = 선택한 검색 결과 재생
 key-play-next = 다음에 재생하도록 추가
 key-queue-add = 대기열 끝에 추가
 key-like = 좋아요 설정 또는 취소

@@ -404,6 +404,7 @@ key-next-album = nächstes Album
 key-previous-album = vorheriges Album oder Neustart
 key-play-album = Album spielen und Warteschlange ersetzen
 key-play-selection = Album oder Gruppe spielen und Warteschlange ersetzen
+key-play-filter-match = markierten Treffer abspielen
 key-play-next = als Nächstes einreihen
 key-queue-add = an Warteschlange anhängen
 key-like = Gefällt mir setzen oder entfernen

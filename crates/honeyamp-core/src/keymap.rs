@@ -332,11 +332,12 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::CommandLine, "<Up>", "move up"),
     (Context::CommandLine, "<C-j>", "move down"),
     (Context::CommandLine, "<C-k>", "move up"),
-    // The filter field: Enter keeps the filter and goes to the grid, Esc removes it.
+    // The filter field: Enter focuses the results, Shift+Enter plays the highlighted match.
     (Context::Filter, "<Esc>", "filter-clear"),
     (Context::Filter, "<D-S-f>", "search"),
     (Context::Filter, "<D-S-p>", "command-palette"),
     (Context::Filter, "<Enter>", "focus grid"),
+    (Context::Filter, "<S-Enter>", "play-selection"),
     (Context::Filter, "<D-Enter>", "play-from-line"),
     (Context::Filter, "<Down>", "filter-next"),
     (Context::Filter, "<Up>", "filter-previous"),
@@ -1051,6 +1052,27 @@ mod tests {
             );
             assert!(!map.effective_bindings(Context::Grid).any(|(_, cmd)| cmd == &Command::Activate));
             assert!(!map.effective_bindings(Context::Filter).any(|(_, cmd)| cmd == &Command::Quit));
+        }
+    }
+
+    #[test]
+    fn filter_playback_can_be_remapped_independently_of_the_grid_and_search() {
+        let mut config = RawKeymap::default();
+        config.filter.insert("<S-Enter>".into(), String::new());
+        config.filter.insert("<F6>".into(), "play-selection".into());
+        for platform in [Platform::Mac, Platform::Pc(CommandModifier::Alt)] {
+            let map = Keymap::defaults_for(platform, leader());
+            let play = KeyMatch::Command(&Command::PlaySelection);
+            assert_eq!(map.lookup(Context::Filter, &keys("<S-Enter>")), play);
+            assert_eq!(
+                map.lookup(Context::Filter, &keys("<Enter>")),
+                KeyMatch::Command(&Command::Focus(crate::command::Area::Grid))
+            );
+            let map = Keymap::from_raw_for(&config, platform).unwrap();
+            assert_eq!(map.lookup(Context::Filter, &keys("<S-Enter>")), KeyMatch::None);
+            assert_eq!(map.lookup(Context::Filter, &keys("<F6>")), play);
+            assert_eq!(map.lookup(Context::Grid, &keys("<S-Enter>")), play);
+            assert_eq!(map.lookup(Context::Search, &keys("<S-Enter>")), KeyMatch::Command(&Command::QueueAdd));
         }
     }
 

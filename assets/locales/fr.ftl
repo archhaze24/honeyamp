@@ -404,6 +404,7 @@ key-next-album = album suivant
 key-previous-album = album précédent ou reprise au début
 key-play-album = lire l’album et remplacer la file
 key-play-selection = lire l’album ou le groupe et remplacer la file
+key-play-filter-match = lire le résultat sélectionné
 key-play-next = ajouter pour lire ensuite
 key-queue-add = ajouter à la fin de la file
 key-like = ajouter ou retirer la mention J’aime

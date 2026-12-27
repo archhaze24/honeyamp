@@ -15,6 +15,7 @@ Enable version 1.2.0, then edit and save each smart playlist once. Uninstalling 
 
 ### Added
 
+- Press `/` to [filter a library tab or service list](docs/browsing.md#the-live-filter), then Shift+Enter to play the highlighted match without leaving the field first.
 - Run [`:crash-logs`](docs/commands.md#crash-reports) to find local crash reports. Honeyamp keeps up to ten and sends none automatically.
 - Music plugins can [check whether a track supports seeking](docs/plugin-web-requests.md#check-whether-audio-supports-seeking) before playback. The check distinguishes HTTP errors from servers that ignore byte ranges.
 - [Sandboxed plugins](docs/plugin-web-requests.md) can send POST requests and use a sign-in form for services without OAuth. Review the sites a plugin can contact and check whether it can read your sign-in details before enabling it.

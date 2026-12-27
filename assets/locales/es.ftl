@@ -404,6 +404,7 @@ key-next-album = álbum siguiente
 key-previous-album = álbum anterior o reiniciar
 key-play-album = reproducir álbum y reemplazar cola
 key-play-selection = reproducir álbum o grupo y reemplazar cola
+key-play-filter-match = reproducir el resultado seleccionado
 key-play-next = encolar para reproducir a continuación
 key-queue-add = añadir al final de la cola
 key-like = dar o quitar Me gusta

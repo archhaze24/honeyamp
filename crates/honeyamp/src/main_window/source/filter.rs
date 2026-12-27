@@ -94,6 +94,28 @@ impl Browser {
         self.current.as_ref()?.native.filter.as_deref()
     }
 
+    // A scan can still be fetching later pages. Only a result already on screen
+    // and backed by the same occurrence in the original list can play.
+    pub(in crate::main_window) fn filter_match(&self, input: &str) -> Option<&Item> {
+        let query = input.trim();
+        if query.is_empty() || self.catalog_search || !self.searchable_list() || (self.busy && !self.prefetch) {
+            return None;
+        }
+        let loc = self.current.as_ref()?;
+        let original = self.history.last()?;
+        let hit = self.matches()?;
+        if hit.query != query
+            || loc.request != original.request
+            || loc.native.revision != original.native.revision
+            || self.waiting_for_destination()
+        {
+            return None;
+        }
+        let item = loc.page.items.get(loc.cursor)?;
+        let row = hit.page(original)?.items.get(*hit.rows.get(loc.cursor)?)?;
+        (row.kind == item.kind && row.id == item.id).then_some(item)
+    }
+
     pub(in crate::main_window) fn searchable_list(&self) -> bool {
         if !self.active || self.preview.is_some() {
             return false;
@@ -689,6 +711,53 @@ mod tests {
         assert_eq!(super::pill_bounds(list, catalog, 1.), catalog);
         assert_eq!(super::pill_bounds(list, catalog, 0.5), button(55., 110.));
         assert_eq!(super::pill_bounds(list, catalog, 0.25), super::pill_bounds(catalog, list, 0.75));
+    }
+
+    #[test]
+    fn filter_playback_requires_a_loaded_match_in_the_current_list() {
+        let mut page: Page = serde_json::from_value(json!({"items":[
+            {"id":"a","kind":"track","title":"Sky"},
+            {"id":"b","kind":"track","title":"Sea"},
+            {"id":"c","kind":"track","title":"Sea breeze"}
+        ], "next_cursor":"more"}))
+        .unwrap();
+        let later = page.items.split_off(1);
+        let original = super::Location {
+            request: super::Request::Detail { id: "list".into(), cursor: None },
+            page,
+            cursor: 0,
+            native: Default::default(),
+        };
+        let mut results = super::Location {
+            request: original.request.clone(),
+            page: original.page.clone(),
+            cursor: 0,
+            native: Default::default(),
+        };
+        let mut hit = Matches::edited("sea".into(), None);
+        results.page.items = hit.rebuild(&original.page);
+        results.native.filter = Some(Box::new(hit));
+        let mut browser = super::Browser { active: true, current: Some(results), ..Default::default() };
+        assert!(browser.filter_match("sea").is_none());
+        browser.history.push(original);
+        assert!(browser.scanning());
+        assert!(browser.filter_match("sea").is_none());
+        browser.history[0].page.items.extend(later);
+        let results = browser.current.as_mut().unwrap();
+        results.native.filter.as_mut().unwrap().extend(&browser.history[0].page, &mut results.page.items);
+        assert_eq!(browser.filter_match(" sea ").unwrap().id, "b");
+        browser.current.as_mut().unwrap().cursor = 1;
+        assert_eq!(browser.filter_match("sea").unwrap().id, "c");
+        assert!(browser.filter_match("sky").is_none());
+        assert!(browser.filter_match("").is_none());
+        browser.catalog_search = true;
+        assert!(browser.filter_match("sea").is_none());
+        browser.catalog_search = false;
+        browser.busy = true;
+        assert!(browser.filter_match("sea").is_none());
+        browser.busy = false;
+        browser.history[0].page.items.swap(0, 2);
+        assert!(browser.filter_match("sea").is_none());
     }
 
     #[test]

@@ -194,6 +194,10 @@ impl Board {
     fn tile(&self, index: usize) -> Option<&Playlist> {
         self.lists.get(*self.visible.get(index)?)
     }
+    fn filter_match(&self, query: &str, index: usize, key: AlbumKey) -> Option<i64> {
+        let list = self.tile(index)?;
+        (self.filter == query && AlbumKey(list.summary.id as u64) == key).then_some(list.summary.id)
+    }
     fn current(&self) -> Option<&Playlist> {
         self.editor.as_ref().map(|e| &e.playlist).or_else(|| self.tile(self.cursor))
     }
@@ -624,6 +628,21 @@ impl MainWindow {
         cx.notify();
     }
 
+    // The filter targets a visible tile even if another playlist has marked tracks.
+    pub(super) fn play_filtered_playlist(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !app::state(cx).config.library.playlists || self.dialog_open() {
+            return;
+        }
+        let Some(grid) = &self.playlists.grid else { return };
+        let Some(key) = grid.read(cx).selected_key() else { return };
+        let index = grid.read(cx).selected();
+        let Some(id) = self.playlists.filter_match(&self.filter_shown, index, key) else { return };
+        let Some(snapshot) = player::with(cx, |p, _| p.snapshot()) else { return };
+        grid.update(cx, |grid, cx| grid.focus_tile(index, cx));
+        self.submit_filter(window, cx);
+        crate::api::play_playlist_hit(id, None, snapshot, cx);
+    }
+
     fn send_playlist(
         &mut self,
         from: Option<usize>,
@@ -818,5 +837,37 @@ impl MainWindow {
         }
         self.visual_cover_ready(cx);
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AlbumKey, Board, Editor, Playlist, PlaylistSummary, PlaylistTrack, view};
+    use honeyamp_core::store::PlaylistEntry;
+
+    #[test]
+    fn filter_playback_uses_the_highlighted_playlist_even_with_marks_in_another() {
+        let playlist = |id| Playlist {
+            summary: PlaylistSummary { id, name: "Mix".into(), revision: 1, entry_count: 1 },
+            entries: vec![PlaylistEntry {
+                id,
+                track: PlaylistTrack::Provider { provider: "source".into(), id: id.to_string() },
+            }],
+        };
+        let mut editor = Editor::new(playlist(1));
+        editor.set_marks([0]);
+        let board = Board {
+            filter: "mix".into(),
+            lists: vec![playlist(1), playlist(2)],
+            visible: vec![1, 0],
+            editor: Some(editor),
+            ..Default::default()
+        };
+        assert_eq!(board.current().unwrap().summary.id, 1);
+        assert_eq!(board.filter_match("mix", 0, AlbumKey(2)), Some(2));
+        assert!(board.filter_match("mix", 0, AlbumKey(1)).is_none());
+        assert!(board.filter_match("other", 0, AlbumKey(2)).is_none());
+        assert!(board.filter_match("mix", 2, view::NEW).is_none());
+        assert_eq!(board.editor.unwrap().marks(), &[1]);
     }
 }

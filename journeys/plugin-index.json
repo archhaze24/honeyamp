@@ -335,9 +335,10 @@
     {
       "id": "Y22",
       "title": "Filter liked tracks",
-      "keys": "/ · ↑ ↓ · Enter · Tab · Esc",
+      "keys": "/ · ↑ ↓ · Enter · Shift+Enter · Tab · Esc",
       "commands": [
-        "filter"
+        "filter",
+        "play-selection"
       ],
       "clips": [
         "svc-filter.gif"

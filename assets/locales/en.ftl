@@ -404,6 +404,7 @@ key-next-album = next album
 key-previous-album = previous album or restart
 key-play-album = play album and replace queue
 key-play-selection = play album or group and replace queue
+key-play-filter-match = play the highlighted match
 key-play-next = queue to play next
 key-queue-add = add to end of queue
 key-like = like or unlike

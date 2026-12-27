@@ -60,6 +60,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `:filter-order view`   [B24 · Order matches](library.md#b24)
 - `Enter`   [B25 · Inspect a match](library.md#b25)
 - `Esc · × · :filter-clear`   [B26 · Clear the filter](library.md#b26)
+- `Shift+Enter`   [B27 · Play while filtering](library.md#b27)
 
 ## Search and commands
 
@@ -110,7 +111,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `gs · ⌘/Alt+5`   [L26 · Browse playlists](playlists.md#l26)
 - `Enter`   [L27 · Expand a playlist](playlists.md#l27)
 - `j · ↓`   [L28 · Select the first track](playlists.md#l28)
-- `/`   [L30 · Filter playlists](playlists.md#l30)
+- `/ · Shift+Enter`   [L30 · Filter playlists](playlists.md#l30)
 - `Esc`   [L31 · Clear the playlist filter](playlists.md#l31)
 - `gca · gcr · gcy · gcn`   [L32 · Explore a playlist track](playlists.md#l32)
 - `gp · gP`   [L33 · Find the playing copy](playlists.md#l33)
@@ -403,7 +404,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `Esc · gb`   [U25 · Return to an item](service.md#u25)
 - `/ · ⌘/Ctrl+F`   [U26 · Filter a list](service.md#u26)
 - `↑ ↓ · Enter`   [U29 · Move focus to results](service.md#u29)
-- `Enter`   [U30 · Play a filtered track](service.md#u30)
+- `Shift+Enter · Enter`   [U30 · Play a filtered track](service.md#u30)
 - `Esc`   [U31 · Clear the filter](service.md#u31)
 - `Tab`   [U33 · Switch between list and catalog](service.md#u33)
 - `⌘/Alt+Shift+F`   [U34 · Open catalog search](service.md#u34)
@@ -455,7 +456,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 - `ga`   [Y19 · Browse liked albums](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y19)
 - `gr · Enter · Shift+Enter · p`   [Y20 · Browse liked artists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y20)
 - `gf`   [Y21 · Browse liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y21)
-- `/ · ↑ ↓ · Enter · Tab · Esc`   [Y22 · Filter liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y22)
+- `/ · ↑ ↓ · Enter · Shift+Enter · Tab · Esc`   [Y22 · Filter liked tracks](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y22)
 - `gs · F5`   [Y23 · Browse personal playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y23)
 - `gh · gb`   [Y24 · View listening history](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y24)
 - `gu`   [Y25 · Browse public playlists](https://github.com/archhaze24/honeyamp-plugins/blob/main/plugins/yandex-music/journeys/yandex.md#y25)
@@ -726,6 +727,7 @@ Case matters. In `gP`, the user presses g and then Shift+P. A comma starts a com
 | `Cmd+Shift+f` | `Alt+Shift+f` | [search](commands.md#search) |
 | `Cmd+Shift+p` | `Alt+Shift+p` | [command-palette](commands.md#command-palette) |
 | `Enter` | `Enter` | [focus grid](commands.md#focus) |
+| `Shift+Enter` | `Shift+Enter` | [play-selection](commands.md#play-selection) |
 | `Cmd+Enter` | `Alt+Enter` | [play-from-line](commands.md#play-from-line) |
 | `Down` · `Ctrl+n` | `Down` · `Ctrl+n` | [filter-next](commands.md#filter-next) |
 | `Up` · `Ctrl+p` | `Up` · `Ctrl+p` | [filter-previous](commands.md#filter-previous) |

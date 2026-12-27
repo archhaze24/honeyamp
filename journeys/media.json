@@ -653,6 +653,12 @@
     "sha256": "588e0a3f08e3fbe51f32aff4b71b66637b70c3841d7f4930d373bc048ca620de",
     "size": [706, 592]
   },
+  "grid-filter-play.gif": {
+    "caption": "Type amber in Albums and press Shift+Enter to play the whole album",
+    "revision": "a15096b29d8c86b0a11866d856e9db8f92ae612d",
+    "sha256": "2716871627235225ac6c4d6ffdcf551076c5df34fa3736619b101715711c339a",
+    "size": [1120, 442]
+  },
   "grid-filter.gif": {
     "caption": "The cover outline pulses when Enter confirms the filter",
     "revision": "3b53044f47936507d75808714a85b16dbe3e6c72",
@@ -1820,6 +1826,12 @@
     "revision": "77dbf65fa18179b34344332fcc64a33d8e6153ab",
     "sha256": "eb2a540ec4cb956380b08ad4a9f86589344fdab1dcab1264330bf83bc4c5bff1",
     "size": [820, 356]
+  },
+  "svc-filter-play.gif": {
+    "caption": "Select the second match for dawn and press Shift+Enter to play it in the original list",
+    "revision": "a15096b29d8c86b0a11866d856e9db8f92ae612d",
+    "sha256": "c58f81b8df470eb68724a087b3f8f0f3b87c516ac9e1b4ea1664d647cbb34a8f",
+    "size": [1120, 498]
   },
   "svc-filter.gif": {
     "caption": "Matches fade in as the list loads. Down selects a track and Esc clears the filter.",

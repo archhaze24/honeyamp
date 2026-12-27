@@ -2800,6 +2800,7 @@ impl MainWindow {
                     // Use the platform repeat flag. X11 needs the key latch because
                     // GPUI does not mark its repeated key-down events as held.
                     let once = context.is_text_input() && matches!(resolved.command, Command::Activate)
+                        || context == KeyContext::Filter && resolved.command == Command::PlaySelection
                         || matches!(
                             resolved.command,
                             Command::SelectionOrder
@@ -3248,6 +3249,7 @@ impl MainWindow {
         match command {
             Command::FilterClear | Command::Close => self.clear_filter(window, cx),
             Command::Focus(Area::Grid) | Command::Activate => self.submit_filter(window, cx),
+            Command::PlaySelection => self.play_filter_match(window, cx),
             Command::SearchNext | Command::SearchPrevious => {
                 if self.source.active {
                     self.step_source_match(*command == Command::SearchNext, cx);
@@ -3260,8 +3262,34 @@ impl MainWindow {
         Some(Ok(None))
     }
 
-    /// Enter in the filter field: keeps the filter and gives the grid the keyboard, on
-    /// the first match; nothing opens.
+    fn play_filter_match(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let query = self.filter.read(cx).text();
+        if self.source.active {
+            if self.source.filter_match(query).is_some()
+                && self.source_shortcut_allowed(KeyContext::Grid, &Command::PlaySelection, cx)
+            {
+                // Enter can retry a failed page. Playing a loaded match should not.
+                self.focus_grid(window, cx);
+                self.source_command(&Command::PlaySelection, window, cx);
+            }
+            return;
+        }
+        // The previous grid can still be visible while the search thread catches up.
+        if !self.filtered || !current_filter(query, &self.filter_shown, &self.view_name, &self.tiles_view) {
+            return;
+        }
+        if self.playlists.active {
+            self.play_filtered_playlist(window, cx);
+            return;
+        }
+        // The match is a tile. An open panel or earlier marks can point elsewhere.
+        let Some(key) = self.grid.read(cx).selected_key() else { return };
+        self.grid.update(cx, |grid, cx| grid.focus_tile(grid.selected(), cx));
+        self.submit_filter(window, cx);
+        dispatch::post(Action::Play(self.tile_pick(key, cx)), Origin::Window, cx);
+    }
+
+    /// Enter in the filter field gives the grid the keyboard at the highlighted match.
     fn submit_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_grid(window, cx);
         if self.source.active {
@@ -4140,6 +4168,10 @@ fn is_chord(stroke: KeyStroke) -> bool {
     }
 }
 
+fn current_filter(query: &str, shown: &str, view: &str, tiles_view: &str) -> bool {
+    !query.trim().is_empty() && query == shown && view.eq_ignore_ascii_case(tiles_view)
+}
+
 fn grid_cursor_action(command: &Command) -> bool {
     matches!(
         command,
@@ -4238,6 +4270,15 @@ mod tests {
         keys.cancel(&Clock::new());
         assert!(keys.panel.as_ref().is_some_and(|p| p.closing && p.shown.target() == 0.0));
         assert_eq!(keys.sequence.feed(&map, KeyContext::Queue, d, None), Step::Pending);
+    }
+
+    #[test]
+    fn filter_playback_requires_the_answer_for_this_query_and_tab() {
+        assert!(current_filter("sea", "sea", "Artists", "artists"));
+        assert!(!current_filter("", "", "Artists", "Artists"));
+        assert!(!current_filter("  ", "  ", "Albums", "Albums"));
+        assert!(!current_filter("sea", "se", "Artists", "Artists"));
+        assert!(!current_filter("sea", "sea", "Artists", "Albums"));
     }
 
     #[test]

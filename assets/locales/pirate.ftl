@@ -404,6 +404,7 @@ key-next-album = next keg
 key-previous-album = restart or last keg
 key-play-album = clear deck, tap keg
 key-play-selection = clear deck, play loot
+key-play-filter-match = play this catch
 key-play-next = next on deck
 key-queue-add = stow aft
 key-like = give or take back a heart

@@ -241,7 +241,7 @@
         "goto-playing"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#moving",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3119",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/mod.rs#L3120",
       "see": [
         "library"
       ],
@@ -889,7 +889,7 @@
         "filter"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L479",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L501",
       "clips": [
         "svc-scope.gif"
       ],
@@ -904,7 +904,7 @@
       "response": "Loaded matches appear first. Missing pages load in sequence. After a restart, the filter checks saved track details against the current list of likes.",
       "check": "Queries of two or more letters also check the other keyboard layout. Watch the covers below row three while typing. Do any turn into a music note?",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L244",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L266",
       "clips": [
         "svc-filter.gif"
       ],
@@ -920,7 +920,7 @@
       "response": "New matches fade in while existing matches stay visible.",
       "check": "A page without matches must leave the animation idle.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L244",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L266",
       "clips": [
         "svc-filter.gif"
       ],
@@ -931,7 +931,7 @@
       "box": [1920, 3240, 452, 358],
       "color": "6",
       "title": "Move focus to results",
-      "trigger": "In the field, the user selects a match with the arrows and presses Enter.",
+      "trigger": "The user selects a match with the arrows and presses Enter to browse.",
       "state": "List matches.",
       "response": "Focus moves to the selected track. You can now move between columns with the arrows. Press / to return to the field with the same words.",
       "check": "Find a track that appears twice. Select its second entry. The first Enter leaves the queue alone. Does the next play that entry?",
@@ -942,7 +942,7 @@
         "focus"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L135",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L157",
       "clips": [
         "svc-filter.gif",
         "svc-filter-columns.gif"
@@ -954,21 +954,23 @@
       "box": [1920, 3780, 452, 358],
       "color": "4",
       "title": "Play a filtered track",
-      "trigger": "The user presses Enter on a track in the filtered list.",
+      "trigger": "Press Shift+Enter in the field or Enter on a track in the filtered list.",
       "state": "Filtered list.",
-      "response": "Playback starts at the selected occurrence. In albums, playlists and liked tracks, it continues in the original order.",
-      "check": "Select the second copy of a track in another column. Does playback start there and continue with the next track in the original list?",
-      "keys": "Enter",
+      "response": "If the same occurrence from this list is already queued, playback follows the edited queue. Otherwise the original list replaces the queue.",
+      "check": "Select the second copy of a track. Does it play from there? Shift+Enter leaves the queue alone in catalog mode or with no match.",
+      "keys": "Shift+Enter · Enter",
       "commands": [
         "activate",
-        "open"
+        "open",
+        "play-selection"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L383",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L405",
       "see": [
         "queue"
       ],
       "clips": [
+        "svc-filter-play.gif",
         "svc-partial-retry.gif"
       ],
       "demo": true
@@ -987,7 +989,7 @@
         "filter-clear"
       ],
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L147",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L169",
       "clips": [
         "svc-filter.gif"
       ],
@@ -1003,7 +1005,7 @@
       "response": "The player retries the failed page and focuses the selected result. Enter in the field does the same.",
       "check": "Hold the mouse button down. Try again should stay under the pointer until release. Editing the query alone never retries the request.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L479",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L501",
       "clips": [
         "svc-partial-retry.gif"
       ],
@@ -1040,7 +1042,7 @@
       "response": "The label dims slightly, then brightens again.",
       "check": "Does the selected option stay put? Hover over List to see its full name.",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L479",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L501",
       "clips": [
         "svc-scope.gif"
       ],
@@ -1057,7 +1059,7 @@
       "check": "Tab again returns to the list with the same text. In a narrow window, the buttons read List and Catalog.",
       "keys": "Tab",
       "guide": "https://github.com/archhaze24/honeyamp/blob/main/docs/browsing.md#the-live-filter",
-      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L479",
+      "source": "https://github.com/archhaze24/honeyamp/blob/main/crates/honeyamp/src/main_window/source/filter.rs#L501",
       "clips": [
         "svc-scope.gif"
       ],
@@ -2068,6 +2070,15 @@
       "toSide": "top",
       "color": "5",
       "label": "Load more"
+    },
+    {
+      "id": "e-U28-U30",
+      "fromNode": "U28",
+      "toNode": "U30",
+      "fromSide": "left",
+      "toSide": "left",
+      "color": "4",
+      "label": "Shift+Enter"
     },
     {
       "id": "e-U28-U29",

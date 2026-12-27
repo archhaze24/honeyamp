@@ -404,6 +404,7 @@ key-next-album = album successivo
 key-previous-album = album precedente o riavvia
 key-play-album = riproduci album e sostituisci coda
 key-play-selection = riproduci album o gruppo e sostituisci coda
+key-play-filter-match = riproduci il risultato evidenziato
 key-play-next = accoda per riprodurre subito dopo
 key-queue-add = aggiungi in fondo alla coda
 key-like = metti o togli Mi piace

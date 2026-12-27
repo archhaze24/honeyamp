@@ -404,6 +404,7 @@ key-next-album = sonraki albüm
 key-previous-album = önceki albüm veya baştan çal
 key-play-album = albümü çal ve sırayı değiştir
 key-play-selection = albümü veya grubu çal ve sırayı değiştir
+key-play-filter-match = seçili sonucu çal
 key-play-next = bir sonraki olarak sıraya ekle
 key-queue-add = sıranın sonuna ekle
 key-like = beğen veya beğeniyi kaldır

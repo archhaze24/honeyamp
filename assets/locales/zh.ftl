@@ -401,6 +401,7 @@ key-next-album = 下一张专辑
 key-previous-album = 上一张专辑或从头播放
 key-play-album = 播放专辑并替换队列
 key-play-selection = 播放专辑或分组并替换队列
+key-play-filter-match = 播放选中的匹配项
 key-play-next = 加入队列，接下来播放
 key-queue-add = 添加到队列末尾
 key-like = 喜欢或取消喜欢

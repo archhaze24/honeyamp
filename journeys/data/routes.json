@@ -1625,6 +1625,75 @@
       "box": [4970, 21632, 480, 410],
       "color": "2",
       "event": "S52"
+    },
+    {
+      "id": "area-19",
+      "box": [-788, 22256, 4200, 1096],
+      "group": "19 / Play a match while typing"
+    },
+    {
+      "id": "journey-19",
+      "box": [-720, 22320, 480, 410],
+      "color": "5",
+      "route": "19"
+    },
+    {
+      "id": "demo-19",
+      "box": [2840, 22362, 480, 332],
+      "clip": "grid-filter-play.gif"
+    },
+    {
+      "id": "demo-19-service",
+      "box": [2840, 22912, 480, 332],
+      "clip": "svc-filter-play.gif"
+    },
+    {
+      "id": "r19-a-0-B21",
+      "box": [0, 22320, 480, 410],
+      "color": "5",
+      "event": "B21"
+    },
+    {
+      "id": "r19-a-1-B22",
+      "box": [710, 22320, 480, 410],
+      "color": "5",
+      "event": "B22"
+    },
+    {
+      "id": "r19-a-2-B27",
+      "box": [1420, 22320, 480, 410],
+      "color": "5",
+      "event": "B27"
+    },
+    {
+      "id": "r19-a-3-Q04",
+      "box": [2130, 22320, 480, 410],
+      "color": "4",
+      "event": "Q04"
+    },
+    {
+      "id": "r19-b-0-U26",
+      "box": [0, 22872, 480, 410],
+      "color": "2",
+      "event": "U26"
+    },
+    {
+      "id": "r19-b-1-U27",
+      "box": [710, 22872, 480, 410],
+      "color": "2",
+      "event": "U27"
+    },
+    {
+      "id": "r19-b-2-U30",
+      "box": [1420, 22872, 480, 410],
+      "color": "2",
+      "event": "U30"
+    },
+    {
+      "id": "r19-b-3-Q04",
+      "box": [2130, 22872, 480, 410],
+      "color": "4",
+      "event": "Q04"
     }
   ],
   "edges": [
@@ -4133,6 +4202,98 @@
       "label": "Demo GIF",
       "color": "6",
       "toEnd": "none"
+    },
+    {
+      "id": "link-262",
+      "fromNode": "journey-19",
+      "toNode": "r19-a-0-B21",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Library",
+      "color": "5"
+    },
+    {
+      "id": "link-263",
+      "fromNode": "r19-a-0-B21",
+      "toNode": "r19-a-1-B22",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Type",
+      "color": "5"
+    },
+    {
+      "id": "link-264",
+      "fromNode": "r19-a-1-B22",
+      "toNode": "r19-a-2-B27",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Shift+Enter",
+      "color": "5"
+    },
+    {
+      "id": "link-265",
+      "fromNode": "r19-a-2-B27",
+      "toNode": "r19-a-3-Q04",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "gq",
+      "color": "4"
+    },
+    {
+      "id": "link-266",
+      "fromNode": "r19-a-3-Q04",
+      "toNode": "demo-19",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Demo GIF",
+      "color": "6",
+      "toEnd": "none"
+    },
+    {
+      "id": "link-267",
+      "fromNode": "journey-19",
+      "toNode": "r19-b-0-U26",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "label": "Service",
+      "color": "2"
+    },
+    {
+      "id": "link-268",
+      "fromNode": "r19-b-0-U26",
+      "toNode": "r19-b-1-U27",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Type",
+      "color": "2"
+    },
+    {
+      "id": "link-269",
+      "fromNode": "r19-b-1-U27",
+      "toNode": "r19-b-2-U30",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Shift+Enter",
+      "color": "2"
+    },
+    {
+      "id": "link-270",
+      "fromNode": "r19-b-2-U30",
+      "toNode": "r19-b-3-Q04",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "gq",
+      "color": "4"
+    },
+    {
+      "id": "link-271",
+      "fromNode": "r19-b-3-Q04",
+      "toNode": "demo-19-service",
+      "fromSide": "right",
+      "toSide": "left",
+      "label": "Demo GIF",
+      "color": "6",
+      "toEnd": "none"
     }
   ],
   "routes": {
@@ -4346,6 +4507,23 @@
         "R26",
         "S52",
         "U11"
+      ]
+    },
+    "19": {
+      "title": "Play a match while typing",
+      "description": "Type a few words, select a match and press Shift+Enter in the filter field. Check which track plays next.",
+      "branch": "Filter a music service list",
+      "main": [
+        "B21",
+        "B22",
+        "B27",
+        "Q04"
+      ],
+      "alternative": [
+        "U26",
+        "U27",
+        "U30",
+        "Q04"
       ]
     },
     "01": {

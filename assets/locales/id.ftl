@@ -401,6 +401,7 @@ key-next-album = album berikutnya
 key-previous-album = album sebelumnya atau ulang dari awal
 key-play-album = putar album dan ganti antrean
 key-play-selection = putar album atau grup dan ganti antrean
+key-play-filter-match = putar hasil yang dipilih
 key-play-next = antrekan untuk diputar berikutnya
 key-queue-add = tambahkan ke akhir antrean
 key-like = sukai atau batal suka

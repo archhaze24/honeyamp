@@ -404,6 +404,7 @@ key-next-album = próximo álbum
 key-previous-album = álbum anterior ou reiniciar
 key-play-album = tocar álbum e substituir fila
 key-play-selection = tocar álbum ou grupo e substituir fila
+key-play-filter-match = reproduzir o resultado selecionado
 key-play-next = enfileirar para tocar a seguir
 key-queue-add = adicionar ao fim da fila
 key-like = curtir ou descurtir

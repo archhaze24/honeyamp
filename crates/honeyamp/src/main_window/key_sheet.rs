@@ -33,7 +33,10 @@ impl From<Keymap> for ServiceKeys {
     }
 }
 
-fn label(command: &Command, service: Option<&ServiceKeys>) -> String {
+fn label(context: Context, command: &Command, service: Option<&ServiceKeys>) -> String {
+    if context == Context::Filter && command == &Command::PlaySelection {
+        return honeyamp_i18n::tr("key-play-filter-match").to_owned();
+    }
     if command == &Command::Open && service.is_some() {
         return honeyamp_i18n::tr("ui-open").to_owned();
     }
@@ -94,7 +97,7 @@ fn all_rows(base: &Keymap, service: Option<&ServiceKeys>) -> Vec<KeyRow> {
                 Some(row) => row.keys.push(keys.strokes().to_vec()),
                 None => found.push(KeyRow {
                     command: bound.clone(),
-                    label: capitalized(&label(bound, service)),
+                    label: capitalized(&label(context, bound, service)),
                     context,
                     keys: vec![keys.strokes().to_vec()],
                     hits: Vec::new(),
@@ -395,7 +398,7 @@ pub(super) fn continuations(
         .map(|next| NextKey {
             key: stroke_text(&next.key).into(),
             label: match next.command {
-                Some(command) => label(command, service).into(),
+                Some(command) => label(context, command, service).into(),
                 None => SharedString::from(format!("×{}", next.longer)),
             },
             more: next.command.is_none() && next.longer > 0,
@@ -539,6 +542,18 @@ mod tests {
 
     fn lines(rows: &[KeyRow]) -> Vec<String> {
         rows.iter().map(|row| row.command.to_string()).collect()
+    }
+
+    #[test]
+    fn filter_playback_names_a_match_instead_of_the_marked_albums() {
+        let map = Keymap::default();
+        for service in [None, Some(ServiceKeys::from(map.clone()))] {
+            let rows = all_rows(&map, service.as_ref());
+            let play =
+                |context| rows.iter().find(|r| r.context == context && r.command == Command::PlaySelection).unwrap();
+            assert_eq!(play(Context::Filter).label, capitalized(honeyamp_i18n::tr("key-play-filter-match")));
+            assert_eq!(play(Context::Grid).label, capitalized(&Command::PlaySelection.label()));
+        }
     }
 
     #[test]

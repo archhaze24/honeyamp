@@ -147,3 +147,11 @@
 [U01 · Choose a source](service.md#u01) → [U11 · Play from a track](service.md#u11) → [R01 · Play or pause](playback.md#r01) → [R07 · Seek with the pointer](playback.md#r07) → [R28 · Seek while a song loads](playback.md#r28) → [R08 · Seek by steps](playback.md#r08) → [R01 · Play or pause](playback.md#r01) → [U11 · Play from a track](service.md#u11)
 
 **Revoke access and clear the cache** · [R01 · Play or pause](playback.md#r01) → [R26 · Handle revoked access](playback.md#r26) → [S52 · Clear cached audio](settings.md#s52) → [U11 · Play from a track](service.md#u11)
+
+## Route 19
+
+**Play a match while typing**. Type a few words, select a match and press Shift+Enter in the filter field. Check which track plays next.
+
+[B21 · Filter a tab](library.md#b21) → [B22 · Select a match](library.md#b22) → [B27 · Play while filtering](library.md#b27) → [Q04 · Focus the queue](queue.md#q04)
+
+**Filter a music service list** · [U26 · Filter a list](service.md#u26) → [U27 · Find initial matches](service.md#u27) → [U30 · Play a filtered track](service.md#u30) → [Q04 · Focus the queue](queue.md#q04)

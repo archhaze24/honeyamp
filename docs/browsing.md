@@ -291,11 +291,21 @@ the match count remains, the search is complete. **Try again** means results are
 **No results** means the search finished without a match.
 
 While typing, use Down for the next match in reading order and Up for the previous one.
-Press Enter to move to the results. The arrows now move between rows and columns.
-Press Enter again to play the selected track.
-In an album, playlist or liked tracks, playback continues in the
-original order, including tracks the filter hid. Press `/` in the results to edit the same
-filter. Esc clears it and returns you to your place in the list.
+Press Shift+Enter to play the highlighted match and move the keyboard to the list.
+This works for tracks and for albums, artists and playlists the service lets you play
+from the list. To check, press Enter, then Shift+M and look for a play action.
+Esc closes the menu. If playback is unavailable, Shift+Enter leaves the filter and queue alone.
+
+Playing a whole album or playlist replaces the queue with its tracks. Choosing an artist
+replaces it with the tracks the service features on the artist's page.
+When you play a track in an album, playlist or liked tracks, honeyamp checks the queue.
+If it finds the same occurrence from that list, it jumps there and follows your edited
+queue. Otherwise it replaces the queue with the original list, including tracks the
+filter hid. An external device manages its own queue.
+
+Press Enter to move to the results without playing anything. Use the arrows to move
+between rows and columns. Press Enter again to play the selected track. Press `/` to edit
+the same filter. Esc clears it and returns you to your place in the list.
 
 If the next page fails to load, you can still filter the tracks you have. Click **Try again**
 or press Enter in the field to retry the page and move to the results. Once there, Enter plays
@@ -337,10 +347,16 @@ In the field:
 
 | Key | What it does |
 |---|---|
-| Enter | Keep the filter and go to the grid, at the first match. Nothing opens. |
+| Enter | Keep the filter and move to the highlighted result. Nothing opens. |
+| Shift+Enter | Play the highlighted album or playlist from the start, or all albums for the selected artist, year or genre. This replaces the queue and ignores items marked with `v`. |
 | Esc | Remove the filter. |
 | Down, Up (Control+N, Control+P) | Select the next or previous match. |
 | Command+Enter (macOS), Alt+Enter (Windows and Linux, even if you chose Ctrl for shortcuts) | Play from the matching lyric line. |
+
+To start at a matching song in **Albums**, press Enter to leave the field and Enter again
+to open the album. Select the song with the arrows and press Enter to replace the queue
+with the album and start at that song. To play only that song, clear any earlier marks
+with × on the selection bar, mark the song with `v` and press Shift+Enter.
 
 Use `:filter-next` and `:filter-previous` to move between matches. If an album is open, press Esc to close it,
 then Esc again to clear the filter. To clear it immediately, click **×** at the left of the field, choose **Clear search**

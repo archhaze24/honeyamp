@@ -401,6 +401,7 @@ key-next-album = 次のアルバム
 key-previous-album = 前のアルバムまたは先頭に戻る
 key-play-album = キューを置き換えてアルバムを再生
 key-play-selection = キューを置き換えてアルバムまたはグループを再生
+key-play-filter-match = 選択中の検索結果を再生
 key-play-next = 次に再生するようキューに追加
 key-queue-add = キューの末尾に追加
 key-like = いいねを付ける・解除する
