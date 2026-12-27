@@ -850,20 +850,57 @@ Check the [Yandex Music](https://github.com/archhaze24/honeyamp-plugins/tree/mai
 or [Spotify](https://github.com/archhaze24/honeyamp-plugins/tree/main/plugins/spotify#connect-your-account)
 guide first. The services restrict which apps can use their music APIs.
 Choose **Sign in** on the [plugin page](#open-a-plugin) or press `:` in the player and choose the plugin's sign-in action.
-If prompted, compare the token URL with the one in the service's developer documentation.
+If the OAuth client form opens, compare the address below the secret field with the token URL in the service's developer documentation.
 If it matches, enter the Client ID and any required secret and choose **Apply**.
-To change these later, open **OAuth client** in the plugin's settings. Saving signs you out.
-Device sign-in requires no callback URL. Press Enter to copy the code and Enter again
-to open the browser. Paste the code there. Press Esc in honeyamp to cancel.
-
 If the plugin database is unavailable, wait a moment and choose **Apply** again. The form keeps what you typed.
+For a locked credential store, [unlock it](#credential-store-errors) before retrying.
+If saving still fails, [report the error](../CONTRIBUTING.md#start-with-an-issue) without including sign-in details.
+
+If honeyamp shows a code, press Enter to copy it and Enter again to open the browser.
+Paste the code there. Press Esc in honeyamp to cancel.
+
+To change the app you registered, choose **Edit** next to **OAuth client** on the plugin page.
+Saving here signs you out. Choose **Sign in** to use the new app.
+
+#### Trouble signing out
+
+If a database error leaves **Sign out** selected, wait a moment and press Enter to retry.
+If you used a logout command outside Settings, repeat the command instead.
+Reopen the plugin page. When **Working…** disappears, **Sign out** means honeyamp still has a saved session.
+
+To revoke access at the service, remove the app or end the web session in the service's account settings.
+Then retry **Sign out** in honeyamp to remove the local session.
+If the error persists, [report it](../CONTRIBUTING.md#start-with-an-issue) without including sign-in details.
 
 #### Credential store errors
 
-On Linux, unlock your keyring in a password manager that supports the Secret Service interface.
-On macOS, unlock the login keychain in Keychain Access. On Windows, check that you are using the same Windows account.
-Return to the plugin page and choose **Try again** or **Sign in**. If the error persists,
-[report it](../CONTRIBUTING.md#start-with-an-issue) without including any sign-in details.
+- On Linux, unlock your desktop password manager. On GNOME, open **Passwords and Keys**,
+  right-click your [default keyring](https://help.gnome.org/seahorse/keyring-change-default.html) under **Passwords**
+  and choose [**Unlock**](https://help.gnome.org/seahorse/keyring-unlock.html). The default is usually **Login**.
+- On macOS, unlock the login keychain in Keychain Access.
+- On Windows, check that you are using the same Windows account.
+
+<details>
+<summary>Linux can't find a password manager or a keyring</summary>
+
+honeyamp uses the desktop's Secret Service. If you have `busctl`, this command prints the name of the running provider.
+
+```sh
+busctl --user --no-pager --acquired list | awk '$1 == "org.freedesktop.secrets" {print $3}'
+```
+
+For `gnome-keyring-d`, use **Passwords and Keys**. If the app is missing, install **Seahorse** from
+your software manager. If no keyring exists, [create one](https://help.gnome.org/seahorse/keyring-create.html).
+
+If the command prints nothing or you don't have `busctl`, check your password manager's Secret Service settings.
+For [KeePassXC](https://keepassxc.org/docs/KeePassXC_UserGuide), see **Secret Service Integration** in its guide.
+If you have no provider, install **GNOME Keyring** and **Seahorse** from your software manager, then log out of your desktop and back in.
+
+</details>
+
+If the form is open, press its **Apply** or **Sign in** button again.
+On the plugin page, choose **Try again** if shown, then **Sign in** or [**Sign out**](#trouble-signing-out).
+If the error persists, [report it](../CONTRIBUTING.md#start-with-an-issue) without any sign-in details.
 
 #### Configuring a plugin for browser sign-in
 
@@ -887,7 +924,8 @@ For listener-supplied browser credentials, omit `client_id`. Browser sign-in nee
 #### Configuring a plugin for device sign-in
 
 Set `account.device_code_url` to the HTTPS endpoint that issues codes and `authorization` to the page
-where listeners enter the short code. Both URLs must share the token endpoint's host. Omit `port`.
+where listeners enter the short code. Both URLs must share the token endpoint's host.
+Device sign-in needs no callback URL. Omit `port`.
 Add `device_flow` inside `account`. Each form maps a player value on the left to the service's field name on the right.
 
 ```json

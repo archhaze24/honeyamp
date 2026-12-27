@@ -6,10 +6,10 @@
     "size": [468, 368]
   },
   "account-tab.gif": {
-    "caption": "Tab and Shift+Tab move between buttons in a simulated login and Esc cancels",
-    "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
-    "sha256": "abb643835d1d525cb79ee51bd4ff4502de38637f200e9aa29e80a0adda00e863",
-    "size": [465, 366]
+    "caption": "Copy a sample Yandex code, move between buttons with Tab and Shift+Tab, then press Esc to cancel",
+    "revision": "3e87ca2a4eaad6950274bc5bf826983d5d64e531",
+    "sha256": "472164e2ef866c4d05a8c8a175f3acd8c48923650d4d8bebde5f1467c8c62203",
+    "size": [682, 472]
   },
   "artist-focus.gif": {
     "caption": "The keyboard highlight reaches the fourth artist and reverses during the transition",
@@ -2047,6 +2047,12 @@
     "revision": "91702b87290771b69f5635782acc3ed31aa6a347",
     "sha256": "c12f930582a78615a4de814b50a0fbdc042a30a086e96ccf3af065141db1f7bf",
     "size": [352, 282]
+  },
+  "yandex-client-id.gif": {
+    "caption": "Retry Apply after a database error without retyping the sample Yandex Client ID",
+    "revision": "3e87ca2a4eaad6950274bc5bf826983d5d64e531",
+    "sha256": "4dfd18c5e9ae7dd81e2ca51d298be858ae6965fdae3ac8dd9ed95dddca0944fa",
+    "size": [682, 472]
   },
   "zoom-reversal.gif": {
     "caption": "The zoom reverses as the grid reaches two columns",

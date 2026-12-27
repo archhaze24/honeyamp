@@ -165,7 +165,7 @@ impl View<'_> {
     pub(super) fn page_step(&self, index: usize, step: Step, focused: bool) -> Div {
         let Some(entry) = self.state.rows.page_entry(self.section) else { return div() };
         let id = &entry.manifest.id;
-        let account = self.state.rows.accounts.get(id);
+        let account = self.state.rows.account(id);
         let pending = self.state.account_jobs.contains_key(id);
         let primary = index == 0 && step != Step::Details;
         let connected = self.state.rows.sources.iter().any(|s| s.id == entry.source);
@@ -184,8 +184,7 @@ impl View<'_> {
             _ => "",
         };
         let label = match step {
-            Step::SignIn | Step::SignOut if pending => "plugins-busy",
-            Step::SignIn if account.is_none() => "plugins-busy",
+            Step::SignIn | Step::SignOut if pending || account.is_none() => "plugins-busy",
             Step::SignIn if account.is_some_and(Result::is_err) => "playlist-retry",
             Step::SignIn => "plugins-login",
             Step::Network => "settings-enabled",
@@ -215,7 +214,9 @@ impl View<'_> {
             let status = match step {
                 Step::SignIn => tr("plugins-account-title"),
                 Step::Network => tr("plugins-login"),
-                Step::Open if matches!(account, Some(Ok(SavedStatus::SignedIn))) => tr("plugins-signed-in"),
+                Step::Open if self.state.rows.displayed_account(id) == Some(SavedStatus::SignedIn) => {
+                    tr("plugins-signed-in")
+                }
                 Step::Open => tr("plugins-music-source"),
                 _ => state_label(false),
             };

@@ -105,8 +105,7 @@ impl Settings {
     pub(super) fn finish_session(&mut self, id: &str, digest: [u8; 32], signed_in: bool, cx: &gpui::App) {
         if self.rows.installed.iter().any(|e| e.enabled && e.manifest.id == id && e.digest == digest) {
             self.rows
-                .accounts
-                .insert(id.to_owned(), Ok(if signed_in { SavedStatus::SignedIn } else { SavedStatus::SignedOut }));
+                .set_account(id.to_owned(), Ok(if signed_in { SavedStatus::SignedIn } else { SavedStatus::SignedOut }));
             self.refresh_steps();
         }
         if let Some(Dialog { prompt: Prompt::Session(form), .. }) = &self.dialog

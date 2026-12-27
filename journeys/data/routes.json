@@ -953,8 +953,8 @@
     },
     {
       "id": "demo-11",
-      "box": [40, 12992, 400, 310],
-      "clip": "account-device.gif"
+      "box": [40, 12992, 400, 280],
+      "clip": "account-tab.gif"
     },
     {
       "id": "r11-a-0-P29",

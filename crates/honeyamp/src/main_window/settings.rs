@@ -248,7 +248,15 @@ enum Prompt {
     RemoveLink(String),
 }
 
+#[derive(Default)]
+struct DialogFeedback {
+    text: Option<String>,
+    height: Rc<Cell<Pixels>>,
+    amount: f32,
+}
+
 struct Dialog {
+    feedback: DialogFeedback,
     technical: bool,
     technical_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     prompt: Prompt,
@@ -686,8 +694,14 @@ impl Settings {
     }
 
     fn prompt(&mut self, prompt: Prompt, index: usize) {
-        let mut dialog =
-            Dialog { technical: false, technical_bounds: Rc::default(), prompt, index, scroll: Pane::default() };
+        let mut dialog = Dialog {
+            feedback: Default::default(),
+            technical: false,
+            technical_bounds: Rc::default(),
+            prompt,
+            index,
+            scroll: Pane::default(),
+        };
         if matches!(dialog.prompt, Prompt::Plugin(_) | Prompt::Permission(_)) {
             dialog.index = dialog.cancel();
         }
@@ -932,7 +946,7 @@ impl Settings {
                 self.dismiss_dialog();
                 return Some(Action::Catalog(Box::new(job)));
             }
-            Prompt::Client { id, digest, secret, login, .. } if index > cancel => {
+            Prompt::Client { id, digest, secret, .. } if index > cancel => {
                 if self.working.is_some() {
                     self.error = Some(tr("plugins-busy").into());
                     return None;
@@ -945,9 +959,7 @@ impl Settings {
                     return None;
                 };
                 let edit = plugins::SettingEdit::Client { id: id.clone(), digest: *digest, client };
-                if login.is_none() {
-                    self.dismiss_dialog();
-                }
+                // The keyring or registry can fail. Keep both drafts for a retry.
                 window.focus(&self.handle, cx);
                 return Some(Action::PluginSetting(edit));
             }

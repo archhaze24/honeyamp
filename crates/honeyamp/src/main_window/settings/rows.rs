@@ -4,6 +4,7 @@ use std::{cell::Cell, collections::BTreeMap, path::PathBuf, rc::Rc};
 
 use gpui::{Bounds, Pixels, SharedString};
 use honeyamp_core::config::{Config, Preference, PreferenceKind, SettingValue};
+use honeyamp_core::net::account::SavedStatus;
 use honeyamp_i18n::{Language, locale, lookup, tr};
 use honeyamp_plugins::{Manifest, PathPicker, SettingKind, registry::Installed};
 use serde_json::Value;
@@ -232,11 +233,17 @@ impl PluginTab {
     }
 }
 
+pub(super) enum AccountState {
+    // Only the layout may use the previous answer while the keyring is being read.
+    Checking(Option<SavedStatus>),
+    Checked(Result<SavedStatus, String>),
+}
+
 pub(super) struct Rows {
     has_profile: bool,
     pub plugin_tab: PluginTab,
     pub fields: Vec<Field>,
-    pub accounts: BTreeMap<String, Result<honeyamp_core::net::account::SavedStatus, String>>,
+    pub accounts: BTreeMap<String, AccountState>,
     pub unavailable: std::collections::BTreeSet<String>,
     pub sources: Vec<honeyamp_plugins::registry::Source>,
     pub installed: Vec<honeyamp_plugins::registry::Installed>,
@@ -427,13 +434,50 @@ impl Rows {
         visible.iter().position(|&row| row == item)
     }
 
+    pub(super) fn set_account(&mut self, id: String, status: Result<SavedStatus, String>) {
+        self.accounts.insert(id, AccountState::Checked(status));
+    }
+
+    pub(super) fn recheck_account(&mut self, id: &str) {
+        if let Some(state) = self.accounts.get_mut(id)
+            && let AccountState::Checked(result) = state
+        {
+            *state = AccountState::Checking(result.as_ref().ok().copied());
+        }
+    }
+
+    pub(super) fn fail_account_checks(&mut self, error: &str) {
+        for state in self.accounts.values_mut() {
+            if matches!(state, AccountState::Checking(_)) {
+                *state = AccountState::Checked(Err(error.to_owned()));
+            }
+        }
+    }
+
+    pub(super) fn account(&self, id: &str) -> Option<&Result<SavedStatus, String>> {
+        match self.accounts.get(id)? {
+            AccountState::Checking(_) => None,
+            AccountState::Checked(status) => Some(status),
+        }
+    }
+
+    pub(super) fn displayed_account(&self, id: &str) -> Option<SavedStatus> {
+        match self.accounts.get(id)? {
+            AccountState::Checking(status) => *status,
+            AccountState::Checked(status) => status.as_ref().ok().copied(),
+        }
+    }
+
     pub fn set_plugins(&mut self, installed: Vec<Installed>) {
-        self.accounts.retain(|id, _| {
+        self.accounts.retain(|id, state| {
             let previous = self.installed.iter().find(|p| p.manifest.id == *id);
             installed.iter().any(|p| {
                 p.manifest.id == *id
                     && p.enabled
-                    && previous.is_some_and(|old| old.digest == p.digest && old.session == p.session)
+                    && previous.is_some_and(|old| {
+                        old.digest == p.digest
+                            && (old.session == p.session || matches!(state, AccountState::Checking(_)))
+                    })
             })
         });
         self.fields.retain(|f| !matches!(f.item, Item::PluginSetting(..) | Item::PluginClient(_) | Item::Provider(_)));

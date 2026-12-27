@@ -43,7 +43,7 @@ impl Rows {
         let id = &entry.manifest.id;
         let service =
             entry.manifest.provides.get("honeyamp.music-source").is_some_and(|v| v.major == 1 && v.pre.is_empty());
-        let signed_in = matches!(self.accounts.get(id), Some(Ok(SavedStatus::SignedIn)));
+        let signed_in = self.displayed_account(id) == Some(SavedStatus::SignedIn);
         let mut items = Vec::new();
         if !entry.enabled {
             items.push(Item::Step(if self.unavailable.contains(id) { FindUpdate } else { Enable }));
@@ -295,8 +295,8 @@ impl Settings {
         }
         let entry = self.rows.page_entry(&self.section)?;
         let digest = entry.digest;
-        let Ok(status) = self.rows.accounts.get(&id)? else {
-            self.rows.accounts.remove(&id);
+        let Ok(status) = self.rows.account(&id)? else {
+            self.rows.recheck_account(&id);
             return Some(Action::ReloadPlugins);
         };
         let sign_in = step == Step::SignIn;
@@ -386,7 +386,7 @@ mod tests {
         assert!(!rows.sections.contains(&key));
         let guest = steps(&[SignIn, Open, Details, Disable, Uninstall]);
         assert_eq!(rows.visible(&key, ""), guest);
-        rows.accounts.insert(id.clone(), Ok(SavedStatus::SignedIn));
+        rows.set_account(id.clone(), Ok(SavedStatus::SignedIn));
         rows.set_plugins(vec![entry.clone()]);
         let saved = steps(&[Open, Details, SignOut, Disable, Uninstall]);
         assert_eq!(rows.visible(&key, ""), saved);
@@ -397,15 +397,58 @@ mod tests {
         entry.session = Some(6);
         rows.set_plugins(vec![entry.clone()]);
         assert_eq!(rows.visible(&key, ""), guest);
-        rows.accounts.insert(id.clone(), Ok(SavedStatus::SignedIn));
+        rows.set_account(id.clone(), Ok(SavedStatus::SignedIn));
         entry.digest = [4; 32];
         rows.set_plugins(vec![entry.clone()]);
-        assert!(!rows.accounts.contains_key(&id));
+        assert!(rows.account(&id).is_none());
         entry.enabled = false;
         rows.set_plugins(vec![entry]);
         assert_eq!(rows.visible(&key, ""), steps(&[Enable, Details, Uninstall]));
         rows.unavailable.insert(id);
         assert_eq!(rows.visible(&key, ""), steps(&[FindUpdate, Details, Uninstall]));
+    }
+
+    #[test]
+    fn failed_reload_offers_retry_again_and_leaves_other_accounts_alone() {
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        rows.set_account("first".into(), Ok(SavedStatus::SignedIn));
+        rows.set_account("second".into(), Ok(SavedStatus::SignedOut));
+        for error in ["offline", "still offline"] {
+            rows.recheck_account("first");
+            assert!(rows.account("first").is_none());
+            rows.fail_account_checks(error);
+            assert_eq!(rows.account("first"), Some(&Err(error.to_owned())));
+            assert_eq!(rows.displayed_account("first"), None);
+            assert_eq!(rows.account("second"), Some(&Ok(SavedStatus::SignedOut)));
+        }
+    }
+
+    #[test]
+    fn rechecking_the_keyring_preserves_the_page_but_blocks_account_actions() {
+        let mut rows = Rows::new(&Config::default(), Some([false; 2]), vec![]);
+        let mut entry = web_music();
+        let id = entry.manifest.id.clone();
+        let key = format!("plugin:{id}");
+        rows.set_plugins(vec![entry.clone()]);
+        for status in [SavedStatus::SignedIn, SavedStatus::SignedOut] {
+            rows.set_account(id.clone(), Ok(status));
+            let steps = rows.visible(&key, "");
+            rows.recheck_account(&id);
+            rows.recheck_account(&id);
+            entry.session = entry.session.map(|s| s + 1);
+            rows.set_plugins(vec![entry.clone()]);
+            assert_eq!(rows.visible(&key, ""), steps);
+            assert_eq!(rows.displayed_account(&id), Some(status));
+            assert!(rows.account(&id).is_none());
+        }
+        rows.set_account(id.clone(), Err("unavailable".into()));
+        assert_eq!(rows.displayed_account(&id), None);
+        assert!(rows.account(&id).is_some_and(Result::is_err));
+        rows.set_account(id.clone(), Ok(SavedStatus::SignedIn));
+        rows.recheck_account(&id);
+        entry.digest = [4; 32];
+        rows.set_plugins(vec![entry]);
+        assert_eq!(rows.displayed_account(&id), None);
     }
 
     #[test]

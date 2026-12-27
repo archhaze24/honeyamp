@@ -80,14 +80,17 @@
     {
       "id": "Y10",
       "title": "Enter the Yandex Client ID",
-      "keys": "Enter on Apply"
+      "keys": "Enter on Apply",
+      "clips": [
+        "yandex-client-id.gif"
+      ]
     },
     {
       "id": "Y11",
       "title": "Copy the code",
       "keys": "Enter · Copy",
       "clips": [
-        "account-device.gif"
+        "account-tab.gif"
       ]
     },
     {

@@ -741,7 +741,7 @@ impl View<'_> {
                         .child(reset_icon(self.palette)),
                 )
             })
-            .when(matches!(item, Item::PluginClient(i) if matches!(state.rows.accounts.get(&state.rows.installed[i].manifest.id), Some(Ok(honeyamp_core::net::account::SavedStatus::SignedIn | honeyamp_core::net::account::SavedStatus::SignedOut)))), |line| {
+            .when(matches!(item, Item::PluginClient(i) if matches!(state.rows.displayed_account(&state.rows.installed[i].manifest.id), Some(honeyamp_core::net::account::SavedStatus::SignedIn | honeyamp_core::net::account::SavedStatus::SignedOut))), |line| {
                 line.child(small().text_color(self.palette.accent_soft).child(tr("plugins-client-saved")))
             })
             .child(self.control(field, index))
@@ -1064,6 +1064,47 @@ impl View<'_> {
             .child(input.clone())
     }
 
+    fn dialog_actions(&self, dialog: &Dialog, buttons: Div, confirm: &'static str, progress: f32) -> Div {
+        let feedback = &dialog.feedback;
+        let mut actions = column().flex_none();
+        if let Some(mut error) = feedback.text.clone() {
+            if error == tr("plugins-database-unavailable") && matches!(confirm, "settings-apply" | "plugins-login") {
+                let retry = honeyamp_i18n::format("plugins-form-retry", &[("action", tr(confirm).into())]);
+                error.push('\n');
+                error.push_str(&retry);
+            }
+            // Measure the full message, including wrapped translations, before
+            // revealing it. Keep the buttons outside the shrinking clip.
+            let height = feedback.height.clone();
+            let amount = feedback.amount;
+            let gap = if self.viewport.1 < 350. { 7. } else { 12. };
+            let message = small()
+                .id("settings-dialog-error")
+                .flex_none()
+                .max_h(px((self.viewport.1 * 0.2).clamp(18.0, 85.0)))
+                .overflow_y_scroll()
+                .text_color(self.palette.accent_soft)
+                .child(error);
+            let area = column()
+                .flex_none()
+                .overflow_hidden()
+                .opacity(amount)
+                .when(amount < 1., |area| area.h((height.get() + px(gap)) * amount))
+                .child(message)
+                .child(div().h(px(gap)).flex_none())
+                .on_children_prepainted(move |children, window, _| {
+                    if let Some(bounds) = children.first()
+                        && height.replace(bounds.size.height) != bounds.size.height
+                        && amount < 1.
+                    {
+                        window.request_animation_frame();
+                    }
+                });
+            actions = actions.child(area);
+        }
+        actions.child(buttons).opacity(progress)
+    }
+
     fn dialog(&self, dialog: &Dialog, progress: f32) -> Div {
         let state = self.state;
         let cancel = dialog.cancel();
@@ -1308,26 +1349,7 @@ impl View<'_> {
                     Prompt::Plugin(review) => self.install_choice(review, dialog).map(|row| row.opacity(progress)),
                     _ => None,
                 })
-                .when_some(state.error.as_ref().filter(|_| !missing_link).cloned(), |dialog, mut error| {
-                    if error == tr("plugins-database-unavailable")
-                        && matches!(confirm, "settings-apply" | "plugins-login")
-                    {
-                        let retry = honeyamp_i18n::format("plugins-form-retry", &[("action", tr(confirm).into())]);
-                        error.push('\n');
-                        error.push_str(&retry);
-                    }
-                    dialog.child(
-                        small()
-                            .id("settings-dialog-error")
-                            .opacity(progress)
-                            .flex_none()
-                            .max_h(px((self.viewport.1 * 0.2).clamp(18.0, 85.0)))
-                            .overflow_y_scroll()
-                            .text_color(self.palette.accent_soft)
-                            .child(error),
-                    )
-                })
-                .child(buttons.opacity(progress)),
+                .child(self.dialog_actions(dialog, buttons, confirm, progress)),
         )
     }
 }
@@ -1356,6 +1378,17 @@ impl MainWindow {
         motion.layer(if layer == 0 && state.focus == Focus::Edit { 3 } else { layer });
         let menu_opacity = motion.visibility("menu", layer == 1);
         let dialog_opacity = motion.visibility("dialog", layer == 2 || state.holding_review());
+        if let Some(dialog) = &mut state.dialog {
+            let error = state
+                .error
+                .as_ref()
+                .filter(|error| !matches!(dialog.prompt, Prompt::AddLink) || *error != tr("plugins-web-required"));
+            let feedback = &mut dialog.feedback;
+            feedback.amount = motion.visibility("dialog-error", error.is_some());
+            if error.is_some() || feedback.amount == 0. {
+                feedback.text = error.cloned();
+            }
+        }
         // Keep only the presentation. Reopening immediately gives input to the new overlay.
         if menu_opacity < 0.001 || layer != 0 {
             state.fading_menu = None;
@@ -1394,7 +1427,12 @@ impl MainWindow {
         let offset = state.previous.as_ref().map_or(0.0, |old| old.offset(phase.max(0.)));
         state.motion.align_while_sliding(match layer {
             1 => menu_opacity < 1.0,
-            2 => dialog_opacity < 1.0 || state.dialog.as_ref().is_some_and(|d| d.index < d.prompt.field_count()),
+            2 => {
+                dialog_opacity < 1.0
+                    || state.dialog.as_ref().is_some_and(|d| {
+                        d.index < d.prompt.field_count() || (d.feedback.text.is_some() && d.feedback.amount < 1.)
+                    })
+            }
             // The input already animates its width. A second spring would leave
             // the selected value outside the focus ring while the field opens.
             _ if state.focus == Focus::Edit => true,

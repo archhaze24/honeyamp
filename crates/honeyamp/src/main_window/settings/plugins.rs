@@ -390,9 +390,8 @@ impl AccountRead {
 }
 
 impl Settings {
-    fn resume_login(&mut self, saved: (String, [u8; 32]), cx: &mut Context<MainWindow>) {
-        let Some(Prompt::Client { id, digest, login: Some(login), .. }) = self.dialog.as_ref().map(|d| &d.prompt)
-        else {
+    fn finish_client(&mut self, saved: (String, [u8; 32]), cx: &mut Context<MainWindow>) {
+        let Some(Prompt::Client { id, digest, login, .. }) = self.dialog.as_ref().map(|d| &d.prompt) else {
             return;
         };
         if self.closing.is_some() || *id != saved.0 || *digest != saved.1 {
@@ -402,6 +401,13 @@ impl Settings {
             self.error = Some(honeyamp_i18n::tr("plugins-stream-unavailable").into());
             return;
         }
+        // A newly configured OAuth app has no tokens yet.
+        self.rows.set_account(id.clone(), Ok(SavedStatus::SignedOut));
+        let Some(login) = login else {
+            self.dismiss_dialog();
+            self.refresh_steps();
+            return;
+        };
         // Starting a login refreshes the main window, so release its borrow first.
         let action = login.action.clone();
         if login.close_settings {
@@ -426,7 +432,7 @@ impl Settings {
     pub(super) fn check_account(&mut self, cx: &mut Context<MainWindow>) {
         let Some(id) = self.section.strip_prefix("plugin:") else { return };
         let Some(read) = self.account_reads.get(id).cloned() else { return };
-        if self.rows.accounts.contains_key(id) || self.account_jobs.contains_key(id) {
+        if self.rows.account(id).is_some() || self.account_jobs.contains_key(id) {
             return;
         }
         let id = id.to_owned();
@@ -437,7 +443,7 @@ impl Settings {
             let status = cx.background_spawn(async move { read.status() }).await;
             this.update(cx, |this, cx| {
                 if let Some(view) = this.settings.as_mut().filter(|v| v.handle == handle && v.client_check == check) {
-                    view.rows.accounts.insert(id, status);
+                    view.rows.set_account(id, status);
                     view.refresh_steps();
                     cx.notify();
                 }
@@ -506,7 +512,7 @@ impl MainWindow {
     ) {
         if let Some(view) = &mut self.settings {
             view.client_check += 1;
-            view.rows.accounts.remove(id);
+            view.rows.recheck_account(id);
             if view.account_jobs.get(id) == Some(&chip) {
                 view.account_jobs.remove(id);
                 if view.section.strip_prefix("plugin:") == Some(id) && view.query.is_empty() && view.dialog.is_none() {
@@ -528,15 +534,14 @@ impl MainWindow {
         route: Option<(String, Option<String>)>,
         cx: &mut Context<Self>,
     ) {
+        let reload = action.is_none() && setting.is_none() && route.is_none();
         // A read after a catalog update also synchronizes global grants without a live view.
         let (handle, owns_busy) = match self.settings.as_mut() {
             Some(view) if view.working.is_none() && view.closing.is_none() => {
                 view.plugin_job_started(action.as_deref(), cx);
                 (Some(view.handle.clone()), true)
             }
-            view if action.is_none() && setting.is_none() && route.is_none() => {
-                (view.map(|view| view.handle.clone()), false)
-            }
+            view if reload => (view.map(|view| view.handle.clone()), false),
             _ => return,
         };
         let check_clients = handle.is_some();
@@ -658,7 +663,7 @@ impl MainWindow {
                             view.finish_session(&id, digest, signed_in, cx);
                         }
                         if let Some(saved) = saved_client {
-                            view.resume_login(saved, cx);
+                            view.finish_client(saved, cx);
                         }
                         if let Some(section) = follow {
                             if let Some(origin) = origin {
@@ -668,7 +673,13 @@ impl MainWindow {
                         }
                         view.check_account(cx);
                     }
-                    Err(e) => view.error = Some(e),
+                    Err(e) => {
+                        if reload {
+                            view.rows.fail_account_checks(&e);
+                            view.refresh_steps();
+                        }
+                        view.error = Some(e);
+                    }
                 }
                 this.resume_setup_catalog(cx);
                 cx.notify();
